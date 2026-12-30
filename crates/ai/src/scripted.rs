@@ -722,8 +722,6 @@ impl ScriptedBrain {
         p.guard_capital();
         p.protect_occupations();
         p.enforce_purchase_generation();
-        p.pass("finish_for_score");
-        p.finish_for_score();
         let dropped_for_floor = p.allocation.enforce_gold_floor(view, &mut p.orders);
         if !dropped_for_floor.is_empty()
             && let Some(trace) = &p.decision_trace
@@ -745,6 +743,7 @@ impl ScriptedBrain {
             }
         }
         p.enforce_reserved_production();
+        p.leave_to_governors();
         p.pass("end");
         p
     }
@@ -1479,9 +1478,7 @@ impl ScriptedBrain {
                 | Order::SetCityAutomation { city, .. }
                 | Order::BuyItem { city, .. }
                 | Order::BuyTile { city, .. }
-                | Order::Raze { city, .. }
-                | Order::SetProvinceSeat { city, .. }
-                | Order::SetCityProvinceOverride { city, .. } => !view
+                | Order::Raze { city, .. } => !view
                     .cities
                     .iter()
                     .any(|c| c.id == *city && c.detail.as_ref().is_some_and(|d| d.colony)),
@@ -2061,6 +2058,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) air_front_known: std::cell::OnceCell<Option<Vec<legatum_core::CityId>>>,
     /// Byzantium: Gold banked toward its best city offer (`byzantium.rs`).
     pub city_buy_savings: i32,
+    /// What missions had cities start this pass: a governor leaves room for it (`provinces.rs`).
+    pub(crate) mission_work: BTreeSet<(legatum_core::CityId, legatum_core::ProductionItem)>,
     /// Gold kept toward a treasury mission (`missions.rs`).
     pub mission_savings: i32,
     /// Cities where an emergency defense purchase was issued for the active `Defend` operation
@@ -2393,6 +2392,7 @@ impl<'a> Planner<'a> {
             air_guard_savings: Default::default(),
             air_front_known: Default::default(),
             city_buy_savings: 0,
+            mission_work: BTreeSet::new(),
             mission_savings: 0,
             defend_buy_cities: BTreeSet::new(),
             city_exposure_grid: Default::default(),

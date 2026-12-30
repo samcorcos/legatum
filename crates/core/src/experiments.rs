@@ -391,17 +391,12 @@ pub struct RuleExperiments {
     /// A Food project's share, in percent (default `data::PROJECT_FOOD_PERCENT`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_food: Option<u16>,
-    /// At the turn limit the team with the highest score wins, not the most VP
-    /// (`scoring::score_parts`). A Blitz game sets it (`blitz::apply`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub score_victory: bool,
     /// Industry (Beta) (`industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial
     /// chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and
     /// contestable road production corridors.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub industry: bool,
-    /// Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern blueprint,
-    /// opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
+    /// Provinces (Beta, #4107): five cities run by hand, governors for the rest (`provinces`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
     /// Limited wars (Beta, #4041): a captured city is only occupied until a Peace settles who
@@ -480,12 +475,6 @@ impl RuleExperiments {
             ),
             (Grow, _) => 0,
         }
-    }
-
-    /// Whether a city can stand outside its holder's economy: an outpost of the Provinces beta or
-    /// a city occupied in a limited war (`provinces::is_unannexed_outpost`).
-    pub fn outposts(self) -> bool {
-        self.provinces || self.limited_wars
     }
 
     /// Whether `rule` is switched off.
@@ -606,7 +595,6 @@ impl RuleExperiments {
             "market-plunder" => self.market_plunder = true,
             "wall-masonry" => self.wall_masonry = true,
             "start-met" => self.start_met = true,
-            "score-victory" => self.score_victory = true,
             "industry" => self.industry = true,
             "provinces" => self.provinces = true,
             "limited-wars" => self.limited_wars = true,

@@ -5,7 +5,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 202 (2026-12-30).** An attack shows the attacked team the attacker's tile for its next turn, not only the unit (#4204). Before, the unit was listed on a tile still in fog and could not be shot back at.
+**Rules 206 (2026-12-30).** An attack shows the attacked team the attacker's tile for its next turn, not only the unit (#4204). Before, the unit was listed on a tile still in fog and could not be shot back at.
+
+**Rules 203 (2026-12-30).** Provinces (Beta) replaces Provinces & Outposts (#4107, see `cities-and-production.md`). Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and drops the old beta's city fields. The analysis upgrade path reads older saves; normal play rejects them.
+
+**Rules 202 (2026-12-29).** Blitz is removed (#4223; decision `docs/design/decisions/2026-12/29-remove-blitz.md`), with the empire score only it used: `GameSetup::blitz`, `RuleExperiments::score_victory`, `PlayerPublic::score` and `EmpireHistory::score` are gone. A standard game plays exactly as before. A Blitz save or recording is refused with its reason (`wasm::json::refuse_blitz`), never replayed as a standard game.
 
 **Rules 201 (2026-12-30).** Limited wars (Beta, #4124): a team may impose Peace on an enemy with no free city: see `diplomacy.md` "Limited wars". `Order::ProposeSettlement` gains `impose` and `Settlement` gains `imposed`, both omitted when false. A game without the beta plays as in 200.
 

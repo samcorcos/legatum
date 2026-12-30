@@ -741,7 +741,8 @@ impl Planner<'_> {
             .filter(|p| p.proposer == v.me)
             .flat_map(|p| p.resources.iter())
             .filter(|t| t.resource == resource && t.amount < 0)
-            .map(|t| -t.amount)
+            // Sum magnitudes: Rust 1.98.1 can get a sum of negations wrong on arm64 (#4199).
+            .map(|t| t.amount.abs())
             .sum();
         let already_incoming = pending_imports
             + self
@@ -1141,7 +1142,8 @@ impl Planner<'_> {
             .proposals
             .iter()
             .filter(|p| p.proposer == v.me && p.food_per_turn < 0)
-            .map(|p| -p.food_per_turn)
+            // Sum magnitudes, as in `resource_buy_gold` (#4199).
+            .map(|p| p.food_per_turn.abs())
             .sum();
         let need: i32 = self
             .ctx
@@ -3773,6 +3775,26 @@ mod tests {
     }
 
     #[test]
+    fn every_pending_food_request_counts_toward_hunger() {
+        let mut s = peaceful_deals_game(2);
+        let city = s.cities.values_mut().find(|c| c.owner == PlayerId(0));
+        city.unwrap().population = 30;
+        let mut v = player_view(&s, PlayerId(0));
+        let need = planner(&v).food_need();
+        let mut pending = 0;
+        // Four or more items reach the unrolled loop that Rust 1.98.1 miscompiled on arm64.
+        for food in 1..=5 {
+            let mut request = peace_from_enemy(0);
+            request.proposer = PlayerId(0);
+            request.food_per_turn = -food;
+            v.diplomacy.proposals.push(request);
+            pending += food;
+            assert!(need > pending, "the city must stay hungry: {need}");
+            assert_eq!(planner(&v).food_need(), need - pending);
+        }
+    }
+
+    #[test]
     fn only_recurring_payments_can_buy_grain_and_suspended_promises_stay_reserved() {
         let mut s = peaceful_deals_game(3);
         s.cities
@@ -4539,6 +4561,39 @@ mod tests {
                 affordable: true
             }
         );
+    }
+
+    #[test]
+    fn every_requested_resource_term_counts_as_already_incoming() {
+        let mut s = peaceful_deals_game(2);
+        // One unsupplied Forge: the first Iron is worth buying, the second is not.
+        let city = s.cities.values_mut().find(|c| c.owner == PlayerId(0));
+        let buildings = &mut city.unwrap().buildings;
+        buildings.insert(legatum_core::BuildingKind::Forge);
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        visibility::update_explored(&mut s);
+        let mut v = player_view(&s, PlayerId(0));
+        assert!(planner(&v).resource_buy_gold(Resource::Iron, 2) > 0);
+
+        let term = |resource| ResourceTerm {
+            resource,
+            amount: -1,
+        };
+        let mut request = peace_from_enemy(0);
+        request.proposer = PlayerId(0);
+        v.diplomacy.proposals.push(request);
+        // Four or more terms reach the unrolled loop that Rust 1.98.1 miscompiled on arm64.
+        let mut requests = vec![vec![term(Resource::Iron); 4]];
+        for slot in 0..Resource::STRATEGIC.len() {
+            let mut terms = Resource::STRATEGIC.map(term);
+            terms.swap(0, slot);
+            requests.push(terms.to_vec());
+        }
+        for terms in requests {
+            v.diplomacy.proposals[0].resources = terms.clone();
+            let bid = planner(&v).resource_buy_gold(Resource::Iron, 2);
+            assert_eq!(bid, 0, "the Iron is already requested: {terms:?}");
+        }
     }
 
     #[test]

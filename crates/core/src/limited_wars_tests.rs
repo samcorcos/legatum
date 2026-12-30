@@ -983,26 +983,17 @@ fn the_announcement_reopens_the_talks() {
 }
 
 #[test]
-fn an_occupied_city_seats_no_province() {
+fn an_occupied_city_joins_no_province_until_it_is_yours() {
     let mut w = world();
     w.s.setup.rule_experiments.provinces = true;
+    crate::provinces::reconcile(&mut w.s, &mut Vec::new());
     let town = w.b[1];
     take(&mut w.s, town, A);
-    for t in [TechId::Engineering, TechId::Feudalism] {
-        w.s.player_mut(A).techs.insert(t);
-    }
-    let c = w.s.cities.get_mut(&town).unwrap();
-    c.buildings.insert(BuildingKind::Roadworks);
-    c.resistance = 0;
-    let why = refused(
-        &w.s,
-        A,
-        Order::SetProvinceSeat {
-            city: town,
-            active: true,
-        },
-    );
-    assert!(why.contains("occupied"), "{why}");
+    let (s, _) = turn(&w.s, &[]);
+    let own = &s.player(A).provinces;
+    assert!(!own.hand_run.contains(&town) && own.of(town).is_none());
+    // Its rightful owner keeps the place for it.
+    assert!(s.player(B).provinces.hand_run.contains(&town));
 }
 
 #[test]
@@ -1287,7 +1278,7 @@ fn aircraft_lost_with_their_city_count() {
     assert_eq!(losses(&s), [0, 2]);
 }
 
-/// India's network, the price of a Settler and of an Alliance, the score and the Diwan count the
+/// India's network, the price of a Settler and of an Alliance, and the Diwan count the
 /// cities an empire owns: an occupied one joins them with the Peace that keeps it.
 #[test]
 fn an_occupied_city_changes_no_price_and_links_no_network() {
@@ -1308,7 +1299,6 @@ fn an_occupied_city_changes_no_price_and_links_no_network() {
             economy::production_cost(s, A, settler),
             economy::city_totals(s, capital).food,
             action,
-            crate::scoring::score_parts(s, A)[0].1,
         )
     };
     let before = read(&w.s);
@@ -1329,7 +1319,7 @@ fn an_occupied_city_changes_no_price_and_links_no_network() {
     let mut kept = w.s.clone();
     kept.cities.get_mut(&near).unwrap().occupied_from = None;
     let after = read(&kept);
-    assert!(after.0 > before.0 && after.1 > before.1 && after.3 > before.3);
+    assert!(after.0 > before.0 && after.1 > before.1);
     assert!(after.2 > before.2, "{after:?}");
     assert_eq!(
         capital(&kept, &mut cache),
@@ -1460,8 +1450,13 @@ fn occupied_people_break_no_tie() {
     }
     w.s.turn = 50;
     toll(&mut w.s, A, B).since = 49;
-    w.s.setup.turn_limit = Some(50);
-    w.s.setup.rule_experiments.score_victory = true;
+    // Both complete a hold this turn, level on VP: population decides, and it is level too.
+    w.s.setup.rule_experiments.vp_target = Some(1);
+    for p in [A, B] {
+        crate::missions::fixture::score(&mut w.s, p, 1);
+        let team = w.s.team_of(p);
+        w.s.vp_holds.insert(team, crate::data::VP_HOLD_TURNS - 1);
+    }
     let (s, _) = turn(&w.s, &[]);
     assert!(s.finished);
     assert_eq!(s.winner, None);

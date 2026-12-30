@@ -43,7 +43,7 @@ it('the Inca Tambos card gives Food, not Gold, and describes only the Tambos', (
   const tambos: ProductionItem = { kind: 'Building', building: 'Roadworks' };
   expect(itemSummary(tambos, 'Inca')).toMatch(/^\+1 Food; links cities within 10 tiles \(14 with Railways\)$/);
   expect(itemDescription(tambos, 'Inca')).not.toMatch(/Gold|Warak/);
-  expect(itemDescription(tambos, 'Inca')).toBe('Friendly units resting here heal +10 health faster.');
+  expect(itemDescription(tambos, 'Inca')).toBe('Units resting here heal 10 more health.');
 });
 
 it('the Inca Grand Canal card says Food, as core gives it, and other empires keep Gold', () => {

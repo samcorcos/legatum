@@ -53,19 +53,13 @@ fn narrow_input_json(view: &PlayerView) -> String {
         .players
         .iter()
         .map(|p| {
-            let mut obj = json!({
+            json!({
                 "id": p.id,
                 "name": p.name,
                 "faction": p.faction,
                 "team": p.team,
                 "alive": p.alive,
-            });
-            if !p.score.is_empty() {
-                obj.as_object_mut()
-                    .unwrap()
-                    .insert("score".into(), json!(p.score));
-            }
-            obj
+            })
         })
         .collect();
     let standings: Vec<Value> = view
@@ -76,7 +70,6 @@ fn narrow_input_json(view: &PlayerView) -> String {
     json!({
         "me": view.me,
         "team": view.team,
-        "finished": view.finished,
         "winner": view.winner,
         "players": players,
         "standings": standings,

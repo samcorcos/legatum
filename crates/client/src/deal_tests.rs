@@ -40,7 +40,6 @@ fn game() -> GameState {
         barbarians: false,
         rule_experiments: Default::default(),
         deals: true,
-        blitz: false,
         industry: false,
     };
     let mut state = legatum_core::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));

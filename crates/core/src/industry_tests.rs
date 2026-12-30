@@ -2527,37 +2527,6 @@ mod nitrogen {
     }
 
     #[test]
-    fn a_garrison_protects_deposits_but_cannot_run_an_outpost_ammonia_plant() {
-        use crate::provinces::CityDisposition::{Annexed, Occupied, Pending};
-
-        let mut s = fixture();
-        s.setup.rule_experiments.provinces = true;
-        let pos = s.cities[&FIELDS].pos;
-        spawn_unit(&mut s, OWNER, UnitKind::Spearman, pos);
-        put_deposit(&mut s, OWNER, FIELDS, pos.neighbors()[0], Resource::Coal);
-        let coal = resources::supplied(&s, OWNER, Resource::Coal);
-        install(&mut s, FIELDS, BuildingKind::Factory);
-        install(&mut s, FIELDS, BuildingKind::HaberBoschPlant);
-        install(&mut s, FACTORY, BuildingKind::Mill);
-        install(&mut s, FACTORY, BuildingKind::FertilizerWorks);
-        for (disposition, niter) in [(Annexed, 2), (Pending, 0), (Occupied, 0), (Annexed, 2)] {
-            s.cities.get_mut(&FIELDS).unwrap().disposition = disposition;
-            resources::update_supply(&mut s, &mut vec![]);
-            assert_eq!(resources::supplied(&s, OWNER, Resource::Coal), coal);
-            assert_eq!(resources::supplied(&s, OWNER, Resource::Niter), niter);
-            assert_eq!(industry::supply_summary(&s, OWNER).steel_supply, 1);
-            assert_eq!(
-                resources::building_is_working(
-                    &s,
-                    &s.cities[&FACTORY],
-                    BuildingKind::FertilizerWorks
-                ),
-                niter > 0
-            );
-        }
-    }
-
-    #[test]
     fn captured_plant_only_supplies_new_owner_after_resistance() {
         let mut s = fixture();
         let captor = PlayerId(1);

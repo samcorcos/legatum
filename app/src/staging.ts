@@ -43,7 +43,7 @@ export interface StagingConfig {
   ai_alliances?: boolean;
   /** Deals (rules 61); hosts from before deals omit it (read as off). New rooms turn it on. */
   deals?: boolean;
-  /** Provinces & Outposts (Beta) (#3333); omitted when off. */
+  /** Provinces (Beta) (#4107); omitted when off. */
   provinces?: boolean;
   /** Limited wars (Beta) (#4041); omitted when off. */
   limited_wars?: boolean;
@@ -148,9 +148,9 @@ export function configFromLobby(l: Lobby): StagingConfig {
     ...(l.turnTimerSeconds ? { turn_timer_seconds: l.turnTimerSeconds } : {}),
     // Deals are on in every new game, online too (the host's WASM passes it to the setup).
     deals: true,
-    ...(l.provinces && !l.blitz ? { provinces: true } : {}),
-    ...(l.limitedWars && !l.blitz ? { limited_wars: true } : {}),
-    ...(l.colonies && !l.blitz ? { colonies: true } : {}),
+    ...(l.provinces ? { provinces: true } : {}),
+    ...(l.limitedWars ? { limited_wars: true } : {}),
+    ...(l.colonies ? { colonies: true } : {}),
     seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}) })),
   };
 }

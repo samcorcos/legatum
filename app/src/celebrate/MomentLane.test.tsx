@@ -775,7 +775,7 @@ describe('celebration lane state machine safety (#3251)', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
     const report = useGame.getState().report!;
     const base = report.moments![0][0];
-    const fakeVp = { amount: 1, total: 2, target: 10, name: 'Wonder', how: 'You built it.', keep: '', teammate: null, next: null, also: null, hold: null, track: [], ours: [0], scoreVp: null } as never;
+    const fakeVp = { amount: 1, total: 2, target: 10, name: 'Wonder', how: 'You built it.', keep: '', teammate: null, next: null, also: null, hold: null, track: [], ours: [0] } as never;
     const collision = { ...base, id: 'nw-with-vp', naturalWonder: 'IguazuFalls' as const, vp: fakeVp, title: 'Iguazu Falls' };
     expect(momentPresentation(collision, false)).toEqual({ kind: 'wonder', card: collision });
 
