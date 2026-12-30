@@ -603,7 +603,7 @@ const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   },
   Inca: {
     'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.`,
-    'b:Roadworks': `Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`,
+    'b:Roadworks': `Units resting here heal ${RULES.tambosHealBonus} more health.`,
   },
 };
 /** The build card's own line for a faction piece: the effect first, short enough to read whole in

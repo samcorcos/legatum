@@ -99,7 +99,7 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
       against: building('Roadworks'),
       rules: [
         { text: `Links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways).`, tone: 'good' },
-        { text: `Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`, tone: 'good' },
+        { text: `Units resting here heal ${RULES.tambosHealBonus} more health.`, tone: 'good' },
       ],
     },
     'u:Archer': {
