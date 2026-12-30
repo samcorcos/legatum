@@ -357,8 +357,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
       `${p.seat()} holds the last capital: every rival's capital has fallen`, `${p.seat()} is the last team standing`, 'another way',
     ]),
   }),
-  ProvinceFormed: (p) => ({ owner: p.player(false), seat: p.city(), name: 'Bern', at: p.tile() }),
-  CityDispositionSet: (p) => ({ owner: p.player(false), city: p.city(), disposition: p.of(['Annex', 'Occupy', 'Raze'] as const) }),
+  ProvinceFormed: (p) => ({ owner: p.player(false), city: p.city(), name: 'Raetia', at: p.tile() }),
   GameDrawn: () => ({ reason: 'the top teams are tied' }),
 };
 const TYPES = Object.keys(BUILD) as Type[];

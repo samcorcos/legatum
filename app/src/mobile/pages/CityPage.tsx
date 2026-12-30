@@ -7,11 +7,11 @@
 import { cityMissionLines, MISSION_ICON, savingWarning } from '../../missions/model';
 import { openMissions } from '../../missions/state';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } from '../../automation';
+import { cityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
-import { AskCity } from '../shared';
+import { AskCity, FocusPicker } from '../shared';
 import { plannedGrowth } from '../../citiesOverview';
 import { claimSummary, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
@@ -24,25 +24,8 @@ import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOr
 import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
 import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
 import { captureBounty } from '../../foreignCity';
-import {
-  PROVINCE_PROGRAMMES,
-  canEstablishProvinceSeat,
-  effectiveProvinceOverride,
-  effectiveProvinceProgramme,
-  effectiveProvinceSeat,
-  isProvinceManagedMember,
-  isUnannexedOutpost,
-  outpostGarrisoned,
-  pendingDispositionOrder,
-  programmeSummary,
-  provinceForSeat,
-  withCityDisposition,
-  withProvinceOverride,
-  withProvinceProgramme,
-  withProvinceSeat,
-  withoutCityDisposition,
-} from '../../provinces';
-import { isOccupied } from '../../limitedWars';
+import { FOCUS_RULE, GOVERNOR_BOOST_PERCENT, governorNext, onlyGovernor, OWN_PICK_NOTE, provinceOf, provincesOn, runsItself } from '../../provinces';
+import { isOccupied, occupiedLine } from '../../limitedWars';
 import { razeOffered, razeStep, withRaze, withoutRaze } from '../../razeOrders';
 import { useFocusBack } from '../../useFocusBack';
 import { useGame } from '../../store';
@@ -102,19 +85,10 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const automated = !!cityAutomationFocus(city.id, view, orders);
   const now = cityNow({ view, city, orders, errors }, automated);
   const occupied = cityOccupiedLine(view, city);
-  const unannexed = (Boolean(view.rule_experiments?.provinces) || isOccupied(city)) && isUnannexedOutpost(city);
-  const provinceMember = !unannexed && isProvinceManagedMember(view, city, orders);
-  const provincesOn = Boolean(view.rule_experiments?.provinces) && city.owner === view.me && !unannexed;
-  const isSeat = provincesOn && effectiveProvinceSeat(city, orders);
-  const standingSeat = Boolean(d.province_seat);
-  const seatId = provincesOn && !isSeat ? d.province_of ?? null : null;
-  const canMakeSeat = provincesOn && !isSeat && canEstablishProvinceSeat(view, city, orders);
-  const disp = d.disposition ?? 'Annexed';
-  const pendingDisp = unannexed ? pendingDispositionOrder(orders, city.id) : undefined;
-  const garrisoned = unannexed && disp === 'Occupied' ? outpostGarrisoned(view, city) : false;
-  const canOccupy = !city.original_capital && !city.is_capital && city.founder !== view.me;
-  const dispRazeBlocked = Boolean(d.raze_blocker || city.original_capital);
-  const cards = occupied || unannexed ? [] : buildCards({ view, city, orders, errors }, null);
+  const enemy = view.players.find((p) => p.id === city.occupied_from)?.team;
+  const held = isOccupied(city), province = held ? undefined : provinceOf(view, city.id);
+  const next = province ? governorNext(view, city, orders, act.queue) : null;
+  const cards = occupied || held ? [] : buildCards({ view, city, orders, errors }, null);
   const refused = errorsWhere(orders, errors, (o) => isProductionOrder(o, city.id))[0];
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const buyingPrice = buying ? [...purchases.options.values()].find((p) => p.selected)?.cost ?? null : null;
@@ -137,8 +111,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   // after its line's lead). A kind with a single build joins the others under "Other builds".
   // The one you built closes the World wonders group, which then stands even with one card or none; the Mongols' Yam
   // Relay line closes Buildings.
-  const built = occupied || unannexed ? null : ownWonder(view);
-  const yam = occupied || unannexed ? null : yamRelayHint(view, city);
+  const built = occupied || held ? null : ownWonder(view);
+  const yam = occupied || held ? null : yamRelayHint(view, city);
   const wonderRows = !!built;
   const byKind = new Map<CardKind, BuildCard[]>();
   for (const c of cards) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), c]);
@@ -177,8 +151,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const razeLoss = razeAsk ? razeLossLines(razeLosses(view, city, orders, client)) : [];
   const editOrders = useGame.getState().editOrders;
   const meter = (value: number, max: number, color: string) => <span className="m-meter m-row-meter" role="img" aria-label={`${value} of ${max}`}><i style={{ width: `${Math.min(100, Math.round((100 * value) / Math.max(1, max)))}%`, background: color }} /></span>;
-  const kicker = unannexed
-    ? `${disp === 'Pending' ? 'Conquered city' : 'Occupied outpost'} · ${city.population} population`
+  const kicker = held ? `Occupied city · ${city.population} population`
     : `${city.is_capital ? 'Your capital' : 'Your city'} · ${city.population} population`;
   const gold = purchases.gold.toLocaleString('en-US');
   // A row past the fold stays mounted, hidden, so the advisor can find it and ring the All row first.
@@ -229,221 +202,27 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
       </header>
       <div className="m-sheet-body">
         <div className="m-cstats big" data-testid="city-page-yields"><CityStats city={city} view={view} big /></div>
-        {!done && !occupied && !unannexed && !provinceMember && !razing && city.owner === view.me && <AskCity key={city.id}
+        {!done && !occupied && !held && !runsItself(view, city) && !razing && city.owner === view.me && <AskCity key={city.id}
           view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={planned} idle={d.idle_yields ?? d.yields} queue={act.queue}
           producing={act.producing} turns={buildTurns} warning={cityProductionWarning(city, orders, faction, view)}
           options={d.resistance > 0 ? [] : cards.flatMap(c => c.state === 'ready' && c.option ? [c.option] : [])} />}
 
-        {unannexed && <>
-          <h3 className="m-sec">{disp === 'Pending' ? 'Conquest disposition' : 'Occupied outpost'}</h3>
-          <ul className="m-rows" data-testid={disp === 'Pending' ? 'conquest-disposition-card' : 'occupied-outpost-card'} data-advisor-target={disp === 'Pending' ? 'conquestDisposition' : undefined}>
-            {disp === 'Occupied' && (
-              <Row
-                testId="outpost-garrison-status"
-                tone={garrisoned ? undefined : 'alarm'}
-                art={<Emblem tone={garrisoned ? 'good' : 'alarm'}><Icon name="fortify" size={18} /></Emblem>}
-                line={<b>{garrisoned ? 'Garrisoned outpost' : 'Ungarrisoned outpost'}</b>}
-                sub={garrisoned ? 'No upkeep · deposits and roads active' : 'No upkeep · station your military unit here to use deposits and roads'}
-              />
-            )}
-            {pendingDisp && (
-              <Row
-                testId="disposition-queued"
-                art={<Emblem tone="good"><Icon name="ui-check" size={18} /></Emblem>}
-                line={<>Queued: <b>{pendingDisp.disposition}</b> at turn end</>}
-                sub="Tap to undo"
-                onClick={done ? undefined : () => { editOrders((list) => withoutCityDisposition(list, city.id)); setRazeAsk(false); feel.select(); }}
-              />
-            )}
-            {razeAsk ? (
-              <li data-testid="raze-confirm" role="alertdialog" aria-label={`Raze ${city.name}?`}><div className="m-raze-ask">
-                <p className="m-raze-q"><b>Raze {city.name}?</b> {razePop <= 1 ? 'It is destroyed at the end of this turn.' : `It loses 1 population a turn and is destroyed in ${razeLeft}.`}</p>
-                {(razeLoss.length > 0 || !noGold) && <p className="m-raze-loses">{razeLoss.length > 0 && `It also destroys: ${razeLoss.join('; ')}.`}{razeLoss.length > 0 && !noGold && ' '}{!noGold && `+${razePop * goldPerPop} Gold in all.`}</p>}
-                <div className="m-raze-buttons">
-                  <button type="button" className="m-btn grow" data-testid="raze-keep" autoFocus onClick={keep}>Keep it</button>
-                  <button type="button" className="m-btn grow danger" data-testid="raze-confirm-go" disabled={done}
-                    onClick={() => { editOrders((list) => withCityDisposition(list, city.id, 'Raze'), 'commit'); setRazeAsk(false); feel.commit(); }}>Raze {city.name}</button>
-                </div>
-              </div></li>
-            ) : <>
-              <Row
-                testId={disp === 'Pending' ? 'disposition-annex' : 'outpost-annex'}
-                art={<Emblem><Icon name="city" size={18} /></Emblem>}
-                line={<b>Annex {city.name}</b>}
-                sub={d.annex_remaining_production ? `Becomes a full city after resistance ends · needs ${d.annex_remaining_production} Production for Pattern` : 'Becomes a full city after resistance ends.'}
-                onClick={done ? undefined : () => { editOrders((list) => withCityDisposition(list, city.id, 'Annex'), 'commit'); feel.commit(); }}
-                end={<Chev />}
-              />
-              {disp === 'Pending' && canOccupy && (
-                <Row
-                  testId="disposition-occupy"
-                  art={<Emblem><Icon name="fortify" size={18} /></Emblem>}
-                  line={<b>Occupy as outpost</b>}
-                  sub="No upkeep. Your military unit keeps roads and deposits active here."
-                  onClick={done ? undefined : () => { editOrders((list) => withCityDisposition(list, city.id, 'Occupy'), 'commit'); feel.commit(); }}
-                  end={<Chev />}
-                />
-              )}
-              <li data-testid={disp === 'Pending' ? 'disposition-raze' : 'outpost-raze'}>
-                <button type="button" ref={razeButton.ref} className="m-row" disabled={done || dispRazeBlocked} onClick={() => { setRazeAsk(true); feel.select(); }}>
-                  <span className="m-row-art m-emblem"><Icon name="ui-alert" size={18} /></span>
-                  <span className="m-row-text">
-                    <span className="m-row-line"><b>Raze {city.name}</b></span>
-                    <small>{dispRazeBlocked ? (d.raze_blocker ?? 'An original capital cannot be razed') : `Gone in ${razeLeft}${noGold ? '' : ` · +${goldPerPop} Gold a turn`}`}</small>
-                  </span>
-                  {!dispRazeBlocked && <Chev />}
-                </button>
-              </li>
-            </>}
+        {held && <>
+          <h3 className="m-sec">Occupied city</h3>
+          <ul className="m-rows" data-testid="occupied-city-card">
+            <Row art={<Emblem><Icon name="fortify" size={18} /></Emblem>} line={occupiedLine(view, city)} />
+            {enemy !== undefined && !done && <Row testId="occupied-peace" art={<Emblem><Icon name="ui-check" size={18} /></Emblem>} line={<b>Offer Peace</b>} sub="Settle who keeps it" end={<Chev />}
+              onClick={() => { onClose(); useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace' } }); feel.select(); }} />}
           </ul>
         </>}
 
-        {isSeat && (() => {
-          const province = provinceForSeat(view, city.id);
-          const currentProgramme = province?.programme ?? 'Develop';
-          const programme = effectiveProvinceProgramme(city.id, view, orders);
-          const members = (province?.members ?? [])
-            .map((id) => view.cities.find((c) => c.id === id))
-            .filter((c): c is CityView => Boolean(c));
-          const patternNames = (province?.pattern ?? []).map((b) => itemName({ kind: 'Building', building: b }, faction));
-          const remaining = province?.remaining_pattern_production ?? 0;
-          const eta = province?.estimated_turns;
-          return <section data-testid="province-seat-card" aria-label={`Provincial Seat ${city.name}`}>
-            <h3 className="m-sec">Provincial Seat</h3>
-            {!standingSeat && <p className="m-hint">Provincial Seat starts when you end the turn.</p>}
-            <div className="m-seg" role="radiogroup" aria-label="Standing programme" data-testid="province-programme-picker" data-advisor-target="provinceProgramme">
-              {PROVINCE_PROGRAMMES.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  role="radio"
-                  aria-checked={programme === p}
-                  className={programme === p ? 'on' : ''}
-                  data-testid={`province-programme-${p.toLowerCase()}`}
-                  disabled={done || !standingSeat}
-                  onClick={() => { editOrders((list) => withProvinceProgramme(list, city.id, p, currentProgramme), 'commit'); feel.select(); }}
-                >
-                  <b>{p}</b>
-                </button>
-              ))}
-            </div>
-            <p className="m-hint" data-testid="province-programme-summary">{programmeSummary(programme, faction)}</p>
-            <ul className="m-rows">
-              {province && (
-                <Row
-                  testId="province-pattern"
-                  art={<Emblem><Icon name="city" size={18} /></Emblem>}
-                  line={<b>{patternNames.length ? `Pattern: ${patternNames.join(', ')}` : 'Pattern: no buildings yet'}</b>}
-                  sub={remaining <= 0 ? 'Pattern complete' : `${remaining} Production left${eta != null ? ` · ~${eta} turn${eta === 1 ? '' : 's'}` : ''}`}
-                />
-              )}
-              {members.map((m) => {
-                const manual = effectiveProvinceOverride(m, orders);
-                return (
-                  <Row
-                    key={m.id}
-                    testId={`province-member-${m.id}`}
-                    art={<Emblem><Icon name="city" size={18} /></Emblem>}
-                    line={<><b>{m.name}</b>{manual ? ' · Manual' : ''}</>}
-                    sub={manual ? 'Managed manually' : `Managed by ${city.name}`}
-                    onClick={() => { onClose(); useGame.getState().select({ kind: 'city', id: m.id }, true); feel.select(); }}
-                    end={<Chev />}
-                  />
-                );
-              })}
-              {!done && (
-                <Row
-                  testId="province-retire-seat"
-                  art={<Emblem><Icon name="ui-cross" size={16} /></Emblem>}
-                  line={<b>{standingSeat ? 'Retire Seat' : 'Undo Seat'}</b>}
-                  sub={standingSeat ? 'At turn end, another nearby Seat can take over.' : 'Cancel establishing this Provincial Seat'}
-                  onClick={() => { editOrders((list) => withProvinceSeat(list, city.id, false, standingSeat), 'commit'); feel.select(); }}
-                />
-              )}
-            </ul>
-          </section>;
-        })()}
+        {province && <section data-testid="city-province" aria-label={province.name}>
+          <h3 className="m-sec">{province.name}</h3>
+          <FocusPicker province={province} orders={orders} disabled={done} className="m-seg pv-seg" />
+          <p className="m-hint">{FOCUS_RULE}</p>
+        </section>}
 
-        {seatId !== null && (() => {
-          const seatCity = view.cities.find((c) => c.id === seatId);
-          const province = provinceForSeat(view, seatId);
-          const programme = effectiveProvinceProgramme(seatId, view, orders);
-          const standingManual = Boolean(d.province_manual_override);
-          const manual = effectiveProvinceOverride(city, orders);
-          const seatName = seatCity?.name ?? province?.name ?? 'Provincial Seat';
-          return <section data-testid="city-province-card" aria-label={`Province of ${seatName}`}>
-            <h3 className="m-sec">Province</h3>
-            <ul className="m-rows">
-              <Row
-                testId="province-jump-seat"
-                art={<Emblem><Icon name="city" size={18} /></Emblem>}
-                line={<><b>{seatName}</b> · {programme}</>}
-                sub={manual ? 'Manual override on' : `Managed by ${seatName}`}
-                onClick={seatCity ? () => { onClose(); useGame.getState().select({ kind: 'city', id: seatCity.id }, true); feel.select(); } : undefined}
-                end={seatCity ? <Chev /> : undefined}
-              />
-              <li>
-                <button
-                  type="button"
-                  className="m-row m-switch-row"
-                  role="switch"
-                  data-testid="province-override-toggle"
-                  data-advisor-target="provinceOverride"
-                  aria-checked={manual}
-                  disabled={done}
-                  onClick={() => {
-                    editOrders((list) => {
-                      const nextManual = !manual;
-                      let next = withProvinceOverride(list, city.id, nextManual, standingManual);
-                      if (!nextManual && storedCityAutomationFocus(city.id, view, next)) {
-                        next = d.build_automation
-                          ? setCityAutomation(next, city.id, null)
-                          : next.filter((o) => !(o.type === 'SetCityAutomation' && o.city === city.id));
-                      }
-                      return next;
-                    }, 'commit');
-                    feel.select();
-                  }}
-                >
-                  <span className="m-row-art m-emblem"><YieldIcon k="production" size={18} /></span>
-                  <span className="m-row-text">
-                    <span className="m-row-line"><b>Manage city manually</b></span>
-                    <small>{manual ? 'You choose builds here; tap to return to province' : `${seatName} schedules local builds; tap to take control`}</small>
-                  </span>
-                  <span className={`m-switch${manual ? ' on' : ''}`} aria-hidden="true" />
-                </button>
-              </li>
-              {canMakeSeat && !done && (
-                <Row
-                  testId="province-make-seat"
-                  art={<Emblem><Icon name="city" size={18} /></Emblem>}
-                  line={<b>{standingSeat ? 'Restore Provincial Seat' : 'Make Provincial Seat'}</b>}
-                  sub={standingSeat ? 'Cancel retiring this Provincial Seat' : 'Manage nearby annexed cities with a standing programme'}
-                  onClick={() => { editOrders((list) => withProvinceSeat(list, city.id, true, standingSeat), 'commit'); feel.select(); }}
-                  end={<Chev />}
-                />
-              )}
-            </ul>
-          </section>;
-        })()}
-
-        {seatId === null && canMakeSeat && !done && (
-          <section data-testid="province-make-seat-card" aria-label="Establish Provincial Seat">
-            <h3 className="m-sec">Province</h3>
-            <ul className="m-rows">
-              <Row
-                testId="province-make-seat"
-                art={<Emblem><Icon name="city" size={18} /></Emblem>}
-                line={<b>{standingSeat ? 'Restore Provincial Seat' : 'Make Provincial Seat'}</b>}
-                sub={standingSeat ? 'Cancel retiring this Provincial Seat' : 'Manage nearby annexed cities with a standing programme'}
-                onClick={() => { editOrders((list) => withProvinceSeat(list, city.id, true, standingSeat), 'commit'); feel.select(); }}
-                end={<Chev />}
-              />
-            </ul>
-          </section>
-        )}
-
-        {!unannexed && <>
+        {!held && <>
         <h3 className="m-sec">Production</h3>
         <ul className="m-rows" data-testid="city-page-production">
           {occupied && <Row testId="city-occupied" tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Occupied</b>} sub={occupied} />}
@@ -451,11 +230,12 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {refusedRows(otherRefused, 'other')}
           {now.item ? <li data-testid="city-page-now"><div className="m-row">
             <ItemPicture item={now.item} faction={faction} size={40} className="m-row-art" />
-            <span className="m-row-text"><span className="m-row-line"><b>{now.name}</b></span><small>{now.level ? `${now.level} · ` : now.cost !== null ? `${now.stored} of ${now.cost} · ` : ''}{keepTogether(now.status)}{now.mission && !now.then && ` · ${now.mission}`}</small></span>
+            <span className="m-row-text"><span className="m-row-line"><b>{now.name}</b></span><small>{now.level ? `${now.level} · ` : now.cost !== null ? `${now.stored} of ${now.cost} · ` : ''}{keepTogether(now.status)}{now.mission && !now.then && ` · ${now.mission}`}{province && d.governed && !now.changed && ` · Governor’s choice, +${GOVERNOR_BOOST_PERCENT}%`}</small></span>
             {now.cost !== null && meter(now.stored, now.cost, now.underAttack ? 'var(--muted)' : 'var(--y-production)')}
-            {!done && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
+            {!done && !onlyGovernor(city, act.queue) && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
           </div></li>
-            : !occupied && <Row art={<Emblem><Icon name="city" size={18} /></Emblem>} line={now.choose ? <b>Choose what {city.name} builds</b> : <b>{now.provinceSeatName ? `${now.provinceSeatName} picks at turn end` : automated ? 'Automate picks at turn end' : 'Nothing to build'}</b>} sub={now.choose ? 'Pick from the builds below' : undefined} />}
+            : !occupied && <Row art={<Emblem><Icon name="city" size={18} /></Emblem>} line={now.choose ? <b>Choose what {city.name} builds</b> : <b>{now.picks ? `${now.picks} picks at turn end` : automated ? 'Automate picks at turn end' : 'Nothing to build'}</b>} sub={now.choose ? 'Pick from the builds below' : undefined} />}
+          {next && !now.then && <Row testId="governor-next" art={<Emblem><Icon name="city" size={18} /></Emblem>} line={<>Then <b>{next}</b></>} sub="The governor’s next choice" />}
           {now.then && <Row testId="queue-mission" art={<ItemPicture item={now.then.next} faction={faction} size={40} className="m-row-art" />} line={<b>{itemLabel(view, city, now.then.next)}</b>} sub={`For “${now.then.name}”${now.rows.length ? ', before your queue' : ''}`} />}
           {now.rows.map((r) => <li key={r.key} data-testid="city-page-queue-row"><div className="m-row">
             <ItemPicture item={r.item} faction={faction} size={40} className="m-row-art" />
@@ -469,7 +249,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             sub={now.banked.map((b) => `${b.name}: ${b.progress}${b.cost === null ? '' : ` of ${b.cost}`} kept${b.why ? ` (${b.why.charAt(0).toLowerCase()}${b.why.slice(1)})` : ''}`).join(' · ')} />}
           {growOption && <Row advisor="egyptGrow" testId="egypt-grow-instead" art={<ItemPicture item={growOption.item} faction={faction} size={40} className="m-row-art" />} line={<b>Grow instead</b>}
             sub={`Surplus Food goes into the ${act.producing ? itemName(act.producing, faction) : 'build'} now`} onClick={done ? undefined : () => act.build(growOption.item)} end={<Chev />} />}
-          {!occupied && !provinceMember && <li data-testid="city-automate"><button type="button" className="m-row m-switch-row" role="switch" data-advisor-target="automate" aria-checked={automated} disabled={done}
+          {!occupied && !provincesOn(view) && !d.colony && <li data-testid="city-automate"><button type="button" className="m-row m-switch-row" role="switch" data-advisor-target="automate" aria-checked={automated} disabled={done}
             onClick={() => { act.automate(!automated); feel.select(); }}>
             <span className="m-row-art m-emblem"><YieldIcon k="production" size={18} /></span>
             <span className="m-row-text"><span className="m-row-line"><b>Automate</b></span><small>{automated ? 'Your queue first, then builds that grow your economy' : 'Picks builds that grow your economy when the queue is empty'}</small></span>
@@ -478,7 +258,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
         </ul>
         </>}
 
-        {!noGold && !unannexed && <>
+        {!noGold && !held && <>
           <h3 className="m-sec">Gold</h3>
           <ul className="m-rows" data-testid="city-page-gold">
             {buying && <Row testId="pending-purchase" art={<ItemPicture item={buying.item} faction={faction} size={40} className="m-row-art" />} line={<>Buying <b>{itemLabel(view, city, buying.item)}</b></>}
@@ -499,7 +279,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
 
         <h3 className="m-sec">Growth and defence</h3>
         <ul className="m-rows" data-testid="city-page-city">
-          {!unannexed && growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : razing ? `Growth is paused while ${city.name} is being razed.` : foodTaken ? foodTaken.why : 'A city grows when it has Food left after its people eat.'}>
+          {!held && growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : razing ? `Growth is paused while ${city.name} is being razed.` : foodTaken ? foodTaken.why : 'A city grows when it has Food left after its people eat.'}>
             <span className="m-row-art m-emblem"><LineIcon name="grow" size={20} /></span>
             <span className="m-row-text"><span className="m-row-line"><b>{growth.state === 'growing' && growth.turns !== null ? `Grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'starving' ? 'Starving' : growth.state === 'resisting' ? 'Not growing while it resists' : razing ? 'Paused' : foodTaken ? foodTaken.word : growth.state === 'shortage' ? 'Short of Food' : 'Not growing'}</b></span>
               <small>{growth.state === 'starving' && growth.turns !== null ? `Loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : claim ? `Next tile ${claim.place}` : `${d.food_stored} of ${d.growth_threshold} Food`}</small></span>
@@ -547,12 +327,13 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
         <button type="button" className="m-link m-city-compare" data-testid="city-page-compare" onClick={() => { onClose(); useGame.getState().set({ citiesOpen: true }); feel.select(); }}>
           Cities<span aria-hidden="true"> ›</span></button>
 
+        {province && cards.length > 0 && <p className="m-hint" data-testid="own-pick-note">{OWN_PICK_NOTE}</p>}
         {groups.map((g) => groupView(g, <>{g.key === 'wonder' && wonderExtra}{g.key === yamHome && yamRow}</>))}
         {!yamHome && yamRow && <ul className="m-rows">{yamRow}</ul>}
 
 
 
-        {raze !== 'no' && !unannexed && <>
+        {raze !== 'no' && !held && <>
           <ul className="m-rows m-city-raze" data-testid="city-raze">
             {raze === 'capital'
               ? <Row testId="city-raze-never" art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Can't be razed</b>}

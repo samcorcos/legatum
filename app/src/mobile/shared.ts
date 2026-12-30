@@ -9,6 +9,9 @@ export { saveGameToFile, saveHostedGameToFile, useActivePlayClock, useLoadFromFi
 export { openGuide } from '../ui/guideState';
 /** Questions about your game: the city page's button, and the bar that answers. */
 export { AskCity } from '../ui/ask/AskCity';
+/** Provinces: what a governor puts first, and the choice of a city to run by hand. */
+export { FocusPicker, ReplacementChoice } from '../ui/ProvinceControls';
+export { ProvincePrompts } from '../ui/ProvincePrompts';
 export { AskBar } from '../ui/CommandBar';
 export { openAsk } from '../ui/ask/askState';
 /** A turn that will not finish: the desktop dialog's save path (the game file and its history), shared, not copied. */

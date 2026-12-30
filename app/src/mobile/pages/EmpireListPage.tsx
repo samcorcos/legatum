@@ -6,7 +6,7 @@
 // Army overview's (armyStatus.ts).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Star } from '../../brand/ornaments';
-import type { CityRow, CitySortKey } from '../../citiesOverview';
+import { cityGroups, replacementRows, type CityRow, type CitySortKey } from '../../citiesOverview';
 import { isNoGoldPlayer } from '../../data';
 import { feel } from '../../feel';
 import { withUpgrade } from '../../armyUpgrades';
@@ -17,6 +17,7 @@ import { thousands } from '../../score';
 import { signed } from '../../ui/bits';
 import { Icon, YieldIcon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
+import { FocusPicker, ReplacementChoice } from '../shared';
 import { ItemPicture } from '../trays/CityTray';
 import { armyList, ARMY_SORTS, cityList, citySorts, DEFAULT_PHONE_CITY_SORT, needYou, nextArmySort, nextCitySort, sortArmy, type ArmyRow, type ArmySortKey, type CityDoing } from './empireLists';
 import './empireList.css';
@@ -97,6 +98,8 @@ export function EmpireListPage({ view, onClose }: { view: PlayerView; onClose: (
   const [armyKey, setArmyKey] = useState<ArmySortKey>('idle');
   const sortKey = noGold && cityKey === 'gold' ? DEFAULT_PHONE_CITY_SORT : cityKey;
   const cities = useMemo(() => cityList(view, orders ?? [], sortKey), [view, orders, sortKey]);
+  const rows = cities.map((c) => c.row), doings = new Map(cities.map((c) => [c.row.id, c.doing]));
+  const groups = cityGroups(view, rows), replacements = replacementRows(view, rows);
   const army = useMemo(() => sortArmy(armyList(view, orders ?? [], errors ?? []), armyKey), [view, orders, errors, armyKey]);
   const canUpgrade = army.filter((r) => r.upgrade && !r.upgrade.queued).length;
   const upgrade = (row: ArmyRow) => {
@@ -154,7 +157,17 @@ export function EmpireListPage({ view, onClose }: { view: PlayerView; onClose: (
       </div>
       <div className="m-sheet-body">
         {tab === 'cities'
-          ? cities.length ? <ul className="m-rows" aria-label="Your cities">{cities.map(({ row, doing }) => <CityRowView key={row.id} row={row} doing={doing} sort={sortKey} noGold={noGold} faction={faction} onGo={() => go({ kind: 'city', id: row.id })} />)}</ul>
+          ? cities.length ? <>
+            {replacements.length > 0 && <section data-testid="list-replacements">
+              <h3 className="m-sec">Run another city yourself</h3>
+              <ReplacementChoice view={view} rows={replacements} orders={orders ?? []} disabled={view.finished || readOnly} compact />
+            </section>}
+            {groups.map((g) => <section key={g.key} data-testid="list-group" data-province={g.province?.id}>
+              {g.title && <h3 className="m-sec">{g.title}</h3>}
+              {g.province && <FocusPicker province={g.province} orders={orders ?? []} disabled={view.finished || readOnly} className="m-seg pv-seg" />}
+              <ul className="m-rows" aria-label={g.title ?? 'Your cities'}>{g.rows.map((row) => <CityRowView key={row.id} row={row} doing={doings.get(row.id)!} sort={sortKey} noGold={noGold} faction={faction} onGo={() => go({ kind: 'city', id: row.id })} />)}</ul>
+            </section>)}
+          </>
             : <p className="m-empty">No cities yet. A Settler founds one.</p>
           : army.length ? <ul className="m-rows" aria-label="Your army">{army.map((row) => <ArmyRowView key={`${row.air}-${row.id}`} row={row} faction={faction} finished={view.finished || readOnly} onGo={() => go({ kind: row.air ? 'air' : 'unit', id: row.id })} onUpgrade={() => upgrade(row)} onCancel={() => cancelUpgrade(row)} />)}</ul>
             : <p className="m-empty">No units.</p>}

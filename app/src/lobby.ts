@@ -47,7 +47,7 @@ export interface Lobby {
   blitz?: boolean;
   /** What picking Blitz set (the map and the empire count), so picking Standard again undoes it only if the player has not changed them. */
   blitzApplied?: { mapSize: MapSizeId; empires: number };
-  /** Provinces & Outposts (Beta) opt-in rule experiment (#3333). Standard games only. */
+  /** Provinces (Beta) opt-in rule experiment (#4107). Standard games only. */
   provinces?: boolean;
   /** Limited wars (Beta) opt-in rule experiment (#4041). Standard games only. */
   limitedWars?: boolean;
@@ -55,8 +55,8 @@ export interface Lobby {
 }
 
 export const MIN_SEATS = 2;
-/** Plain-language summary of Provinces & Outposts (Beta), shared by desktop and phone lobbies. */
-export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
+/** Plain-language summary of Provinces (Beta), shared by desktop and phone lobbies. */
+export const PROVINCES_DESCRIPTION = 'You run your first five cities. Governors develop the rest.';
 /** Plain-language summary of Limited wars (Beta), shared by desktop and phone lobbies. */
 export const LIMITED_WARS_DESCRIPTION = 'Captured cities stay occupied until Peace settles them. Heavy conquest unites neighbours, and long wars end by themselves.';
 /**
@@ -267,7 +267,7 @@ export function setColonies(l: Lobby, on: boolean): Lobby {
 }
 
 /**
- * Toggle Provinces & Outposts (Beta) (`crates/client/src/lobby.rs::set_provinces`). Standard games only.
+ * Toggle Provinces (Beta) (`crates/client/src/lobby.rs::set_provinces`). Standard games only.
  */
 export function setProvinces(l: Lobby, on: boolean): Lobby {
   const want = on && !l.blitz;

@@ -5,10 +5,7 @@
 
 use crate::city::{bearing, planned_yields, yield_lines};
 use crate::pickers::{item_name, unit_name};
-use crate::plan::{
-    Decision, Plan, is_unannexed_outpost, pending_disposition, pending_unit_order,
-    province_will_schedule_build,
-};
+use crate::plan::{Decision, Plan, governor_builds, pending_unit_order};
 use crate::purchase::city_automated;
 use legatum_core::data::{FOOD_PER_POP, building_family, is_aircraft};
 use legatum_core::economy::CityYields;
@@ -219,30 +216,15 @@ fn doing(
         turns: None,
         bad,
     };
-    let disp_choice = |c: legatum_core::CityDispositionChoice| match c {
-        legatum_core::CityDispositionChoice::Annex => "Annex",
-        legatum_core::CityDispositionChoice::Occupy => "Occupy",
-        legatum_core::CityDispositionChoice::Raze => "Raze",
-    };
-    if d.disposition == legatum_core::CityDisposition::Pending {
-        return match pending_disposition(&plan.orders, city.id) {
-            Some(choice) => simple(disp_choice(choice), false),
-            None => simple("Choose disposition", true),
-        };
-    }
-    if d.disposition == legatum_core::CityDisposition::Occupied {
-        return match pending_disposition(&plan.orders, city.id) {
-            Some(choice) => simple(disp_choice(choice), false),
-            None if city.occupied_from.is_some() => simple("Occupied", false),
-            None => simple("Outpost", false),
-        };
+    if d.occupied {
+        return simple("Occupied", false);
     }
     let queue = plan.production_queue(view, city.id);
     let Some(item) = queue.first().copied() else {
         return if tomb_on(view, &plan.orders) {
             simple("Royal Tomb", false)
-        } else if province_will_schedule_build(view, city, &plan.orders) {
-            simple(if d.colony { "Colony" } else { "Province" }, false)
+        } else if governor_builds(city) {
+            simple(if d.colony { "Colony" } else { "Governor picks" }, false)
         } else if city_automated(view, &plan.orders, city.id) {
             simple("Automated", false)
         } else {
@@ -339,7 +321,7 @@ pub fn city_list(view: &PlayerView, plan: &Plan, decisions: &[Decision]) -> Vec<
                 item: now.item,
                 turns: now.turns,
                 bad: now.bad,
-                production: if is_unannexed_outpost(d) {
+                production: if d.occupied {
                     0
                 } else {
                     yield_lines(view, c, yields, head)
@@ -347,8 +329,7 @@ pub fn city_list(view: &PlayerView, plan: &Plan, decisions: &[Decision]) -> Vec<
                         .find(|y| y.key == "production")
                         .map_or(0, |y| y.value)
                 },
-                // `pending_decisions` already excludes idle production during Royal Tomb while
-                // keeping unanswered conquest dispositions (e.g. Pending Smyrna).
+                // `pending_decisions` already excludes idle production during Royal Tomb.
                 waits: decisions
                     .iter()
                     .any(|x| matches!(x, Decision::City { id, .. } if *id == c.id)),

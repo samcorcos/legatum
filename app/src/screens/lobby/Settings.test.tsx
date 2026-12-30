@@ -65,7 +65,7 @@ it('offers Limited wars as a beta, off by default and off in Blitz', () => {
   expect(buildSetup(setBlitz(lobby, true)).rule_experiments?.limited_wars).toBeFalsy();
 });
 
-it('offers Provinces & Outposts in Advanced settings', () => {
+it('offers Provinces in Advanced settings', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();

@@ -1,0 +1,49 @@
+/* Provinces (Beta): the focus picker, the province card and the choice of a city to run by hand. */
+.pv-focus { display: inline-flex; border: 1px solid var(--frame); background: var(--panel); }
+.pv-focus button { flex: 1 1 auto; min-height: 28px; padding: 3px 8px; border: 0; border-left: 1px solid var(--rule); background: none; color: var(--ink); font: 600 12px/1.2 var(--sans); cursor: pointer; }
+.pv-focus button:first-child { border-left: 0; }
+.pv-focus button.on { background: var(--primary-bg); color: var(--primary-ink); }
+.pv-focus button:disabled { cursor: default; opacity: 0.6; }
+.pv-focus button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (hover: hover) { .pv-focus button:not(.on, :disabled):hover { background: var(--panel-3); } }
+
+.pv-card { display: grid; gap: 6px; }
+.pv-card-head { display: flex; align-items: baseline; gap: 8px; }
+.pv-card-head b { font: 600 16px/1.2 var(--display); }
+.pv-card-head small, .pv-note { color: var(--ink-2); font: 400 12px/1.4 var(--sans); }
+.pv-note { margin: 0; }
+.pv-card .pv-focus { display: flex; }
+
+.pv-replacements { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.pv-replacements li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; }
+.pv-replacements li > button { grid-area: 1 / 2 / span 2; }
+.pv-rep-name small { color: var(--ink-2); }
+.pv-rep-yields { display: inline-flex; gap: 8px; font: 600 13px/1.2 var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.pv-rep-yields span { display: inline-flex; align-items: center; gap: 3px; }
+.pv-chosen { display: flex; align-items: center; gap: 12px; margin: 0; }
+.pv-chosen > span { flex: 1 1 auto; }
+
+/* The governors' questions: a card over the map between the side panels, or a plate in the phone's notices column. */
+.pv-prompts { position: relative; display: grid; gap: 12px; padding: 10px 12px; overflow-y: auto; color: var(--ink); }
+.game > .pv-prompts {
+  position: absolute; top: 76px; z-index: 69; width: max-content; box-sizing: border-box; background: var(--panel); border: 1px solid var(--frame); border-left: 3px solid var(--ink); box-shadow: 2px 3px 0 var(--rule-2);
+  left: calc(var(--story-left, 16px) + (100% - var(--story-left, 16px) - var(--story-right, 16px)) / 2); transform: translateX(-50%);
+  max-width: min(440px, calc(100% - var(--story-left, 16px) - var(--story-right, 16px) - 16px)); max-height: min(320px, 45%);
+}
+/* The line about the last answer goes under the card, whose buttons stay still (ProvincePrompts.tsx measures it). */
+.game:has(> .pv-prompts) > .toast.decision-notice { top: calc(var(--prompts-bottom, 76px) + 8px); }
+.game:has(> .era-notice) > .pv-prompts { top: 136px; }
+.pv-prompts h3 { margin: 0 32px 2px 0; font: 600 18px/1.2 var(--display); }
+.pv-prompts-x { position: absolute; top: 4px; right: 4px; }
+.pv-prompts .btn { min-height: 30px; padding: 3px 12px; }
+.pv-asks { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.pv-asks li { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.pv-ask-city { flex: 1 1 auto; min-width: 0; font: 400 13px/1.3 var(--sans); }
+.pv-ask-city > small { display: block; color: var(--ink-2); font-size: 12px; }
+.pv-ask-city > .pv-ask-why { color: var(--bad); }
+.pv-ask-given { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font: 600 13px/1.2 var(--sans); }
+.pv-prompts .pv-replacements { margin: 6px 0 8px; }
+.m-notes > .pv-prompts { max-height: 46vh; border-radius: 16px; }
+
+/* The phone's focus picker: five words in one row at 320 px. */
+.m-seg.pv-seg button { font-size: 13px; padding: 0 2px; letter-spacing: -0.01em; }

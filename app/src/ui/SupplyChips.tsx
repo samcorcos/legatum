@@ -80,57 +80,19 @@ export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 
 /** "1/6": free supply over total supply. Negative spare is shown as zero; the idle count explains the shortage. */
 export const supplyFraction = (s: SupplyView): string => `${Math.max(0, s.spare)}/${s.supplied.total}`;
 
-/**
- * Advice naming an owned deposit currently supplying 0 (ungarrisoned outpost, enemy-occupied, or both),
- * preferring 1-step recoveries (unblocked outpost, then enemy-only) over 2-step contested outposts,
- * and always pairing a contested deposit with its own city and hex so Show on map matches the instruction.
- */
+/** Advice about a deposit of yours that supplies 0: an enemy unit you can clear first, else an occupied city's, which waits for Peace. */
 function inactiveDepositAdvice(s: SupplyView, view?: Pick<PlayerView, 'cities'>): { text: string; target: Hex } | null {
+  if (s.supplied.total > 0) return null;
   const deposits = s.deposits ?? [];
   const name = RESOURCE_INFO[s.resource].name;
-  const cityNameOf = (cityId: number | null) =>
-    cityId != null ? view?.cities.find((c) => c.id === cityId)?.name : undefined;
-
-  const unblockedOutposts = deposits.filter((d) => !d.blocked && d.unguarded_outpost);
-  const firstOutpost = unblockedOutposts[0];
-  if (firstOutpost) {
-    const cityNames = [...new Set(
-      unblockedOutposts.map((d) => cityNameOf(d.city)).filter((n): n is string => !!n),
-    )];
-    const target = (firstOutpost.city != null ? view?.cities.find((c) => c.id === firstOutpost.city)?.pos : undefined) ?? firstOutpost.hex;
-    const text = cityNames.length === 1
-      ? `Garrison ${cityNames[0]} with one of your military units to use its ${name}.`
-      : cityNames.length > 1
-        ? `Garrison ${cityNames.join(' or ')} with one of your military units to use their ${name}.`
-        : `Garrison your occupied outpost with one of your military units to use its ${name}.`;
-    return { text, target };
+  const cityName = (d: NonNullable<SupplyView['deposits']>[number]) => view?.cities.find((c) => c.id === d.city)?.name;
+  const blocked = deposits.find((d) => d.blocked && !d.unguarded_outpost);
+  if (blocked) {
+    const near = cityName(blocked);
+    return { text: `Clear the enemy from the ${name} deposit${near ? ` near ${near}` : ''} to use its ${name}.`, target: blocked.hex };
   }
-
-  const hasOutpost = deposits.some((d) => d.unguarded_outpost);
-  const blockedOnly = s.supplied.total === 0 || hasOutpost
-    ? deposits.filter((d) => d.blocked && !d.unguarded_outpost)
-    : [];
-  const firstBlocked = blockedOnly[0];
-  if (firstBlocked) {
-    const cityName = cityNameOf(firstBlocked.city);
-    const where = cityName ? ` near ${cityName}` : '';
-    return {
-      text: `Clear the enemy from the ${name} deposit${where} to use its ${name}.`,
-      target: firstBlocked.hex,
-    };
-  }
-
-  const contestedOutposts = deposits.filter((d) => d.blocked && d.unguarded_outpost);
-  const firstContested = contestedOutposts[0];
-  if (firstContested) {
-    const cityName = cityNameOf(firstContested.city);
-    const text = cityName
-      ? `Clear the enemy from the ${name} deposit near ${cityName} and garrison ${cityName} with one of your military units.`
-      : `Clear the enemy from the ${name} deposit and garrison your occupied outpost with one of your military units.`;
-    return { text, target: firstContested.hex };
-  }
-
-  return null;
+  const occupied = deposits.find((d) => d.unguarded_outpost);
+  return occupied ? { text: `You occupy ${cityName(occupied) ?? 'the city'}. Its ${name} is yours only if you keep the city at Peace.`, target: occupied.hex } : null;
 }
 
 /** The one-line hover text: the sum, and what is idle when short. */
@@ -164,8 +126,8 @@ export function depositRows(s: SupplyView, view?: Pick<PlayerView, 'cities'>, fa
     const cause = [
       d.pillaged && 'pillaged',
       d.blocked && 'occupied by the enemy',
-      d.unguarded_outpost && 'outpost needs a garrison',
-    ].filter(Boolean).join(d.blocked && d.unguarded_outpost ? '; ' : ' and ');
+      d.unguarded_outpost && 'in a city you occupy',
+    ].filter(Boolean).join(' and ');
     const label = `${name}${d.mined ? ` with ${aWorks(s.resource)}` : ''}, ${placeName(view, d.hex) ?? 'in your land'}${cause ? ` (${cause})` : ''}`;
     if (faction === 'Germany' && d.supply % 2 === 0) parts.push([label, d.supply / 2], [GERMANY_DOUBLE_ROW, d.supply / 2]);
     else parts.push([label, d.supply]);

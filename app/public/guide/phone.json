@@ -576,7 +576,11 @@
     },
     {
      "k": "p",
-     "t": "**Provinces & Outposts (Beta).** Once you know Feudalism and have Roadworks (or Inca Tambos), a city can become a Provincial Seat. A Seat can manage cities within six tiles, or ten with Railways. Choose Develop, Industrialize or Fortify at the Seat. Member cities build locally to match its Pattern. Turn on Manage city manually to choose a member’s builds yourself. Freshly conquered cities choose Annex, Occupy or Raze. An Occupied outpost has no upkeep and keeps its roads and deposits active while your military unit garrisons it. You can Annex or Raze an outpost later."
+     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. On the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. Governors never build units, Walls or wonders, and they ask you before they build a Forge."
+    },
+    {
+     "k": "p",
+     "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you lose a city you run, you may choose a neighbouring province city to run in its place."
     },
     {
      "k": "h",

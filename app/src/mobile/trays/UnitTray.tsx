@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { toggleMoveSelected, toggleRangedMode } from '../../commands';
 import { feel } from '../../feel';
+import { joinsNote } from '../../provinces';
 import { unsuppliedShortageName } from '../../industry';
 import { moveCount, movesSentence } from '../../moveWords';
 import { useGame } from '../../store';
@@ -85,11 +86,13 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
   const bankruptcy = view.economy.bankruptcy;
   const disbanding = pending?.type === 'DisbandUnit';
   const bankrupt = bankruptcyTarget(m, unit, view);
+  const joins = m.readyToFound && !m.foundBlocked ? joinsNote(view, unit.pos) : undefined;
   const line = m.doomed ? <p className="m-line warn" role="alert" data-testid="phone-city-fire">{m.fireLine}</p>
     : bankrupt || disbanding ? <p className="m-line warn" role="alert" data-testid="phone-bankruptcy"><Amounts text={disbanding ? 'Disbands at turn end.' : `Next turn −${Math.abs(bankruptcy!.gold.total)} Gold: this unit will be disbanded.`} /></p>
     : m.broken ? <p className="m-line warn" role="alert">{m.why}</p>
     : pending && m.status ? <p className="m-line" data-testid="phone-order-status">{m.status}</p>
     : m.locked ? <p className="m-line">{occupationLead(view, unit)}</p>
+    : joins ? <p className="m-line" data-testid="found-city-joins">{joins}</p>
     : null;
   return shell(<>
     {head}

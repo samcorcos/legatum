@@ -561,6 +561,7 @@ impl ClientSession {
             Decision::FreeTechs { .. } => {
                 card("Next", "Free technology".into(), "milestone-six-techs")
             }
+            Decision::RunByHand { .. } | Decision::Forges { .. } => return None,
         })
     }
 

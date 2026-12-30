@@ -3,7 +3,7 @@
 // purchase is blocked. No JSX and no store, so it is tested on its own (cityCards.test.ts). The rules follow the old
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
 import { isAircraft } from '../../airText';
-import { ownedCityCount } from '../../limitedWars';
+import { isOccupied, ownedCityCount } from '../../limitedWars';
 import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, isWallsWork, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { plannedGrowth } from '../../citiesOverview';
@@ -15,7 +15,7 @@ import { improvementName, improvementShortTitle, improvementSites, improvementWh
 import { effectiveProduction, productionQueue } from '../../orders';
 import { formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../../industry';
 import { nileYields } from '../../resources';
-import { foodEaten, isUnannexedOutpost, provinceForSeat, provinceWillScheduleBuild } from '../../provinces';
+import { foodEaten, runsItself } from '../../provinces';
 import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { hallStands } from '../../ui/goalText';
@@ -293,8 +293,8 @@ export interface CityNow {
   changed: boolean;
   /** Choosing a build is the city's decision now. */
   choose: boolean;
-  /** Governing Provincial Seat name when the province will pick this idle city's build at turn end. */
-  provinceSeatName: string | null;
+  /** "The governor" or "The colony", which picks this city's builds; null in a city run by hand. */
+  picks: string | null;
   /** The whole queue, the head included, as the orders hold it. */
   queue: ProductionItem[];
   rows: QueueRow[];
@@ -374,12 +374,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
   });
   const occupied = city.occupation_lock != null;
-  const unannexed = isUnannexedOutpost(city);
-  const provinceManaged = provinceWillScheduleBuild(view, city, orders);
-  const seatId = provinceManaged ? (d.province_of ?? null) : null;
-  const provinceSeatName = seatId != null
-    ? (view.cities.find((c) => c.id === seatId)?.name ?? provinceForSeat(view, seatId)?.name ?? 'Province')
-    : null;
+  const picks = !isOccupied(city) && runsItself(view, city) ? (d.colony ? 'The colony' : 'The governor') : null;
   const first = rows[0];
   const next = first ? `then ${first.name}${rows.length > 1 ? ` and ${rows.length - 1} more` : ''}` : null;
   const inQueue = (i: ProductionItem) => queue.some((q) => sameItem(q, i));
@@ -394,8 +389,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
-    choose: city.owner === view.me && !item && !mission && !automated && !occupied && !unannexed && !provinceManaged,
-    provinceSeatName, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside, mission, then: tag ? missionThen(view, city.id, orders, item) : null,
+    choose: city.owner === view.me && !item && !mission && !automated && !occupied && !isOccupied(city) && !picks,
+    picks, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside, mission, then: tag ? missionThen(view, city.id, orders, item) : null,
   };
 }
 
@@ -498,8 +493,8 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView, o
 export interface CityStat { key: 'food' | 'production' | 'gold' | 'science' | 'grow'; value: string; tip: string; bad?: boolean }
 export function cityStats(view: PlayerView, city: CityView, orders: readonly Order[]): CityStat[] {
   const faction = factionOf(view, city.owner);
-  if (isUnannexedOutpost(city)) {
-    const why = `${city.name} yields nothing until Annexed.`;
+  if (isOccupied(city)) {
+    const why = `${city.name} is occupied. It yields nothing until Peace settles who owns it.`;
     return [
       { key: 'food', value: '0', tip: why },
       { key: 'production', value: '0', tip: why },

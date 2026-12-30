@@ -13,6 +13,7 @@ import { perkName, perkSummary } from '../../promotion';
 import { cleanUnitName, longestWord, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { UNSUPPLIED_STRENGTH_PERCENT } from '../../resources';
 import { unsuppliedConverterHint, unsuppliedManufacturedGood } from '../../industry';
+import { joinsNote } from '../../provinces';
 import { coloniaSiteKnown } from '../../settlement';
 import { useGame } from '../../store';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
@@ -87,6 +88,8 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
       improvementReason(unit.siege_offer ? m.siegeBlocked : null, SIEGE_USES_IRON ? 'Iron' : null, view)));
     // Sparta's Retire: the core's own sentence names the Agoge ("Lucerne has no Agoge: build one to retire veterans here").
     if (m.veteran?.blocker && !m.retiring) notes.push(`${m.veteran.blocker.replace(/\.$/, '')}.`);
+    const joins = m.readyToFound && !m.foundBlocked ? joinsNote(view, unit.pos) : undefined;
+    if (joins) notes.push(joins);
     // A wounded Colonia founder's line above already gives the reason.
     if (m.canFound && m.foundBlocked && !(colonia && wounded)) notes.push(`${m.foundLabel}: ${lowerFirst(m.foundBlocked)}.`);
   }

@@ -5,7 +5,7 @@ import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import type { AircraftView, CityView, UnitView } from '../types';
 import { MissionPicker } from '../missions/MissionPicker';
 import { useMissionsUi } from '../missions/state';
-import { AskBar, useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
+import { AskBar, ProvincePrompts, useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
 import { NamePlate } from './moments/NamePlate';
 import { RivalNotice } from './moments/RivalNotice';
 import { AccountPage } from './pages/AccountPage';
@@ -316,7 +316,7 @@ export default function MobileShell() {
       <NamePlate view={view} />
       {!watching && !readOnly && <LiveFeedbackChip />}
       <MapTools view={view} />
-      <Notices><RivalNotice view={view} /></Notices>
+      <Notices><ProvincePrompts phone /><RivalNotice view={view} /></Notices>
     </div>
   );
 }

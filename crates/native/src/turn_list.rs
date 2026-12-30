@@ -503,7 +503,9 @@ impl ClientSession {
                 "needs a choice",
                 Some("Choose what to research".into()),
             ),
-            Decision::FreeTechs { label } => words(label),
+            Decision::FreeTechs { label }
+            | Decision::RunByHand { label }
+            | Decision::Forges { label, .. } => words(label),
         }
     }
 
@@ -813,31 +815,15 @@ impl ClientSession {
                 city(*id, format!("Begins {name}"))
             }
             Order::PursueMission { city: None, .. } => None,
-            Order::SetProvinceSeat { city: id, active } => city(
-                *id,
-                if *active {
-                    "Designates provincial Seat"
-                } else {
-                    "Retires provincial Seat"
-                }
-                .into(),
-            ),
-            Order::SetProvinceProgramme { seat, programme } => {
-                city(*seat, format!("Sets province programme to {programme:?}"))
+            Order::SetProvinceFocus { province, focus } => {
+                let provinces = &self.view.provinces.provinces;
+                let p = provinces.iter().find(|p| p.id == *province)?;
+                let first = *p.cities.first()?;
+                city(first, format!("Sets the focus of {} to {focus:?}", p.name))
             }
-            Order::SetCityProvinceOverride { city: id, manual } => city(
-                *id,
-                if *manual {
-                    "Enables manual city production override"
-                } else {
-                    "Returns city to provincial coordination"
-                }
-                .into(),
-            ),
-            Order::SetCityDisposition {
-                city: id,
-                disposition,
-            } => city(*id, format!("Sets conquest disposition to {disposition:?}")),
+            Order::RunByHand { city: Some(id) } => city(*id, "You run this city yourself".into()),
+            Order::RunByHand { city: None } => None,
+            Order::DeclineForge { city: id } => city(*id, "No Forge here".into()),
             Order::SetProduction { city: id, item } => {
                 city(*id, format!("Builds {}", item_name(item, faction)))
             }

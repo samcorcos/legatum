@@ -43,7 +43,7 @@ export interface StagingConfig {
   ai_alliances?: boolean;
   /** Deals (rules 61); hosts from before deals omit it (read as off). New rooms turn it on. */
   deals?: boolean;
-  /** Provinces & Outposts (Beta) (#3333); omitted when off. */
+  /** Provinces (Beta) (#4107); omitted when off. */
   provinces?: boolean;
   /** Limited wars (Beta) (#4041); omitted when off. */
   limited_wars?: boolean;

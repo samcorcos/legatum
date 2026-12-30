@@ -10,6 +10,7 @@ import { answerDecision } from '../../notice';
 import { cityAfterMission, handPickNote } from '../../missions/model';
 import { effectiveProduction, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../../orders';
 import { useGame } from '../../store';
+import { playerQueue } from '../../provinces';
 import { pendingDecisions } from '../../turnFlow';
 import type { BuildingKind, CityView, ImprovementKind, PlayerView, ProductionItem } from '../../types';
 import { itemLabel, queueAfterStop } from './cityCards';
@@ -30,7 +31,7 @@ export function useCityOrders(city: CityView, view: PlayerView) {
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const say = (key: string, label: string) => { setFlash({ key, label }); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setFlash(null), 1500); };
   const standingQueue = [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])];
-  const changeQueue = (items: ProductionItem[]) => editOrders((o) => setProductionQueue(o, city.id, items, standingQueue), 'queue');
+  const changeQueue = (items: ProductionItem[]) => editOrders((o) => setProductionQueue(o, city.id, playerQueue(city, queue, items), standingQueue), 'queue');
 
   /** Build completes the city's decision: the turn moves on to the next one, as the old panel's Build did. */
   const advance = () => {

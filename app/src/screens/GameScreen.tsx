@@ -84,6 +84,7 @@ import { GoalActionDialog, useGoalActionKey } from '../ui/GoalActions';
 import { FreeTechPicker, FreeTechsPrompt } from '../ui/FreeTechs';
 import { PromotionModal } from '../ui/PromotionModal';
 import { DecisionNotice } from '../ui/DecisionNotice';
+import { ProvincePrompts } from '../ui/ProvincePrompts';
 import { SaveNotice } from '../ui/SaveNotice';
 import { TurnFailureDialog } from '../ui/TurnFailureDialog';
 import { EraNotice } from '../ui/EraNotice';
@@ -134,6 +135,7 @@ const MemoDeclareWarPrompt = memo(DeclareWarPrompt);
 const MemoGoalActionDialog = memo(GoalActionDialog);
 const MemoFreeTechPicker = memo(FreeTechPicker);
 const MemoDecisionNotice = memo(DecisionNotice);
+const MemoProvincePrompts = memo(ProvincePrompts);
 const MemoSaveNotice = memo(SaveNotice);
 const MemoTurnFailureDialog = memo(TurnFailureDialog);
 const MemoEraNotice = memo(EraNotice);
@@ -325,6 +327,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
       {/* The phone shell draws these notices as its own (mobile/shell/Notices.tsx): G17's undo, the autosave failure,
           a refused order and the engine at work. Live feedback and the observer bar never show in the shell. */}
       {!observerActive && !mobile && <MemoDecisionNotice />}
+      {!observerActive && !mobile && <MemoProvincePrompts />}
       {!mobile && <MemoSaveNotice />}
       {/* The phone shell's own plate (mobile/sheets/TurnFailurePlate.tsx). */}
       {!mobile && <MemoTurnFailureDialog />}

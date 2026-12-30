@@ -125,11 +125,8 @@ pub(crate) fn city(s: &mut GameState, owner: u8, at: Hex) -> CityId {
             founded_turn: 1,
             resistance: 0,
             razing: false,
-            province_seat: false,
-            province_programme: None,
-            province_pattern: Vec::new(),
-            province_manual_override: false,
-            disposition: legatum_core::CityDisposition::Annexed,
+            governor_pick: None,
+            forge_declined: false,
         },
     );
     for h in at.within(1) {
@@ -702,6 +699,8 @@ fn decisions_list_units_then_idle_cities_then_research() {
                 Decision::City { id, .. } => format!("city {}", id.0),
                 Decision::Research { .. } => "research".into(),
                 Decision::FreeTechs { .. } => "free techs".into(),
+                Decision::RunByHand { .. } => "run by hand".into(),
+                Decision::Forges { .. } => "forges".into(),
                 Decision::Diplomacy { id, .. } => format!("diplomacy {}", id.0),
             })
             .collect::<Vec<_>>()

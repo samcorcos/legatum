@@ -214,7 +214,7 @@ function MoreOptions({ lobby, onChange }: { lobby: Lobby; onChange: (l: Lobby) =
       <div className="m-sec">Optional rules</div>
       <ul className="m-rows m-setup-teams">
         <li><SwitchRow
-          label={<>Provinces &amp; Outposts <span className="m-seg-tag" data-testid="beta-tag-provinces">Beta</span></>}
+          label={<>Provinces <span className="m-seg-tag" data-testid="beta-tag-provinces">Beta</span></>}
           sub={lobby.blitz ? 'Available in Standard games.' : PROVINCES_DESCRIPTION}
           on={Boolean(lobby.provinces && !lobby.blitz)}
           disabled={Boolean(lobby.blitz)}

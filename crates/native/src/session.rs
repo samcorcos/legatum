@@ -2791,6 +2791,7 @@ impl ClientSession {
                 self.unit_orders.show_promotion(*id);
                 self.select(Some(Selection::Unit(*id)));
             }
+            Decision::RunByHand { .. } | Decision::Forges { .. } => {}
         }
     }
 
@@ -3513,7 +3514,12 @@ impl ClientSession {
                 _ => None,
             })
             .collect();
-        out.retain(|d| !matches!(d, Decision::Unit { id, .. } if promoting.contains(id)));
+        // The provinces' questions have no native screen yet, so they are not asked here.
+        out.retain(|d| match d {
+            Decision::Unit { id, .. } => !promoting.contains(id),
+            Decision::RunByHand { .. } | Decision::Forges { .. } => false,
+            _ => true,
+        });
         let at = out
             .iter()
             .rposition(|d| matches!(d, Decision::Unit { .. }))

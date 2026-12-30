@@ -100,6 +100,8 @@ interface WasmModule {
   explore_step(view: string, unit: number): string;
   advisor_orders(view: string): string;
   city_automation_orders(view: string, orders: string): string;
+  /** Where a city founded on a tile would go (Provinces, Beta): `ProvinceJoins`, or null. */
+  province_joins?(view: string, q: number, r: number): string;
   /** Every people's mission tree in words (missions/catalog.ts); absent on an engine without missions. */
   mission_trees?(): string;
   default?: (input?: unknown) => Promise<unknown>;

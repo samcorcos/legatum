@@ -191,7 +191,7 @@ function SettingsSheet({ lobby, onChange, onClose }: { lobby: Lobby; onChange: (
     <div className="m-sec">Optional rules</div>
     <ul className="m-rows m-setup-teams">
       <li><SwitchRow
-        label={<>Provinces &amp; Outposts <span className="m-seg-tag" data-testid="beta-tag-provinces">Beta</span></>}
+        label={<>Provinces <span className="m-seg-tag" data-testid="beta-tag-provinces">Beta</span></>}
         sub={PROVINCES_DESCRIPTION}
         on={Boolean(lobby.provinces)}
         testid="room-provinces"

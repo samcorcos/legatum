@@ -750,7 +750,7 @@ select.lobby-select option {
   font-weight: 400;
   color: var(--muted);
 }
-/* Optional Beta rules under Advanced settings (Provinces & Outposts). */
+/* Optional Beta rules under Advanced settings (Provinces). */
 .lobby-mode-list {
   display: grid;
   gap: 8px;

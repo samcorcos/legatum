@@ -1258,7 +1258,11 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         Decision::Unit { id, .. } | Decision::Promotion { id, .. } => {
             !covered && screen.selected_unit == Some(*id)
         }
-        Decision::Diplomacy { .. } | Decision::FreeTechs { .. } | Decision::Air { .. } => false,
+        Decision::Diplomacy { .. }
+        | Decision::FreeTechs { .. }
+        | Decision::Air { .. }
+        | Decision::RunByHand { .. }
+        | Decision::Forges { .. } => false,
     };
     let ordered = decisions
         .iter()
@@ -1385,6 +1389,8 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             Decision::FreeTechs { .. } => continue,
             // Aircraft are not taught yet: their air wing page says what each order does.
             Decision::Air { .. } => continue,
+            // The provinces' own questions explain themselves where they are asked.
+            Decision::RunByHand { .. } | Decision::Forges { .. } => continue,
         }
     }
     if covered || !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {

@@ -171,7 +171,7 @@ pub struct Lobby {
     /// What picking Blitz set, so picking Standard again undoes it only if unchanged since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blitz_applied: Option<BlitzApplied>,
-    /// Provinces & Outposts (Beta) opt-in rule experiment (#3333).
+    /// Provinces (Beta) opt-in rule experiment (#4107).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
     /// Limited wars (Beta) opt-in rule experiment (#4041).
@@ -487,7 +487,7 @@ pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
     }
 }
 
-/// Toggle Provinces & Outposts (Beta). Standard games only; enabling while Blitz is active is ignored.
+/// Toggle Provinces (Beta). Standard games only; enabling while Blitz is active is ignored.
 pub fn set_provinces(l: &Lobby, on: bool) -> Lobby {
     let want = on && !l.blitz;
     if want == l.provinces {

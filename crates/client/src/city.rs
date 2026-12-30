@@ -6,7 +6,6 @@
 
 use legatum_core::data::FOOD_PER_POP;
 use legatum_core::economy::CityYields;
-use legatum_core::provinces::CityDisposition;
 use legatum_core::view::{CityView, PlayerView};
 use legatum_core::{Faction, Hex, IndustryProject, ProductionItem, Yields};
 use serde::Serialize;
@@ -120,13 +119,10 @@ pub fn yield_lines(
 ) -> Vec<YieldLine> {
     let faction = view.faction_of(city.owner);
     let y = yields.total;
-    // An outpost not yet annexed and a city in resistance neither eat nor grow (core `rules::cities`).
+    // An occupied city and a city in resistance neither eat nor grow (core `rules::cities`).
     let resists = city.detail.as_ref().is_some_and(|d| d.resistance > 0);
-    let outpost = city
-        .detail
-        .as_ref()
-        .is_some_and(|d| d.disposition != CityDisposition::Annexed);
-    let eaten = if resists || outpost {
+    let occupied = city.detail.as_ref().is_some_and(|d| d.occupied);
+    let eaten = if resists || occupied {
         0
     } else {
         FOOD_PER_POP * city.population
@@ -146,8 +142,11 @@ pub fn yield_lines(
         bad: surplus < 0,
         tip: if resists {
             format!("{} makes no Food while it resists.", city.name)
-        } else if outpost {
-            format!("{} yields nothing until Annexed.", city.name)
+        } else if occupied {
+            format!(
+                "{} is occupied. It yields nothing until Peace settles who owns it.",
+                city.name
+            )
         } else if surplus < 0 {
             format!(
                 "Makes {} Food; its people eat {eaten}: {} short.",

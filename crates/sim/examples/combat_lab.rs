@@ -432,11 +432,8 @@ fn arena(c: &Cell, seed: u64) -> (GameState, legatum_core::CityId) {
             founded_turn: 1,
             resistance: 0,
             razing: false,
-            province_seat: false,
-            province_programme: None,
-            province_pattern: Vec::new(),
-            province_manual_override: false,
-            disposition: legatum_core::CityDisposition::Annexed,
+            governor_pick: None,
+            forge_declined: false,
         },
     );
     for h in centre.within(1) {
