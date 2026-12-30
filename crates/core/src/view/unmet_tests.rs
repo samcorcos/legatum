@@ -690,6 +690,27 @@ fn a_shared_learning_does_not_say_which_unmet_empire_sent_it() {
     assert!((brain_views(&with(1)).iter()).all(|v| from(v) == Some(MET)));
 }
 
+#[test]
+fn an_alliance_does_not_say_which_unmet_empire_had_the_most_cities() {
+    let with = |x: u8| {
+        let mut s = game(Faction::Sparta);
+        s.setup.rule_experiments.expansion_coalitions = true;
+        set_state(&mut s, 0, 1, RelationState::Alliance);
+        let d = s.diplomacy.as_mut().unwrap();
+        let ours = (d.relations.iter_mut()).find(|r| r.between(TeamId(0), TeamId(1)));
+        ours.unwrap().security = Some(crate::diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 1,
+            protected_until: 11,
+            coalition_target: Some(TeamId(x)),
+        });
+        s
+    };
+    let (a, b) = (with(2), with(3));
+    assert_ne!(player_view(&a, ME), player_view(&b, ME));
+    assert_eq!(brain_views(&a), brain_views(&b));
+}
+
 /// We bought or were ceded a city that an empire we never met founded, so no capture of ours is on record.
 #[test]
 fn a_city_we_own_does_not_say_which_unmet_empire_founded_it() {
