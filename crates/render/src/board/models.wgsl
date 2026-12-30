@@ -238,8 +238,8 @@ fn leant(p: vec3f, s: Stand) -> vec3f {
     if way > 127u { return tipped(p,s.tip); }
     if (way&3u) == 3u {
         // It turns about the end of its rod.
-        let much = s.tip*smoothstep(8.,15.,p.z);
-        return vec3(p.xy-much*(p.z-20.),p.z+dot(much,p.xy));
+        let much = s.tip*smoothstep(8.*s.at.w,15.*s.at.w,p.z);
+        return vec3(p.xy-much*(p.z-20.*s.at.w),p.z+dot(much,p.xy));
     }
     let high = max(p.z-2.8,0.);
     // A body gives at the waist and above, hardly at the knees. A vehicle keeps its shape, and rocks over wheels that stay on the ground.

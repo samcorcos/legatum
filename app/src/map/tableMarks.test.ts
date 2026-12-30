@@ -6,7 +6,7 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Faction, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier, type CityTier } from './cityArt';
 import type { TownLook } from './cityOrigin';
-import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';
 import { alarmBy } from './render';
 import { badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, townPlate, restingBadges, shotStart, TOWN_REACH, townBox, townCore, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { CONTACT } from './unitPoses';
@@ -92,7 +92,7 @@ describe('a unit\'s badge', () => {
     expect(shotStart(v, at, 'Egypt')).toEqual({ reach: -1, side: 2, high: 27, tail: true });
     expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(25 * 1.2);
     v.tiles[21].terrain = 'Coast';
-    for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 17 * 0.6 });
+    for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, reach: 14 * sizes['unit-ship'], high: 17 * sizes['unit-ship'] * 0.6 });
   });
 
   it('lets a Keshig shoot over his horse\'s head, and from the deck afloat like everyone else', () => {
@@ -223,13 +223,22 @@ describe('a unit\'s badge', () => {
   });
 
   const AIRCRAFT = ['biplane', 'fighter', 'jet-fighter', 'stealth-fighter', 'bomber', 'jet-bomber', 'stealth-bomber', 'drones'];
+  /** The same footprint as Base::size in the renderer. Only the stone keeps its original width. */
+  const corners = (pack: string) => {
+    const at = `../assets/tabletop/unit-${pack}/`, mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`);
+    const { rest, high } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')).base as { rest: number; high: number };
+    const scale = (sizes as Record<string, number>)[`unit-${pack}`] ?? 1;
+    const points = Array.from({ length: mesh.length / 24 }, (_, i) => {
+      const k = i * 24, z = mesh.readFloatLE(k + 8), width = skin[i * 8] === 0 && z <= Math.fround(high) ? 1 : scale;
+      return [mesh.readFloatLE(k) * width, mesh.readFloatLE(k + 4) * width, z * scale] as const;
+    });
+    return { rest, points };
+  };
   /** The outermost corners of an aircraft, without its stone. */
   const plane = (pack: string) => {
-    const mesh = readFileSync(`../assets/tabletop/unit-${pack}/mesh.v`), all: number[][] = [], outer = new Set<number[]>();
-    for (let k = 0; k < mesh.length / 24; k++) all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
-    const body = all.filter((p) => p[2]! > 6);
+    const body = corners(pack).points.filter((p) => p[2] > 6), outer = new Set<typeof body[number]>();
     for (let k = 0; k < 600; k++) {
-      const z = 1 - (2 * k + 1) / 600, r = Math.sqrt(1 - z * z), a = k * 2.39996, far = (p: number[]) => p[0]! * r * Math.cos(a) + p[1]! * r * Math.sin(a) + p[2]! * z;
+      const z = 1 - (2 * k + 1) / 600, r = Math.sqrt(1 - z * z), a = k * 2.39996, far = (p: readonly number[]) => p[0]! * r * Math.cos(a) + p[1]! * r * Math.sin(a) + p[2]! * z;
       outer.add(body.reduce((best, p) => far(p) > far(best) ? p : best));
     }
     return [...outer];
@@ -250,11 +259,11 @@ describe('a unit\'s badge', () => {
     expect(least, where).toBeGreaterThan(0);
   });
   /** How far a model at rest comes out in each of 48 directions, for every 2 units of its height and what is next to them. */
-  const outline = (pack: string) => {
-    const at = `../assets/tabletop/unit-${pack}/`, mesh = readFileSync(`${at}mesh.v`), { rest } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')).base as { rest: number };
-    const cos = Math.cos(rest), sin = Math.sin(rest), ways = Array.from({ length: 48 }, (_, k) => [Math.cos(k * Math.PI / 24), Math.sin(k * Math.PI / 24)] as const), bands = new Map<number, number[]>();
-    for (let k = 0; k < mesh.length; k += 24) {
-      const x = mesh.readFloatLE(k), y = mesh.readFloatLE(k + 4), band = Math.floor(mesh.readFloatLE(k + 8) / 2), east = cos * x - sin * y, south = sin * x + cos * y;
+  const outline = (pack: string, heading?: number) => {
+    const { rest, points } = corners(pack);
+    const cos = Math.cos(heading ?? rest), sin = Math.sin(heading ?? rest), ways = Array.from({ length: 48 }, (_, k) => [Math.cos(k * Math.PI / 24), Math.sin(k * Math.PI / 24)] as const), bands = new Map<number, number[]>();
+    for (const [x, y, z] of points) {
+      const band = Math.floor(z / 2), east = cos * x - sin * y, south = sin * x + cos * y;
       for (const b of [band - 1, band, band + 1]) {
         let out = bands.get(b);
         if (!out) bands.set(b, out = ways.map(() => -Infinity));
@@ -273,12 +282,12 @@ describe('a unit\'s badge', () => {
     return least;
   };
   it('goes with an aircraft that clears every piece it shares its city with, stone and wings', () => {
-    const planes = AIRCRAFT.filter((p) => p !== 'drones').map((p) => [p, outline(p)] as const), apart = (a: number, b: number) => { const p = townStack(a), q = townStack(b); return { x: q.x - p.x, y: q.y - p.y }; };
+    const planes = AIRCRAFT.filter((p) => p !== 'drones').map((p) => [p, outline(p), outline(p, AIR_BESIDE_HEADING)] as const), apart = (a: number, b: number) => { const p = townStack(a), q = townStack(b); return { x: q.x - p.x, y: q.y - p.y }; };
     for (const pack of readdirSync('../assets/tabletop').filter((p) => p.startsWith('unit-')).map((p) => p.slice(5))) {
       if (planes.some(([p]) => p === pack)) continue;
       const piece = outline(pack);
-      for (const [name, plane] of planes) for (const [place, back] of [[BESIDE_AIR, AIR_BESIDE], [0, AIR_BEHIND], ...pack === 'settler' ? [[1, AIR_BEHIND]] : []] as const)
-        expect(gap(piece, plane, apart(place!, back!)), `${name} at ${back}, ${pack} at ${place}`).toBeGreaterThan(0.3);
+      for (const [name, plane, beside] of planes) for (const [place, back] of [[BESIDE_AIR, AIR_BESIDE], [0, AIR_BEHIND], ...pack === 'settler' ? [[1, AIR_BEHIND]] : []] as const)
+        expect(gap(piece, back === AIR_BESIDE ? beside : plane, apart(place!, back!)), `${name} at ${back}, ${pack} at ${place}`).toBeGreaterThan(0.3);
     }
     // No stone beside one unit goes farther over the edge of the hex than one of two units, the first with the largest stone there is. Behind two there is only room farther out, where a large city goes on.
     const over = (i: number, stone: number) => { const { x, y } = townStack(i); return Math.max(Math.abs(x), Math.abs(x) / 2 + Math.abs(y) * Math.sqrt(3) / 2) + stone - HEX_SIZE * Math.sqrt(3) / 2; };

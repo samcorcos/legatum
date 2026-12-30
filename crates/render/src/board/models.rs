@@ -118,15 +118,19 @@ pub struct Base {
     pub rest: f32,
 }
 
+pub(super) fn unit_scale(name: &str) -> f32 {
+    static SIZES: std::sync::LazyLock<BTreeMap<String, f32>> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../../app/src/map/unitScale.json")).unwrap()
+    });
+    SIZES.get(name).copied().unwrap_or(1.)
+}
+
 impl Base {
     /// Size the whole posed piece with Stand::scale, including any propellers. Narrow the
     /// stone first so its footprint stays the same. Bone zero also holds some aircraft
     /// rods and tank fittings above the stone.
     fn size(&mut self, name: &str, pack: &mut Pack) {
-        static SIZES: std::sync::LazyLock<BTreeMap<String, f32>> = std::sync::LazyLock::new(|| {
-            serde_json::from_str(include_str!("../../../../app/src/map/unitScale.json")).unwrap()
-        });
-        self.scale = SIZES.get(name).copied().unwrap_or(1.);
+        self.scale = unit_scale(name);
         if self.scale != 1.
             && let Some(bend) = &pack.bend
         {

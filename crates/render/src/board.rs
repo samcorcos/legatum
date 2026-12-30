@@ -214,8 +214,8 @@ struct Town {
 const PAIR: [f32; 2] = [13.6, -7.85];
 /// Where it puts the aircraft shown over a town in which one unit stands, who has the second of those two places then, and where
 /// if two stand there (`townStack`).
-const AIR_BESIDE: [f32; 2] = [13.4, -14.15];
-const AIR_BEHIND: [f32; 2] = [-25., -21.];
+const AIR_BESIDE: [f32; 2] = [20.59, -11.89];
+const AIR_BEHIND: [f32; 2] = [-27., -24.];
 const APART: f32 = 15.7;
 /// Where it rests siege gear in a town, for one alone and for the first of two (`gearSpot` in unitPoses.ts).
 const GEAR_ALONE: [f32; 2] = [22.5, 12.];
@@ -1174,11 +1174,14 @@ impl Board {
             if taken.get(&tile) == self.taken.get(&tile) && !self.unbuilt.contains(&tile) {
                 continue;
             }
-            let places = self.towns.get(&tile).map_or(&[][..], |t| &t.plan.places);
+            let town = self.towns.get(&tile);
+            let places = town.map_or(&[][..], |t| &t.plan.places);
+            let room = taken.get(&tile).map_or(&[][..], |r| r.as_slice());
             let under = |p: &plan::Place| {
-                taken
-                    .get(&tile)
-                    .is_some_and(|t| t.iter().any(|t| p.under(t)))
+                town.is_some_and(|city| {
+                    let lots = &self.lots[&city.of.0];
+                    room.iter().any(|t| p.under_piece(t, lots))
+                })
             };
             let now: Vec<_> = (0..places.len()).filter(|&k| under(&places[k])).collect();
             if self.cleared.get(&tile).map_or(&[][..], |c| c) != now {
@@ -1646,7 +1649,7 @@ impl Board {
             let width = self.land.width();
             let [a, b] = geom::center(p.home as i32 % width, p.home as i32 / width);
             let (sin, cos) = self.view.map_or(0., |v| v.turn).to_radians().sin_cos();
-            let near = 1. - relief::smooth(33., 50., (p.at[0] - a).hypot(p.at[1] - b));
+            let near = 1. - relief::smooth(37., 50., (p.at[0] - a).hypot(p.at[1] - b));
             let to = [a + AIR_BACK * sin, b - AIR_BACK * cos];
             return [0, 1].map(|k| p.at[k] + near * (to[k] - p.at[k]));
         }

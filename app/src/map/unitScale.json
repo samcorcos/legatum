@@ -10,5 +10,13 @@
   "unit-gun": 1.25,
   "unit-howitzer": 1.1,
   "unit-artillery": 1.2,
-  "unit-drones": 1.2
+  "unit-drones": 1.2,
+  "unit-biplane": 1.3,
+  "unit-fighter": 1.3,
+  "unit-jet-fighter": 1.3,
+  "unit-stealth-fighter": 1.3,
+  "unit-bomber": 1.5,
+  "unit-jet-bomber": 1.5,
+  "unit-stealth-bomber": 1.5,
+  "unit-ship": 1.25
 }

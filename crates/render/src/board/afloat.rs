@@ -182,6 +182,8 @@ mod tests {
 
     #[test]
     fn a_boat_moves_a_little_and_smoothly_and_lies_in_the_water() {
+        let [out, thick] = STONE;
+        let thick = thick * super::super::models::unit_scale("unit-ship");
         let mut most = 0_f32;
         let mut last = boat(1, HOME, 0.125, 1.);
         for tick in 2..2000 {
@@ -189,7 +191,6 @@ mod tests {
             let tip = now[1].hypot(now[2]);
             most = most.max(tip);
             // The side that comes up most stays within a hair of the water, and the one that goes down keeps its edge dry.
-            let [out, thick] = STONE;
             assert!(now[0] + out * tip < 0.5 * thick, "{now:?}");
             assert!(now[0] - out * tip + thick > 0.2, "{now:?}");
             for k in 0..3 {

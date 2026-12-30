@@ -383,6 +383,13 @@ impl Place {
         self.distance(at) < wide
     }
 
+    /// Aircraft and drones share a stone. Low houses can stand under the wings,
+    /// but a tower on the city grid must leave room for their tips.
+    pub fn under_piece(&self, t: &Taken, lots: &[Lot]) -> bool {
+        self.under(t)
+            || (t.1 == super::AIR_WIDE && lots[self.lot].high >= 20. && self.distance(t.0) < 30.)
+    }
+
     /// How far a place lies from its walls, 0 inside them.
     fn distance(&self, [x, y]: [f32; 2]) -> f32 {
         let [a, b] = turned([x - self.at[0], y - self.at[1]], -self.turn);
@@ -528,7 +535,7 @@ impl<'a> Mason<'a> {
             return 0.;
         }
         let [own, beside] = super::Garrison::ever_takes().each_ref().map(|all| {
-            let need = all.iter().filter(|(t, _)| p.under(t));
+            let need = all.iter().filter(|(t, _)| p.under_piece(t, self.lots));
             need.map(|(_, times)| times).sum::<f32>()
         });
         let alone = p.distance([0.; 2]) < super::WIDEST;
@@ -1591,6 +1598,18 @@ mod tests {
             }
         }
         assert!(feet > 300 && deepest < -1., "{feet} feet, {deepest}");
+    }
+
+    #[test]
+    fn only_tall_buildings_make_way_beyond_the_aircraft_stone() {
+        let mut lots = town(towns::look(7, 13));
+        let building = Place::new(0, [25., 0.], 0., [2.; 2]);
+        let plane = Taken([0.; 2], crate::board::AIR_WIDE);
+        lots[0].high = 10.;
+        assert!(!building.under_piece(&plane, &lots));
+        lots[0].high = 35.;
+        assert!(building.under_piece(&plane, &lots));
+        assert!(!building.under_piece(&Taken([0.; 2], crate::board::WIDEST), &lots));
     }
 
     /// A skyline keeps its landmark whoever comes and goes, and the houses under a piece make way.

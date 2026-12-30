@@ -4,7 +4,7 @@ import type { Hex, PlayerView, Terrain, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
 import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
-import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import { gunTurn, isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
@@ -996,9 +996,10 @@ export function unitPoser() {
         // A winning tank straightens its gun before it starts driving into the hex.
         const aim = fighting && !water ? gunTurn(u.kind, base.piece.faction) : 0;
         const aside = aim && beat === wait?.strike ? aim * smooth(clamp((wait.until - t) / TURN_MS)) : aim;
-        const facing = fighting ? beat.heading + aside : leg ? heading(leg.a, leg.b) : undefined;
+        const beside = town && slot === AIR_BESIDE;
+        const facing = fighting ? beat.heading + aside : leg ? heading(leg.a, leg.b) : beside ? AIR_BESIDE_HEADING : undefined;
         // Whoever strikes faces his mark by then, however little time he has: his shot leaves along that line.
-        const due = !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
+        const due = beside && !was ? 1 : !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
         if (heavy) {
           if (facing !== undefined && (!ending || fighting)) {
             if (!heavy.out) { heavy.out = true; heavy.from = m.facing = heavy.way; m.turn = 0; }
