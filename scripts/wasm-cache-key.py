@@ -267,7 +267,7 @@ def input_files(root, crate_name, script_paths):
 
     selected = set()
     rs_in_scope = []
-    script_set = set(script_paths) | {"scripts/wasm-cache-key.py"}
+    script_set = set(script_paths) | {"scripts/wasm-cache-key.py", "tools/release/build-wasm-opt.sh"}
     for name in all_names:
         in_crate = any(name.startswith(d + "/") for d in crate_dirs)
         if (

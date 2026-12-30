@@ -41,6 +41,7 @@ class WasmCacheKeyTests(unittest.TestCase):
         self.assertIn("app/src/map/worldScale.json", files)
         self.assertIn("scripts/build-map-web.sh", files)
         self.assertIn("scripts/wasm-cache-key.py", files)
+        self.assertIn("tools/release/build-wasm-opt.sh", files)
         self.assertIn("Cargo.lock", files)
 
     def test_wasm_engine_scope_excludes_unrelated_crates(self):
@@ -60,6 +61,7 @@ class WasmCacheKeyTests(unittest.TestCase):
         )
         files = set(out.splitlines())
         self.assertIn("crates/wasm/Cargo.toml", files)
+        self.assertIn("tools/release/build-wasm-opt.sh", files)
         self.assertIn("crates/core/Cargo.toml", files)
         self.assertIn("crates/ai/Cargo.toml", files)
         self.assertFalse(any(f.startswith("crates/sim/") for f in files))

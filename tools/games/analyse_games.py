@@ -1533,7 +1533,7 @@ def main() -> int:
         x.add_argument("--home", default="~/LegatumData/game-analysis")
         if name == "exclude":
             x.add_argument("--reason", required=True, help="one line, kept in the ledger and the index")
-    t = sub.add_parser("telemetry", help="checked numbers only, one JSON line per recently uploaded game")
+    t = sub.add_parser("telemetry", help="checked numbers and validated game, engine and website build ids, one JSON line per recently uploaded game")
     t.add_argument("--hours", type=int, default=26, help="games uploaded in the last N hours")
     t.add_argument("--limit", type=int, default=500, help="at most this many games, newest first")
     t.add_argument("--min-turns", type=int, default=0, help="skip games shorter than this (most uploads never pass turn 1)")

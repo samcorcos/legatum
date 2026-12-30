@@ -164,6 +164,7 @@ jobs:
       - name: Restore the engine
         id: engine-cache
         if: steps.gate.outputs.deploy == 'true' && github.event_name == 'push'
+        continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/wasm-release/engine-*
@@ -171,10 +172,21 @@ jobs:
       - name: Restore the 3D map
         id: map-cache
         if: steps.gate.outputs.deploy == 'true' && github.event_name == 'push'
+        continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/wasm-release/map-*
           key: wasm-map-release-v1-${{ steps.image.outputs.os }}-${{ runner.arch }}-${{ steps.wasm-key.outputs.map }}
+
+      # A failed or partial restore must not supply a package, and must not stop the deploy.
+      - name: Drop a saved engine or 3D map that is not an exact match
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          ENGINE_HIT: ${{ steps.engine-cache.outputs.cache-hit }}
+          MAP_HIT: ${{ steps.map-cache.outputs.cache-hit }}
+        run: |
+          if [ "$ENGINE_HIT" != true ]; then rm -rf "$RUNNER_TEMP"/wasm-release/engine-*; fi
+          if [ "$MAP_HIT" != true ]; then rm -rf "$RUNNER_TEMP"/wasm-release/map-*; fi
 
       - name: Restore the converted pictures that CI saved
         if: steps.gate.outputs.deploy == 'true'
@@ -212,12 +224,14 @@ jobs:
       # Saved only once the browser tests above have passed with them.
       - name: Save the engine
         if: steps.engine-cache.outcome == 'success' && steps.engine-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/wasm-release/engine-*
           key: ${{ steps.engine-cache.outputs.cache-primary-key }}
       - name: Save the 3D map
         if: steps.map-cache.outcome == 'success' && steps.map-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/wasm-release/map-*
