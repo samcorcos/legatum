@@ -118,6 +118,7 @@ fn destroy_city(state: &mut GameState, city: CityId, by: PlayerId, events: &mut 
         sack_gold: None,
         camp: None,
         ordered: false,
+        occupied: false,
         bombed: true,
     });
 }

@@ -140,8 +140,12 @@ pub fn raze_blocker(state: &GameState, player: PlayerId, city: CityId) -> Option
     validate_city_order(state, player, &Order::Raze { city, razing: true }).err()
 }
 
-/// The last captor's victim, if the chronicle reaches that capture; otherwise the founder. No private information is exposed: the razer's empire already holds the city.
+/// The legal owner of an occupied city. Otherwise the last captor's victim, if the chronicle
+/// reaches that capture, or the founder. No private information is exposed: the razer's empire already holds the city.
 pub fn former_owner(state: &GameState, c: &City) -> PlayerId {
+    if crate::limited_wars::is_occupied(state, c) {
+        return crate::limited_wars::legal_owner(state, c);
+    }
     state
         .history
         .chronicle
@@ -235,11 +239,8 @@ fn check_order(
         Order::Raze { city, razing } => {
             let c = owned_city(state, player, city)?;
             if razing {
-                if crate::limited_wars::is_occupied(state, c) {
-                    return Err(format!(
-                        "{} is occupied, not yours: settle the war first",
-                        c.name
-                    ));
+                if let Some(reason) = crate::limited_wars::raze_refusal(state, c) {
+                    return Err(reason);
                 }
                 if c.founder == player {
                     return Err(format!("{} was founded by you", c.name));
@@ -1085,6 +1086,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         if c.founder == owner
             || c.original_capital
             || c.resistance >= data::CAPTURE_RESISTANCE_TURNS
+            || crate::limited_wars::raze_refusal(state, c).is_some()
         {
             if let Some(c) = state.cities.get_mut(&city) {
                 c.razing = false;
@@ -1093,6 +1095,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         }
         outcome.ticked = true;
         let from = former_owner(state, c);
+        let occupied = crate::limited_wars::is_occupied(state, c);
         let at = c.pos;
         let original_capital = c.original_capital;
         // Growth stops in razing cities and their stores disappear on the last tick.
@@ -1118,6 +1121,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         };
         if pop_after <= 0 {
             outcome.destroyed = true;
+            crate::limited_wars::note_destroyed(state, city, owner);
             super::air::lose_city_aircraft(state, city, events);
             state.cities.remove(&city);
             for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
@@ -1127,6 +1131,9 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 t.terrain_improvement = None;
                 t.pillaged = false;
                 t.landmark = None;
+            }
+            if occupied {
+                super::occupation::release_garrison(state, at, owner);
             }
             events.push(Event::CityRazed {
                 city,
@@ -1138,6 +1145,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 sack_gold: (gold > 0).then_some(gold),
                 camp: None,
                 ordered: true,
+                occupied,
                 bombed: false,
             });
         } else {

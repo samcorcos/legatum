@@ -1260,6 +1260,7 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         sack_gold: Some(gold),
         camp: None,
         ordered: false,
+        occupied: false,
         bombed: false,
     });
 }

@@ -495,6 +495,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             sack_gold,
             camp,
             ordered,
+            occupied,
             bombed,
             ..
         } => {
@@ -550,10 +551,19 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     .map(|g| format!(" and gained {g} Gold"))
                     .or_else(|| food.map(|f| format!(" and gained {f} Food")))
                     .unwrap_or_default();
+                let whose = if *occupied {
+                    format!("{} city ", ctx.whose(*from))
+                } else {
+                    String::new()
+                };
+                let lost = *occupied && mine(*from);
                 return Some(
-                    base(Combat, format!("{} razed {place}{gold}", who(*by)))
-                        .weight(ctx.news_weight(*by))
-                        .tone(if mine(*by) { Tone::Neutral } else { Tone::Bad }),
+                    base(
+                        if lost { Losses } else { Combat },
+                        format!("{} razed {whose}{place}{gold}", who(*by)),
+                    )
+                    .weight(if lost { 2 } else { ctx.news_weight(*by) })
+                    .tone(if mine(*by) { Tone::Neutral } else { Tone::Bad }),
                 );
             }
             let took: Vec<String> = sack_gold

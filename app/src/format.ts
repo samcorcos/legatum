@@ -1088,9 +1088,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           ...(details ? { details } : {}),
         });
       }
-      if (e.ordered) return line('combat', `${who(ctx, e.by)} razed ${at(ctx, e.at)}${e.food ? ` and gained ${e.food} Food` : e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
-        at: e.at, players: [e.by, e.from], weight: mine(e.by) ? 2 : 1,
+      if (e.ordered) return line(e.occupied && mine(e.from) ? 'losses' : 'combat', `${who(ctx, e.by)} razed ${e.occupied ? `${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ` : ''}${at(ctx, e.at)}${e.food ? ` and gained ${e.food} Food` : e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
+        at: e.at, players: [e.by, e.from], weight: mine(e.by) || (e.occupied && mine(e.from)) ? 2 : 1,
         tone: mine(e.by) ? 'neutral' : 'bad',
+        ...(e.occupied && mine(e.by) ? { details: ['It counts as 1 conquest. The unit that held it can move again.'] } : {}),
       });
       const took = [
         ...(e.sack_gold === undefined ? [] : [`carried off ${e.sack_gold} Gold`]),
