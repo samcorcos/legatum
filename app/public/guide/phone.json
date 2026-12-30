@@ -576,7 +576,7 @@
     },
     {
      "k": "p",
-     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game: the button then says Annex. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Normal offers and the War deadline still apply. Nobody can impose Peace while either side is holding its victory target."
+     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Normal offers and the War deadline still apply. Nobody can impose Peace while either side is holding its victory target."
     },
     {
      "k": "p",

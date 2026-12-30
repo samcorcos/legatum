@@ -3,8 +3,8 @@
 // phone uses (settlementDraft.ts). With an offer of theirs open it is your counter-offer; with no free city left to them, it
 // imposes Peace.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { answerWindow, backlashText, fallenLines, garrisonsText, imposeText, noDealText, ours, settlementSpeaker, settlementTerms, type Backlash } from '../limitedWars';
-import { IMPOSE_WHEN, settlementVerdict, useSettlementDraft, type SettlementAnswer } from '../settlementDraft';
+import { answerWindow, backlashText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, noDealText, ours, settlementSpeaker, settlementTerms, type Backlash } from '../limitedWars';
+import { settlementVerdict, useSettlementDraft, type SettlementAnswer } from '../settlementDraft';
 import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../diplomacyTerms';
 import { empireMembers, empireTitle } from '../empires';
 import { counted, upperFirst } from '../plural';

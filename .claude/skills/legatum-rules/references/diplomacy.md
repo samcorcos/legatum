@@ -167,7 +167,7 @@ site value by 40% per travel turn after the first city, up from 10%, so both UI 
 value reaching a city before rival borders close (`core::settlement::analyze_sites_with_travel`,
 `ai::civilians::choose_site`).
 
-## Limited wars (Beta, rules 195 and 198, #4041, #4124, `RuleExperiments::limited_wars`)
+## Limited wars (Beta, rules 195, 198 and 199, #4041, #4124, `RuleExperiments::limited_wars`)
 
 Off by default. The rules are in `crates/core/src/limited_wars.rs`, with hooks in diplomacy, the pact, economy, provinces, capture, missions, great deeds, scoring and elimination. Every other game is unchanged.
 
@@ -356,15 +356,10 @@ says whether it is on.
     cities. A harmless partner that pays for them is accepted anyway. Ended (`BreakTreaty`) when the partner becomes a
     threat with a margin: the strict leader at half its target or our diplomatic target, an army 25% stronger nearby,
     or three military units within 3 hexes of our cities.
-  - Coalition Gold (Hard only): every fifth turn, a solvent AI (positive income, not bankrupt, and not a moneyless Inca empire) gives 10% of its Gold
-    above its reserve, 10 to 50, to the weakest met partner at War with the leader it fights itself
-    (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`), filtering to a specific living
-    recipient player who uses Gold (core's `gifts.rs` checks the specific giver and recipient player, unlike team treaties
-    which check the proposing player and every living member of the recipient team). It skips any team its own
-    declarations put at War with it before gifts resolve: a surprise war (from Peace) starts this turn, before
-    `GiveGold`, and draws the target's allies in; a breach or other boundary declaration does not block that turn's
-    gift, nor does a declaration that core drops because an earlier diplomatic order to the same team took that
-    team's one slot (`chosen_orders`) (#1454).
+  - Coalition & mission Gold (`crates/ai/src/deals.rs::plan_coalition_gift`, Hard only, updated 2026-12-30 / #3937):
+    - **Ordinary coalition Gold** (when no `Deed::Gift` mission needs Gold, every `GIFT_EVERY_TURNS` = 5 turns): a solvent Hard AI (positive net income after committed GPT, not bankrupt, and not a moneyless Inca empire) compares its start-of-turn public treasury (`v.economy.gold`, not remaining `gold_left`) against the recipient team's richest living Gold-using seat (`partner_max_gold`) and requires `v.economy.gold > partner_max_gold + MIN_GIFT` (10 Gold), capping the transfer at half the public Gold gap `((v.economy.gold - partner_max_gold) / 2).min(base_amount)` (with `base_amount` = 10% of spare Gold above reserve, 10 to 50 Gold, and capped gift >= 10 Gold). This strict inequality on public start-of-turn Gold forms a DAG across all teams (including multi-player teams), making same-turn opposing ordinary `GiveGold` swaps impossible. Eligible recipients are met partners at War with the leader we fight (`shared_leader_war`) or Allies at War with our `diplomatic_target()`, excluding our `diplomatic_target()`, active invasion targets (`is_active_invasion_target`), teams our surprise declarations put at War with us before gifts resolve (`war_before_gifts`, #1454), and any team with a living member currently running an active `Deed::Gift` mission (`missions::team_has_active_gift_mission`, read from public `PlayerView::missions`, so ordinary coalition aid never subtracts from a rival's net `Deed::Gift` progress from the turn after that mission begins). Among eligible coalition partners it picks the weakest army (then poorest `partner_max_gold`, then `TeamId`) and delivers to that team's poorest living Gold-using seat (`PlayerId` tie-break).
+    - **Mission `Deed::Gift` Gold** (when `missions::active_gift_mission` reports remaining Gold needed): keeps every legal met Gold-using team (not at War and not in `declaring`) eligible so a lone eligible rival never blocks mission completion, ranking candidates by strategic tier (lowest wins): (0) a harmless non-contender team (`vp_pct < 50%` and `army <= own_strength`) without an active `Deed::Gift` that we already started gifting toward this mission slot (`PlanMemory::mission_gift_target`), (1) harmless non-contender met teams (preferring rivals without an active `Deed::Gift`, sorted by effective army with a 50% discount for `shared_leader_war` co-belligerents and 75% for direct Allies so 100–560 Gold mission gifts favor weak allies without funding strong contenders), (2) clean contender/stronger teams (`vp_pct >= 50%` or `army > own_strength`, with `< 60%` ahead of `>= 60%`), (3) recent-peace teams (`RelationState::Peace && version >= 2 && turn - effective_turn < 15`) and active invasion targets, and (4) strict VP leader (`strict_leader(0)`), `pact.target`, `diplomatic_target()`, and active `VictoryHold` holders last (`VictoryHold` strictly dead last). Ties break by VP percent, `partner_max_gold`, and `TeamId`.
+    - Core's `gifts.rs` checks the specific giver and recipient player (unlike team treaties, which check every living member of the recipient team). A surprise war (from Peace) starts this turn before `GiveGold` and draws the target's allies in; a breach or other boundary declaration does not block that turn's gift, nor does a declaration that core drops because an earlier diplomatic order to the same team took that team's one slot (`chosen_orders`) (#1454).
   - **Moneyless Inca deal legality & barter (`no_gold_rules`, #1406 / PR #1408, rules 184 / #3691, updated 2026-12-29 / #3937):** for outgoing team treaties,
     `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT terms whenever
     the AI proposer itself (`no_gold`) or any living member of the target team (`team_has_no_gold`) uses no Gold, matching
@@ -391,7 +386,7 @@ says whether it is on.
     (`deals.rs::is_active_invasion_target`, covering routed war plans, offensive `Operation` targets, active
     `Campaign`s, `diplomatic_target`, and peacetime `strike_against` / Sparta expedition targets; Refs #3463) are refused
     lump-Gold loans (`loan_allowed`), outgoing-GPT standalone `Trade` deals (`deal_response_with_veto`, shared with
-    `suggest_deal_gold` quotes), Hard coalition `GiveGold` gifts (`plan_coalition_gift`), and proactive trade buys
+    `suggest_deal_gold` quotes), ordinary Hard coalition `GiveGold` gifts (`plan_coalition_gift`; `Deed::Gift` mission gifts only rank them late), and proactive trade buys
     (`plan_trade_offers`). Proactively (`plan_trade_offers`,
     honoring `offer_slot_open` for human teams), the AI seeks grain when starving, buys needed strategic resources when short
     (or barters when moneyless), renews expiring incoming leases, and periodically (every 3 turns)

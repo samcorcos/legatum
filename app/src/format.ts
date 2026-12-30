@@ -15,7 +15,7 @@ import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeacePropo
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, eraScaled, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
+import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
 import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
@@ -514,15 +514,6 @@ function battleTone(e: Battle, mine: Mine): Tone {
 export const CITY_STRIKE_RULE = 'Once a turn, before anyone moves, each walled city fires at the enemy military unit with the least health within 2 tiles.';
 
 /** How a city's HP comes back, for its health tooltip, the Guide and the attack forecast. */
-/** The rule behind a city's strength number, with the walls it has (one wording for the city panel and the Cities overview). */
-export function cityStrengthRule(city: Pick<CityView, 'walls'>, faction?: Faction, era = 0): string {
-  const at = (design: number) => eraScaled(design, era);
-  // The owner's own name for its Walls in every sentence ("+ 10 Castrum", "the Castrum bonus"; #2183).
-  const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
-  return `City strength: ${at(10)} + ${at(2)} × population${city.walls ? ` + ${at(wallsStrength(faction))} ${walls}` : ''}, less damage. These numbers grow with its owner's era.`;
-}
-/** The design-era strength a city's Walls add: Switzerland's Alpine Redoubt 15, every other Walls 10. */
-const wallsStrength = (faction?: Faction): number => (faction === 'Switzerland' ? 15 : 10);
 /**
  * The phone city page's defence tip, board-game short (#2183): the Walls bar under its owner's name, where hits land,
  * strength and healing. "Hits land on the Alpine Redoubt first. The city heals 20 health a turn, unless an enemy is next to it or
@@ -1028,6 +1019,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const offerFrom = (p: Parameters<typeof offer>[0]) =>
     `${offerLabel(p)} offer ${ctx.teamId === p.to ? `from ${empire(p.from)}` : ctx.teamId === p.from ? `to ${empire(p.to)}` : `from ${empire(p.from)} to ${empire(p.to)}`}`;
   // Limited wars: terms that ask for cities are demands, not an offer.
+  const demands = (p: PeaceProposal) => {
+    const act = ctx.peaceAct?.(p, true), whose = (t: number) => (t === ctx.teamId ? 'your' : possessiveName(empire(t)));
+    return act === 'demand' ? `${whose(p.from)} demands` : act === 'surrender' ? `${whose(p.from)} demand for ${whose(p.to)} surrender` : null;
+  };
   const demanded = (p: PeaceProposal) => {
     const act = ctx.peaceAct?.(p, false), us = p.from === ctx.teamId;
     if (act !== 'surrender' && act !== 'demand') return null;
@@ -1344,8 +1339,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const { from, to } = e.proposal, us = to === ctx.teamId;
         return diplomacyLine(`${us ? 'you' : empire(to)} surrendered to ${from === ctx.teamId ? 'you' : empire(from)} · turn ${e.effective_turn}`, { weight: 2, tone: us ? 'bad' : 'good', details: peaceDetails(e.proposal, true) });
       }
-      return diplomacyLine(`${offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
-    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${offerFrom(e.proposal)} answered with a counter-offer` : `${offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
+      return diplomacyLine(`${(e.type !== 'ProposalAccepted' && demands(e.proposal)) || offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
+    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {
       weight: 1, players: [e.decision.player, e.decision.winner], details: [
         `The lower-numbered seat's order is used. ${e.decision.winner_order.type} was used; ${e.decision.order.type} was dropped.`,

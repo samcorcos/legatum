@@ -79,7 +79,6 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
 }
 
 /** When an imposed Peace takes effect. */
-export const IMPOSE_WHEN = 'Your terms apply when you end the turn, unless they have a free city by then.';
 
 const withCity = (city: CityId | undefined, cities: CityId[]) => (city === undefined || cities.includes(city) ? cities : [...cities, city]);
 const lowerThe = (name: string) => name.replace(/^The /, 'the ');

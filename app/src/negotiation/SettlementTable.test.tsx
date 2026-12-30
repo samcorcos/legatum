@@ -6,10 +6,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { DealPage } from '../mobile/pages/race/DealPage';
 import { buildQuickTradeRows } from '../quickTrade';
+import { describeOrder } from '../orders';
+import { acceptLabel, declineLabel } from '../diplomacyTerms';
+import { endsTheirOffer, pendingOfferReason, replacesText } from '../offerStatus';
+import { decisionRows } from '../mobile/sheets/turnRows';
+import { offerDecisionLabel } from '../turnFlow';
 import { useGame } from '../store';
 import type { ClaimView, PeaceProposal, PlayerView, WarFront } from '../types';
 import { DiplomacyPanel } from '../ui/DiplomacyPanel';
 import { PeaceTalksLayer, RaceLayer } from '../mobile/pages/race/RaceLayer';
+import { RacePage } from '../mobile/pages/race/RacePage';
 import { PeaceTalks } from './PeaceTalks';
 
 let container: HTMLDivElement, root: Root, view: PlayerView;
@@ -189,4 +195,75 @@ it('desktop: a refused demand for their last city still sends, and a title names
   expect(container.querySelector('h1')!.textContent).toMatch(/^Demand .+ surrender$/);
   expect(tid('settle-fallen').textContent).toMatch(/ out of the game\.$/);
   expect(tid('settlement-propose').textContent).toBe('Send anyway');
+});
+
+// Quick deals, on both shells: the same table, whatever closes the ordinary offer.
+it.each((['desktop', 'phone'] as const).flatMap((shell) => [[shell, deadline, []], [shell, 'You already have an open offer with them', [sent]]] as const))('%s: Quick deals imposes Peace though "%s"', (shell, blocked, proposals) => {
+  war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0)] });
+  view.diplomacy.actions[0]!.blocked_reason = blocked;
+  view.diplomacy.proposals = [...proposals];
+  dealsPage(shell);
+  const cell = shell === 'desktop' ? [...document.querySelectorAll<HTMLElement>('button[data-testid="trade-cell"]')].find((b) => b.textContent!.includes('Impose Peace'))! : onScreen('deal-row-Peace-1');
+  expect(cell.textContent).toContain('Impose Peace');
+  act(() => cell.click());
+  act(() => onScreen('settlement-propose').click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10, 11], impose: true }]);
+});
+it.each(['desktop', 'phone'])('%s: Quick deals keeps an ordinary blocked Peace blocked', (shell) => {
+  war({ cities: [city(10, 2, 0)] });
+  view.diplomacy.actions[0]!.blocked_reason = deadline;
+  dealsPage(shell);
+  expect(document.querySelector('button[data-testid="trade-cell"]')).toBeNull();
+  expect(onScreen('deal-row-Peace-1')).toBeNull();
+});
+
+const dealsPage = (shell: string) => act(() => {
+  view.diplomacy.deals = true;
+  useGame.setState({ views: [view], diplomacyOpen: shell === 'desktop', diplomacyTeam: 1, diplomacyTab: 'trade', vpExpanded: true });
+  root.render(shell === 'desktop' ? <><DiplomacyPanel /><PeaceTalks /></> : <><RacePage view={view} tab="deals" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} /><RaceLayer view={view} /></>);
+});
+it('phone: Deals names queued terms as the rival page does, with Cancel', () => {
+  war({ impose: true, last_cities: [2], cities: [city(10, 2, 0)] });
+  view.players = view.players.filter((p) => p.team !== 1 || p.id === 2);
+  for (const [cities, impose, name] of [[[10], true, 'Annex '], [[], true, 'Impose Peace on '], [[10], false, ' surrender']] as const) {
+    useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: 1, cities: [...cities], impose }]] });
+    dealsPage('phone');
+    const line = onScreen('deals-queued');
+    expect(line.textContent).toContain(name);
+    expect(line.textContent).not.toContain('offer');
+    expect(line.textContent!.includes('unless they have a free city')).toBe(impose);
+    act(() => line.querySelector('button')!.click());
+    expect(useGame.getState().orders[0]).toEqual([]);
+  }
+});
+const theirs = (): PeaceProposal => ({ ...sent, from: 1, to: 0, proposer: 2, settlement: { cities: [20], claims: [{ city: 20, legal: 0, holder: 2 }] } });
+it('phone: Deals shows your counter to their demands once, and Cancel brings the demands back', () => {
+  war({ cities: [city(20, 0, 2)] });
+  view.diplomacy.proposals = [theirs()];
+  useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: 1, cities: [] }]] });
+  dealsPage('phone');
+  expect(onScreen('deals-offer')).toBeNull();
+  expect(onScreen('deals-queued')).toBeNull();
+  expect(onScreen('deals-countered').textContent).toContain('Peace counter-offer to ');
+  act(() => onScreen('deals-countered').querySelector('button')!.click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(onScreen('deals-countered')).toBeNull();
+  expect(onScreen('deals-offer').textContent).toMatch(/demands? cities/);
+});
+
+it('names demands as demands wherever an offer is named', () => {
+  war({ cities: [city(20, 0, 2), city(10, 2, 0)] });
+  const p = theirs();
+  view.diplomacy.proposals = [p];
+  const says = [
+    describeOrder({ type: 'RespondToProposal', proposal: 9, accept: true }, view), describeOrder({ type: 'RespondToProposal', proposal: 9, accept: false }, view),
+    acceptLabel(p, view), declineLabel(p, view), endsTheirOffer(view, 1)!, offerDecisionLabel(view, p),
+    replacesText(view, [{ type: 'RespondToProposal', proposal: 9, accept: false }], { type: 'ProposeTreaty', to: 1, kind: 'Peace' })!,
+    ...decisionRows(view, [{ kind: 'diplomacy', id: 9, team: 1, label: '' }], []).map((r) => `${r.subject} ${r.rest}`),
+  ];
+  for (const text of says) { expect(text).toMatch(/demand/); expect(text).not.toMatch(/Peace offer|offers? Peace/); }
+  const ours: PeaceProposal = { ...sent, settlement: { cities: [10], claims: [{ city: 10, legal: 2, holder: 0 }] } };
+  view.diplomacy.proposals = [ours];
+  expect(pendingOfferReason(view, 1)).toContain('answer to your demands, due');
+  expect(describeOrder({ type: 'WithdrawProposal', proposal: 9 }, view)).toMatch(/^Withdraw your demands/);
 });

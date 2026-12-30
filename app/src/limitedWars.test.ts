@@ -143,7 +143,9 @@ it('tells both sides of a War that can be imposed, and where to break out', () =
   expect(imposeText(won, world().diplomacy.limited!.wars![0]!)).toBeNull();
   const lost = world({ imposed_on: true });
   lost.cities = [{ id: 12, name: 'Ostia', owner: 1, occupied_from: 0, pos: { q: 1, r: 1 } }, { id: 13, name: 'Capua', owner: 1, occupied_from: 0, pos: { q: 4, r: 1 } }, { id: 14, name: 'Roma', owner: 1, occupied_from: 0, pos: { q: 8, r: 1 } }] as never;
-  lost.units = [{ id: 1, owner: 1, kind: 'Spearman', hp: 90, pos: { q: 1, r: 1 } }, { id: 2, owner: 1, kind: 'Spearman', hp: 30, pos: { q: 4, r: 1 } }] as never;
+  // A civilian with the garrison holds nothing, whichever comes first.
+  const at = (id: number, kind: string, hp: number, q: number) => ({ id, owner: 1, kind, hp, military: kind !== 'Settler', pos: { q, r: 1 } });
+  lost.units = [at(1, 'Settler', 100, 1), at(2, 'Spearman', 90, 1), at(3, 'Spearman', 30, 4), at(4, 'Settler', 10, 4), at(5, 'Settler', 100, 8)] as never;
   expect(limitedWarLines(lost, 1).slice(0, 2)).toEqual([
     expect.stringMatching(/^.+ may impose Peace this turn\. Retake one city to stop it\.$/),
     expect.stringMatching(/^Garrisons: Capua \(.+, 30 health\), Ostia \(.+, 90 health\) and Roma \(none seen\)\.$/),
@@ -229,6 +231,9 @@ it('reports demands, a surrender and an annexation as such', () => {
   expect(said('ProposalCreated', 'demand', 1)).toBe('You demanded cities from Rome · they answer by turn 44');
   expect(said('ProposalCreated', 'surrender', 1)).toBe('You demanded Rome’s surrender · they answer by turn 44');
   expect(said('ProposalCreated', 'offer', 0)).toBe('Peace offer from the Mongols · answer by turn 44');
+  expect(said('ProposalRejected', 'demand', 0)).toBe('The Mongols’ demands declined · turn 41');
+  expect(said('ProposalExpired', 'surrender', 0)).toBe('The Mongols’ demand for your surrender expired · turn 41');
+  expect(said('ProposalRejected', 'offer', 0)).toBe('Peace with the Mongols declined · turn 41');
   expect(said('ProposalAccepted', 'surrender', 1)).toBe('Rome surrendered to you · turn 41');
   expect(said('ProposalAccepted', 'surrender', 0)).toBe('You surrendered to the Mongols · turn 41');
   expect(said('ProposalAccepted', 'annex', 1, true)).toBe('You annexed Rome · turn 41');

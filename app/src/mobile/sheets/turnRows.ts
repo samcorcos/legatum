@@ -1,6 +1,7 @@
 // What the phone's This turn sheet lists, as plain data: one row per pending decision and one per report line, each
 // with its picture, a few words and where it is (docs/design/phone-native/02-spec.md, section 9). No JSX here, so the
 // rows are tested without a browser.
+import { offerAct } from '../../limitedWars';
 import { AUTOMATION_NO_CHOICE } from '../../automation';
 import { itemName } from '../../data';
 import { teamName } from '../../diplomacy';
@@ -104,7 +105,8 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
         const call = view.diplomacy?.calls?.find((c) => c.id === d.id);
         if (call) return { key, icon: 'treaty-offer', subject: upperFirst(withThe(teamName(view, call.ally))), rest: `${verbFor(teamName(view, call.ally), 'call')} you to war`, sub: `Against ${withThe(teamName(view, call.target))} · answer by turn ${call.respond_by}` };
         const offer = view.diplomacy?.proposals.find((p) => p.id === d.id);
-        return { key, icon: 'treaty-offer', subject: upperFirst(withThe(teamName(view, d.team))), rest: `${verbFor(teamName(view, d.team), 'offer')} ${TREATY[offer?.kind ?? 'Peace'] ?? 'a deal'}`, sub: offer ? `Answer by turn ${offer.respond_by}` : undefined };
+        const act = offer && offerAct(view, offer), demands = act === 'surrender' ? 'your surrender' : act === 'demand' ? 'cities' : null;
+        return { key, icon: 'treaty-offer', subject: upperFirst(withThe(teamName(view, d.team))), rest: demands ? `${verbFor(teamName(view, d.team), 'demand')} ${demands}` : `${verbFor(teamName(view, d.team), 'offer')} ${TREATY[offer?.kind ?? 'Peace'] ?? 'a deal'}`, sub: offer ? `Answer by turn ${offer.respond_by}` : undefined };
       }
     }
   }

@@ -4,6 +4,7 @@
 // Accept, Accept the one filled button unless a plan already brings the war. Counter-offer opens the deal page on their terms. Answering
 // queues it quietly (no notice over the page): the empire page and Quick deals then show the queued answer with its own
 // Cancel.
+import { demandName } from '../../../limitedWars';
 import { useEffect, useRef } from 'react';
 import { incomingCalls, offerEnding, plannedByTeammate, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
 import { callHeadline, callLines, callOutlook, endingText, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
@@ -131,7 +132,7 @@ export function OfferSheet({ view, id, onClose, onCounter }: { view: PlayerView;
         {!ended && accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
       </div>
       {live && !(offerEnded && !answered) && <footer className="m-sheet-foot m-offer-foot">
-        {answered ? <AnsweredLine view={view} action={answered} name={(yes) => (call ? queuedCallText(yes, call, view) : `${yes ? 'Accept' : 'Decline'} ${treatyName(p!)}`)} testId="offer-queued" focus={just} explained />
+        {answered ? <AnsweredLine view={view} action={answered} name={(yes) => (call ? queuedCallText(yes, call, view) : `${yes ? 'Accept' : 'Decline'} ${demandName(view, p!) ?? treatyName(p!)}`)} testId="offer-queued" focus={just} explained />
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
             {p && <button type="button" className="m-btn grow" data-testid="offer-counter" onClick={() => { onCounter(them); feel.select(); }}>Counter-offer</button>}

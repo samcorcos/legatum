@@ -3,6 +3,7 @@
 // the turn report, Civ 6 style; lighter versions cover an ally's war, a treaty broken against you
 // and a lost city. Presentation only: every sentence about a rule comes from the turn report's own
 // line for the event (format.ts), so the same rule reads the same on every surface.
+import { demandName } from '../limitedWars';
 import { cityChangedHands, cityReturn } from '../cityChanges';
 import { itemName, pluralUnit } from '../data';
 import { bearing, empireHeadName, empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
@@ -63,7 +64,7 @@ export interface Alarm {
   /** war: the coalition against you launched this turn, and these are its other members' wars, shown on this one card. */
   coalition?: Alarm[];
   /** peaceDeclined / peaceExpired: the rejected or unanswered Peace offer's terms. */
-  peaceOffer?: { proposalId: number; gold: number; proposer: PlayerId };
+  peaceOffer?: { proposalId: number; gold: number; proposer: PlayerId; /** "your demands": what it was, when it asked for cities. */ demands?: string };
 }
 
 // A team starting its win countdown comes right after a war on you: it decides the game.
@@ -177,7 +178,7 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
         events: [i],
         line: line(e),
         effectiveTurn: e.effective_turn,
-        peaceOffer: { proposalId: p.id, gold: p.gold ?? 0, proposer: p.proposer },
+        peaceOffer: { proposalId: p.id, gold: p.gold ?? 0, proposer: p.proposer, demands: demandName(after, p) ?? undefined },
       });
     } else if (e.type === 'TreatyActivated') {
       const r = e.relation;
@@ -319,8 +320,8 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[], names:
   switch (top.kind) {
     case 'warByYou': return `You declare war on ${head(top.team)}`;
     case 'peace': return `Peace with ${head(top.team)}`;
-    case 'peaceDeclined': return `${who} declined your Peace offer`;
-    case 'peaceExpired': return `${who} did not answer your Peace offer`;
+    case 'peaceDeclined': return `${who} declined ${top.peaceOffer?.demands ?? 'your Peace offer'}`;
+    case 'peaceExpired': return `${who} did not answer ${top.peaceOffer?.demands ?? 'your Peace offer'}`;
     case 'alliance': return `Alliance formed with ${head(top.team)}`;
     case 'allianceEnded': return `Alliance ended with ${head(top.team)}`;
     case 'callJoined': return top.actorYou ? `You answer the call to arms` : `${who} ${verb(one, 'answer', 'answers')} your call to arms`;
@@ -348,7 +349,7 @@ export function peaceOfferFacts(view: PlayerView, a: Alarm): { tone: 'good' | 'b
       : `${actor} offered Peace (no Gold).`;
   const facts: { tone: 'good' | 'bad' | 'neutral'; text: string; strong?: boolean }[] = [
     { tone: 'bad', strong: true, text: `The war with ${them} continues.` },
-    { tone: 'neutral', text: terms },
+    ...(a.peaceOffer?.demands ? [] : [{ tone: 'neutral' as const, text: terms }]),
   ];
   const atWar = view.diplomacy?.relations.some((r) =>
     r.state === 'War' && ((r.a === view.team && r.b === a.team) || (r.b === view.team && r.a === a.team)));
@@ -573,6 +574,7 @@ export function alarmKicker(a: Alarm): string {
   if (a.hold?.held === 0) return 'Hold ended';
   if (a.kind === 'victoryHold') return { self: 'You reached the VP target', ally: 'An ally reached the VP target', rival: 'A rival reached the VP target' }[race!.stance];
   if (a.kind === 'victoryNear') return { self: 'You are close to victory', ally: 'An ally is close to victory', rival: 'A rival is close to victory' }[race!.stance];
+  if (a.peaceOffer?.demands) return a.kind === 'peaceDeclined' ? 'Demands declined' : 'Demands unanswered';
   return ALARM_KICKER[a.kind];
 }
 const ALARM_KICKER: Record<Exclude<AlarmKind, 'victoryHold' | 'victoryNear'>, string> = {

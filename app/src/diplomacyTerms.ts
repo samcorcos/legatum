@@ -12,7 +12,7 @@ import { withThe } from './resources';
 import { allianceTerms, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
-import { actHeadline, limitedWarLines, ownedCityCount, settlementTerms } from './limitedWars';
+import { actHeadline, demandName, limitedWarLines, ownedCityCount, settlementTerms } from './limitedWars';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, WarCall } from './types';
 
 export const treatyName = (p: Pick<PeaceProposal, 'kind'>) => treatyLabel(p.kind);
@@ -30,10 +30,10 @@ export function actionLabel(action: DiplomaticAction, view: PlayerView): string 
 
 /** What accepting says. */
 export function acceptLabel(p: PeaceProposal | undefined, view: PlayerView): string {
-  return isPeace(p) ? `Accept ${peaceScope(view, p!).subject}` : p ? `Accept ${treatyName(p)}` : 'Accept Peace';
+  return isPeace(p) ? `Accept ${demandName(view, p!) ?? peaceScope(view, p!).subject}` : p ? `Accept ${treatyName(p)}` : 'Accept Peace';
 }
 export function declineLabel(p: PeaceProposal | undefined, view: PlayerView): string {
-  return isPeace(p) ? `Decline ${peaceScope(view, p!).subject}` : 'Decline';
+  return isPeace(p) ? `Decline ${demandName(view, p!) ?? peaceScope(view, p!).subject}` : 'Decline';
 }
 
 export type ForYou = { tone: 'cost' | 'gain' | 'note'; text: string; icon?: string };
@@ -337,7 +337,8 @@ export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forec
   const what = offerLabel(p);
   const other = proposalCounterparty(forecastView, p, forecastView.team);
   const scope = isPeace(p) ? peaceScope(forecastView, p) : null;
-  const done = answerDecision(scope ? [accepting ? `Accepted ${scope.subject}; when both teams agree, it ${scope.ending}.` : `Declined ${scope.subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${withThe(empireTitle(forecastView, other))} ${accepting ? 'accepted' : 'declined'}`,
+  const subject = scope && (demandName(forecastView, p) ?? scope.subject);
+  const done = answerDecision(scope ? [accepting ? `Accepted ${subject}; when both teams agree, it ${scope.ending}.` : `Declined ${subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${withThe(empireTitle(forecastView, other))} ${accepting ? 'accepted' : 'declined'}`,
     (orders) => queueDiplomacy(orders, action.order, forecastView), p.id);
   if (done && chain) goToNextAnswer();
 }

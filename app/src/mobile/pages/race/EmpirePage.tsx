@@ -15,9 +15,8 @@ import { actionLabel, betrayalLines, fitsRelation, callHeadline, queuedCallText,
 import { describeLocation, empireLocation, empireMembers, empireTitle } from '../../../empires';
 import { feel } from '../../../feel';
 import { OUTSTANDING, pendingOfferReason, recentOfferOutcomes } from '../../../offerStatus';
-import { actHeadline, actTitle, imposable, ourAct } from '../../../limitedWars';
+import { actHeadline, demandName, imposable, queuedOffer } from '../../../limitedWars';
 import { firstDealKind, TRADE_TREATIES } from '../../../quickTrade';
-import { IMPOSE_WHEN } from '../../../settlementDraft';
 import { STRONG_ARMY_RATIO, teamStats } from '../../../raceView';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import { playerInk } from '../../../theme';
@@ -159,7 +158,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
             </div>; })}
         {/* A queued counter-offer replaces their offer: its own line below stands for both. */}
         {offers.filter((p) => answerOf(p.id) || endedLine.offer(p) || !queuedOffers.length).map((p) => { const a = answerOf(p.id), ended = endedLine.offer(p), headline = actHeadline(view, p) ?? `${upperFirst(withThe(name))} ${verbFor(name, 'offer')} ${treatyLabel(p.kind)}`;
-          return a ? <AnsweredLine key={p.id} view={view} action={a} name={(yes) => `${yes ? 'Accept' : 'Decline'} ${treatyLabel(p.kind)}`} testId="empire-answered" />
+          return a ? <AnsweredLine key={p.id} view={view} action={a} name={(yes) => `${yes ? 'Accept' : 'Decline'} ${demandName(view, p) ?? treatyLabel(p.kind)}`} testId="empire-answered" />
             : ended ? <EndedNote key={p.id} kind={p.kind ?? 'Peace'} headline={headline} line={ended} testId="empire-offer-ended" />
             : <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind={p.kind ?? 'Peace'} size={30} />
@@ -167,9 +166,8 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
             </div>; })}
         {sent.map((p) => <p key={p.id} className="m-ep-sent" data-testid="empire-sent"><TreatyMark kind={p.kind ?? 'Peace'} size={18} />{actHeadline(view, p) ?? `${treatyLabel(p.kind)} offered`}: they answer by turn {p.respond_by}</p>)}
-        {queuedOffers.map((o) => { const settling = o.type === 'ProposeSettlement', kind = settling ? 'Peace' : o.kind, imposed = settling && o.impose;
-          return <QueuedLine key={kind} name={settling && ourAct(view, o) !== 'offer' ? actTitle(view, team, ourAct(view, o)) : `${treatyLabel(kind)} ${offers.length ? 'counter-offer' : 'offer'}`} testId="empire-queued-offer"
-            onCancel={() => editOrders((os) => os.filter((x) => !sameDiplomaticAction(x, o)))}>{imposed ? IMPOSE_WHEN : 'sent when you end the turn'}</QueuedLine>; })}
+        {queuedOffers.map((o) => { const { name: what, when } = queuedOffer(view, o, offers.length > 0);
+          return <QueuedLine key={what} name={what} testId="empire-queued-offer" onCancel={() => editOrders((os) => os.filter((x) => !sameDiplomaticAction(x, o)))}>{when}</QueuedLine>; })}
 
         {agree.length > 0 && <section className="m-ep-agree" data-testid="empire-agree" aria-label={`What ${withThe(name)} would agree to now`}>
           <h2 className="m-vr-sec">{upperFirst(withThe(name))} would agree to</h2>
