@@ -158,14 +158,24 @@ impl Planner<'_> {
         })
     }
 
-    /// Keep settlement sites outside the visible enemy army's threat radius. The shared
-    /// settler danger map covers attack reach; THREAT_RADIUS adds the established city-threat
-    /// buffer so a site cannot be selected just beyond that immediate reach.
-    pub(crate) fn enemy_army_near(&self, h: Hex) -> bool {
-        self.ctx
-            .threat_units
-            .iter()
-            .any(|u| u.military && u.pos.distance(h) <= THREAT_RADIUS)
+    /// A melee barbarian on a visible camp likely holds it. Keep the inner two rings
+    /// closed to Settlers even then, since the camp can muster raiders nearby.
+    fn enemy_army_near(&self, h: Hex, soldier: bool) -> bool {
+        self.ctx.threat_units.iter().any(|u| {
+            let distance = u.pos.distance(h);
+            u.military
+                && distance <= THREAT_RADIUS
+                && !(distance == 3
+                    && !soldier
+                    && self.hard_defense()
+                    && u.owner.is_barbarian()
+                    && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
+                    && self
+                        .view()
+                        .barbarian_camps
+                        .iter()
+                        .any(|c| c.visible && c.pos == u.pos))
+        })
     }
 
     /// A visible army at Peace is a possible future attack on a new city, not a
@@ -1735,7 +1745,7 @@ impl Planner<'_> {
                 Some("unreachable")
             } else if self.enemy_war_tile(h) {
                 Some("enemy war tile")
-            } else if self.enemy_army_near(h) {
+            } else if self.enemy_army_near(h, spearman) {
                 Some("enemy army near")
             } else if remembered_risk[i] {
                 Some("remembered border risk")
@@ -3231,6 +3241,19 @@ mod found_now_tests {
         let mut normal = hard(&view, 10);
         normal.difficulty = AiDifficulty::Normal;
         assert!(!founds(&mut normal).0, "Hard only");
+    }
+
+    #[test]
+    fn only_a_distant_guard_relaxes_the_hard_settler_buffer() {
+        let site = off(9, 8);
+        for (distance, camp) in [(1, true), (2, true), (3, false), (3, true)] {
+            let view = settler_and_barbarian(UnitKind::Spearman, distance, camp);
+            let mut p = hard(&view, 0);
+            assert_eq!(p.enemy_army_near(site, false), distance < 3 || !camp);
+            assert!(p.enemy_army_near(site, true));
+            p.difficulty = AiDifficulty::Normal;
+            assert!(p.enemy_army_near(site, false));
+        }
     }
 
     #[test]
