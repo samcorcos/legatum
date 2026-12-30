@@ -139,6 +139,7 @@ test('Diplomacy: a human offers an alliance and sees the AI decision and its rea
   await page.getByTestId('make-deal').click();
   const table = page.getByTestId('deal-table');
   await table.getByTestId('deal-kind-Alliance').click();
+  // gate-allow: the upkeep's words, not the removed '+ Gold a turn' button
   await expect(table.getByTestId('deal-you-give')).toContainText(/Alliance \d+ Gold a turn/);
   await table.getByTestId('deal-propose').click();
   await expect(table).toHaveCount(0);
