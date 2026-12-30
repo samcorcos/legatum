@@ -207,7 +207,9 @@ says whether it is on.
   terms. If the counter is illegal when it resolves, their offer stays open.
   The coalition's Alliance offers (`rivalWin.ts`, `coalition.rs`) leave out an empire whose own offer to you waits. Your own open offer still blocks a second one from
   you. An AI answers a counter yes or no like any other offer and never counters back; two humans can keep countering. The AI
-  pays Gold for Peace or a Trade, never for Open Borders or an Alliance, so asking for Gold there is refused.
+  pays Gold for Peace or a Trade. For Open Borders it offers 40 Gold of its own accord, only while a mission of
+  its needs a partner and a road joins you (`deals.rs::offer_terms`). Asking it for Gold for Open Borders or an
+  Alliance is refused.
 - **Gold in offers.** `Order::ProposeTreaty { to, kind, gold }` and `PeaceProposal::gold` (both omitted when 0) apply to
   Peace, Alliance and Open Borders offers. Positive: the proposing empire pays that much Gold to the accepting empire;
   negative: the accepting empire pays |gold| to the proposer. At most 999 either way (`MAX_DEAL_GOLD`). Checks
