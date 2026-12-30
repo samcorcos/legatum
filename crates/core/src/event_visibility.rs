@@ -65,25 +65,33 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
 /// bombarded the city. A sale, the owner's own raze, Barbarians and other empires earn no credit.
 fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usize> {
     let decisive = |end: usize, fallen: PlayerId| {
-        // The fall of Constantinople: the blow was the capital's, not the last town's to scatter.
-        let capital = events[..end].iter().find_map(|e| match e {
+        // The fall of Constantinople: the blow was its conqueror's capture of the capital, whoever
+        // held the city just before, not the last town's to scatter.
+        let fall = events[..end].iter().find_map(|e| match e {
             Event::CapitalFell {
-                player, capital, ..
-            } if *player == fallen => Some(*capital),
+                player,
+                capital,
+                captor,
+                ..
+            } if *player == fallen => Some((*capital, *captor)),
             _ => None,
         });
+        if let Some((capital, captor)) = fall {
+            let blow = |e: &Event| match e {
+                Event::CityCaptured { city, to: by, .. } | Event::CityRazed { city, by, .. } => {
+                    (*city, *by) == (capital, captor)
+                }
+                _ => false,
+            };
+            return events[..end]
+                .iter()
+                .rposition(blow)
+                .filter(|_| team.contains(&captor));
+        }
         let last = events[..end]
             .iter()
             .enumerate()
             .rev()
-            .filter(|(_, e)| match (capital, e) {
-                (None, _) => true,
-                (
-                    Some(capital),
-                    Event::CityCaptured { city, .. } | Event::CityRazed { city, .. },
-                ) => *city == capital,
-                _ => false,
-            })
             .find_map(|(i, e)| match e {
                 Event::CityCaptured { from, to, .. } if *from == fallen => Some((i, Some(*to))),
                 Event::CityRazed {

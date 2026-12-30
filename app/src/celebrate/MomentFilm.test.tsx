@@ -255,6 +255,38 @@ it('folds Constantinople\u2019s summary into the scene and keeps its cities and 
   expect(point.some((m) => m.vp)).toBe(true);
 });
 
+it('only the army that keeps Constantinople gets the scene, not the one that lost it again', () => {
+  const { view, after, rival, city, take, out } = fallScene();
+  const other = { ...rival, id: 91, name: 'Rome', faction: 'Rome' as const, team: 91 };
+  const both = { ...after, players: [...after.players, other] };
+  const fell = (captor: number) => ({ type: 'CapitalFell' as const, player: rival.id, captor, capital: city, cities: [], camps: true });
+  const second = (from: number, to: number) => ({ type: 'CityCaptured' as const, city, from, to });
+  // You took it from the first captor.
+  const won = momentsForTurn([take(91, false), { ...second(91, view.me), decisive: true }, fell(view.me), out], view.me, view, both);
+  expect(won.map((m) => m.title)).toEqual(['You defeated the Aztecs']);
+  expect(won[0]!.effect).toContain(' fell');
+  expect(won[0]!.effect).not.toContain('last city');
+  // You took it first and lost it to them.
+  const lost = momentsForTurn([take(view.me, false), second(view.me, 91), fell(91), out], view.me, view, both);
+  expect(lost.some((m) => m.eliminated)).toBe(false);
+  expect(lost.map((m) => m.effect).join(' ')).not.toContain('last city');
+});
+
+it('the conqueror of an empire that had just taken Constantinople gets one scene for each', () => {
+  const { view, after, rival, city, take, out } = fallScene();
+  const between = { ...rival, id: 91, name: 'Second', faction: 'Byzantium' as const, team: 91 };
+  const three = { ...after, players: [...after.players, between] };
+  const fell = (player: number, capital: number) => ({ type: 'CapitalFell' as const, player, captor: view.me, capital, cities: [], camps: true });
+  const told = momentsForTurn([
+    take(91, false), { type: 'CityCaptured', city: 900, from: 91, to: view.me, decisive: true },
+    fell(rival.id, city), fell(91, 900),
+    { type: 'CityCaptured', city, from: 91, to: view.me, decisive: true },
+    out, { type: 'PlayerEliminated', player: 91 },
+  ], view.me, { ...view, diplomacy: view.diplomacy && { ...view.diplomacy, met: [...(view.diplomacy.met ?? []), 91] } }, { ...three, diplomacy: three.diplomacy && { ...three.diplomacy, met: [...(three.diplomacy.met ?? []), 91] } });
+  expect(told.map((m) => m.eliminated)).toEqual(['Aztecs', 'Byzantium']);
+  expect(told.map((m) => m.effect).join(' ')).not.toContain('last city');
+});
+
 it('two empires that fall in one turn play in the order they fell, neither folded away', () => {
   const { view, after, take, out, city } = fallScene();
   const other = { ...after.players.find((p) => p.team !== view.team)!, id: 91, faction: 'Rome' as const };

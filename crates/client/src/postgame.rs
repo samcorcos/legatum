@@ -1201,10 +1201,7 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
                 .into_iter()
                 .filter(|id| !id.is_barbarian())
                 .collect(),
-            format!(
-                "{city} returned to {} after the occupying garrison fell",
-                name(*by)
-            ),
+            format!("{city} returned to {}", name(*by)),
             mine(*by) || mine(*from),
             if mine(*from) {
                 "against"

@@ -926,6 +926,185 @@ fn a_capital_that_changes_hands_twice_falls_to_the_army_that_holds_it() {
     }
 }
 
+/// The capital falls to `SELLER`, and `by`'s Spearman takes it back the same turn.
+fn won_back(limited: bool, by: PlayerId) -> (GameState, Vec<CityId>, Vec<Event>) {
+    let (mut s, cities) = collapse_world(&[]);
+    s.setup.rule_experiments.limited_wars = limited;
+    s.player_mut(THIRD).faction = Faction::Athens;
+    if by == THIRD {
+        s.player_mut(THIRD).team = s.team_of(BYZ);
+    }
+    for u in s.units.values_mut().filter(|u| u.owner == SELLER) {
+        u.hp = 1;
+    }
+    let late = spawn_unit(&mut s, by, UnitKind::Spearman, h(1, 5));
+    s.units.get_mut(&late).unwrap().goto = Some(s.cities[&cities[0]].pos);
+    let (next, events) = step(&s, &[]);
+    let taken = |e: &&Event| matches!(e, Event::CityCaptured { city, .. } if *city == cities[0]);
+    assert_eq!(events.iter().filter(taken).count(), 2, "{events:#?}");
+    (next, cities, events)
+}
+
+fn fell(events: &[Event]) -> Vec<(PlayerId, PlayerId)> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::CapitalFell { player, captor, .. } => Some((*player, *captor)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Byzantium, or its teammate, holds the capital again when the turn ends: it does not fall, the
+/// city is still its capital, and losing it later still ends the empire.
+#[test]
+fn a_capital_won_back_the_same_turn_is_still_the_capital() {
+    for limited in [false, true] {
+        for by in [BYZ, THIRD] {
+            let tag = format!("limited {limited}, by {by:?}");
+            let (mut next, cities, events) = won_back(limited, by);
+            assert_eq!(fell(&events), [], "{tag}");
+            assert!(next.player(BYZ).alive, "{tag}");
+            for city in &cities {
+                let c = &next.cities[city];
+                assert_eq!((c.owner, c.occupied_from), (BYZ, None), "{tag}");
+            }
+            assert_eq!(camps(&next), [], "{tag}");
+            assert_eq!(next.capital_of(BYZ).map(|c| c.id), Some(cities[0]), "{tag}");
+            for viewer in [BYZ, SELLER, THIRD] {
+                let shown = player_view(&next, viewer).byzantine_capitals;
+                assert_eq!(shown[0].capital, Some(cities[0]), "{tag}, {viewer:?}");
+            }
+            next.units.clear();
+            storm(&mut next, cities[0], SELLER, h(4, 5));
+            let (last, events) = step(&next, &[]);
+            assert_eq!(fell(&events), [(BYZ, SELLER)], "{tag}");
+            assert!(!last.player(BYZ).alive, "{tag}");
+            assert_eq!(camps(&last).len(), 2, "{tag}");
+        }
+    }
+}
+
+/// `THIRD`'s Byzantium takes ours while our teammate `SELLER` takes `THIRD`'s: our capital comes
+/// home from the teammate that would inherit it, and only `THIRD` falls.
+#[test]
+fn a_conquest_that_passes_to_a_teammate_goes_home_instead() {
+    for limited in [false, true] {
+        for first in [BYZ, THIRD] {
+            let (mut s, [ours, town, theirs, other]) = reciprocal(limited, first);
+            s.player_mut(SELLER).team = s.team_of(BYZ);
+            for u in s.units.values_mut().filter(|u| u.owner == BYZ) {
+                u.owner = SELLER;
+            }
+            let (next, events) = step(&s, &[]);
+            let tag = format!("limited {limited}, first {first:?}");
+            assert_eq!(fell(&events), [(THIRD, SELLER)], "{tag}");
+            let out: Vec<_> = events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::PlayerEliminated { player, .. } => Some(*player),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(out, [THIRD], "{tag}");
+            for (city, owner) in [(ours, BYZ), (town, BYZ), (theirs, SELLER)] {
+                let c = &next.cities[&city];
+                assert_eq!((c.owner, c.occupied_from), (owner, None), "{tag}");
+            }
+            assert_eq!(next.capital_of(BYZ).map(|c| c.id), Some(ours), "{tag}");
+            // Only the enemy's town becomes a camp.
+            assert_eq!(camps(&next), [s.cities[&other].pos], "{tag}");
+            let points = limited_wars::conquest_points(&next, s.team_of(SELLER));
+            assert_eq!(points, if limited { 2 } else { 0 }, "{tag}");
+        }
+    }
+}
+
+/// Three Byzantiums, each holding the next one's capital: nobody is left standing to conquer
+/// them, so every capital goes home.
+#[test]
+fn a_closed_loop_of_byzantiums_all_stand() {
+    for limited in [false, true] {
+        for reverse in [false, true] {
+            let (mut s, [ours, _, theirs, _]) = reciprocal(limited, BYZ);
+            s.player_mut(SELLER).faction = Faction::Byzantium;
+            let last = s.capital_of(SELLER).unwrap().id;
+            s.units.clear();
+            let mut armies = [
+                (ours, THIRD, h(4, 5)),
+                (theirs, SELLER, h(19, 2)),
+                (last, BYZ, h(13, 5)),
+            ];
+            if reverse {
+                armies.reverse();
+            }
+            for (capital, by, from) in armies {
+                storm(&mut s, capital, by, from);
+            }
+            let (next, events) = step(&s, &[]);
+            let tag = format!("limited {limited}, reverse {reverse}");
+            assert_eq!(fell(&events), [], "{tag}");
+            for (p, capital) in [(BYZ, ours), (THIRD, theirs), (SELLER, last)] {
+                assert_eq!(next.capital_of(p).map(|c| c.id), Some(capital), "{tag}");
+            }
+        }
+    }
+}
+
+/// The report of `viewer` for the turn from `s` to `next`: the captures marked as the blow that
+/// ended an empire.
+fn decisive(
+    s: &GameState,
+    next: &GameState,
+    events: &[Event],
+    viewer: PlayerId,
+) -> Vec<(CityId, PlayerId)> {
+    use legatum_core::event_visibility::{VisibleEvent, visible_events};
+    visible_events(events, &player_view(s, viewer), &player_view(next, viewer))
+        .iter()
+        .filter_map(|e| match e {
+            VisibleEvent::Decisive(d) => match d.event {
+                Event::CityCaptured { city, to, .. } => Some((city, to)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// Only the conqueror's own capture is the final blow, not that of an army that lost the capital
+/// again.
+#[test]
+fn the_final_blow_is_the_capture_by_the_army_that_keeps_the_capital() {
+    for limited in [false, true] {
+        let (mut s, cities) = collapse_world(&[]);
+        s.setup.rule_experiments.limited_wars = limited;
+        s.player_mut(THIRD).faction = Faction::Athens;
+        for u in s.units.values_mut().filter(|u| u.owner == SELLER) {
+            u.hp = 1;
+        }
+        let late = spawn_unit(&mut s, THIRD, UnitKind::Spearman, h(1, 5));
+        s.units.get_mut(&late).unwrap().goto = Some(s.cities[&cities[0]].pos);
+        let (next, events) = step(&s, &[]);
+        assert_eq!(fell(&events), [(BYZ, THIRD)], "{limited}");
+        let blow = |viewer| decisive(&s, &next, &events, viewer);
+        assert_eq!(blow(THIRD), [(cities[0], THIRD)], "{limited}");
+        assert_eq!(blow(SELLER), [], "{limited}");
+
+        // The conqueror of a Byzantium that had just conquered another ended both.
+        let (mut s, [ours, _, theirs, _]) = reciprocal(limited, THIRD);
+        for u in s.units.values_mut().filter(|u| u.owner == BYZ) {
+            u.owner = SELLER;
+        }
+        let (next, events) = step(&s, &[]);
+        let mut blows = decisive(&s, &next, &events, SELLER);
+        blows.sort();
+        let mut both = [(ours, SELLER), (theirs, SELLER)];
+        both.sort();
+        assert_eq!(blows, both, "{limited}");
+    }
+}
+
 /// An allied pair storms Byzantium together: one takes the capital, the other a town.
 #[test]
 fn allies_each_keep_what_they_take_whatever_the_unit_ids() {

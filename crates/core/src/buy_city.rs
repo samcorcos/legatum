@@ -45,8 +45,10 @@
 //!
 //! When an empire takes a Byzantium's current capital (`City::is_capital`), that Byzantium falls in
 //! the same turn ([`collapse`], after every army has moved, so a town entered that turn is its
-//! captor's whatever the unit ids; rules 199, #4123). It does not fall if it holds the capital again
-//! by then:
+//! captor's whatever the unit ids; rules 199, #4123). Whoever holds the capital then is the
+//! conqueror. If that is Byzantium or its teammate, or Byzantiums hold each other's capitals in a
+//! closed loop, the capital goes home and Byzantium stands. A Byzantium that conquered and then
+//! falls leaves its conquest to its own conqueror, by the same rule. When one falls:
 //!
 //! - Every army keeps the Byzantine towns it holds, the conqueror's and anyone else's.
 //! - Every other Byzantine city is destroyed. A barbarian camp stands where it stood and sends one
@@ -56,8 +58,6 @@
 //!   the conqueror if that empire is gone.
 //! - The Byzantine army in the field turns rebel and the empire is out of the game
 //!   (`rules::units::eliminate`), before anyone founds a city.
-//! - Two Byzantiums that hold each other's capitals both stand, and both capitals go home. A
-//!   conqueror that falls to a third empire leaves its conquest to that empire.
 //! - Limited wars: nobody is left to sign a Peace, so each army that occupies a Byzantine city owns
 //!   it at once, at the ordinary conquest points (`limited_wars::annex_fallen`). A city Byzantium
 //!   only occupied goes home.
@@ -771,70 +771,79 @@ struct Fall {
 }
 
 /// The fall of Constantinople (module doc), once every army has moved. `before` is [`capitals`]
-/// before anyone moved. Who falls, to whom, and what becomes of every city is settled from one
-/// position before anything changes, so neither unit ids nor player order decide it.
+/// before anyone moved. Who falls and to whom is settled from who holds each capital now, before
+/// anything changes, so neither unit ids nor player order decide it.
 pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &mut Vec<Event>) {
-    // The army that ends the turn in each lost capital, or the last to storm one that is gone or
-    // back in its own team's hands. A capital Byzantium holds again (won back, or returned when its
-    // garrison fell: Limited wars, `occupation::return_unrelieved`) is not lost.
-    let mut taken: BTreeMap<PlayerId, (CityId, PlayerId)> = BTreeMap::new();
+    let mut held: BTreeMap<PlayerId, (CityId, PlayerId)> = BTreeMap::new();
+    let mut home: Vec<(PlayerId, CityId)> = Vec::new();
     for &(byz, capital) in before {
-        let enemy = |p: &PlayerId| !p.is_barbarian() && !state.same_team(*p, byz);
-        let holder = state.cities.get(&capital).map(|c| c.owner);
-        let stormed_by = events.iter().rev().find_map(|e| match e {
-            Event::CityCaptured { city, to, .. } if *city == capital => Some(*to).filter(enemy),
-            Event::CityRazed {
-                city,
-                by,
-                ordered: false,
-                bombed: false,
-                ..
-            } if *city == capital => Some(*by).filter(enemy),
-            _ => None,
-        });
-        if holder != Some(byz)
-            && let Some(captor) = holder.filter(enemy).or(stormed_by)
-        {
-            taken.insert(byz, (capital, captor));
+        let holder = match state.cities.get_mut(&capital) {
+            Some(c) if c.owner == byz => {
+                // Won back this turn: the capture had cleared it.
+                c.is_capital = true;
+                continue;
+            }
+            Some(c) => Some(c.owner),
+            // A conqueror that razes what it takes leaves no city to hold.
+            None => events.iter().rev().find_map(|e| match e {
+                Event::CityRazed {
+                    city,
+                    by,
+                    ordered: false,
+                    bombed: false,
+                    ..
+                } if *city == capital => Some(*by),
+                _ => None,
+            }),
+        };
+        match holder.filter(|p| !p.is_barbarian()) {
+            Some(p) if state.same_team(p, byz) => home.push((byz, capital)),
+            Some(p) => {
+                held.insert(byz, (capital, p));
+            }
+            None => {}
         }
     }
-    // Byzantiums that hold each other's capitals: neither falls, and each capital goes home.
-    let swapped: Vec<PlayerId> = taken
-        .keys()
-        .copied()
-        .filter(|byz| {
-            let mut at = *byz;
-            (0..taken.len()).any(|_| match taken.get(&at) {
-                Some((_, captor)) => {
-                    at = *captor;
-                    at == *byz
-                }
-                None => false,
-            })
-        })
-        .collect();
-    for byz in swapped {
-        let (capital, _) = taken.remove(&byz).expect("listed above");
-        return_capital(state, byz, capital, events);
-    }
-    // A conqueror that falls too leaves its conquest to whoever took its own capital.
-    let falls: Vec<Fall> = taken
-        .iter()
-        .map(|(&byz, &(capital, mut captor))| {
-            while let Some((_, next)) = taken.get(&captor) {
-                captor = *next;
+    let mut falls: Vec<Fall> = Vec::new();
+    while let Some(&first) = held.keys().next() {
+        // A capital whose holder's own fate is settled, or else a closed loop of Byzantiums: as
+        // many steps as there are entries always end on one.
+        let settled = held.iter().find(|(_, (_, p))| !held.contains_key(p));
+        let Some((&byz, &(capital, holder))) = settled else {
+            let mut at = first;
+            for _ in 0..held.len() {
+                at = held[&at].1;
             }
-            Fall {
+            while let Some((capital, next)) = held.remove(&at) {
+                home.push((at, capital));
+                at = next;
+            }
+            continue;
+        };
+        held.remove(&byz);
+        // A conqueror that falls too leaves its conquest to its own conqueror.
+        let captor = falls
+            .iter()
+            .find(|f| f.byz == holder)
+            .map_or(holder, |f| f.captor);
+        if state.same_team(captor, byz) {
+            home.push((byz, capital));
+        } else {
+            falls.push(Fall {
                 byz,
                 capital,
                 captor,
-            }
-        })
-        .collect();
+            });
+        }
+    }
+    for (byz, capital) in home {
+        return_capital(state, byz, capital, events);
+    }
+    falls.sort_by_key(|f| f.byz);
     resolve_falls(state, &falls, events);
 }
 
-/// `byz` gets its capital back from the Byzantium whose own capital it took this turn.
+/// `byz` stands and gets its capital back from the army that holds it.
 fn return_capital(state: &mut GameState, byz: PlayerId, capital: CityId, events: &mut Vec<Event>) {
     let c = state.cities.get_mut(&capital).expect("an army holds it");
     let (from, at) = (c.owner, c.pos);

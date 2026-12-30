@@ -955,11 +955,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         .tone(ctx.tone_for(*owner, false)),
         Event::CityLiberated { city, from, to, at } => line(
             if mine(*from) { Losses } else { Combat },
-            format!(
-                "{} returned to {} after the occupying garrison fell",
-                ctx.city(*city),
-                ctx.whom(*to)
-            ),
+            format!("{} returned to {}", ctx.city(*city), ctx.whom(*to)),
         )
         .at(Some(*at))
         .players([*from, *to])

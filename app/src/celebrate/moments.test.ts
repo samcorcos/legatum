@@ -771,7 +771,7 @@ it('names a returned city in playback and the Losses card and keeps the capital 
   const point: Event = { type: 'CapitalLost', player: 0, capital: city.id, name: city.name };
   expect(fightLabel([returned], 0, view, view)).toBe(`Lost ${city.name}`);
   const cards = map([death, returned, point]);
-  expect(cards.find((m) => m.vpLost)).toMatchObject({ title: city.name, vpLost: 1, effect: `−1 VP · Returned to ${empireOfPlayer(view, rival.id)}` });
+  expect(cards.find((m) => m.vpLost)).toMatchObject({ title: city.name, vpLost: 1, effect: `−1 VP · Returned to ${empireOfPlayer(view, rival.id)}`, lore: 'The garrison died and no replacement arrived.' });
   expect(cards.find((m) => m.losses)?.losses?.[1]?.text).toContain(`${city.name}, returned to`);
   expect(map([death, returned])).toMatchObject([{ title: `Lost a Scout and ${city.name}` }]);
   expect(feedbackForTurn([returned], view, view)).toContain('cityLost');
@@ -790,8 +790,8 @@ it('keeps the previous occupier’s loss when a third empire receives the city',
   ];
   expect(fightLabel(changes, 0, view, view)).toBe(`Lost ${city.name}`);
   expect(map([...changes, { type: 'CapitalLost', player: 0, capital: city.id, name: city.name }]))
-    .toMatchObject([{ title: city.name, vpLost: 1, loss: true, effect: `−1 VP · Returned to ${withThe(empireOfPlayer(view, legal.id))}` }]);
+    .toMatchObject([{ title: city.name, vpLost: 1, loss: true, lore: 'The city is home again.', effect: `−1 VP · Returned to ${withThe(empireOfPlayer(view, legal.id))}` }]);
   const asCaptor = { ...view, me: captor.id, team: captor.team };
   expect(momentsForTurn(changes, captor.id, asCaptor, asCaptor))
-    .toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/) }]);
+    .toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/), lore: 'The city is home again.' }]);
 });

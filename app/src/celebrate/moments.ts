@@ -333,16 +333,19 @@ function fallsIn(events: readonly Event[], viewer: PlayerId, team: ReadonlySet<P
   if (after.observer || events.some((e) => e.type === 'PlayerEliminated' && e.player === viewer)) return { falls, folded };
   events.forEach((e, i) => {
     if (e.type !== 'PlayerEliminated' || team.has(e.player) || unknown(e.player)) return;
-    const at = events.findIndex((x, j) => j < i && (x.type === 'CityCaptured' || x.type === 'CityRazed') && !!x.decisive && x.from === e.player);
+    // Constantinople took the rest with it: its summary is the same news, and its conqueror struck the blow even if
+    // another army held the city first.
+    const fell = events.findIndex((x) => x.type === 'CapitalFell' && x.player === e.player);
+    const capital = fell < 0 ? undefined : events[fell] as Fall['capital'];
+    const at = events.findIndex((x, j) => j < i && (x.type === 'CityCaptured' || x.type === 'CityRazed') && !!x.decisive
+      && (capital ? x.city === capital.capital && (x.type === 'CityCaptured' ? x.to : x.by) === capital.captor : x.from === e.player));
     if (at < 0) return;
     const blow = events[at] as Blow;
     const actor = blow.type === 'CityCaptured' ? blow.to : blow.by;
     if (!team.has(actor)) return;
-    // Constantinople took the rest with it: its summary is the same news.
-    const fell = events.findIndex((x) => x.type === 'CapitalFell' && x.player === e.player && x.captor === actor && x.capital === blow.city);
     folded.add(at);
-    if (fell >= 0) folded.add(fell);
-    falls.set(i, { blow, actor, capital: fell < 0 ? undefined : events[fell] as Fall['capital'] });
+    if (capital) folded.add(fell);
+    falls.set(i, { blow, actor, capital });
   });
   return { falls, folded };
 }
@@ -691,8 +694,10 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         } else if (team.has(e.from) && !team.has(e.to)) {
           // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
           const point = events.some((x) => x.type === 'CapitalLost' && x.capital === e.city && x.player === e.from);
+          // A Byzantine capital can go home with its garrison alive.
+          const relieved = !!returned && events.some((x) => x.type === 'UnitDestroyed' && x.owner === returned.from && x.at.q === returned.at.q && x.at.r === returned.at.r);
           push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}${returned ? 'Returned to' : 'Taken by'} ${nameOf(returned?.to ?? e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
-            lore: returned ? 'The garrison died and no replacement arrived.' : 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
+            lore: relieved ? 'The garrison died and no replacement arrived.' : returned ? 'The city is home again.' : 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
             deltas: point ? [{ counter: 'vp', amount: -1 }] : [], loss: true, emblem: 'captured' });
         }
         break;

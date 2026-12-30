@@ -443,7 +443,8 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounty: Option<i32>,
     },
-    /// The occupying garrison fell and no replacement held the city after movement.
+    /// The city went back to its owner after movement: its new garrison fell and nothing replaced it
+    /// (Limited wars), or it is a capital that came home (`buy_city::collapse`).
     CityLiberated {
         city: CityId,
         from: PlayerId,
