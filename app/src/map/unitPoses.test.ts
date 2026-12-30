@@ -8,7 +8,7 @@ import type { RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
 import { pieceHeight, pieceSpot, restingBadges } from './tableMarks';
 import { tableStandIn } from './tableStandIn';
-import { contactPlace, MACHINES, unitPoser, type Walk } from './unitPoses';
+import { contactPlace, unitPoser, type Walk } from './unitPoses';
 import { Board } from './view';
 
 const hex = (i: number) => hexAt(i, 16);
@@ -370,7 +370,8 @@ it('holds still when the player asked for less motion', () => {
 it('takes a single hit from either side, braces and recovers on the original clock', () => {
   for (const [kind, faction, weight] of [
     ['Spearman', 'Rome', 1], ['Archer', 'Rome', 1], ['Horseman', 'Rome', 0.85],
-    ['Knight', 'India', 0.65], ['Knight', 'Rome', 0.85],
+    ['Knight', 'India', 0.65], ['Knight', 'Rome', 0.85], ['FieldCannon', 'Rome', 0.75],
+    ['Artillery', 'Rome', 0.75], ['Howitzer', 'Rome', 0.75], ['HunterKiller', 'Rome', 0.75], ['CombatDrone', 'Rome', 0.65],
   ] as const) for (const side of [-1, 1]) for (const ranged of [false, true]) {
     const p = plan(), tile = ranged ? 38 : 34, id = ranged ? 4 : 2, at = ranged ? 440 : 1700;
     p.shots[0]!.kind = 'arrows';
@@ -403,8 +404,8 @@ it('takes a single hit from either side, braces and recovers on the original clo
   }
 });
 
-it('rocks surviving machines away and back once over a fixed base', () => {
-  for (const kind of MACHINES) for (const side of [-1, 1]) for (const ranged of [false, true]) {
+it('rocks surviving vehicles away and back once over a fixed base', () => {
+  for (const kind of ['Tank', 'EarlyTank', 'MainBattleTank', 'AutonomousArmour', 'MechanisedInfantry', 'RocketArtillery']) for (const side of [-1, 1]) for (const ranged of [false, true]) {
     const p = plan(), tile = ranged ? 38 : 34, id = ranged ? 4 : 2, at = ranged ? 440 : 1700;
     p.shots[0]!.kind = 'arrows';
     p.shots[0]!.from = pt(38 - side * 2);
@@ -419,12 +420,13 @@ it('rocks surviving machines away and back once over a fixed base', () => {
       const r = row(dt), tilt = side * r.lean.x;
       expect(r.x).toBeCloseTo(pt(tile).x, 3);
       expect(r.y).toBeCloseTo(pt(tile).y, 3);
-      expect(dt > 120 && dt <= 320 ? tilt <= last : tilt >= last).toBe(true);
+      expect(dt > 120 && dt <= 300 ? tilt <= last : tilt >= last).toBe(true);
       last = tilt;
     }
-    const peak = side * row(100).lean.x;
-    expect(peak).toBeGreaterThan(0.25);
-    expect(side * row(320).lean.x).toBeCloseTo(-0.4 * peak, 5);
+    const peak = side * row(60).lean.x;
+    expect(peak).toBeCloseTo(ranged ? 0.432 : 0.48, 5);
+    expect(row(60).progress).toBeGreaterThan(0);
+    for (const dt of [300, 360]) expect(side * row(dt).lean.x).toBeCloseTo(-0.64 * peak, 5);
     expect([row(0).lean.x, row(600).lean.x, row(620).clip]).toEqual([0, 0, REST]);
   }
 });
@@ -433,7 +435,9 @@ it('keeps the shove of a ship carrying a machine and of a machine that falls', (
   const ship = frame(plan(), 540, v => { v.units[3] = unit(4, 'Tank', 1, 38); v.tiles[38]!.terrain = 'Coast'; });
   expect(one(ship, 4)!.x - pt(38).x).toBeCloseTo(6 * 0.65, 3);
   const dead = unit(6, 'Tank', 1, 42);
-  const hit = one(frame({ ...plan(), deaths: [{ unit: dead, t: 800, seed: 1 }], ghosts: new Map([[6, dead]]) }, 840), 6)!;
+  const f = frame({ ...plan(), deaths: [{ unit: dead, t: 800, seed: 1 }], ghosts: new Map([[6, dead]]) }, 0);
+  const before = one(f.at(799), 6)!, hit = one(f.at(840), 6)!;
+  expect([before.clip, before.progress]).toEqual([HIT, 0]);
   expect(hit.clip).toBe(FALL);
   expect(hit.x - pt(42).x).toBeCloseTo(9 * 0.55, 3);
 });
@@ -444,8 +448,8 @@ it('limits the whole shove in a volley, and gives less ground beside a partner o
   const crowd = frame({ ...plan(), shots: Array.from({ length: 9 }, () => plan().shots[0]!) }, 0);
   expect(one(crowd.at(540), 4)!.x - pt(38).x).toBeCloseTo(9, 3);
   expect(one(crowd.at(540), 4)!.lean.x).toBeCloseTo(0.3, 5);
-  crowd.view.units[3] = unit(4, 'Howitzer', 1, 38);
-  expect(one(crowd.at(540), 4)!.lean.x).toBeCloseTo(0.28, 5);
+  crowd.view.units[3] = unit(4, 'Tank', 1, 38);
+  expect(one(crowd.at(540), 4)!.lean.x).toBeCloseTo(0.48, 5);
 });
 
 it('removes the painted token shake from a killing blow even when the fall has begun', () => {

@@ -4,28 +4,28 @@ use super::models::Stand;
 use glam::{Vec3, vec3};
 use legatum_core::types::UnitKind;
 
-/// How it leans, in the third byte of its tint. Any more than these tips whole, with its stone, as a boat does.
-pub const STANDS: u8 = 1;
-pub const ROLLS: u8 = 2;
+/// How it leans, in the third byte of its tint. A boat uses 128 and tips whole.
+const STANDS: u8 = 1;
+const ROLLS: u8 = 2;
 pub const FLIES: u8 = 3;
+const SUSPENDED: u8 = 4;
+const OLD_TRACKS: u8 = 5;
 /// How high the rod holds an aircraft: `flight::plane`.
 pub const ROD: f32 = 20.;
 
-/// Vehicles, and guns on their carriages. `MACHINES` in `unitPoses.ts`, without the one that walks and those that fly.
-pub fn drives(kind: UnitKind) -> bool {
+/// Only a surviving vehicle advances through a hit (`unitPoses.ts`). Its running gear
+/// stays put. The early tanks have their links on ordinary bones instead of a gait.
+pub fn carriage(kind: UnitKind, hit: bool) -> u8 {
     use UnitKind::*;
-    matches!(
-        kind,
-        FieldCannon
-            | Howitzer
-            | Artillery
-            | RocketArtillery
-            | EarlyTank
-            | Tank
-            | MainBattleTank
-            | MechanisedInfantry
-            | AutonomousArmour
-    )
+    match kind {
+        EarlyTank | Tank if hit => OLD_TRACKS,
+        RocketArtillery | MainBattleTank | MechanisedInfantry | AutonomousArmour if hit => {
+            SUSPENDED
+        }
+        FieldCannon | Howitzer | Artillery | RocketArtillery | EarlyTank | Tank
+        | MainBattleTank | MechanisedInfantry | AutonomousArmour => ROLLS,
+        _ => STANDS,
+    }
 }
 
 fn packed(tip: f32) -> i16 {
@@ -55,6 +55,32 @@ pub fn flown(v: Vec3, stand: &Stand) -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_hit_on_a_vehicle_leaves_the_running_gear_still() {
+        use UnitKind::*;
+        for kind in [
+            EarlyTank,
+            Tank,
+            MainBattleTank,
+            AutonomousArmour,
+            RocketArtillery,
+            MechanisedInfantry,
+        ] {
+            assert_eq!(carriage(kind, false), ROLLS);
+            assert!(matches!(carriage(kind, true), OLD_TRACKS | SUSPENDED));
+        }
+        for kind in [
+            FieldCannon,
+            Howitzer,
+            Artillery,
+            HunterKiller,
+            CombatDrone,
+            Spearman,
+        ] {
+            assert_eq!(carriage(kind, true), carriage(kind, false));
+        }
+    }
 
     #[test]
     fn what_leans_east_rises_in_the_west() {

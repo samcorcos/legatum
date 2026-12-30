@@ -34,8 +34,9 @@ const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6
 const SHOVE_MS = 560, SHOVE_MOST = 9;
 /** How far a body gives under a blow, for each unit of its height, at the hardest shove and under several blows at once. */
 const BENDS = 0.24, LEAN_MOST = 0.3;
-/** Keep even the Howitzer's low carriage above the base when several shots land together. */
-const ROCK_MOST = 0.28;
+/** A vehicle's hull pivots above its tracks. Leave room under the board's 0.5 lean limit. */
+const ROCK_MOST = 0.48;
+const suspended = (kind: UnitKind) => isArmourKind(kind) || kind === 'MechanisedInfantry' || kind === 'RocketArtillery';
 /** How far its own shot rocks a machine back. */
 const KICKS: Partial<Record<UnitKind, number>> = { FieldCannon: 0.04, Howitzer: 0.05, Artillery: 0.05, RocketArtillery: 0.035, EarlyTank: 0.04, Tank: 0.07, MainBattleTank: 0.07, MechanisedInfantry: 0.025, AutonomousArmour: 0.045 };
 /** When the gun reaches the end of its recoil, and when it settles. */
@@ -127,9 +128,9 @@ function roomFor(b: Beat, u: UnitView, everyone: readonly Member[], view: Player
   // An enemy in the hex is the one that struck.
   return view.cities.some(c => same(c.pos)) || everyone.some(m => m.unit.id !== u.id && allied(m.unit.owner, u.owner) && !(m.death! <= b.at) && same(hexOf(m.unit, plan, b.at))) ? TIGHT : 1;
 }
-/** A surviving machine rocks above a fixed base. Other pieces give ground according to their weight. */
+/** A surviving vehicle rocks above a fixed base. Other pieces give ground according to their weight. */
 function giveOf({ kind, faction }: UnitPiece, death: number | undefined): number | 'suspension' {
-  if (death === undefined && MACHINES.has(kind)) return 'suspension';
+  if (death === undefined && suspended(kind)) return 'suspension';
   if (isStaticMountBase(kind) && mountFactions[kind] === faction) return 0.65;
   if (isArmourKind(kind)) return 0.55;
   if (kind === 'CombatDrone' || unitClass(kind) === 'Air') return 0.65;
@@ -163,11 +164,17 @@ function spring(dt: number): number {
   const k = (dt - DEEP_MS) / (LEAN_MS - DEEP_MS);
   return (1 - k) ** 2 * Math.cos(Math.PI * k);
 }
-/** A machine rocks back sooner and farther than a body bracing while its base returns. */
-function brace(dt: number, rebound = 0.08, back = 400): number {
+/** The upper body takes the blow first, then braces a little forward while the base returns. */
+function brace(dt: number): number {
   if (dt < 120) return smooth(dt / DEEP_MS);
-  if (dt < back) return 1 - (1 + rebound) * smooth((dt - 120) / (back - 120));
-  return -rebound * (1 - smooth((dt - back) / (LEAN_MS - back)));
+  if (dt < 400) return 1 - 1.08 * smooth((dt - 120) / 280);
+  return -0.08 * (1 - smooth((dt - 400) / (LEAN_MS - 400)));
+}
+/** Hit the end of the suspension in two frames at 30 fps. Hold the smaller return long enough to see it. */
+function rock(dt: number): number {
+  if (dt < 120) return smooth(dt / 60);
+  if (dt < 300) return 1 - 1.64 * smooth((dt - 120) / 180);
+  return -0.64 * (1 - smooth((dt - 360) / (LEAN_MS - 360)));
 }
 /** How far a piece leans at `t`, for each unit of its height, away from the blows it took and from its own shots. */
 function leaning(beats: readonly Beat[], t: number, death: number | undefined, kind: UnitKind, give: ReturnType<typeof giveOf>): Pt {
@@ -178,7 +185,7 @@ function leaning(beats: readonly Beat[], t: number, death: number | undefined, k
     const dt = t - b.at;
     if (dt <= 0 || dt >= LEAN_MS) continue;
     const k = b.clip === Clip.Strike ? spring(dt) * (KICKS[kind] ?? 0)
-      : give === 'suspension' ? Math.min(ROCK_MOST, 0.24 + b.shove * 0.01) * brace(dt, 0.4, 320)
+      : give === 'suspension' ? Math.min(ROCK_MOST, 0.4 + b.shove * 0.016) * rock(dt)
       : give * BENDS * Math.min(1, 0.6 + b.shove / 16) * brace(dt);
     out.x += Math.sin(b.heading) * k; out.y -= Math.cos(b.heading) * k;
   }
@@ -772,7 +779,10 @@ export function unitPoser() {
         } else if (fighting) {
           // He faces the blow before it lands. One he has no time to recover from only shoves and tips him.
           clip = Clip.Hit;
-          progress = cutShort(own, own.indexOf(beat), death, steps, waits) ? 0 : Math.max(0, (t - beat.at) / (beat.to - beat.at));
+          // A vehicle has no hit clip to interrupt. The board rocks its hull while the hit advances,
+          // even in a volley. Keep a fatal hit at zero so it leads into the usual fall.
+          const hold = suspended(base.piece.kind) ? death !== undefined : cutShort(own, own.indexOf(beat), death, steps, waits);
+          progress = hold ? 0 : Math.max(0, (t - beat.at) / (beat.to - beat.at));
         }
         if (fallen) {
           const k = (t - death!) / DEATH_MS;

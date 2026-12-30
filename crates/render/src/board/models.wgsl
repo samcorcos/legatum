@@ -234,7 +234,13 @@ fn tipped(p: vec3f, tip: vec2f) -> vec3f {
 // A place counted from its foot, as `lean.rs` has it. The stone and what is planted on it stay.
 fn leant(p: vec3f, s: Stand) -> vec3f {
     let way = u32(s.tint.z*255.+.5);
-    if way > 3u { return tipped(p,s.tip); }
+    if way > 5u { return tipped(p,s.tip); }
+    if way >= 4u {
+        // The hull stays joined to the running gear. Blend the pitch in above the tracks,
+        // keeping the low end above the pivot even at full lean and at the longest barrel.
+        let rise = max(p.z-select(7.5,9.5,way == 5u),0.);
+        return vec3(p.xy-s.tip*rise,p.z+dot(s.tip,p.xy)*min(.0625*rise,.38));
+    }
     if way == 3u {
         // It turns about the end of its rod.
         let much = s.tip*smoothstep(8.,15.,p.z);
@@ -252,8 +258,19 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     v.packed.y = pack4x8unorm(vec4(vec3(128./255.),s.tint.w));
     return v;
 }
+// Do not steer or tip a wheel under a blow. Gait::mount puts wheels and belts at 128
+// and above. On the early tanks tracked.py puts them after the hull, turret, gun and hatch.
+fn suspension(h: Hold, s: Stand) -> Stand {
+    let way = u32(s.tint.z*255.+.5);
+    var body = s;
+    if (way == 4u && h.bones.x >= 128u) || (way == 5u && h.bones.x >= 5u) {
+        body.tip = vec2f(0.);
+    }
+    return body;
+}
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
-    var v = ridden(bent(h,s),c,s);
+    let body = suspension(h,s);
+    var v = ridden(bent(h,body),c,body);
     v.uv -= run(h,s);
     return v;
 }
@@ -263,7 +280,8 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     return board.sun_view*vec4(blown(placed(worked(vec4(c.p,1.),c,s),s),s.at.xyz,s.blend),1.);
 }
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
-    return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.);
+    let body = suspension(h,s);
+    return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,body),body),1.);
 }
 @vertex fn bending_simply_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(rides(vec4(c.p,1.)*bent_simply(h,s),s),1.);

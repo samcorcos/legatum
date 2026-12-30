@@ -2678,10 +2678,8 @@ impl Board {
                 }
                 let carriage = if loaded.flight.is_some() {
                     lean::FLIES
-                } else if lean::drives(unit.kind) {
-                    lean::ROLLS
                 } else {
-                    lean::STANDS
+                    lean::carriage(unit.kind, p.clip == Some("hit") && p.share > 0.)
                 };
                 let mut lap = None;
                 if piece == "ship" {
