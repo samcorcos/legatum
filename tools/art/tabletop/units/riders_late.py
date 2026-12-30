@@ -385,6 +385,17 @@ def harness(pack, old):
     pack.rgb[on] = kit.mix(out, kit.tone(IRON, 1.05), step(.3, .24, far) * boss)
 
 
+def clear_arm(m, s):
+    """As the rider brings his right arm forward, the horse stretches its neck and turns a little to the left."""
+    reach = kit.spline([(0, 0), (.08, 0), (.29, 1), (.37, 1), (.56, 0), (1, 0)], s)
+    if reach:
+        turn_neck = turn((0, 0, 1), -22 * reach) @ turn((1, 0, 0), -37 * reach)
+        neck = kit.after(m[1], about(turn_neck, NECK))
+        for b in (2, 3):
+            m[b] = kit.after(neck, kit.after(back_of(m[1]), m[b]))
+        m[3] = kit.after(m[3], about(turn((1, 0, 0), -8 * reach), POLL))
+
+
 def cuirassier():
     """A cuirassier of the 1620s in black and gilt harness. His lower legs are in riding boots, as the harness of that time ended at the knee."""
     pack = Pack('cuirassier')
@@ -466,6 +477,7 @@ def cuirassier():
         m[1], m[4], m[5] = trunk, trunk, kit.after(trunk, about(turn((1, 0, 0), -9 * start), DOCK))
         m[2] = kit.after(trunk, about(turn((1, 0, 0), 11 * start + kit.spline([(0, 0), (.2, -3), (.36, -3), (.5, 0), (1, 0)], s)), NECK))
         m[3] = kit.after(m[2], about(turn((1, 0, 0), 8 * start), np.array([.81, 16.8, 31.31])))
+        clear_arm(m, s)
         for b in LEGS:  # The hooves stay where they are.
             m[b] = np.eye(3, 4)
         round_, up_, cant = kit.spline([(0, LEVELLED), (.1, (55, 26, 10)), (.2, (0, 2, 34)), (.355, (0, -1, 36)), (.40, (2, 38, 30)), (.47, (2, 30, 28)), (.6, (6, 14, 24)),
@@ -475,6 +487,13 @@ def cuirassier():
         chest = kit.spline([(0, (0, 0, 0)), (.2, (-8, 0, -24)), (.355, (-9, 0, -26)), (.41, (5, 0, -18)), (.5, (1, 0, -20)), (.62, (-4, 0, -18)), (.95, (0, 0, 0)), (1, (0, 0, 0))], s)
         head = kit.spline([(0, (0, 0, 0)), (.2, (5, -3, 20)), (.355, (5, -4, 22)), (.41, (-5, 0, 15)), (.62, (2, 0, 14)), (.95, (0, 0, 0)), (1, (0, 0, 0))], s)
         elbow = kit.spline([(0, tuple(rider.E - rider.S)), (.2, (-3, 0, -3)), (.62, (-3, 0, -3)), (.95, tuple(rider.E - rider.S)), (1, tuple(rider.E - rider.S))], s)
+        # Lift the muzzle before taking aim. Let the pistol rise with the recoil before he takes it back to his side.
+        ready = kit.spline([(0, 0), (.1, 1), (.21, 0), (1, 0)], s)
+        kick = kit.spline([(0, 0), (.36, 0), (.42, 1), (.6, .35), (.76, .9), (.95, 0), (1, 0)], s)
+        up_ += 31 * ready + 16 * kick
+        grip += ready * np.array([0, -2.6, 1]) + kick * np.array([-.8, -1.5, 1])
+        chest += ready * np.array([12, -3, 21]) + kick * np.array([5, -2, 4])
+        head -= ready * np.array([8, -2, 16]) + kick * np.array([3, -1, 3])
         rider.pose(m, trunk, (0, -.3 * start, 0), (2 * start, 0, 0), chest, head, grip, aimed(round_, up_, cant), elbow)
         if i == round(.35 * (n - 1)):
             b = np.cos(np.radians(PISTOL)) * hold.rest[:, 0] + np.sin(np.radians(PISTOL)) * hold.rest[:, 1]
