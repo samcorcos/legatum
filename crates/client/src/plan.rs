@@ -1,13 +1,7 @@
 //! A seat's pending orders for the turn and what still needs a decision. Mirrors
-//! `app/src/orders.ts` (`setUnitOrder`, `clearUnitOrder`, `pendingUnitOrder`,
-//! `setProductionQueue`, `productionQueue`, `queueAfterBuild`, `effectiveProduction`,
-//! `pendingResearchQueue`, `effectiveResearchQueue`, `setResearchQueue`, `unitsNeedingOrders`,
-//! `nextUnitNeedingOrders`), `app/src/sweep.ts` and the 2a subset of
+//! `app/src/orders.ts` (`pendingUnitOrder`, `productionQueue`, `effectiveProduction`,
+//! `pendingResearchQueue`, `effectiveResearchQueue`, `unitsNeedingOrders`, `nextUnitNeedingOrders`), `app/src/sweep.ts` and the 2a subset of
 //! `app/src/turnFlow.ts::pendingDecisions` (units, idle cities, research).
-//!
-//! Orders stay pending until the turn ends; every edit goes through here so the plan keeps the
-//! client's rules (one action per unit, one production plan per city, one research plan)
-//! before the core validates it.
 
 use crate::diplomacy::verb_for;
 use crate::doomed::{city_fire_is_lethal, has_ranged_shot, upgrade_saves};
@@ -34,7 +28,7 @@ use legatum_core::{
     BuildingKind, CityId, Faction, Hex, ImprovementKind, Order, PlayerId, ProductionItem,
     ScienceConversion, StandingOrder, TechId, UnitId, UnitKind, Yields,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -65,10 +59,6 @@ pub fn pending_unit_order(orders: &[Order], unit: UnitId) -> Option<&Order> {
 
 fn is_production_order(order: &Order, city: CityId) -> bool {
     matches!(order, Order::SetProduction { city: c, .. } | Order::SetProductionQueue { city: c, .. } if *c == city)
-}
-
-fn is_purchase(order: &Order, city: CityId) -> bool {
-    matches!(order, Order::BuyItem { city: c, .. } | Order::BuyTile { city: c, .. } if *c == city)
 }
 
 fn is_research_order(order: &Order) -> bool {
@@ -104,51 +94,6 @@ pub fn effective_production(
         .copied()
 }
 
-/// TS `queueAfterBuild`: "Build" puts the item first and replaces the current build (whose
-/// progress stays banked with it); a waiting queue behind an idle city keeps its other items. A
-/// building is never queued twice; Upgrade Walls may be queued once per stack left.
-pub fn queue_after_build(
-    queue: &[ProductionItem],
-    producing: Option<ProductionItem>,
-    item: ProductionItem,
-) -> Vec<ProductionItem> {
-    let skip = usize::from(producing.is_some() || queue.first() == Some(&item));
-    let rest = &queue[skip.min(queue.len())..];
-    if item
-        == (ProductionItem::Building {
-            building: legatum_core::BuildingKind::UpgradeWalls,
-        })
-    {
-        let first = if queue.first() == Some(&item) {
-            None
-        } else {
-            rest.iter().position(|q| *q == item)
-        };
-        return std::iter::once(item)
-            .chain(
-                rest.iter()
-                    .enumerate()
-                    .filter(|(i, _)| Some(*i) != first)
-                    .map(|(_, q)| *q),
-            )
-            .collect();
-    }
-    // A wonder is one build on any of its tiles.
-    let copy = |q: &ProductionItem| match (item, *q) {
-        (ProductionItem::Building { .. } | ProductionItem::Improvement { .. }, _) => *q == item,
-        (
-            ProductionItem::Wonder { building, .. },
-            ProductionItem::Wonder {
-                building: queued, ..
-            },
-        ) => building == queued,
-        _ => false,
-    };
-    std::iter::once(item)
-        .chain(rest.iter().copied().filter(|q| !copy(q)))
-        .collect()
-}
-
 /// TS `pendingResearchQueue`: None means no edit; an empty queue is an explicit clear.
 pub fn pending_research_queue(orders: &[Order]) -> Option<Vec<TechId>> {
     match orders.iter().rev().find(|o| is_research_order(o)) {
@@ -175,121 +120,6 @@ pub fn research_chosen(view: &PlayerView, orders: &[Order]) -> bool {
     !effective_research_queue(orders, &view.research).is_empty()
         || crate::purchase::research_goal(view, orders)
             .is_some_and(|goal| !view.research.known.contains(&goal))
-}
-
-/// One seat's pending orders (TS: `store.orders[seat]`, edited only through these methods).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Plan {
-    pub orders: Vec<Order>,
-}
-
-impl Plan {
-    pub fn new(orders: Vec<Order>) -> Self {
-        Self { orders }
-    }
-
-    /// TS `setUnitOrder`: replace any action for the same unit (one action per unit per turn).
-    /// Refuses an order that is not a unit action.
-    pub fn set_unit_order(&mut self, order: Order) -> Result<(), String> {
-        let Some(unit) = unit_action(&order) else {
-            return Err("not a unit action".into());
-        };
-        self.clear_unit_order(unit);
-        self.orders.push(order);
-        Ok(())
-    }
-
-    /// TS `clearUnitOrder`.
-    pub fn clear_unit_order(&mut self, unit: UnitId) {
-        self.orders.retain(|o| unit_action(o) != Some(unit));
-    }
-
-    /// TS `pendingUnitOrder`.
-    pub fn pending_unit_order(&self, unit: UnitId) -> Option<&Order> {
-        pending_unit_order(&self.orders, unit)
-    }
-
-    /// TS `setProductionQueue`: replace the city's production edit, placed before any purchase
-    /// in the same city (the core checks orders in list order).
-    pub fn set_production_queue(&mut self, city: CityId, queue: Vec<ProductionItem>) {
-        self.orders.retain(|o| !is_production_order(o, city));
-        let at = self
-            .orders
-            .iter()
-            .position(|o| is_purchase(o, city))
-            .unwrap_or(self.orders.len());
-        self.orders
-            .insert(at, Order::SetProductionQueue { city, queue });
-    }
-
-    /// "Build" from the picker: `item` first, the rest of the city's plan kept
-    /// (`queueAfterBuild` over `productionQueue`).
-    pub fn build(&mut self, view: &PlayerView, city: CityId, item: ProductionItem) {
-        let detail = view
-            .cities
-            .iter()
-            .find(|c| c.id == city)
-            .and_then(|c| c.detail.as_ref());
-        let producing = detail.and_then(|d| d.producing);
-        let tail = detail.map_or(&[][..], |d| d.production_queue.as_slice());
-        let queue = production_queue(&self.orders, city, producing, tail);
-        let current = effective_production(&self.orders, city, producing);
-        let next = queue_after_build(&queue, current, item);
-        self.set_production_queue(city, next);
-    }
-
-    /// TS `productionQueue` for a city of the view.
-    pub fn production_queue(&self, view: &PlayerView, city: CityId) -> Vec<ProductionItem> {
-        let detail = view
-            .cities
-            .iter()
-            .find(|c| c.id == city)
-            .and_then(|c| c.detail.as_ref());
-        production_queue(
-            &self.orders,
-            city,
-            detail.and_then(|d| d.producing),
-            detail.map_or(&[][..], |d| d.production_queue.as_slice()),
-        )
-    }
-
-    /// Whether this turn's plan changes the city's production (TS `isProductionOrder` over the orders).
-    pub fn production_edited(&self, city: CityId) -> bool {
-        self.orders.iter().any(|o| is_production_order(o, city))
-    }
-
-    /// The tile the city buys this turn, if one is queued (TS `pendingTile`).
-    pub fn buy_tile(&self, city: CityId) -> Option<Hex> {
-        self.orders.iter().find_map(|o| match o {
-            Order::BuyTile { city: c, tile } if *c == city => Some(*tile),
-            _ => None,
-        })
-    }
-
-    /// Buy `tile` this turn (`on`), or cancel it (TS `toggleBuyTile`). The city's one purchase a turn: buying drops
-    /// any other purchase there. Nothing when it already is so.
-    pub fn set_buy_tile(&mut self, city: CityId, tile: Hex, on: bool) {
-        if on == (self.buy_tile(city) == Some(tile)) {
-            return;
-        }
-        self.orders.retain(|o| !is_purchase(o, city));
-        if on {
-            self.orders.push(Order::BuyTile { city, tile });
-        }
-    }
-
-    /// TS `setResearchQueue`: drops the edit when it restores the current plan.
-    pub fn set_research_queue(&mut self, techs: Vec<TechId>, research: &ResearchView) {
-        self.orders.retain(|o| !is_research_order(o));
-        if effective_research_queue(&[], research) != techs {
-            self.orders.push(Order::SetResearchQueue { techs });
-        }
-    }
-
-    /// TS `effectiveResearchQueue`.
-    pub fn research_queue(&self, research: &ResearchView) -> Vec<TechId> {
-        effective_research_queue(&self.orders, research)
-    }
 }
 
 /// TS `unitsNeedingOrders`: the viewer's units waiting for an order, by id. Resting defence
@@ -419,13 +249,7 @@ pub enum Decision {
         label: String,
     },
     /// A land or sea unit with a promotion to choose, one held in a captured city included (TS kind `promotion`).
-    /// An aircraft's is `Air`.
     Promotion {
-        id: UnitId,
-        label: String,
-    },
-    /// An aircraft with a target in reach and no answer yet (added by the native session, `crates/native/src/air.rs`).
-    Air {
         id: UnitId,
         label: String,
     },
@@ -446,19 +270,6 @@ pub enum Decision {
 /// Effective city automation focus (TS `cityAutomationFocus`): false for outposts and active province members.
 fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
     crate::purchase::city_automated(view, orders, city)
-}
-
-/// Whether another of your cities makes or queues a world wonder: the core takes one in an empire at a time.
-pub fn wonder_elsewhere(view: &PlayerView, orders: &[Order], city: CityId) -> bool {
-    view.cities
-        .iter()
-        .filter(|c| c.owner == view.me && c.id != city)
-        .filter_map(|c| Some((c.id, c.detail.as_ref()?)))
-        .any(|(id, d)| {
-            production_queue(orders, id, d.producing, &d.production_queue)
-                .iter()
-                .any(|q| legatum_core::data::is_great_work_item(*q))
-        })
 }
 
 /// Effective conquest disposition and voluntary-razing flag for `city` after applying queued
@@ -7956,7 +7767,21 @@ pub(crate) fn province_will_schedule_build(
     d.province_scheduled_programmes.contains(&programme)
 }
 
-/// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, pending conquest
+/// TS `tombOnAfterOrders`: whether Egypt's Royal Tomb work stops every city at this turn's end.
+fn tomb_on(view: &PlayerView, orders: &[Order]) -> bool {
+    orders
+        .iter()
+        .rev()
+        .find_map(|o| match o {
+            Order::Action {
+                action: Action::Tomb { build },
+            } => Some(*build),
+            _ => None,
+        })
+        .unwrap_or_else(|| view.actions.tomb.as_ref().is_some_and(|t| t.working))
+}
+
+/// A subset of TS `pendingDecisions`: offers and calls to arms to answer, pending conquest
 /// dispositions, free technologies to choose, units' promotions to choose, units needing orders,
 /// idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
 /// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, the treasury,
@@ -7993,7 +7818,7 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
         })
         .collect();
     // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
-    let tomb = crate::empire_lists::tomb_on(view, orders);
+    let tomb = tomb_on(view, orders);
     let mut cities: Vec<&legatum_core::view::CityView> = view
         .cities
         .iter()

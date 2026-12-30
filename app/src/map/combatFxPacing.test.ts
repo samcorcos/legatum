@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Event, Hex, PlayerView } from '../types';
-import { buildCombatPlan, FLIGHT_MS } from './combatFx';
+import { buildCombatPlan, FLIGHT_MS, SOLID_PACE } from './combatFx';
 
 type Case = { shots: number; clashes: number; movers: number; rounds: number; deaths: number; captures: number };
 const hex = (q: number, r: number): Hex => ({ q, r });
@@ -83,5 +83,18 @@ describe('combat playback pacing budget', () => {
         expect(plan.shots[i].launch - plan.shots[i - 1].launch).toBeCloseTo(60);
       }
     }
+  });
+
+  // The 3D map's pieces walk at the pace of their feet: a turn of four rounds plays 0.9 s longer than its tokens, one of six 1 s.
+  it.each([
+    ['quiet turn', { shots: 1, clashes: 0, movers: 0, rounds: 0, deaths: 0, captures: 0 }, 0],
+    ['typical war turn', { shots: 6, clashes: 4, movers: 6, rounds: 4, deaths: 2, captures: 0 }, 1000],
+    ['huge turn', { shots: 30, clashes: 20, movers: 25, rounds: 6, deaths: 8, captures: 2 }, 1100],
+  ] as const)('%s takes little longer at the pace of the 3D map', (_name, spec, more) => {
+    const { events, view } = warTurn(spec);
+    const flat = buildCombatPlan(events, view, view)!, solid = buildCombatPlan(events, view, view, { pace: SOLID_PACE })!;
+    expect(solid.total - flat.total).toBeGreaterThanOrEqual(0);
+    expect(solid.total - flat.total).toBeLessThanOrEqual(more);
+    if (spec.rounds) expect(solid.stepMs).toBeGreaterThanOrEqual(SOLID_PACE.least);
   });
 });

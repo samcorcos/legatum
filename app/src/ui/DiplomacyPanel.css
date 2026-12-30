@@ -1,5 +1,5 @@
 /* Diplomacy modal (DiplomacyPanel.tsx): framed Atlas parchment diplomatic chamber over a
-   dimmed live map backdrop on desktop (full-bleed on phones), master-detail layout (living empires
+   dimmed live map backdrop on desktop (full-bleed in narrow windows), master-detail layout (living empires
    left, pending offers & selected empire right), and shared diplomacy identity/badge rules. */
 
 dialog.diplomacy-takeover {
@@ -744,7 +744,7 @@ dialog.diplomacy-takeover::backdrop {
 .leader-actions .leader-deal { font-size: 15px; }
 .leader-actions .diplomacy-hostile { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
 
-/* Mobile / narrow viewports: full-bleed sheet, stack cleanly */
+/* Narrow windows: full-bleed sheet, stack cleanly */
 @media (max-width: 780px) {
   dialog.diplomacy-takeover {
     width: 100vw;

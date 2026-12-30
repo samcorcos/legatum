@@ -49,7 +49,7 @@ test('guide chapters, focus loop and shortcuts preserve the current screen', asy
   await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.keyboard.type('?');
   await expect(guide(page)).toBeVisible();
-  // The narrowest desktop window (a phone gets its own guide page: phone-pregame).
+  // The narrowest window the game is laid out for.
   await page.setViewportSize({ width: 700, height: 720 });
   const bounds = await guide(page).boundingBox();
   expect(bounds!.width).toBeLessThanOrEqual(700);

@@ -4,7 +4,6 @@ import { expect, test } from './devServer';
 
 // Other suites serve the production build. Feedback diagnostics deliberately exist only in dev.
 
-// Phone width (390) returns with the portrait layout (plans/mobile.md increment 2).
 for (const viewport of [{ width: 1024, height: 1366 }]) {
   test.describe(`feel at ${viewport.width}px`, () => {
     test.use({ viewport, hasTouch: true });

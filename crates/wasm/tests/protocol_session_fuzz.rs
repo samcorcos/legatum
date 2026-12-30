@@ -12,7 +12,7 @@ use legatum_core::{
     state::Map,
 };
 use legatum_wasm::{
-    Game, PlannedTurn, advisor_orders, city_automation_orders, explore_step,
+    Game, advisor_orders, city_automation_orders, explore_step,
     history::{Recording, StandInTurn, TurnFrameTime, TurnPlayTime, snapshot},
     host::net::{MAX_GUEST_MESSAGE, NetHost, PRE_JOIN_TIMEOUT_MS, SILENCE_TIMEOUT_MS},
     json as game_json, replay_tape_json, rusher,
@@ -1127,19 +1127,13 @@ fn net_host_adversarial_protocol_and_staging_stress_fuzzer() {
 }
 
 #[test]
-fn full_save_load_preplan_adopt_and_replay_roundtrip_determinism() {
+fn full_save_load_preplan_and_replay_roundtrip_determinism() {
     let setup_json = small_setup_json(404);
     let mut baseline = Game::from_setup_json(&setup_json).unwrap();
     let mut roundtrip = Game::from_save_json(&baseline.save_json()).unwrap();
 
     for turn in 0..6 {
-        // Alternate between incremental plan_ahead and off-thread PlannedTurn::plan + adopt.
-        if turn % 2 == 0 {
-            while roundtrip.plan_ahead().unwrap() > 0 {}
-        } else {
-            let planned = PlannedTurn::plan(roundtrip.plan_source());
-            assert!(roundtrip.adopt_planned_turn(planned), "turn {turn}");
-        }
+        while roundtrip.plan_ahead().unwrap() > 0 {}
 
         let res_base: Value = serde_json::from_str(&baseline.end_turn_json("{}").unwrap()).unwrap();
         let res_rt: Value = serde_json::from_str(&roundtrip.end_turn_json("{}").unwrap()).unwrap();
