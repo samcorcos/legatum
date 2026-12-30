@@ -21,6 +21,7 @@ use legatum_core::bitset::BitSet;
 use legatum_core::data;
 use legatum_core::diplomacy::{DiplomacyState, RelationState, pair};
 use legatum_core::flat_map::FlatMap;
+use legatum_core::history::Chronicle;
 use legatum_core::kind_set::KindSet;
 use legatum_core::limited_wars::{self, Conquest, Countdown, LimitedWars, Stormed, WarToll};
 use legatum_core::rng::Rng;
@@ -283,6 +284,10 @@ pub(crate) fn determinize_with(
     state.winner = view.winner;
     state.finished = view.finished;
     state.continued_after_victory = view.continued_after_victory;
+    // A held victory target also stops the war clock.
+    state.vp_holds = (view.standings.iter())
+        .filter_map(|s| Some((s.team, s.victory_hold.as_ref()?.turns_held)))
+        .collect();
     for p in &view.players {
         let player = state.player_mut(p.id);
         player.alive = p.alive;
@@ -396,6 +401,7 @@ pub(crate) fn determinize_with(
         .map(|id| id.0 + 1)
         .max()
         .unwrap_or(0);
+    let first_unseen = CityId(next_city);
     // Unseen rival cities, by public count.
     let seen: Vec<bool> = view.tiles.iter().map(|t| t.visible).collect();
     let (width, height) = (view.width, view.height);
@@ -474,7 +480,7 @@ pub(crate) fn determinize_with(
                     tiles_claimed: 0,
                     grown_tiles: Vec::new(),
                     is_capital: capital,
-                    original_capital: capital,
+                    original_capital: false,
                     greece_captive_paid: Default::default(),
                     occupied_from: None,
                     walls_breached_by: None,
@@ -488,6 +494,7 @@ pub(crate) fn determinize_with(
         }
     }
     state.next_city_id = next_city;
+    place_unseen_capitals(&mut state, &mut cities, view, first_unseen);
 
     // Finished missions score in a rollout too. Work under way is left out: it restarts there.
     for m in &view.missions {
@@ -1077,6 +1084,51 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
     }
 }
 
+/// Whose original capital stands is public, and a capitals victory turns on it. One we have not
+/// seen is an unseen city of its founder's, else one an enemy of theirs holds.
+fn place_unseen_capitals(
+    state: &mut GameState,
+    cities: &mut FlatMap<CityId, City>,
+    view: &PlayerView,
+    first_unseen: CityId,
+) {
+    for p in view.players.iter().filter(|p| p.alive) {
+        if !p.capital_stands {
+            // With no founding on record, an empire counts as not having had a capital yet.
+            state.history.chronicle.push(Chronicle::Founded {
+                turn: 1,
+                player: p.id,
+                city: String::new(),
+            });
+            continue;
+        }
+        let known = cities.values().any(|c| {
+            c.original_capital
+                && c.founder == p.id
+                && view.team_of(c.occupied_from.unwrap_or(c.owner)) == p.team
+        });
+        if known {
+            continue;
+        }
+        let free = |c: &&City| c.id >= first_unseen && !c.original_capital;
+        let site = (cities.values().filter(free))
+            .find(|c| c.owner == p.id)
+            .or_else(|| (cities.values().filter(free)).find(|c| view.at_war(p.id, c.owner)))
+            .map(|c| c.id);
+        let seated = cities.values().any(|c| c.owner == p.id && c.is_capital);
+        if let Some(c) = site.and_then(|id| cities.get_mut(&id)) {
+            c.original_capital = true;
+            c.founder = p.id;
+            if c.owner == p.id {
+                c.is_capital |= !seated;
+            } else {
+                c.occupied_from = Some(p.id);
+                c.is_capital = false;
+            }
+        }
+    }
+}
+
 pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
     let mut buildings: KindSet<BuildingKind> = KindSet::new();
     if c.walls {
@@ -1095,11 +1147,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         last_attacked_turn: None,
         id: c.id,
         owner: c.owner,
-        founder: c
-            .detail
-            .as_ref()
-            .and_then(|d| d.former_owner)
-            .unwrap_or(c.owner),
+        founder: c.founder.unwrap_or(c.owner),
         name: c.name.clone(),
         pos: c.pos,
         population: c.population.max(1),
@@ -1122,9 +1170,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         tiles_claimed: 0,
         grown_tiles: Vec::new(),
         is_capital: c.is_capital,
-        original_capital: c.original_capital
-            || c.detail.as_ref().is_some_and(|d| d.original_capital)
-            || c.is_capital,
+        original_capital: c.original_capital,
         greece_captive_paid: if !c.greece_captive_tech && c.owner != me {
             [me].into_iter().collect()
         } else {

@@ -1624,3 +1624,88 @@ fn a_rollout_starts_from_the_wars_as_they_stand() {
         assert_eq!((c.owner, c.occupied_from), (A, None), "{me:?}");
     }
 }
+
+fn rollout(s: &GameState, me: PlayerId) -> GameState {
+    let view = player_view(s, me);
+    let prior = legatum_ai::search::prior_map(&view, 3);
+    legatum_ai::search::determinize(&view, &prior, 5)
+}
+
+/// B's capital, held by A since before Peace was announced for the end of this turn.
+fn due_today() -> World {
+    let mut w = world();
+    let capital = w.b[0];
+    assert!(w.s.cities[&capital].original_capital);
+    take(&mut w.s, capital, A);
+    let held = limited_wars::occupations(&w.s, TeamId(0), TeamId(1));
+    let toll = &mut w.s.diplomacy.as_mut().unwrap().limited.tolls[0];
+    toll.countdown = Some(limited_wars::Countdown {
+        ends_turn: w.s.turn,
+        tired: TeamId(1),
+        held,
+    });
+    w
+}
+
+/// The War's clock waits while a side holds its victory target, in a rollout too.
+#[test]
+fn a_rollout_waits_for_a_victory_hold_as_the_game_does() {
+    let mut w = due_today();
+    w.s.vp_holds.insert(TeamId(0), 3);
+    for me in [A, B, C] {
+        for s in [w.s.clone(), rollout(&w.s, me)] {
+            assert_eq!(s.vp_holds, w.s.vp_holds, "{me:?}");
+            let (after, _) = resolve_turn(&s, &BTreeMap::new());
+            assert!(after.at_war(A, B), "{me:?}");
+        }
+    }
+}
+
+/// Every seat sees whose capital it was, so the Peace that hands it over scores it.
+#[test]
+fn a_rollout_scores_a_capital_kept_at_peace_from_every_seat() {
+    let w = due_today();
+    for me in [A, B, C] {
+        for s in [w.s.clone(), rollout(&w.s, me)] {
+            assert_eq!(s.cities[&w.b[0]].founder, B, "{me:?}");
+            if me == C {
+                continue; // Not at War with either, it isn't told when their War ends.
+            }
+            let (after, _) = resolve_turn(&s, &BTreeMap::new());
+            let held = legatum_core::scoring::capitals_held(&after, A);
+            assert_eq!(held.len(), 1, "{me:?}");
+        }
+    }
+}
+
+/// Which original capitals stand is public, whether or not the seat has seen them.
+#[test]
+fn a_rollout_knows_which_capitals_stand() {
+    use legatum_core::scoring::capital_stands;
+    let mut w = world();
+    let second = city(&mut w.s, C, 31, 16);
+    let capital = |s: &GameState, p| {
+        let mut own = s.cities.values().filter(|c| c.founder == p);
+        own.find(|c| c.original_capital).unwrap().id
+    };
+    let (hers, seen) = (capital(&w.s, C), w.s.cities[&second].pos);
+    // A has seen C's second city but not its capital.
+    let at = w.s.map.index(w.s.cities[&hers].pos).unwrap();
+    let mut explored = legatum_core::bitset::BitSet::new(w.s.map.len());
+    (0..w.s.map.len())
+        .filter(|i| *i != at)
+        .for_each(|i| explored.set(i));
+    w.s.player_mut(A).explored = explored;
+    let view = player_view(&w.s, A);
+    assert!(view.cities.iter().any(|c| c.pos == seen));
+    assert!(view.cities.iter().all(|c| c.id != hers));
+    // B's was razed: another city is its capital now, not its original one.
+    w.s.cities.remove(&w.b[0]);
+    w.s.cities.get_mut(&w.b[1]).unwrap().is_capital = true;
+    let sample = rollout(&w.s, A);
+    for p in [A, B, C] {
+        assert_eq!(capital_stands(&sample, p), p != B, "{p:?}");
+        assert_eq!(capital_stands(&w.s, p), p != B, "{p:?}");
+    }
+    assert!(!sample.cities[&w.b[1]].original_capital);
+}
