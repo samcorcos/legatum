@@ -12,6 +12,8 @@ export interface SettlementDraft {
   held: ClaimView[]; lost: ClaimView[]; others: ClaimView[];
   cities: CityId[];
   toggle(city: CityId): void;
+  /** Put a whole treaty on the table. */
+  set(cities: readonly CityId[]): void;
   /** Every city your team occupies at once. */
   keepAll(keep: boolean): void;
   answer: SettlementAnswer;
@@ -52,6 +54,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   return {
     front, held, lost, others, cities, answer, action, blocked, unchanged, impose,
     toggle: (city) => setCities((now) => (now.includes(city) ? now.filter((c) => c !== city) : [...now, city])),
+    set: (next) => setCities([...next]),
     keepAll: (keep) => setCities((now) => [...now.filter((c) => !held.some((h) => h.city === c)), ...(keep ? held.map((h) => h.city) : [])]),
     backlash: backlash(view, front, cities, impose ? 'at_signing' : 'at_answer'),
     propose: () => {

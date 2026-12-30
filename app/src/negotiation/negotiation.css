@@ -1,0 +1,196 @@
+/* The desktop negotiating table: the live map in the middle, the leaders at its sides, the terms on a tray below. */
+dialog.nt {
+  --nt-lead-w: 268px; --nt-lead-h: 400px; --nt-dock: 164px; --nt-dark: var(--mt-ground); --nt-light: var(--mt-ink);
+  position: fixed; inset: 0; z-index: 120; margin: 0; padding: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none; overflow: hidden;
+  background: none; color: var(--ink); font: 500 13px/1.35 var(--sans); text-align: left; font-variant-numeric: lining-nums;
+}
+dialog.nt.deal { --nt-dock: 324px; }
+dialog.nt.war { --nt-dock: 236px; }
+dialog.nt::backdrop { background: none; }
+dialog.nt::after { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; box-shadow: inset 0 60px 70px -50px rgb(29 22 13 / .5); }
+dialog.nt.war::after { background: rgb(60 14 6 / .2); }
+/* The game's own screen steps aside: only the map stays. */
+:root:has(dialog.nt[open]) :is(.game > :not(.map-wrap, dialog.nt), .map-wrap > :not(canvas, .map-starting), dialog[open]:not(.nt)) { visibility: hidden; }
+:root:has(dialog.nt[open]) :is(.game > :not(.map-wrap, dialog.nt), .map-wrap > :not(canvas)) * { visibility: inherit; }
+.nt h1, .nt h2, .nt h3 { margin: 0; font-family: var(--display); font-weight: 700; line-height: 1.05; }
+.nt p { margin: 0; }
+.nt button { font: inherit; color: inherit; cursor: pointer; }
+.nt :focus-visible { outline: 3px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+.nt .sr-only { position: absolute; }
+
+/* Title */
+.nt-top { position: absolute; z-index: 4; top: 0; left: 0; right: 0; margin: 0 auto; width: max-content; display: grid; justify-items: center; max-width: min(720px, calc(100vw - 260px)); pointer-events: none; }
+.nt-top > * { pointer-events: auto; }
+.nt-title { padding: 10px 30px 9px; text-align: center; background: var(--tip-bg); border: 1px solid var(--ink); border-top: 0; outline: 1px solid var(--rule-2); outline-offset: -5px; box-shadow: 0 4px 16px rgb(0 0 0 / .28); }
+.nt-title h1 { font-size: 28px; text-wrap: balance; }
+.nt-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin-top: 4px; font-size: 12.5px; color: var(--ink-2); }
+.nt-facts blockquote { flex-basis: 100%; margin: 0; font: italic 500 16px/1.25 var(--display); }
+.nt-fact.tip-trigger, .nt-fact [data-testid] { text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--rule-2); }
+.nt-notice { margin-top: -1px; padding: 5px 14px 6px; background: var(--panel); border: 1px solid var(--ink); font-size: 12.5px; box-shadow: 0 4px 12px rgb(0 0 0 / .22); }
+.nt-notice-in { display: flex; align-items: center; gap: 9px; }
+.nt-notice-in > span:last-child { display: flex; align-items: baseline; gap: 10px; }
+.nt-notice small { font-size: 12.5px; color: var(--ink-2); }
+.nt-notice b { font: 700 17px/1.1 var(--display); }
+.nt-notice.hot { background: #7e2517; color: #fff; }
+.nt-notice.hot small { color: #ffe3d8; }
+.nt-backlash { display: flex; }
+.nt-backlash > * + * { margin-left: 14px; padding-left: 14px; border-left: 1px solid rgb(255 255 255 / .35); }
+.nt-notice.long { display: flex; gap: 8px; align-items: center; max-width: 560px; padding: 8px 14px; font-weight: 600; }
+.nt-notice.long > svg, .nt-notice.long > span { flex: none; }
+.nt-notice-face { display: inline-flex; align-items: center; padding-right: 6px; }
+.nt-notice-face .pf-roundel, .nt-notice-face .vh-unknown { margin-right: -7px; }
+.nt-close { position: absolute; z-index: 6; right: 14px; top: 12px; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; background: var(--tip-bg); border: 1px solid var(--ink); box-shadow: 0 3px 10px rgb(0 0 0 / .28); }
+.nt-close:hover { background: var(--panel-3); }
+
+/* Leaders */
+.nt-lead { position: absolute; z-index: 3; bottom: var(--nt-dock); width: var(--nt-lead-w); height: calc(var(--nt-lead-h) * .8); pointer-events: none; color: var(--nt-light); }
+.nt-lead.us { left: 0; } .nt-lead.them { right: 0; text-align: right; }
+.nt-portrait { position: absolute; bottom: 0; width: calc(var(--nt-lead-w) * 1.42); height: var(--nt-lead-h); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.nt-lead.us .nt-portrait { left: 0; -webkit-mask-image: linear-gradient(90deg, #000 66%, #000a 80%, transparent 98%), linear-gradient(transparent, #000 24%); mask-image: linear-gradient(90deg, #000 66%, #000a 80%, transparent 98%), linear-gradient(transparent, #000 24%); }
+.nt-lead.them .nt-portrait { right: 0; -webkit-mask-image: linear-gradient(-90deg, #000 66%, #000a 80%, transparent 98%), linear-gradient(transparent, #000 24%); mask-image: linear-gradient(-90deg, #000 66%, #000a 80%, transparent 98%), linear-gradient(transparent, #000 24%); }
+.nt-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.nt-lead.us .nt-portrait img { object-position: 30% 0; } .nt-lead.them .nt-portrait img { object-position: 70% 0; }
+.nt-portrait::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 46%, rgb(29 22 13 / .8) 72%, var(--nt-dark)); }
+.nt-portrait.unknown { background: linear-gradient(#3a2f20, var(--nt-dark)); }
+.nt-portrait.unknown span { position: absolute; inset: 18% 0 auto; text-align: center; font: 700 120px/1 var(--display); color: var(--mt-shut); }
+.nt-plate { position: absolute; bottom: 0; left: 0; right: 0; display: grid; gap: 7px; padding: 0 16px 12px; text-shadow: 0 1px 3px #000; }
+.nt-lead.them .nt-plate { justify-items: end; }
+.nt-plate > * { pointer-events: auto; }
+.nt-plate h2 { display: flex; align-items: center; gap: 10px; font-size: 28px; }
+.nt-lead.them h2, .nt-lead.them .nt-stat { flex-direction: row-reverse; }
+.nt-plate .medallion { background: var(--tip-bg); text-shadow: none; }
+.nt-allies { display: flex; gap: 6px; }
+.nt-stat { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+.nt-soldiers { display: inline-flex; gap: 1px; }
+.nt-soldiers .down { color: #f08a70; }
+.nt-n { font-size: 15px; }
+
+/* The tray */
+.nt-dock { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--nt-dock); background: var(--panel); box-shadow: 0 -1px 0 var(--ink), 0 -4px 0 var(--panel), 0 -5px 0 var(--rule-2), 0 -10px 26px rgb(0 0 0 / .32); }
+.nt-tray { height: 100%; box-sizing: border-box; padding: 11px 18px 12px; }
+.nt-cols { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(300px, .92fr); }
+.nt-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; margin-right: 16px; padding-right: 16px; border-right: 1px solid var(--rule); }
+.nt-side h3 { flex: none; display: flex; align-items: center; gap: 8px; font-size: 20px; }
+.nt-tiles { display: flex; gap: 9px; align-items: flex-start; min-height: 0; flex: 1; }
+.nt-tiles.many { flex-wrap: wrap; align-content: flex-start; gap: 6px; overflow-y: auto; padding: 1px 2px; margin: -1px -2px; }
+.nt-none { padding: 14px 2px; color: var(--ink-2); }
+.nt-tile-tip { flex: none; display: block; }
+.nt .nt-tile { display: block; width: 104px; padding: 0; border: 0; background: none; text-align: center; }
+.nt-tile-art { position: relative; height: 66px; display: grid; place-items: center; overflow: hidden; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rule-2); transition: background .12s; }
+.nt-tile-art::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--ec, var(--rule-2)); }
+.nt-cityart { display: block; width: 88px; height: 88px; margin-top: -18px; object-fit: contain; }
+.nt-tile-mark { position: absolute; left: 4px; top: 4px; display: grid; place-items: center; width: 20px; height: 20px; background: var(--tip-bg); box-shadow: 0 0 0 1px var(--ink); }
+.nt-tile-text { display: block; margin-top: 4px; }
+.nt-tile b { display: block; font: 700 15px/1.05 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-tile small { display: block; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.nt button.nt-tile:hover .nt-tile-art { background: #fff; box-shadow: inset 0 0 0 2px var(--ink); }
+.nt .nt-tile.small { display: flex; align-items: center; width: auto; height: 40px; box-shadow: inset 0 0 0 1px var(--rule-2); background: var(--tip-bg); text-align: left; }
+.nt-tile.small .nt-tile-art { width: 46px; height: 40px; }
+.nt-tile.small .nt-tile-mark { left: 2px; top: 2px; width: 16px; height: 16px; }
+.nt-tile.small .nt-cityart { width: 50px; height: 50px; margin-top: -8px; }
+.nt-tile.small .nt-tile-text { margin: 0; padding: 0 9px; }
+.nt-tile.small small { font-size: 11.5px; line-height: 1.2; }
+.nt-tile[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ink) !important; }
+.nt-ask .nt-tile-art { font: 500 30px/1 var(--sans); color: var(--ink-2); background: none; box-shadow: none; outline: 1.5px dashed var(--rule-2); outline-offset: -2px; }
+.nt-ask .nt-tile-art::after { display: none; }
+.nt-ask b { white-space: normal; }
+.nt-answer-col { display: flex; flex-direction: column; justify-content: space-between; gap: 7px; min-width: 0; min-height: 0; }
+.nt-answer { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 11px; align-items: center; }
+.nt-answer strong { display: block; font: 700 19px/1.08 var(--display); }
+.nt-answer strong .icon { margin-right: 5px; }
+.nt-answer.yes strong { color: var(--good); } .nt-answer.no strong { color: var(--bad); }
+.nt-answer p { margin-top: 2px; font-size: 12.5px; color: var(--ink-2); }
+.nt-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.nt .btn.nt-act { flex: 1 1 auto; min-height: 44px; padding: 8px 14px; font: 600 13px/1.15 var(--sans); letter-spacing: 0; text-transform: none; white-space: normal; border: 1px solid var(--control-border); background: var(--tip-bg); color: var(--ink); }
+.nt .btn.nt-act:hover:not(:disabled) { background: var(--panel-3); }
+.nt .btn.nt-act.primary { flex: 2 1 auto; font: 700 21px/1 var(--display); background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); }
+.nt.war .btn.nt-act.primary { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--primary-rule); color: #fff; }
+.nt .btn.nt-act.primary:hover:not(:disabled) { background: #463a28; }
+.nt.war .btn.nt-act.primary:hover:not(:disabled) { background: #b23c28; }
+.nt .btn.nt-act:disabled { opacity: 1; border: 1px dashed var(--control-border); background: none; box-shadow: none; color: var(--ink-2); cursor: not-allowed; }
+.nt .btn.nt-act.nt-link { flex: 0 1 auto; border-color: transparent; background: none; padding-inline: 8px; color: var(--ink-2); text-decoration: underline; }
+.nt button.nt-link { border: 0; padding: 0 2px; background: none; text-decoration: underline; }
+.nt-link:hover { color: var(--accent) !important; }
+.nt-window { font-size: 12px; color: var(--ink-2); }
+.nt-blocked { font-weight: 600; color: var(--bad); }
+
+/* Whole treaties to start from, riding on the tray's edge */
+.nt-starts { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(100% + 4px); margin: 0 auto; width: max-content; display: flex; background: var(--panel); box-shadow: 0 0 0 1px var(--ink), 0 -3px 12px rgb(0 0 0 / .25); white-space: nowrap; }
+.nt .nt-starts button { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 12px; border: 0; background: none; font-weight: 600; font-size: 12.5px; }
+.nt-starts button + button { border-left: 1px solid var(--rule); }
+.nt-starts button:hover { background: var(--tip-bg); }
+.nt .nt-starts button[aria-pressed=true] { background: var(--ink); color: var(--panel); }
+.nt-starts small { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; opacity: .8; }
+.nt-starts button:not([aria-pressed=true]) .yes { color: var(--good); } .nt-starts button:not([aria-pressed=true]) .no { color: var(--bad); }
+.nt-picker { position: absolute; z-index: 2; left: 18px; bottom: calc(100% + 12px); width: min(560px, 60vw); max-height: 46vh; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--ink); box-shadow: 0 8px 28px rgb(0 0 0 / .4); box-sizing: border-box; }
+.nt-picker header { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; }
+.nt-picker header b { font: 700 19px/1.1 var(--display); }
+.nt-picker header span { grid-row: 2; font-size: 12.5px; color: var(--ink-2); }
+.nt-picker header .nt-act { grid-row: 1 / 3; grid-column: 2; min-height: 36px !important; }
+
+/* On the map */
+.nt-marks { position: absolute; inset: 0; z-index: 1; }
+.nt .nt-seal { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; padding: 0; border: 0; background: none; white-space: nowrap; filter: drop-shadow(0 3px 5px rgb(0 0 0 / .4)); }
+.nt-seal-crest { position: relative; z-index: 1; display: grid; border-radius: 50%; background: var(--tip-bg); box-shadow: 0 0 0 3px var(--ec), 0 0 0 4.5px var(--ink); }
+.nt-seal-text { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 9px; margin-left: -9px; padding: 4px 9px 5px 17px; background: var(--tip-bg); box-shadow: 0 0 0 1px var(--ink); transition: background .12s; }
+.nt-seal b { font: 700 17px/1 var(--display); }
+.nt-seal small { grid-row: 2; font-weight: 600; font-size: 12px; line-height: 1.15; color: var(--ec); }
+.nt-swap { grid-column: 2; grid-row: 1 / 3; color: var(--ink-2); }
+button.nt-seal:hover .nt-seal-text, .nt-seal.hot .nt-seal-text { background: #fff; }
+.nt-seal:is(:hover, :focus-visible, .hot) { z-index: 3; }
+.nt-seal.folded:not(:hover, :focus-visible, .hot) .nt-seal-text { position: absolute; visibility: hidden; }
+.nt-seal.folded:is(:hover, :focus-visible, .hot) { transform: translate(-19px, -50%); }
+.nt-arrow { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; pointer-events: none; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .45)); }
+.nt-arrow svg { position: absolute; fill: #a03423; stroke: #fff5ea; stroke-width: 1.5; }
+
+@media (max-width: 1240px), (max-height: 720px) {
+  dialog.nt { --nt-lead-w: 178px; --nt-lead-h: 262px; --nt-dock: 142px; }
+  dialog.nt.deal { --nt-dock: 288px; }
+  dialog.nt.war { --nt-dock: 206px; }
+  .nt-title { padding: 6px 22px 7px; }
+  .nt-title h1 { font-size: 22px; }
+  .nt-facts { font-size: 12px; margin-top: 2px; }
+  .nt-notice { padding: 3px 12px 4px; }
+  .nt-notice b { font-size: 15.5px; }
+  .nt-close { right: 10px; top: 10px; width: 36px; height: 36px; }
+  .nt-plate { gap: 4px; padding: 0 10px 8px; }
+  .nt-plate h2 { font-size: 21px; gap: 8px; }
+  .nt-plate h2 .medallion { zoom: .86; }
+  .nt-stat { font-size: 12px; gap: 5px; }
+  .nt-soldiers { gap: 0; zoom: .84; }
+  .nt-tray { padding: 8px 12px 9px; }
+  .nt-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 306px; }
+  .nt-side { margin-right: 10px; padding-right: 10px; gap: 6px; }
+  .nt-side h3 { font-size: 17px; }
+  .nt-tiles { gap: 7px; }
+  .nt .nt-tile { width: 76px; }
+  .nt-tile-art { height: 52px; }
+  .nt-cityart { width: 68px; height: 68px; margin-top: -14px; }
+  .nt-tile b { font-size: 14px; }
+  .nt-tile small { font-size: 11.5px; }
+  /* A long front: names only, the column says who gets them. */
+  .nt-side .nt-tiles.many { gap: 4px; }
+  .nt-side .nt-tile.small { height: 29px; }
+  .nt-side .nt-tile.small .nt-tile-art { width: 32px; height: 29px; font-size: 20px; }
+  .nt-side .nt-tile.small .nt-cityart { width: 36px; height: 36px; margin-top: -5px; }
+  .nt-side .nt-tile.small .nt-tile-mark { left: 0; top: 0; }
+  .nt-side .nt-tile.small .nt-tile-text { padding: 0 7px 0 6px; }
+  .nt-side .nt-tile.small small { display: none; }
+  .nt-answer { gap: 9px; }
+  .nt-answer strong { font-size: 17px; }
+  .nt-answer p { font-size: 12px; }
+  .nt .btn.nt-act { min-height: 38px; padding: 6px 11px; }
+  .nt .btn.nt-act.primary { font-size: 19px; }
+  .nt-seal b { font-size: 15px; }
+  .nt-seal small { font-size: 11.5px; }
+  .nt-starts button { min-height: 30px !important; font-size: 12px !important; }
+}
+/* The map jumps to the front; the table arrives over it. */
+@media (prefers-reduced-motion: no-preference) {
+  .nt-dock { animation: nt-rise .26s cubic-bezier(.2, .7, .2, 1); }
+  .nt-top { animation: nt-drop .26s cubic-bezier(.2, .7, .2, 1); }
+  .nt-lead, .nt-marks { animation: nt-fade .3s ease-out; }
+}
+@keyframes nt-rise { from { transform: translateY(40px); opacity: 0; } }
+@keyframes nt-drop { from { transform: translateY(-24px); opacity: 0; } }
+@keyframes nt-fade { from { opacity: 0; } }

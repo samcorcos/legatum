@@ -17,7 +17,7 @@ import { WAR_REPLY } from './greetings';
 import './peaceTalks.css';
 import { DealTable } from './DealTable';
 import { AnswerTable, CallTable } from './AnswerTable';
-import { SettlementTable } from './SettlementTable';
+import { PeaceTable as SettlementTable } from '../negotiation/PeaceTable';
 import { settlementFront, warFront } from '../limitedWars';
 import { keepNameTogether } from '../ui/nameWrap';
 

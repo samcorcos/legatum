@@ -82,6 +82,7 @@ import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, wor
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { Drifting, glideShare, type Pull, pulled, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
 import { followQueue } from './queueCamera';
+import { settledView, useTreatyMap } from './treatyMap';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
@@ -760,14 +761,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
   const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
   // A mission begun or stopped, a rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
+  // At the negotiating table each city under discussion is drawn as the treaty would leave it, and wears the table's label.
+  const treaty = useTreatyMap((s) => s.owners);
   const drawnView = useMemo(() => {
     if (!view) return view;
     let next = missionsLaid(hideUnmetLandmarks(withDeclaredWars(view, orders, orderErrors)), orders);
+    if (treaty) next = settledView(next, treaty);
     if (orders.some((o) => o.type === 'RenameUnit')) {
       next = { ...next, units: next.units.map((u) => { const r = u.owner === view.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
     }
     return next;
-  }, [view, orders, orderErrors]);
+  }, [view, orders, orderErrors, treaty]);
   const bounds = useMemo(() => drawnView && knownBounds(drawnView, readOnly, livePings), [drawnView, readOnly, livePings]);
   const navigation = useRef(bounds);
   navigation.current = bounds;
@@ -921,8 +925,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     combatFx: { enabled: combatFx.enabled },
     celebration,
     siege,
+    unlabelled: treaty,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege, unlabelled: treaty };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -1378,6 +1383,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           setRaf(requestAnimationFrame(step));
         }, dur + 20);
       },
+      look: jumpTo,
     });
     return () => {
       cameraDriver.cancel();
@@ -1797,6 +1803,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         idleT,
         seatColor: mapPlayerColor(f.view?.me),
         siege: f.siege,
+        unlabelled: f.unlabelled,
         reducedMotion: still,
       };
       playedFrom.current = played?.before;
