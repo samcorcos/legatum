@@ -37,7 +37,8 @@ export function pendingOffer(view: PlayerView, team: TeamId): PeaceProposal | un
 export function pendingOfferReason(view: PlayerView, team: TeamId): string | null {
   const p = pendingOffer(view, team);
   if (!p) return null;
-  return `Waiting for ${possessiveName(withThe(empireTitle(view, team)))} answer to ${demandName(view, p) ?? `your ${treatyLabel(p.kind)} offer`}, due turn\u00a0${p.respond_by}.`;
+  const them = possessiveName(withThe(empireTitle(view, team))), demands = demandName(view, p);
+  return demands ? `Waiting for ${them} answer to ${demands}, due turn\u00a0${p.respond_by}.` : `Waiting for ${them} answer to your ${treatyLabel(p.kind)} offer, due turn\u00a0${p.respond_by}.`;
 }
 
 /** Core's reason for an offer blocked by your own open offer to the same empire. */
@@ -66,8 +67,8 @@ export function recentOfferOutcomes(view: PlayerView, reports: readonly { events
     const p = e.proposal;
     if (p.from !== view.team || p.to !== team || e.effective_turn + OUTCOME_TURNS <= view.turn) continue;
     if (open && (open.kind ?? 'Peace') === (p.kind ?? 'Peace')) continue;
-    const what = demandName(view, p) ?? `your ${treatyLabel(p.kind)} offer`;
-    out.push(e.type === 'ProposalRejected' ? { turn: e.effective_turn, kind: 'declined', text: `Declined ${what} · turn\u00a0${e.effective_turn}`, why: replyReason({ proposal: p, accepted: false }), score: replyScore({ proposal: p, accepted: false }) }
+    const kind = treatyLabel(p.kind), demands = demandName(view, p), what = demands ?? `your ${kind} offer`;
+    out.push(e.type === 'ProposalRejected' ? { turn: e.effective_turn, kind: 'declined', text: demands ? `Declined ${demands} · turn\u00a0${e.effective_turn}` : `Declined your ${kind} offer · turn\u00a0${e.effective_turn}`, why: replyReason({ proposal: p, accepted: false }), score: replyScore({ proposal: p, accepted: false }) }
       : e.type === 'ProposalExpired' ? { turn: e.effective_turn, kind: 'lapsed', text: `Didn’t answer ${what} · turn\u00a0${e.effective_turn}` }
       : e.type === 'ProposalInvalidated' && e.reason === COUNTERED ? { turn: e.effective_turn, kind: 'ended', text: `Answered ${what} with a counter-offer · turn\u00a0${e.effective_turn}` }
       : { turn: e.effective_turn, kind: 'ended', text: `${upperFirst(what)} ended: ${e.type === 'ProposalInvalidated' ? e.reason : 'no deal'} · turn\u00a0${e.effective_turn}` });
