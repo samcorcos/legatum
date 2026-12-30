@@ -169,14 +169,6 @@
   color: var(--muted);
 }
 
-@media (max-width: 560px) {
-  .promo-choices {
-    grid-template-columns: 1fr;
-  }
-  .promo-sheet {
-    padding: 16px 16px 14px;
-  }
-}
 
 @keyframes promo-fade {
   from { opacity: 0; }

@@ -18,10 +18,10 @@ export function TallyMarks({ kind, count, cap, size, label, start = 0 }: { kind:
 }
 
 /** The unit card's record: each kind the unit has, as marks with its count in words. Null for a unit that has not fought. */
-export function RecordTally({ record, cap = 6, size = 16 }: { record: BattleRecord | null | undefined; cap?: number; size?: number }) {
+export function RecordTally({ record }: { record: BattleRecord | null | undefined }) {
   const battles = record?.battles ?? 0, cities = record?.cities ?? 0;
   if (!battles && !cities) return null;
   const counts: [TallyKind, number][] = [['battle', battles], ['kill', record?.kills ?? 0], ['city', cities]];
   return <span className="record-tally">{counts.filter(([, n]) => n > 0).map(([k, n]) =>
-    <span key={k} className="record-tally-group"><TallyMarks kind={k} count={n} cap={cap} size={size} label={null} /><span className="record-tally-words">{tallyLabel[k](n)}</span></span>)}</span>;
+    <span key={k} className="record-tally-group"><TallyMarks kind={k} count={n} cap={6} size={16} label={null} /><span className="record-tally-words">{tallyLabel[k](n)}</span></span>)}</span>;
 }

@@ -8,7 +8,7 @@ import './EndTurnConfirmation.css';
 import './ReplaceGameDialog.css';
 
 /** Downloads the game as it stands (the start of the stuck turn) and its history. Returns false when something failed. */
-export async function saveAndReport(): Promise<boolean> {
+async function saveAndReport(): Promise<boolean> {
   const { client, set } = useGame.getState();
   if (!client) return false;
   saveGameToFile();

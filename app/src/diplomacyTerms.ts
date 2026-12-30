@@ -1,5 +1,5 @@
-// Diplomacy in words, for every surface that shows it (the desktop Diplomacy panel and peace plates, the phone's
-// empire page, deal table, offer sheet and War plate): what an action is called, what it costs and brings from the
+// Diplomacy in words, for every surface that shows it (the Diplomacy panel, deal table, peace
+// plates and War plate): what an action is called, what it costs and brings from the
 // viewer's side, where you stand with an empire, and answering an offer. Pure: no JSX.
 import { answerDecision } from './notice';
 import { pendingDecisions } from './turnFlow';
@@ -50,7 +50,7 @@ export function allianceCosts(action: DiplomaticAction | undefined, view: Player
 }
 
 /** Betraying an ally: what it costs and who stops allying with you, in red. */
-export function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
+function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   const team = otherTeam(view, action.order);
   const them = action.betrayed_teams?.length ? names(view, action.betrayed_teams)
     : team === null ? 'They' : withThe(empireTitle(view, team));
@@ -105,7 +105,7 @@ export function joinWarLine(action: DiplomaticAction, view: PlayerView): string 
 }
 
 /** Name the single pairwise war this Peace ends and any wars that continue. */
-export function agreeLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
+function agreeLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   const o = action.order;
   // Only a Peace ends wars: an Alliance or any other offer never prints the Peace rule.
   const kind = o.type === 'ProposeTreaty' ? o.kind

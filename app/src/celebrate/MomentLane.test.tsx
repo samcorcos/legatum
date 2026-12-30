@@ -1,12 +1,9 @@
 // @vitest-environment happy-dom
 import { useMissionsUi } from '../missions/state';
 import { act, StrictMode } from 'react';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CelebrationProvider, CounterDelta, MomentLane, momentPresentation } from './MomentLane';
-import PhoneMoment from '../mobile/moments/PhoneMoment';
 import { celebrationFixture, unlockCelebrationFixture } from '../test/celebrationFixture';
 import { useGame } from '../store';
 import { SeatBar } from '../ui/SeatBar';
@@ -129,17 +126,17 @@ it('in a short window the report waits for every card, not only the first (#2535
   expect(host.querySelector('.report')).not.toBeNull();
 });
 
-it.each([['game mobile-game', false], ['game', true]])('a press on the map under "%s" ends the cards; the due report stays: %s (#2535)', (shell, stays) => {
+it('a press on the map ends the cards; the due report stays (#2535)', () => {
   useGame.setState({ reportOpen: true });
   render();
   const game = document.body.appendChild(document.createElement('div'));
-  game.className = shell;
+  game.className = 'game';
   const map = game.appendChild(document.createElement('div'));
   map.setAttribute('data-game-map', '');
   act(() => { map.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
   game.remove();
   expect(card()).toBeNull();
-  expect(useGame.getState().reportOpen).toBe(stays);
+  expect(useGame.getState().reportOpen).toBe(true);
 });
 
 it('Turn report pressed while a card holds the report back opens it and ends the cards (#2535)', () => {
@@ -724,26 +721,6 @@ describe('the Losses card (#2097)', () => {
     expect(card()?.textContent).toContain('The buried hoard');
   });
 
-  it('is a short notice in the phone shell that opens the turn report on its losses', async () => {
-    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
-    await lossesCelebrationFixture();
-    act(() => root.render(<StrictMode><CelebrationProvider><MomentLane phone={{ draws: () => false, Plate: () => null }} /></CelebrationProvider></StrictMode>));
-    act(() => vi.advanceTimersByTime(10000));
-    expect(losses()).toBeNull();
-    const toast = host.querySelector('[data-testid="losses-toast"]')!;
-    expect(toast.textContent).toContain('Lost ');
-    // Its own classed element (not span:first-of-type), cut only after three lines (#2454).
-    const title = toast.querySelector('.losses-toast-title')!;
-    expect(title.textContent).toMatch(/^Lost /);
-    const css = readFileSync(join(__dirname, 'celebrate.css'), 'utf8');
-    const rule = css.match(/\.losses-toast-title \{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toContain('white-space: normal'); expect(rule).toContain('-webkit-line-clamp: 3'); expect(rule).toContain('overflow: hidden');
-    expect(css).toMatch(/\.losses-toast \{[^}]*min-height: 40px/);
-    expect(css).not.toMatch(/losses-toast-open > span:first-of-type/);
-    click('.losses-toast-open');
-    expect(useGame.getState()).toMatchObject({ reportOpen: true, reportFocus: 'losses' });
-    expect(host.querySelector('[data-testid="losses-toast"]')).toBeNull();
-  });
 });
 
 describe('celebration lane state machine safety (#3251)', () => {
@@ -800,7 +777,7 @@ describe('celebration lane state machine safety (#3251)', () => {
     const base = report.moments![0][0];
     const fakeVp = { amount: 1, total: 2, target: 10, name: 'Wonder', how: 'You built it.', keep: '', teammate: null, next: null, also: null, hold: null, track: [], ours: [0], scoreVp: null } as never;
     const collision = { ...base, id: 'nw-with-vp', naturalWonder: 'IguazuFalls' as const, vp: fakeVp, title: 'Iguazu Falls' };
-    expect(momentPresentation(collision, false, false)).toEqual({ kind: 'wonder', card: collision });
+    expect(momentPresentation(collision, false)).toEqual({ kind: 'wonder', card: collision });
 
     useGame.setState({ report: { ...report, moments: [[collision]] } });
     render();
@@ -878,7 +855,7 @@ describe('celebration lane state machine safety (#3251)', () => {
     outside.remove();
   });
 
-  it('keeps mission recovery instructions visible on desktop and phone', () => {
+  it('keeps mission recovery instructions visible', () => {
     const report = useGame.getState().report!;
     const base = report.moments![0][0];
     const lost = {
@@ -902,15 +879,5 @@ describe('celebration lane state machine safety (#3251)', () => {
     expect(card.querySelector('.moment-lore')).toBeNull();
     expect(card.querySelector('.moment-details')!.textContent).toContain('Retake Thebes');
     expect(card.textContent!.match(/no longer yours/gi)?.length).toBe(1);
-
-    // Only the loss is red. The recovery instructions stay readable on short screens.
-    act(() => root.render(<CelebrationProvider><MomentLane phone={{ draws: () => true, Plate: PhoneMoment }} /></CelebrationProvider>));
-    const strip = host.querySelector('[data-testid="moment-strip"]')!;
-    expect(strip.classList.contains('keep-details')).toBe(true);
-    expect(strip.textContent).toContain('−1 VP · Thebes is no longer yours.');
-    expect(strip.textContent).toContain('Retake Thebes to get the VP back, or do the mission in another city.');
-    expect(strip.querySelector('small .m-neg')!.textContent).toBe('−1 VP · Thebes is no longer yours.');
-    const phoneCss = readFileSync(join(__dirname, '../mobile/moments/moments.css'), 'utf8');
-    expect(phoneCss).toMatch(/\.m-moment-strip\.keep-details \.m-ms-text small \{[^}]*-webkit-line-clamp:\s*unset/);
   });
 });

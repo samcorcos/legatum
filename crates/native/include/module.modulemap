@@ -1,4 +1,0 @@
-module LegatumEngineC {
-    header "legatum_engine.h"
-    export *
-}

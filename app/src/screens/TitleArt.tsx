@@ -1,5 +1,5 @@
 // The title screen's painted backdrop: the key art, covering the screen, drifting slowly (a long
-// Ken Burns zoom; on a phone, a slow pan along the panorama) with a few pixels of pointer parallax,
+// Ken Burns zoom) with a few pixels of pointer parallax,
 // a warm bloom that breathes on the setting sun and a haze band drifting along the horizon, under a
 // parchment wash that keeps the wordmark and menu legible. Transforms and opacity only, so it stays
 // on the compositor; every motion stops under prefers-reduced-motion and while the page is hidden.

@@ -5,7 +5,6 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Strip } from './desktop/Strip';
-import { Hud } from './mobile/shell/Hud';
 import { useGame } from './store';
 import { FixtureClient } from './test/fixtureEngine';
 import { pendingDecisions } from './turnFlow';
@@ -30,12 +29,11 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(
 const bars: [string, () => ReactElement, string][] = [
   ['the top bar', () => <TopBar />, '.research-chip'],
   ['the desktop strip', () => <Strip view={view} menu={null} onOpenRace={() => {}} />, '.d-research'],
-  ['the phone', () => <Hud menu={null} />, '.m-research'],
 ];
 it.each(bars)('%s names the goal and asks for nothing; with no goal it asks', (_, bar, chip) => {
   act(() => root.render(bar()));
   const text = () => { const el = host.querySelector(chip)!; return `${el.getAttribute('aria-label') ?? ''} ${el.textContent}`; };
-  const asks = () => !!host.querySelector(`${chip}.needs, ${chip} .m-badge.alert`);
+  const asks = () => !!host.querySelector(`${chip}.needs`);
   expect(text()).toMatch(/choose a technology/i);
   expect(asks()).toBe(true);
   act(() => useGame.setState({ orders: [[goal]] }));

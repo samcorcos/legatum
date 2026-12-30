@@ -1,9 +1,7 @@
-//! Tests for the deal table, the coalition's call and the Score ledger (`deals`, `coalition`, `ledger`) on small
-//! hand-built games.
+//! Tests for the deal table and the coalition's call (`deals`, `coalition`) on small hand-built games.
 
 use crate::coalition::{
-    Move, coalition_allies, coalition_line, coalition_move, coalition_target, join_orders,
-    pact_line, pledge_orders,
+    coalition_allies, coalition_line, coalition_target, join_button_label, pact_line,
 };
 use crate::deals::{
     DealQuote, QuoteState, deal_kinds, deal_verdict, first_deal_kind, offer_gold_forecast,
@@ -12,7 +10,7 @@ use crate::deals::{
 use legatum_core::diplomacy::pact::PactView;
 use legatum_core::diplomacy::{RelationState, ResourceTerm, TreatyKind};
 use legatum_core::state::{GameSetup, Map, PlayerSetup};
-use legatum_core::view::{PlayerView, TeamStanding, VictoryHold, player_view};
+use legatum_core::view::{PlayerView, TeamStanding, player_view};
 use legatum_core::*;
 
 /// Sparta (you), Switzerland and the Celts, each its own team, every pair at Peace and met, deals on.
@@ -211,7 +209,7 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
 }
 
 #[test]
-fn a_runaway_leader_is_named_and_the_move_against_it_is_war() {
+fn a_runaway_leader_is_named_and_the_button_against_it_declares_war() {
     let state = game();
     // Nobody near winning and no lead of 3 VP: no call.
     assert!(coalition_target(&with_swiss_at(view(&state), 2)).is_none());
@@ -225,30 +223,13 @@ fn a_runaway_leader_is_named_and_the_move_against_it_is_war() {
     let allies = coalition_allies(&v, &[], &r);
     assert!(allies.is_empty());
     assert_eq!(
-        coalition_move(&v, &r, &allies, &[]),
-        Some(Move::Declare {
-            label: "Declare War on the Swiss".into()
-        })
+        join_button_label(&v, r.team, &allies, &[]),
+        "Declare War on the Swiss"
     );
-    let orders = join_orders(&v, &[], &r, &allies).unwrap();
-    assert!(
-        matches!(
-            orders[..],
-            [Order::DeclareWar {
-                against: TeamId(1),
-                ..
-            }]
-        ),
-        "{orders:?}"
-    );
-    let Some(Move::Queued { lines }) = coalition_move(&v, &r, &allies, &orders) else {
-        panic!("the War is queued");
-    };
-    assert_eq!(lines[0].name, "Declaring War on the Swiss");
 }
 
 #[test]
-fn joining_offers_an_alliance_to_its_enemies_and_pledges_to_the_pact() {
+fn joining_offers_an_alliance_to_its_enemies_and_joins_the_pact() {
     let mut state = game();
     for r in &mut state.diplomacy.as_mut().unwrap().relations {
         if r.between(TeamId(1), TeamId(2)) {
@@ -261,10 +242,8 @@ fn joining_offers_an_alliance_to_its_enemies_and_pledges_to_the_pact() {
     let allies = coalition_allies(&v, &[], &r);
     assert_eq!(allies, vec![TeamId(2)]);
     assert_eq!(
-        coalition_move(&v, &r, &allies, &[]),
-        Some(Move::Declare {
-            label: "Declare War and offer an Alliance".into()
-        })
+        join_button_label(&v, r.team, &allies, &[]),
+        "Declare War and offer an Alliance"
     );
     v.diplomacy.pact = Some(PactView {
         betrayal_through: None,
@@ -280,10 +259,8 @@ fn joining_offers_an_alliance_to_its_enemies_and_pledges_to_the_pact() {
         parts: Vec::new(),
     });
     assert_eq!(
-        coalition_move(&v, &r, &allies, &[]),
-        Some(Move::Declare {
-            label: "Declare War and join".into()
-        }),
+        join_button_label(&v, r.team, &allies, &[]),
+        "Declare War and join",
         "a move that declares War names War"
     );
     assert_eq!(
@@ -306,128 +283,13 @@ fn joining_offers_an_alliance_to_its_enemies_and_pledges_to_the_pact() {
             .unwrap()
             .starts_with("Coalition: you, 2 unknown empires. ")
     );
-    let orders = join_orders(&v, &[], &r, &allies).unwrap();
-    assert_eq!(orders.len(), 3, "{orders:?}");
-    assert!(orders.iter().any(|o| matches!(
-        o,
-        Order::ProposeTreaty {
-            to: TeamId(2),
-            kind: TreatyKind::Alliance,
-            ..
-        }
-    )));
-    assert!(orders.contains(&Order::Coalition {
-        against: TeamId(1),
-        join: true
-    }));
-    // An order already queued to the Celts is kept: no ally left to offer, so the move is the pledge alone.
+    // An order already queued to the Celts is kept: no ally left to offer.
     let gift = vec![Order::BreakTreaty {
         with: TeamId(2),
         agreement: legatum_core::diplomacy::Agreement::OpenBorders,
     }];
     let allies = coalition_allies(&v, &gift, &r);
     assert!(allies.is_empty());
-    assert_eq!(
-        coalition_move(&v, &r, &allies, &gift),
-        Some(Move::Pledge {
-            label: "Join the coalition".into()
-        })
-    );
-    let pledged = pledge_orders(&gift, TeamId(1));
-    let Some(Move::Queued { lines }) = coalition_move(&v, &r, &allies, &pledged) else {
-        panic!("the pledge is queued");
-    };
-    assert_eq!(lines[0].name, "Joining the coalition");
-    assert_eq!(lines[0].cancel, "pledge");
-}
-
-#[test]
-fn the_ledger_lists_your_page_first() {
-    let state = game();
-    let v = view(&state);
-    let l = crate::ledger::ledger(&v);
-    assert_eq!(l.pages.len(), 3);
-    assert!(l.pages[0].you);
-    assert_eq!(l.pages[0].name, "You");
-    let kinds: Vec<&str> = l.pages[0].lines.iter().map(|l| l.kind).collect();
-    assert_eq!(kinds, ["mission", "capital"]);
-    assert_eq!(l.pages[1].lines[0].value, "None scored yet");
-    assert_eq!(l.unmet, 0);
-}
-
-/// A mission that scores is a line of its own, by name (TS `ledgerLines`).
-#[test]
-fn the_ledger_names_the_missions_that_score() {
-    let mut v = view(&game());
-    let kept = VpSource::Mission {
-        chapter: 1,
-        route: 1,
-    };
-    let held = VpSource::Mission {
-        chapter: 4,
-        route: 1,
-    };
-    v.players[1].vp_sources = vec![(kept, 1), (held, 1)];
-    let l = crate::ledger::ledger(&v);
-    let page = l.pages.iter().find(|p| p.player == PlayerId(1)).unwrap();
-    let said: Vec<(&str, u32)> = page
-        .lines
-        .iter()
-        .map(|l| (l.value.as_str(), l.vp))
-        .collect();
-    assert_eq!(
-        said,
-        [
-            ("Kept for good", 1),
-            ("Held · lost with its city", 1),
-            ("None held", 0)
-        ]
-    );
-}
-
-/// TS `holdWords`: a people takes "the", and an empire you haven't met has no page.
-#[test]
-fn the_ledger_says_who_is_about_to_win() {
-    let mut v = view(&game());
-    let (rome, celts) = (PlayerId(1), PlayerId(2));
-    v.players[1].faction = Faction::Rome;
-    let team = v.players[2].team;
-    v.standings
-        .iter_mut()
-        .find(|s| s.team == team)
-        .unwrap()
-        .victory_hold = Some(VictoryHold {
-        turns_held: 2,
-        turns_needed: 6,
-    });
-    let l = crate::ledger::ledger(&v);
-    let page = l.pages.iter().find(|p| p.player == celts).unwrap();
-    assert_eq!(page.hold.as_deref(), Some("The Celts win in 4 turns"));
-    // A fallen team-mate has no page, but the team's name still lists it.
-    let mut fallen = v.clone();
-    let mate = fallen.players.iter().position(|p| p.id == rome).unwrap();
-    fallen.players[mate].team = team;
-    fallen.players[mate].alive = false;
-    for s in &mut fallen.standings {
-        s.members.retain(|m| *m != rome);
-        if s.team == team {
-            s.members.push(rome);
-        }
-    }
-    let l = crate::ledger::ledger(&fallen);
-    let page = l.pages.iter().find(|p| p.player == celts).unwrap();
-    assert_eq!(
-        page.hold.as_deref(),
-        Some("Rome and the Celts win in 4 turns")
-    );
-
-    v.diplomacy.met.retain(|t| *t != team);
-    assert!(
-        crate::ledger::ledger(&v)
-            .pages
-            .iter()
-            .all(|p| p.player != celts)
-    );
 }
 
 #[test]

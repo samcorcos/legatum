@@ -84,16 +84,16 @@ const SHORT_QUERY = '(max-height: 800px)';
  * Is a requested report waiting for the turn's story cards? The first card always holds it; a tall window then shows it
  * under the later ones, a short one shows it once they end. A card reopened from the report's own line leaves it up.
  */
-function useReportHeldBack(embedded = false): boolean {
+function useReportHeldBack(): boolean {
   const { active, holding } = useCelebration();
   const reopened = useGame((s) => !!s.unlockReopen || !!s.eraReopen);
   const researching = useGame((s) => s.techOpen && hasHeldReportRequest(s));
   const short = useWindowIs(SHORT_QUERY);
-  return researching || holding || (short && !embedded && !reopened && !!active && active.tier !== 'minor');
+  return researching || holding || (short && !reopened && !!active && active.tier !== 'minor');
 }
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
-export function TurnReport({ embedded = false }: { embedded?: boolean }) {
+export function TurnReport() {
   const report = useGame(viewedReport);
   const latest = useGame((s) => s.report);
   const history = useGame((s) => s.reportHistory);
@@ -104,27 +104,24 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const observing = useGame(isReadOnlyObserver);
   // Someone watching AI empires has no side: the playback bar picks whose news this is, so there is no Mine or Team.
   const watching = useGame((s) => s.observer.active);
-  const heldBack = useReportHeldBack(embedded);
+  const heldBack = useReportHeldBack();
   const open = requested && !heldBack;
   const seat = useGame((s) => s.seat);
   const views = useGame((s) => s.views);
   const set = useGame((s) => s.set);
   const jumpTo = useGame((s) => s.jumpTo);
   const touch = useCoarsePointer();
-  // Null until the player picks: the phone's sheet then opens on Everyone when the team's view has nothing to say.
-  const [picked, setFilter] = useState<ReportFilter | null>(() => (godView ? 'all' : embedded ? null : 'team'));
+  const [picked, setFilter] = useState<ReportFilter>(() => (godView ? 'all' : 'team'));
   useEffect(() => { if (godView) setFilter('all'); }, [godView]);
   const [hidden, setHidden] = useState<Set<EventCategory>>(new Set(['movement']));
   const [expanded, setExpanded] = useState<number | null>(null);
-  // Phone sheet: the filters fold into one control so the events lead (playtest-6 H3).
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const storyCard = useCelebration().active, fighting = useFightsPlaying();
   // A wide leader ribbon (8 empires at 1000 px) reaches over the report: move the report below it (#2167). Measured again
   // as a story card or the fight strip above it leaves, before the camera reads where the report stands (#2535).
   useLayoutEffect(() => {
-    if (!open || !report || embedded) return;
+    if (!open || !report) return;
     const el = panelRef.current, game = el?.closest<HTMLElement>('.game');
     if (!el || !game) return;
     const ribbon = game.querySelector<HTMLElement>('.leader-ribbon');
@@ -147,7 +144,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
       window.removeEventListener('resize', measure);
       game.style.removeProperty('--report-drop');
     };
-  }, [open, report, embedded, storyCard, fighting]);
+  }, [open, report, storyCard, fighting]);
   useEffect(() => {
     if (!open || !reportFocus) return;
     setFilter('team');
@@ -168,11 +165,11 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   // the choice ends the celebration, and the report would open over the panel just chosen. Picking the same thing again
   // counts: callers pass a new object to `select`.
   useEffect(() => {
-    if (!requested || embedded) return;
+    if (!requested) return;
     return useGame.subscribe((s, prev) => {
       if (s.reportOpen && s.selection && s.selection !== prev.selection && reportTakesColumn()) set({ reportOpen: false });
     });
-  }, [requested, embedded, set]);
+  }, [requested, set]);
   useEffect(() => { setExpanded(null); }, [report]);
   // An opened line's detail is brought into view (#2174: near the bottom at 1000x600 it opened below the fold).
   // 'nearest' leaves the list where it is when the detail is already fully visible.
@@ -192,11 +189,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
 
   const seatView = views?.[seat];
   const ctx = useMemo(() => (seatView ? contextFromViews(null, seatView) : null), [seatView]);
-  // Alone on a team, Team says the same as Mine: a phone offers only Mine and Everyone.
-  const solo = embedded && !!ctx && ctx.team.length <= 1;
-  const teamShows = (f: ReportFilter) => !!report && !!ctx && groupLines(filterLines(report.lines[seat] ?? [], f, ctx)).some((g) => !hidden.has(g.category));
-  const auto: ReportFilter = solo ? 'mine' : 'team';
-  const filter: ReportFilter = watching ? 'all' : picked === null ? (teamShows(auto) ? auto : 'all') : solo && picked === 'team' ? 'mine' : picked;
+  const filter: ReportFilter = watching ? 'all' : picked;
   const lines = report && ctx ? filterLines(report.lines[seat] ?? [], filter, ctx) : [];
   const groups = groupLines(lines);
   if (!open || !report) return null;
@@ -219,31 +212,27 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   };
 
   return (
-    <aside ref={panelRef} className="report" data-dismissible="report" data-overlay-slot={embedded ? undefined : 'story-report'} aria-label="Turn report" data-report-turn={report.turn} onKeyDown={(e) => {
+    <aside ref={panelRef} className="report" data-dismissible="report" data-overlay-slot="story-report" aria-label="Turn report" data-report-turn={report.turn} onKeyDown={(e) => {
       if (e.key === 'Escape' && !e.repeat) { e.preventDefault(); e.stopPropagation(); close(); }
     }}>
-      <div className={`report-head${embedded ? ' compact' : ''}`}>
+      <div className="report-head">
         <div className="report-head-main">
-          {!embedded && <div className="report-title"><h3>Turn report</h3>{age}</div>}
+          <div className="report-title"><h3>Turn report</h3>{age}</div>
           <div className="report-stepper" role="group" aria-label="Turn">
             <button className="icon-btn report-step" disabled={!older} onClick={() => stepReport(-1)}
               aria-label={older ? `Previous turn: turn ${older.turn}` : 'No earlier report'} title={older ? `Turn ${older.turn} ([)` : `Reports are kept for the last ${history.length} turns`}>{'\u25C0\uFE0E'}</button>
-            <span className="report-turn" title={CALENDAR_NOTE}>Turn {report.turn} · {calendarLabel(report.turn)}{embedded && age}</span>
+            <span className="report-turn" title={CALENDAR_NOTE}>Turn {report.turn} · {calendarLabel(report.turn)}</span>
             <button className="icon-btn report-step" disabled={!newer} onClick={() => stepReport(1)}
               aria-label={newer ? `Next turn: turn ${newer.turn}` : 'This is the latest report'} title={newer ? `Turn ${newer.turn} (])` : 'Latest report'}>{'\u25B6\uFE0E'}</button>
           </div>
         </div>
-        {embedded && <button className="btn quiet report-filter-toggle" aria-expanded={filtersOpen} aria-controls="report-filters"
-          onClick={() => setFiltersOpen(!filtersOpen)}>
-          Filter <span className="muted">{filter === 'mine' ? 'Mine' : filter === 'team' ? 'Team' : 'Everyone'}{hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ''}</span> <Icon name={filtersOpen ? 'ui-chevron-up' : 'ui-chevron-down'} size={12} className="ui-mark" />
-        </button>}
-        {!embedded && <button ref={closeButton} className="icon-btn" onClick={close} aria-label="Close report" title="Close (Esc, or L)">
+        <button ref={closeButton} className="icon-btn" onClick={close} aria-label="Close report" title="Close (Esc, or L)">
           <Icon name="ui-cross" size={14} />
-        </button>}
+        </button>
       </div>
-      <div className="report-filters" id="report-filters" hidden={embedded && !filtersOpen}>
+      <div className="report-filters">
         {!watching && <div className="seg small">
-          {((solo ? ['mine', 'all'] : ['mine', 'team', 'all']) as ReportFilter[]).map((f) => (
+          {(['mine', 'team', 'all'] as ReportFilter[]).map((f) => (
             <button key={f} className={filter === f ? 'on' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {f === 'mine' ? 'Mine' : f === 'team' ? 'Team' : 'Everyone'}
             </button>

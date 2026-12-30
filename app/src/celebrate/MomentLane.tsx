@@ -6,7 +6,7 @@ import { UnitIntro } from './UnitIntro';
 import { NamingCeremony, showNamedUnit } from './NamingCeremony';
 import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
-import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { pendingAlarms, useGame, type TurnReport } from '../store';
 import { CrestMedallion } from '../brand/ornaments';
 import { RingMedallion, TreatyEmblem } from '../ui/ringMedallion';
@@ -38,7 +38,7 @@ import './celebrate.css';
 /** Past the last card: the story is over. */
 const END = Number.MAX_SAFE_INTEGER;
 
-/** A moment card's one primary (Return), shared with the phone plates (`momentActions.ts`). */
+/** A moment card's one primary (Return) (`momentActions.ts`). */
 export { momentPrimary };
 
 /** After a replay ends, Esc is ignored this long by the story card that came back (the arming time of the alarm and free-technology screens). */
@@ -52,8 +52,6 @@ function asksForHeldReport(e: Event): boolean {
   return e instanceof KeyboardEvent && (e.key === 'l' || e.key === 'L') && !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing
     && !target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 }
-/** The lane, and any piece of it portalled out of it (`data-moment-lane`). */
-const IN_LANE = '.moment-lane, [data-moment-lane]';
 const idle: Playback = { active: null, deferred: false, started: 0, returned: false, reduced: false, collapsed: 0, holding: false, postFilmSettling: false, markFilmDone() {}, dismiss() {}, interrupt() {}, more() {} };
 const CelebrationContext = createContext<Playback>(idle);
 export const useCelebration = () => useContext(CelebrationContext);
@@ -231,7 +229,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         if (e.key === 'Enter' && target?.closest('[data-naming-rename-open]')) return;
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
-        else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest(IN_LANE))) {
+        else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest('.moment-lane'))) {
           e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.chapter) momentPrimary(active).act(); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder || active.eliminated) momentPrimary(active).act();
         } else if ((e.key === 't' || e.key === 'T') && plain && !e.isComposing && !typing && (card?.chooseNext || eraUp?.primary === 'research')) {
           // Open research before the card releases the requested report to the drawer.
@@ -247,16 +245,12 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       const target = e.target instanceof Element ? e.target : null;
       // While a modal dialog owns input (or a click originates inside a closing dialog), leave the paused timed story intact.
       if (dialogOpenRef.current || document.querySelector('dialog[open]') || target?.closest('dialog')) return;
-      // A lane piece drawn elsewhere by portal (the phone's timed strip and loss notice, in the shell's notices column) is still the lane.
-      // Its own buttons end the card, and that releases the held report. Released on pointerdown, the phone's report sheet
-      // opened under the finger and the strip's tap never landed (#2535).
-      if (target?.closest(IN_LANE)) return;
-      // Let a control's tap finish before collapsing the lane: moving the phone selection
-      // dock on pointerdown would move its button away before pointerup can deliver the click.
+      // The lane's own buttons end the card, and that releases the held report: never on pointerdown, before the tap lands (#2535).
+      if (target?.closest('.moment-lane')) return;
+      // Let a control's tap finish before collapsing the lane: a layout that moves on pointerdown
+      // would take the button away before pointerup can deliver the click.
       if (e.type === 'pointerdown' && target?.closest('button, a, input, select, summary, [role="button"]')) return;
       if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return; }
-      // On a phone the due report is a sheet over the map: a press on the map puts it away, as a tapped strip does (#2535).
-      if (e.type === 'pointerdown' && target?.closest('.mobile-game [data-game-map]')) useGame.getState().set({ reportOpen: false });
       interrupt();
     };
     // Escape peels one layer: skipping the story must not also cancel the report it was holding.
@@ -280,7 +274,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       const target = e.target instanceof Element ? e.target : null;
       const plain = !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing;
       if (!plain || target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
-      if (e.key === 'Enter' && !(target?.closest('button, a[href], summary') && !target.closest(IN_LANE))) {
+      if (e.key === 'Enter' && !(target?.closest('button, a[href], summary') && !target.closest('.moment-lane'))) {
         e.preventDefault(); e.stopPropagation(); feel.select(); momentPrimary(active).act(); dismiss();
       } else if (e.key === 'l' || e.key === 'L') {
         e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt();
@@ -309,15 +303,10 @@ export function CounterDelta({ counter }: { counter: Counter }) {
   return <span key={active!.id} className={`celebrate-delta ${amount < 0 ? 'cost' : ''} ${reduced ? 'reduced' : ''}`} data-celebrate-delta={counter}>{amount > 0 ? '+' : '−'}{Math.abs(amount)}</span>;
 }
 
-/** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
- * shell on, the Losses card is a short notice in the shell's notices column. */
-export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; onFilmDone?(): void; reduced: boolean; more?: { count: number; open(): void } }> }
-
 /** Mutually exclusive presentation variant for the active moment, preventing multi-takeover render collisions. */
 export type MomentPresentation =
   | { kind: 'none' }
   | { kind: 'deferred'; card: Moment }
-  | { kind: 'plate'; card: Moment }
   | { kind: 'unlock'; card: Moment }
   | { kind: 'eraUp'; card: Moment }
   | { kind: 'chapter'; card: Moment }
@@ -329,10 +318,9 @@ export type MomentPresentation =
   | { kind: 'vp'; card: Moment }
   | { kind: 'card'; card: Moment };
 
-export function momentPresentation(card: Moment | null, plate: boolean, deferred: boolean): MomentPresentation {
+export function momentPresentation(card: Moment | null, deferred: boolean): MomentPresentation {
   if (!card) return { kind: 'none' };
   if (deferred && heldMoment(card)) return { kind: 'deferred', card };
-  if (plate) return { kind: 'plate', card };
   if (card.unlock) return { kind: 'unlock', card };
   if (card.eraUp) return { kind: 'eraUp', card };
   if (card.chapter) return { kind: 'chapter', card };
@@ -345,19 +333,16 @@ export function momentPresentation(card: Moment | null, plate: boolean, deferred
   return { kind: 'card', card };
 }
 
-export function MomentLane({ phone }: { phone?: PhoneMoments }) {
+export function MomentLane() {
   const { active, deferred, reduced, collapsed, postFilmSettling, markFilmDone, dismiss, more } = useCelebration();
   const filmScope = useFilmScope();
   const lane = useRef<HTMLDivElement>(null);
   const card = active && active.tier !== 'minor' ? active : null;
-  // On the phone shell a plate draws this card in place of its desktop takeover; the lane keeps its keys and timing.
-  const plate = !!phone && !!card && phone.draws(card);
-  const Plate = phone?.Plate;
-  const presentation = momentPresentation(card, plate && !!Plate, deferred);
+  const presentation = momentPresentation(card, deferred);
   const picture = card ? momentPicture(card) : null;
   const vignette = card && !heldMoment(card) ? vignetteFor(card) : null;
   // Global layout owns the reservations; publish the actual card + overflow-chip height so
-  // reports and phone selection panels can share the screen without guessing text/font sizes.
+  // reports can share the screen without guessing text/font sizes.
   useLayoutEffect(() => {
     const el = lane.current, game = el?.closest<HTMLElement>('.game');
     if (!el || !game) return;
@@ -425,12 +410,11 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
       {presentation.kind === 'unitIntro' && <UnitIntro key={presentation.card.id} card={presentation.card.unitIntro!} dismiss={dismiss} />}
       {presentation.kind === 'naming' && <NamingCeremony key={presentation.card.id} card={presentation.card.naming!} dismiss={dismiss} />}
       {presentation.kind === 'raid' && <RaidFilm key={presentation.card.id} moment={presentation.card} campaign={filmScope} dismiss={dismiss} onFilmDone={markFilmDone} />}
-      {presentation.kind === 'plate' && Plate && <Suspense fallback={null}><Plate key={presentation.card.id} card={presentation.card} dismiss={dismiss} onFilmDone={markFilmDone} reduced={reduced} more={collapsed > 0 ? { count: collapsed, open: more } : undefined} /></Suspense>}
       {presentation.kind === 'meeting' && <MomentFilm key={presentation.card.id} moment={presentation.card}><MeetingTakeover moment={presentation.card} dismiss={dismiss} /></MomentFilm>}
       {(presentation.kind === 'wonder' || presentation.kind === 'card') && renderCard(presentation.card)}
-      <FightStrip phone={!!phone} />
-      <LossesCard phone={!!phone} />
-      {collapsed > 0 && !plate && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
+      <FightStrip />
+      <LossesCard />
+      {collapsed > 0 && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `VP scored. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>
     </div>
   </>;

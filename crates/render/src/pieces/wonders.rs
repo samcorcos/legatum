@@ -1,21 +1,20 @@
 //! A natural wonder's bonus on its tile (`drawWonderBadges` in `app/src/map/wonderArt.ts`): zoomed in, "+25%" and the
 //! yield's icon on a parchment pill; zoomed out, the wonder's seal with a pip in the yield's colour.
 //!
-//! The pill keeps clear of banners and towns, and of a unit resting on the tile where it can. The native map draws no
-//! tile yields yet, so the web's other case (the bonus folded into the yield icons) does not arise here.
+//! The pill keeps clear of banners and towns, and of a unit resting on the tile where it can. The web's other
+//! case, the bonus folded into the yield icons, is not drawn here.
 
 use legatum_core::types::Yields;
 use legatum_core::view::PlayerView;
 use legatum_core::wonders::Wonder;
 
 use super::art::PieceArt;
-use super::fx::PieceFx;
 use super::ink::{self, Align, Baseline, Ink, Pen, atlas as A};
 use super::layout::{CssCamera, FAR_HEX_PX, HEX_SIZE, Piece, Placed, Rect, token_half};
 use crate::terrain::overlay::town_cover;
 use crate::terrain::towns::CityArt;
 
-/// The badge's size. The web shrinks it to 10 px as the map zooms out; no text on a phone goes under 12.
+/// The badge's size. The web shrinks it to 10 px as the map zooms out; here it stays at 12.
 const FONT: f64 = 12.0;
 const ICON: f64 = FONT * 1.05;
 const HEIGHT: f64 = FONT * 1.5;
@@ -133,7 +132,6 @@ pub(super) fn place(
     towns: Option<&CityArt>,
     cam: CssCamera,
     banners: &[Rect],
-    fx: Option<&PieceFx>,
     wonder_tiles: Option<&[usize]>,
 ) -> (Vec<Placed>, Vec<Placed>) {
     let (mut under, mut over) = (Vec::new(), Vec::new());
@@ -187,13 +185,7 @@ pub(super) fn place(
             .units
             .iter()
             .filter(|u| u.pos == tile)
-            .map(|u| {
-                let (x, y) = match fx.and_then(|fx| fx.unit_at(u.id)).map(|p| cam.at(p)) {
-                    Some(p) => (p.x, p.y),
-                    None => (x, y),
-                };
-                (x - half, y - half, half * 2.0, half * 2.0)
-            })
+            .map(|_| (x - half, y - half, half * 2.0, half * 2.0))
             .collect();
         let (bx, by, hidden) = badge_at(x, y, hex_px, w, &hard, &soft);
         (badge.x, badge.y) = (bx, by);

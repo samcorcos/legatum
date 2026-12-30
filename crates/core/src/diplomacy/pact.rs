@@ -692,6 +692,12 @@ pub(crate) fn view_with_target(
             .collect()
     };
     let conquest = crate::limited_wars::conquest_target(state) == Some(pact.target);
+    // Launch precedes new pledges, so a new member can first join a war next turn.
+    let earliest = if pact.members.contains_key(&team) {
+        state.turn
+    } else {
+        state.turn + 1
+    };
     Some(PactView {
         betrayal_through: d
             .recent_exits
@@ -699,7 +705,7 @@ pub(crate) fn view_with_target(
             .find(|e| {
                 e.leaver == team
                     && e.former == pact.target
-                    && state.turn < e.until
+                    && earliest < e.until
                     && !d.at_war(team, pact.target)
             })
             .map(|e| e.until - 1),
@@ -911,6 +917,10 @@ mod tests {
         assert_eq!(warning(&state, A), Some(until - 1));
         assert_eq!(warning(&state, B), None);
         let (mut next, _) = turn(&state, &[join(A), join(B)]);
+        assert_eq!(warning(&next, A), Some(until - 1));
+        state.turn = until - 1;
+        assert_eq!(warning(&state, A), None);
+        next.turn = until - 1;
         assert_eq!(warning(&next, A), Some(until - 1));
         army(&mut next, LEADER, 13, 4);
         army(&mut next, A, 4, 2);

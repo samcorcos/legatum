@@ -234,7 +234,7 @@ it('leaves a finger on the touch card to the card: its buttons work, and scrolli
     act(() => { vi.advanceTimersByTime(400); });
     return order;
   };
-  // A finger's press, lift and click on a button inside the card, as a phone sends them.
+  // A finger's press, lift and click on a button inside the card, as a touch screen sends them.
   const press = (el: Element) => act(() => {
     el.dispatchEvent(pointer('pointerdown', { x: 0, y: 0 }));
     el.dispatchEvent(pointer('pointerup', { x: 0, y: 0 }));

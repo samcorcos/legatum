@@ -66,7 +66,6 @@ function isActiveOverlay(modal: HTMLElement | null): boolean {
 
 type PromotionOverlayState = 'hidden' | 'covered' | 'active';
 
-/** The phone shell does not mount this card: it chooses perks on its promotion tray (mobile/trays/PromotionTray.tsx). */
 export function PromotionModal() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const orders = useGame((s) => s.orders[s.seat] ?? []);

@@ -1,7 +1,7 @@
 //! What a tap or click on the map does with the selected unit: select, preview a route or shot, or queue the
 //! order. Mirrors `app/src/map/MapCanvas.tsx` (`touchHex` with `tapOrder`, and the mouse's right-click through
-//! `commands.ts::moveSelected`) and the iPhone session's `tap` and `confirm`. A confirmed move follows the route
-//! that was previewed (`route.rs`), so what the map drew is what is ordered.
+//! `commands.ts::moveSelected`). A confirmed move follows the route that was previewed (`route.rs`), so what the map
+//! drew is what is ordered.
 
 use crate::intent::{PointerIntent, TapAction, TapMode, TapOrder, pointer_intent, tap_order};
 use crate::marks::others;

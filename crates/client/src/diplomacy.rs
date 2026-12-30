@@ -110,10 +110,6 @@ pub fn treaty_name(kind: TreatyKind) -> &'static str {
     }
 }
 
-fn living(view: &PlayerView, team: TeamId) -> bool {
-    view.players.iter().any(|p| p.team == team && p.alive)
-}
-
 fn no_gold(view: &PlayerView, player: PlayerId) -> bool {
     view.players
         .iter()
@@ -152,17 +148,6 @@ pub fn is_score_game(view: &PlayerView) -> bool {
 /// then team id (TS `buildTracks`); in a score game by score, then VP, then citizens (TS `teamScores`).
 pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
     ranked_race(view, is_score_game(view), false)
-}
-
-/// The race by VP in every game, a score game too: what the Age score check ranks by (TS `buildVpModel`).
-pub fn vp_race(view: &PlayerView) -> Vec<RaceTeam> {
-    ranked_race(view, false, false)
-}
-
-/// Every team, eliminated ones too: the end screens' standings (TS `buildTracks` without `aliveOnly`), and with
-/// `score_game` `teamScores`, where eliminated teams come last.
-pub fn final_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
-    ranked_race(view, score_game, true)
 }
 
 fn ranked_race(view: &PlayerView, score_game: bool, eliminated: bool) -> Vec<RaceTeam> {
@@ -522,9 +507,9 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         .sum()
 }
 
-/// The Gold left to promise: the treasury less this turn's purchases (unit upgrades, items and tiles bought; and
-/// Siege upgrades, which the native screens cannot queue), paid before gifts (`gifts::apply_gifts`), and what queued orders already promise (TS `freeGold`, whose `goldAfterPurchases`
-/// counts the same purchases).
+/// The Gold left to promise: the treasury less this turn's purchases (unit upgrades, items, tiles and Siege upgrades),
+/// paid before gifts (`gifts::apply_gifts`), and what queued orders already promise (TS `freeGold`, whose
+/// `goldAfterPurchases` counts the same purchases).
 pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
     let purchases: Vec<Order> = orders
         .iter()
@@ -561,9 +546,6 @@ pub fn can_gift_to(view: &PlayerView, team: TeamId) -> bool {
         && relation_with(view, team).is_some_and(|r| r.state != RelationState::War)
 }
 
-/// When a gift arrives, in the Guide's words (TS `deals.ts::GIFT_ARRIVES`).
-pub const GIFT_ARRIVES: &str = "It arrives next turn, after this turn’s purchases.";
-
 /// Your living teammates Gold can go to, in seat order (TS `GiveGold.tsx::TeamGifts`): none when you use no Gold or
 /// the game is over, and never a teammate who uses none.
 pub fn gift_teammates(view: &PlayerView) -> Vec<PlayerId> {
@@ -598,11 +580,6 @@ pub fn gift_forecast(
             .find(|p| p.id == to)
             .map(|p| p.gold + amount),
     }
-}
-
-/// The viewer uses Gold (not the Inca's moneyless Mit'a).
-pub fn uses_gold(view: &PlayerView) -> bool {
-    !no_gold(view, view.me)
 }
 
 /// The orders declare War on `team` this turn, whenever that War starts.
@@ -728,9 +705,4 @@ pub fn ai_deal_target(view: &PlayerView, team: TeamId) -> Option<PlayerId> {
         .filter(|p| p.team == team && p.alive)
         .collect();
     (!living.is_empty() && living.iter().all(|p| !p.is_human)).then(|| living[0].id)
-}
-
-/// Whether `team` is a living rival.
-pub fn living_rival(view: &PlayerView, team: TeamId) -> bool {
-    team != view.team && living(view, team)
 }

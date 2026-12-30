@@ -121,7 +121,7 @@ pub struct CityArt {
 
 impl CityArt {
     /// The town art beside a `terrain/` folder: `<terrain>/../../src/assets` (the repository's `app/public/terrain`
-    /// next to `app/src/assets`), else `<terrain>/cities` and `<terrain>/construction` (an app bundle).
+    /// next to `app/src/assets`), else `<terrain>/cities` and `<terrain>/construction` (as `app/src/rustmap/art.ts` offers it).
     pub fn locate(terrain: &Path) -> Option<CityArt> {
         let repo = terrain.join("../../src/assets");
         let base = if files::is_dir(&repo.join("cities")) {
