@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { gameLine, offeredLevels, LIMITED_WARS_DESCRIPTION, PROVINCES_DESCRIPTION, setBlitz, setColonies, setLimitedWars, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { gameLine, offeredLevels, PROVINCES_DESCRIPTION, setBlitz, setColonies, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
 
@@ -64,10 +64,9 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   const advancedSummary = [
     lobby.colonies && !lobby.blitz ? 'Colonies on' : null,
     lobby.provinces && !lobby.blitz ? 'Provinces on' : null,
-    lobby.limitedWars && !lobby.blitz ? 'Limited wars on' : null,
     lobby.liveFeedback ? 'Live game feedback on' : null,
   ].filter(Boolean).join(' · ');
-  const anyOptionalOn = !lobby.blitz && Boolean(lobby.provinces || lobby.limitedWars || lobby.colonies);
+  const anyOptionalOn = !lobby.blitz && Boolean(lobby.provinces || lobby.colonies);
   return (
     <>
     <section className="lobby-card">
@@ -120,14 +119,6 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
                 </div>
               </div>
             )}
-            {lobby.limitedWars && (
-              <div className="lobby-mode-row on">
-                <div className="lobby-mode-copy">
-                  <span className="seg-label"><b>Limited wars</b><span className="seg-tag" data-testid="beta-tag-limited-wars">Beta</span></span>
-                  <span className="lobby-mode-desc">{LIMITED_WARS_DESCRIPTION}</span>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -155,23 +146,6 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
                 </span>
                 <span className="lobby-mode-desc">
                   {lobby.blitz ? 'Available in Standard games.' : PROVINCES_DESCRIPTION}
-                </span>
-              </span>
-            </label>
-            <label className={`lobby-mode-row${lobby.limitedWars && !lobby.blitz ? ' on' : ''}${lobby.blitz ? ' disabled' : ''}`} data-testid="beta-toggle-limited-wars">
-              <input
-                type="checkbox"
-                checked={Boolean(lobby.limitedWars && !lobby.blitz)}
-                disabled={Boolean(lobby.blitz)}
-                onChange={(e) => onChange(setLimitedWars(lobby, e.target.checked))}
-              />
-              <span className="lobby-mode-copy">
-                <span className="seg-label">
-                  <b>Limited wars</b>
-                  <span className="seg-tag" data-testid="beta-tag-limited-wars">Beta</span>
-                </span>
-                <span className="lobby-mode-desc">
-                  {lobby.blitz ? 'Available in Standard games.' : LIMITED_WARS_DESCRIPTION}
                 </span>
               </span>
             </label>

@@ -45,6 +45,6 @@ Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs`
 
 **Moving and losing.** Giving the order for another city starts the mission over there. Giving it with no city stops it. A mission of chapter 4 or later begun again elsewhere and then given up stays tied to the city it was completed in (`MissionRecord::done_in`). Losing the city before the mission is done ends it.
 
-**Limited wars (Beta, `diplomacy.md`).** A city your army only occupies counts for no mission or great deed until a Peace gives it to you (`limited_wars::owns`, `owned_cities`). It can't host one, be the home or a road's end, or bring a lost mission's VP back. `Conquer` still counts the capture itself.
+**Occupied cities (`diplomacy.md` "Limited wars").** A city your army only occupies counts for no mission or great deed until a Peace gives it to you (`limited_wars::owns`, `owned_cities`). It can't host one, be the home or a road's end, or bring a lost mission's VP back. `Conquer` still counts the capture itself.
 
 **What rivals see.** Which mission you are on and which you have done, and its city if they have explored the city's tile. The same holds for the turn's events: a completed or lost mission reaches every empire, but without the city's name to an empire that does not know the city (`event_visibility`). Never your progress. A teammate sees everything. The app hides the missions of an empire you have not met, on the city panel, the phone tray and the map, until contact or a declared War (`empires.ts::hideUnmetLandmarks`).

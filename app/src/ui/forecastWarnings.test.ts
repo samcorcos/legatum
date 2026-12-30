@@ -56,13 +56,11 @@ beforeEach(async () => {
   city.detail!.idle_production_waste = 3;
 });
 
-it('warns of an empire’s last city, and under Limited wars only when a Celtic sack takes it', () => {
+it('warns of an empire’s last city only when a Celtic sack takes it', () => {
   const foe = view.players.find((p) => p.team !== view.team)!;
   const target = { ...city, id: 900, owner: foe.id, founder: foe.id, original_capital: false, occupied_from: undefined } as CityView;
   view.cities.push(target);
   foe.cities = 1;
-  expect(lastCityWarning(view, target)).toContain('eliminates');
-  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
   expect(lastCityWarning(view, target)).toBeNull();
   view.players.find((p) => p.id === view.me)!.faction = 'Celts';
   expect(lastCityWarning(view, target)).toContain('eliminates');

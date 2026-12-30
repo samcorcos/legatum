@@ -87,7 +87,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
 
   // What a capture scores, first: it can decide the attack.
   if (city && !m.assault?.city_destroyed) {
-    if (!o.ranged && capturePointFor(view, city, unit.owner)) note('capital-vp', view.diplomacy?.limited ? `+1 VP if you keep ${city.name} at Peace` : `+1 VP while you hold ${city.name}`, 'vp', 'vp');
+    if (!o.ranged && capturePointFor(view, city, unit.owner)) note('capital-vp', `+1 VP if you keep ${city.name} at Peace`, 'vp', 'vp');
     if (melee && !sacks) note('hold', captureHoldLine(view, city), 'vp', 'vp');
     note('homecoming', homecomingLine(city, unit, o.ranged, capturedNow(m)), 'good', 'city');
     if (melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view), 'bad', 'yield-gold');

@@ -53,18 +53,6 @@ it('flags Blitz mode with a clear Beta badge in solo setup', () => {
   expect(host.querySelector('[data-testid=seg-tag-standard]')).toBeNull();
 });
 
-it('offers Limited wars as a beta, off by default and off in Blitz', () => {
-  let lobby = newLobby('solo', '42');
-  const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
-  render();
-  const input = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-limited-wars] input')!;
-  expect(input.checked).toBe(false);
-  expect(buildSetup(lobby).rule_experiments?.limited_wars).toBeFalsy();
-  act(() => { input.click(); });
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ limited_wars: true });
-  expect(buildSetup(setBlitz(lobby, true)).rule_experiments?.limited_wars).toBeFalsy();
-});
-
 it('offers Provinces & Outposts in Advanced settings', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));

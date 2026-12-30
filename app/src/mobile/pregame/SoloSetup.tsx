@@ -8,7 +8,7 @@ import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
 import { MAX_PLAYERS } from '../../gameSetup';
 import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
-import { activeCount, addSlot, DIFFICULTY_INFO, gameLine, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, notes, offeredLevels, LIMITED_WARS_DESCRIPTION, PROVINCES_DESCRIPTION, removeSlot, setBlitz, setDifficulty, setMapSize, setLimitedWars, setProvinces, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
+import { activeCount, addSlot, DIFFICULTY_INFO, gameLine, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, notes, offeredLevels, PROVINCES_DESCRIPTION, removeSlot, setBlitz, setDifficulty, setMapSize, setProvinces, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed, useLobbyFlow } from '../../lobbyFlow';
 import { sharedTeams, watchingAll } from '../../lobbySeats';
 import { blitzCardLines } from '../../score';
@@ -196,7 +196,7 @@ export function SoloSetup() {
 
       <ul className="m-rows m-setup-more">
         <li><button type="button" className="m-row quiet" aria-expanded={more} onClick={() => { touchHaptic('select'); setMore(!more); }} data-testid="setup-more">
-          <span className="m-row-text"><span className="m-row-line">More options</span><small>{[watching ? 'Watching every AI' : null, lobby.provinces && !lobby.blitz ? 'Provinces on' : null, lobby.limitedWars && !lobby.blitz ? 'Limited wars on' : null, lobby.liveFeedback ? 'Live game feedback on' : null].filter(Boolean).join(' · ') || 'Beta rules, watch the AI play, map seed'}</small></span>
+          <span className="m-row-text"><span className="m-row-line">More options</span><small>{[watching ? 'Watching every AI' : null, lobby.provinces && !lobby.blitz ? 'Provinces on' : null, lobby.liveFeedback ? 'Live game feedback on' : null].filter(Boolean).join(' · ') || 'Beta rules, watch the AI play, map seed'}</small></span>
           <Icon name={more ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />
         </button></li>
       </ul>
@@ -220,14 +220,6 @@ function MoreOptions({ lobby, onChange }: { lobby: Lobby; onChange: (l: Lobby) =
           disabled={Boolean(lobby.blitz)}
           testid="setup-provinces"
           onChange={(on) => onChange(setProvinces(lobby, on))}
-        /></li>
-        <li><SwitchRow
-          label={<>Limited wars <span className="m-seg-tag" data-testid="beta-tag-limited-wars">Beta</span></>}
-          sub={lobby.blitz ? 'Available in Standard games.' : LIMITED_WARS_DESCRIPTION}
-          on={Boolean(lobby.limitedWars && !lobby.blitz)}
-          disabled={Boolean(lobby.blitz)}
-          testid="setup-limited-wars"
-          onChange={(on) => onChange(setLimitedWars(lobby, on))}
         /></li>
       </ul>
       {/* Reachable while watching too, so nothing here says "your" (legatum-ui). */}

@@ -7,7 +7,7 @@ import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
 import { MAX_PLAYERS } from '../../gameSetup';
 import { leaderPortraitUrl } from '../../brand/ornaments';
-import { addSlot, LEVEL_LABEL, levelOf, lockedFor, mapSizeLabel, MAP_SIZES, offeredLevels, LIMITED_WARS_DESCRIPTION, PROVINCES_DESCRIPTION, setDifficulty, setMapSize, setLimitedWars, setProvinces, setSlot, type Lobby, type MapSizeId, type Slot, type SlotKind } from '../../lobby';
+import { addSlot, LEVEL_LABEL, levelOf, lockedFor, mapSizeLabel, MAP_SIZES, offeredLevels, PROVINCES_DESCRIPTION, setDifficulty, setMapSize, setProvinces, setSlot, type Lobby, type MapSizeId, type Slot, type SlotKind } from '../../lobby';
 import { useLobbyFlow } from '../../lobbyFlow';
 import { teamLabels } from '../../lobbySeats';
 import { hostedJoinCode, hostedRoomId } from '../../net/hosting';
@@ -29,7 +29,7 @@ const timerText = (s: number) => s === 0 ? 'no turn timer' : s < 60 ? `${s} s tu
 const timerShort = (s: number) => s === 0 ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`;
 /** The room's settings in one line: "Standard map · Hard AI · no turn timer". */
 const settingsLine = (l: Lobby) => {
-  return `${l.provinces ? 'Provinces (Beta) · ' : ''}${l.limitedWars ? 'Limited wars (Beta) · ' : ''}${mapSizeLabel(l.mapSize)} map · ${LEVEL_LABEL[levelOf(l)]} AI · ${timerText(l.turnTimerSeconds ?? 0)}`;
+  return `${l.provinces ? 'Provinces (Beta) · ' : ''}${mapSizeLabel(l.mapSize)} map · ${LEVEL_LABEL[levelOf(l)]} AI · ${timerText(l.turnTimerSeconds ?? 0)}`;
 };
 const people = (s: Slot) => s.faction === 'Random' ? 'Random people' : FACTION_INFO[s.faction].name;
 const art = (s: Slot) => s.faction === 'Random' ? null : leaderPortraitUrl(s.faction, true);
@@ -196,13 +196,6 @@ function SettingsSheet({ lobby, onChange, onClose }: { lobby: Lobby; onChange: (
         on={Boolean(lobby.provinces)}
         testid="room-provinces"
         onChange={(on) => onChange(setProvinces(lobby, on))}
-      /></li>
-      <li><SwitchRow
-        label={<>Limited wars <span className="m-seg-tag" data-testid="beta-tag-limited-wars">Beta</span></>}
-        sub={LIMITED_WARS_DESCRIPTION}
-        on={Boolean(lobby.limitedWars)}
-        testid="room-limited-wars"
-        onChange={(on) => onChange(setLimitedWars(lobby, on))}
       /></li>
     </ul>
     <div className="m-sec">Only for you</div>

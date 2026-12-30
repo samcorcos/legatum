@@ -15,7 +15,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 ## Principles the user holds
 
-- **Holding a captured city in Limited Wars (Beta) only** (Sam, 2026-12-29, #4111). The lock stays. If the garrison dies, replace it by the end of movement or the city goes back. This supersedes the lock-only decision of 2026-11-09. See `docs/design/decisions/2026-12/29-occupied-city-garrison-loss.md`.
+- **Holding a captured city** (Sam, 2026-12-29, #4111). The lock stays. If the garrison dies, replace it by the end of movement or the city goes back. This supersedes the lock-only decision of 2026-11-09. See `docs/design/decisions/2026-12/29-occupied-city-garrison-loss.md`.
 
 - **Mission actions** (Sam, 2026-12-29, #4020, #4022). Obsolete unit purchases for VP are busywork — require current-era or newer units. Enduring faction-identity and non-arbitrary ambition rules live in `docs/design/principles-of-victory.md` (Principles 2 and 4).
 
@@ -50,7 +50,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 - **Every tech needs real historical weight**, on par with the rest of the tree (Sam, 2026-12-28, #3784): he rejected Caterpillar Tracks, and cut Composite Armour, Heavy Ordnance and Military Engineering for Scientific Method, Penicillin and Nuclear Fission (power only; he wants nuclear weapons eventually).
 - **Conquest is the fastest economy and winning is zero-sum** (user, 2026-10-07/08). A leader may run away if the others can respond; rubber bands keep it close (pillar 11).
 - **Elimination is acceptable; target a multipolar endgame** (maintainer, 2026-12-26, #3333; `docs/design/decisions/2026-12/26-elimination-ok-multipolar-endgame.md`): Legatum is not a social board game that must keep all 8 seats alive; do not add artificial rubber bands solely to preserve weak seats — prevent a single runaway winner and target 2–4 surviving competitive superpowers.
-- **Most wars are limited wars** (user, 2026-12-29): almost every war in history was fought for something and ended by a treaty that gave most of it back; “almost all wars feel like extermination, which is not the goal”. Occupying a city is not owning it, Peace decides who does, long wars tire both sides, and a conqueror's neighbours unite because they are next. In beta as Limited wars (`docs/design/decisions/2026-12/29-limited-wars.md`).
+- **Most wars are limited wars** (user, 2026-12-29): almost every war in history was fought for something and ended by a treaty that gave most of it back; “almost all wars feel like extermination, which is not the goal”. Occupying a city is not owning it, Peace decides who does, long wars tire both sides, and a conqueror's neighbours unite because they are next. The rule in every game since 29 December 2026, with no setting (`docs/design/decisions/2026-12/29-limited-wars.md`, `29-limited-wars-standard.md`).
 - **No exceptions for edge cases** (user, 2026-10-20); a faction exception the player cannot see is a bug.
 - **No arbitrary caps, no tech boosts, no hard era cutovers** (user, 2026-10-17, 2026-10-09).
 - **Every VP is an earned ambition** (updated 2026-12-29, #4094; missions since 2026-12-28): follow `docs/design/principles-of-victory.md` (Principles 1–3) — scoring grows out of what you built and feeds the next era rather than forcing arbitrary self-sabotage. Explicit-order and scaling rules for missions live in `docs/design/missions/README.md`.

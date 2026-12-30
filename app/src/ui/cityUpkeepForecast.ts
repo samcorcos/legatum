@@ -11,12 +11,12 @@ function upkeepForecast(view: PlayerView, capture: boolean): string | null {
   const added = view.added_city_upkeep ?? 0;
   if (added <= 0) return null;
   const number = ownedCityCount(view) + 1;
-  return capture ? `If you ${view.rule_experiments?.limited_wars ? 'keep' : 'take'} it, upkeep rises ${added} Gold a turn (your ${ordinal(number)} city).`
+  return capture ? `If you keep it, upkeep rises ${added} Gold a turn (your ${ordinal(number)} city).`
     : `City upkeep: −${added} Gold a turn (${ordinal(number)} city)`;
 }
 
 /** The core quotes the cost; the view supplies the owned-city count for the ordinal. A cost, so it carries the minus sign. */
 export const cityUpkeepForecast = (view: PlayerView): string | null => upkeepForecast(view, false);
 
-/** The capture forecast's line: the upkeep applies only if the attack takes the city, and in Limited wars only once a Peace lets you keep it. */
+/** The capture forecast's line: the upkeep starts only once a Peace lets you keep the city. */
 export const captureUpkeepForecast = (view: PlayerView): string | null => upkeepForecast(view, true);

@@ -355,7 +355,7 @@ it("targets desktop Diplomacy and the shell's race pill", () => {
   const phone = render(<><button className="m-race" data-advisor-target="race">Victory race</button><Advisor /></>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('garrisonLock');
-  expect(card.textContent).toContain('It cannot leave or shoot until Peace');
+  expect(card.textContent).toContain('it isn’t yours until Peace');
   expect(targetElement({ kind: 'control', name: 'race' })?.className).toBe('m-race');
   expect(targetElement({ kind: 'control', name: 'diplomacy' })?.className).toBe('m-race');
   expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.className).toBe('m-race');

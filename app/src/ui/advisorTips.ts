@@ -441,7 +441,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
         steps: [{ instruction: fixClause('Iron', !!iron && suppliesAny(iron), faction), target: null }] };
     }
   }
-  const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && (isOccupied(c) || isUnannexedOutpost(c)))), outside.pos);
+  const home = outside && nearest(cities.filter((c) => !isOccupied(c) && !isUnannexedOutpost(c)), outside.pos);
   if (outside && home) {
     const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);
     return { key, kind: 'siege', title: 'Equip Siege at home',
