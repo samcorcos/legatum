@@ -242,7 +242,7 @@ fn try_generate(setup: &GameSetup, options: StartOptions, attempt: u64) -> Optio
     assign_faction_starts(&map, &mut starts, setup, options);
     balance_founding_sites(&mut map, &starts, seed, attempt)?;
     // 6. Resources (G11): a separate seeded layer, placed after starts so it can be fair.
-    crate::resources::placement::place(&mut map, &starts, setup, attempt)?;
+    crate::resources::placement::place(&mut map, &starts, setup, attempt, &pass_comp, home)?;
     crate::wonders::place(&mut map, &starts, setup, attempt);
 
     validate(&map, &starts).ok()?;
