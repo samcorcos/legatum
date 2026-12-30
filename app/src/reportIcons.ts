@@ -19,7 +19,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'CityRazed': return mine?.(e.by) ? 'emblem-captured' : 'ui-alert';
     case 'CityRazeTick': return 'goal-new-fire';
     case 'Battle': return e.ranged ? 'unit-archer' : 'unit-spearman';
-    case 'UnitDestroyed': return unitIconName(e.unit_kind, faction?.(e.owner));
+    case 'UnitDestroyed': case 'GuardLeft': return unitIconName(e.unit_kind, faction?.(e.owner));
     case 'UnitPromoted': case 'UnitSpecialized': return unitIconName(e.unit_kind, faction?.(e.owner));
     case 'CityFounded': return 'emblem-founded';
     case 'FlowerWars':
@@ -52,11 +52,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'RuinExplored': return 'emblem-ruin';
     case 'WonderDiscovered': return `wonder:${e.wonder}`;
     case 'BarbarianCampCleared': return 'emblem-camp';
-    case 'ResourcesRevealed': case 'SupplyShortage': case 'ResourceLeaseExpiring': return `resource-${e.resource.toLowerCase()}`;
-    case 'SteelShortage': return 'resource-steel';
-    case 'MunitionsShortage': return 'resource-munitions';
-    case 'MicrochipsShortage': return 'supply-microchips';
-    case 'MachinesShortage': return 'resource-machines';
+    case 'ResourcesRevealed': return `resource-${e.resource.toLowerCase()}`;
     case 'CityBought': return 'emblem-captured';
     case 'CapitalFell': return 'emblem-captured';
     case 'WarDeclared': case 'WarJoined': case 'CallToArms': case 'CallAnswered': case 'CallLapsed': return 'unit-spearman';

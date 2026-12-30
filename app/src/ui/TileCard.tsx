@@ -3,6 +3,7 @@ import type { Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } fr
 import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
+import { freedLine } from '../foreignCity';
 import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
 import { declaredWarTeams, empireIfMet, empireOfPlayer, hideUnmetLandmarks, placeName, unmetPlayer, withDeclaredWars } from '../empires';
@@ -137,10 +138,10 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
   const ownerRelation = owner && owner.id !== view.me && !unmetOwner ? relationBadgeOf(owner.id, owner.team) : null;
   const resourceStatus = !resource || !kind ? null
     : hasResourceWorks && t.improvement?.pillaged
-      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ' or improved supply' : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
+      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ` and no extra ${RESOURCE_INFO[resource].name}` : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? watching ? 'Unclaimed' : (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
-    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.supply).has(resource) ? ` You have no ${RESOURCE_INFO[resource].name} yet: take it or find another.` : ''}` : unmetOwner ? "In an unknown empire's territory" : `In ${ownerName} territory`)
+    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.stockpiles).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : unmetOwner ? "In an unknown empire's territory" : `In ${ownerName} territory`)
     : dormantNote;
   const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
     ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
@@ -232,11 +233,11 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
           ? `${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
           : `Striped: ${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. It gives no yield. It blocks rivals.`}
       </div>}
-      {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
-      {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
+      {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
+      {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
       {blockedCorridorsAt(view, hex).map((c) => (
         <div key={`cut-${c.from}-${c.to}`} className="tilecard-row bad" data-testid="tile-corridor-blocked">
-          <Icon name="ui-alert" size={12} className="ui-mark" /> Supply to {corridorCityName(view, c.to)} interrupted at this pass
+          <Icon name="ui-alert" size={12} className="ui-mark" /> Production to {corridorCityName(view, c.to)} interrupted at this pass
         </div>
       ))}
       {city && city.owner === view.me && (() => {
@@ -270,8 +271,10 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       {city?.visible && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <div className="tilecard-row" data-testid="tile-walls">{itemName({ kind: 'Building', building: 'Walls' }, cityFaction)}{city.walls ? ` ${wallLevelLabel(Math.max(1, city.walls_level ?? 1))}` : ''} · {city.walls_hp} of {city.walls_max_hp}{(city.walls_upgrades ?? 0) > 0 && (city.walls_upgrades ?? 0) < MAX_WALL_UPGRADES && <> · <span style={{ whiteSpace: 'nowrap' }}>{city.walls_upgrades} of {MAX_WALL_UPGRADES} upgrades</span></>}</div>}
       {fire && <div className={`tilecard-row${fire.fires && view.players.find((p) => p.id === city?.owner)?.team !== view.team ? ' bad' : ''}`} data-testid="tile-city-fire">{fire.text}</div>}
       {city?.visible && city.razing && <div className="tilecard-row bad" data-testid="tile-razing">Razing: −1 population/turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left)</div>}
+      {city && !watching && freedLine(view, city) && <div className="tilecard-row" data-testid="tile-freed">{freedLine(view, city)}</div>}
       {city?.greece_captive_tech && <div className="tilecard-row">{watching ? `${upperFirst(withThe(empireOfPlayer(view, view.me)))} ${verbFor(empireOfPlayer(view, view.me), 'get')} 1 free technology for taking it` : 'Capture it: +1 free technology'}</div>}
       {city && (() => {
+        if (!watching && freedLine(view, city)) return null;
         const mark = capitalMark(reader, city);
         const replaced = replacementTileLine(reader, city);
         return mark ? <div className="tilecard-row"><CapitalNote view={reader} mark={mark} testId="tile-capital" /></div>

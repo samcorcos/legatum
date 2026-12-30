@@ -236,32 +236,45 @@ fn india_small_network_yields_round_to_nearest_whole_food_and_production() {
 }
 
 #[test]
-fn remote_commerce_requires_an_active_market_and_owned_capital_at_eight_hexes() {
+fn the_silk_road_pays_each_working_city_joined_to_another() {
     let mut s = state(Faction::Mongols);
-    let capital = city(&mut s, 4, 4);
-    let remote = city(&mut s, 12, 4);
-    s.cities
-        .get_mut(&remote)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Bank);
-    let bonus = |s: &GameState| {
-        economy::city_yields(s, &s.cities[&remote])
+    let home = city(&mut s, 4, 4);
+    let near = city(&mut s, 10, 4);
+    let far = city(&mut s, 28, 20);
+    // A rival city, so the game doesn't end after one turn.
+    let rival = city(&mut s, 28, 4);
+    s.cities.get_mut(&rival).unwrap().owner = PlayerId(1);
+    let gold = |s: &GameState, id: CityId| {
+        economy::city_yields(s, &s.cities[&id])
             .sources
             .iter()
-            .find(|source| source.label == "Mongols: long-road commerce")
+            .find(|source| source.label == "Silk Road")
             .map_or(0, |source| source.yields.gold)
     };
-    let expected = 2;
-    assert_eq!(bonus(&s), expected);
-    s.cities.get_mut(&capital).unwrap().pos = Hex::from_offset(5, 4);
-    assert_eq!(bonus(&s), 0);
-    s.cities.get_mut(&capital).unwrap().pos = Hex::from_offset(4, 4);
-    s.cities.get_mut(&remote).unwrap().resistance = 1;
-    assert_eq!(bonus(&s), 0);
-    s.cities.get_mut(&remote).unwrap().resistance = 0;
-    s.cities.get_mut(&capital).unwrap().is_capital = false;
-    assert_eq!(bonus(&s), 0);
+    assert_eq!([home, near, far].map(|id| gold(&s, id)), [0, 0, 0]);
+    let works = &mut s.cities.get_mut(&home).unwrap().buildings;
+    works.insert(BuildingKind::Roadworks);
+    let income = economy::player_income(&s, P).gold.total;
+    let (next, _) = resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(next.player(P).gold - s.player(P).gold, income);
+    // The roads are laid after income, so they pay from the next turn.
+    s = next;
+    assert!(s.winner.is_none());
+    assert_eq!([home, near, far].map(|id| gold(&s, id)), [1, 1, 0]);
+    let income = economy::player_income(&s, P).gold.total;
+    let (next, _) = resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(next.player(P).gold - s.player(P).gold, income);
+    // A resisting city pays nothing and joins nobody.
+    s.cities.get_mut(&near).unwrap().resistance = 1;
+    assert_eq!([home, near].map(|id| gold(&s, id)), [0, 0]);
+    s.cities.get_mut(&near).unwrap().resistance = 0;
+    // A road to a rival's city doesn't count, and other peoples have no Silk Road.
+    s.cities.get_mut(&near).unwrap().owner = PlayerId(1);
+    assert_eq!(gold(&s, home), 0);
+    s.cities.get_mut(&near).unwrap().owner = P;
+    assert_eq!(gold(&s, home), 1);
+    s.players[0].faction = Faction::Athens;
+    assert_eq!(gold(&s, home), 0);
 }
 
 #[test]

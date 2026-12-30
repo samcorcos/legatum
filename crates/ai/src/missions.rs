@@ -84,6 +84,13 @@ pub(crate) fn great_deed_finishes(v: &PlayerView) -> bool {
     })
 }
 
+/// The VP of the mission under way that asks for our great deed.
+pub(crate) fn great_deed_points(v: &PlayerView) -> u32 {
+    active(v)
+        .find(|(_, d, _)| *d == Deed::GreatDeed)
+        .map_or(0, |(m, _, _)| slot(m).vp())
+}
+
 /// Whether a mission under way still waits for our great deed.
 pub(crate) fn wants_great_deed(v: &PlayerView) -> bool {
     active(v).any(|(_, d, p)| d == Deed::GreatDeed && !p.done)
@@ -312,18 +319,20 @@ impl Planner<'_> {
             .unwrap_or(0)
     }
 
-    /// The unit of this class and of our era or later that `tech` unlocks, if we hold what it needs.
+    /// The unit of this class and of our era or later that `tech` unlocks, if we have or soon get what it costs.
     fn muster_unit(
         &self,
         tech: legatum_core::TechId,
         class: legatum_core::types::UnitClass,
     ) -> Option<UnitKind> {
         let v = self.view();
+        let stock = self.stock_left();
         UnitKind::ALL.into_iter().find(|&u| {
             data::unit_stats(u).requires == Some(tech)
                 && missions::qualifies_for_muster(u, class, v.era_of(v.me))
-                && legatum_core::resources::unit_need_in(v.rule_experiments, u)
-                    .is_none_or(|r| self.remaining_spare_resource(r) > 0)
+                && crate::supply::item_needs(v, Item::Unit { unit: u })
+                    .into_iter()
+                    .all(|kind| stock.uses_soon(kind) > 0)
         })
     }
 
@@ -378,6 +387,7 @@ impl Planner<'_> {
                     && m.city == Some(c.id)
                     && slot(m).held()
                     && !self.sacks_city(c)
+                    && !self.frees_city(c)
             })
             .map(|m| slot(m).vp() as i32)
             .sum();
@@ -825,7 +835,10 @@ impl Planner<'_> {
                 },
                 Deed::Friends(_) => n * 10,
 
-                Deed::GreatDeed => 20,
+                Deed::GreatDeed => crate::goal_sparta_wild::retire_turns(v, |id| {
+                    self.unit_protected_by_allocation(id)
+                })
+                .unwrap_or(20),
                 Deed::Road | Deed::Link(_) => {
                     let hubs = self.road_hubs(c, d)?;
                     let cost = quote(building(B::Roadworks))
@@ -1940,9 +1953,7 @@ fn qualifies(u: &UnitView, d: Deed) -> bool {
 impl Planner<'_> {
     // A Great Deed reopens the existing advisers, but it pays its chapter's VP.
     pub(crate) fn great_deed_points(&self) -> i32 {
-        active(self.view())
-            .find(|(_, d, _)| *d == Deed::GreatDeed)
-            .map_or(0, |(m, _, _)| slot(m).vp() as i32)
+        great_deed_points(self.view()) as i32
     }
 
     pub(crate) fn wants_friends(&self) -> bool {

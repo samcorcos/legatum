@@ -3,8 +3,9 @@
 import { isBarbarian } from './barbarians';
 import { attacksInMelee, isNoGoldPlayer } from './data';
 import { atWar, relationWith, warDeclaration } from './diplomacy';
-import { declaredWarTeams, unmetPlayer } from './empires';
+import { declaredWarTeams, empireIfMet, unmetPlayer } from './empires';
 import { distance } from './hex';
+import { withThe } from './resources';
 import type { CityView, Order, PlayerView, UnitId } from './types';
 
 /** Where you stand with a rival city's empire and whether the selected unit can attack it; null for other cities. */
@@ -28,6 +29,12 @@ export function foreignCityChoice(view: PlayerView, city: CityView, attackerId: 
   return { team, relation, state, atWar, war, declared, unit, ranged, bow, canShoot, tiles, reach, inRange,
     /** An attack at hand: the card's primary action, so the turn's own call to action steps back. */
     canAttack: inRange && (atWar || declared || 'action' in war) };
+}
+
+/** What taking a friend's captured city does, or null for any other city. */
+export function freedLine(view: PlayerView, city: Pick<CityView, 'freed_for'>): string | null {
+  const home = city.freed_for;
+  return home == null ? null : `Taking it returns it to ${withThe(empireIfMet(view, home))}`;
 }
 
 /**

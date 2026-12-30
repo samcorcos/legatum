@@ -299,6 +299,7 @@ pub(crate) mod tests {
             | Order::SetResearchQueue { .. }
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
+            | Order::SetReserve { .. }
             | Order::RangedAttack { .. }
             | Order::UpgradeUnit { .. }
             | Order::UpgradeSiege { .. }

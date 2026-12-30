@@ -435,6 +435,17 @@ it('puts a charging Keshig’s flash at the defender, away from his bow hand', (
   expect(flash.args[2] + flash.args[4] / 2).toBeCloseTo(200 * 0.77 - 45 * 0.36);
 });
 
+it('centres the tank burst on the struck stand or facing wall, from either side', () => {
+  for (const sign of [-1, 1]) for (const atCity of [false, true]) {
+    const defender = { x: 177, y: 196 };
+    const p = clash({ armour: true, mounted: false, guns: true, atCity, from: { x: 160 - sign * 80, y: 200 } });
+    const at = calls(p, 1600, { defender });
+    const dust = at.filter(c => keys.get(c.args[0])?.includes(atCity ? 'lump-stone' : 'lump-earth'));
+    expect(dust).toHaveLength(10);
+    for (const c of dust) expect(c.args[1] + c.args[3] / 2).toBeCloseTo(atCity ? 160 - sign * 45 * 0.62 : defender.x - sign * 45 / 6);
+  }
+});
+
 it('puts a melee hit on the near wall of a town, clear of the houses', () => {
   const town = clash({ atCity: true, defender: null, guns: false, mounted: false });
   const wall = 160 - 45 * 0.62;

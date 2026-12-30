@@ -1504,11 +1504,21 @@ def _run_checkpoints_arm(
     ai_params: Path | None,
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
-    # Both arms must see the same numeric position, including binaries predating --fixture.
+    # Each simulator expands "current" with its compiled rules number, then
+    # validates the saved state and its recorded hash. Never retry a failed load.
+    # scenario uses clap's try_parse_from, so help exits 1 on stderr.
+    probe = subprocess.run(
+        [str(sim_bin), "scenario", "--help"], cwd=str(REPO_ROOT),
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    if "Usage: scenario" not in probe.stdout:
+        raise ValueError(f"cannot read scenario options from {sim_bin}: {probe.stdout}")
+    supports_fixture = "--fixture" in probe.stdout.split()
     sys.path.insert(0, str(REPO_ROOT / "tools/gates"))
     from scenario import master_rules_version, state_save_version
-    version = master_rules_version(REPO_ROOT, "HEAD")
-    if version is None:
+    # Keep the original same-version path for binaries predating --fixture.
+    version = None if supports_fixture else master_rules_version(REPO_ROOT, "HEAD")
+    if not supports_fixture and version is None:
         raise ValueError("cannot read the rules version for checkpoint scenarios")
     for cp in manifest["checkpoints"]:
         scenario_path = REPO_ROOT / cp["path"]
@@ -1525,7 +1535,9 @@ def _run_checkpoints_arm(
         if ai_params is not None:
             cmd.extend(["--ai-params", str(ai_params)])
         doc = json.loads(scenario_path.read_text(encoding="utf-8"))
-        state_save_version(doc["state"], version)
+        marker = state_save_version(doc["state"], version)
+        if supports_fixture and marker == "current":
+            cmd.append("--fixture")
         with tempfile.TemporaryDirectory() as tmp:
             position = Path(tmp) / scenario_path.name
             position.write_text(json.dumps(doc), encoding="utf-8")

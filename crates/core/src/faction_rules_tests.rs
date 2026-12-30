@@ -321,28 +321,22 @@ fn captured_city_uses_its_current_owners_industry_rule_and_names_the_loss() {
 #[test]
 fn german_deposits_double_base_and_mine_supply_and_switch_off_independently() {
     use crate::resources::{self, Resource};
+    let iron = |s: &GameState, p| {
+        crate::rules::test_support::income(s, p, crate::industry::SupplyKind::Iron)
+    };
     let mut s = german();
     found(&mut s, P0, at(5, 5));
     s.player_mut(P0).techs.insert(TechId::IronWorking);
     let tile = s.map.get_mut(at(5, 5)).unwrap();
     tile.resource = Some(Resource::Iron);
-    assert_eq!(resources::supplied(&s, P0, Resource::Iron), 6);
-    assert_eq!(
-        resources::supply_views(&s, P0)
-            .into_iter()
-            .find(|v| v.resource == Resource::Iron)
-            .unwrap()
-            .supplied
-            .total,
-        6
-    );
+    assert_eq!(iron(&s, P0), 6);
     s.setup.rule_experiments = off(FactionRule::GermanyDoubleSupply);
-    assert_eq!(resources::supplied(&s, P0, Resource::Iron), 3);
+    assert_eq!(iron(&s, P0), 3);
     assert_eq!(
         resources::mine_supply_gain(Faction::Germany, s.setup.rule_experiments.faction_rules_off),
         1
     );
-    assert_eq!(resources::supplied(&s, P1, Resource::Iron), 0);
+    assert_eq!(iron(&s, P1), 0);
 }
 
 fn building_key(s: data::BuildingStats) -> (i32, crate::Yields, i32, bool) {
@@ -579,19 +573,17 @@ fn mongols_moves_off_drops_the_extra_move() {
 }
 
 #[test]
-fn mongols_commerce_off_drops_the_long_road_gold() {
+fn mongols_silk_road_off_drops_its_gold() {
     let gold = |rule: Option<FactionRule>| {
         let mut s = state_of(Faction::Mongols, rule);
         found(&mut s, P0, at(2, 2));
-        let far = found(&mut s, P0, at(14, 14));
-        s.cities
-            .get_mut(&far)
-            .unwrap()
-            .buildings
-            .insert(BuildingKind::Market);
+        let far = found(&mut s, P0, at(8, 2));
+        let works = &mut s.cities.get_mut(&far).unwrap().buildings;
+        works.insert(BuildingKind::Roadworks);
+        crate::roads::extend_roadworks(&mut s);
         economy::city_yields(&s, &s.cities[&far]).total.gold
     };
-    assert_eq!(gold(None) - gold(Some(FactionRule::MongolsCommerce)), 2);
+    assert_eq!(gold(None) - gold(Some(FactionRule::MongolsSilkRoad)), 1);
 }
 
 #[test]
