@@ -1004,7 +1004,7 @@ export interface WarFront {
 /** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
   /** Conquest points now, and those still remembered when a Peace signed, or offered, this turn takes effect. */
-  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number }[];
+  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number; fades?: [turn: number, points: number][] }[];
   /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
   target: number; memory: number;
   /** The team near victory: its neighbours turn on it before any conqueror. */
@@ -1769,7 +1769,7 @@ export type Event =
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
-  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean; decisive?: true }
+  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; bombed?: boolean; decisive?: true }
   | { type: 'CityRazeTick'; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }

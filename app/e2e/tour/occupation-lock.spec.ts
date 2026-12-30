@@ -23,7 +23,8 @@ async function clearTurnStory(page: Page) {
   for (let i = 0; i < 8; i++) {
     if (await talks.isVisible()) await talks.getByRole('button', { name: 'Decide later' }).click();
     else if (await moment.isVisible()) await page.keyboard.press('Escape');
-    else if (await report.isVisible()) { await report.click(); return; }
+    // The talks can open over the report as it is clicked: then put them off first.
+    else if (await report.isVisible() && await report.click({ timeout: 2000 }).then(() => true, () => false)) return;
     await page.waitForTimeout(400);
   }
 }
@@ -63,7 +64,8 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
     const withLock = await page.screenshot({ clip });
     await shot(page, size, 'b0-locked-token-on-map');
     await page.mouse.move(token.x, token.y);
-    await expect(page.getByTestId('tile-lock')).toHaveText(/^\s*Garrison of Vestige · held here until Peace with /);
+    await expect(page.getByTestId('tile-lock')).toHaveText(/^\s*Garrison of Vestige · held here/);
+    await expect(page.getByTestId('tile-lock')).toContainText('until Peace with ');
     await page.mouse.move(5, size.height / 2);
     // Lifting the lock from the view must change the pixels around the token: the padlock is drawn, not implied.
     await page.evaluate((id) => {
@@ -84,6 +86,43 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
     await page.mouse.move(5, size.height / 2);
     await page.waitForTimeout(800);
     await shot(page, size, 'b0b-locked-token-zoomed-out');
+  });
+
+  test('Limited Wars: an occupied city is razed one population a turn, and the cost is said first', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { state } = captureOrdersFixture();
+    state.setup.rule_experiments = { ...state.setup.rule_experiments, limited_wars: true };
+    Object.assign(state.cities.find((c) => c.name === 'Vestige')!, { isCapital: false, originalCapital: false, population: 7 });
+    await loadFixture(page, coreFixture(state), 1);
+    await endPlanning(page);
+    await expect(page.getByTestId('turn-number')).toHaveText('2');
+    await clearTurnStory(page);
+    const city = () => page.evaluate((at) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), c = s.views![s.seat].cities.find((x) => x.pos.q === at.q && x.pos.r === at.r);
+      return c ? { id: c.id, population: c.population } : null;
+    }, CAPTURE_AT);
+    const taken = (await city())!;
+    await selectThing(page, 'city', taken.id);
+    const panel = page.locator('.city-panel');
+    await panel.getByRole('button', { name: 'Raze city' }).scrollIntoViewIfNeeded();
+    await shot(page, size, 'd1-occupied-city-raze-offer');
+    await panel.getByRole('button', { name: 'Raze city' }).click();
+    const confirm = page.getByTestId('raze-confirm');
+    await expect(confirm).toContainText('Your army must hold it');
+    await expect(confirm).toContainText('no land and no VP');
+    await expect(page.getByTestId('raze-conquest')).toContainText('Neighbours count it as a conquest.');
+    await page.getByTestId('raze-confirm-go').scrollIntoViewIfNeeded();
+    await shot(page, size, 'd2-occupied-city-raze-confirm');
+    await page.getByTestId('raze-confirm-go').click();
+    await expect(panel.getByTestId('city-raze')).toContainText('your army must stay');
+    await shot(page, size, 'd3-occupied-city-razing');
+    for (let left = taken.population - 1; left >= 0; left--) {
+      await endPlanning(page);
+      await expect(page.getByTestId('turn-number')).toHaveText(String(2 + taken.population - left));
+      expect((await city())?.population ?? 0).toBe(left);
+      if (left === 0) await shot(page, size, 'd4-occupied-city-destroyed');
+      await clearTurnStory(page);
+    }
   });
 
   test('a locked unit looks locked, and a frozen city is never offered as a decision', async ({ page }) => {

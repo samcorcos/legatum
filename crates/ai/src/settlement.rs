@@ -66,7 +66,104 @@ struct Outlook<'a> {
     paths: Vec<Path>,
 }
 
+/// What the Peace we plan with one enemy means for one city we occupy (`Planner::peace_plan`).
+pub(crate) struct PeacePlan {
+    /// The city would become ours.
+    pub kept: bool,
+    /// The War's last turn, once it is known.
+    pub last_turn: Option<i32>,
+    /// The wearier side's weariness.
+    pub weariness: i32,
+    /// Our conquests without this city, once it could be destroyed.
+    points: i32,
+    /// The army of the neighbours it would unite against us, as a percent of ours.
+    danger: i32,
+}
+
+impl PeacePlan {
+    /// What destroying the city costs in city value, with `burning` others destroyed before it.
+    pub(crate) fn conquest_cost(&self, burning: i32) -> i32 {
+        let crosses = self.points + burning + 1 >= CONQUEST_TARGET;
+        i32::from(crosses) * point_cost(self.danger) / 100
+    }
+}
+
+/// A conquest point at or past the coalition's line, in hundredths of city value.
+fn point_cost(danger: i32) -> i32 {
+    if danger >= LAUNCH_PERCENT {
+        WAR_COST * 100
+    } else {
+        POINT_COST * danger
+    }
+}
+
 impl Planner<'_> {
+    /// The cities we would keep are those of the settlement we offer, else of the one we would
+    /// offer now, or, if there is none the enemy should sign, those the War's end would leave us.
+    /// `destroyed` is the turn that first sees the city gone. None once a Peace is signed, or if
+    /// destroying the city this turn would void one on the table.
+    pub(crate) fn peace_plan(
+        &self,
+        enemy: TeamId,
+        city: CityId,
+        destroyed: u32,
+    ) -> Option<PeacePlan> {
+        let v = self.view();
+        let front = self.war_front(enemy)?;
+        let offered = self.offered_cities(enemy);
+        let open = offered.is_some() || self.teammate_may_settle(front);
+        if self.signed.contains(&enemy) || (open && destroyed == v.turn + 1) {
+            return None;
+        }
+        let planned = offered.or_else(|| self.best_settlement(front));
+        let gained: Vec<&ClaimView> = front
+            .cities
+            .iter()
+            .filter(|c| v.team_of(c.legal) == enemy)
+            .filter(|c| match &planned {
+                Some(cities) => cities.contains(&c.city),
+                None => c.kept && occupied(c),
+            })
+            .collect();
+        let limited = v.diplomacy.limited.as_ref()?;
+        let ours = limited.conquests.iter().find(|c| c.team == v.team);
+        let end = front.ends_turn.or(front.due_turn).filter(|_| !front.waits);
+        Some(PeacePlan {
+            kept: gained.iter().any(|c| c.city == city),
+            last_turn: end.map(|t| t as i32),
+            weariness: front.mine.total.max(front.theirs.total),
+            points: ours.map_or(0, |c| c.remembered(destroyed))
+                + self.committed(enemy)
+                + (gained.iter().filter(|c| c.city != city))
+                    .map(|c| c.points)
+                    .sum::<i32>(),
+            danger: self.danger(front, v.team),
+        })
+    }
+
+    fn open_peace(&self, from: TeamId, to: TeamId) -> Option<&PeaceProposal> {
+        let mut open = self.view().diplomacy.proposals.iter();
+        open.find(|p| p.kind == TreatyKind::Peace && p.from == from && p.to == to)
+    }
+
+    /// The cities that change owner in our own offer to `enemy`: this turn's, or one still open.
+    fn offered_cities(&self, enemy: TeamId) -> Option<Vec<CityId>> {
+        if let Some(titles) = self.settled.get(&enemy) {
+            return Some(titles.keys().copied().collect());
+        }
+        let p = self.open_peace(self.view().team, enemy)?;
+        let cities = p.settlement.iter().flat_map(|s| s.cities.iter().copied());
+        Some(cities.collect())
+    }
+
+    /// A teammate could end this War this turn, by signing the enemy's offer or imposing Peace. If
+    /// we play alone, we have already decided.
+    fn teammate_may_settle(&self, front: &WarFront) -> bool {
+        let v = self.view();
+        self.alive(v.team).any(|p| p != v.me)
+            && (front.impose || self.open_peace(front.enemy, v.team).is_some())
+    }
+
     fn war_front(&self, enemy: TeamId) -> Option<&WarFront> {
         self.view()
             .diplomacy
@@ -77,7 +174,7 @@ impl Planner<'_> {
             .find(|w| w.enemy == enemy)
     }
 
-    fn settled_value(&self, city: CityId) -> i32 {
+    pub(crate) fn settled_value(&self, city: CityId) -> i32 {
         self.view()
             .cities
             .iter()
@@ -211,12 +308,7 @@ impl Planner<'_> {
             }
         }
         let over = |p: i32| (p - (CONQUEST_TARGET - 1)).max(0);
-        let each = if o.danger >= LAUNCH_PERCENT {
-            WAR_COST * 100
-        } else {
-            POINT_COST * o.danger
-        };
-        value - each * (over(points) - over(before)) / 100
+        value - point_cost(o.danger) * (over(points) - over(before)) / 100
     }
 
     fn accepts(&self, o: &Outlook, cities: &BTreeSet<CityId>) -> bool {
@@ -455,15 +547,19 @@ impl Planner<'_> {
             let cities = p.settlement.iter().flat_map(|s| s.cities.iter().copied());
             let titles = self.ceded(&front, &cities.collect(), p.proposer);
             self.settled.insert(other, titles);
+            self.signed.insert(other);
         }
     }
 
-    /// Remember a settlement offered this turn.
-    pub(crate) fn note_offered(&mut self, enemy: TeamId, cities: &[CityId]) {
+    /// Remember a settlement offered this turn, or imposed, which nobody has to sign.
+    pub(crate) fn note_offered(&mut self, enemy: TeamId, cities: &[CityId], imposed: bool) {
         if let Some(front) = self.war_front(enemy) {
             let cities = cities.iter().copied().collect();
             let titles = self.ceded(front, &cities, self.view().me);
             self.settled.insert(enemy, titles);
+            if imposed {
+                self.signed.insert(enemy);
+            }
         }
     }
 
