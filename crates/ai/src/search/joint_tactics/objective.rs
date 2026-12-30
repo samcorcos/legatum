@@ -22,7 +22,7 @@ pub fn plan(
     // The limit is for the original force. Recalculating it on survivors
     // alone lets a siege lose a third of the army repeatedly.
     let budget = (members.len() + casualties) / 3;
-    if casualties > 0 && casualties >= budget {
+    if casualties > budget {
         return None;
     }
     let city = view.cities.iter().find(|c| c.id == target)?;
@@ -78,11 +78,31 @@ pub fn plan(
     let mut reserved = BTreeSet::new();
     for id in units {
         let u = view.units.iter().find(|u| u.id == id)?;
-        if u.pos.distance(city.pos) <= profile.arena_window && (defend || city.visible) {
+        let contact = view
+            .units
+            .iter()
+            .any(|e| e.owner == enemy && e.pos.distance(u.pos) <= 3);
+        if u.pos.distance(city.pos) <= profile.arena_window && (defend || city.visible || contact) {
             local_ids.push(id);
             continue;
         }
-        let path = view.movement_path(me, u.kind, u.pos, city.pos)?;
+        let path = legatum_core::path::find_path_by_step(
+            view.tiles.terrain_map(view.width, view.height),
+            u.pos,
+            city.pos,
+            |from, to| {
+                if !view.can_step_borders(me, u.kind, from, to)
+                    || view
+                        .units
+                        .iter()
+                        .any(|e| e.pos == to && e.owner != me && !view.at_war(me, e.owner))
+                {
+                    return None;
+                }
+                view.unit_step_cost_from(u, from, to)
+            },
+        )
+        .unwrap_or_default();
         let mut from = u.pos;
         let mut left = u.max_moves;
         let mut destination = None;
@@ -147,6 +167,17 @@ pub fn plan(
     let seed = u64::from(view.turn);
     let mut arena = Arena::from_view(view, &theater, seed, profile.arena_window);
     let center = arena.to_arena(city.pos)?;
+    // Other seats never move on our behalf. Block their occupied tiles even
+    // on open ground where the general tactical arena would omit them.
+    for e in view
+        .units
+        .iter()
+        .filter(|e| e.owner != me && !view.at_war(me, e.owner) && !data::is_aircraft(e.kind))
+    {
+        if let Some(at) = arena.to_arena(e.pos) {
+            arena.state.map.get_mut(at)?.terrain = Terrain::Ocean;
+        }
+    }
     if theater
         .units
         .iter()
@@ -174,7 +205,15 @@ pub fn plan(
     if liberate || defend {
         arena.state.cities.get_mut(&target)?.occupied_from = city.occupied_from;
     }
-    if liberate && !view.diplomacy.legacy {
+    if let Some(legal) = city.occupied_from.filter(|_| defend || liberate) {
+        let n = arena.state.map.len();
+        let owner = arena.state.player_mut(legal);
+        if !owner.alive {
+            owner.alive = true;
+            owner.explored = legatum_core::bitset::BitSet::new(n);
+        }
+    }
+    if (defend || liberate) && !view.diplomacy.legacy {
         let mut relations = legatum_core::diplomacy::DiplomacyState::new(
             arena.state.players.iter().map(|p| p.team),
         );
@@ -269,7 +308,9 @@ pub fn plan(
     }
     if defend && city.occupation_lock.is_some() {
         for (i, &unit) in theater.units.iter().enumerate() {
-            if arena.state.units[&unit].pos.distance(center) == 1 {
+            if arena.state.units[&unit].pos.distance(center)
+                <= local.units.iter().find(|u| u.id == unit)?.max_moves
+            {
                 let mut relief = initial.clone();
                 relief[i] = Order::MoveUnit { unit, to: center };
                 options.push(("relief", relief));
@@ -280,8 +321,10 @@ pub fn plan(
     // Ask only about the local battle, without any unrelated friendly army.
     let mut squad_view = local.clone();
     squad_view
-        .units
-        .retain(|u| u.owner != me || u.occupation_lock.is_some() || theater.units.contains(&u.id));
+        .cities
+        .retain(|c| c.id == target || c.owner == me);
+    // Keep bystanders on the board as blockers. Only the roster's orders
+    // are candidates and the continuation cannot command bystanders.
     let hard = ScriptedBrain::with_difficulty(view.faction_of(me), seed, me, AiDifficulty::Hard)
         .tactical_orders(&squad_view, (!defend).then_some(target));
     let approach: Vec<_> = theater
@@ -300,6 +343,7 @@ pub fn plan(
     }
     let mut best = None;
     let mut alternatives = 0;
+    let mut tried = Vec::new();
     for (name, mut orders) in options {
         let mut claimed = reserved.clone();
         for o in &mut orders {
@@ -307,7 +351,7 @@ pub fn plan(
                 *o = Order::SkipUnit { unit };
             }
             if let Order::MoveUnit { unit, .. } | Order::MoveUnitPath { unit, .. } = *o {
-                *o = turn_move(view, &arena, o, unit, &mut claimed)
+                *o = turn_move(view, &arena, o, unit, target, &mut claimed)
                     .unwrap_or(Order::SkipUnit { unit });
             }
         }
@@ -357,9 +401,10 @@ pub fn plan(
                 .values()
                 .any(|c| c.id != target && c.owner != me && c.pos == to)
         };
-        if !orders.iter().all(legal) {
+        if !orders.iter().all(legal) || tried.contains(&orders) {
             continue;
         }
+        tried.push(orders.clone());
         alternatives += 1;
         let mut losses = (usize::MAX, 0);
         let mut turns = Some(0);
@@ -396,7 +441,9 @@ pub fn plan(
             let lost = theater.units.len() - alive.clone().count();
             losses = (losses.0.min(lost), losses.1.max(lost));
             turns = turns.zip(decided).map(|(a, b)| a.max(b));
-            if lost + casualties > budget
+            // At the ceiling, continue only for a safe finish in every reply.
+            if (casualties > 0 && casualties == budget && !held)
+                || lost + casualties > budget
                 || (defend && !held)
                 || (!defend
                     && !held
@@ -456,6 +503,7 @@ fn turn_move(
     arena: &Arena,
     o: &Order,
     unit: UnitId,
+    target: CityId,
     claimed: &mut BTreeSet<Hex>,
 ) -> Option<Order> {
     let u = view.units.iter().find(|u| u.id == unit)?;
@@ -488,9 +536,22 @@ fn turn_move(
         let city = view.cities.iter().find(|c| c.pos == to);
         let attack = occupant.is_some_and(|e| view.at_war(view.me, e.owner))
             || city.is_some_and(|c| view.at_war(view.me, c.owner));
+        if attack && !data::attacks_in_melee(u.kind) {
+            break;
+        }
+        if city.is_some_and(|c| {
+            c.owner != view.me
+                && !view.at_war(view.me, c.owner)
+                && view.team_of(c.owner) != view.team_of(view.me)
+        }) {
+            break;
+        }
         steps.push(arena.to_arena(to)?);
         if attack
-            || city.is_some_and(|c| c.owner == view.me && c.occupation_lock.is_some())
+            || (!claimed.contains(&to)
+                && city.is_some_and(|c| {
+                    c.id == target && c.owner == view.me && c.occupation_lock.is_some()
+                }))
             || (occupant.is_none() && !claimed.contains(&to))
         {
             last = Some((steps.len(), to, attack));

@@ -22,6 +22,7 @@ fn campaign_gate() {
         ("river", 8, 1, Ground::River),
         ("march", 8, 1, Ground::Flat),
         ("defend", 4, 3, Ground::Flat),
+        ("defend-strong", 2, 5, Ground::Flat),
     ] {
         let cell = Cell {
             era: Era::Classical,
@@ -50,7 +51,7 @@ fn campaign_gate() {
                 spawn_unit(&mut start, d, cell.era.melee(), at);
             }
         }
-        let side = if name == "defend" { d } else { a };
+        let side = if name.starts_with("defend") { d } else { a };
         let other = if side == a { d } else { a };
         let roster: Vec<_> = start
             .units_of(side)
@@ -79,6 +80,21 @@ fn campaign_gate() {
             }
             assert!(objective::plan(&view, id, &extra, 0).is_none());
             let mut view = player_view(&start, side);
+            assert!(objective::plan(&view, id, &roster, 5).is_none());
+            assert!(
+                objective::plan(&view, id, &roster, 4).is_some(),
+                "a forecast win with no further losses is allowed"
+            );
+            let shooters: Vec<_> = view
+                .units
+                .iter()
+                .filter(|u| roster.contains(&u.id) && !data::attacks_in_melee(u.kind))
+                .map(|u| u.id)
+                .collect();
+            assert!(objective::plan(&view, id, &shooters, 0).is_none());
+            let mut fog = view.clone();
+            fog.cities.iter_mut().find(|c| c.id == id).unwrap().visible = false;
+            assert!(objective::plan(&fog, id, &roster, 0).is_some());
             let bystander = roster[0];
             let subset = &roster[1..];
             let plan = objective::plan(&view, id, subset, 0).expect("seven attackers");
@@ -193,16 +209,22 @@ fn campaign_gate() {
             );
             results.push((status, elapsed, lost, alternatives));
         }
-        let (status, _, lost, choices) = results[2];
+        let (status, duration, lost, choices) = results[2];
         let passed = match name {
             "clear" | "blockers" => status == "taken" && lost <= results[1].2 && choices > 1,
             "river" | "hills" | "march" => {
                 status == "taken" && lost <= results[0].2.max(results[1].2)
             }
-            "even" | "relief" => {
-                matches!(status, "taken" | "return") && lost <= results[0].2.max(results[1].2)
+            "even" => status == "taken" && lost == 0,
+            "relief" => {
+                duration > 0
+                    && matches!(status, "taken" | "return")
+                    && lost <= results[0].2.max(results[1].2)
             }
-            "defend" => status != "taken" && lost <= results[1].2,
+            "defend" => duration > 0 && status != "taken" && lost <= results[1].2,
+            "defend-strong" => {
+                duration > 0 && matches!(status, "quiet" | "limit") && lost <= results[1].2
+            }
             _ => unreachable!(),
         };
         if !passed {

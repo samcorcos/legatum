@@ -3383,7 +3383,9 @@ impl Rollouts<'_> {
                         .cities
                         .get(&cid)
                         .and_then(|c| c.occupied_from)
-                        .is_some_and(|p| owner == Some(p) && !self.arena.at_war(me, p));
+                        .is_some_and(|p| {
+                            (owner == Some(p) || owner == Some(me)) && !self.arena.at_war(me, p)
+                        });
                 let done = match theater.kind {
                     TheaterKind::Attack => owner == Some(me) || owner.is_none() || liberated,
                     TheaterKind::Defend => owner != Some(me),
@@ -3394,6 +3396,7 @@ impl Rollouts<'_> {
                     // A capture that immediately loses the occupier is not secure.
                     if self.profile.roster_only
                         && theater.kind == TheaterKind::Attack
+                        && !liberated
                         && owner == Some(me)
                     {
                         let mut reply: BTreeMap<_, _> = s
