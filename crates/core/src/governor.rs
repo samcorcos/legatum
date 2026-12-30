@@ -55,15 +55,9 @@ pub(crate) fn at_work(state: &GameState, city: &City) -> bool {
 }
 
 /// Whether `city` can start `item` now, on land no enemy stands on, to some effect.
-pub(crate) fn can_start(
-    state: &GameState,
-    city: &City,
-    item: ProductionItem,
-    supply: Option<&resources::ViewSupply>,
-) -> bool {
+pub(crate) fn can_start(state: &GameState, city: &City, item: ProductionItem) -> bool {
     if economy::production_blocker(state, city, item, true).is_some()
-        || resources::start_check_with_supply::<economy::Blocked>(state, city, item, supply)
-            .is_some()
+        || crate::stockpile::start_check::<economy::Blocked>(state, city, item).is_some()
     {
         return false;
     }
@@ -126,7 +120,6 @@ pub(crate) fn choose(
     city: &City,
     focus: ProvinceFocus,
     except: Option<ProductionItem>,
-    supply: Option<&resources::ViewSupply>,
 ) -> Option<ProductionItem> {
     if !at_work(state, city) {
         return None;
@@ -142,7 +135,7 @@ pub(crate) fn choose(
         .turn_limit
         .unwrap_or(data::DEFAULT_TURN_LIMIT)
         .saturating_sub(state.turn) as i32;
-    let project = || project(state, city, focus, surplus, supply);
+    let project = || project(state, city, focus, surplus);
     // Egypt grows only on a Grow project and builds only from surplus Food, so a small city grows
     // first and one without a surplus can't build.
     if nile && (surplus <= 0 || city.population < 3) {
@@ -154,7 +147,7 @@ pub(crate) fn choose(
         .into_iter()
         .map(|building| ProductionItem::Building { building })
         .filter(|item| Some(*item) != except && may_pick(state, city, *item))
-        .filter(|item| can_start(state, city, *item, supply))
+        .filter(|item| can_start(state, city, *item))
         .map(|item| {
             let ProductionItem::Building { building } = item else {
                 unreachable!("buildings only");
@@ -167,7 +160,7 @@ pub(crate) fn choose(
     let knows = |t: TechId| owner.techs.contains(&t);
     let tiles = improvements::candidates(state, city)
         .into_iter()
-        .filter(|item| Some(*item) != except && can_start(state, city, *item, supply))
+        .filter(|item| Some(*item) != except && can_start(state, city, *item))
         .filter_map(|item| {
             let ProductionItem::Improvement { improvement, tile } = item else {
                 return None;
@@ -220,7 +213,6 @@ fn project(
     city: &City,
     focus: ProvinceFocus,
     surplus: i32,
-    supply: Option<&resources::ViewSupply>,
 ) -> Option<ProductionItem> {
     use IndustryProject::*;
     let owner = state.player(city.owner);
@@ -236,5 +228,5 @@ fn project(
     [first, Gold, food, Science]
         .into_iter()
         .map(|project| ProductionItem::Project { project })
-        .find(|item| can_start(state, city, *item, supply))
+        .find(|item| can_start(state, city, *item))
 }

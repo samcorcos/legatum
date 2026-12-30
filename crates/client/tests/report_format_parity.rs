@@ -2550,7 +2550,7 @@ fn seat_renaming_twin_factions_regex_chars_and_unique_subject() {
 }
 
 #[test]
-fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
+fn camp_distance_unit_id_renaming_city_production_failures_and_deposits() {
     let mut s = game_with(
         &[0, 1],
         &[Faction::India, Faction::Rome],
@@ -2672,14 +2672,14 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
             &v,
             Event::OrderFailed {
                 player: PlayerId(0),
-                reason: "Hymnal skipped queued Pikeman: No Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron; kept in queue".into(),
+                reason: "Hymnal skipped queued Pikeman: Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns; kept in queue".into(),
             }
         )
         .text,
-        "Hymnal's queued Pikeman is waiting: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can."
+        "Hymnal's queued Pikeman is waiting: needs 10 Iron: you have 4. +2 a turn, ready in 3 turns. It stays in the queue and starts by itself once it can."
     );
 
-    // Supply events: found, no deposit, shortage, restored, last user gone.
+    // A deposit found, or none inside the borders.
     let found = format_one(
         &v,
         Event::ResourcesRevealed {
@@ -2690,7 +2690,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
             supply: 2,
         },
     );
-    assert_eq!(found.text, "Iron found near Hymnal: +2 Iron supply");
+    assert_eq!(found.text, "Iron found near Hymnal: +2 Iron a turn");
     assert_eq!(found.icon, "resource-iron");
     assert_eq!(
         format_one(
@@ -2706,164 +2706,6 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         .text,
         "Iron Working reveals Iron: you have no Iron deposit inside your borders yet. Bring one inside to get Iron."
     );
-    let short = format_one(
-        &v,
-        Event::SupplyShortage {
-            reason: None,
-            player: PlayerId(0),
-            resource: Resource::Iron,
-            idle: 2,
-            supplied: 6,
-            used: 8,
-        },
-    );
-    assert_eq!(
-        short.text,
-        "Short of Iron: 2 buildings or units are idle. You have 6 Iron and need 8. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."
-    );
-    assert_eq!(
-        (short.tone, short.category, short.icon.as_str()),
-        (Tone::Bad, Category::Economy, "resource-iron")
-    );
-    assert_eq!(
-        format_one(
-            &v,
-            Event::SupplyShortage {
-                reason: Some(legatum_core::events::ShortageReason::NoDeposit),
-                player: PlayerId(0),
-                resource: Resource::Coal,
-                idle: 1,
-                supplied: 0,
-                used: 1,
-            }
-        )
-        .text,
-        "Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders."
-    );
-    use legatum_core::events::ShortageReason::{InactiveDeposits, LeasedOut, Undelivered};
-    for (reason, suffix) in [
-        (None, ". 0 Coal available, 2 needed."),
-        (
-            Some(Undelivered),
-            " (2 needed). Your delivery did not arrive.",
-        ),
-        (Some(LeasedOut), " (2 needed). All your Coal is leased out."),
-        (
-            Some(InactiveDeposits),
-            " (2 needed). Your Coal deposits give no supply now.",
-        ),
-    ] {
-        let line = format_one(
-            &v,
-            Event::SupplyShortage {
-                player: PlayerId(0),
-                resource: Resource::Coal,
-                idle: 2,
-                supplied: 0,
-                used: 2,
-                reason,
-            },
-        );
-        assert_eq!(
-            line.text,
-            format!("Short of Coal: 2 buildings or units are idle{suffix}")
-        );
-    }
-    let restored = format_one(
-        &v,
-        Event::SupplyShortage {
-            reason: None,
-            player: PlayerId(0),
-            resource: Resource::Iron,
-            idle: 0,
-            supplied: 8,
-            used: 8,
-        },
-    );
-    assert_eq!(restored.text, "Iron supply restored");
-    assert_eq!(restored.tone, Tone::Good);
-    let steel_short = format_one(
-        &v,
-        Event::SteelShortage {
-            player: PlayerId(0),
-            idle: 1,
-            supplied: 0,
-            used: 1,
-        },
-    );
-    assert_eq!(
-        steel_short.text,
-        "Short of Steel. Build or restore a Forge for +1 Steel."
-    );
-    assert_eq!(steel_short.tone, Tone::Bad);
-    let steel_restored = format_one(
-        &v,
-        Event::SteelShortage {
-            player: PlayerId(0),
-            idle: 0,
-            supplied: 1,
-            used: 1,
-        },
-    );
-    assert_eq!(steel_restored.text, "Steel supply restored");
-    assert_eq!(steel_restored.tone, Tone::Good);
-    let munitions_short = format_one(
-        &v,
-        Event::MunitionsShortage {
-            player: PlayerId(0),
-            idle: 1,
-            supplied: 0,
-            used: 1,
-        },
-    );
-    assert_eq!(
-        munitions_short.text,
-        "Short of Munitions. Build a Munitions Works and secure Niter and Coal."
-    );
-    assert_eq!(munitions_short.tone, Tone::Bad);
-    let machines_short = format_one(
-        &v,
-        Event::MachinesShortage {
-            player: PlayerId(0),
-            idle: 1,
-            supplied: 0,
-            used: 1,
-        },
-    );
-    assert_eq!(
-        machines_short.text,
-        "Short of Machines. Build a working Factory and secure Steel and Oil."
-    );
-    assert_eq!(machines_short.tone, Tone::Bad);
-    let chips_short = format_one(
-        &v,
-        Event::MicrochipsShortage {
-            player: PlayerId(0),
-            idle: 1,
-            supplied: 0,
-            used: 1,
-        },
-    );
-    assert_eq!(
-        chips_short.text,
-        "Short of Microchips. Check your Chip Fabs, Machines, Silicon and Oil."
-    );
-    assert_eq!(chips_short.tone, Tone::Bad);
-    let expiring = format_one(
-        &v,
-        Event::ResourceLeaseExpiring {
-            player: PlayerId(0),
-            from: PlayerId(1),
-            resource: Resource::Oil,
-            amount: 2,
-            turns_left: 5,
-        },
-    );
-    assert_eq!(
-        expiring.text,
-        "Your 2 Oil lease from Rome ends in 5 turns. Renew it to keep your supply."
-    );
-    assert_eq!(expiring.tone, Tone::Bad);
     let mut ind_v = v.clone();
     ind_v.rule_experiments.industry = true;
     let oil_reveal = format_one(
@@ -2879,21 +2721,6 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
     assert_eq!(
         oil_reveal.text,
         "Combustion reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit."
-    );
-    assert_eq!(
-        format_one(
-            &v,
-            Event::SupplyShortage {
-                reason: None,
-                player: PlayerId(0),
-                resource: Resource::Coal,
-                idle: 0,
-                supplied: 0,
-                used: 0,
-            }
-        )
-        .text,
-        "No building or unit uses Coal any more"
     );
 }
 
@@ -2923,6 +2750,7 @@ fn city_sacks_and_gradual_razing() {
                 sack_gold: Some(180),
                 camp: Some(hex(3, 2)),
                 ordered: false,
+                occupied: false,
                 bombed: false,
             }
         )
@@ -2941,11 +2769,31 @@ fn city_sacks_and_gradual_razing() {
                 sack_gold: Some(30),
                 camp: None,
                 ordered: true,
+                occupied: false,
                 bombed: false,
             }
         )
         .text,
         "You razed at this tile and gained 30 Gold"
+    );
+    assert_eq!(
+        format_one(
+            &v,
+            Event::CityRazed {
+                city,
+                from: PlayerId(2),
+                by: PlayerId(0),
+                at: hex(2, 2),
+                original_capital: false,
+                sack_gold: Some(10),
+                camp: None,
+                ordered: true,
+                occupied: true,
+                bombed: false,
+            }
+        )
+        .text,
+        "You razed Rome's city at this tile and gained 10 Gold"
     );
     let tick_own = format_one(
         &v,
@@ -3284,6 +3132,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 sack_gold: None,
                 camp: None,
                 ordered: false,
+                occupied: false,
                 bombed: true,
             },
         ]),
@@ -3315,6 +3164,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 sack_gold: Some(100),
                 camp: None,
                 ordered: false,
+                occupied: false,
                 bombed: false,
             },
         ]),

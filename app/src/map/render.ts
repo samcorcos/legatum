@@ -60,9 +60,9 @@ export type { Camera } from './view';
 export { worldToScreen } from './view';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
-import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
+import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxShot, type FxUnitMotion, type Pt } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
-import { drawTableFx, groundUnder } from './combatFxTable';
+import { drawTableFx, drawWheelDust, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
 import { drawWaterGlints, embarkedSwellOffset, hasIdleWater, idleBoxes, type IdleView } from './idleLife';
@@ -81,7 +81,7 @@ import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
-import { contactPlace } from './unitPoses';
+import { contactPlace, type Poses } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
 import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
@@ -203,11 +203,20 @@ export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, ow
 /** `invalid`: the queued order will fail (shown on the unit instead of its order line). */
 export type PendingMark = 'explore' | 'move' | 'sleep' | 'heal' | 'skip' | 'found' | 'disband' | 'ranged' | 'upgrade' | 'invalid';
 
+// A known target id alone is insufficient. Only the landing dust of a fallen piece can outlast its model.
+export function defenderAtContact(inp: RenderInput, blow: FxClash | FxShot, gone = false) {
+  const id = 'target' in blow ? blow.target : blow.defender;
+  if (id == null || !inp.modeledUnits || !gone && !inp.modeledUnits.has(id)) return null;
+  return contactPlace(inp, blow, 'defender');
+}
+
 export interface RenderInput {
   /** While the host is occupied, leave room for its next view. */
   hostBusy?: boolean;
   /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
   modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number }>;
+  /** What machines on the move raise behind them (`Poses`). */
+  dust?: Poses['dust'];
   /** The same for the units that have no solid piece there: they stand as their paintings. */
   paintedUnits?: ReadonlyMap<number, { x: number; y: number }>;
   /** How the aircraft of the fight on screen are drawn, by their numbers in `airFlights.ts` (3D only). */
@@ -329,7 +338,9 @@ export interface RenderInput {
   ghosts?: FxGhost[];
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
-  fx?: { plan: CombatPlan; t: number } | null;
+  fx?: { plan: CombatPlan; t: number; previousT?: number } | null;
+  /** The fight that has played to its end, not one that was skipped or replaced before. */
+  ended?: CombatPlan | null;
   /** Idle life (idleLife.ts): glints on the water, at `time`. */
   idle?: boolean;
   /** Payoff moments (momentFx.ts) at `t` ms, and what the map holds back for them. */
@@ -1293,6 +1304,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ? { sel: ownSel, selFaction: factionOf.get(ownSel.owner), targets: new Set(attackableEnemies(view, ownSel, () => reachOf(view, ownSel)).map((t) => t.id)), neutralBarbarians: neutralBarbarianCue(view, BARBARIAN) }
     : null;
   if (inp.march?.size && !far && !table) drawMarchDust(ctx, inp.march, (p) => worldToScreen(cam, w, h, p.x, p.y), tw, z, dpr);
+  if (table && !far && inp.dust?.length) drawWheelDust(ctx, inp.dust, (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, dpr);
   let spriteIdleVisible = false;
   // On the table each unit has a badge of its own to click, whatever stands in front of it.
   const unitHits: { id: number; hex: Hex; rect: Rect }[] = [];
@@ -1312,7 +1324,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     });
     // The nearest last, however the table is turned.
     placed.sort((a, b) => Number(chosen(a.u)) - Number(chosen(b.u)) || a.spot.foot.y - b.spot.foot.y);
-    // An attacker can be revealed without its tile. It has a badge but no pose on the 3D board.
+    // A unit whose model is still loading has no solid piece yet.
     if (!far) for (const { u, faction, spot: { foot } } of placed) {
       if (!inp.modeledUnits?.has(u.id)) drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction);
     }
@@ -1333,10 +1345,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), top = badge.y - r * 0.5, box = standardBox(r, pieceRank(u, faction));
         // The era, under the base of the one unit the player looks at, clear of its rim.
         if (focused && u.military && !far) drawEraPlaque(ctx, unitEra(u.kind as UnitKind), foot.x, front.y + plaqueHeight(tw) / 2 + 4, tw, FONTS[look].display);
-        // An order it has is quiet. Red is only for one that will fail, a unit that will be lost, and one short of supply.
+        // An order it has is quiet. Red is only for one that will fail, and a unit that will be lost.
         const order = target ? null
           : mark ? { icon: MARK_ICON[mark], alarm: mark === 'invalid' || mark === 'disband' }
-          : mine && (doomed || u.unsupplied) ? { icon: 'ui-alert', alarm: true }
+          : mine && doomed ? { icon: 'ui-alert', alarm: true }
           : mine && u.standing_order ? { icon: u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep', alarm: false }
           : mine && u.goto ? { icon: 'mark-move', alarm: false }
           : (mine || focused) && u.fortify > 0 ? { icon: 'fortify', alarm: false } : null;
@@ -1763,17 +1775,19 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const { solid, share, spot } = seenIn(plan, view, inp.flyers, of, which, t);
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
     };
-    const defender = (c: FxClash, gone = false) => {
-      if (!table || c.defender == null || !inp.modeledUnits || !gone && !inp.modeledUnits.has(c.defender)) return null;
-      const posed = contactPlace(inp, c, 'defender');
-      return posed && table.board.stand(cam, w, h, posed);
+    const defender = (c: FxClash | FxShot, gone = false) => {
+      if (!table) return null;
+      const posed = defenderAtContact(inp, c, gone);
+      if (!posed) return null;
+      const stand = table.board.stand(cam, w, h, posed);
+      return posed.kind ? { ...stand, kind: posed.kind } : stand;
     };
     const fell = (d: FxDeath) => {
       // Landing dust starts on the same stand as the blow. Smoke can outlast the model.
       const blow = table && d.atContact && plan.clashes.find(c => c.defender === d.unit.id && c.t === d.t);
       return (blow && defender(blow, inp.fx!.t >= d.t + fallTimes(plan).gone)) || deathPos(plan, d);
     };
-    if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion, defender,
+    if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion, defender, previousT: inp.fx.previousT,
       ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;
@@ -2901,8 +2915,6 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   if (mark) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, MARK_ICON[mark]);
   // A unit walled-city fire destroys before anyone moves wears a red alert mark so it reads on the map without opening the card (#1632 item 15).
   else if (mine && doomed) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
-  // An idle unit (short of a strategic resource) wears the alert mark until its supply returns; a pending order's badge takes the spot first.
-  else if (mine && u.unsupplied) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
   else if (mine && u.standing_order) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep');
   else if (mine && u.goto) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, 'mark-move');
 }

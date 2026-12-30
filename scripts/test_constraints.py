@@ -1,0 +1,125 @@
+import importlib.util
+import pathlib
+import unittest
+import unittest.mock
+from datetime import datetime, timedelta, timezone
+
+PATH = pathlib.Path(__file__).resolve().parents[1] / "tools/ops/constraints.py"
+spec = importlib.util.spec_from_file_location("constraints", PATH)
+c = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(c)
+
+T0 = datetime(2026, 12, 30, tzinfo=timezone.utc)
+
+
+def at(h):
+    return T0 + timedelta(hours=h)
+
+
+def iso(h):
+    return at(h).isoformat().replace("+00:00", "Z")
+
+
+FAIL = f"Legatum review: chatgpt at {'a' * 40}\npeer: FAIL\n\nA finding."
+
+
+def pushes(commits, ready=0, comments=()):
+    """`commits` are (hour pushed or None, number of parents); `comments` are (hour, body, login)."""
+    nodes = [{"commit": {"oid": str(i), "parents": {"totalCount": parents},
+                         "checkSuites": {"nodes": [] if hour is None else [{"createdAt": iso(hour)}]}}}
+             for i, (hour, parents) in enumerate(commits)]
+    return {"headRefOid": str(len(commits) - 1), "history": {"nodes": nodes},
+            "timelineItems": {"nodes": [{"createdAt": iso(ready)}] if ready else []},
+            "comments": {"nodes": [{"createdAt": iso(h), "body": b, "author": {"login": who}} for h, b, who in comments]}}
+
+
+class BeforeFinalPush(unittest.TestCase):
+    def test_only_the_time_after_a_failed_review_is_charged_to_it(self):
+        pr = pushes([(0, 1), (10, 1)], comments=[(9, FAIL, "samcorcos")])
+        self.assertEqual(c.before_final_push(at(0), at(10), pr), {"draft": 0, "after_fail": 1, "merge_push": 0, "other_push": 9})
+
+    def test_only_verdicts_the_gate_accepts_count(self):
+        for body, who in ((FAIL.replace("peer:", "not-a-role:"), "samcorcos"), (FAIL, "stranger"),
+                          ("An example:\npeer: FAIL\n\nText", "samcorcos")):
+            pr = pushes([(0, 1), (10, 1)], comments=[(9, body, who)])
+            self.assertEqual(c.before_final_push(at(0), at(10), pr)["after_fail"], 0, body)
+
+    def test_a_merge_counts_for_the_push_it_went_out_with(self):
+        pr = pushes([(0, 1), (3, 1), (None, 2), (9, 1), (11, 1)], ready=1)
+        self.assertEqual(c.before_final_push(at(0), at(11), pr), {"draft": 1, "after_fail": 0, "merge_push": 6, "other_push": 4})
+
+
+class Stages(unittest.TestCase):
+    def test_waiting_on_ci_after_approval(self):
+        s = c.stages(at(0), at(1), at(3), at(2), at(4), pushes([(1, 1)]), at(4.5))
+        self.assertEqual(s, {"draft": 0, "after_fail": 0, "merge_push": 0, "other_push": 1, "checks_and_review": 1, "ci_only": 1, "review_only": 0, "merge": 1, "deploy": .5})
+
+    def test_waiting_on_review_after_ci(self):
+        s = c.stages(at(0), at(1), at(2), at(5), at(5), pushes([(1, 1)]))
+        self.assertEqual((s["ci_only"], s["review_only"], s["merge"]), (0, 3, 0))
+        self.assertNotIn("deploy", s)
+
+    def test_stages_always_add_up_to_open_time(self):
+        # A push before opening, and checks that ended after the merge, must not add or lose time.
+        for pushed, ci, review in [(-1, 2, 3), (1, 9, 2), (1, 2, 9), (6, 7, 8), (2, 1, 1)]:
+            s = c.stages(at(0), at(pushed), at(ci), at(review), at(5), pushes([(0, 1), (.5, 2), (1, 1)], ready=.2, comments=[(.4, FAIL, "samcorcos")]))
+            self.assertAlmostEqual(sum(s.values()), 5)
+
+
+class Readings(unittest.TestCase):
+    def pr(self, nodes):
+        return {"mergedAt": iso(9), "mergeCommit": {"oid": "m"}, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": nodes}}}}]}}
+
+    def check(self, name, conclusion, end, workflow="CI"):
+        return {"name": name, "conclusion": conclusion, "completedAt": iso(end),
+                "checkSuite": {"createdAt": iso(1), "workflowRun": {"workflow": {"name": workflow}}}}
+
+    def history(self, *states):
+        # GitHub lists the newest first.
+        return [{"id": i, "context": "peer-review", "state": s, "created_at": iso(t)} for i, (s, t) in enumerate(states)][::-1]
+
+    def test_landing_reads_the_green_check_and_the_approval(self):
+        pr = self.pr([self.check("ci-ok", "FAILURE", 2), self.check("ci-ok", "SUCCESS", 3),
+                      self.check("evaluate", "SUCCESS", 1, "Peer review"), {}])
+        self.assertEqual(c.landing(pr, self.history(("pending", 1), ("success", 4))), (at(1), at(3), at(4)))
+
+    def test_landing_without_an_approval_is_left_out(self):
+        self.assertIsNone(c.landing(self.pr([self.check("ci-ok", "SUCCESS", 3)]), self.history(("failure", 2))))
+
+    def test_rechecks_do_not_move_the_approval(self):
+        h = self.history(("failure", 1), ("pending", 2), ("success", 2), ("pending", 5), ("success", 5), ("pending", 8))
+        self.assertEqual(c.approved(h, at(9)), at(2))
+
+    def test_a_withdrawn_approval_starts_again(self):
+        h = self.history(("success", 2), ("pending", 4), ("failure", 4), ("pending", 6), ("success", 6), ("failure", 10))
+        self.assertEqual(c.approved(h, at(9)), at(6))
+
+    def test_a_replaced_deploy_goes_live_with_the_next_good_one(self):
+        def run(sha, conclusion, start, end):
+            return {"head_sha": sha, "published": conclusion == "published", "created_at": iso(start), "updated_at": iso(end)}
+        # A success that skipped publishing sits between the replaced deploy and the real one.
+        deploys = [run("old", "published", 0, 3), run("m", "cancelled", 1, 2), run("m2", "skipped", 1.5, 1.6), run("next", "published", 2, 5)]
+        self.assertEqual(c.go_live(self.pr([]), deploys), at(5))
+        self.assertIsNone(c.go_live({"mergeCommit": {"oid": "docs"}}, deploys))
+        self.assertEqual(c.go_live(self.pr([]), deploys[:3]), "waiting")
+
+    def test_a_success_that_skipped_the_deploy_did_not_publish(self):
+        def jobs(conclusion):
+            return lambda path: {"jobs": [{"steps": [{"name": "Deploy to Cloudflare Pages", "conclusion": conclusion}]}]}
+        run = {"id": 1, "conclusion": "success", "head_branch": "master"}
+        for step, branch, want in [("success", "master", True), ("skipped", "master", False), ("success", "topic", False)]:
+            with unittest.mock.patch.object(c, "actions", jobs(step)):
+                self.assertEqual(c.published({**run, "head_branch": branch}), want)
+
+    def test_jobs_that_never_ran_do_not_count(self):
+        job = {"conclusion": "success", "created_at": iso(0), "started_at": iso(1), "completed_at": iso(3)}
+        self.assertEqual(c.job_times([job, {**job, "conclusion": "skipped"}, {**job, "completed_at": None}]), [(60, 120)])
+
+    def test_day_old_row_must_be_near_a_day_old(self):
+        rows = [{"at": iso(0)}, {"at": iso(20)}]
+        self.assertEqual(c.earlier(rows, at(25)), rows[0])
+        self.assertIsNone(c.earlier(rows, at(34)))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1110,9 +1110,6 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         &city.buildings,
         |building| city.buildings.has_building(building),
         knows,
-        |building| {
-            crate::resources::idle_tier_in(state.setup.rule_experiments, owner, city.id, building)
-        },
         || {
             crate::limited_wars::owned_cities(state, city.owner)
                 .filter(|other| {
@@ -1125,6 +1122,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
                 .capital_of(city.owner)
                 .map(|cap| cap.pos.distance(city.pos))
         },
+        silk_road(state, city),
         |add_wonder| {
             if let Some(ws) = wonders {
                 for &(i, wonder) in ws {
@@ -1157,8 +1155,14 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     y.y
 }
 
+/// Whether the Mongols' Silk Road pays in this city.
+pub(crate) fn silk_road(state: &GameState, city: &City) -> bool {
+    state.player(city.owner).faction == Faction::Mongols
+        && crate::roads::joined_to_own_city(state, city)
+}
+
 /// Apply all post-tile base city yield modifiers in core's exact order: minimum city Production
-/// floor, citizens Science, capital bonus, standing buildings (skipping idle tiers), Germany
+/// floor, citizens Science, capital bonus, standing buildings, Germany
 /// industry Food, tech bonuses, faction bonuses (Switzerland, India, Mongols), Recursive AI,
 /// natural wonders, and occupation freeze. Shared by [`yields_base`] and
 /// [`city_totals_from_tiles`].
@@ -1171,9 +1175,9 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     buildings: impl IntoIterator<Item = &'a BuildingKind> + Copy,
     has_building: impl Fn(BuildingKind) -> bool,
     knows: impl Fn(TechId) -> bool,
-    idle_tier: impl Fn(BuildingKind) -> Option<crate::resources::Resource>,
     india_neighbors: impl FnOnce() -> i32,
     capital_distance: impl FnOnce() -> Option<i32>,
+    silk_road: bool,
     for_each_wonder: impl FnOnce(&mut dyn FnMut(crate::wonders::Wonder)),
     occupied: bool,
     occupied_label: impl FnOnce() -> String,
@@ -1196,7 +1200,7 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     for &b in buildings {
         let mut tier = Some(b);
         while let Some(building) = tier {
-            let yields = if building == BuildingKind::FertilizerWorks && rules.industry {
+            if building == BuildingKind::FertilizerWorks && rules.industry {
                 let bonus = Yields::new(fertilized_farms * FOOD_PER_FERTILIZED_FARM, 0, 0, 0);
                 y.add(
                     || {
@@ -1206,24 +1210,9 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
                     },
                     bonus,
                 );
-                bonus
             } else {
                 let yields = rules.building_stats_for(faction, building).yields;
                 y.add(data::building_name_for(faction, building), yields);
-                yields
-            };
-            // Short of strategic supply, the tier yields nothing until supply returns.
-            if let Some(r) = idle_tier(building) {
-                y.add(
-                    || {
-                        format!(
-                            "{} idle: no {}",
-                            data::building_name_for(faction, building),
-                            crate::resources::name(r)
-                        )
-                    },
-                    Yields::ZERO - yields,
-                );
             }
             tier = data::building_predecessor(building);
         }
@@ -1275,7 +1264,6 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     if !egypt_stripped_workshop
         && knows(TechId::AssemblyLine)
         && has_building(BuildingKind::Factory)
-        && idle_tier(BuildingKind::Factory).is_none()
     {
         y.add("Assembly Line: Factory", Yields::new(0, 2, 0, 0));
     }
@@ -1334,13 +1322,8 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
                 Yields::new(0, (CITY_MIN_PRODUCTION - y.y.total.production).max(0), 0, 0),
             );
         }
-        Faction::Mongols
-            if !rules.rule_off(FactionRule::MongolsCommerce)
-                && has_building(BuildingKind::Market)
-                && capital_distance().is_some_and(|dist| dist >= 8) =>
-        {
-            let gold = i32::from(rules.mongols_commerce_gold.unwrap_or(2));
-            y.add("Mongols: long-road commerce", Yields::new(0, 0, gold, 0));
+        Faction::Mongols if silk_road && !rules.rule_off(FactionRule::MongolsSilkRoad) => {
+            y.add("Silk Road", Yields::new(0, 0, data::SILK_ROAD_GOLD, 0));
         }
         _ => {}
     }
@@ -1381,6 +1364,8 @@ pub struct CityYieldInputs<'a> {
     pub wonders: &'a [crate::wonders::Wonder],
     pub india_neighbors: i32,
     pub capital_distance: Option<i32>,
+    /// `silk_road`: roads join this Mongol city to another of the empire.
+    pub silk_road: bool,
     pub decadence_percent: i32,
     pub all_researched: bool,
     pub science_conversion: ScienceConversion,
@@ -1400,7 +1385,6 @@ pub fn city_totals_from_tiles(
     inputs: &CityYieldInputs<'_>,
     tile_totals: Yields,
     knows: impl Fn(TechId) -> bool,
-    is_idle: impl Fn(BuildingKind) -> bool,
 ) -> Yields {
     if inputs.resisting {
         return Yields::ZERO;
@@ -1422,9 +1406,9 @@ pub fn city_totals_from_tiles(
         inputs.buildings,
         |building| data::has_building(inputs.buildings, building),
         knows,
-        |building| is_idle(building).then_some(crate::resources::Resource::Iron),
         || inputs.india_neighbors,
         || inputs.capital_distance,
+        inputs.silk_road,
         |add_wonder| {
             for &wonder in inputs.wonders {
                 add_wonder(wonder);
@@ -2867,7 +2851,7 @@ pub enum BuyBlock {
     WallsNeedProduction,
     EgyptBuildingsNeedFood,
     NoSpawnTile,
-    /// No strategic supply to spare for the item (`resources::buy_blocker`).
+    /// Too little of a material in stock for the item (`stockpile::buy_blocker`).
     Resource,
     NotEnoughGold,
     /// Experiment `no_purchase_under_threat`: an enemy military unit stands within
@@ -2908,22 +2892,12 @@ pub fn buy_check<R: Reason>(
     item: ProductionItem,
     buy_cost: Option<i32>,
 ) -> Option<(BuyBlock, R)> {
-    buy_check_with_supply(state, city, item, buy_cost, None)
-}
-
-pub(crate) fn buy_check_with_supply<R: Reason>(
-    state: &GameState,
-    city: &City,
-    item: ProductionItem,
-    buy_cost: Option<i32>,
-    supply: Option<&crate::resources::ViewSupply>,
-) -> Option<(BuyBlock, R)> {
     buy_check_cached(
         state,
         city,
         item,
         buy_cost,
-        supply,
+        None,
         &mut CityBuyCache::default(),
     )
 }
@@ -2974,7 +2948,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
     city: &City,
     item: ProductionItem,
     buy_cost: Option<i32>,
-    supply: Option<&crate::resources::ViewSupply>,
+    stockpiles: Option<&[crate::stockpile::StockpileView]>,
     cache: &mut CityBuyCache,
 ) -> Option<(BuyBlock, R)> {
     debug_assert_eq!(buy_cost, buy_cost_for(state, city, item));
@@ -3125,7 +3099,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
             }),
         ));
     }
-    if let Some(reason) = crate::resources::buy_check_with_supply::<R>(state, city, item, supply) {
+    if let Some(reason) = crate::stockpile::buy_check_with::<R>(state, city, item, stockpiles) {
         return Some((BuyBlock::Resource, reason));
     }
     let gold = owner.gold;
@@ -4205,6 +4179,7 @@ mod tests {
                     })
                     .count() as i32,
                 capital_distance: Some(0),
+                silk_road: silk_road(&s, c),
                 decadence_percent: crate::scoring::decadence_percent(&s, p0),
                 all_researched: crate::eras::all_researched(&owner.techs),
                 science_conversion: owner.science_conversion,
@@ -4215,9 +4190,7 @@ mod tests {
                 item: c.producing,
                 governor: crate::provinces::boosted(c, c.producing),
             };
-            let got = city_totals_from_tiles(&inputs, tile_totals, knows, |b| {
-                crate::resources::idle_tier_in(s.setup.rule_experiments, owner, cid, b).is_some()
-            });
+            let got = city_totals_from_tiles(&inputs, tile_totals, knows);
             assert_eq!(got, expected, "mismatch for {faction:?}");
         }
     }

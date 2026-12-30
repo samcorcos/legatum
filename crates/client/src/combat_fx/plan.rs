@@ -14,6 +14,7 @@ use super::air::{
     INTERCEPT_APPROACH_MS, INTERCEPT_EXCHANGE_MS, INTERCEPT_GAP_MS, intercept_end,
     interception_hex, is_interception, rival_strike_craft,
 };
+use super::queue::{decisive_ms, figures_ms};
 use super::{
     Breach, CAPTURE_MS, Capture, Clash, CombatPlan, DEATH_MS, Death, Fallen, HEX_SIZE, HpKey,
     HpTrack, Intercept, LOOT_MS, Loot, Pt, Shot, ShotKind, Step, attacker_unit, rnd, world,
@@ -144,10 +145,191 @@ struct Moved {
     round: usize,
 }
 
-pub(super) fn plan_for(
+/// The movement rounds of some events, and the round each melee blow (by event index) lands in.
+#[derive(Default)]
+struct Rounds {
+    steps: Vec<Moved>,
+    battles: HashMap<usize, usize>,
+    /// Who strikes a melee blow in which round.
+    fought: HashSet<(Option<UnitId>, usize)>,
+    /// A blow, or the step of a unit just struck, had to open a round of its own.
+    late: bool,
+}
+
+/// Every unit takes at most one step per round, so a unit stepping again opens the next one. The engine settles the
+/// fights of a step before its moves. With `ordered`, a blow opens a round of its own if either side has just moved,
+/// and so does the step of a unit that has just been struck (`late`).
+fn rounds_of(events: &[&Event], ordered: bool) -> Rounds {
+    let mut out = Rounds::default();
+    let mut round = 0;
+    let (mut moved, mut struck) = (HashSet::new(), HashSet::new());
+    for (i, e) in events.iter().enumerate() {
+        match e {
+            Event::UnitMoved { unit, from, to, .. } => {
+                let leaves = ordered && struck.contains(unit);
+                if leaves || moved.contains(unit) {
+                    round += 1;
+                    moved.clear();
+                    struck.clear();
+                    out.late |= leaves;
+                }
+                moved.insert(*unit);
+                out.steps.push(Moved {
+                    unit: *unit,
+                    from: *from,
+                    to: *to,
+                    round,
+                });
+            }
+            Event::Battle {
+                ranged: false,
+                attacker,
+                defender,
+                meeting,
+                ..
+            } if !is_interception(e) => {
+                let id = attacker_unit(attacker);
+                let target = match defender {
+                    Defender::Unit { unit, .. } => Some(*unit),
+                    _ => None,
+                };
+                if ordered && [id, target].iter().flatten().any(|u| moved.contains(u)) {
+                    round += 1;
+                    moved.clear();
+                    struck.clear();
+                    out.late = true;
+                }
+                if !meeting {
+                    struck.extend(target);
+                }
+                out.battles.insert(i, round);
+                out.fought.insert((id, round));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The clock of a plan whose blows have rounds of their own: a round's length, and how long before the volley is over
+/// the marches set off.
+#[derive(Clone, Copy)]
+struct Ordered {
+    step_ms: f64,
+    rush: f64,
+}
+
+/// What [`fight_plan`] settles on, and the plan with the shorter rounds, whose slot in the queue it keeps.
+pub(super) struct Fight {
+    pub plan: CombatPlan,
+    pub lead: f64,
+    pub short: CombatPlan,
+}
+
+/// How long before the camera arrives a shot may leave.
+const LOOSED_MS: f64 = 180.0;
+
+/// `fightPlan`: a plan whose blows land with the attacker beside its target. A march before the blow needs a round of
+/// its own. So that nothing ends later it sets off sooner: while others still shoot, and then up to `spare` ms before
+/// the camera is there (`lead` is what remains of that). A fight for which this is not enough keeps the
+/// shorter rounds, where the blow lands during the march.
+pub(super) fn fight_plan(
     events: &[&Event],
     before: Option<&PlayerView>,
     after: &PlayerView,
+    spare: f64,
+) -> Fight {
+    let short = plan_for(events, before, after, None);
+    if !rounds_of(events, true).late {
+        return Fight {
+            plan: short.clone(),
+            lead: spare,
+            short,
+        };
+    }
+    let clock = |rush| {
+        Some(Ordered {
+            step_ms: short.step_ms,
+            rush,
+        })
+    };
+    let mut plan = plan_for(events, before, after, clock(0.0));
+    // In a queue a march, such as that of a unit leaving, may go on until the fight's last figure has been seen.
+    let shown = if spare > 0.0 {
+        decisive_ms(&short).max(figures_ms(&short))
+    } else {
+        0.0
+    };
+    let mut sooner = [
+        moves_end(&plan) - moves_end(&short).max(shown),
+        decisive_ms(&plan) - decisive_ms(&short),
+        figures_ms(&plan) - figures_ms(&short),
+        plan.total - short.total,
+    ]
+    .into_iter()
+    .fold(0.0, f64::max);
+    if sooner > 0.0 && plan.volley > 0.0 {
+        let rush = sooner.min(idle_ms(&plan));
+        plan = plan_for(events, before, after, clock(rush));
+        sooner -= rush;
+    }
+    // Nothing lands before the camera is there, though a shot may be on its way by then.
+    let first = (plan.shots.iter())
+        .map(|s| s.launch + s.flight.min(LOOSED_MS))
+        .chain(plan.intercepts.iter().map(|x| x.t0))
+        .chain(plan.clashes.iter().map(|c| c.t))
+        .fold(f64::INFINITY, f64::min);
+    if sooner <= spare.min(first) + 1e-6 {
+        Fight {
+            plan,
+            lead: spare - sooner,
+            short,
+        }
+    } else {
+        Fight {
+            plan: short.clone(),
+            lead: spare,
+            short,
+        }
+    }
+}
+
+/// How much sooner the marches and blows could start with each shot still landing first on whoever and wherever they
+/// concern.
+fn idle_ms(plan: &CombatPlan) -> f64 {
+    let near = |a: Pt, b: Pt| (a.x - b.x).hypot(a.y - b.y) < 1.0;
+    let mut idle = plan.volley;
+    for s in &plan.shots {
+        let concerns = |id: Option<UnitId>| id.is_some() && (id == s.shooter || id == s.target);
+        let lands = s.launch + s.flight;
+        for (id, steps) in &plan.moves {
+            for step in steps {
+                if concerns(Some(*id)) || step.path.iter().any(|p| near(*p, s.to)) {
+                    idle = idle.min(step.t0 - lands);
+                }
+            }
+        }
+        for c in &plan.clashes {
+            if concerns(c.attacker) || concerns(c.defender) || near(c.to, s.to) {
+                idle = idle.min(c.t - lands);
+            }
+        }
+    }
+    idle
+}
+
+/// When the last march ends, and at the least the volley.
+pub(super) fn moves_end(p: &CombatPlan) -> f64 {
+    (p.moves.values().flatten())
+        .map(|s| s.t1)
+        .fold(p.volley, f64::max)
+}
+
+fn plan_for(
+    events: &[&Event],
+    before: Option<&PlayerView>,
+    after: &PlayerView,
+    ordered: Option<Ordered>,
 ) -> CombatPlan {
     // A bombarding hit (rules 141) does no health damage but lands: show its impact like a hit.
     let bombarded = |at: Hex| {
@@ -187,32 +369,12 @@ pub(super) fn plan_for(
     };
     let era0 = |player: PlayerId| era_of(after, player).max(1) - 1;
 
-    // Movement rounds: every unit takes at most one step per round, so a unit stepping again opens the next round.
-    let mut steps: Vec<Moved> = Vec::new();
-    let mut battle_round: HashMap<usize, usize> = HashMap::new();
-    let mut round = 0;
-    let mut moved: HashSet<UnitId> = HashSet::new();
-    for (i, e) in events.iter().enumerate() {
-        match e {
-            Event::UnitMoved { unit, from, to, .. } => {
-                if moved.contains(unit) {
-                    round += 1;
-                    moved.clear();
-                }
-                moved.insert(*unit);
-                steps.push(Moved {
-                    unit: *unit,
-                    from: *from,
-                    to: *to,
-                    round,
-                });
-            }
-            Event::Battle { ranged: false, .. } if !is_interception(e) => {
-                battle_round.insert(i, round);
-            }
-            _ => {}
-        }
-    }
+    let Rounds {
+        steps,
+        battles: battle_round,
+        fought: fought_in,
+        ..
+    } = rounds_of(events, ordered.is_some());
     let rounds = steps.last().map_or(0, |s| s.round + 1);
 
     // The ranged phase: every shot in the order it resolved, staggered so a volley reads as a volley.
@@ -436,21 +598,28 @@ pub(super) fn plan_for(
             .chain(plan.intercepts.iter().map(|x| x.t_out + VOLLEY_TAIL_MS)),
         0.0,
     );
-    let step_ms = if rounds > 0 {
+    let step_ms = if let Some(own) = ordered {
+        own.step_ms
+    } else if rounds > 0 {
         STEP_MS.min(MOVE_BUDGET_MS / rounds as f64)
     } else {
         STEP_MS
     };
+    let marches = volley - ordered.map_or(0.0, |own| own.rush);
     plan.volley = volley;
     plan.step_ms = step_ms;
 
     for s in &steps {
-        let t0 = volley + s.round as f64 * step_ms;
+        let t0 = marches + s.round as f64 * step_ms;
         let (from, to) = (world(s.from), world(s.to));
         let list = plan.moves.entry(s.unit).or_default();
-        // The next round's step continues the glide; a round spent waiting ends it.
+        // The next round's step continues the glide; a round spent waiting ends it, and so does a blow: it is struck from beside the target.
         match list.last_mut() {
-            Some(last) if (last.t1 - (t0 - step_ms * 0.06)).abs() < 1.0 && last.to() == from => {
+            Some(last)
+                if !(ordered.is_some() && fought_in.contains(&(Some(s.unit), s.round)))
+                    && (last.t1 - (t0 - step_ms * 0.06)).abs() < 1.0
+                    && last.to() == from =>
+            {
                 last.path.push(to);
                 last.t1 = t0 + step_ms * 0.94;
             }
@@ -481,7 +650,7 @@ pub(super) fn plan_for(
         };
         let id = attacker_unit(attacker);
         let a = id.and_then(|id| units.get(&id).copied());
-        let t = volley + round as f64 * step_ms + step_ms * 0.5;
+        let t = marches + round as f64 * step_ms + step_ms * 0.5;
         let stepped_in = steps
             .iter()
             .any(|s| Some(s.unit) == id && s.round == round && s.to == *at);
@@ -629,7 +798,7 @@ pub(super) fn plan_for(
     }
 
     // Losses: a unit falls when the blow that killed it lands.
-    let end_moves = volley + rounds as f64 * step_ms;
+    let end_moves = marches + rounds as f64 * step_ms;
     for (i, e) in events.iter().enumerate() {
         let Event::UnitDestroyed {
             unit,
@@ -684,6 +853,11 @@ pub(super) fn plan_for(
 
     // Captures: when the taker's unit arrives in the city (else at the end of the moves).
     for e in events {
+        // A freed city flies its owner's flag when the liberator's unit walks in.
+        let mover = match e {
+            Event::CityLiberated { by, .. } => *by,
+            _ => None,
+        };
         let (city, taker, pos, razed, ordered) = match e {
             Event::CityLiberated { city, to, at, .. } => (*city, *to, Some(*at), false, false),
             Event::CityCaptured { city, to, .. } => {
@@ -701,8 +875,13 @@ pub(super) fn plan_for(
         let Some(pos) = pos else { continue };
         let arrive = steps
             .iter()
-            .filter(|s| s.to == pos && units.get(&s.unit).is_some_and(|u| u.owner == taker))
-            .map(|s| volley + s.round as f64 * step_ms + step_ms * 0.94)
+            .filter(|s| {
+                s.to == pos
+                    && units
+                        .get(&s.unit)
+                        .is_some_and(|u| u.owner == mover.unwrap_or(taker))
+            })
+            .map(|s| marches + s.round as f64 * step_ms + step_ms * 0.94)
             .reduce(f64::min);
         plan.captures.push(Capture {
             city,

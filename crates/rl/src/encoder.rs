@@ -12,9 +12,11 @@ use legatum_core::combat;
 use legatum_core::data::{self, CITY_HP, UNIT_HP};
 use legatum_core::economy;
 use legatum_core::eras;
+use legatum_core::industry::SupplyKind;
 use legatum_core::resources::{self, Resource};
 use legatum_core::scoring;
 use legatum_core::state::{CityMemory, GameState};
+use legatum_core::stockpile;
 use legatum_core::types::{Faction, PlayerId, Terrain};
 use legatum_core::visibility;
 
@@ -145,7 +147,7 @@ fn write_city_memory(
 /// into caller-provided flat `f32` slices without allocating a `PlayerView`.
 ///
 /// Fog-isolation invariants (Pillar 6):
-/// - Unexplored tiles emit all `0.0` (except an `attack_revealed_to` attacker if any).
+/// - Unexplored tiles emit all `0.0`.
 /// - Explored-but-fogged tiles read only static terrain/river/revealed-resource plus
 ///   `Player::tile_memory` (owner, improved, pillaged, ruin, remembered city); mutable
 ///   live fields (`road`, `wonder`/`landmark`, live `City`, hidden `Unit`) are NEVER read
@@ -279,9 +281,7 @@ pub fn encode_observation(
         };
         let valid_owner =
             !unit.owner.is_barbarian() && (unit.owner.0 as usize) < state.players.len();
-        let seen = (valid_owner && state.team_of(unit.owner) == team)
-            || visible.get(tile_idx)
-            || visibility::attack_revealed_to(state, team, unit);
+        let seen = (valid_owner && state.team_of(unit.owner) == team) || visible.get(tile_idx);
         if !seen {
             continue;
         }
@@ -335,13 +335,16 @@ pub fn encode_observation(
     global[21] = (own_cities as f32 / 15.0).clamp(0.0, 2.0);
     global[22] = (own_units as f32 / 30.0).clamp(0.0, 2.0);
 
-    // [23..33]: Strategic supply (5 strategic resources x [supplied, spare], gated on revealing tech)
+    // [23..33]: Stockpiles (5 strategic resources x [income a turn, free], gated on revealing tech)
+    let income = stockpile::income(state, me);
     for (k, &res) in Resource::STRATEGIC.iter().enumerate() {
-        if resources::known_to(state.setup.rule_experiments, res, &player.techs) {
-            let supplied = resources::supplied(state, me, res);
-            let spare = resources::spare(state, me, res, None);
-            global[23 + k * 2] = (supplied as f32 / 10.0).clamp(0.0, 3.0);
-            global[23 + k * 2 + 1] = (spare as f32 / 10.0).clamp(-1.0, 3.0);
+        if let Some(kind) = SupplyKind::from_resource(res)
+            && resources::known_to(state.setup.rule_experiments, res, &player.techs)
+        {
+            let gain = income.get(&kind).map_or(0, |row| row.total);
+            let free = stockpile::free(state, me, kind, None);
+            global[23 + k * 2] = (gain as f32 / 10.0).clamp(-1.0, 3.0);
+            global[23 + k * 2 + 1] = (free as f32 / 100.0).clamp(0.0, 3.0);
         }
     }
 

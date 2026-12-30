@@ -368,8 +368,8 @@ pub trait Brain: Send {
         std::collections::BTreeSet::new()
     }
 
-    /// Every brain sees only production it has strategic supply for and never starts more
-    /// supply users than are spare, so its orders stay valid.
+    /// Every brain sees only production it has the materials for and never spends more of one
+    /// than is free, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
@@ -410,14 +410,16 @@ pub(crate) fn drop_stays_in_allied_cities(view: &PlayerView, orders: &mut Vec<Or
         })
     };
     let in_ally_city = |id: legatum_core::UnitId| {
-        view.units.iter().any(|u| {
-            u.id == id
-                && view.cities.iter().any(|c| {
-                    c.pos == u.pos
-                        && !view.same_team(view.me, c.owner)
-                        && view.allied(view.me, c.owner)
-                })
-        })
+        // Limited wars: a unit that freed the city may stay.
+        !view.rule_experiments.limited_wars
+            && view.units.iter().any(|u| {
+                u.id == id
+                    && view.cities.iter().any(|c| {
+                        c.pos == u.pos
+                            && !view.same_team(view.me, c.owner)
+                            && view.allied(view.me, c.owner)
+                    })
+            })
     };
     orders.retain(|o| match o {
         Order::SkipUnit { unit } | Order::SleepUnit { unit, .. } => !in_ally_city(*unit),

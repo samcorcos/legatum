@@ -54,6 +54,110 @@ pub const ALLIANCE_EXIT_HYSTERESIS_TURNS: u32 = 5;
 /// its fresh-war commitment penalty (and `win_plan` stops guarding `dogpile_peace`).
 pub(crate) const FRESH_WAR_TURNS: u32 = 5;
 
+/// Whether `v.team` has an open outgoing Call to Arms (or open outgoing Alliance proposal) that
+/// can pull or call a living direct ally into our existing War against `against` on this turn
+/// boundary. Uses strictly `PlayerView` public relations and own proposals.
+pub(crate) fn pending_outgoing_call_in(v: &PlayerView, against: TeamId) -> bool {
+    let Some(own_war) = v.diplomacy.relations.iter().find(|r| {
+        r.between(v.team, against) && r.state == RelationState::War && r.war_id.is_some()
+    }) else {
+        return false;
+    };
+    let alive = |team: TeamId| v.players.iter().any(|p| p.alive && p.team == team);
+    let can_join_war = |ally: TeamId| {
+        ally != against
+            && alive(ally)
+            && !v.teams_at_war(ally, against)
+            && !v.diplomacy.side(ally).contains(&against)
+            && v.diplomacy
+                .relations
+                .iter()
+                .find(|r| r.between(ally, against))
+                .is_none_or(|r| v.turn >= r.guarantee_until)
+    };
+    // (1) Living direct ally with an open CallToArms window from our offensive/joined war.
+    if !legatum_core::diplomacy::defender_in(own_war, v.team) {
+        let has_open_call = v.diplomacy.relations.iter().any(|r| {
+            if r.state != RelationState::Alliance || (r.a != v.team && r.b != v.team) {
+                return false;
+            }
+            let ally = if r.a == v.team { r.b } else { r.a };
+            if !can_join_war(ally) {
+                return false;
+            }
+            if r.effective_turn > own_war.effective_turn {
+                // Alliance signed while our war was already running: call is open for
+                // CALL_WINDOW_TURNS starting on alliance.effective_turn.
+                v.turn >= r.effective_turn
+                    && v.turn
+                        < r.effective_turn
+                            .saturating_add(legatum_core::diplomacy::CALL_WINDOW_TURNS)
+            } else if own_war.declarers.contains(&v.team) {
+                // War declared while already allied: surprise war raises call on effective_turn+1
+                // through effective_turn+CALL_WINDOW_TURNS; boundary war on effective_turn..+1.
+                v.turn >= own_war.effective_turn
+                    && v.turn
+                        <= own_war
+                            .effective_turn
+                            .saturating_add(legatum_core::diplomacy::CALL_WINDOW_TURNS)
+            } else {
+                false
+            }
+        });
+        if has_open_call {
+            return true;
+        }
+    }
+    // (2) Open outgoing Alliance proposal whose acceptance at this boundary would drag or call
+    //     the partner into our war against `against`.
+    v.diplomacy
+        .proposals
+        .iter()
+        .any(|p| p.from == v.team && p.kind == TreatyKind::Alliance && can_join_war(p.to))
+}
+
+/// Age since the *earliest* living direct ally joined our exact War (`war_id`) against `against`
+/// on or after our own `effective_turn`, returning `Some(join_age)` while `join_age < FRESH_WAR_TURNS`.
+/// Taking the minimum `effective_turn` across all qualifying direct allies caps the grace window
+/// to at most ONE 4-turn window per `war_id` (anti-infinite-renewal cap).
+pub(crate) fn ally_recently_joined_age_in(v: &PlayerView, against: TeamId) -> Option<u32> {
+    let own_war = v
+        .diplomacy
+        .relations
+        .iter()
+        .find(|r| r.between(v.team, against) && r.state == RelationState::War)?;
+    let own_war_id = own_war.war_id?;
+    let alive = |team: TeamId| v.players.iter().any(|p| p.alive && p.team == team);
+    let earliest_join_turn = v
+        .diplomacy
+        .relations
+        .iter()
+        .filter(|r| r.state == RelationState::Alliance && (r.a == v.team || r.b == v.team))
+        .map(|r| if r.a == v.team { r.b } else { r.a })
+        .filter(|&ally| ally != against && alive(ally))
+        .filter_map(|ally| {
+            v.diplomacy
+                .relations
+                .iter()
+                .find(|w| {
+                    w.between(ally, against)
+                        && w.state == RelationState::War
+                        && w.war_id == Some(own_war_id)
+                        && w.effective_turn >= own_war.effective_turn
+                })
+                .map(|w| w.effective_turn)
+        })
+        .min()?;
+    let join_age = v.turn.saturating_sub(earliest_join_turn);
+    (join_age < FRESH_WAR_TURNS).then_some(join_age)
+}
+
+/// Whether caller commitment (open outgoing CallToArms / Alliance-join window or recently joined
+/// direct ally on matching `war_id`) is active against `against`.
+pub(crate) fn caller_commitment_active(v: &PlayerView, against: TeamId) -> bool {
+    pending_outgoing_call_in(v, against) || ally_recently_joined_age_in(v, against).is_some()
+}
+
 /// Whether we have known the other teams long enough to offer an Alliance.
 pub fn alliance_acquainted(view: &PlayerView) -> bool {
     view.turn > ALLIANCE_ACQUAINTANCE_TURNS
@@ -640,8 +744,10 @@ impl Planner<'_> {
     /// Gene `settle_for_runaway`: what ending a live war with `enemy` is worth because the war
     /// that matters is with a rival leader (`rival_leader_pull`'s leaders). None when the gene
     /// is off, no such leader exists, `enemy` is that leader's ally (a Peace with it frees
-    /// nothing against the leader), or we declared/voluntarily joined this war fewer than
-    /// `FRESH_WAR_TURNS` ago and are not collapsing.
+    /// nothing against the leader), we declared/voluntarily joined this war fewer than
+    /// `FRESH_WAR_TURNS` ago and are not collapsing, or caller commitment is active without a
+    /// `caller_commitment_exempt` escape (endangered, collapsing, city falling, war reversal,
+    /// own Hold, walled Rome, or coalition disengage).
     pub(crate) fn settle_pull(&self, enemy: TeamId) -> Option<i32> {
         let gene = self.decisions.settle_for_runaway;
         if gene <= 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
@@ -651,7 +757,10 @@ impl Planner<'_> {
         if !v.teams_at_war(v.team, enemy) {
             return None;
         }
-        if self.chose_fresh_war(enemy) && !self.collapsing() {
+        if (self.chose_fresh_war(enemy) && !self.collapsing())
+            || (caller_commitment_active(v, enemy)
+                && !self.caller_commitment_exempt(enemy, coalition_disengage(v, enemy)))
+        {
             return None;
         }
         let allied_with = |t: TeamId| {
@@ -677,11 +786,29 @@ impl Planner<'_> {
         })
     }
 
-    /// Role-aware fresh-war commitment penalty on Hard (applied OUTSIDE `plan_peace`'s `floor.max`
-    /// so a Peace plan cannot erase commitment on a war we chose to start or voluntarily join).
-    /// Calibrated so real extortion tribute (`TRIBUTE_MAX = 250`, +25) can still clear when a
-    /// rival pays: `-25` at `age <= 2`, `-15` at `age 3`, `-10` at `age 4`, `0` at `age >= 5`.
-    /// Victims, defensive auto-joiners, and endangered/reversing/collapsing/holding/walled-Rome/
+    /// Whether survival, own-hold, walled-Rome, or coalition-disengage escapes exempt us from
+    /// fresh-war and caller non-abandonment Peace commitment against `other`.
+    pub(crate) fn caller_commitment_exempt(
+        &self,
+        other: TeamId,
+        disengage_coalition: bool,
+    ) -> bool {
+        disengage_coalition
+            || self.endangered_by(other)
+            || self.severe_war_reversal(other)
+            || self.collapsing()
+            || self.city_falling_to(other)
+            || crate::hold::own_hold(self.view()).is_some()
+            || self.rome_walled_peace(other)
+            || self.rome_walled_no_siege_peace(other)
+    }
+
+    /// Role-aware fresh-war and caller-ally commitment penalty on Hard (applied OUTSIDE
+    /// `plan_peace`'s `floor.max` so a Peace plan cannot erase commitment on a war we chose to
+    /// start/join or just brought a direct ally into). Applies ONE non-stacking penalty (`min` of
+    /// own fresh-war penalty and caller-ally penalty), calibrated so real extortion tribute
+    /// (`TRIBUTE_MAX = 250`, +25) can still clear when a rival pays: `-25` at `<= 2`, `-15` at
+    /// `3`, `-10` at `4`, `0` at `>= 5`. Endangered/reversing/collapsing/holding/walled-Rome/
     /// coalition-disengaging empires are always exempt.
     pub(crate) fn fresh_war_peace_penalty(
         &self,
@@ -690,25 +817,73 @@ impl Planner<'_> {
         disengage_coalition: bool,
     ) -> i32 {
         if self.difficulty != legatum_core::AiDifficulty::Hard
-            || age >= FRESH_WAR_TURNS
-            || !self.chose_fresh_war(other)
-            || disengage_coalition
-            || self.endangered_by(other)
-            || self.severe_war_reversal(other)
-            || self.collapsing()
-            || self.city_falling_to(other)
-            || crate::hold::own_hold(self.view()).is_some()
-            || self.rome_walled_peace(other)
-            || self.rome_walled_no_siege_peace(other)
+            || self.caller_commitment_exempt(other, disengage_coalition)
         {
             return 0;
         }
-        match age {
+        let penalty_for_age = |a: u32| match a {
             0..=2 => -25,
             3 => -15,
             4 => -10,
             _ => 0,
+        };
+        let own_pen = if age < FRESH_WAR_TURNS && self.chose_fresh_war(other) {
+            penalty_for_age(age)
+        } else {
+            0
+        };
+        let caller_pen = ally_recently_joined_age_in(self.view(), other).map_or(0, penalty_for_age);
+        own_pen.min(caller_pen)
+    }
+
+    /// Outgoing AI trap-Alliance guard (Hard-only, used exclusively in `plan_diplomacy` for
+    /// outgoing Alliance proposals — NEVER affects incoming replies or human quotes).
+    /// Returns true if signing this Alliance would drag or call `to` into a non-Hold, non-pact
+    /// war we are already trying to exit.
+    fn trap_alliance_offer(
+        &self,
+        action: &legatum_core::diplomacy::DiplomaticAction,
+        to: TeamId,
+        peace_now: &BTreeSet<TeamId>,
+        budget: &TreatyBudget,
+    ) -> bool {
+        if self.difficulty != legatum_core::AiDifficulty::Hard {
+            return false;
         }
+        let v = self.view();
+        let pact_target = v.diplomacy.pact.as_ref().map(|p| p.target);
+        action
+            .new_wars
+            .iter()
+            .chain(&action.calls)
+            .filter(|w| w.team == to)
+            .any(|w| {
+                let enemy = w.enemy;
+                if crate::hold::rival_hold_of(v, enemy).is_some() || pact_target == Some(enemy) {
+                    return false;
+                }
+                if peace_now.contains(&enemy)
+                    || v.diplomacy
+                        .proposals
+                        .iter()
+                        .any(|p| p.from == v.team && p.to == enemy && p.kind == TreatyKind::Peace)
+                {
+                    return true;
+                }
+                if recently_refused(v, enemy, TreatyKind::Peace) || !self.wants_peace(enemy) {
+                    return false;
+                }
+                let peace = Order::ProposeTreaty {
+                    to: enemy,
+                    kind: TreatyKind::Peace,
+                    gold: 0,
+                    gold_per_turn: 0,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                };
+                self.treaty_score(enemy, TreatyKind::Peace, &peace, budget)
+                    .is_some_and(|s| s >= 0)
+            })
     }
 
     /// Public city counts plus a recent declared war identify a locally expanding
@@ -1091,7 +1266,7 @@ impl Planner<'_> {
                 {
                     budget.commit();
                 }
-                // Gold, GPT, and strategic supply we agreed to pay are not spent or re-committed this turn.
+                // Gold, GPT, and materials we agreed to pay are not spent or re-committed this turn.
                 if matches!(order, Order::RespondToProposal { accept: true, .. }) {
                     let pays_us = if p.from == other { p.gold } else { -p.gold };
                     self.gold_left -= (-pays_us).max(0);
@@ -1195,7 +1370,8 @@ impl Planner<'_> {
             self.prepare_and_answer_incoming(None, coalition_clear_target);
         let legal = |order: &Order| self.diplomatic_action_legal(order);
         // An ally's war is a call we may decline: join what is worth fighting, stay allied
-        // and at Peace with the rest.
+        // and at Peace with the rest. On Hard, require actual ground or air strike reach so we
+        // never accept an offensive call into a 20–40t zero-damage paper war.
         for call in &v.diplomacy.calls {
             // Each call has its own slot, even if we already answered this ally.
             let join = Order::RespondToProposal {
@@ -1203,15 +1379,50 @@ impl Planner<'_> {
                 accept: true,
                 explanation: None,
             };
+            let can_reach = self.difficulty != legatum_core::AiDifficulty::Hard
+                || self.can_strike_war_target(call.target);
             let order = Order::RespondToProposal {
                 proposal: call.id,
-                accept: legal(&join) && self.call_value(call.target) >= 0,
+                accept: legal(&join) && can_reach && self.call_value(call.target) >= 0,
                 explanation: None,
             };
             if legal(&order) {
                 decisions.push(order);
             }
         }
+        // Enemies that an Alliance we just accepted this turn will pull or call our new ally into:
+        // do not propose Peace to them on the same turn boundary outside survival/Hold escapes.
+        let accepted_alliance_call_enemies: BTreeSet<TeamId> = if self.difficulty
+            == legatum_core::AiDifficulty::Hard
+        {
+            v.diplomacy
+                .proposals
+                .iter()
+                .filter(|p| p.kind == TreatyKind::Alliance)
+                .filter(|p| {
+                    decisions.iter().any(|o| {
+                        matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == p.id)
+                    })
+                })
+                .flat_map(|p| {
+                    let accept = Order::RespondToProposal {
+                        proposal: p.id,
+                        accept: true,
+                        explanation: None,
+                    };
+                    v.diplomacy
+                        .actions
+                        .iter()
+                        .find(|a| legatum_core::diplomacy::same_action(&a.order, &accept))
+                        .into_iter()
+                        .flat_map(|a| a.new_wars.iter().chain(&a.calls))
+                        .filter(|w| w.team != v.team && v.teams_at_war(v.team, w.enemy))
+                        .map(|w| w.enemy)
+                })
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         // Peace we sign this turn: an Alliance offer to a team still at War with one of these
         // would carry us straight back into that guaranteed Peace, so the offer could never be
         // accepted (the core withdraws it at the boundary). Don't make it.
@@ -1233,8 +1444,8 @@ impl Planner<'_> {
                     continue;
                 }
                 if let Some(order) = self.settlement_offer(enemy) {
-                    if let Order::ProposeSettlement { cities, .. } = &order {
-                        self.note_offered(enemy, cities);
+                    if let Order::ProposeSettlement { cities, impose, .. } = &order {
+                        self.note_offered(enemy, cities, *impose);
                     }
                     decisions.push(order);
                     handled.insert(enemy);
@@ -1321,7 +1532,14 @@ impl Planner<'_> {
                         continue;
                     }
                     if kind == TreatyKind::Alliance
-                        && peace_now.iter().any(|&enemy| v.teams_at_war(to, enemy))
+                        && (peace_now.iter().any(|&enemy| v.teams_at_war(to, enemy))
+                            || self.trap_alliance_offer(a, to, &peace_now, &budget))
+                    {
+                        continue;
+                    }
+                    if kind == TreatyKind::Peace
+                        && accepted_alliance_call_enemies.contains(&to)
+                        && !self.caller_commitment_exempt(to, coalition_disengage(v, to))
                     {
                         continue;
                     }
@@ -1348,6 +1566,8 @@ impl Planner<'_> {
                         } else {
                             (0, 0)
                         };
+                        // Of several possible partners, first ask the one we can pay.
+                        let score = score + i32::from(kind == TreatyKind::OpenBorders && gold > 0);
                         let order = if gold == 0 && gold_per_turn == 0 {
                             a.order.clone()
                         } else {
@@ -2707,6 +2927,89 @@ impl Planner<'_> {
             })
     }
 
+    /// Whether our team can actually strike `enemy` under projected War borders: requires contact
+    /// (`#4157`-safe: met or visible enemy city/unit) AND either (a) a non-Scout military unit
+    /// with a legal movement path to a known city of `enemy`, or (b) an own-team strike aircraft
+    /// (`core/src/rules/air.rs` parity: positive ranged power, legal base range) able to strike a
+    /// visible city or visible military unit of `enemy`.
+    pub(crate) fn can_strike_war_target(&self, enemy: TeamId) -> bool {
+        let v = self.view();
+        let has_contact = v.diplomacy.met.contains(&enemy)
+            || v.cities
+                .iter()
+                .any(|c| c.visible && v.team_of(c.owner) == enemy)
+            || v.units
+                .iter()
+                .any(|u| !u.owner.is_barbarian() && v.team_of(u.owner) == enemy);
+        if !has_contact {
+            return false;
+        }
+        let mut projected = v.clone();
+        let own = projected.team;
+        if let Some(r) = projected
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(own, enemy))
+        {
+            r.state = RelationState::War;
+        }
+        let ground_reach = projected
+            .units
+            .iter()
+            .filter(|u| {
+                projected.team_of(u.owner) == own
+                    && u.military
+                    && u.kind != UnitKind::Scout
+                    && !legatum_core::data::is_aircraft(u.kind)
+            })
+            .any(|u| {
+                projected
+                    .cities
+                    .iter()
+                    .filter(|c| projected.team_of(c.owner) == enemy)
+                    .any(|c| {
+                        projected
+                            .movement_path(u.owner, u.kind, u.pos, c.pos)
+                            .is_some()
+                    })
+            });
+        if ground_reach {
+            return true;
+        }
+        v.aircraft
+            .iter()
+            .filter(|a| v.team_of(a.owner) == own)
+            .any(|a| {
+                let stats = legatum_core::data::unit_stats(a.kind);
+                if stats.ranged <= 0 {
+                    return false;
+                }
+                let Some(base) = v
+                    .cities
+                    .iter()
+                    .find(|c| c.id == a.city && c.owner == a.owner)
+                else {
+                    return false;
+                };
+                let unlimited = legatum_core::data::has_unlimited_air_range(a.kind);
+                let in_range = |pos: Hex| {
+                    let dist = base.pos.distance(pos);
+                    dist >= 1 && (unlimited || dist <= stats.range)
+                };
+                v.cities
+                    .iter()
+                    .any(|c| c.visible && v.team_of(c.owner) == enemy && in_range(c.pos))
+                    || v.units.iter().any(|u| {
+                        !u.owner.is_barbarian()
+                            && u.military
+                            && v.team_of(u.owner) == enemy
+                            && v.tile(u.pos).is_some_and(|t| t.visible)
+                            && in_range(u.pos)
+                    })
+            })
+    }
+
     /// Gene `peace_own_danger`: the danger a Peace with `team` would actually remove. Level 1:
     /// Hard's local test of `endangered`, counting only `team`'s units (its army within five
     /// hexes of a city outweighs our units within two and half the city). Level 2: that army must outweigh everything of ours within the same five hexes and
@@ -3171,6 +3474,12 @@ impl Planner<'_> {
         }
         if !acute_danger && self.mission_holds_out(against) {
             return (false, "Mission holds a city");
+        }
+        if self.difficulty == legatum_core::AiDifficulty::Hard
+            && pending_outgoing_call_in(self.view(), against)
+            && !self.caller_commitment_exempt(against, coalition_disengage(self.view(), against))
+        {
+            return (false, "pending ally call");
         }
         if self.view().cities.iter().any(|city| {
             self.view().team_of(city.owner) == against
@@ -4435,8 +4744,8 @@ mod redeclare_risk_tests {
         let rel =
             |a: u8, b: u8, state: RelationState, turn: u32, war_id: Option<u32>, decl: &[u8]| {
                 Relation {
-                    a: TeamId(a),
-                    b: TeamId(b),
+                    a: TeamId(a.min(b)),
+                    b: TeamId(a.max(b)),
                     state,
                     effective_turn: turn,
                     guarantee_until: 0,
@@ -5916,5 +6225,548 @@ mod multifront_tests {
             p_pact_in.orders
         );
         let _ = enemy_t;
+    }
+
+    #[test]
+    fn caller_commitment_war_id_matching_unrelated_negative_and_anti_infinite_renewal_cap() {
+        use legatum_core::diplomacy::Relation;
+
+        let make_view = |turn: u32, relations: Vec<Relation>| {
+            let mut b = ViewBuilder::new(28, 18);
+            let template = b.view.players[3].clone();
+            for id in [4u8, 5] {
+                let mut px = template.clone();
+                px.id = PlayerId(id);
+                px.team = TeamId(id);
+                px.name = format!("P{id}");
+                b.view.players.push(px);
+            }
+            let mut v = b
+                .city(1, ME, off(4, 8), 4)
+                .city(2, PlayerId(2), off(14, 8), 4)
+                .city(3, PlayerId(3), off(4, 14), 4)
+                .city(4, PlayerId(4), off(10, 14), 4)
+                .city(5, PlayerId(5), off(20, 14), 4)
+                .unit(10, ME, UnitKind::Spearman, off(4, 8))
+                .build();
+            v.turn = turn;
+            v.diplomacy.legacy = false;
+            v.diplomacy.deals = true;
+            for p in &mut v.players {
+                p.alive = true;
+                p.cities = 2;
+                p.army = 200;
+            }
+            v.standings = [
+                (TeamId(0), PlayerId(0), 2),
+                (TeamId(2), PlayerId(2), 2),
+                (TeamId(3), PlayerId(3), 2),
+                (TeamId(4), PlayerId(4), 2),
+                (TeamId(5), PlayerId(5), 6),
+            ]
+            .map(|(team, member, vp)| TeamStanding {
+                team,
+                members: vec![member],
+                vp,
+                target: 10,
+                victory_hold: None,
+            })
+            .to_vec()
+            .into();
+            v.diplomacy.relations = relations;
+            v
+        };
+
+        let rel =
+            |a: u8, b: u8, state: RelationState, turn: u32, war_id: Option<u32>, decl: &[u8]| {
+                Relation {
+                    a: TeamId(a.min(b)),
+                    b: TeamId(a.max(b)),
+                    state,
+                    effective_turn: turn,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id,
+                    declarers: decl.iter().map(|t| TeamId(*t)).collect(),
+                }
+            };
+
+        fn make_hard(v: &PlayerView) -> Planner<'_> {
+            let mut p = Planner::new(v, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.decisions.settle_for_runaway = 30;
+            p
+        }
+
+        // 1. Positive control: own war is OLD (age 20, T80 -> T100), direct ally Team 3 joined
+        //    matching war_id = Some(7) at T100. Penalty uses join_age (-25/-15/-10/0) and gates
+        //    settle_pull, non-stacking with own fresh war.
+        for (turn, expected_pen, settle_gated) in [
+            (100, -25, true),
+            (102, -25, true),
+            (103, -15, true),
+            (104, -10, true),
+            (105, 0, false),
+        ] {
+            let v = make_view(
+                turn,
+                vec![
+                    rel(0, 2, RelationState::War, 80, Some(7), &[0]),
+                    rel(0, 3, RelationState::Alliance, 70, None, &[]),
+                    rel(3, 2, RelationState::War, 100, Some(7), &[3]),
+                ],
+            );
+            let p = make_hard(&v);
+            assert_eq!(
+                p.fresh_war_peace_penalty(TeamId(2), turn - 80, false),
+                expected_pen,
+                "matching war_id penalty mismatch at T{turn}"
+            );
+            assert_eq!(
+                p.settle_pull(TeamId(2)).is_none(),
+                settle_gated,
+                "settle_pull gate mismatch at T{turn}"
+            );
+        }
+
+        // 2. Negative control: unrelated ally war (different war_id Some(99), or None) NEVER
+        //    triggers caller commitment.
+        for (label, ally_war) in [
+            (
+                "different war_id",
+                rel(3, 2, RelationState::War, 100, Some(99), &[3]),
+            ),
+            (
+                "none war_id",
+                rel(3, 2, RelationState::War, 100, None, &[3]),
+            ),
+        ] {
+            let v = make_view(
+                101,
+                vec![
+                    rel(0, 2, RelationState::War, 80, Some(7), &[0]),
+                    rel(0, 3, RelationState::Alliance, 70, None, &[]),
+                    ally_war,
+                ],
+            );
+            let p = make_hard(&v);
+            assert_eq!(
+                p.fresh_war_peace_penalty(TeamId(2), 21, false),
+                0,
+                "{label} must not penalize"
+            );
+            assert!(
+                p.settle_pull(TeamId(2)).is_some(),
+                "{label} must not gate settle_pull"
+            );
+        }
+
+        // 2b. Earlier effective_turn (< own_war.effective_turn) within the 5-turn window:
+        //     ally joined at T99 (< own_war T100, where enemy declared so we are NOT chose_fresh_war),
+        //     evaluated at T101 (ally join_age = 2 < 5!). Removing `>=` in
+        //     `ally_recently_joined_age_in` fails both assertions below.
+        let v_earlier = make_view(
+            101,
+            vec![
+                rel(0, 2, RelationState::War, 100, Some(7), &[2]),
+                rel(0, 3, RelationState::Alliance, 70, None, &[]),
+                rel(3, 2, RelationState::War, 99, Some(7), &[3]),
+            ],
+        );
+        let p_earlier = make_hard(&v_earlier);
+        assert!(
+            !p_earlier.chose_fresh_war(TeamId(2)),
+            "victim of enemy declaration is not chose_fresh_war"
+        );
+        assert_eq!(
+            ally_recently_joined_age_in(&v_earlier, TeamId(2)),
+            None,
+            "ally war earlier than own_war.effective_turn must not qualify even when age < 5"
+        );
+        assert_eq!(
+            p_earlier.fresh_war_peace_penalty(TeamId(2), 1, false),
+            0,
+            "earlier ally war must not trigger caller penalty"
+        );
+        assert!(
+            p_earlier.settle_pull(TeamId(2)).is_some(),
+            "earlier ally war must not gate settle_pull"
+        );
+
+        // 2c. Survival escape in `settle_pull` (principle 5): an endangered empire (four enemy
+        //     Knights beside our city, not collapsing) keeps BOTH penalty == 0 AND `settle_pull`
+        //     and accepts Peace (`treaty_score >= 0`) even when a direct ally joined 1 turn ago.
+        let peace_probe = Order::ProposeTreaty {
+            to: TeamId(2),
+            kind: TreatyKind::Peace,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let mut v_endangered = make_view(
+            101,
+            vec![
+                rel(0, 2, RelationState::War, 80, Some(7), &[0]),
+                rel(0, 3, RelationState::Alliance, 70, None, &[]),
+                rel(3, 2, RelationState::War, 100, Some(7), &[3]),
+            ],
+        );
+        v_endangered = ViewBuilder { view: v_endangered }
+            .unit(20, PlayerId(2), UnitKind::Knight, off(5, 8))
+            .unit(21, PlayerId(2), UnitKind::Knight, off(4, 9))
+            .unit(22, PlayerId(2), UnitKind::Knight, off(3, 8))
+            .unit(23, PlayerId(2), UnitKind::Knight, off(4, 7))
+            .build();
+        let p_endangered = make_hard(&v_endangered);
+        assert!(
+            p_endangered.endangered_by(TeamId(2)),
+            "four enemy Knights beside our city must mark us endangered_by"
+        );
+        assert!(
+            !p_endangered.collapsing(),
+            "healthy city with garrison is endangered, not collapsing"
+        );
+        assert!(
+            p_endangered.settle_pull(TeamId(2)).is_some(),
+            "endangered empire must keep settle_pull even when an ally just joined"
+        );
+        assert_eq!(
+            p_endangered.fresh_war_peace_penalty(TeamId(2), 21, false),
+            0,
+            "endangered empire must be exempt from caller penalty"
+        );
+        let endangered_score = p_endangered.treaty_score(
+            TeamId(2),
+            TreatyKind::Peace,
+            &peace_probe,
+            &TreatyBudget::of(&v_endangered),
+        );
+        assert!(
+            endangered_score.is_some_and(|s| s >= 0),
+            "endangered empire must accept Peace (score >= 0) when ally joined 1t ago, got {endangered_score:?}"
+        );
+
+        // 3. Anti-infinite-renewal cap: Ally 1 (Team 3) joins war_id 7 at T100, then Ally 2
+        //    (Team 4) joins the SAME war_id 7 at T103. The grace window stays anchored to earliest
+        //    qualifying join T100: -10 at T104, 0 at T105 (NOT renewed by Ally 2!).
+        let rels_two_allies = vec![
+            rel(0, 2, RelationState::War, 80, Some(7), &[0]),
+            rel(0, 3, RelationState::Alliance, 70, None, &[]),
+            rel(0, 4, RelationState::Alliance, 95, None, &[]),
+            rel(3, 2, RelationState::War, 100, Some(7), &[3]),
+            rel(4, 2, RelationState::War, 103, Some(7), &[4]),
+        ];
+        let v104 = make_view(104, rels_two_allies.clone());
+        assert_eq!(
+            make_hard(&v104).fresh_war_peace_penalty(TeamId(2), 24, false),
+            -10,
+            "at T104 earliest ally join T100 gives age 4 (-10), not renewed by T103 ally"
+        );
+        let v105 = make_view(105, rels_two_allies);
+        assert_eq!(
+            make_hard(&v105).fresh_war_peace_penalty(TeamId(2), 25, false),
+            0,
+            "at T105 window expires strictly after earliest ally join T100 + 5"
+        );
+        assert!(
+            make_hard(&v105).settle_pull(TeamId(2)).is_some(),
+            "settle_pull must restore at T105 despite second ally joining at T103"
+        );
+
+        // 4. Non-stacking check: when BOTH own fresh war (age 2 -> -25) and ally join (age 1 -> -25)
+        //    apply, penalty is -25 (min), never -50.
+        let v_both = make_view(
+            102,
+            vec![
+                rel(0, 2, RelationState::War, 100, Some(7), &[0]),
+                rel(0, 3, RelationState::Alliance, 70, None, &[]),
+                rel(3, 2, RelationState::War, 101, Some(7), &[3]),
+            ],
+        );
+        assert_eq!(
+            make_hard(&v_both).fresh_war_peace_penalty(TeamId(2), 2, false),
+            -25
+        );
+    }
+
+    #[test]
+    fn can_strike_war_target_checks_non_scout_ground_and_legal_air_reach() {
+        use legatum_core::diplomacy::Relation;
+        use legatum_core::view::AircraftView;
+
+        let build_base = || {
+            let mut v = ViewBuilder::new(30, 16)
+                .city(1, ME, off(4, 8), 4)
+                .city(2, PlayerId(2), off(11, 8), 4) // dist = 7 from ME city (within Bomber range 8, outside Fighter range 5)
+                .build();
+            v.diplomacy.legacy = false;
+            v.diplomacy.met = vec![TeamId(2)];
+            v.diplomacy.relations.push(Relation {
+                a: TeamId(0),
+                b: TeamId(2),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            });
+            v
+        };
+
+        let strike = |v: &PlayerView| {
+            let mut p = Planner::new(v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.can_strike_war_target(TeamId(2))
+        };
+
+        // 1. Scout-only on open land -> false (tighter than reachable_war_target).
+        let v_scout = ViewBuilder { view: build_base() }
+            .unit(10, ME, UnitKind::Scout, off(6, 8))
+            .build();
+        let p_scout = Planner::new(
+            &v_scout,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        assert!(p_scout.reachable_war_target(TeamId(2)));
+        assert!(
+            !strike(&v_scout),
+            "lone Scout must not satisfy can_strike_war_target"
+        );
+
+        // 2. Non-Scout combat unit with clear path -> true.
+        let v_ground = ViewBuilder { view: build_base() }
+            .unit(11, ME, UnitKind::Spearman, off(6, 8))
+            .build();
+        assert!(strike(&v_ground), "Spearman with open path can strike");
+
+        // 3. Bomber in range (dist 7 <= 8) with visible target city, zero ground units -> true.
+        let mut v_bomber = build_base();
+        v_bomber.cities[1].visible = true;
+        v_bomber.aircraft.push(AircraftView {
+            id: legatum_core::UnitId(50),
+            owner: ME,
+            kind: UnitKind::Bomber,
+            city: CityId(1),
+            hp: 100,
+            level: 0,
+            xp: 0,
+            xp_next: None,
+            promotions: Vec::new(),
+            promotion_choices: None,
+            name: None,
+            record: Default::default(),
+            upgrade_cost: None,
+            upgrade_options: Vec::new(),
+            resting_heal: Default::default(),
+        });
+        assert!(
+            strike(&v_bomber),
+            "Bomber in range of visible enemy city must satisfy can_strike_war_target"
+        );
+
+        // 4. Bomber in range of FOGGED (invisible) city -> false (air.rs visibility parity).
+        let mut v_fog_bomber = v_bomber.clone();
+        v_fog_bomber.cities[1].visible = false;
+        assert!(
+            !strike(&v_fog_bomber),
+            "Bomber cannot strike a fogged invisible enemy city"
+        );
+
+        // 5. Fighter out of range (dist 7 > Fighter range 5) -> false.
+        let mut v_fighter_far = v_bomber.clone();
+        v_fighter_far.aircraft[0].kind = UnitKind::Fighter;
+        assert!(
+            !strike(&v_fighter_far),
+            "Fighter out of range (dist 7 > 5) must return false"
+        );
+
+        // 6. Bomber out of range (dist 12 > 8) -> false, StealthBomber unlimited -> true.
+        let mut v_bomber_far = v_bomber.clone();
+        v_bomber_far.cities[1].pos = off(16, 8); // dist 12
+        assert!(
+            !strike(&v_bomber_far),
+            "Bomber out of range (dist 12 > 8) must return false"
+        );
+        v_bomber_far.aircraft[0].kind = UnitKind::StealthBomber;
+        assert!(
+            strike(&v_bomber_far),
+            "StealthBomber with unlimited range can strike visible distant city"
+        );
+
+        // 7. #4157 unmet contact guard: fogged city + unmet -> false even with ground unit.
+        let mut v_unmet = v_ground.clone();
+        v_unmet.diplomacy.met.clear();
+        v_unmet.cities[1].visible = false;
+        assert!(
+            !strike(&v_unmet),
+            "unmet enemy with no visible city/unit must return false"
+        );
+    }
+
+    #[test]
+    fn post_launch_unreachable_pledge_suppressed_while_pre_launch_and_zero_member_hold_preserved() {
+        use legatum_core::diplomacy::pact::{PactPart, PactView};
+        use legatum_core::diplomacy::{DiplomaticAction, Relation};
+        use legatum_core::view::VictoryHold;
+
+        // Build an unreachable Hard AI (only a Scout, zero combat units, zero aircraft) facing
+        // a high-wariness leader Team 2.
+        let make_pact_view =
+            |launched: Option<u32>, hold: bool, members: Vec<TeamId>, parts: Vec<PactPart>| {
+                let mut v = ViewBuilder::new(30, 16)
+                    .city(1, ME, off(4, 8), 4)
+                    .city(2, PlayerId(2), off(10, 8), 4)
+                    .unit(10, ME, UnitKind::Scout, off(5, 8))
+                    .build();
+                v.turn = 120;
+                v.diplomacy.legacy = false;
+                v.diplomacy.met = vec![TeamId(2), TeamId(3)];
+                for p in &mut v.players {
+                    p.alive = true;
+                    p.cities = if p.team == TeamId(2) { 6 } else { 2 };
+                    p.army = if p.team == TeamId(2) { 400 } else { 150 };
+                }
+                v.standings = [
+                    (TeamId(0), PlayerId(0), 2, None),
+                    (
+                        TeamId(2),
+                        PlayerId(2),
+                        if hold { 10 } else { 7 },
+                        hold.then_some(VictoryHold {
+                            turns_held: 2,
+                            turns_needed: 10,
+                        }),
+                    ),
+                    (TeamId(3), PlayerId(3), 2, None),
+                ]
+                .map(|(team, member, vp, victory_hold)| TeamStanding {
+                    team,
+                    members: vec![member],
+                    vp,
+                    target: 10,
+                    victory_hold,
+                })
+                .to_vec()
+                .into();
+                v.diplomacy.relations = vec![Relation {
+                    a: TeamId(0),
+                    b: TeamId(2),
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                }];
+                v.diplomacy.actions.push(DiplomaticAction {
+                    order: Order::DeclareWar {
+                        against: TeamId(2),
+                        breach: false,
+                    },
+                    effective_turn: 120,
+                    cost: 0,
+                    upkeep: 0,
+                    betrayal: false,
+                    new_wars: Vec::new(),
+                    calls: Vec::new(),
+                    also_agree: Vec::new(),
+                    blocked_reason: None,
+                });
+                v.diplomacy.pact = Some(PactView {
+                    target: TeamId(2),
+                    members,
+                    launched,
+                    strength: 150,
+                    target_strength: 400,
+                    launch_percent: 100,
+                    conquest: None,
+                    neighbour: false,
+                    join_blocked: None,
+                    parts,
+                });
+                v
+            };
+
+        let pledge_any_seed = |v: &PlayerView| {
+            (0..64u64).any(|seed| {
+                let mut p =
+                    Planner::new(v, Knobs::for_faction(Faction::India), Faction::India, seed);
+                p.difficulty = legatum_core::AiDifficulty::Hard;
+                assert!(!p.can_strike_war_target(TeamId(2)));
+                matches!(
+                    p.coalition_pledge(),
+                    Some(Order::Coalition {
+                        against: TeamId(2),
+                        join: true
+                    })
+                )
+            })
+        };
+
+        // 1. Pre-launch (launched = None, non-Hold): unreachable pledge MUST be preserved!
+        let v_pre = make_pact_view(None, false, vec![TeamId(3)], Vec::new());
+        assert!(
+            pledge_any_seed(&v_pre),
+            "pre-launch pledge must be preserved to protect coalition launch capacity"
+        );
+
+        // 2. Post-launch (launched = Some(110)): unreachable late joiner MUST be suppressed!
+        let v_post = make_pact_view(Some(110), false, vec![TeamId(3)], Vec::new());
+        assert!(
+            !pledge_any_seed(&v_post),
+            "post-launch unreachable coalition joiner must be suppressed"
+        );
+
+        // 3. Active Hold with >= 1 standing member -> unreachable joiner suppressed.
+        let v_hold_redundant = make_pact_view(
+            None,
+            true,
+            vec![TeamId(3)],
+            vec![PactPart {
+                team: TeamId(3),
+                army: 150,
+                distance: Some(6),
+                reach: 100,
+                no_city: None,
+                counted: true,
+                points: 150,
+            }],
+        );
+        assert!(
+            !pledge_any_seed(&v_hold_redundant),
+            "redundant unreachable joiner on active Hold with >=1 standing member must be suppressed"
+        );
+
+        // 4. Active Hold with 0 standing members -> unreachable joiner preserved to allow launch.
+        let v_hold_empty = make_pact_view(None, true, Vec::new(), Vec::new());
+        assert!(
+            pledge_any_seed(&v_hold_empty),
+            "active Hold with 0 standing members must still allow pledge"
+        );
+        let v_hold_uncounted = make_pact_view(
+            None,
+            true,
+            vec![TeamId(3)],
+            vec![PactPart {
+                team: TeamId(3),
+                army: 150,
+                distance: Some(6),
+                reach: 0,
+                no_city: None,
+                counted: false,
+                points: 0,
+            }],
+        );
+        assert!(
+            pledge_any_seed(&v_hold_uncounted),
+            "active Hold with only non-standing (counted=false) members must still allow pledge"
+        );
     }
 }

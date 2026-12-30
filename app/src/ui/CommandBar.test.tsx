@@ -253,10 +253,10 @@ it('names an improvement by its order, with what it does and costs, or why not',
   expect(first().querySelector('strong')?.textContent).toBe('Siege');
   cleanup();
   const remove = vi.fn();
-  render(<><div className="unit-panel"><ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={null} resource="Iron" frees primary={false} active={false} blocked={false} onClick={remove} tip="" /></div>
+  render(<><div className="unit-panel"><ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0} primary={false} active={false} blocked={false} onClick={remove} tip="" /></div>
     <CommandBar close={close} places={{ menu, sidebar: vi.fn() }} /></>);
   await search('remove siege');
-  expect(document.querySelector('.command-text')?.textContent).toContain('Half damage to Walls again · Frees 1 Iron');
+  expect(document.querySelector('.command-text')?.textContent).toContain('Half damage to Walls again');
   await userEvent.keyboard('{Enter}');
   expect(remove).toHaveBeenCalledOnce();
 });

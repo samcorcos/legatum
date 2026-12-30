@@ -18,6 +18,8 @@
 }
 .cost-part { display: inline-flex; align-items: center; gap: 6px; }
 .cost-amount { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; font-size: 13px; }
+/* Painted art is dark: it sits on its own pale disc, never bare on the red. */
+.cost-chip .resource-art-icon { box-sizing: border-box; width: 14px; height: 14px; padding: 1px; border-radius: 50%; background: var(--field); }
 .cost-after, .cost-when { font-weight: 500; }
 .cost-lead-chip { display: inline-flex; align-items: center; margin-right: 6px; padding: 2px 7px; border-radius: 3px; background: var(--good); color: var(--panel); box-shadow: 0 0 0 1px var(--good); font: 700 12px/1.25 var(--num-font); letter-spacing: 0; text-transform: none; white-space: nowrap; vertical-align: middle; }
 :disabled .cost-lead-chip { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--rule-2); }
@@ -37,6 +39,8 @@
 /* The Buy column is about 80 px wide: a chosen Buy wraps its price and what is left instead of spilling out. */
 .production-secondary .btn-buy { flex-wrap: nowrap; gap: 2px 3px; letter-spacing: 0.04em; }
 .production-secondary .btn-buy.active { flex-wrap: wrap; }
+/* Gold and materials take a line each: BUY goes above them. */
+.production-secondary .btn-buy:has(.cost-part + .cost-part) { flex-flow: column nowrap; }
 .production-secondary .btn-buy.active .cost-chip { max-width: 100%; }
 .production-secondary .btn-buy.active .cost-part { min-width: 0; flex-wrap: wrap; justify-content: center; row-gap: 1px; }
 .production-secondary .btn-buy.active .cost-after { white-space: normal; }

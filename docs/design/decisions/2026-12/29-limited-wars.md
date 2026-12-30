@@ -4,6 +4,8 @@ User, 29 December 2026: “every war is a war of extermination” in Civ, and he
 
 **Principle.** Almost every war in history was a limited war: fought for something, ended by a treaty, and most of what was taken was given back. A war here should be able to end the same way. Extermination stays possible, and it should be slow, tiring and dangerous.
 
+**Changed 30 December 2026:** the words “can't be razed” below no longer apply. An army can raze a city it occupies, one population a turn (user, issue 4196; `docs/design/decisions/2026-12/30-raze-occupied-cities.md`).
+
 **Decided for the beta** (`RuleExperiments::limited_wars`, off by default):
 
 - **Occupied is not owned.** A captured city keeps its legal owner. It pays nobody and can't be razed. An empire lives while it owns a city, held or not.

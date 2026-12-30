@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
-import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
+import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, guardLine, liberationLine, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
@@ -544,7 +544,7 @@ it('knows which captures are Celtic sacks: not a city the Celts founded, not an 
   expect(celticSack(celts, { founder: 1 }, me)).toBe(true);
   expect(celticSack(celts, { founder: me }, me)).toBe(false);
   expect(celticSack(celts, { founder: 1, original_capital: true }, me)).toBe(false);
-  // Limited wars: one freed for an owner you are not at War with goes home whole.
+  // Limited wars: a city freed for an owner you are not at War with goes home whole.
   expect(celticSack(celts, { founder: 1, occupied_from: me }, me)).toBe(false);
   const rival = view.players.find((p) => p.team !== view.team)!;
   const relation = (state: 'War' | 'Peace') => ({ ...celts, diplomacy: { ...celts.diplomacy, legacy: false, relations: [{ a: view.team, b: rival.team, state }] } }) as unknown as PlayerView;
@@ -552,6 +552,24 @@ it('knows which captures are Celtic sacks: not a city the Celts founded, not an 
   expect(celticSack(relation('Peace'), { founder: 1, occupied_from: rival.id }, me)).toBe(false);
   const others = { ...view, players: view.players.map((p) => (p.id === me ? { ...p, faction: 'Rome' as const } : p)) };
   expect(celticSack(others, { founder: 1 }, me)).toBe(false);
+});
+
+it('says whom a freed city goes back to, and that its guard cannot return (#4135)', () => {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const base = view.cities[0]!;
+  const city = { ...base, owner: rival.id, name: 'Bern', freed_for: null as number | null };
+  expect(liberationLine(view, 'Bern', view.me, true)).toBe('You free Bern. It returns to you.');
+  expect(liberationLine(view, 'Bern', view.me)).toBe('Bern returns to you unless a replacement arrives.');
+  const unit = { ...view.units.find((u) => u.owner === view.me)!, pos: base.pos };
+  const related = (state: 'Peace' | 'Alliance') => ({ ...view, cities: [city], diplomacy: { ...view.diplomacy, relations: [{ a: view.team, b: rival.team, state }], limited: { target: 3, memory: 20, gold_percent: 0 } } }) as unknown as PlayerView;
+  const held = related('Alliance');
+  expect(guardLine({ ...held, diplomacy: view.diplomacy } as unknown as PlayerView, { ...unit, military: true })).toBeNull();
+  expect(guardLine(held, { ...unit, military: true })).toMatch(/^Guards Bern until it leaves or .+ replaces? it\. Once out, it can't come back\.$/);
+  // Only an ally's city has a guard, and only a soldier guards.
+  expect(guardLine(related('Peace'), { ...unit, military: true })).toBeNull();
+  expect(guardLine(held, { ...unit, military: false })).toBeNull();
+  expect(guardLine({ ...held, cities: [{ ...city, owner: view.me }] } as unknown as PlayerView, { ...unit, military: true })).toBeNull();
+  expect(guardLine(held, { ...unit, military: true, owner: rival.id })).toBeNull();
 });
 
 it('says who does what in a pooled city assault, air strikes included (#2106)', () => {
@@ -712,6 +730,10 @@ describe('occupation lock experiment', () => {
     // A rival's unit held against you (#2104): the tile card names you in lower case.
     const theirs = { ...held, owner: rival.id, occupation_lock: view.me };
     expect(occupationTileLine(view, theirs)).toBe(`Garrison of ${city.name} · held here until Peace with you`);
+    // Razing the city frees the unit too.
+    const burning = { ...view, cities: view.cities.map((c) => (c.id === city.id ? { ...c, razing: true } : c)) };
+    expect(occupationRefusal(burning, held)).toBe(`${heldName} is garrisoning ${city.name} and cannot leave until Peace with the Mongols, or until ${city.name} is destroyed`);
+    expect(occupationLead(burning, held)).toBe(`Garrisoning ${city.name} until Peace with the Mongols, or until ${city.name} is destroyed.`);
     // Taken from an empire you haven't met (#2805): the tile card doesn't name it.
     const strangers = { ...view, diplomacy: { ...view.diplomacy, met: [], relations: [] } };
     expect(occupationTileLine(strangers, held)).toBe(`Garrison of ${city.name} · held here until Peace with an unknown empire`);

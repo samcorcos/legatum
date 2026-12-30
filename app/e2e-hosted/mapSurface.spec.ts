@@ -22,6 +22,7 @@ import { refsIn, resolveRef } from '../../tools/release/check-dist-refs-lib.mjs'
 import { clearOverlays } from './clearOverlays';
 import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../e2e/chromiumGpu';
 import { planTurn } from './soloMatch';
+import { guestConnection, hostLastStand } from './onlineViews';
 import { monitorSurface } from './surfaceMonitor';
 // @ts-expect-error plain .mjs helper without types
 import { startStaticServer } from './serve.mjs';
@@ -219,7 +220,8 @@ const holdable = (page: Page) => page.addInitScript(() => {
     const s = w.legatum.getState(), own = s.views![s.seat].units.find(u => u.owner === s.views![s.seat].me);
     for (let i = 0; i < 240 && waiting < 2; i++) {
       // A changed selection takes the slot an unchanged frame leaves free.
-      if (own && !s.observer.active) w.legatum.getState().select(i % 2 ? null : { kind: 'unit', id: own.id });
+      if (s.spectator.watching || !own) w.legatumMap.camera.x += i % 2 ? -1 : 1;
+      else if (!s.observer.active) w.legatum.getState().select(i % 2 ? null : { kind: 'unit', id: own.id });
       w.legatumMap.redraw();
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
@@ -1432,19 +1434,33 @@ test.describe('optional Rust map surface', () => {
 
   test.describe('online', () => {
     // An ordinary hosted build talks to the live relay, which no test may use.
+    test.describe.configure({ mode: 'default' }); // One Wrangler process owns the loopback port.
+    test.skip(!!process.env.LEGATUM_E2E_RELAY, 'These cases start their own local relay');
     test.skip(!readFileSync(new URL('../dist/_headers', import.meta.url), 'utf8').includes(E2E_RELAY), `Needs a build for ${E2E_RELAY}`);
+
+    // Keep both slots occupied until the new view has had a chance to paint.
+    async function busyGuest(guest: Page, audit: Awaited<ReturnType<typeof monitorSurface>>, frozen: boolean) {
+      expect(await guest.evaluate(() => (window as unknown as Host).holdGpu())).toBe(2);
+      const before = await audit.read();
+      if (frozen) await audit.freeze();
+      return async () => {
+        await guest.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+          (window as unknown as Host).releaseGpu();
+          resolve();
+        }))));
+        if (!frozen) {
+          await expect.poll(async () => (await audit.read()).draws).toBeGreaterThan(before.draws);
+          await mode(guest, '3d');
+        }
+      };
+    }
 
     for (const kept of [false, true]) test('a guest who drops out and comes back sees only its own new turn' + (kept ? ' (control: the old picture is kept, and reported)' : ''), async ({ page: guest, browser, baseURL, relay: _relay }) => {
       const { errors } = await watch(guest, baseURL!);
       await guest.emulateMedia({ reducedMotion: 'reduce' });
       const audit = await monitorSurface(guest, modulePath);
-      // The guest's own line to the relay, which the test can cut and hold down.
-      let down = false, cut = () => {};
-      await guest.routeWebSocket(url => url.host === new URL(E2E_RELAY).host, ws => {
-        if (down) { void ws.close(); return; }
-        const relayed = ws.connectToServer();
-        cut = () => { void ws.close(); void relayed.close(); };
-      });
+      const connection = await guestConnection(guest);
+      await holdable(guest);
       const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       const host = await context.newPage();
       await watch(host, baseURL!);
@@ -1460,14 +1476,16 @@ test.describe('optional Rust map surface', () => {
       await sendScout(guest);
       await endPlanning(guest);
       await expect(host.getByTestId('online-seat-1')).toContainText(/ready/i);
-      down = true;
-      if (kept) await audit.freeze();
-      cut();
+      await connection.check(host, 'playing');
+      connection.disconnect();
       await endPlanning(host);
       await expect(host.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
       expect((await snapshotOnline(guest)).turn).toBe(1);
-      down = false;
+      const release = await busyGuest(guest, audit, kept);
+      connection.reconnect();
       await expect(guest.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
+      await release();
+      await connection.check(host, 'playing');
       const back = await snapshotOnline(guest);
       expect(back.me).toBe(1);
       expect(back.fog).not.toEqual(before.fog);
@@ -1480,11 +1498,62 @@ test.describe('optional Rust map surface', () => {
         await clearOverlays(guest);
         await requestMode(guest, '3d');
         await mode(guest, '3d');
+        await connection.check(host, 'playing');
         expect((await snapshotOnline(guest)).fog).toEqual(back.fog);
         await audit.verdict(false);
       }
       expect(errors).toEqual([]);
       await context.close();
+    });
+
+    for (const freeze of ['none', 'elimination', 'seat change']) test(`a guest loses its last city and watches another seat (${freeze === 'none' ? 'live' : 'control: stale ' + freeze})`, async ({ page: guest, browser, baseURL, relay: _relay }) => {
+      const host = await browser.newPage({ baseURL, reducedMotion: 'reduce' });
+      try {
+        const { errors } = await watch(guest, baseURL!);
+        await watch(host, baseURL!);
+        await guest.emulateMedia({ reducedMotion: 'reduce' });
+        const audit = await monitorSurface(guest, modulePath);
+        const connection = await guestConnection(guest);
+        await holdable(guest);
+        await hostLastStand(host, guest);
+        const alive = await connection.check(host, 'playing');
+        expect(alive.players[1].alive).toBe(true);
+        expect(alive.cities.filter(c => c.owner === 1)).toHaveLength(1);
+        await requestMode(guest, '3d');
+        await mode(guest, '3d');
+        await guest.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
+        await expect(host.getByTestId('online-seat-1')).toContainText(/ready/i);
+        const release = await busyGuest(guest, audit, freeze === 'elimination');
+        await host.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
+        const perspective = guest.getByTestId('spectator-perspective');
+        await expect(perspective).toHaveValue('god');
+        await release();
+        const god = await connection.check(host, 'god');
+        const hostView = await snapshotOnline(host);
+        expect(hostView.me).toBe(0);
+        expect(hostView.fog).toContain(0);
+        expect(god.turn).toBe(alive.turn + 1);
+        expect(god.players[1].alive).toBe(false);
+        expect(god.finished).toBe(false);
+        await audit.verdict(freeze === 'elimination');
+        expect(errors).toEqual([]);
+        if (freeze === 'elimination') return;
+        await guest.getByRole('button', { name: 'Watch the rest of the game' }).click();
+        for (const next of [0, 2, 'god'] as const) {
+          await mode(guest, '3d');
+          const resume = await busyGuest(guest, audit, freeze === 'seat change');
+          await perspective.selectOption(String(next));
+          await expect(perspective).toHaveValue(String(next));
+          await resume();
+          const view = await connection.check(host, next);
+          expect(view.me).toBe(next === 'god' ? 1 : next);
+          if (next !== 'god') expect(view.tiles.some(t => !t.explored)).toBe(true);
+          if (next === 0) expect((await snapshotOnline(guest)).fog).toEqual(hostView.fog);
+          await audit.verdict(freeze === 'seat change');
+          expect(errors).toEqual([]);
+          if (freeze === 'seat change') return;
+        }
+      } finally { await host.close(); }
     });
   });
 });

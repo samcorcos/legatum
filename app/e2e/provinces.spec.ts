@@ -42,6 +42,8 @@ function provincesSave() {
   const cityAt = ([col, row]: readonly [number, number]) => { const h = fromOffset(col, row); return f.cities.find((c) => c.pos.q === h.q && c.pos.r === h.r)!; };
   const hand = HAND.map((at) => cityAt(at).id), governed = GOVERNED.map((at) => cityAt(at).id), taken = cityAt(TAKEN);
   f.turn = TURN;
+  // Iron for a Forge in each governed city: governors ask only when it is there.
+  f.players[0]!.stock = { Iron: 20 };
   for (const c of f.cities) { c.population = 5; c.food = 0; c.producing = hand.includes(c.id) ? { kind: 'Unit', unit: 'Spearman' } : null; c.buildings = ['Granary', 'Workshop', 'Library']; }
   // Two rings of land each, so neighbours share a border.
   for (const c of f.cities) for (const h of within(c.pos, 2)) {
@@ -76,6 +78,16 @@ const fix = provincesSave();
 const select = (page: Page, kind: 'city' | 'unit', id: number) => page.evaluate(({ kind, id }) => (window as unknown as GameWindow).legatum.getState().select({ kind, id }, true), { kind, id });
 const orders = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat] ?? []; });
 const detail = (page: Page, id: number) => page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.cities.find((c) => c.id === id)!.detail!; }, id);
+async function checkNotice(page: Page) {
+  const notice = page.locator('.decision-notice');
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  const line = (await notice.boundingBox())!;
+  for (const selector of ['.pv-prompts', '.lens-legend', '.unit-panel', '.minimap']) {
+    const box = (await page.locator(selector).boundingBox())!;
+    expect(line.x + line.width <= box.x || line.x >= box.x + box.width ||
+      line.y + line.height <= box.y || line.y >= box.y + box.height, `Undo clears ${selector}`).toBe(true);
+  }
+}
 async function shot(page: Page, info: TestInfo, name: string) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.waitForTimeout(SHOTS ? 1200 : 0);
@@ -95,10 +107,12 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await openGame(page, fix.game, { turn: TURN });
     const prompts = page.getByTestId('province-prompts');
 
-    // Two cities ask; one Iron each is there. A yes puts the Forge ahead of the governor's build, a no is an order too.
+    // Two cities ask: there is Iron for both. A yes puts the Forge ahead of the governor's build, a no is an order too.
     await expect(prompts.getByTestId('forge-ask')).toHaveCount(2);
     await shot(page, info, `forge-${tag}`);
     await prompts.getByRole('button', { name: /^No Forge in/ }).first().click();
+    await checkNotice(page);
+    await shot(page, info, `one-answer-${tag}`);
     await prompts.getByRole('button', { name: /^No Forge in/ }).first().click();
     await expect(prompts).toHaveCount(0);
     expect((await orders(page)).map((o) => o.type)).toEqual(['DeclineForge', 'DeclineForge']);
@@ -154,9 +168,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(offer).toHaveCount(0);
     for (let n = await page.getByTestId('forge-ask').count(); n > 0; n--) await page.getByRole('button', { name: /^No Forge in/ }).first().click();
     await expect(offer.getByTestId('replacement').first()).toBeVisible();
-    // The line about the last answer never covers the card.
-    const [card, line] = [await page.getByTestId('province-prompts').boundingBox(), await page.locator('.decision-notice').boundingBox()];
-    expect(line!.y).toBeGreaterThanOrEqual(card!.y + card!.height);
+    await checkNotice(page);
     await shot(page, info, `offer-${tag}`);
     await offer.getByRole('button', { name: /^No, / }).click();
     await expect(offer).toHaveCount(0);

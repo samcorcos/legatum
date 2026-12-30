@@ -247,10 +247,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '95t5-hall-placed-panel-top');
     await stageHallReport(page, [
       { type: 'ProductionCompleted', city: f.b, owner: 0, item: { kind: 'Wonder', building: 'YamRelayStation', tile: { q: f.hallPos.q + 1, r: f.hallPos.r } } },
-      { type: 'MissionCompleted', player: 0, chapter: 4, route: 2, city: f.b, name: 'Sarai', vp: 1 },
+      { type: 'MissionCompleted', player: 0, chapter: 2, route: 1, city: f.b, name: 'Sarai', vp: 1 },
     ]);
     const award = page.getByRole('dialog', { name: /^VP scored: \+1\./ }); // gate-allow: the app builds this from the points
-    await expect(award.getByRole('heading', { name: 'Carry the khan’s pass' })).toBeVisible();
+    await expect(award.getByRole('heading', { name: 'Build the horse post' })).toBeVisible();
     await expect(award.getByTestId('vp-how')).toHaveText('You completed this mission in Sarai.');
     await shot(page, size, '95u-hall-built-moment');
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });

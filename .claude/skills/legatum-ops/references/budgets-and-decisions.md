@@ -6,7 +6,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 
 # Legatum operations playbook (self-updating)
 
-Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep entries short, dated where useful, and delete anything proven wrong.
+Keep entries short, dated where useful, and delete anything proven wrong.
 
 ## Principle: question every requirement first (user, 2026-10-04)
 Order of work: question, delete, simplify, accelerate, automate. Efficiently doing something that shouldn't be done at all is the first waste to remove. The supervisor missed that per-branch balance sims were unnecessary; the user caught it. Each run must name a requirement questioned and its verdict.

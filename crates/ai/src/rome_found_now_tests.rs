@@ -345,18 +345,11 @@ fn second_veteran_founds_when_first_takes_the_last_spare_iron() {
         u.upgrade_need = Some(legatum_core::Resource::Iron);
         u.upgrade_supply_blocker = None;
     }
-    v.supply.push(legatum_core::resources::SupplyView {
-        resource: legatum_core::Resource::Iron,
-        revealed_by: None,
-        revealed: true,
-        supplied: Default::default(),
-        deposits: Vec::new(),
-        used: Default::default(),
-        idle: Vec::new(),
-        undelivered: Vec::new(),
-        held: Vec::new(),
-        spare: 1,
-    });
+    v.stockpiles.push(crate::fixture::stockpile(
+        legatum_core::SupplyKind::Iron,
+        10,
+        0,
+    ));
     let mut p = hard(&v, 1);
     p.plan_settlers();
     let upgrades: Vec<UnitId> = p
@@ -747,4 +740,17 @@ fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream()
         }),
         "non-Spartan neutral force at peace must keep rome_capital_melee_stream: {orders_egypt:?}"
     );
+}
+
+#[test]
+fn rome_founds_with_a_veteran_on_every_difficulty() {
+    let base = at_peace(rome(2).build());
+    let (a, _) = sites(&base);
+    let v = at_peace(veteran(rome(2), 1, a, 100).build());
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        let mut p = planner(&v, 7);
+        p.difficulty = difficulty;
+        p.plan_settlers();
+        assert!(founds(&p, 1), "{difficulty:?}: {:?}", p.orders);
+    }
 }

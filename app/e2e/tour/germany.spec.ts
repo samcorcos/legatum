@@ -1,5 +1,5 @@
 // Screen tour, the Germany rework (2026-11-05 and 2026-11-15): the Ruhr Foundry in the Forge slot (+6 Production), double
-// strategic supply and no movement penalty. Every surface the rework touched: the build card, the Iron Working unlock
+// strategic deposits and no movement penalty. Every surface the rework touched: the build card, the Iron Working unlock
 // card, the supply chip and its tooltip, a German Iron deposit's tile card, the unit panel's Moves tooltip, a city with
 // a Ruhr Foundry (its Food breakdown) and the Factory card that upgrades it.
 // Run alone with `npx playwright test e2e/tour/germany`; shots land in test-results/screen-tour/<size>/germany/.
@@ -9,7 +9,7 @@ import { ring } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
 import { researchFixture } from '../../src/test/researchFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
-import { spawnUnit, resolveFixture } from '../../src/test/fixtureEngine';
+import { spawnUnit } from '../../src/test/fixtureEngine';
 import { momentsForTurn } from '../../src/celebrate/moments';
 import { contextFromViews, formatEvents } from '../../src/format';
 import type { TechId } from '../../src/types';
@@ -19,7 +19,7 @@ test.describe.configure({ mode: 'parallel' });
 
 const park = (page: Page) => page.mouse.move(2, page.viewportSize()!.height - 2);
 
-/** A German capital of population 5 with a Workshop, its own Iron deposit and two Pikemen. */
+/** A German capital of population 5 with a Workshop, its own Iron deposit, 20 Iron and two Pikemen. */
 function germanCity(opts: { foundry?: boolean; factory?: boolean; techs?: TechId[] } = {}) {
   const s = improvementCity({ techs: ['IronWorking', 'Mathematics', 'Engineering', 'Feudalism', ...(opts.techs ?? [])] });
   s.players[0].faction = 'Germany';
@@ -27,8 +27,7 @@ function germanCity(opts: { foundry?: boolean; factory?: boolean; techs?: TechId
   c.buildings.push(opts.factory ? 'Factory' : opts.foundry ? 'Forge' : 'Workshop');
   const spots = ring(c.pos, 1);
   const units = [spots[1], spots[2]].map((at) => spawnUnit(s, 0, 'Pikeman', at, false));
-  const after = resolveFixture(s);
-  for (const p of s.players) p.supply = after.players[p.id].supply;
+  s.players[0].stock = { Iron: 20 };
   const iron = ring(c.pos, 3)[2];
   return { s, city: c, units, iron };
 }
@@ -144,7 +143,7 @@ for (const size of SIZES) test.describe(`germany ${size.name}`, () => {
     await expect(guide).toBeVisible();
     for (const [button, needle, name] of [
       [/Cities & research/, 'Ruhr Foundry replaces the Forge', 'g30-guide-cities'],
-      [/Cities & research/, 'German deposits supply twice as much', 'g31-guide-supply'],
+      [/Cities & research/, 'German deposits give twice as much', 'g31-guide-supply'],
       [/The victory race/, 'Ruhr Foundries (Germany)', 'g32-guide-goal'],
       [/The peoples/, 'Germany', 'g33-guide-peoples'],
       [/The peoples/, 'Ruhr Foundry replaces Forge', 'g34-guide-peoples-germany-card'],

@@ -15,7 +15,9 @@ use legatum_client::air::{
 };
 use legatum_core::diplomacy::{DiplomaticAction, RelationState};
 use legatum_core::forecast::{BattleForecast, BombardForecast, GarrisonForecast, WallsForecast};
-use legatum_core::resources::{SupplyView, unit_need};
+use legatum_core::industry::SupplyKind;
+use legatum_core::resources::unit_need;
+use legatum_core::stockpile::StockpileView;
 use legatum_core::view::{AircraftUpgradeOption, BarbarianCampView, PlayerView};
 use legatum_core::*;
 
@@ -978,12 +980,29 @@ fn spots_deduplication_twin_suffix_and_surprise_war_strikes() {
     ));
 }
 
+/// A stockpile row: what is held, with nothing coming in.
+fn held(kind: SupplyKind, held: i32) -> StockpileView {
+    StockpileView {
+        kind,
+        revealed_by: None,
+        revealed: true,
+        held,
+        set_aside: 0,
+        set_aside_by: Vec::new(),
+        keep: legatum_core::stockpile::KEPT,
+        works_take: 0,
+        comes_in: 0,
+        income: Default::default(),
+        hint: "No more comes in.".into(),
+        deposits: Vec::new(),
+    }
+}
+
 #[test]
-fn bomber_upgrades_reuse_machines_for_microchips_and_keep_munitions() {
+fn bomber_upgrades_cost_the_goods_the_bomber_did_not_use() {
     let (mut view, _, _, id) = wing(None, RelationState::War);
     view.rule_experiments.industry = true;
     view.economy.gold = 500;
-    view.supply.clear();
     let mut plane = aircraft_view(&view, id).clone();
     plane.kind = UnitKind::Bomber;
     plane.upgrade_options = vec![AircraftUpgradeOption {
@@ -991,52 +1010,25 @@ fn bomber_upgrades_reuse_machines_for_microchips_and_keep_munitions() {
         to: UnitKind::JetBomber,
         cost: 100,
     }];
-    assert!(
-        air_upgrades(&view, &plane, &[])[0]
-            .blocker
-            .as_deref()
-            .unwrap()
-            .contains("Microchip")
-    );
-    view.industry = Some(legatum_core::industry::IndustryView {
-        machines_used: 1,
-        steel_supply: 1,
-        factory_cities: vec![plane.city],
-        chip_fab_cities: vec![plane.city],
-        silicon_available: 1,
-        oil_available: 1,
-        ..Default::default()
-    });
-    assert!(
-        air_upgrades(&view, &plane, &[])[0]
-            .blocker
-            .as_deref()
-            .unwrap()
-            .contains("extra Oil")
-    );
-    view.industry.as_mut().unwrap().nuclear_fission = true;
-    let row = |a: &legatum_core::view::AircraftView| air_upgrades(&view, a, &[]).remove(0);
-    assert_eq!(row(&plane).blocker, None);
+    let mut row = |chips, munitions| {
+        view.stockpiles = vec![
+            held(SupplyKind::Microchips, chips),
+            held(SupplyKind::Munitions, munitions),
+        ]
+        .into();
+        air_upgrades(&view, &plane, &[]).remove(0)
+    };
+    // A Bomber already carries Munitions, so only the Microchips are new.
+    assert_eq!(row(10, 0).uses.as_deref(), Some("Costs 10 Microchips"));
+    assert_eq!(row(10, 0).blocker, None);
     assert_eq!(
-        row(&plane).uses.as_deref(),
-        Some("Uses 1 Microchip · 1 Munitions")
+        row(9, 0).blocker.as_deref(),
+        Some("Needs 10 Microchips: you have 9. No more comes in.")
     );
-    plane.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Machines);
-    plane.also_unsupplied = Some(legatum_core::ManufacturedGood::Munitions);
-    assert_eq!(row(&plane).blocker.as_deref(), Some("Requires Munitions."));
-    plane.unsupplied_manufactured = None;
-    plane.also_unsupplied = None;
-    plane.kind = UnitKind::JetBomber;
-    plane.upgrade_options[0].to = UnitKind::StealthBomber;
-    assert_eq!(
-        row(&plane).uses.as_deref(),
-        Some("Uses 1 Microchip · 1 Munitions")
-    );
-    assert_eq!(row(&plane).blocker, None);
 }
 
 #[test]
-fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
+fn air_upgrades_gold_and_stockpile_blockers_and_strike_outcomes() {
     let (mut vp, _, _, bp) = wing(None, RelationState::War);
     vp.economy.gold = 100;
     let mut biplane = aircraft_view(&vp, bp).clone();
@@ -1080,23 +1072,12 @@ fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
         .is_empty()
     );
 
-    // Resource transition (JetFighter -> StealthFighter) checks spare supply.
+    // Resource transition (JetFighter -> StealthFighter) takes 10 of the new material.
     if let Some(new_res) =
         unit_need(UnitKind::StealthFighter).filter(|r| Some(*r) != unit_need(UnitKind::JetFighter))
     {
-        vp.supply.retain(|s| s.resource != new_res);
-        vp.supply.push(SupplyView {
-            resource: new_res,
-            revealed_by: None,
-            revealed: true,
-            supplied: legatum_core::Breakdown::default(),
-            deposits: Vec::new(),
-            used: legatum_core::Breakdown::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 0,
-        });
+        let kind = SupplyKind::from_resource(new_res).unwrap();
+        vp.stockpiles = vec![held(kind, 9)].into();
         let mut jet = biplane.clone();
         jet.kind = UnitKind::JetFighter;
         jet.upgrade_options = vec![AircraftUpgradeOption {
@@ -1109,7 +1090,7 @@ fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
             jet_rows[0].blocker.as_deref(),
             Some(
                 format!(
-                    "Needs 1 spare {} supply, and you have none.",
+                    "Needs 10 {}: you have 9. No more comes in.",
                     legatum_core::resources::name(new_res)
                 )
                 .as_str()

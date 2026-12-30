@@ -17,6 +17,7 @@ mod scenario_cut;
 mod scenario_told;
 mod seat_record;
 mod stats;
+mod stock_telemetry;
 mod telemetry;
 mod vp_race;
 

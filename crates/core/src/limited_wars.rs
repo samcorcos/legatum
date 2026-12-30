@@ -1,8 +1,8 @@
 //! Limited wars (Beta, `RuleExperiments::limited_wars`, issue 4041): armies occupy, treaties annex.
 //!
 //! `City::owner` is the empire whose army holds the city; `City::occupied_from` is its legal owner
-//! while the two differ. An occupied city pays nobody (`is_occupied`), scores
-//! nothing and can't be razed. It becomes the occupier's only by a settlement: either side offers
+//! while the two differ. An occupied city pays nobody (`is_occupied`) and scores nothing. Its
+//! occupier may only burn it down (`Order::Raze`), or gain it by a settlement: either side offers
 //! Peace naming the cities that change hands (`Order::ProposeSettlement`), and every other occupied
 //! city goes home. A side may also ask for a city it does not hold.
 //!
@@ -54,12 +54,12 @@ pub struct LimitedWars {
     /// a team that helped kill it, and the unit.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub fallen: BTreeSet<(TeamId, TeamId, UnitId)>,
-    /// This turn's cities sacked or bombarded away, until its end counts them.
+    /// This turn's cities sacked, bombarded or razed away, until its end counts them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub destroyed: Vec<Destroyed>,
 }
 
-/// A city destroyed in battle: its legal owner's team bears the loss, not its occupier's.
+/// A city destroyed in a War: its legal owner's team bears the loss, not its occupier's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Destroyed {
     pub legal: TeamId,
@@ -203,6 +203,21 @@ pub fn owned_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &Cit
 /// Why an occupied city can't build or buy.
 pub fn occupied_refusal(city: &str) -> String {
     format!("{city} is occupied: keep it in a Peace first")
+}
+
+/// Why `city`'s occupier can't raze it; `None` for a city that is not occupied.
+pub(crate) fn raze_refusal(state: &GameState, city: &City) -> Option<String> {
+    if !is_occupied(state, city) {
+        return None;
+    }
+    if !state.at_war(legal_owner(state, city), city.owner) {
+        return Some(format!(
+            "You are not at War with the owner of {}",
+            city.name
+        ));
+    }
+    (!crate::provinces::city_garrisoned(state, city))
+        .then(|| format!("{} needs your military unit in it to be razed", city.name))
 }
 
 /// Whether `captor` frees `city` for a legal owner it is not at War with: its own team, or an
@@ -596,9 +611,11 @@ pub(crate) fn restore_capital(state: &mut GameState, city: CityId) {
     }
 }
 
+/// Give `city` back whole. The units in it leave, unless a friend's army `freed` it.
 pub(crate) fn send_home(
     state: &mut GameState,
     city: CityId,
+    freed: bool,
     events: &mut Vec<Event>,
 ) -> Option<SettledCity> {
     let c = state.cities.get(&city).filter(|c| is_occupied(state, c))?;
@@ -609,7 +626,11 @@ pub(crate) fn send_home(
         holder: c.owner,
         to: c.occupied_from?,
     };
-    crate::buy_city::transfer_city(state, city, row.to, events);
+    if freed {
+        crate::buy_city::hand_over(state, city, row.to, events);
+    } else {
+        crate::buy_city::transfer_city(state, city, row.to, events);
+    }
     state.cities.get_mut(&city).expect("transferred").resistance = 0;
     restore_capital(state, city);
     Some(row)
@@ -624,7 +645,7 @@ pub(crate) fn release_occupations(state: &mut GameState, p: PlayerId, events: &m
         .collect();
     let returned: Vec<SettledCity> = held
         .into_iter()
-        .filter_map(|c| send_home(state, c, events))
+        .filter_map(|c| send_home(state, c, false, events))
         .collect();
     if !returned.is_empty() {
         events.push(Event::WarSettled {
@@ -666,7 +687,7 @@ pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
     }
 }
 
-/// `by` sacks or bombards `city` away; call before it goes. Destroying your own team's city, held
+/// `by` sacks, bombards or razes `city` away; call before it goes. Destroying your own team's city, held
 /// by an enemy, is no conquest.
 pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
     let c = &state.cities[&city];
@@ -859,7 +880,10 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
         };
         add_points(&mut d, state.team_of(to), next_turn, city_points(c));
         if c.occupied_from.is_some() {
-            state.cities.get_mut(&id).expect("checked").occupied_from = None;
+            // Peace stops a raze, whoever gets the city.
+            let c = state.cities.get_mut(&id).expect("checked");
+            c.occupied_from = None;
+            c.razing = false;
         } else {
             crate::buy_city::transfer_city(state, id, to, events);
             if crate::data::never_walls(
@@ -901,7 +925,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
         .retain(|c| next_turn < c.turn + CONQUEST_TURNS);
     state.diplomacy = Some(d);
     for id in home {
-        if let Some(row) = send_home(state, id, events) {
+        if let Some(row) = send_home(state, id, false, events) {
             let war = pair(state.team_of(row.legal), state.team_of(row.holder));
             reports.entry(war).or_default().1.push(row);
         }
@@ -917,7 +941,6 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
         }
         crate::rules::units::check_elimination(state, events);
         crate::diplomacy::tidy_after_settlements(state, next_turn, events);
-        crate::resources::update_supply(state, events);
     }
     if let Some(mut d) = state.diplomacy.take() {
         sync_tolls(state, &mut d, next_turn);
@@ -1029,7 +1052,7 @@ pub struct LimitedWarsView {
     pub gold_percent: i32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConquestView {
     pub team: TeamId,
     pub points: i32,
@@ -1037,6 +1060,17 @@ pub struct ConquestView {
     /// turn (a turn later): older conquests may be forgotten first.
     pub at_signing: i32,
     pub at_answer: i32,
+    /// The viewer's own team only: the turns on which conquests are forgotten, and their points.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fades: Vec<(u32, i32)>,
+}
+
+impl ConquestView {
+    /// The viewer's points still remembered on `turn`.
+    pub fn remembered(&self, turn: u32) -> i32 {
+        let gone = self.fades.iter().filter(|(t, _)| *t <= turn);
+        self.points - gone.map(|(_, points)| points).sum::<i32>()
+    }
 }
 
 /// One War of the viewer's.
@@ -1127,11 +1161,15 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
         .teams()
         .into_iter()
         .filter(|t| state.team_alive(*t))
-        .map(|team| ConquestView {
-            team,
-            points: points_in(&d.limited, team, state.turn),
-            at_signing: points_in(&d.limited, team, state.turn + 1),
-            at_answer: points_in(&d.limited, team, state.turn + 2),
+        .map(|t| ConquestView {
+            team: t,
+            points: points_in(&d.limited, t, state.turn),
+            at_signing: points_in(&d.limited, t, state.turn + 1),
+            at_answer: points_in(&d.limited, t, state.turn + 2),
+            fades: (d.limited.conquests.iter())
+                .filter(|c| t == team && c.team == t && state.turn < c.turn + CONQUEST_TURNS)
+                .map(|c| (c.turn + CONQUEST_TURNS, c.points))
+                .collect(),
         })
         .filter(|c| c.points > 0)
         .collect();

@@ -7,14 +7,16 @@ to act on recommendations that can be undone; the maintainer has not judged this
 **Decision.** Each build is one row:
 
 - Left: its painting, 52 px wide. The place in the queue and a resource medal sit on the painting.
-- Middle: name and cost, the unit's class, one line on what is special, then paid upkeep in red.
-- Right: "Build →" with the turns under it. Buy, with its red price, is smaller and quieter below. The whole row builds.
+- Middle: name and cost, the unit's class with the materials it costs ("10 Machines · 10 Munitions"), one line on what is
+  special, then paid upkeep in red.
+- Right: "Build →" with the turns under it. Buy, with its red price in Gold and materials, is smaller and quieter below. The whole row builds.
 
 An i button on the painting opens the details by click, tap or keyboard: what the class beats, the full rule, later
 upgrades, breakdowns, and "No upkeep". It replaces the "More" line and the browser tooltips on improvements and wonders.
 
 Costs, population cost, kept progress, free unit slots, special abilities and the reason a build is blocked stay on the row.
-A newer unit held back by a resource stays under the unit the city can build now, with its class, the resource and its queue button.
+A build short of a material says what it needs, what you have and when you will have enough, under its row ([stockpiles](30-stockpiles.md)).
+A newer unit held back by a material stays under the unit the city can build now, with its class, the material and its queue button.
 
 An idle city with an empty queue no longer shows an empty "Now producing" bar or an empty queue. Production it has
 stored stands beside the heading. A province still says what its governor builds, or that the governor picks at turn end.

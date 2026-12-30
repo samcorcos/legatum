@@ -61,7 +61,10 @@ fn units_and_banners_match_the_web_map() {
     let (w, h) = (1200u32, 800u32);
     let cam = Camera::on_tile(20, 23, 1.2);
     let mut frame = |save: &str, dump: &str| {
-        let view = common::view(save);
+        let mut view = common::view(save);
+        // The web map drew Thun under older rules, two turns nearer to growing.
+        let thun = view.cities.iter_mut().find(|c| c.name == "Thun").unwrap();
+        thun.detail.as_mut().unwrap().turns_to_grow = Some(12);
         let mut chunks = Chunks::new(&view, art.clone(), 1.0, false);
         let mut pieces = Pieces::new(art.clone(), 1.0, false);
         pieces.update(&view);

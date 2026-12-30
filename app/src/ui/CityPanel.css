@@ -86,7 +86,7 @@
 .production-secondary button { min-height: 22px; height: auto; padding: 1px 3px; border: 0; background: none; box-shadow: none; font-size: 11px; color: var(--accent); cursor: pointer; }
 .production-secondary .btn-buy { justify-content: center; min-width: 0; padding: 1px 3px 1px 5px; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink); text-transform: none; }
 /* Buy is the quieter of the row's two actions: its price stays signed and red, without the filled chip. */
-.production-secondary .btn-buy:not(.active):not(:disabled) .cost-chip { background: none; box-shadow: none; color: var(--spend); }
+.production-secondary .btn-buy:not(.active):not(:disabled) .cost-chip { padding: 1px; background: none; box-shadow: none; color: var(--spend); }
 .production-secondary .btn-buy:disabled .cost-chip { box-shadow: none; }
 .production-secondary .btn-buy.active { color: var(--primary-ink); background: var(--primary-bg); border-color: var(--primary-bg); }
 .production-secondary button:disabled { cursor: default; color: var(--muted); }

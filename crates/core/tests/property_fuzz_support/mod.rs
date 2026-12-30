@@ -516,10 +516,9 @@ pub fn generate(state: &GameState, seed: u64, step: usize) -> (Orders, Orders) {
                             .map(|building| ProductionItem::Building { building }),
                     )
                     .filter(|&item| economy::can_produce(state, city, item))
-                    // A strategic item also needs spare Iron or Coal supply
-                    // source: territory now follows population, so a city often lacks one.
+                    // A strategic item also needs its materials in stock: territory now follows population, so a city often lacks one.
                     .filter(|&item| {
-                        legatum_core::resources::start_blocker(state, city, item).is_none()
+                        legatum_core::stockpile::start_blocker(state, city, item).is_none()
                     })
                     .collect();
                 if !candidates.is_empty() {
