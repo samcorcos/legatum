@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 200 (2026-12-29).** The Mongols' Silk Road (#4237, see `factions.md`): each city joined by road to another of theirs earns +1 Gold. It replaces +2 Gold for a Market 8 or more hexes from the capital, and the `mongols-commerce-gold` experiment is gone. Save shape unchanged.
+
 **Rules 199 (2026-12-30).** New maps group Niter, Coal, Oil and Silicon in fields (#4161, see `economy-and-purchases.md`). Stored maps and save shape are unchanged.
 
 **Rules 198 (2026-12-29).** Only in Limited Wars (Beta), an occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.

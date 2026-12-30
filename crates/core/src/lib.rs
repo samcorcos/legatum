@@ -203,7 +203,8 @@ pub mod rules;
 /// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
 /// 199: Group late deposits into fields on newly generated maps (#4161).
-pub const RULES_VERSION: u32 = 199;
+/// 200: The Mongols' Silk Road (#4237): each city joined by road to another of theirs earns +1 Gold, in place of +2 Gold for a Market 8 or more tiles from the capital. Save shape unchanged.
+pub const RULES_VERSION: u32 = 200;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
