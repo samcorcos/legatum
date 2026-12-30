@@ -50,6 +50,45 @@ pub const ALLIANCE_ACQUAINTANCE_TURNS: u32 = 15;
 /// `other` is fighting or opposing it).
 pub const ALLIANCE_EXIT_HYSTERESIS_TURNS: u32 = 5;
 
+/// Alliance duration (turns) at or below which a partner's unilateral exit receives full weight.
+pub(crate) const QUICK_EXIT_FULL_DURATION: u32 = 10;
+/// Alliance duration (turns) at or above which a partner's exit receives zero penalty.
+pub(crate) const QUICK_EXIT_ZERO_DURATION: u32 = 30;
+/// Alliance score penalty per full-weight quick exit (`-30` => `+300` Gold at 10 Gold/point).
+pub(crate) const QUICK_EXIT_BASE_PENALTY: i32 = 30;
+/// Maximum stacked quick-exit score penalty across multiple incidents (`-90`).
+pub(crate) const QUICK_EXIT_MAX_PENALTY: i32 = 90;
+/// Turns after a quick exit during which the penalty holds at full strength.
+pub(crate) const QUICK_EXIT_DECAY_START: u32 = 40;
+/// Turns after a quick exit at which the penalty has decayed to zero and is pruned.
+pub(crate) const QUICK_EXIT_DECAY_END: u32 = 60;
+
+/// Duration weight (`0..=100` percent) for a partner leaving an Alliance after `duration` turns:
+/// `100%` at `<= 10` turns, falling linearly to `0%` at `>= 30` turns.
+pub(crate) fn quick_exit_duration_weight_pct(duration: u32) -> u8 {
+    if duration <= QUICK_EXIT_FULL_DURATION {
+        100
+    } else if duration >= QUICK_EXIT_ZERO_DURATION {
+        0
+    } else {
+        let span = QUICK_EXIT_ZERO_DURATION - QUICK_EXIT_FULL_DURATION;
+        ((QUICK_EXIT_ZERO_DURATION - duration) * 100 / span) as u8
+    }
+}
+
+/// Decay weight (`0..=100` percent) for a recorded quick exit after `age` turns:
+/// `100%` through `40` turns, falling linearly to `0%` at `>= 60` turns.
+pub(crate) fn quick_exit_decay_weight_pct(age: u32) -> i32 {
+    if age <= QUICK_EXIT_DECAY_START {
+        100
+    } else if age >= QUICK_EXIT_DECAY_END {
+        0
+    } else {
+        let span = QUICK_EXIT_DECAY_END - QUICK_EXIT_DECAY_START;
+        ((QUICK_EXIT_DECAY_END - age) * 100 / span) as i32
+    }
+}
+
 /// Minimum turns of war we declared or voluntarily joined before normal Peace scoring drops
 /// its fresh-war commitment penalty (and `win_plan` stops guarding `dogpile_peace`).
 pub(crate) const FRESH_WAR_TURNS: u32 = 5;
@@ -1091,6 +1130,208 @@ impl Planner<'_> {
         !hold_emergency
     }
 
+    /// Whether our team is currently the public coalition leader, active `pact.target`, at or
+    /// above the near-victory Alliance exit threshold, or on a Victory Hold (Principle 6: a
+    /// partner leaving us under these conditions is never penalized as a quick exit).
+    fn we_are_public_leader_or_hold(&self) -> bool {
+        let v = self.view();
+        crate::hold::own_hold(v).is_some()
+            || v.diplomacy
+                .pact
+                .as_ref()
+                .is_some_and(|p| p.target == v.team)
+            || coalition_target(v) == Some(v.team)
+            || progress(v, v.team) >= (self.decisions.ally_progress_limit as u32)
+    }
+
+    /// Reconcile bilateral Alliance memory once at the start of planning (before `choose_plan`) so
+    /// both live replies and `suggest_deal_gold` quotes see the exact same quick-exit incidents.
+    /// Guarded by `last_seen_turn`: same-turn replans are no-ops, and multi-turn gaps or older
+    /// saves (`None`) reset the baseline without recording false incidents.
+    pub(crate) fn reconcile_alliance_memory(&mut self) {
+        let v = self.view();
+        if v.diplomacy.legacy {
+            return;
+        }
+        let turn = v.turn;
+        let prev_turn = self.campaigns.plan.last_seen_turn;
+        if prev_turn == Some(turn) {
+            return;
+        }
+
+        // Always prune expired incidents before evaluating or saving the new baseline.
+        self.campaigns
+            .plan
+            .quick_alliance_exits
+            .retain(|_, incidents| {
+                incidents.retain(|&(exit_turn, weight_pct)| {
+                    weight_pct > 0 && turn.saturating_sub(exit_turn) < QUICK_EXIT_DECAY_END
+                });
+                !incidents.is_empty()
+            });
+
+        let consecutive = prev_turn.is_some_and(|prev| prev.saturating_add(1) == turn);
+        if consecutive && !self.campaigns.plan.prev_allies.is_empty() {
+            let multi_player_team = v
+                .players
+                .iter()
+                .filter(|p| p.team == v.team && p.alive)
+                .count()
+                > 1;
+            let side_went_to_war = self.campaigns.plan.prev_side.iter().any(|&a| {
+                self.campaigns
+                    .plan
+                    .prev_side
+                    .iter()
+                    .any(|&b| a < b && v.teams_at_war(a, b))
+            });
+            let we_were_leader =
+                self.campaigns.plan.prev_was_leader || self.we_are_public_leader_or_hold();
+
+            if !multi_player_team && !side_went_to_war && !we_were_leader {
+                let mut recorded = Vec::new();
+                for (&other, &started_turn) in &self.campaigns.plan.prev_allies {
+                    if !v.players.iter().any(|p| p.team == other && p.alive) {
+                        continue;
+                    }
+                    let now_peace = v
+                        .diplomacy
+                        .relations
+                        .iter()
+                        .any(|r| r.between(v.team, other) && r.state == RelationState::Peace);
+                    if !now_peace {
+                        continue;
+                    }
+                    if self.campaigns.plan.self_broke_allies.contains(&other) {
+                        continue;
+                    }
+                    let cur_cities: usize = v
+                        .players
+                        .iter()
+                        .filter(|p| p.team == other && p.alive)
+                        .map(|p| p.cities as usize)
+                        .sum();
+                    if self
+                        .campaigns
+                        .plan
+                        .prev_city_counts
+                        .get(&other)
+                        .is_some_and(|&prev| cur_cities < prev)
+                    {
+                        continue;
+                    }
+                    let duration = turn.saturating_sub(started_turn);
+                    let weight_pct = quick_exit_duration_weight_pct(duration);
+                    if weight_pct > 0 {
+                        recorded.push((other, weight_pct));
+                    }
+                }
+                for (other, weight_pct) in recorded {
+                    self.campaigns
+                        .plan
+                        .quick_alliance_exits
+                        .entry(other)
+                        .or_default()
+                        .push((turn, weight_pct));
+                }
+            }
+        }
+
+        // Refresh baseline snapshot for next turn's reconciliation.
+        self.campaigns.plan.self_broke_allies.clear();
+        self.campaigns.plan.prev_allies = v
+            .diplomacy
+            .relations
+            .iter()
+            .filter(|r| r.state == RelationState::Alliance && (r.a == v.team || r.b == v.team))
+            .filter_map(|r| {
+                let other = if r.a == v.team { r.b } else { r.a };
+                let started = r.security.as_ref()?.started_turn;
+                Some((other, started))
+            })
+            .collect();
+        self.campaigns.plan.prev_side = v.diplomacy.side(v.team).into_iter().collect();
+        let mut city_counts = std::collections::BTreeMap::new();
+        for p in v.players.iter().filter(|p| p.alive && !p.id.is_barbarian()) {
+            *city_counts.entry(p.team).or_insert(0usize) += p.cities as usize;
+        }
+        self.campaigns.plan.prev_city_counts = city_counts;
+        self.campaigns.plan.prev_was_leader = self.we_are_public_leader_or_hold();
+        self.campaigns.plan.last_seen_turn = Some(turn);
+    }
+
+    /// Record direct allies to which we issued `BreakTreaty(Security)` this turn so the next
+    /// turn's `reconcile_alliance_memory` does not attribute our own exit to the partner.
+    pub(crate) fn note_self_broke_allies(&mut self, orders: &[Order]) {
+        let broke = &mut self.campaigns.plan.self_broke_allies;
+        broke.clear();
+        for o in orders {
+            if let Order::BreakTreaty {
+                with,
+                agreement: legatum_core::diplomacy::Agreement::Security,
+            } = *o
+            {
+                broke.insert(with);
+            }
+        }
+    }
+
+    /// Always waive the quick-exit penalty when uniting against a living third-party Victory Hold
+    /// holder, or against a living third-party `pact.target` while `other` is fighting it
+    /// (Principles 5 & 6).
+    fn quick_exit_penalty_waived(&self, other: TeamId) -> bool {
+        let v = self.view();
+        let alive = |team: TeamId| v.players.iter().any(|p| p.team == team && p.alive);
+        let allied = |a: TeamId, b: TeamId| {
+            v.diplomacy
+                .relations
+                .iter()
+                .any(|r| r.state == RelationState::Alliance && r.between(a, b))
+        };
+        let third_hold = v.standings.iter().any(|s| {
+            let holder = s.team;
+            holder != v.team
+                && holder != other
+                && alive(holder)
+                && crate::hold::rival_hold_of(v, holder).is_some()
+                && !allied(v.team, holder)
+                && !allied(other, holder)
+        });
+        if third_hold {
+            return true;
+        }
+        v.diplomacy.pact.as_ref().is_some_and(|p| {
+            p.target != v.team
+                && p.target != other
+                && alive(p.target)
+                && !allied(v.team, p.target)
+                && !allied(other, p.target)
+                && v.teams_at_war(other, p.target)
+        })
+    }
+
+    /// Bounded score penalty (`-90..=0`) when `other` recently left an Alliance with us soon
+    /// after signing it. Waived when uniting against a living third Victory Hold holder or a
+    /// `pact.target` that `other` is fighting.
+    pub(crate) fn quick_alliance_exit_penalty(&self, other: TeamId) -> i32 {
+        let Some(incidents) = self.campaigns.plan.quick_alliance_exits.get(&other) else {
+            return 0;
+        };
+        if incidents.is_empty() || self.quick_exit_penalty_waived(other) {
+            return 0;
+        }
+        let turn = self.view().turn;
+        let total: i32 = incidents
+            .iter()
+            .map(|&(exit_turn, weight_pct)| {
+                let age = turn.saturating_sub(exit_turn);
+                let decay_pct = quick_exit_decay_weight_pct(age);
+                QUICK_EXIT_BASE_PENALTY * i32::from(weight_pct) * decay_pct / 10_000
+            })
+            .sum();
+        -total.min(QUICK_EXIT_MAX_PENALTY)
+    }
+
     pub(crate) fn diplomatic_action_legal(&self, order: &Order) -> bool {
         if matches!(order, Order::ProposeTreaty { to, .. } if would_counter(self.view(), *to)) {
             return false;
@@ -1438,26 +1679,24 @@ impl Planner<'_> {
             })
             .map(|p| v.diplomacy.counterparty(p, v.team))
             .collect();
-        if v.diplomacy.limited.is_some() {
-            for &enemy in &wars {
-                if handled.contains(&enemy) && !self.can_impose(enemy) {
-                    continue;
+        for &enemy in &wars {
+            if handled.contains(&enemy) && !self.can_impose(enemy) {
+                continue;
+            }
+            if let Some(order) = self.settlement_offer(enemy) {
+                if let Order::ProposeSettlement { cities, impose, .. } = &order {
+                    self.note_offered(enemy, cities, *impose);
                 }
-                if let Some(order) = self.settlement_offer(enemy) {
-                    if let Order::ProposeSettlement { cities, impose, .. } = &order {
-                        self.note_offered(enemy, cities, *impose);
-                    }
-                    decisions.push(order);
-                    handled.insert(enemy);
-                } else if v.cities.iter().any(|c| {
-                    c.occupied_from.is_some_and(|legal| {
-                        [(v.team, enemy), (enemy, v.team)]
-                            .contains(&(v.team_of(c.owner), v.team_of(legal)))
-                    })
-                }) {
-                    // An ordinary Peace would give every city back.
-                    handled.insert(enemy);
-                }
+                decisions.push(order);
+                handled.insert(enemy);
+            } else if v.cities.iter().any(|c| {
+                c.occupied_from.is_some_and(|legal| {
+                    [(v.team, enemy), (enemy, v.team)]
+                        .contains(&(v.team_of(c.owner), v.team_of(legal)))
+                })
+            }) {
+                // An ordinary Peace would give every city back.
+                handled.insert(enemy);
             }
         }
         let mut offers = Vec::new();
@@ -2416,6 +2655,10 @@ impl Planner<'_> {
                 let unready = (self.ctx.own_cities.len() + 1).saturating_sub(field) as i32;
                 let terms = [
                     ("Base score", -10),
+                    (
+                        "Left a recent Alliance early",
+                        self.quick_alliance_exit_penalty(other),
+                    ),
                     (
                         "Mission partners",
                         if self.wants_friends() { 35 } else { 0 },
@@ -5042,7 +5285,7 @@ mod redeclare_risk_tests {
 mod multifront_tests {
     use super::*;
     use crate::Knobs;
-    use crate::fixture::{ME, ViewBuilder, off};
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use legatum_core::diplomacy::{DiplomaticAction, Relation};
     use legatum_core::view::TeamStanding;
     use legatum_core::{CityId, Faction, PlayerId};
@@ -6798,6 +7041,667 @@ mod multifront_tests {
         assert!(
             pledge_any_seed(&v_hold_uncounted),
             "active Hold with only non-standing (counted=false) members must still allow pledge"
+        );
+    }
+
+    #[test]
+    fn quick_alliance_exit_duration_weight_decay_and_cap() {
+        // Duration curve: <=10 -> 100%, 20 -> 50%, >=30 -> 0%.
+        assert_eq!(quick_exit_duration_weight_pct(0), 100);
+        assert_eq!(quick_exit_duration_weight_pct(10), 100);
+        assert_eq!(quick_exit_duration_weight_pct(20), 50);
+        assert_eq!(quick_exit_duration_weight_pct(30), 0);
+        assert_eq!(quick_exit_duration_weight_pct(45), 0);
+
+        // Decay curve: <=40 -> 100%, 50 -> 50%, >=60 -> 0%.
+        assert_eq!(quick_exit_decay_weight_pct(0), 100);
+        assert_eq!(quick_exit_decay_weight_pct(40), 100);
+        assert_eq!(quick_exit_decay_weight_pct(50), 50);
+        assert_eq!(quick_exit_decay_weight_pct(60), 0);
+        assert_eq!(quick_exit_decay_weight_pct(100), 0);
+
+        // Live planner scoring: 10t -> -30, 20t -> -15, 30t -> 0, 4 exits -> -90 cap,
+        // and decay at 40t (-30), 50t (-15), 60t (0 and pruned on reconcile).
+        let mut v = ViewBuilder::new(24, 16)
+            .city(1, ME, off(4, 6), 3)
+            .city(2, ENEMY, off(12, 6), 3)
+            .build();
+        v.diplomacy.legacy = false;
+        let partner = v.team_of(ENEMY);
+
+        fn make_p<'a>(view: &'a PlayerView, partner: TeamId, exits: Vec<(u32, u8)>) -> Planner<'a> {
+            let mut p = Planner::new(view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            if !exits.is_empty() {
+                p.campaigns.plan.quick_alliance_exits.insert(partner, exits);
+            }
+            p
+        }
+
+        v.turn = 46;
+        assert_eq!(
+            make_p(&v, partner, vec![(41, quick_exit_duration_weight_pct(10))])
+                .quick_alliance_exit_penalty(partner),
+            -30
+        );
+        assert_eq!(
+            make_p(&v, partner, vec![(41, quick_exit_duration_weight_pct(20))])
+                .quick_alliance_exit_penalty(partner),
+            -15
+        );
+        assert_eq!(
+            make_p(&v, partner, vec![(41, quick_exit_duration_weight_pct(30))])
+                .quick_alliance_exit_penalty(partner),
+            0
+        );
+        // 4 full-weight exits cap at -90 (not -120).
+        assert_eq!(
+            make_p(
+                &v,
+                partner,
+                vec![(35, 100), (37, 100), (39, 100), (41, 100)]
+            )
+            .quick_alliance_exit_penalty(partner),
+            -90
+        );
+
+        // Decay timeline from exit_turn = 41: +40t (T81) = -30, +50t (T91) = -15, +60t (T101) = 0.
+        v.turn = 81;
+        assert_eq!(
+            make_p(&v, partner, vec![(41, 100)]).quick_alliance_exit_penalty(partner),
+            -30
+        );
+        v.turn = 91;
+        assert_eq!(
+            make_p(&v, partner, vec![(41, 100)]).quick_alliance_exit_penalty(partner),
+            -15
+        );
+        v.turn = 101;
+        let mut p_prune = make_p(&v, partner, vec![(41, 100)]);
+        assert_eq!(p_prune.quick_alliance_exit_penalty(partner), 0);
+        p_prune.reconcile_alliance_memory();
+        assert!(
+            !p_prune
+                .campaigns
+                .plan
+                .quick_alliance_exits
+                .contains_key(&partner),
+            "expired incidents must be pruned on reconcile"
+        );
+    }
+
+    #[test]
+    fn quick_alliance_exit_forgiving_exemptions_and_waivers() {
+        let third = PlayerId(3);
+        let teammate = PlayerId(1);
+        let build_pair = |turn: u32, rel_state: RelationState, started_turn: u32| {
+            let mut v = ViewBuilder::new(30, 18)
+                .city(1, ME, off(4, 6), 3)
+                .city(2, ENEMY, off(12, 6), 3)
+                .city(3, third, off(22, 6), 3)
+                .build();
+            v.turn = turn;
+            v.diplomacy.legacy = false;
+            let me_t = v.team;
+            let enemy_t = v.team_of(ENEMY);
+            let third_t = v.team_of(third);
+            v.diplomacy.met = vec![me_t, enemy_t, third_t];
+            for p in &mut v.players {
+                if p.id == ME || p.id == ENEMY || p.id == third {
+                    p.alive = true;
+                    p.cities = 2;
+                } else if p.id == teammate {
+                    // ViewBuilder puts PlayerId(1) on TeamId(0) by default; start solo.
+                    p.alive = false;
+                }
+            }
+            v.standings = vec![
+                TeamStanding {
+                    team: me_t,
+                    members: vec![ME],
+                    vp: 3,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                TeamStanding {
+                    team: enemy_t,
+                    members: vec![ENEMY],
+                    vp: 3,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                TeamStanding {
+                    team: third_t,
+                    members: vec![third],
+                    vp: 3,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+            ]
+            .into();
+            v.diplomacy.relations = vec![
+                legatum_core::diplomacy::Relation {
+                    a: me_t,
+                    b: enemy_t,
+                    state: rel_state,
+                    effective_turn: if rel_state == RelationState::Alliance {
+                        started_turn
+                    } else {
+                        turn
+                    },
+                    guarantee_until: 0,
+                    version: 2,
+                    security: (rel_state == RelationState::Alliance).then_some(
+                        legatum_core::diplomacy::SecurityTreaty {
+                            id: 1,
+                            started_turn,
+                            protected_until: started_turn + 10,
+                            coalition_target: None,
+                        },
+                    ),
+                    war_id: (rel_state == RelationState::War).then_some(1),
+                    declarers: Vec::new(),
+                },
+                legatum_core::diplomacy::Relation {
+                    a: me_t,
+                    b: third_t,
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+                legatum_core::diplomacy::Relation {
+                    a: enemy_t,
+                    b: third_t,
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+            ];
+            (v, enemy_t, third_t)
+        };
+
+        let run_step = |v40: &PlayerView,
+                        v41: &PlayerView,
+                        t40_orders: &[Order]|
+         -> crate::campaign::CampaignMemory {
+            let mut p40 = Planner::new(v40, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p40.difficulty = legatum_core::AiDifficulty::Hard;
+            p40.reconcile_alliance_memory();
+            p40.note_self_broke_allies(t40_orders);
+            // Same-turn reconcile after recording self_broke_allies must be a no-op and preserve
+            // self_broke_allies (kills removal of `if prev_turn == Some(turn) { return; }`).
+            p40.reconcile_alliance_memory();
+            let mem40 = p40.campaigns;
+
+            let mut p41 = Planner::new(v41, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p41.difficulty = legatum_core::AiDifficulty::Hard;
+            p41.campaigns = mem40;
+            p41.reconcile_alliance_memory();
+            // Calling reconcile twice on the same turn must be a no-op (no double count).
+            p41.reconcile_alliance_memory();
+            p41.campaigns
+        };
+
+        // Baseline quick exit (10t alliance: started 31, dropped on T41): records one (41, 100) incident.
+        let (v40, enemy_t, third_t) = build_pair(40, RelationState::Alliance, 31);
+        let (v41, _, _) = build_pair(41, RelationState::Peace, 31);
+        let mem = run_step(&v40, &v41, &[]);
+        assert_eq!(
+            mem.plan.quick_alliance_exits.get(&enemy_t),
+            Some(&vec![(41, 100)]),
+            "unexempt partner quick exit must record exactly one full-weight incident"
+        );
+
+        // Continuing Alliance (T40 Alliance -> T41 Alliance) must NOT record an incident
+        // (kills removal of the Peace-only check independently of side_went_to_war).
+        let (v41_still_allied, _, _) = build_pair(41, RelationState::Alliance, 31);
+        assert!(
+            run_step(&v40, &v41_still_allied, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty(),
+            "continuing Alliance must never record a quick-exit incident"
+        );
+
+        // Long alliance (30t: started 11, dropped on T41): duration = 30 -> 0 weight, not recorded.
+        let (v40_long, _, _) = build_pair(40, RelationState::Alliance, 11);
+        let (v41_long, _, _) = build_pair(41, RelationState::Peace, 11);
+        let mem_long = run_step(&v40_long, &v41_long, &[]);
+        assert!(mem_long.plan.quick_alliance_exits.is_empty());
+
+        // Gap > 1 turn (T40 -> T42): resets baseline without recording a false incident.
+        let (mut v42, _, _) = build_pair(42, RelationState::Peace, 31);
+        v42.turn = 42;
+        let mem_gap = run_step(&v40, &v42, &[]);
+        assert!(
+            mem_gap.plan.quick_alliance_exits.is_empty(),
+            "gap > 1 turn must reset baseline without recording false incidents"
+        );
+
+        // Exemption 1: self_broke_allies (Security break exempts; OpenBorders break does NOT).
+        let mem_self = run_step(
+            &v40,
+            &v41,
+            &[Order::BreakTreaty {
+                with: enemy_t,
+                agreement: legatum_core::diplomacy::Agreement::Security,
+            }],
+        );
+        assert!(
+            mem_self.plan.quick_alliance_exits.is_empty(),
+            "self-issued BreakTreaty(Security) must exempt partner"
+        );
+        let mem_ob = run_step(
+            &v40,
+            &v41,
+            &[Order::BreakTreaty {
+                with: enemy_t,
+                agreement: legatum_core::diplomacy::Agreement::OpenBorders,
+            }],
+        );
+        assert_eq!(
+            mem_ob.plan.quick_alliance_exits.get(&enemy_t),
+            Some(&vec![(41, 100)]),
+            "BreakTreaty(OpenBorders) must NOT exempt an Alliance exit"
+        );
+
+        // Exemption 2: multi-player own team (> 1 living player on v.team).
+        let mut v41_multi = v41.clone();
+        let mate_idx = v41_multi
+            .players
+            .iter()
+            .position(|p| p.id == teammate)
+            .unwrap();
+        v41_multi.players[mate_idx].team = v41_multi.team;
+        v41_multi.players[mate_idx].alive = true;
+        let mem_multi = run_step(&v40, &v41_multi, &[]);
+        assert!(
+            mem_multi.plan.quick_alliance_exits.is_empty(),
+            "multi-player own team (> 1 living member) must exempt"
+        );
+        // Dead teammate does NOT count as > 1 living player.
+        v41_multi.players[mate_idx].alive = false;
+        let mem_dead_mate = run_step(&v40, &v41_multi, &[]);
+        assert_eq!(
+            mem_dead_mate.plan.quick_alliance_exits.get(&enemy_t),
+            Some(&vec![(41, 100)])
+        );
+
+        // Exemption 3: end_warring_alliances (two members of prev_side now at War).
+        let mut v40_side = v40.clone();
+        v40_side.diplomacy.relations[2].state = RelationState::Alliance;
+        v40_side.diplomacy.relations[2].security = Some(legatum_core::diplomacy::SecurityTreaty {
+            id: 2,
+            started_turn: 30,
+            protected_until: 40,
+            coalition_target: None,
+        });
+        let mut v41_side = v41.clone();
+        v41_side.diplomacy.relations[2].state = RelationState::War;
+        v41_side.diplomacy.relations[2].war_id = Some(9);
+        let mem_side = run_step(&v40_side, &v41_side, &[]);
+        assert!(
+            mem_side.plan.quick_alliance_exits.is_empty(),
+            "end_warring_alliances dissolution must exempt"
+        );
+
+        // Exemption 4a: we are the public coalition leader (6 VP vs 3 VP -> 60% with +30% lead).
+        let mut v40_lead = v40.clone();
+        v40_lead.standings[0].vp = 6;
+        let mut v41_lead = v41.clone();
+        v41_lead.standings[0].vp = 6;
+        assert!(
+            run_step(&v40_lead, &v41_lead, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty()
+        );
+
+        // Exemption 4a (isolated `prev_was_leader`): we led on T40 (6 VP vs 3 VP) but no longer
+        // lead on T41 (3 VP vs 3 VP) — partner acted on T40 when we were leader.
+        assert_eq!(coalition_target(&v40_lead), Some(v40_lead.team));
+        assert_eq!(coalition_target(&v41), None);
+        assert!(
+            run_step(&v40_lead, &v41, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty(),
+            "prev_was_leader alone must exempt when we led on T40 but not T41"
+        );
+
+        // Exemption 4a (isolated `ally_progress_limit` = 70%): we are at 7/10 VP (70%) tied with
+        // third_t (7/10 VP) so `coalition_target` is None, no pact, no Victory Hold.
+        let mut v41_prog70 = v41.clone();
+        v41_prog70.standings[0].vp = 7;
+        v41_prog70.standings[2].vp = 7;
+        assert_eq!(coalition_target(&v41_prog70), None);
+        assert!(
+            run_step(&v40, &v41_prog70, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty(),
+            "reaching 70% ally_progress_limit alone (without coalition_target) must exempt"
+        );
+        // Control just below 70% (6/10 VP tied) is NOT exempt.
+        let mut v41_prog60 = v41.clone();
+        v41_prog60.standings[0].vp = 6;
+        v41_prog60.standings[2].vp = 6;
+        assert_eq!(coalition_target(&v41_prog60), None);
+        assert_eq!(
+            run_step(&v40, &v41_prog60, &[])
+                .plan
+                .quick_alliance_exits
+                .get(&enemy_t),
+            Some(&vec![(41, 100)]),
+            "tied 60% (< ally_progress_limit) must not exempt"
+        );
+
+        // Exemption 4b: we are pact.target.
+        let mut v41_pact = v41.clone();
+        v41_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
+            target: v41_pact.team,
+            members: vec![enemy_t, third_t],
+            launched: None,
+            strength: 50,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        assert!(
+            run_step(&v40, &v41_pact, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty()
+        );
+
+        // Exemption 4c (isolated `own_hold`): VictoryHold active at 3/10 VP while third_t holds a
+        // shorter countdown so `coalition_target` points to third_t (not us), progress < 70%, and
+        // no pact — ONLY `own_hold` exempts.
+        let mut v41_hold = v41.clone();
+        v41_hold.standings[0].victory_hold = Some(legatum_core::view::VictoryHold {
+            turns_held: 1,
+            turns_needed: 5,
+        });
+        v41_hold.standings[2].victory_hold = Some(legatum_core::view::VictoryHold {
+            turns_held: 2,
+            turns_needed: 5,
+        });
+        assert_ne!(coalition_target(&v41_hold), Some(v41_hold.team));
+        assert!(
+            run_step(&v40, &v41_hold, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty(),
+            "own VictoryHold alone must exempt even without coalition_target or 70% VP"
+        );
+
+        // Exemption 5: partner lost a city since last turn (2 -> 1).
+        let mut v41_lost_city = v41.clone();
+        v41_lost_city
+            .players
+            .iter_mut()
+            .find(|p| p.id == ENEMY)
+            .unwrap()
+            .cities = 1;
+        assert!(
+            run_step(&v40, &v41_lost_city, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty(),
+            "partner losing a city must exempt"
+        );
+
+        // Non-Peace transitions (War or eliminated) must NOT record a quick-exit incident.
+        // Start partner with 0 cities on T40 so elimination (0 -> 0 cities) isolates the
+        // living-partner check independently of the city-loss exemption.
+        let (v41_war, _, _) = build_pair(41, RelationState::War, 31);
+        assert!(
+            run_step(&v40, &v41_war, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty()
+        );
+        let mut v40_zero_cities = v40.clone();
+        v40_zero_cities
+            .players
+            .iter_mut()
+            .find(|p| p.id == ENEMY)
+            .unwrap()
+            .cities = 0;
+        let mut v41_elim = v41.clone();
+        let elim_p = v41_elim.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
+        elim_p.cities = 0;
+        elim_p.alive = false;
+        assert!(
+            run_step(&v40_zero_cities, &v41_elim, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty(),
+            "eliminated partner (with 0 -> 0 cities) must be exempted by living-partner check"
+        );
+
+        // Waivers on recorded incident:
+        // 1) Living third party on VictoryHold (neither allied to it) -> waived (0).
+        let mut v_waive = v41.clone();
+        v_waive.turn = 47;
+        v_waive.standings[2].vp = 10;
+        v_waive.standings[2].victory_hold = Some(legatum_core::view::VictoryHold {
+            turns_held: 2,
+            turns_needed: 5,
+        });
+        let mut p_w = Planner::new(
+            &v_waive,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        p_w.campaigns = mem.clone();
+        assert_eq!(
+            p_w.quick_alliance_exit_penalty(enemy_t),
+            0,
+            "living third VictoryHold holder must waive quick-exit penalty"
+        );
+        // If partner is allied to the VictoryHold holder, NOT waived (-30).
+        let mut v_allied_holder = v_waive.clone();
+        v_allied_holder.diplomacy.relations[2].state = RelationState::Alliance;
+        let mut p_ah = Planner::new(
+            &v_allied_holder,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        p_ah.campaigns = mem.clone();
+        assert_eq!(p_ah.quick_alliance_exit_penalty(enemy_t), -30);
+        // If WE are allied to the VictoryHold holder, NOT waived (-30).
+        let mut v_me_allied_holder = v_waive.clone();
+        v_me_allied_holder.diplomacy.relations[1].state = RelationState::Alliance;
+        let mut p_mah = Planner::new(
+            &v_me_allied_holder,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        p_mah.campaigns = mem.clone();
+        assert_eq!(
+            p_mah.quick_alliance_exit_penalty(enemy_t),
+            -30,
+            "waiver must not apply when we are allied to the VictoryHold holder"
+        );
+
+        // 2) Living third party is pact.target: waived ONLY when partner is fighting it.
+        let mut v_pt = v41.clone();
+        v_pt.turn = 47;
+        v_pt.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
+            target: third_t,
+            members: vec![v_pt.team, enemy_t],
+            launched: Some(46),
+            strength: 100,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        // Partner at Peace with pact.target -> NOT waived (-30).
+        let mut p_pt_peace =
+            Planner::new(&v_pt, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_pt_peace.campaigns = mem.clone();
+        assert_eq!(p_pt_peace.quick_alliance_exit_penalty(enemy_t), -30);
+        // Partner at War with pact.target -> waived (0).
+        v_pt.diplomacy.relations[2].state = RelationState::War;
+        v_pt.diplomacy.relations[2].war_id = Some(7);
+        let mut p_pt_war = Planner::new(&v_pt, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_pt_war.campaigns = mem;
+        assert_eq!(p_pt_war.quick_alliance_exit_penalty(enemy_t), 0);
+    }
+
+    #[test]
+    fn quick_exit_term_is_second_never_folded_and_included_in_upkeep_rescue_base_score() {
+        let mut v = ViewBuilder::new(24, 16)
+            .city(1, ME, off(4, 6), 3)
+            .city(2, ENEMY, off(10, 6), 3)
+            .build();
+        v.turn = 50;
+        v.diplomacy.legacy = false;
+        v.diplomacy.deals = true;
+        let enemy_t = v.team_of(ENEMY);
+        v.diplomacy.met = vec![v.team, enemy_t];
+        v.diplomacy
+            .relations
+            .push(legatum_core::diplomacy::Relation {
+                a: v.team,
+                b: enemy_t,
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            });
+        v.economy.gold = 200;
+        v.economy.gold_per_turn.total = 20;
+
+        let order = Order::ProposeTreaty {
+            to: enemy_t,
+            kind: TreatyKind::Alliance,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let budget = TreatyBudget::of(&v);
+
+        let mut p_clean = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_clean.difficulty = legatum_core::AiDifficulty::Hard;
+        let mut exp_clean = AllianceExplanation::default();
+        let score_clean = p_clean
+            .treaty_score_with_veto(
+                enemy_t,
+                TreatyKind::Alliance,
+                &order,
+                &budget,
+                Some(&mut exp_clean),
+            )
+            .expect("clean alliance score");
+
+        let mut p_pen = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_pen.difficulty = legatum_core::AiDifficulty::Hard;
+        p_pen
+            .campaigns
+            .plan
+            .quick_alliance_exits
+            .insert(enemy_t, vec![(41, 100)]);
+        let mut exp_pen = AllianceExplanation::default();
+        let score_pen = p_pen
+            .treaty_score_with_veto(
+                enemy_t,
+                TreatyKind::Alliance,
+                &order,
+                &budget,
+                Some(&mut exp_pen),
+            )
+            .expect("penalized alliance score");
+
+        assert_eq!(score_pen, score_clean - 30);
+        assert_eq!(exp_pen.terms[0], ("Base score", -10));
+        assert_eq!(exp_pen.terms[1], ("Left a recent Alliance early", -30));
+        let finished = exp_pen.finish(Some(score_pen));
+        assert!(
+            finished
+                .reasons
+                .iter()
+                .any(|r| r == "Left a recent Alliance early: -30"),
+            "quick-exit reason must be visible and never folded into Other factors: {:?}",
+            finished.reasons
+        );
+
+        // Upkeep-rescue (`NeedsUpkeepFunding`) base_score must include the -30 penalty.
+        let mut v_tight = v.clone();
+        v_tight.economy.gold = 0;
+        v_tight.economy.gold_per_turn.total = 0;
+        let mut p_tight_clean = Planner::new(
+            &v_tight,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        p_tight_clean.difficulty = legatum_core::AiDifficulty::Hard;
+        let base_clean = match p_tight_clean.treaty_score_with_veto(
+            enemy_t,
+            TreatyKind::Alliance,
+            &order,
+            &budget,
+            None,
+        ) {
+            Err(crate::deals::TreatyVeto::NeedsUpkeepFunding { base_score, .. }) => base_score,
+            other => panic!("expected NeedsUpkeepFunding for clean tight treasury, got {other:?}"),
+        };
+        let mut p_tight_pen = Planner::new(
+            &v_tight,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        p_tight_pen.difficulty = legatum_core::AiDifficulty::Hard;
+        p_tight_pen
+            .campaigns
+            .plan
+            .quick_alliance_exits
+            .insert(enemy_t, vec![(41, 100)]);
+        let base_pen = match p_tight_pen.treaty_score_with_veto(
+            enemy_t,
+            TreatyKind::Alliance,
+            &order,
+            &budget,
+            None,
+        ) {
+            Err(crate::deals::TreatyVeto::NeedsUpkeepFunding { base_score, .. }) => base_score,
+            other => {
+                panic!("expected NeedsUpkeepFunding for penalized tight treasury, got {other:?}")
+            }
+        };
+        assert_eq!(
+            base_pen,
+            base_clean - 30,
+            "NeedsUpkeepFunding base_score must include the quick-exit penalty"
         );
     }
 }

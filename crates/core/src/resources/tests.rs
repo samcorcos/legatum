@@ -990,7 +990,6 @@ fn a_deposit_that_pays_nothing_says_why() {
         format!("Clear the enemy from the Iron deposit near {name} to use its Iron.")
     );
     s.units.remove(&raider);
-    s.setup.rule_experiments.limited_wars = true;
     s.cities.get_mut(&city).unwrap().occupied_from = Some(P1);
     assert_eq!(iron_view(&s).income.total, 0);
     assert_eq!(

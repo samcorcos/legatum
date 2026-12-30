@@ -16,6 +16,7 @@ const REFUSED: Record<string, string> = {
 /** Each part of the AI's score: its name in the table, and what it says when it counted for the offer or against it. */
 export const SCORE_LINES: Record<string, { name: string; up?: string; down?: string }> = {
   'Base score': { name: 'Starting score', down: 'They saw too little to gain.' },
+  'Left a recent Alliance early': { name: 'You left an Alliance early', down: 'You left an Alliance with them soon after signing it.' },
   'Mission partners': { name: 'Their mission needs an ally', up: 'They need an ally for one of their missions.' },
   'Shared enemy': { name: 'You share an enemy', up: 'You are both at War with the same empire.' },
   'Wars joined by either side': { name: 'Wars you would fight together', up: 'They liked the wars you would fight together.', down: "They didn't want to join your wars." },

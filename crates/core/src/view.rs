@@ -1246,10 +1246,13 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
 pub struct CityView {
     pub id: CityId,
     pub owner: PlayerId,
-    /// Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it.
+    /// The empire this city belongs to while `owner`'s army occupies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupied_from: Option<PlayerId>,
-    /// Limited wars: the friend this city goes back to if the viewer takes it (`rules::occupation::freed_for`).
+    /// The only city its empire owns by law: destroying it ends that empire.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub last_city: bool,
+    /// The friend this city goes back to if the viewer takes it (`rules::occupation::freed_for`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freed_for: Option<PlayerId>,
     pub name: String,
@@ -1346,6 +1349,7 @@ impl CityView {
             id: self.id,
             owner: self.owner,
             occupied_from: self.occupied_from,
+            last_city: self.last_city,
             freed_for: self.freed_for,
             name: String::new(),
             pos: self.pos,
@@ -1403,6 +1407,7 @@ impl CityView {
             id: city.id,
             owner: city.owner,
             occupied_from: None,
+            last_city: false,
             freed_for: None,
             name: city.name.clone(),
             pos,
@@ -4051,6 +4056,9 @@ fn add_city_facts(
     observed.occupied_from = c
         .occupied_from
         .filter(|_| crate::limited_wars::is_occupied(state, c));
+    let legal = crate::limited_wars::legal_owner(state, c);
+    observed.last_city = !(state.cities.values())
+        .any(|o| o.id != c.id && crate::limited_wars::legal_owner(state, o) == legal);
     observed.freed_for = crate::rules::occupation::freed_for(state, c, me);
     // Freeing a city takes no prize.
     observed.greece_captive_tech &= observed.freed_for.is_none();
