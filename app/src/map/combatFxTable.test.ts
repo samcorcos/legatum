@@ -13,7 +13,7 @@ vi.mock('./combatFxDraw', async (real) => {
   const all = await real<typeof import('./combatFxDraw')>();
   return { ...all, cachedSprite: (key: string, paint: (g: CanvasRenderingContext2D) => void) => { const made = all.cachedSprite(key, paint); keys.set(made, key); return made; } };
 });
-vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
+vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} rect() {} });
 vi.mock('../unitArt', async (real) => ({ ...await real<object>(), airPlanImage: () => ({ naturalWidth: 100, naturalHeight: 60 }) }));
 const { drawTableFx } = await import('./combatFxTable');
 const { rnd, INTERCEPT_FALL_MS } = await import('./combatFx');
@@ -33,7 +33,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; rear?: Pt }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -265,6 +265,29 @@ it('keeps dark smoke for what burst or was lost, not for a tank that attacks', (
   const tank = sprites(clash({ armour: true }), 1300, 3000);
   expect(tank.has('air-smoke')).toBe(true);
   expect(tank.has('air-soot')).toBe(false);
+});
+
+it('starts each shaft along the held aim and lands the first on the hit clock', () => {
+  for (const [kind, n, delay, gap, ink] of [['arrows', 9, 14, 16, 20], ['bolts', 5, 17, 25, 14]] as const) {
+    const p = plan({ shots: [shot(kind)] }), muzzle = { x: 120, y: 120, rear: { x: 110, y: 125 } };
+    const flight = (t: number) => calls(p, t, { muzzle }).filter(c => keys.get(c.args[0]) === 'table-' + kind);
+    for (let j = 0; j < n; j++) {
+      const t = 1000 + delay + j * gap, all = calls(p, t, { muzzle });
+      expect(flight(t - 0.01)).toHaveLength(j);
+      const sprite = flight(t);
+      expect(sprite).toHaveLength(j + 1);
+      const len = sprite[j]!.args[3]!;
+      expect(len * 93 / 96).toBeCloseTo(ink);
+      const [x, y] = all.findLast(c => c.name === 'translate')!.args, angle = all.findLast(c => c.name === 'rotate')!.args[0]!;
+      expect(angle).toBeCloseTo(Math.atan2(-5, 10));
+      expect(x! + Math.cos(angle) * len * 0.45).toBeCloseTo(muzzle.x);
+      expect(y! + Math.sin(angle) * len * 0.45).toBeCloseTo(muzzle.y);
+    }
+    expect(flight(1699.999)).toHaveLength(n);
+    expect(flight(1700)).toHaveLength(n - 1);
+    const badges = [{ rect: { x: 150, y: 100, w: 12, h: 12 } }];
+    expect(calls(p, 1350, { muzzle, badges }).filter(c => c.name === 'clip')).toHaveLength(1);
+  }
 });
 
 /** Both ends of the first arrow, its feathers and its point, and the way it points. */

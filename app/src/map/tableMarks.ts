@@ -46,7 +46,7 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
 export type HandStrike = 'cut' | 'thrust' | 'throw';
 /** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
  *  starts there, or its feathers where `tail` says so. */
-interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike }
+interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike; rear?: ShotStart }
 const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });
 const BAYONET = from(36.5, 0.3, 32), SABRE = from(26.6, 15.1, 28), GRENADE = from(5.2, 4.2, 42.6);
 /** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, of the tubes, or of the crossbow.
@@ -87,11 +87,17 @@ const CHARIOT_SHOT = from(-1, 2, 27, true);
 const KESHIG_SHOT = from(15, -3, 38.5, true);
 /** Germany's Panzer has a longer barrel than the common Tank. */
 const PANZER_SHOT = from(24.4, 0, 14.4);
+// Only the near view projects both ends of a held shaft. The point rests at the hand or rail.
+const AIM: Partial<Record<string, ShotStart>> = {
+  // Rail at row 22, when the bolt clears the stock.
+  // Bow hands during the volley, aligned with the arrow at full draw.
+};
 /** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
-export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
+export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1, near = false): ShotStart {
   const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT
     : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT
     : kind === 'Tank' && faction === 'Germany' ? PANZER_SHOT
+    : near && !isBarbarian(u.owner) ? AIM[unitIconName(kind, faction)] ?? SHOT_START[kind]
     : SHOT_START[kind];
   return own && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
 }

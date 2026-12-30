@@ -157,7 +157,7 @@ const streakSprite = () => cachedSprite('table-streak', (g) => {
   for (let i = 0; i < 24; i++) washDab(g, 92 - i * 3.6, 48, 7, 34 * (1 - i / 26), '244,235,212', 0.4 * (1 - i / 24));
 });
 /** How many a volley shows here, how long one is (hexes), and how long it stays in the ground (ms). */
-const VOLLEY = { arrows: { n: 9, wall: 12, gap: 18, long: 0.43 }, bolts: { n: 5, wall: 7, gap: 30, long: 0.36 } }, STANDS = 950;
+const VOLLEY = { arrows: { n: 9, wall: 12, gap: 18, long: 0.43, release: 14, interval: 16, ink: 20 }, bolts: { n: 5, wall: 7, gap: 30, long: 0.36, release: 17, interval: 25, ink: 14 } }, STANDS = 950;
 // The same landing poses on the two fall clocks. In unitPoses, k + k(1-k)² reaches
 // 430/700 at 340 ms for people and horses, and 260/700 at 164 ms for machines.
 const LANDS = { body: 430, machine: 260 }, MELEE_LANDS = { body: 340, machine: 164 };
@@ -377,6 +377,22 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     return t >= hit && (t < hit + 1000 / 30 || last != null && last >= s.launch && last < hit);
   }
 
+  // Mask just the markers near this flight. Separate clips keep overlapping labels covered.
+  function underLabels(a: Pt, b: Pt) {
+    ctx.save();
+    const pad = 2 * hp + Math.hypot(b.x - a.x, b.y - a.y) / 2;
+    const mask = ({ x, y, w, h }: Rect) => {
+      if (x > Math.max(a.x, b.x) + pad || x + w < Math.min(a.x, b.x) - pad ||
+          y > Math.max(a.y, b.y) + pad || y + h < Math.min(a.y, b.y) - pad) return;
+      const path = new Path2D();
+      path.rect(0, 0, v.w, v.h);
+      path.rect(x, y, w, h);
+      ctx.clip(path, 'evenodd');
+    };
+    v.badges?.forEach(badge => mask(badge.rect));
+    v.figures?.forEach(mask);
+  }
+
   function shot(s: FxShot) {
     const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
     const plane = s.kind === 'bombs' ? v.plane?.(s, 'striker', t) : undefined, solid = !!plane?.solid;
@@ -419,10 +435,18 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const trail = (path: (q: number) => Pt, t0: number, long: number) => {
       for (let i = 0; i < 30; i++) { const q = (i + 0.4) / 30.6, at = path(q); air('smoke', s.seed + 60 + i, t0 + long * q, 800, at.x, at.y, 1, 0.075, 0.18, 0.04, 0.05, 0.62); }
     };
+    const aimed = held?.rear && volley, rear = aimed && held?.rear;
+    // Keep the original thickness. The painted part spans 93 of the sprite's 96 pixels.
+    const length = !volley ? 0 : shaft * (rear ? volley.ink * 96 / (93 * 60.5) : volley.long);
+    const scale = rear ? dist / (Math.hypot(mouth.x - rear.x, mouth.y - rear.y) || 1) : 0;
+    if (rear) underLabels(a, b);
     // In water they are gone at once, and among the roofs of a town nearly so.
     const stands = on === 'water' ? 320 : s.atCity ? 220 : STANDS;
     for (let j = 0; j < n; j++) {
-      const lj = s.launch + (n > 1 ? j * (volley?.gap ?? 26) + rnd(s.seed, j + 10) * 40 : 0), fj = s.flight * (n > 1 ? 0.94 + rnd(s.seed, j + 11) * 0.12 : 1), k = (t - lj) / fj;
+      // The first shaft reaches the body at the planned hit. Scatter only the later landings.
+      const lj = s.launch + (aimed ? aimed.release + j * aimed.interval : n > 1 ? j * (volley?.gap ?? 26) + rnd(s.seed, j + 10) * 40 : 0);
+      const landAt = aimed ? s.launch + s.flight + j * aimed.interval + (j ? (rnd(s.seed, j + 11) - 0.5) * 12 : 0) : undefined;
+      const fj = landAt == null ? s.flight * (n > 1 ? 0.94 + rnd(s.seed, j + 11) * 0.12 : 1) : landAt - lj, k = (t - lj) / fj;
       if (k < 0) continue;
       // Each missile leaves from across the shooter's figure (or along the wall) and lands across the target hex.
       const off = (rnd(s.seed, j + 12) - 0.5) * 2 * (s.city ? 0.42 : n > 1 && !held ? 0.22 : 0) * hp, bow = volley ? ((j * 2 + 1) / n - 1) * 0.3 * hp : 0, land = n > 1 ? 0.34 : 0.06, tall = arc * (0.9 + rnd(s.seed, j + 15) * 0.2);
@@ -441,7 +465,22 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       });
       const high = (q: number) => z0 + (stop - z0) * q + 4 * tall * q * (1 - q);
       // From one weapon a volley opens out on its way, so that it isn't a string of beads.
-      const path = (q: number) => { const p = ground(q, high(q), upA, upB), out = bow * 4 * q * (1 - q); return { x: p.x + slip.x * (1 - q) - sy * out, y: p.y + slip.y * (1 - q) + sx * out }; };
+      const path = (q: number) => {
+        if (rear) {
+          // Follow the held aim for the first frame, then bend towards the same mark.
+          // The curve starts level with the shaft and reaches full spread two thirds of the way along.
+          const u = Math.max(0, (q - 0.08) / 0.92), bend = u * u, lift = 6.75 * bend * (1 - u);
+          // Let the first shaft pass high on either heading. A low arc can cross the shield a frame early.
+          const spread = sx < 0 ? -bow : bow;
+          const along = scale * (q - bend - lift / 10), at = ground(1, stop, upA, upB);
+          return {
+            x: mouth.x + (mouth.x - rear.x) * along + (at.x - mouth.x) * bend + (upB.x * tall - sy * spread) * lift,
+            y: mouth.y + (mouth.y - rear.y) * along + (at.y - mouth.y) * bend + (upB.y * tall + sx * spread) * lift,
+          };
+        }
+        const p = ground(q, high(q), upA, upB), out = bow * 4 * q * (1 - q);
+        return { x: p.x + slip.x * (1 - q) - sy * out, y: p.y + slip.y * (1 - q) + sx * out };
+      };
       const end = ground(1, 0, upA, upB);
       if (s.kind === 'rocket') trail(path, lj, fj);
       if (heavy && t >= lj + fj) {
@@ -464,13 +503,13 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         }
         continue;
       }
-      if (k >= 1) {
+      if (landAt == null ? k >= 1 : t >= landAt) {
         const age = t - lj - fj;
         if (!volley || age > stands) continue;
         // Landed: it kicks up a little earth, quivers and stands there a moment.
         if (!body) {
-          const back = path(0.96), slope = Math.atan2(end.y - back.y, end.x - back.x) + Math.sin(age / 16) * 0.09 * Math.exp(-age / 90), r = shaft * volley.long / 2, show = veil(end.x, end.y - r, r * 0.6);
-          turned(shaftSprite(s.kind as 'arrows' | 'bolts', true), end.x - Math.cos(slope) * r * 0.52, end.y - Math.sin(slope) * r * 0.52, r, slope, Math.cos(slope) < 0, show * Math.min(1, (stands - age) / Math.min(300, stands)));
+          const back = path(0.96), slope = Math.atan2(end.y - back.y, end.x - back.x) + Math.sin(age / 16) * 0.09 * Math.exp(-age / 90), r = length / 2, show = veil(end.x, end.y - r, r * 0.6);
+          turned(shaftSprite(s.kind as 'arrows' | 'bolts', true), end.x - Math.cos(slope) * r * 0.52, end.y - Math.sin(slope) * r * 0.52, r, slope, Math.cos(slope) < 0, show * Math.min(1, (stands - age) / Math.min(300, stands)), shaft * volley.long / 2);
           if (!s.atCity) kick(s.seed + j * 7, lj + fj, s.to, end.x, end.y);
         }
         continue;
@@ -484,12 +523,12 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         continue;
       }
       // At the very moment of launch there is no way behind it to point along: out of a raised bow it points the way it is about to go.
-      const p = path(k), q = path(Math.max(0, k - 0.03)), next = k === 0 && held?.tail ? path(0.001) : p, dl = Math.hypot(next.x - q.x, next.y - q.y) || 1, d = { x: (next.x - q.x) / dl, y: (next.y - q.y) / dl }, z = high(k), under = ground(k, z, shA, shB);
+      const p = path(k), q = path(Math.max(0, k - 0.03)), next = k === 0 && (held?.tail || rear) ? path(0.001) : p, dl = Math.hypot(next.x - q.x, next.y - q.y) || 1, d = { x: (next.x - q.x) / dl, y: (next.y - q.y) / dl }, z = high(k), under = ground(k, z, shA, shB);
       if (s.kind === 'arrows' || s.kind === 'bolts') {
-        const len = shaft * volley!.long, mid = laid(p, d, len, k, held?.tail), lead = mid.lead, show = veil(mid.x, mid.y, len * 0.4), back = path(Math.max(0, k - (s.kind === 'bolts' ? 0.3 : 0.17))), ang = Math.atan2(d.y, d.x);
+        const len = length, mid = laid(p, d, len, k, held?.tail), lead = mid.lead, show = veil(mid.x, mid.y, len * 0.4), back = path(Math.max(0, k - (s.kind === 'bolts' ? 0.3 : 0.17))), ang = Math.atan2(d.y, d.x);
         shades.moveTo(under.x + sx * (lead - len * 0.75), under.y + sy * (lead - len * 0.75)); shades.lineTo(under.x + sx * lead, under.y + sy * lead);
         streak(back, { x: mid.x - d.x * len * 0.05, y: mid.y - d.y * len * 0.05 }, len * 0.13, show);
-        turned(shaftSprite(s.kind, false), mid.x, mid.y, len / 2, ang, d.x < 0, show);
+        turned(shaftSprite(s.kind, false), mid.x, mid.y, len / 2, ang, d.x < 0, show, shaft * volley!.long / 2);
       } else if (s.kind === 'shot') {
         const back = path(Math.max(0, k - 0.12));
         const r = Math.max(1.4, mark * 0.032);
@@ -516,6 +555,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         }
       }
     }
+    if (rear) ctx.restore();
     if (s.kind === 'bombs' && !solid) drawAircraft(ctx, s, t, b, hp, airShade, plane?.share);
     if (volley) {
       // Nothing burns where an arrow strikes: a jolt of dust off the piece itself, or chips off a wall.
@@ -527,7 +567,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   }
 
   /** A long thing pointing along `angle`, its lit side kept up. */
-  function turned(sprite: HTMLCanvasElement | null, x: number, y: number, r: number, angle: number, back: boolean, alpha = 1) {
+  function turned(sprite: HTMLCanvasElement | null, x: number, y: number, r: number, angle: number, back: boolean, alpha = 1, halfHeight = r) {
     if (!sprite) return;
     ctx.save();
     ctx.translate(x, y);
@@ -535,7 +575,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     ctx.rotate(angle);
     if (Math.abs(angle) > Math.PI / 2) ctx.scale(1, -1);
     ctx.globalAlpha = alpha;
-    ctx.drawImage(sprite, -r, -r, r * 2, r * 2);
+    ctx.drawImage(sprite, -r, -halfHeight, r * 2, halfHeight * 2);
     ctx.restore();
   }
 
