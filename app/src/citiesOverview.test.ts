@@ -13,7 +13,7 @@ function fixtureView() {
 
 const row = (id: number, name: string, over: Partial<CityRow> = {}): CityRow => ({
   id, name, isCapital: false, population: 3, growth: null, growthText: '3 turns', growthBad: false, foodNet: 1, food: 4, production: 5, gold: 1, science: 1,
-  strength: 20, hp: 200, maxHp: 200, fort: null, strengthRule: '', build: null, idle: false, ...over,
+  strength: 20, hp: 200, maxHp: 200, fort: null, strengthParts: { total: 20, parts: [] }, build: null, idle: false, ...over,
 });
 
 describe('the rows', () => {
