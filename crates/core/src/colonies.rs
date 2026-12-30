@@ -172,7 +172,7 @@ mod tests {
     use super::*;
     use crate::{
         Faction, GameSetup, Order, Terrain, UnitKind, game, mapgen, new_game, player_view,
-        rules::{battle, cities},
+        rules::cities,
     };
 
     fn setup(seed: u64) -> GameSetup {

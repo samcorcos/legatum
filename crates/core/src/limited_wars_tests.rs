@@ -1856,29 +1856,3 @@ fn capitals_and_cities_of_your_own_side_are_never_razed() {
     spawn_unit(&mut s, A, UnitKind::Spearman, at);
     assert!(refused(&s, A, raze(mine, true)).contains("founded by you"));
 }
-
-#[test]
-fn off_the_beta_a_raze_counts_no_conquest() {
-    let mut w = world_with(
-        false,
-        [Faction::Switzerland, Faction::Germany, Faction::Athens],
-    );
-    let town = w.b[1];
-    take(&mut w.s, town, A);
-    let (mut s, _) = turn(&w.s, &[]);
-    let unit = garrison(&s, town).id;
-    s.setup.rule_experiments.campaigns = true;
-    let at = s.cities[&town].pos;
-    s.player_mut(A).campaigns = vec![campaign(town, at, A)];
-    s.cities.get_mut(&town).unwrap().population = 1;
-    let (s, events) = turn(&s, &[(A, raze(town, true))]);
-    assert!(!s.cities.contains_key(&town));
-    assert!(s.diplomacy.as_ref().unwrap().limited.is_empty());
-    assert_eq!(s.units[&unit].standing_order, Some(StandingOrder::Sleep));
-    let razed = events
-        .iter()
-        .find(|e| matches!(e, Event::CityRazed { .. }))
-        .unwrap();
-    assert!(!serde_json::to_string(razed).unwrap().contains("occupied"));
-    assert_eq!(s.player(A).campaigns[0].stopped, None);
-}

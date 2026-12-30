@@ -11,6 +11,6 @@
 - **The capitals victory stays as it is.** It is rarer, because a capital counts only once a Peace hands it over. Hard still values storming the last capital as if it won at once. No fix is needed.
 - **Normal's many repeat wars are not worked on here.** Separate work replaces Normal with a weaker version of Hard.
 
-**Supersedes:** "off by default" in `29-limited-wars.md`, and "Limited Wars (Beta) only" in `29-occupied-city-garrison-loss.md`. The rules themselves stay as decided there.
+**Supersedes:** "off by default" in `29-limited-wars.md`, "Limited Wars (Beta) only" in `29-occupied-city-garrison-loss.md`, and "in Limited wars" in `30-raze-occupied-cities.md` (razing an occupied city is in every game too). The rules themselves stay as decided there.
 
 Issue: #4166.

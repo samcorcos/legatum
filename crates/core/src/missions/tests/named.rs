@@ -250,6 +250,8 @@ fn a_purchase_or_a_teammates_capture_does_not_count() {
     let mut f = field();
     let (mut r, m) = began(&f, &[NEAREST]);
     seize(&mut f.s, f.near);
+    // A sale moves the city outright.
+    f.s.cities.get_mut(&f.near).unwrap().occupied_from = None;
     let bought = Event::CityBought {
         city: f.near,
         buyer: P0,

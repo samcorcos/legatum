@@ -1094,7 +1094,7 @@ fn burned(s: &GameState, who: PlayerId, level: AiDifficulty) -> Vec<CityId> {
 /// A holds B's three towns from last turn on; C, stronger than A, may join a coalition unless it
 /// already fights A.
 fn three_taken(points: i32, c_fights: bool) -> World {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     for id in &b[1..] {
         take(&mut s, *id, A);
         let c = s.cities.get_mut(id).unwrap();
@@ -1120,7 +1120,7 @@ fn three_taken(points: i32, c_fights: bool) -> World {
 
 #[test]
 fn an_ai_keeps_the_cities_its_peace_would_keep() {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     take(&mut s, b[1], A);
     s.cities.get_mut(&b[1]).unwrap().resistance = 0;
     for level in LEVELS {
@@ -1196,7 +1196,7 @@ fn an_ai_counts_the_conquests_still_remembered_when_the_city_is_gone() {
 fn an_ai_burns_nothing_the_turn_it_or_its_teammate_imposes_peace() {
     // Every city B owns is held: A imposes Peace now, for its teammate C too.
     for (teams, holder) in [(&[2], A), (&[0], C)] {
-        let World { mut s, b } = seats(true, teams);
+        let World { mut s, b } = seats(teams);
         for id in &b {
             take(&mut s, *id, holder);
             let c = s.cities.get_mut(id).unwrap();

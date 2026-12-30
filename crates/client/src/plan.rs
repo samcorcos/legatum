@@ -7812,16 +7812,14 @@ mod tests {
                 t.resource = Some(Resource::Oil);
                 t.improved = true;
             }
-            let settler_cost = economy::production_cost(&s, p0, settler);
-            {
-                let o = s.cities.get_mut(&base).unwrap();
-                o.resistance = 0;
-                o.occupied_from = None;
+            for c in [base, dest] {
+                s.cities.get_mut(&c).unwrap().occupied_from = None;
             }
+            let settler_cost = economy::production_cost(&s, p0, settler);
+            s.cities.get_mut(&base).unwrap().resistance = 0;
             {
                 let d = s.cities.get_mut(&dest).unwrap();
                 d.resistance = 0;
-                d.occupied_from = None;
                 d.razing = true;
                 d.population = 2;
                 d.producing = None;

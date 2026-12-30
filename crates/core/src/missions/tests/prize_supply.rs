@@ -497,6 +497,19 @@ fn no_room(s: &mut GameState) {
     }
 }
 
+fn befriend(s: &mut GameState, other: PlayerId) {
+    let (us, them) = (s.team_of(P0), s.team_of(other));
+    let relations = &mut s.diplomacy.as_mut().unwrap().relations;
+    let r = relations.iter_mut().find(|r| r.between(us, them)).unwrap();
+    r.state = RelationState::Alliance;
+    r.security = Some(SecurityTreaty {
+        id: 2,
+        started_turn: 0,
+        protected_until: 0,
+        coalition_target: None,
+    });
+}
+
 /// What is not a new unit or building counts nobody again, not even its owner.
 #[test]
 fn only_a_real_unit_or_building_recounts_supply() {
@@ -514,7 +527,11 @@ fn only_a_real_unit_or_building_recounts_supply() {
             "Food for the Inca",
             Faction::Inca,
             slot(4, 2),
-            &|s, _| no_room(s),
+            // It asks for a friend at the end of the turn, after the Alliance with P2 breaks.
+            &|s, _| {
+                no_room(s);
+                befriend(s, P1);
+            },
             false,
         ),
         (
