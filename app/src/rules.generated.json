@@ -13986,6 +13986,7 @@
     "usesIron": true
   },
   "signalFreeTechs": 3,
+  "silkRoadGold": 1,
   "siteBands": {
     "floors": [
       165,

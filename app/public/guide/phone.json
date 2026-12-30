@@ -616,7 +616,7 @@
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build or grow. From the turn after capture you can raze it while your army holds it. Destroying it counts as a conquest and gives you no land. If the city is freed or Peace comes first, the razing stops and the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
+     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build or grow. From the turn after capture you can raze it while your army holds it, unless you founded it or it is an original capital. Destroying it counts as a conquest and gives you no land. If the city is freed or Peace comes first, the razing stops and the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
     },
     {
      "k": "p",
@@ -1986,7 +1986,11 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Your units get no terrain defence. You never build or upgrade Walls."
+     "t": "**Price:** Your units get no terrain defence."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** You never build or upgrade Walls."
     },
     {
      "k": "p",
@@ -2002,7 +2006,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** A city with a Market at least 8 tiles from your capital earns +2 Gold more."
+     "t": "**Strength:** Silk Road: Each city joined by road to another of your cities earns +1 Gold. It pays from the turn after the road is laid, and war or raiders on the road don’t stop it. A city that is resisting, burning or occupied earns nothing and doesn’t count as the other city."
     },
     {
      "k": "p",
