@@ -978,6 +978,17 @@ pub struct ConquestView {
     /// turn (a turn later): older conquests may be forgotten first.
     pub at_signing: i32,
     pub at_answer: i32,
+    /// The viewer's own team only: the turns on which conquests are forgotten, and their points.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fades: Vec<(u32, i32)>,
+}
+
+impl ConquestView {
+    /// The viewer's points still remembered on `turn`.
+    pub fn remembered(&self, turn: u32) -> i32 {
+        let gone = self.fades.iter().filter(|(t, _)| *t <= turn);
+        self.points - gone.map(|(_, points)| points).sum::<i32>()
+    }
 }
 
 /// One War of the viewer's.
@@ -1045,11 +1056,15 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
         .teams()
         .into_iter()
         .filter(|t| state.team_alive(*t))
-        .map(|team| ConquestView {
-            team,
-            points: points_in(&d.limited, team, state.turn),
-            at_signing: points_in(&d.limited, team, state.turn + 1),
-            at_answer: points_in(&d.limited, team, state.turn + 2),
+        .map(|t| ConquestView {
+            team: t,
+            points: points_in(&d.limited, t, state.turn),
+            at_signing: points_in(&d.limited, t, state.turn + 1),
+            at_answer: points_in(&d.limited, t, state.turn + 2),
+            fades: (d.limited.conquests.iter())
+                .filter(|c| t == team && c.team == t && state.turn < c.turn + CONQUEST_TURNS)
+                .map(|c| (c.turn + CONQUEST_TURNS, c.points))
+                .collect(),
         })
         .filter(|c| c.points > 0)
         .collect();

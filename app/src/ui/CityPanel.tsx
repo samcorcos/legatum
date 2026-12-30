@@ -68,7 +68,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../industry';
 import { CityDispositionSection, CityProvinceSection } from './CityProvinces';
-import { isOccupied } from '../limitedWars';
+import { isOccupied, razeCutShort } from '../limitedWars';
 import { foodEaten, isProvinceManagedMember } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -322,11 +322,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
   const projectedRazePop = city.owner === view.me ? projectedPopulationForRaze(city, orders, tombStopped, view) : city.population;
   const razeTurns = Math.max(1, projectedRazePop);
+  const cut = razeCutShort(view, city, razeTurns);
+  const turnLabel = cut ? `${cut.burns} before Peace` : razeTurns === 1 ? '1 turn left' : `${razeTurns} turns left`;
   // Healing, fire and bounty scroll with the list instead of riding in the sticky head: the head stays a name and three numbers, so the build cards keep the room.
   const status = (
     <>
       {showingRazing && <div className="cp-status cp-exposed" data-testid="city-razing-status">
-        <span>Razing — loses 1 population/turn ({razeTurns} {razeTurns === 1 ? 'turn' : 'turns'} left){city.owner === view.me && !noGold ? ' · +10 Gold/turn' : ''}</span>
+        <span>Razing — loses 1 population/turn ({turnLabel}){city.owner === view.me && !noGold ? ' · +10 Gold/turn' : ''}</span>
       </div>}
       {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
@@ -389,7 +391,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   }
 
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
-  const turnLabel = razeTurns === 1 ? '1 turn' : `${razeTurns} turns`;
   // An occupied city doesn't grow, razed or not: its garrison is what must stay.
   const razePause = isOccupied(city) ? ', your army must stay' : ', growth paused';
   const razeToggleRow = (() => {
@@ -401,18 +402,18 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         </div>;
       }
       return <div className="raze-row">
-        <p>Razing is on: loses 1 population each turn ({turnLabel} left){razePause}{noGold ? '.' : ', +10 Gold/turn.'}</p>
+        <p>Razing is on: loses 1 population each turn ({turnLabel}){razePause}{noGold ? '.' : ', +10 Gold/turn.'}</p>
         <button className="btn" disabled={view.finished} onClick={() => editOrders((list) => withRaze(list, city.id, false), 'commit')}>Stop razing</button>
       </div>;
     }
     if (queuedRaze && queuedRaze.razing !== false) {
       return <div className="raze-row">
-        <p>Razing starts this turn: −1 population/turn ({turnLabel} left){razePause}{noGold ? '.' : ', +10 Gold/turn.'}</p>
+        <p>Razing starts this turn: −1 population/turn ({turnLabel}){razePause}{noGold ? '.' : ', +10 Gold/turn.'}</p>
         <button className="btn" aria-label="Undo raze" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
       </div>;
     }
     return <div className="raze-row">
-      <p><RazeForecast turns={razeTurns} noGold={noGold} occupied={isOccupied(city)} /></p>
+      <p><RazeForecast turns={razeTurns} noGold={noGold} occupied={isOccupied(city)} burns={cut?.burns} /></p>
       <button ref={razeButton.ref} className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirmCity(city.id)}>Raze city</button>
     </div>;
   })();

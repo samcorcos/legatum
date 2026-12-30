@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { formatEvent } from './format';
-import { answerWindow, backlash, backlashText, limitedWarLines, noDealText, occupiedLine, razeBacklash, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
+import { answerWindow, backlash, backlashText, limitedWarLines, noDealText, occupiedLine, razeBacklash, razeCutShort, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
 import type { ClaimView, PlayerView, WarFront } from './types';
 
 const claim = (city: number, legal: number, holder: number, points = 1): ClaimView => ({ city, name: `City ${city}`, legal, holder, points, kept: legal !== holder }) as ClaimView;
@@ -123,9 +123,28 @@ it('asks a living AI for its team’s answer, never one that has fallen', () => 
   expect(settlementSpeaker(team(false), 1)?.id).toBe(2);
 });
 
-it('counts razing an occupied city as a conquest, after the others already burning', () => {
+it('counts razing an occupied city as a conquest, with the others already burning', () => {
   const v = world({}, [{ team: 0, points: 1 }]);
-  expect(razeBacklash(v, { occupied_from: 1 })).toEqual({ team: 0, before: 1, after: 2, target: 3, joiners: [2] });
-  expect(backlashText(v, razeBacklash(v, { occupied_from: 1 }, 1)!)).toMatch(/^Your conquests: 1 → 3\. Neighbours may unite against you: .+\.$/);
-  expect(razeBacklash(v, { occupied_from: null })).toBeNull();
+  expect(razeBacklash(v, { occupied_from: 1 }, 2)).toEqual({ team: 0, before: 1, after: 2, target: 3, joiners: [2] });
+  // One gone before it, or after it: both count.
+  for (const other of [1, 4]) {
+    expect(backlashText(v, razeBacklash(v, { occupied_from: 1 }, 2, [other])!)).toMatch(/^Your conquests: 1 → 3\. Neighbours may unite against you: .+\.$/);
+  }
+  expect(razeBacklash(v, { occupied_from: null }, 2)).toBeNull();
+});
+
+it('leaves out the conquests forgotten before a razed city is gone', () => {
+  const v = world({}, [{ team: 0, points: 2 }]);
+  v.diplomacy.limited!.conquests![0]!.fades = [[v.turn + 2, 2]];
+  expect(razeBacklash(v, { occupied_from: 1 }, 1)?.after).toBe(3);
+  expect(razeBacklash(v, { occupied_from: 1 }, 2)?.after).toBe(1);
+});
+
+it('says how much still burns when the War ends before a raze is done', () => {
+  const now = world().turn, city = { occupied_from: 1 };
+  expect(razeCutShort(world(), city, 3)).toBeNull();
+  expect(razeCutShort(world({ ends_turn: now }), city, 3)).toEqual({ burns: 1, peace: `Peace comes at the end of turn ${now}` });
+  expect(razeCutShort(world({ ends_turn: now }), city, 1)).toBeNull();
+  expect(razeCutShort(world({ ends_turn: now, waits: true }), city, 3)).toBeNull();
+  expect(razeCutShort(world({ due_turn: now + 1 }), city, 3)?.peace).toMatch(/^If nothing changes, /);
 });

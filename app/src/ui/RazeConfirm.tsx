@@ -3,17 +3,17 @@
 // Escape dismissal, and focused "Keep it").
 import { useEffect } from 'react';
 import { RULES } from '../data';
-import { backlashText, isOccupied, razeBacklash } from '../limitedWars';
+import { backlashText, isOccupied, razeBacklash, razeCutShort } from '../limitedWars';
 import { tombOnAfterOrders } from '../goalCities';
 import { effectiveRazing, projectedPopulationForRaze, razeLossLines, razeLosses } from '../razeLosses';
 import { useGame } from '../store';
 import type { CityView, Order, PlayerView } from '../types';
 
-export function RazeForecast({ turns, noGold, occupied = false }: { turns: number; noGold: boolean; occupied?: boolean }) {
+export function RazeForecast({ turns, noGold, occupied = false, burns }: { turns: number; noGold: boolean; occupied?: boolean; burns?: number }) {
   return <>
-    Gone in {turns} {turns === 1 ? 'turn' : 'turns'}
+    {burns === undefined ? `Gone in ${turns} ${turns === 1 ? 'turn' : 'turns'}` : `Loses ${burns} population before Peace`}
     {!noGold && <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} Gold a turn</span></>}
-    {occupied && ' · counts as 1 conquest'}
+    {occupied && burns === undefined && ' · counts as 1 conquest'}
   </>;
 }
 
@@ -47,30 +47,33 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
   const projectedPop = projectedPopulationForRaze(city, orders, tombOn, view);
   const turns = Math.max(1, projectedPop);
   const turnLabel = turns === 1 ? '1 turn' : `${turns} turns`;
-  const razeGold = projectedPop * RULES.razeGoldPerPopulation;
+  const cut = razeCutShort(view, city, turns);
+  const razeGold = (cut ? cut.burns : projectedPop) * RULES.razeGoldPerPopulation;
   const losses = razeLosses(view, city, orders, client);
   const lossLines = razeLossLines(losses);
   const occupied = isOccupied(city);
-  const conquest = razeBacklash(view, city,
-    view.cities.filter((c) => c.id !== city.id && c.owner === view.me && isOccupied(c) && effectiveRazing(c, orders)).length);
+  const burning = view.cities.filter((c) => c.id !== city.id && c.owner === view.me && isOccupied(c) && effectiveRazing(c, orders)
+    && !razeCutShort(view, c, c.population));
+  const conquest = cut ? null : razeBacklash(view, city, turns, burning.map((c) => c.population));
 
   return (
     <div className="raze-confirm" role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">
       <p>
         <b>Raze {city.name}?</b>{' '}
-        {projectedPop <= 1
+        {cut ? `${cut.peace}, before the city is gone. It loses ${cut.burns} population.`
+          : projectedPop <= 1
           ? 'It is destroyed at the end of this turn.'
           : `${occupied ? '' : 'Growth stops. '}It loses 1 population a turn and is destroyed in ${turnLabel}.`}
-        {lossLines.length > 0 && ' It also destroys:'}
+        {!cut && lossLines.length > 0 && ' It also destroys:'}
       </p>
-      {lossLines.length > 0 && (
+      {!cut && lossLines.length > 0 && (
         <ul className="raze-loses">
           {lossLines.map((line, i) => (
             <li key={line} className={i < losses.works.length ? 'raze-vp' : undefined}>{line}</li>
           ))}
         </ul>
       )}
-      {occupied && <p>Your army must hold it until then. If you lose it or sign Peace first, the razing stops. You gain no land and no VP.</p>}
+      {occupied && <p>{cut ? 'Your army must hold it until then.' : 'Your army must hold it until then. If you lose it or sign Peace first, the razing stops.'} You gain no land and no VP.</p>}
       {conquest && <p data-testid="raze-conquest"><b>Neighbours count it as a conquest.</b> {backlashText(view, conquest)}</p>}
       {!noGold && <p>+{razeGold} Gold in all.</p>}
       <div className="raze-buttons">

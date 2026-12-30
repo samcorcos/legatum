@@ -990,7 +990,7 @@ export interface WarFront {
 /** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
   /** Conquest points now, and those still remembered when a Peace signed, or offered, this turn takes effect. */
-  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number }[];
+  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number; fades?: [turn: number, points: number][] }[];
   /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
   target: number; memory: number;
   wars?: WarFront[];

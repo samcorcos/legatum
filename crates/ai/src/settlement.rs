@@ -56,7 +56,7 @@ pub(crate) struct PeacePlan {
     pub last_turn: Option<i32>,
     /// The wearier side's weariness.
     pub weariness: i32,
-    /// Our conquests by then without this city.
+    /// Our conquests without this city, once it could be destroyed.
     points: i32,
     /// A neighbour not already at War with us could join a coalition against us.
     neighbours: bool,
@@ -72,10 +72,20 @@ impl PeacePlan {
 
 impl Planner<'_> {
     /// The cities we would keep are those of the settlement we would offer now, or, if there is
-    /// none the enemy should sign, those the War's end would leave us.
-    pub(crate) fn peace_plan(&self, enemy: TeamId, city: CityId) -> Option<PeacePlan> {
+    /// none the enemy should sign, those the War's end would leave us. None while a Peace is signed
+    /// or on the table: burning one of its cities would void it. `destroyed` is the turn that first
+    /// sees the city gone.
+    pub(crate) fn peace_plan(
+        &self,
+        enemy: TeamId,
+        city: CityId,
+        destroyed: u32,
+    ) -> Option<PeacePlan> {
         let v = self.view();
         let front = self.war_front(enemy)?;
+        if self.settled.contains_key(&enemy) || self.peace_on_the_table(enemy) {
+            return None;
+        }
         let planned = self.best_settlement(front);
         let gained: Vec<&ClaimView> = front
             .cities
@@ -93,12 +103,24 @@ impl Planner<'_> {
             kept: gained.iter().any(|c| c.city == city),
             last_turn: end.map(|t| t as i32),
             weariness: front.mine.total.max(front.theirs.total),
-            points: ours.map_or(0, |c| c.at_answer)
+            points: ours.map_or(0, |c| c.remembered(destroyed))
                 + self.committed(enemy)
                 + (gained.iter().filter(|c| c.city != city))
                     .map(|c| c.points)
                     .sum::<i32>(),
             neighbours: (front.joiners.iter()).any(|t| !v.teams_at_war(v.team, *t)),
+        })
+    }
+
+    /// An open Peace offer with `enemy` that someone may still sign: ours, or one a teammate could
+    /// answer this turn. One made to us alone we have already judged.
+    fn peace_on_the_table(&self, enemy: TeamId) -> bool {
+        let v = self.view();
+        let teammate = self.alive(v.team).any(|p| p != v.me);
+        v.diplomacy.proposals.iter().any(|p| {
+            p.kind == TreatyKind::Peace
+                && ((p.from == v.team && p.to == enemy)
+                    || (teammate && p.from == enemy && p.to == v.team))
         })
     }
 

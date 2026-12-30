@@ -43,13 +43,27 @@ export function backlash(view: PlayerView, front: WarFront, cities: readonly Cit
   });
 }
 
-/** What razing the occupied `city` does to the viewer's conquest points, once the `burning` others it razes are gone too. */
-export function razeBacklash(view: PlayerView, city: Pick<CityView, 'occupied_from'>, burning = 0): Backlash | null {
+/** The Peace that ends a War before a raze of `turns` turns is done: how many of those turns still burn. Null when the raze finishes. */
+export function razeCutShort(view: PlayerView, city: Pick<CityView, 'occupied_from'>, turns: number): { burns: number; peace: string } | null {
+  const enemy = city.occupied_from == null ? undefined : teamOf(view, city.occupied_from);
+  const front = enemy === undefined ? undefined : warFront(view, enemy);
+  const last = front && !front.waits ? front.ends_turn ?? front.due_turn : null;
+  if (!front || last == null || turns <= last - view.turn + 1) return null;
+  return { burns: Math.max(0, last - view.turn + 1), peace: front.ends_turn != null ? `Peace comes at the end of turn ${last}` : `If nothing changes, Peace comes by the end of turn ${last}` };
+}
+
+/** The viewer's most conquest points from the turn the occupied `city` is gone, `turns` from now, while the occupied cities it
+ *  razes besides, gone in `others` turns, follow. Points forgotten by then don't count. */
+export function razeBacklash(view: PlayerView, city: Pick<CityView, 'occupied_from'>, turns: number, others: readonly number[] = []): Backlash | null {
   const enemy = city.occupied_from == null ? undefined : teamOf(view, city.occupied_from);
   const limited = limitedWars(view);
   if (enemy === undefined || !limited) return null;
   const before = conquestPoints(view, view.team);
-  return { team: view.team, before, after: before + burning + 1, target: limited.target, joiners: warFront(view, enemy)?.joiners ?? [] };
+  const fades = limited.conquests?.find((c) => c.team === view.team)?.fades ?? [];
+  const pointsIn = (n: number) => before - fades.filter(([turn]) => turn <= view.turn + n).reduce((sum, [, points]) => sum + points, 0)
+    + 1 + others.filter((o) => o <= n).length;
+  const after = Math.max(...[turns, ...others.filter((o) => o > turns)].map(pointsIn));
+  return { team: view.team, before, after, target: limited.target, joiners: warFront(view, enemy)?.joiners ?? [] };
 }
 
 /** "Your conquests: 1 → 3. At 3, neighbours may unite against you: the Celts and Rome." */

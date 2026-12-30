@@ -225,14 +225,14 @@ impl Planner<'_> {
     pub(crate) fn raze_occupied(&self, i: usize, city: &CityView, burning: i32) -> bool {
         let v = self.view();
         let risk = self.defense_risk(city, None);
+        let turns = city.population.max(1);
         let Some(plan) = city
             .occupied_from
             .filter(|_| !risk.falls)
-            .and_then(|legal| self.peace_plan(v.team_of(legal), city.id))
+            .and_then(|legal| self.peace_plan(v.team_of(legal), city.id, v.turn + turns as u32))
         else {
             return false;
         };
-        let turns = city.population.max(1);
         if plan
             .last_turn
             .is_some_and(|end| turns > end - v.turn as i32 + 1)

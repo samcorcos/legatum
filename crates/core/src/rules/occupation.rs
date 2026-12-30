@@ -145,6 +145,16 @@ pub fn until_peace(state: &GameState, from: PlayerId) -> String {
     format!("until Peace with {the}{name}")
 }
 
+/// How long the unit in `city` is held: razing the city frees it too.
+fn held_until(state: &GameState, city: &City, from: PlayerId) -> String {
+    let peace = until_peace(state, from);
+    if city.razing {
+        format!("{peace}, or until {} is destroyed", city.name)
+    } else {
+        peace
+    }
+}
+
 /// The refusal for a purchase or hire in a frozen city.
 pub fn city_refusal(state: &GameState, city: &City) -> Option<String> {
     city_freeze(state, city).map(|from| {
@@ -163,7 +173,7 @@ pub fn refusal(state: &GameState, unit: &Unit) -> Option<String> {
             "{} is garrisoning {} and cannot leave {}",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
-            until_peace(state, from)
+            held_until(state, city, from)
         )
     })
 }
@@ -175,7 +185,7 @@ pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
             "{} is garrisoning {}: no shooting {}",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
-            until_peace(state, from)
+            held_until(state, city, from)
         )
     })
 }

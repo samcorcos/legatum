@@ -1122,3 +1122,37 @@ fn an_ai_burns_what_it_would_hand_back_when_nobody_is_left_to_object() {
     assert!(!burning.is_empty());
     assert!(burning.iter().all(|c| b[1..].contains(c)));
 }
+
+#[test]
+fn an_ai_never_burns_a_city_of_a_peace_it_signs_or_offers() {
+    let World { s, b } = three_taken(2, true);
+    let (mut s, offer) = limited_wars::draft_offer(&s, B, TeamId(0), &[]).unwrap();
+    for id in &b[1..] {
+        s.cities.get_mut(id).unwrap().population = 1;
+    }
+    for burning in [false, true] {
+        for id in &b[1..] {
+            s.cities.get_mut(id).unwrap().razing = burning;
+        }
+        let orders = brain(&s, A, AiDifficulty::Hard).orders(&player_view(&s, A));
+        assert!(orders.iter().any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == offer.id)));
+        assert!(!(orders.iter()).any(|o| matches!(o, Order::Raze { razing: true, .. })));
+        let stops = orders.iter().filter(|o| matches!(o, Order::Raze { .. }));
+        assert_eq!(stops.count(), if burning { 3 } else { 0 });
+    }
+    // Its own open offer holds the fire too, until it lapses.
+    let World { s, .. } = three_taken(2, true);
+    assert!(!burned(&s, A, AiDifficulty::Hard).is_empty());
+    let (s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
+    assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
+}
+
+#[test]
+fn an_ai_counts_the_conquests_still_remembered_when_the_city_is_gone() {
+    // Two old conquests are forgotten before a city of 5 has burned: nobody unites over one more.
+    let World { mut s, .. } = three_taken(2, false);
+    assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
+    let turn = s.turn + 3 - limited_wars::CONQUEST_TURNS;
+    s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
+    assert!(!burned(&s, A, AiDifficulty::Hard).is_empty());
+}
