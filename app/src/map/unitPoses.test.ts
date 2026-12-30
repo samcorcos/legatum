@@ -231,7 +231,7 @@ atEveryPace('drops the fallen when their blow lands, lets them lie, and fades th
   const f = frame(plan(), 0), { lies, gone } = fallTimes(pace), banner = (t: number) => f.at(t).ghosts!.find(g => g.unit.id === 6)!.alpha;
   expect(one(f.at(739), 6)!.clip).not.toBe(FALL);
   const half = one(f.at(740 + DEATH_MS / 2), 6)!;
-  expect([half.clip, half.progress, half.fade]).toEqual([FALL, 0.5, 0]);
+  expect([half.clip, half.progress, half.fade]).toEqual([FALL, pace.solid ? 0.625 : 0.5, 0]);
   expect(one(f.at(740 + lies), 6)!.fade).toBe(0);
   expect(one(f.at(740 + gone * 0.98), 6)!.fade).toBeGreaterThan(0.8);
   expect(one(f.at(740 + gone), 6)).toBeUndefined();
@@ -933,7 +933,7 @@ it('shoves, tips and turns him for every blow, whether its clip plays or not', (
   const fatal = frame(blows([500], { death: 560 }), 0, mourned), before = one(fatal.at(559), 4)!, after = one(fatal.at(560), 4)!;
   expect([before.clip, before.progress, after.clip, after.progress]).toEqual([HIT, 0, FALL, 0]);
   expect(before.x).not.toBeCloseTo(pt(38).x, 0);
-  expect(one(fatal.at(560 + DEATH_MS / 2), 4)!.progress).toBe(0.5);
+  expect(one(fatal.at(560 + DEATH_MS / 2), 4)!.progress).toBe(0.625);
 });
 
 it('shows the same blow at a moment however the replay got there', () => {
@@ -1204,4 +1204,60 @@ atEveryPace('has a solid attacker there from the blow through the follow-through
   expect(x(1700 + stay)).toBeCloseTo(reach, 3);
   expect(Math.abs(1700 + stay + back - busy.at(-1)!)).toBeLessThanOrEqual(10);
   expect(x(2500)).toBeCloseTo(0, 3);
+});
+
+it('keeps the original strike and hit clocks on every frame when the defender survives', () => {
+  for (const mounted of [true, false]) {
+    const p = bare({ clashes: [{ ...plan().clashes[0]!, mounted }] }), run = player();
+    const f = frame(p, 0, v => {
+      v.units[0] = unit(1, mounted ? 'Cavalry' : 'Spearman', 0, 33);
+      v.units[1] = unit(2, mounted ? 'Spearman' : 'Tank', 1, 34);
+    });
+    for (let dt = -350; dt <= 650; dt += 5) {
+      const rows = run.show(f.at(1700 + dt), 5), a = rows.get(1)!, b = rows.get(2)!;
+      expect(a.clip).toBe(dt < 650 ? STRIKE : REST);
+      if (dt < 650) expect(a.progress).toBeCloseTo((dt + 350) / 1000, 6);
+      if (dt >= 0 && dt < 620) {
+        expect(b.clip).toBe(HIT);
+        expect(b.progress).toBeCloseTo(dt / 620, 6);
+      }
+    }
+  }
+});
+
+it('holds a lethal thrust, recovers as the Cuirassier falls, then walks in as the body fades', () => {
+  const p = duel();
+  p.deaths[0]!.unit.kind = 'Cuirassier';
+  const f = frame(p, 0, killed(34)), row = (dt: number, id = 1) => one(f.at(1700 + dt), id)!;
+  expect(row(0, 2).progress).toBe(0);
+  expect(row(60, 2).progress).toBeGreaterThan(0.15);
+  expect(row(140, 2).progress).toBeCloseTo(0.328);
+  expect(row(DEATH_MS, 2).progress).toBe(1);
+  expect(row(0).progress).toBe(Math.fround(0.35));
+  expect(row(60).progress).toBe(row(0).progress);
+  expect(row(250).progress).toBeCloseTo(0.48);
+  for (let dt = 0; dt < 938; dt += 5) {
+    const winner = row(dt);
+    expect(winner.clip).toBe(STRIKE);
+    expect(row(dt, 2).x - winner.x).toBeGreaterThan(10.836 + 15.624);
+    if (dt > 60) expect(winner.progress).toBeGreaterThan(row(dt - 5).progress);
+  }
+  expect(row(937).progress).toBeCloseTo(1, 2);
+  expect(row(938, 2).fade).toBeGreaterThan(0.75);
+  for (const dt of [938, 1000, 1069, 1170, 1200]) {
+    const step = row(dt);
+    expect([step.clip, step.total]).toEqual([WALK, 1]);
+    expect(step.progress).toBeCloseTo((dt - 938) / 262, 5);
+  }
+  expect(row(1200).x).toBeCloseTo(pt(34).x, 4);
+});
+
+it('leaves the winner time for the next wind-up', () => {
+  const p = duel(), next = 3150;
+  p.clashes.push({ ...p.clashes[0]!, from: pt(34), to: pt(35), defender: null, t: next, lunge: true });
+  const f = frame(p, 0, killed(34));
+  const start = one(f.at(next - 350), 1)!;
+  expect(start.x).toBeCloseTo(pt(34).x, 4);
+  expect([start.clip, start.progress]).toEqual([STRIKE, 0]);
+  expect(one(f.at(next), 1)!.progress).toBe(Math.fround(0.35));
 });

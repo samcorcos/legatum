@@ -60,7 +60,7 @@ export type { Camera } from './view';
 export { worldToScreen } from './view';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
-import { deathPos, hpAt, type CombatPlan, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
+import { deathPos, hpAt, lossLabelAt, type CombatPlan, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
 import { drawTableFx, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
@@ -942,7 +942,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     losses.set(u.id, { front: spot.front, rect, badge, alpha });
   };
   if (table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn) {
-    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - d.t));
+    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - lossLabelAt(d, fxNow.plan.solid)));
   } else if (table && !fxNow && !inp.reducedMotion) {
     // A survivor's number can outlast the playback. Keep its neighbour's space until the cues end.
     for (const { fallen: e } of inp.cues ?? []) {

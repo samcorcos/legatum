@@ -178,8 +178,10 @@ export const SOLID_PACE: Readonly<Pace> = { step: 500, budget: 2000, least: 400,
 export const hexMs = (hexes: number, pace: Pace): number => Math.max(pace.least, Math.min(pace.step, pace.budget / Math.max(1, hexes)));
 /** How long a fallen unit takes to go, and the longest after-effect (a capture). */
 export const DEATH_MS = 700;
+/** The 3D fall starts at contact. Its label and the 2D fall keep the old delay. */
+const LOSS_DELAY_MS = 60;
 /** After its death (ms): when a fallen piece on the 3D map starts to go and is gone, and when the winner sets off onto its hex and is there.
- *  It falls for `DEATH_MS`, lies whole, and fades. The winner leaves as his swing ends. A turn runs on for longer than this after its last death. */
+ *  It falls for `DEATH_MS`, lies whole, and fades. A winner can wait longer to finish drawing back his weapon. A turn runs on for longer than this after its last death. */
 export const SOLID_FALL = { lies: 700, gone: 1050, enter: 600, entered: 1200 } as const;
 /** The same for a turn that began on the 2D map. */
 const FLAT_FALL = { lies: 462, gone: DEATH_MS, enter: 462, entered: DEATH_MS } as const;
@@ -502,9 +504,9 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
       t = Math.max(volley, endMoves);
     }
     const u = seen ?? { id: e.unit, owner: e.owner, kind: e.unit_kind, pos: e.at, hp: 0, military: true } as UnitView;
-    deaths.push({ unit: u, t: t + 60, seed: 3 + i * 17 });
+    deaths.push({ unit: u, t: pace.solid ? t : t + LOSS_DELAY_MS, seed: 3 + i * 17 });
     ghosts.set(e.unit, u);
-    firstAt(e.at, t + 60);
+    firstAt(e.at, t + LOSS_DELAY_MS);
   });
 
   // Captures: when the taker's unit arrives in the city (else at the end of the moves).
@@ -538,7 +540,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   });
 
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
-  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => d.t + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
+  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => lossLabelAt(d, pace.solid) + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
   return { seat: after.me, turn: after.turn, volley, stepMs, ...(pace.solid ? { solid: true } : {}), total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
 }
 
@@ -595,9 +597,12 @@ export interface FxQueue {
   skipped?: boolean;
 }
 
+// The queue and the playback tail still count from the word, even when the fall starts sooner.
+export const lossLabelAt = (d: FxDeath, solid?: boolean) => d.t + (solid ? LOSS_DELAY_MS : 0);
+
 /** When an engagement's outcome has been shown: its last blow, fall or capture. */
 function decisiveMs(p: CombatPlan): number {
-  return Math.max(0, ...p.shots.map((s) => s.launch + s.flight + 400), ...p.clashes.map((c) => c.t + 500), ...p.deaths.map((d) => d.t + DEATH_MS),
+  return Math.max(0, ...p.shots.map((s) => s.launch + s.flight + 400), ...p.clashes.map((c) => c.t + 500), ...p.deaths.map((d) => lossLabelAt(d, p.solid) + DEATH_MS),
     ...p.captures.map((c) => c.t + CAPTURE_MS / 2), ...p.loots.map((l) => l.t + LOOT_MS / 2), ...p.intercepts.map((x) => x.tOut + 400));
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, CUE_MIN_MS, cueLeave, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, FLAT_PACE, glideMoveMotion, hexMs, hpAt, HP_DRAIN_MS, lungeAmount, lungeTimes, plainGlide, plainMoves, shotKindFor, SOLID_PACE, stepPos, world } from './combatFx';
+import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, CUE_MIN_MS, cueLeave, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, FLAT_PACE, glideMoveMotion, hexMs, hpAt, HP_DRAIN_MS, lossLabelAt, lungeAmount, lungeTimes, plainGlide, plainMoves, shotKindFor, SOLID_PACE, stepPos, world } from './combatFx';
 import { observerAnimElapsedMs } from '../observer';
 import { selectAnimCell, type UnitAnimMeta } from '../unitAnim';
 import { bannerBarOf } from './render';
@@ -89,6 +89,18 @@ describe('combat plan', () => {
     expect(fxUnits(plan, d.t + 350).ghosts[0].alpha).toBeLessThan(1);
     expect(fxUnits(plan, d.t + 2000).ghosts).toEqual([]);
     expect(plan.cueDelay.get('5,3')).toBe(plan.clashes[0].t);
+  });
+
+  it('starts the 3D fall at contact and shows the loss as the body tips', () => {
+    for (const ranged of [false, true]) {
+      const events = [battle({ ranged }), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at: { q: 5, r: 3 } } as Event];
+      for (const pace of [SOLID_PACE, FLAT_PACE]) {
+        const plan = buildCombatPlan(events, before, before, { pace, queue: true })!;
+        const contact = ranged ? plan.shots[0]!.launch + plan.shots[0]!.flight : plan.clashes[0]!.t;
+        expect(plan.deaths[0]!.t).toBe(contact + (pace.solid ? 0 : 60));
+        expect(lossLabelAt(plan.deaths[0]!, plan.solid)).toBe(contact + 60);
+      }
+    }
   });
 
   it('takes a city when the taker arrives, and ends after the last effect', () => {
