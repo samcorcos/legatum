@@ -1846,6 +1846,18 @@ impl Planner<'_> {
         self.mission_need(|d| matches!(d, Deed::Friends(_) | Deed::Abroad { .. })) > 0
     }
 
+    /// Whether a mission under way is short of a partner. One partner's land is enough for
+    /// troops abroad.
+    pub(crate) fn lacks_friends(&self) -> bool {
+        self.mission_need(|d| matches!(d, Deed::Friends(_))) > 0
+            || (self.mission_need(|d| matches!(d, Deed::Abroad { .. })) > 0
+                && !self
+                    .view()
+                    .players
+                    .iter()
+                    .any(|q| q.alive && self.partner(q.id)))
+    }
+
     pub(crate) fn mission_peace(&self) -> bool {
         self.mission_need(|d| matches!(d, Deed::Peace(_))) > 0
     }

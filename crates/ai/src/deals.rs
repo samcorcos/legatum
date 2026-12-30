@@ -296,6 +296,9 @@ pub(crate) const GIFT_MAX: i32 = 50;
 pub(crate) const MIN_GIFT: i32 = 10;
 /// Open Borders score (`plan_diplomacy` sends any Peace or Alliance offer first).
 const OPEN_BORDERS_SCORE: i32 = 5;
+/// Gold paid for Open Borders when a mission needs a friend: an empire that gains nothing from
+/// our passage refuses a free offer.
+const PASSAGE_GOLD: i32 = 40;
 /// Slow retry cadence (turns) for outgoing 0-Gold Open Borders offers when `other` is likely to
 /// refuse under public/visible `borders_threat_veto(Threat::Open)` rules. Prime (> max 7 AI
 /// senders) so it never collides permanently with `offer_slot_open`'s human-slot modulus.
@@ -673,7 +676,16 @@ impl Planner<'_> {
     /// The `(gold, gold_per_turn)` terms to put in our own offer of `kind` to `to`: positive pays,
     /// negative asks.
     pub(crate) fn offer_terms(&self, to: TeamId, kind: TreatyKind) -> (i32, i32) {
-        if !self.deals_on() || kind != TreatyKind::Peace || self.no_gold_between(to) {
+        if !self.deals_on() || self.no_gold_between(to) {
+            return (0, 0);
+        }
+        if kind == TreatyKind::OpenBorders
+            && self.lacks_friends()
+            && self.deal_gold() >= PASSAGE_GOLD
+        {
+            return (PASSAGE_GOLD, 0);
+        }
+        if kind != TreatyKind::Peace {
             return (0, 0);
         }
         if self.quiet_war_front(to) {
