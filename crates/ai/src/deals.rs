@@ -494,7 +494,10 @@ impl Planner<'_> {
             .min()
             .unwrap_or(0)
             .max(0);
-        let gold = (treasury * TRIBUTE_PERCENT / 100).min(TRIBUTE_MAX);
+        // A mission's tribute is asked in full, as far as the loser can pay it.
+        let gold = (treasury * TRIBUTE_PERCENT / 100)
+            .min(TRIBUTE_MAX)
+            .max(self.mission_tribute().min(treasury));
         if gold >= MIN_DEAL_GOLD { gold } else { 0 }
     }
 
@@ -2123,7 +2126,11 @@ impl Planner<'_> {
     /// (`war_before_gifts`): a gift to one of them would fail.
     pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
         let v = self.view();
-        let gift = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Gift(_)));
+        use legatum_core::missions::Deed;
+        let any = self.mission_need(|d| matches!(d, Deed::Gift(_)));
+        let subsidy = self.mission_need(|d| matches!(d, Deed::Subsidy(_)));
+        // A subsidy names whom it may go to, so it comes first.
+        let gift = if subsidy > 0 { subsidy } else { any };
         if !self.deals_on()
             || self.no_gold()
             || self.difficulty != legatum_core::AiDifficulty::Hard
@@ -2158,6 +2165,7 @@ impl Planner<'_> {
                     && v.players.iter().any(|p| {
                         p.team == t && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
                     })
+                    && (subsidy == 0 || self.subsidized(t))
                     && (gift > 0
                         || self.shared_leader_war(t).is_some()
                         || (target.is_some_and(|l| v.teams_at_war(t, l))

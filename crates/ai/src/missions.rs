@@ -1,7 +1,9 @@
 //! Mission decisions use only the engine's public slots, progress and city quotes.
 use crate::investment::{Commission, commissioned_plan};
 use crate::scripted::Planner;
-use legatum_core::missions::{self, Deed, DeedProgress, MissionView, Site, Slot, Status};
+use legatum_core::missions::{
+    self, Deed, DeedProgress, HOME_RANGE, MissionView, Place, Site, Slot, Status, TargetView, Terms,
+};
 use legatum_core::roads;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
@@ -34,6 +36,31 @@ fn active(v: &PlayerView) -> impl Iterator<Item = (&MissionView, Deed, DeedProgr
                 .zip(&m.deeds)
                 .map(move |(&d, &p)| (m, d, p))
         })
+}
+
+/// Every city our missions name and have not finished with.
+fn named(v: &PlayerView) -> impl Iterator<Item = (&MissionView, &TargetView, Terms)> {
+    active(v)
+        .filter(|(_, _, p)| !p.done)
+        .filter_map(|(m, d, _)| match d {
+            Deed::Take { terms, .. } => Some((m, terms)),
+            _ => None,
+        })
+        .flat_map(|(m, terms)| {
+            m.targets
+                .iter()
+                .filter(|t| !t.done)
+                .map(move |t| (m, t, terms))
+        })
+}
+
+/// Whether a deed asks for a fight or a raid, which takes a War.
+fn needs_war(d: Deed) -> bool {
+    d.fights()
+        || matches!(
+            d,
+            Deed::Raid(_) | Deed::Ring(_) | Deed::Encamp { .. } | Deed::Tribute(_)
+        )
 }
 
 // Only land improvements can generate TilePillaged. A bare resource can
@@ -214,7 +241,7 @@ fn fits(v: &PlayerView, h: Hex, s: Site) -> bool {
 
 impl Planner<'_> {
     pub(crate) fn plays_missions(&self) -> bool {
-        self.difficulty == AiDifficulty::Hard && !self.view().missions.is_empty()
+        !self.view().missions.is_empty()
     }
 
     // Keep just one candidate for the existing founder and combat advisers.
@@ -347,23 +374,124 @@ impl Planner<'_> {
             .unwrap_or(0)
     }
 
-    // A camp has to be known, but scouting can reveal the next one en route.
-    fn camp_turns(&self, n: i32) -> Option<i32> {
-        let nearest = self
-            .view()
-            .barbarian_camps
+    /// Turns until our army can have done what `terms` ask with the cities still to take.
+    fn take_turns(&self, targets: &[TargetView], terms: Terms) -> Option<i32> {
+        let v = self.view();
+        if targets.is_empty() {
+            return None;
+        }
+        let mut turns = 0;
+        for t in targets.iter().filter(|t| !t.done && t.taken.is_none()) {
+            let march = v
+                .cities
+                .iter()
+                .find(|c| c.id == t.city)
+                .and_then(|c| Some((c.pos, self.ctx.nearest_own_city(c.pos)?)))
+                .map_or(15, |(pos, home)| home.pos.distance(pos));
+            let team = v.team_of(t.owner);
+            let start = if v.teams_at_war(v.team, team) { 5 } else { 25 };
+            let ours = self.war_side_strength(v.team, team, true);
+            let ratio = ours * 100 / self.war_side_strength(team, v.team, false).max(1);
+            let odds = match ratio {
+                150.. => 0,
+                100.. => 10,
+                60.. => 30,
+                _ => 70,
+            };
+            turns += 8 + march + start + odds;
+        }
+        Some(
+            turns
+                + match terms {
+                    Terms::Taken | Terms::Within(_) => 0,
+                    Terms::Hold(n) => n as i32,
+                    Terms::Keep | Terms::Return | Terms::Triumph => 12,
+                },
+        )
+    }
+
+    /// Our cities that a rival's mission names, with that rival's team. Such a name is public, so
+    /// a city gets a garrison and Walls before the army comes.
+    pub(crate) fn named_by_rivals(&self) -> Vec<(CityId, legatum_core::TeamId)> {
+        let v = self.view();
+        v.missions
             .iter()
-            .filter_map(|camp| {
-                self.ctx
-                    .nearest_own_city(camp.pos)
-                    .map(|c| c.pos.distance(camp.pos))
+            .filter(|m| m.status == Status::Active && !v.same_team(v.me, m.player))
+            .flat_map(|m| {
+                m.targets
+                    .iter()
+                    .filter(|t| t.owner == v.me)
+                    .map(|t| (t.city, v.team_of(m.player)))
             })
-            .min()?;
-        Some(nearest + 3 + 8 * (n - 1))
+            .collect()
+    }
+
+    pub(crate) fn is_named_by_rival(&self, city: CityId) -> bool {
+        self.named_by_rivals().iter().any(|(c, _)| *c == city)
+    }
+
+    /// Whether a mission waits only for Peace with `other`: a city it took is to be kept, given
+    /// back, or left behind for the march home.
+    pub(crate) fn mission_settles(&self, other: legatum_core::TeamId) -> bool {
+        let v = self.view();
+        let mut any = false;
+        for (_, t, terms) in named(v).filter(|(_, t, _)| v.team_of(t.owner) == other) {
+            if t.taken.is_none() || !matches!(terms, Terms::Keep | Terms::Return | Terms::Triumph) {
+                return false;
+            }
+            any = true;
+        }
+        any
+    }
+
+    /// Whether Peace with `other` now would cost a mission a city it is holding.
+    pub(crate) fn mission_holds_out(&self, other: legatum_core::TeamId) -> bool {
+        let v = self.view();
+        named(v).any(|(_, t, terms)| {
+            v.team_of(t.owner) == other && t.taken.is_some() && matches!(terms, Terms::Hold(_))
+        })
+    }
+
+    /// Whether a mission asks us to give `city` back.
+    pub(crate) fn mission_returns(&self, city: CityId) -> bool {
+        named(self.view()).any(|(_, t, terms)| {
+            t.city == city && t.taken.is_some() && terms == Terms::Return
+        })
+    }
+
+    /// Whether a mission asks us to keep `city`.
+    pub(crate) fn mission_keeps(&self, city: CityId) -> bool {
+        named(self.view())
+            .any(|(_, t, terms)| t.city == city && t.taken.is_some() && terms == Terms::Keep)
+    }
+
+    /// The Gold a mission still wants from a Peace.
+    pub(crate) fn mission_tribute(&self) -> i32 {
+        self.mission_need(|d| matches!(d, Deed::Tribute(_)))
+    }
+
+    /// Whether giving Gold to `team` counts for a `Subsidy`: it is at War, and we are at Peace
+    /// with it and with its enemy.
+    pub(crate) fn subsidized(&self, team: legatum_core::TeamId) -> bool {
+        let v = self.view();
+        !v.teams_at_war(v.team, team)
+            && v.players.iter().any(|q| {
+                q.alive
+                    && !q.id.is_barbarian()
+                    && q.team != v.team
+                    && v.teams_at_war(team, q.team)
+                    && !v.teams_at_war(v.team, q.team)
+            })
     }
 
     // Serial production competes for the queue. Passive counters run concurrently.
-    fn mission_cost(&self, c: &CityView, s: Slot, progress: &[DeedProgress]) -> Option<i32> {
+    fn mission_cost(
+        &self,
+        c: &CityView,
+        s: Slot,
+        progress: &[DeedProgress],
+        targets: &[TargetView],
+    ) -> Option<i32> {
         let v = self.view();
         let detail = c.detail.as_ref()?;
         let rivals = v
@@ -399,12 +527,18 @@ impl Planner<'_> {
             let quote = |item| detail.options.iter().find(|o| o.item == item);
             let delay = match d {
                 Deed::Friends(_) if p.need > rivals => return None,
-                Deed::Gift(_) | Deed::Abroad { .. } | Deed::Raid(_) | Deed::Conquer(_)
+                Deed::Gift(_)
+                | Deed::Subsidy(_)
+                | Deed::Tribute(_)
+                | Deed::Abroad { .. }
+                | Deed::Raid(_)
+                | Deed::Encamp { .. }
+                | Deed::Rout { .. }
                     if rivals == 0 =>
                 {
                     return None;
                 }
-                Deed::Gift(_)
+                Deed::Gift(_) | Deed::Subsidy(_) | Deed::Tribute(_)
                     if !v.diplomacy.deals
                         || !v.players.iter().any(|p| {
                             p.alive
@@ -417,7 +551,11 @@ impl Planner<'_> {
                 {
                     return None;
                 }
-                Deed::Gift(_) | Deed::Treasury(_) if self.no_gold() => return None,
+                Deed::Gift(_) | Deed::Subsidy(_) | Deed::Tribute(_) | Deed::Treasury(_)
+                    if self.no_gold() =>
+                {
+                    return None;
+                }
                 Deed::Found(_) if self.needs_settler() && self.count_good_sites(1) == 0 => {
                     return None;
                 }
@@ -453,20 +591,33 @@ impl Planner<'_> {
                     production += (data::building_stats(plan.building).cost - stored).max(0);
                     plan.turns
                 }
-                Deed::Camps(_) => self.camp_turns(n)?,
-                Deed::Repel(_) => {
-                    let close = self
-                        .ctx
-                        .enemy_units
-                        .iter()
-                        .filter(|u| u.pos.distance(c.pos) <= missions::REPEL_RANGE + 2)
-                        .count() as i32;
-                    if close == 0 && !v.barbarian_camps.iter().any(|b| b.pos.distance(c.pos) <= 6) {
-                        return None;
-                    }
-                    6 * n + 8 * (n - close).max(0)
+                Deed::Take { terms, .. } => self.take_turns(targets, terms)?,
+                // It closes round the city the army marches to anyway.
+                Deed::Ring(_) => 4,
+                Deed::Rout { place, .. } => {
+                    let war = !self.active_war_teams().is_empty();
+                    let near = |r: i32| {
+                        self.ctx
+                            .enemy_units
+                            .iter()
+                            .filter(|u| {
+                                u.military
+                                    && !u.owner.is_barbarian()
+                                    && u.pos.distance(c.pos) <= r
+                            })
+                            .count() as i32
+                    };
+                    // Who fights at home waits for the enemy to come.
+                    let come = match place {
+                        Place::Home if near(HOME_RANGE + 2) > 0 => 0,
+                        Place::Home if fits(v, c.pos, Site::Frontier(6)) => 15,
+                        Place::Home => 45,
+                        Place::AllyLand => 30,
+                        Place::Anywhere | Place::TheirLand => 0,
+                    };
+                    6 * n + come + if war { 5 } else { 30 }
                 }
-                Deed::Conquer(_) | Deed::Raid(_) => {
+                Deed::Raid(_) | Deed::Encamp { .. } => {
                     if !v
                         .cities
                         .iter()
@@ -474,16 +625,31 @@ impl Planner<'_> {
                     {
                         return None;
                     }
-                    let fight = 14 * n
-                        + if self.active_war_teams().is_empty() {
-                            60
-                        } else {
-                            10
-                        };
-                    match d {
-                        Deed::Conquer(_) => fight.min(self.purchase_turns(n)),
-                        _ => fight,
+                    let each = if matches!(d, Deed::Raid(_)) { 6 } else { 2 };
+                    each * n + if self.active_war_teams().is_empty() { 40 } else { 10 }
+                }
+                Deed::Tribute(_) => {
+                    if self.active_war_teams().is_empty() {
+                        55
+                    } else {
+                        25
                     }
+                }
+                Deed::Subsidy(_) => {
+                    n / v.economy.gold_per_turn.total.max(3)
+                        + if v.players.iter().any(|q| q.alive && self.subsidized(q.team)) {
+                            0
+                        } else {
+                            20
+                        }
+                }
+                Deed::Buy(_) => Some(self.purchase_turns(n)).filter(|t| *t < i32::MAX)?,
+                Deed::Voyage(tiles) => 2 * tiles + 4,
+                Deed::Tour(stops) => {
+                    if self.ctx.own_cities.len() as i32 <= stops {
+                        return None;
+                    }
+                    8 * n
                 }
                 Deed::Treasury(_) => {
                     // Gold spent since has to be earned again.
@@ -688,7 +854,7 @@ impl Planner<'_> {
             .is_some_and(|d| data::has_building(&d.buildings, B::Roadworks))
     }
 
-    /// Turns until Byzantium can have bought `n` cities, which count as conquered.
+    /// Turns until Byzantium can have bought `n` cities.
     fn purchase_turns(&self, n: i32) -> i32 {
         if !self.byzantium_buys() {
             return i32::MAX;
@@ -777,11 +943,10 @@ impl Planner<'_> {
                     && !p.done
                     && p.have == 0
                     && match d {
-                        Deed::Raid(_) | Deed::Conquer(_) => self.active_war_teams().is_empty(),
+                        _ if needs_war(d) => self.active_war_teams().is_empty(),
                         Deed::Abroad { .. } | Deed::Friends(_) => {
                             !v.players.iter().any(|q| q.alive && self.partner(q.id))
                         }
-                        Deed::Camps(_) => v.barbarian_camps.is_empty(),
                         _ => false,
                     }
             })
@@ -860,7 +1025,7 @@ impl Planner<'_> {
             let s = slot(m);
             if m.status == Status::Active {
                 let city = self.ctx.own_cities.iter().find(|c| Some(c.id) == m.city);
-                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds));
+                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds, &m.targets));
                 // Briefly losing sight of a raider is not a reason to reset a kill
                 // counter. Hold a quiet site through a normal chapter's fighting window.
                 let defend = city.is_some_and(|c| c.hp * 2 >= c.max_hp)
@@ -869,7 +1034,7 @@ impl Planner<'_> {
                         .iter()
                         .zip(&m.deeds)
                         .any(|(d, p)| {
-                            matches!(d, Deed::Repel(_))
+                            matches!(d, Deed::Rout { place: Place::Home, .. })
                                 && !p.done
                                 && (p.have > 0
                                     || m.since.is_some_and(|t| v.turn.saturating_sub(t) < 20))
@@ -894,7 +1059,7 @@ impl Planner<'_> {
                 if host.deeds.is_empty() {
                     continue;
                 }
-                let cost = self.mission_cost(c, s, &host.deeds);
+                let cost = self.mission_cost(c, s, &host.deeds, &host.targets);
                 let Some(cost) = cost else { continue };
                 let offer = Offer {
                     slot: s,
@@ -947,7 +1112,7 @@ impl Planner<'_> {
                     .filter(|h| h.blocker.is_none())
                     .filter_map(|h| {
                         let c = self.ctx.own_cities.iter().find(|c| c.id == h.city)?;
-                        Some((self.mission_cost(c, s, &h.deeds)?, h.city))
+                        Some((self.mission_cost(c, s, &h.deeds, &h.targets)?, h.city))
                     })
                     .min()
             });
@@ -1243,7 +1408,8 @@ impl Planner<'_> {
     /// Spare Gold finishes what a mission waits for: one purchase a turn, the slowest first.
     pub(crate) fn mission_buys(&mut self) {
         if self.no_gold()
-            || self.mission_need(|d| matches!(d, Deed::Gift(_) | Deed::Treasury(_))) > 0
+            || self.mission_need(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_) | Deed::Treasury(_)))
+                > 0
         {
             return;
         }
@@ -1275,37 +1441,202 @@ impl Planner<'_> {
         }
     }
 
+    /// The unit on a `Voyage` or a `Tour` and where it goes next: the one that is furthest along,
+    /// or one that can start from the city.
+    fn journey(&self, m: &MissionView, d: Deed, city: Hex, army: &[&UnitView]) -> Option<Step> {
+        let v = self.view();
+        let been = |u: &UnitView| m.travellers.get(&u.id);
+        let home = city.within(1);
+        let stops = match d {
+            Deed::Tour(n) => n as usize,
+            _ => 1,
+        };
+        let (_, u) = army
+            .iter()
+            .filter(|u| been(u).is_some())
+            .map(|&u| {
+                let out = u.pos.distance(city);
+                let far = match d {
+                    // A unit that went to war is no traveller.
+                    Deed::Voyage(n) if out <= n + 2 => out,
+                    _ => -out,
+                };
+                ((been(u).map_or(0, |b| b.len()), far, std::cmp::Reverse(u.id)), u)
+            })
+            .max_by_key(|(key, _)| *key)
+            .or_else(|| {
+                army.iter()
+                    .map(|&u| {
+                        let far = u.pos.distance(city);
+                        ((0, -far, std::cmp::Reverse(u.id)), u)
+                    })
+                    .max_by_key(|(key, _)| *key)
+            })?;
+        let seen = been(u);
+        if seen.is_none() || seen.is_some_and(|b| b.len() >= stops) {
+            return Some((u.id, home));
+        }
+        let to = match d {
+            Deed::Voyage(n) => {
+                let mut out: Vec<Hex> = city
+                    .within_iter(n + 1)
+                    .filter(|h| h.distance(city) >= n)
+                    .filter(|h| v.tile(*h).is_some_and(|t| t.explored))
+                    .filter(|h| !v.cities.iter().any(|c| c.pos == *h))
+                    .collect();
+                out.sort_by_key(|h| (h.distance(u.pos), *h));
+                // Far enough apart to go round whatever closes the nearest way.
+                let step = (out.len() / 12).max(1);
+                out.into_iter().step_by(step).take(12).collect()
+            }
+            _ => self
+                .ctx
+                .own_cities
+                .iter()
+                .filter(|c| c.pos != city && !seen.is_some_and(|b| b.contains(&c.id)))
+                .min_by_key(|c| (c.pos.distance(u.pos), c.id))
+                .map(|c| c.pos.within(1))?,
+        };
+        Some((u.id, to))
+    }
+
+    /// Units that bring a captured city's victor home once the War is over.
+    fn triumphs(&self) -> Vec<Step> {
+        let v = self.view();
+        let Some(home) = missions::home_in_view(v)
+            .and_then(|id| v.cities.iter().find(|c| c.id == id))
+            .map(|c| c.pos)
+        else {
+            return Vec::new();
+        };
+        named(v)
+            .filter(|(_, t, terms)| *terms == Terms::Triumph && !v.at_war(v.me, t.owner))
+            .filter_map(|(_, t, _)| Some((t.captor?, home.within(1))))
+            .collect()
+    }
+
+    /// A rival's mission names one of our cities: a unit nearby stands in it before its army
+    /// comes, unless the rival is a friend.
+    pub(crate) fn guard_named(&mut self, army: &[&UnitView]) {
+        for (id, _) in self.named_by_rivals() {
+            let Some(c) = self.ctx.own_cities.iter().copied().find(|c| c.id == id) else {
+                continue;
+            };
+            let border = self.assessed_border_threat(c.pos)
+                || self
+                    .ctx
+                    .enemy_units
+                    .iter()
+                    .any(|u| u.military && u.pos.distance(c.pos) <= 5);
+            let held = self
+                .view()
+                .index(c.pos)
+                .is_some_and(|i| self.ctx.friendly_military_at[i]);
+            if !border || self.mil_dest.contains(&c.pos) {
+                continue;
+            }
+            if held {
+                if let Some(u) = self.free(army).into_iter().find(|u| u.pos == c.pos) {
+                    self.hold_or_upgrade(u);
+                }
+                continue;
+            }
+            let nearest = self
+                .free(army)
+                .into_iter()
+                .filter(|u| !self.ctx.own_cities.iter().any(|o| o.pos == u.pos))
+                .filter(|u| u.pos.distance(c.pos) <= 4 && self.can_defend_at(u, c.pos))
+                .min_by_key(|u| (u.pos.distance(c.pos), u.id));
+            if let Some(u) = nearest {
+                self.go_to(u, c.pos);
+            }
+        }
+    }
+
     pub(crate) fn mission_troops(&mut self, army: &[&UnitView]) {
         let v = self.view();
+        let mut steps = self.triumphs();
+        for (m, d, p) in active(v).filter(|(_, _, p)| !p.done) {
+            if matches!(d, Deed::Voyage(_) | Deed::Tour(_))
+                && p.have < p.need
+                && let Some(city) = v.cities.iter().find(|c| Some(c.id) == m.city)
+            {
+                steps.extend(self.journey(m, d, city.pos, army));
+            }
+        }
+        for (id, to) in steps {
+            let Some(&u) = army.iter().find(|u| u.id == id) else {
+                continue;
+            };
+            if self.has_acted(id) || self.last_garrison_under_attack(u) || to.contains(&u.pos) {
+                continue;
+            }
+            let mut to = to;
+            to.sort_by_key(|h| (h.distance(u.pos), *h));
+            if let Some(&h) = to.iter().find(|&&h| {
+                self.free_tile_for(u, h)
+                    && self.exposure_at(h) < u.hp
+                    && v.movement_path(v.me, u.kind, u.pos, h).is_some()
+            }) {
+                self.go_to(u, h);
+            }
+        }
         for (m, d, p) in active(v) {
             let Some(city) = v.cities.iter().find(|c| Some(c.id) == m.city) else {
                 continue;
             };
-            if p.done && matches!(d, Deed::Abroad { .. } | Deed::Garrison { .. }) {
+            if p.done
+                && matches!(
+                    d,
+                    Deed::Abroad { .. }
+                        | Deed::Garrison { .. }
+                        | Deed::Encamp { .. }
+                        | Deed::Ring(_)
+                )
+            {
                 continue;
             }
-            let mut targets = match d {
-                Deed::Abroad { .. } => v
-                    .tiles
+            // Every tile of an empire that passes `whose`, but its cities.
+            let land = |whose: &dyn Fn(PlayerId) -> bool| {
+                v.tiles
                     .iter()
                     .enumerate()
                     .filter_map(|(i, t)| {
-                        let o = t.owner?;
-                        if !self.partner(o) {
+                        if !t.owner.is_some_and(whose) {
                             return None;
                         }
                         let h = Hex::from_offset(i as i32 % v.width, i as i32 / v.width);
                         (!v.cities.iter().any(|c| c.pos == h)).then_some(h)
                     })
-                    .collect::<Vec<_>>(),
-                Deed::Veterans { .. } | Deed::Garrison { .. } | Deed::Repel(_) => {
-                    city.pos.within(1)
-                }
+                    .collect::<Vec<_>>()
+            };
+            let mut targets = match d {
+                Deed::Abroad { .. }
+                | Deed::Rout {
+                    place: Place::AllyLand,
+                    ..
+                } => land(&|o| self.partner(o)),
+                Deed::Encamp { .. } => land(&|o| !o.is_barbarian() && v.at_war(v.me, o)),
+                Deed::Ring(_) => named(v)
+                    .filter(|(o, t, _)| slot(o) == slot(m) && t.taken.is_none())
+                    .filter(|(_, t, _)| v.at_war(v.me, t.owner))
+                    .filter_map(|(_, t, _)| v.cities.iter().find(|c| c.id == t.city))
+                    // The army must be there already: a ring alone takes nothing.
+                    .filter(|c| army.iter().filter(|u| u.pos.distance(c.pos) <= 3).count() >= 2)
+                    .flat_map(|c| c.pos.neighbors())
+                    .collect(),
+                Deed::Veterans { .. }
+                | Deed::Garrison { .. }
+                | Deed::Rout {
+                    place: Place::Home, ..
+                } => city.pos.within(1),
                 _ => continue,
             };
             let mut needed = match d {
                 Deed::Garrison { units, .. }
                 | Deed::Abroad { units, .. }
+                | Deed::Encamp { units, .. }
+                | Deed::Ring(units)
                 | Deed::Veterans { units, .. } => units,
                 _ if !p.done => 2,
                 _ => continue,
@@ -1357,6 +1688,9 @@ impl Planner<'_> {
     }
 }
 
+/// A unit and the tiles any of which will do for its next stop.
+type Step = (legatum_core::UnitId, Vec<Hex>);
+
 fn qualifies(u: &UnitView, d: Deed) -> bool {
     u.military
         && match d {
@@ -1407,17 +1741,22 @@ impl Planner<'_> {
         count.min(n) * 120 / n
     }
 
+    /// The VP that taking `c` works towards: a mission under way names it.
     pub(crate) fn mission_conquest(&self, c: &CityView) -> i32 {
-        if c.owner.is_barbarian()
-            || c.founder
-                .is_some_and(|p| !p.is_barbarian() && self.view().same_team(p, self.view().me))
-        {
-            return 0;
-        }
-        active(self.view())
-            .filter(|(_, d, p)| !p.done && p.need > p.have && matches!(d, Deed::Conquer(_)))
-            .map(|(m, _, p)| (slot(m).vp() as i32 / (p.need - p.have)).max(1))
+        named(self.view())
+            .filter(|(_, t, _)| t.city == c.id && t.taken.is_none())
+            .map(|(m, _, _)| slot(m).vp() as i32)
             .sum()
+    }
+
+    /// Whether a mission asks for a city bought from a rival.
+    pub(crate) fn mission_buys_city(&self) -> bool {
+        self.mission_need(|d| matches!(d, Deed::Buy(_))) > 0
+    }
+
+    /// Whether a mission wants a fight with rival armies, wherever it is.
+    pub(crate) fn mission_rout(&self) -> bool {
+        self.mission_need(|d| matches!(d, Deed::Rout { .. } | Deed::Encamp { .. })) > 0
     }
 }
 

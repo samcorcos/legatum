@@ -430,6 +430,8 @@ pub(crate) fn determinize_with(
                 counts: Vec::new(),
                 ran: None,
                 auto: false,
+                targets: Vec::new(),
+                travellers: Default::default(),
                 taken: Default::default(),
                 gifts: Default::default(),
                 done_in: None,

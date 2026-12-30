@@ -101,6 +101,17 @@ fn fits(state: &GameState, p: PlayerId, c: &City, aim: Aim, largest: Option<Play
     }
 }
 
+/// The cities `p`'s other missions under way name: one capture never pays for two.
+pub(super) fn elsewhere(state: &GameState, p: PlayerId, mission: &Mission) -> Vec<CityId> {
+    let player = state.player(p);
+    Slot::all()
+        .filter(|s| !std::ptr::eq(s.mission(player.faction), mission))
+        .filter_map(|s| player.missions.get(&s.key()))
+        .filter(|r| r.active)
+        .flat_map(|r| r.targets.iter().map(|t| t.city))
+        .collect()
+}
+
 /// Up to `n` cities for a mission in `from`, the best first, besides those in `not`. A city this
 /// empire has already been credited for is named again only when no other is known.
 pub fn choose(
@@ -332,7 +343,7 @@ fn judge(
             if !foe(state) {
                 let at = t.captor.and_then(|u| state.units.get(&u)).map(|u| u.pos);
                 match at {
-                    Some(at) if Some(at) == home => t.done = true,
+                    Some(at) if home.is_some_and(|h| h.distance(at) <= 1) => t.done = true,
                     Some(_) => {}
                     // The victor fell and nobody stands in the city to take the place.
                     None if c.owner != p => return Turn::Replace(t, Retarget::Missed),
@@ -403,6 +414,7 @@ pub(super) fn tend(
         .iter()
         .map(|t| t.city)
         .chain(lost.iter().filter(|(_, why)| *why != Retarget::Changed).map(|(t, _)| t.city))
+        .chain(elsewhere(state, p, mission))
         .collect();
     let fresh = choose(state, p, from, aim, n - kept.len(), &not);
     let mut news = Vec::new();

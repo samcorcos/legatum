@@ -1433,6 +1433,7 @@ impl Planner<'_> {
                         .filter(|city| v.team_of(city.owner) == against)
                         .map(|city| {
                             self.mission_denial_value(city)
+                                + 100 * self.conquest_victory_value(city)
                                 + self.greece_captive_tech_value(city)
                                 + self.weakness_value(city)
                         })
@@ -2131,6 +2132,10 @@ impl Planner<'_> {
                         "Mission partners",
                         if self.wants_friends() { 35 } else { 0 },
                     ),
+                    (
+                        "Their mission names our city",
+                        -40 * i32::from(self.named_by_rivals().iter().any(|(_, t)| *t == other)),
+                    ),
                     ("Shared enemy", 25 * i32::from(shared_enemy)),
                     ("Wars joined by either side", war_value),
                     (
@@ -2211,7 +2216,14 @@ impl Planner<'_> {
                     .iter()
                     .map(|(_, x)| x)
                     .sum();
-                floor.max(sum + if self.mission_peace() { 60 } else { 0 })
+                let mission = if self.mission_peace() || self.mission_settles(other) {
+                    60
+                } else if self.mission_holds_out(other) {
+                    -60
+                } else {
+                    0
+                };
+                floor.max(sum + mission)
                     - self.vp_peace_cost(other)
             }
             TreatyKind::OpenBorders | TreatyKind::Trade => return Err(TreatyVeto::Private),
@@ -2999,6 +3011,12 @@ impl Planner<'_> {
         }
         if self.mission_peace() && crate::hold::rival_hold_of(self.view(), against).is_none() {
             return (true, "Peace mission");
+        }
+        if self.mission_settles(against) {
+            return (true, "Mission waits for Peace");
+        }
+        if !acute_danger && self.mission_holds_out(against) {
+            return (false, "Mission holds a city");
         }
         if self.view().cities.iter().any(|city| {
             self.view().team_of(city.owner) == against

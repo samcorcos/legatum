@@ -608,9 +608,9 @@ pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<Str
         ));
     }
     if let Some((_, aim, _, _)) = targets::take(mission)
-        && targets::choose(state, p, c.pos, aim, 1, &[]).is_empty()
+        && targets::choose(state, p, c.pos, aim, 1, &targets::elsewhere(state, p, mission)).is_empty()
     {
-        return Some("You know no rival city to take, except an ally’s".into());
+        return Some("No other rival city you know can be named".into());
     }
     // A city where everything is done already is welcome: the mission scores next turn. Refusing
     // it could close a wonder's mission for good, for no other city may begin that one.
@@ -642,7 +642,7 @@ fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> 
         ran: None,
         auto: state.player(p).is_human,
         targets: targets::take(mission).map_or_else(Vec::new, |(_, aim, n, _)| {
-            targets::choose(state, p, c.pos, aim, n, &[])
+            targets::choose(state, p, c.pos, aim, n, &targets::elsewhere(state, p, mission))
         }),
         travellers: BTreeMap::new(),
         taken: BTreeSet::new(),
@@ -1730,6 +1730,10 @@ pub struct MissionView {
     /// The rival cities it names. Public, as far as you know the city and have met its owner.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<TargetView>,
+    /// Your own units on its `Voyage` or `Tour`, with the cities each has been to since it left.
+    /// A voyage notes the mission's own city once the unit is far enough out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub travellers: BTreeMap<UnitId, BTreeSet<CityId>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
     /// What its city builds next for it, by itself. Your own missions only.
@@ -1809,6 +1813,10 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                         let (_, aim, _, _) = targets::take(mission)?;
                         Some(targets::views(state, me, q.id, aim, &r.targets))
                     })
+                    .unwrap_or_default(),
+                travellers: r
+                    .filter(|r| own && r.active)
+                    .map(|r| r.travellers.clone())
                     .unwrap_or_default(),
                 deeds,
                 stand_in: own.then(|| stand_in(state, me, mission)).flatten(),
