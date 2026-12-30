@@ -226,7 +226,7 @@ pub(crate) const MIN_DEAL_GOLD: i32 = 20;
 /// Gold of a deal worth one point of treaty score (as `TREATY_GOLD_PER_POINT` prices upkeep).
 const GOLD_PER_POINT: i32 = 10;
 /// Small 1-turn drift tolerance when answering a freshly-arrived incoming Peace proposal
-/// (`p.created_turn + 1 == v.turn`) so a "What would it take?" quote from Turn T is not flipped
+/// so a "What would it take?" quote from Turn T is not flipped
 /// to a decline on Turn T+1 by minor treasury, strength, or border-retreat shifts (#2239).
 const FRESH_PEACE_CAP_GRACE_PERCENT: i32 = 10;
 const FRESH_PEACE_CAP_GRACE_MIN: i32 = 2;
@@ -1271,6 +1271,14 @@ impl Planner<'_> {
         }
     }
 
+    /// Core stamps the arrival turn. A delayed answer one turn later also qualifies.
+    /// Call only for real incoming offers, never a live price probe.
+    pub(crate) fn fresh_peace_reply(&self, p: &PeaceProposal, other: TeamId) -> bool {
+        p.kind == TreatyKind::Peace
+            && p.from == other
+            && matches!(self.view().turn.checked_sub(p.created_turn), Some(0 | 1))
+    }
+
     /// Same evaluation as `deal_response_score`, preserving the exact `TreatyVeto` that rejected
     /// the proposal so `suggest_deal_gold` never needs a separate explanation pass.
     pub(crate) fn deal_response_with_veto(
@@ -1356,24 +1364,15 @@ impl Planner<'_> {
         let recurring = gpt_lump_equivalent(gpt_pays_us);
         let recurring_outflow = recurring.min(0) + goods_net.min(0);
         let pays_us = lump_pays_us + recurring + goods_net + grain_credit(recurring_outflow);
-        let fresh_peace_reply = p.kind == TreatyKind::Peace
-            && p.from == other
-            && p.created_turn + 1 == self.view().turn;
+        let fresh_peace_reply = known_proposer.is_some() && self.fresh_peace_reply(p, other);
         match p.kind {
             TreatyKind::Peace => {
                 if gpt_pays_us < 0 && -gpt_pays_us > self.available_gpt() {
                     return Ok(-100);
                 }
                 let quiet = self.quiet_war_front(other);
-                // Core sets `created_turn = submit_turn + 1` at the turn boundary (`diplomacy.rs`),
-                // so a proposal sent on Turn T arrives on Turn T+1 with `created_turn == v.turn`
-                // (while synthetic tests may set `created_turn == T`). Gate on `known_proposer`
-                // so live same-turn `suggest_deal_gold` probes (`None`) always price the live front.
-                let fresh_arrived = known_proposer.is_some()
-                    && (p.created_turn == self.view().turn
-                        || p.created_turn + 1 == self.view().turn);
                 let prev_front_quiet =
-                    if fresh_arrived {
+                    if fresh_peace_reply {
                         self.campaigns.plan.front_states.get(&other).and_then(
                             |&(turn, was_quiet)| {
                                 (turn + 1 == self.view().turn).then_some(was_quiet)
@@ -2766,8 +2765,9 @@ mod tests {
             from: TeamId(1),
             to: TeamId(0),
             proposer: PlayerId(1),
-            created_turn: 50,
-            respond_by: 51,
+            // Baseline price tests use an older offer outside the arrival allowance.
+            created_turn: 48,
+            respond_by: 50,
             relation_version: 0,
             gold,
             gold_per_turn,
@@ -3266,34 +3266,30 @@ mod tests {
         assert_eq!(gold, -110, "expected reduced cap after earlier 165g Peace");
         assert!(affordable);
 
-        // End-to-end check: run actual Brain::orders with Team 1's offer at `gold` (-110) -> accepted!
-        let mut s_ok = s.clone();
-        let p_ok = push_incoming(&mut s_ok, 2, TeamId(1), TreatyKind::Peace, gold);
-        let v_ok = player_view(&s_ok, PlayerId(0));
-        let mut b_ok =
-            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal);
-        let orders_ok = b_ok.orders(&v_ok);
-        assert_eq!(response_accept(&orders_ok, p_team2), Some(true));
-        assert_eq!(
-            response_accept(&orders_ok, p_ok),
-            Some(true),
-            "live AI must accept at quoted Gold ({gold})"
-        );
-
-        // End-to-end check: 1 Gold worse for the AI (`gold - 1` = -111) -> rejected!
-        let mut s_worse = s.clone();
-        let p_worse = push_incoming(&mut s_worse, 2, TeamId(1), TreatyKind::Peace, gold - 1);
-        let v_worse = player_view(&s_worse, PlayerId(0));
-        let mut b_worse =
-            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal);
-        let orders_worse = b_worse.orders(&v_worse);
-        assert_eq!(response_accept(&orders_worse, p_team2), Some(true));
-        assert_eq!(
-            response_accept(&orders_worse, p_worse),
-            Some(false),
-            "live AI must reject at 1 Gold worse ({})",
-            gold - 1
-        );
+        // A live quote is exact. A real incoming offer also gets 10% of the
+        // remaining cap (11 Gold), even after the earlier acceptance.
+        for (amount, accepts) in [
+            (gold, true),
+            (gold - 1, true),
+            (gold - 11, true),
+            (gold - 12, false),
+        ] {
+            let mut state = s.clone();
+            let proposal = push_incoming(&mut state, 2, TeamId(1), TreatyKind::Peace, amount);
+            let mut brain = ScriptedBrain::with_difficulty(
+                Faction::Sparta,
+                1,
+                PlayerId(0),
+                AiDifficulty::Normal,
+            );
+            let orders = brain.orders(&player_view(&state, PlayerId(0)));
+            assert_eq!(response_accept(&orders, p_team2), Some(true));
+            assert_eq!(
+                response_accept(&orders, proposal),
+                Some(accepts),
+                "Gold {amount}"
+            );
+        }
     }
 
     #[test]
@@ -5901,95 +5897,150 @@ mod tests {
         );
     }
 
-    #[test]
-    fn fresh_next_turn_peace_reply_tolerates_small_treasury_drift() {
-        let enemy = TeamId(1);
-        let mut v_quote = war_view(40); // losing war (40 vs 100)
-        v_quote.turn = 25;
-        v_quote.economy.gold = 65; // truce_cap = 65 * 33 / 100 = 21
-        v_quote.players[0].gold = 65;
-        let mut p_quote = planner(&v_quote);
-        assert_eq!(p_quote.truce_cap(), 21);
-        assert_eq!(
-            p_quote.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 65),
-            DealSuggestion::Accepted {
-                gold: -21,
-                affordable: true,
-            }
-        );
-
-        // Next turn (T26): AI treasury dipped by 5 Gold (truce_cap 21 -> 19), but the freshly-arrived
-        // Peace proposal quoted on T25 (`created_turn = 25`, `v.turn = 26`) is still accepted.
-        let mut v_next = war_view(40);
-        v_next.turn = 26;
-        v_next.economy.gold = 60;
-        v_next.players[0].gold = 60;
-        let p_next = planner(&v_next);
-        assert_eq!(p_next.truce_cap(), 19);
-        let mut fresh = peace_from_enemy(-21);
-        fresh.created_turn = 25;
-        fresh.respond_by = 26;
-        assert!(
-            p_next
-                .deal_response_score(&fresh, enemy, Some(10))
-                .is_some_and(|s| s >= 0),
-            "fresh T25->T26 Peace proposal at quoted -21 must survive 1-turn cap drift (19 + 2 grace)"
-        );
-
-        // Same-turn synthetic check (`created_turn == v.turn`) and excessive demand still reject.
-        let mut same_turn = fresh.clone();
-        same_turn.created_turn = 26;
-        assert!(
-            !p_next
-                .deal_response_score(&same_turn, enemy, Some(10))
-                .is_some_and(|s| s >= 0),
-            "same-turn quote probe must keep the exact cap (19)"
-        );
-        let mut excessive = fresh;
-        excessive.gold = -30;
-        assert!(
-            !p_next
-                .deal_response_score(&excessive, enemy, Some(10))
-                .is_some_and(|s| s >= 0),
-            "demands well beyond truce_cap + grace must still be rejected"
-        );
+    fn send_peace(s: &GameState, gold: i32, mut orders: Vec<Order>) -> PlayerView {
+        orders.push(Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Peace,
+            gold,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        });
+        let (next, _) = rules::resolve_turn(s, &[(PlayerId(1), orders)].into());
+        let v = player_view(&next, PlayerId(0));
+        assert_eq!(v.turn, s.turn + 1);
+        assert_eq!(v.diplomacy.proposals[0].created_turn, v.turn);
+        v
     }
 
     #[test]
-    fn fresh_next_turn_peace_reply_keeps_one_turn_remembered_home_pressure() {
+    fn peace_arrival_honors_the_old_cap_but_quotes_the_new_one() {
         let enemy = TeamId(1);
-        let mut v = war_view(100);
-        v.turn = 26;
-        let city_pos = v.cities[0].pos;
-        let near_pos = Hex::new(city_pos.q + 2, city_pos.r);
-        let mut fresh = peace_from_enemy(0);
-        fresh.created_turn = 25;
-        fresh.respond_by = 26;
-        v.diplomacy.proposals.push(fresh);
-        // Simulate an enemy unit that stood 2 tiles from our city on T25 and stepped into fog on T25.
-        v.observed_threats
-            .push(legatum_core::state::ThreatObservation {
-                unit: UnitId(99),
-                owner: PlayerId(1),
-                kind: UnitKind::Spearman,
-                pos: near_pos,
-                seen_turn: 25,
-            });
-        let mut p = planner(&v);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
-        p.decisions.rival_redeclare_percent = 100;
-        let (wants_with_memory, _) = p.wants_peace_why(enemy);
-
-        // Without the 1-turn-old remembered threat (seen 2 turns ago), home_pressure is 0.
-        v.observed_threats[0].seen_turn = 24;
-        let mut p_stale = planner(&v);
-        p_stale.difficulty = legatum_core::AiDifficulty::Hard;
-        p_stale.decisions.rival_redeclare_percent = 100;
-        let (wants_stale, _) = p_stale.wants_peace_why(enemy);
-        assert!(
-            wants_with_memory || !wants_stale,
-            "1-turn remembered threat must never reduce willingness to accept a fresh Peace offer"
+        let mut s = war_state(40, true);
+        s.players[0].gold = 65;
+        let mut before = player_view(&s, PlayerId(0));
+        before.players[0].army = 40;
+        before.players[1].army = 100;
+        let quote = |v: &PlayerView| {
+            planner(v).suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, v.economy.gold)
+        };
+        assert_eq!(
+            quote(&before),
+            DealSuggestion::Accepted {
+                gold: -21,
+                affordable: true
+            }
         );
+
+        let mut v = send_peace(&s, -21, vec![]);
+        v.players[0].army = 40;
+        v.players[1].army = 100;
+        v.economy.gold = 60;
+        v.players[0].gold = 60;
+        let p = planner(&v);
+        let offer = &v.diplomacy.proposals[0];
+        assert_eq!(p.truce_cap(), 19);
+        assert_eq!(p.deal_response_score(offer, enemy, Some(-5)), Some(0));
+        assert_eq!(p.deal_response_score(offer, enemy, Some(-6)), Some(-1));
+        assert_eq!(
+            p.deal_response_with_veto(offer, enemy, Ok(10), None),
+            Ok(-100)
+        );
+        // Quote the same position without an earlier acceptance reserving 21 Gold.
+        let (next, _) = rules::resolve_turn(&s, &Default::default());
+        let mut live = player_view(&next, PlayerId(0));
+        live.players = v.players.clone();
+        live.economy.gold = 60;
+        assert_eq!(
+            quote(&live),
+            DealSuggestion::Accepted {
+                gold: -19,
+                affordable: true
+            }
+        );
+        let mut excessive = offer.clone();
+        excessive.gold = -22;
+        assert_eq!(
+            p.deal_response_score(&excessive, enemy, Some(10)),
+            Some(-100)
+        );
+        for (age, expected) in [(1, Some(15)), (2, Some(-100))] {
+            let mut later = v.clone();
+            later.turn += age;
+            assert_eq!(
+                planner(&later).deal_response_score(offer, enemy, Some(10)),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn peace_arrival_allows_small_winning_tribute_drift() {
+        let enemy = TeamId(1);
+        let s = war_state(200, true);
+        let mut v = send_peace(&s, 63, vec![]);
+        v.players[0].army = 200;
+        v.players[1].army = 100;
+        v.players[1].gold = 540;
+        let p = planner(&v);
+        let offer = &v.diplomacy.proposals[0];
+        assert_eq!(p.tribute(enemy), 135);
+        assert_eq!(
+            p.deal_response_with_veto(offer, enemy, Ok(0), None),
+            Ok(-100)
+        );
+        assert_eq!(p.deal_response_score(offer, enemy, Some(0)), Some(11));
+        let mut low = offer.clone();
+        low.gold = 61;
+        assert_eq!(p.deal_response_score(&low, enemy, Some(0)), Some(-100));
+    }
+
+    #[test]
+    fn peace_arrival_counts_a_retreat_once_even_in_plain_sight() {
+        let enemy = TeamId(1);
+        for (retreat, scout) in [(false, true), (true, true), (true, false)] {
+            let mut s = war_state(100, false);
+            let unit = spawn_unit(
+                &mut s,
+                PlayerId(1),
+                UnitKind::Spearman,
+                Hex::from_offset(7, 6),
+            );
+            if scout {
+                spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, Hex::from_offset(8, 7));
+            }
+            visibility::update_explored(&mut s);
+            let before = player_view(&s, PlayerId(0));
+            let mut prior = planner(&before);
+            prior.note_front_states();
+            assert_eq!(prior.peace_unit_pressure(enemy, None), 15);
+            let to = Hex::from_offset(8, 6);
+            let orders = if retreat {
+                vec![Order::MoveUnit { unit, to }]
+            } else {
+                vec![]
+            };
+            let v = send_peace(&s, 0, orders);
+            if retreat {
+                assert_eq!(v.units.iter().any(|u| u.id == unit && u.pos == to), scout);
+            }
+            let mut p = planner(&v);
+            p.campaigns = prior.campaigns;
+            let reply = Order::RespondToProposal {
+                proposal: v.diplomacy.proposals[0].id,
+                accept: true,
+                explanation: None,
+            };
+            assert_eq!(p.peace_unit_pressure(enemy, Some(&reply)), 15);
+            assert_eq!(
+                p.peace_unit_pressure(enemy, None),
+                if retreat { 0 } else { 15 }
+            );
+            if retreat {
+                p.campaigns.plan.front_states.get_mut(&enemy).unwrap().0 -= 1;
+                assert_eq!(p.peace_unit_pressure(enemy, Some(&reply)), 0);
+            }
+        }
     }
 
     #[test]
@@ -7898,7 +7949,10 @@ mod tests {
                 }
             }
             visibility::update_explored(&mut s2);
+            // The new cap is 155. Only a real reply may still pay the quoted 165.
+            s2.players[0].gold = 470;
             let mut v2 = player_view(&s2, PlayerId(0));
+            assert_eq!(planner(&v2).truce_cap(), 155);
             v2.players[0].army = 40;
             v2.players[1].army = 100;
             let pr = v2
