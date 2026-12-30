@@ -50,7 +50,7 @@ type Host = Window & {
   loseMapDevice?: () => void;
   mapDevice?: MapDevice;
   breakShaders?: boolean;
-  holdGpu(): Promise<number>;
+  holdGpu(priorWork?: Promise<void>): Promise<number>;
   releaseGpu(): void;
   beforeLanding?: () => Promise<void>;
   afterLanding?: () => void;
@@ -206,17 +206,26 @@ const losableDevice = (page: Page) => page.addInitScript(() => {
 });
 
 /**
- * `holdGpu()` in the page: no GPU work reports done until `releaseGpu()`. Resolves with the frames then waiting: two is
+ * `holdGpu()` in the page: wait for optional prior work, holding only new completions until `releaseGpu()`.
+ * Resolves with the frames then waiting: two is
  * the renderer's limit, so the next changed frame has nowhere to go. `beforeLanding` runs between the engine's reply to
  * End turn and the app receiving it, `afterLanding` as the new turn is published.
  */
 const holdable = (page: Page) => page.addInitScript(() => {
   const w = window as unknown as Host & { GPUQueue: { prototype: { onSubmittedWorkDone(): Promise<void> } } };
-  w.holdGpu = async () => {
+  w.holdGpu = async priorWork => {
     const q = w.GPUQueue.prototype, done = q.onSubmittedWorkDone;
     let waiting = 0;
     const hold = new Promise<void>(resolve => { w.releaseGpu = () => { q.onSubmittedWorkDone = done; resolve(); }; });
     q.onSubmittedWorkDone = async function () { waiting++; await done.call(this); await hold; };
+    if (priorWork) {
+      // Keep the renderer's five-second stall limit even if the paused map is otherwise idle.
+      let timer: number | undefined;
+      const stalled = new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error('Earlier GPU frames did not finish')), 5000);
+      });
+      try { await Promise.race([priorWork, stalled]); } finally { clearTimeout(timer); }
+    }
     const s = w.legatum.getState(), own = s.views![s.seat].units.find(u => u.owner === s.views![s.seat].me);
     for (let i = 0; i < 240 && waiting < 2; i++) {
       // A changed selection takes the slot an unchanged frame leaves free.
@@ -415,14 +424,29 @@ test.describe('optional Rust map surface', () => {
   });
 
   transition('a perspective change while the GPU is held shows nothing of the last view', async (page, swap, kept) => {
+    const warnings: string[] = [];
+    page.on('console', m => { if (m.text().startsWith('3D map: back to 2D.')) warnings.push(m.text()); });
     await holdable(page);
     await observe(page);
     await requestMode(page, '3d');
     await mode(page, '3d');
     const god = await snapshot(page);
     for (const next of ['1', '0', 'god']) {
-      const waiting = await page.evaluate(() => (window as unknown as Host).holdGpu());
-      expect(waiting).toBe(2);
+      await map(page).evaluate(async () => {
+        const layer = document.querySelector<HTMLCanvasElement>('canvas[data-map-surface="3d"]');
+        if (!layer) throw new Error('No active 3D surface');
+        // The new perspective can already have both slots in use. Fence those submissions before
+        // installing the hold, but install it synchronously so no later submission escapes it.
+        type Context = { getConfiguration(): { device: { queue: { onSubmittedWorkDone(): Promise<void> } } } };
+        const gpu = layer.getContext('webgpu') as unknown as Context;
+        const prior = gpu.getConfiguration().device.queue.onSubmittedWorkDone();
+        const count = await (window as unknown as Host).holdGpu(prior);
+        if (!layer.isConnected) throw new Error('3D surface retired while filling the GPU queue');
+        if (count !== 2) throw new Error(`Held ${count} of 2 frames`);
+      }).catch(async error => {
+        const status = await map(page).evaluate(el => [el.dataset.mapMode, el.dataset.mapStatus].join('/'));
+        throw new Error(`Before switching to ${next} (${status}): ${error.message} ${warnings.join(' ')}`);
+      });
       await swap();
       await page.getByTestId('obs-perspective').evaluate((el: HTMLSelectElement, value) => {
         el.value = value;
