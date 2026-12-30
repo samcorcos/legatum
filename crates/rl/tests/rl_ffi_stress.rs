@@ -576,7 +576,7 @@ fn closed_border_barbarian_and_allied_city_unit_masks_match_core_rules() {
         "closed-border tile with barbarian must not be marked legal"
     );
 
-    // Also verify allied city destination is blocked and standing in an allied city requires moving out.
+    // Also verify allied city destination is blocked, and that only a soldier may stay in one.
     if let Some(d) = state.diplomacy.as_mut() {
         d.start_alliance(t0, t1);
     }
@@ -597,8 +597,14 @@ fn closed_border_barbarian_and_allied_city_unit_masks_match_core_rules() {
             "stopping inside an allied city must be masked illegal"
         );
     }
-    // Place p0's unit inside p1's allied capital -> skip/sleep must be masked illegal when an exit exists.
+    // A soldier in an allied city may stay on guard; a Settler must move out when an exit exists.
     state.units.get_mut(&unit_id).expect("u").pos = p1_cap_pos;
+    let masks = compute_action_masks(&state, p0);
+    assert_eq!(masks.units[unit_slot][0], 1, "a guard may stay");
+    let soldier = std::mem::replace(
+        &mut state.units.get_mut(&unit_id).expect("u").kind,
+        UnitKind::Settler,
+    );
     let masks = compute_action_masks(&state, p0);
     let any_exit = (1..=6).any(|a| masks.units[unit_slot][a] == 1);
     if any_exit {
@@ -611,6 +617,7 @@ fn closed_border_barbarian_and_allied_city_unit_masks_match_core_rules() {
             "sleep in allied city must be masked"
         );
     }
+    state.units.get_mut(&unit_id).expect("u").kind = soldier;
     // Also verify occupation-locked garrison cannot move out (all 1..=6 directions masked 0).
     let p0_cap_id = state.capital_of(p0).expect("p0 cap").id;
     let p0_cap_pos = state.cities[&p0_cap_id].pos;
