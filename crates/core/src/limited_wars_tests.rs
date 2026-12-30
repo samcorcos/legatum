@@ -1452,6 +1452,7 @@ fn occupied_people_break_no_tie() {
     toll(&mut w.s, A, B).since = 49;
     // Both complete a hold this turn, level on VP: population decides, and it is level too.
     w.s.setup.rule_experiments.vp_target = Some(1);
+    w.s.fought = w.s.teams().into_iter().collect();
     for p in [A, B] {
         crate::missions::fixture::score(&mut w.s, p, 1);
         let team = w.s.team_of(p);

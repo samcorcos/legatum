@@ -182,10 +182,11 @@ fn one_members_fight_counts_for_the_team_and_outlives_the_member() {
 #[test]
 fn the_vp_countdown_starts_only_after_the_first_fight() {
     let (mut s, ids) = seats(&[0, 1, 2]);
-    // Nine missions and a capital another empire had shot down to 0 HP, taken without a blow.
-    score(&mut s, 0, 9);
+    // Peaceful missions and a capital another empire had shot down to 0 HP, taken without a blow.
+    s.setup.rule_experiments.vp_target = Some(7);
+    score(&mut s, 0, 6);
     own(&mut s, ids[1], 0);
-    assert_eq!(vp_total(&s, PlayerId(0)), 10);
+    assert_eq!(vp_total(&s, PlayerId(0)), 7);
     let (next, events) = resolve_turn(&s, &no_orders());
     assert!(next.vp_holds.is_empty());
     assert!(

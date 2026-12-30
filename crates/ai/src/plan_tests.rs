@@ -427,6 +427,7 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
     give_current_vp(&mut state, RIVAL, 11);
     assert_eq!(legatum_core::scoring::team_vp(&state, rival), 11);
     state.vp_holds.insert(rival, 2);
+    state.fought.insert(rival);
     assert!(
         declares(&state),
         "a holder two turns into its countdown is fought"

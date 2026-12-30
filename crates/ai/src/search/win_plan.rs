@@ -2855,6 +2855,7 @@ mod tests {
         // against non-VP-threat `peace_team`.
         state.turn = 30;
         state.vp_holds.insert(me_team, 2);
+        state.fought.insert(me_team);
 
         let u_cross_move = spawn_unit(&mut state, me, UnitKind::Spearman, base);
         let u_cross_path = spawn_unit(&mut state, me, UnitKind::Spearman, peace_from2);
@@ -3059,7 +3060,9 @@ mod tests {
         state.turn = 30;
         // Both `me` and `x_team` in VP hold: `DeclareWar(v_team)` vetoed, `DeclareWar(x_team)` survives!
         state.vp_holds.insert(me_team, 2);
+        state.fought.insert(me_team);
         state.vp_holds.insert(x_team, 2);
+        state.fought.insert(x_team);
 
         let u_egress_move = spawn_unit(&mut state, me, UnitKind::Spearman, x_inner);
         let u_egress_path = spawn_unit(&mut state, me, UnitKind::Spearman, w_inner);

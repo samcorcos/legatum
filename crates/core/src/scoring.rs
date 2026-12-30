@@ -846,6 +846,7 @@ mod held_capital_tests {
     #[test]
     fn a_held_capital_point_moves_with_the_city_and_breaks_the_hold_the_same_turn() {
         let mut s = game(&[0, 1, 2]);
+        s.fought = s.teams().into_iter().collect();
         s.setup.rule_experiments.vp_target = Some(1);
         city(&mut s, 0, hex(2, 5), 3);
         let rome = city(&mut s, 1, hex(8, 5), 3);
@@ -951,6 +952,7 @@ mod continue_after_victory_tests {
         s.setup.players[1].is_human = false;
         city(&mut s, 0, hex(2, 5), 3);
         city(&mut s, 1, hex(8, 5), 3);
+        s.fought = s.teams().into_iter().collect();
         s
     }
 

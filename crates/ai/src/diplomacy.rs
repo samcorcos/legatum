@@ -5227,6 +5227,7 @@ mod multifront_tests {
             if leader_hold {
                 legatum_core::missions::fixture::score(&mut s, PlayerId(0), 4);
                 s.vp_holds.insert(TeamId(0), 1);
+                s.fought.insert(TeamId(0));
             }
             for i in 0..4 {
                 spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, off(14, 2 + i));
