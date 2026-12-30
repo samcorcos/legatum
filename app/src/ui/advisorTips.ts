@@ -400,7 +400,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
       : dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? ` Wait, or buy ${material} in a deal.` : ` Wait for more ${material}.`;
     return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: null }] };
   }
-  const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && isOccupied(c))), outside.pos);
+  const home = outside && nearest(cities.filter((c) => !isOccupied(c)), outside.pos);
   if (outside && home) {
     const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);
     return { key, kind: 'siege', title: 'Equip Siege at home',

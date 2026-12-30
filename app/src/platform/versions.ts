@@ -22,7 +22,7 @@ export interface SiteBuild {
 }
 
 /** This build's id (scripts/build-web.sh); null in a dev or test build. */
-export const BUILD_ID: string | null = String(import.meta.env.VITE_LEGATUM_BUILD_ID ?? '').trim() || null;
+export const BUILD_ID: string | null = String(import.meta.env?.VITE_LEGATUM_BUILD_ID ?? '').trim() || null;
 
 /** What a page opened by another build should do once it loads (read once, then cleared from the address). */
 export type Launch =

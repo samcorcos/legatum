@@ -46,17 +46,6 @@ it.each(['solo', 'host'] as const)('has no team preset control for %s: teams are
   expect(host.textContent).not.toContain('Co-op');
 });
 
-it('offers Limited wars as a beta, off by default', () => {
-  let lobby = newLobby('solo', '42');
-  const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
-  render();
-  const input = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-limited-wars] input')!;
-  expect(input.checked).toBe(false);
-  expect(buildSetup(lobby).rule_experiments?.limited_wars).toBeFalsy();
-  act(() => { input.click(); });
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ limited_wars: true });
-});
-
 it('offers Provinces in Advanced settings', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));

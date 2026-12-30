@@ -574,11 +574,11 @@ pub fn resolve_turn(
     );
     // 10.5. Byzantine city purchases and gradual razing settle before scoring:
     // - `boundary_war_pairs` evaluates the authoritative diplomacy boundary result so any
-    //   same-turn War declaration or accepted Call to Arms vetoes reserved purchases while
-    //   keeping `scoring` strictly before `diplomacy::resolve_boundary`.
+    //   same-turn War declaration or accepted Call to Arms vetoes reserved purchases, though
+    //   `diplomacy::resolve_boundary` itself only runs below.
     // - Legal purchases transfer ownership and clear `city.razing`, cancelling that turn's tick.
-    // - `cities::process_razing` ticks remaining razing cities and refreshes supply on any shrink
-    //   or destruction before `scoring` evaluates final capitals, wonders, and goal holdings.
+    // - `cities::process_razing` ticks remaining razing cities before `scoring` evaluates final
+    //   capitals, wonders, and goal holdings.
     // Snapshot pre-sale state only when a city purchase is pending, so diplomacy funding gates
     // (breach cost, deal Gold/GPT/resources) are identical in both `boundary_war_pairs` and
     // `diplomacy::resolve_boundary` (a city sale can never fund a breach war or paid alliance
@@ -594,13 +594,8 @@ pub fn resolve_turn(
     if raze_outcome.destroyed {
         units::check_elimination(&mut s, &mut events);
     }
-    // 11. Scoring, then diplomacy (so an eliminated team or ended game cannot activate treaties,
-    // and coalition dissolution sees final VP standings).
-    // Limited wars settle first: a treaty moves cities, so victory is judged once, below.
-    let limited = crate::limited_wars::enabled(&s);
-    if !limited {
-        scoring::update(&mut s, &mut events, &capitals);
-    }
+    // 11. Diplomacy, then settlements, then stockpiles, then scoring: a treaty moves cities, so
+    // victory is judged once, after them, and coalition dissolution sees final VP standings.
     let sight_shares = |st: &GameState| -> Vec<(crate::TeamId, crate::TeamId)> {
         st.diplomacy
             .as_ref()
@@ -616,12 +611,11 @@ pub fn resolve_turn(
     let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
-    // After the deals, so an empire can sell all it saw in stock before its works use any.
+    // After the deals, so an empire can sell all it saw in stock before its works use any, and after
+    // the settlements, so a city that changes hands pays its new owner.
     crate::stockpile::collect(&mut s);
-    if limited {
-        scoring::update(&mut s, &mut events, &capitals);
-        crate::diplomacy::pact::finalize(&mut s, &mut events);
-    }
+    scoring::update(&mut s, &mut events, &capitals);
+    crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.
@@ -689,9 +683,7 @@ pub fn resolve_turn(
                 );
                 crate::campaigns::settled(&mut s, returned, "The city returned to its owner.");
             }
-            if crate::limited_wars::enabled(&s)
-                && let Event::CityRazed { city, from, by, .. } = *event
-            {
+            if let Event::CityRazed { city, from, by, .. } = *event {
                 let before = state.cities.get(&city);
                 let legal = before.map(|c| crate::limited_wars::legal_owner(state, c));
                 let holder = before.map(|c| c.owner);
@@ -1036,6 +1028,12 @@ pub(crate) mod test_support {
             }
         }
         id
+    }
+
+    /// `captor` takes `city` and keeps it in a Peace: theirs by law, still in resistance.
+    pub fn annex(s: &mut GameState, city: CityId, captor: PlayerId) {
+        super::battle::capture_city(s, city, captor, &mut Vec::new());
+        s.cities.get_mut(&city).expect("kept").occupied_from = None;
     }
 
     /// A city with Walls: only walled cities fire (city strike).

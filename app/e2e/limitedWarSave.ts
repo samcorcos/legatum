@@ -28,7 +28,6 @@ const pack = (s: Save) => JSON.stringify(s).replace(/"#(\d{16,})"/g, '$1');
 /** The game with this front laid over it. */
 export function withFront(game: string, { me, enemy, held = [], lost = [], since, unitsLost = { mine: 4, theirs: 9 }, conquests = 0, ends, names = {}, edit }: Front): string {
   const s = open(game);
-  s.setup.rule_experiments = { ...s.setup.rule_experiments, limited_wars: true };
   const begun = since ?? s.turn - 24;
   const [a, b] = me < enemy ? [me, enemy] : [enemy, me];
   const r = s.diplomacy.relations.find((x) => x.a === a && x.b === b)!;

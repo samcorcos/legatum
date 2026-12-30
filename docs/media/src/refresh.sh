@@ -50,5 +50,15 @@ loop() {
 # where the animated preview it replaced (720 px wide, 8 fps) looked pixelated and jumpy (user, 2026-11-22).
 ffmpeg -y -loglevel error -ss 2.0 -i "$out/legatum-teaser.mp4" -i "$here/play-mark.png" -filter_complex overlay -frames:v 1 -q:v 3 "$out/teaser-poster.jpg"
 
-node "$here/banner.mjs"
+banner_master="${LEGATUM_ART_WIDE:-}"
+if [ -z "$banner_master" ]; then
+  for p in "$work/art/marketing-keyart-wide.png" "$root/app/src/assets/art/marketing-keyart-wide.png"; do
+    [ -f "$p" ] && banner_master="$p" && break
+  done
+fi
+if [ -n "$banner_master" ]; then
+  LEGATUM_ART_WIDE="$banner_master" node "$here/banner.mjs"
+else
+  echo "warning: keeping checked-in docs/media/banner.jpg (missing key-art master; fetch with: LEGATUM_ART_SOURCES_URL=<archive-url> python3 tools/art/fetch-sources.py app/src/assets/art/marketing-keyart-wide.png)" >&2
+fi
 ls -l "$out"/*.mp4 "$out"/*.webp "$out"/*.jpg | awk '{printf "%8.2f MB  %s\n", $5/1048576, $9}'

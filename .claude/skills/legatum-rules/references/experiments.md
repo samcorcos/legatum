@@ -13,4 +13,3 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 **Provinces (Beta) (`provinces`, off by default; rules 203, #4107; Standard game Optional rules / `legatum-sim --provinces`):** five cities run by hand, governors for the rest. Rules: `cities-and-production.md` "Provinces (Beta)". Replaced the Seats, Programmes, Pattern and Annex/Occupy/Raze beta of rules 173.
 
-**Limited wars (`limited-wars`, off by default; rules 195, #4041; Standard game Optional rules / `legatum-sim --limited-wars`):** `RuleExperiments::limited_wars`. Captured cities are occupied until a Peace settles them, weary wars end by themselves and conquest unites the neighbours. Rules: `diplomacy.md` "Limited wars".

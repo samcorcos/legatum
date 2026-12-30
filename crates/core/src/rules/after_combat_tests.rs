@@ -30,6 +30,20 @@ fn attack(unit: UnitId) -> Vec<Order> {
     }]
 }
 
+/// Player 0's shot that destroys player 1's last city. A capture only occupies it, and the empire lives.
+fn destroys_last_city(s: &mut GameState) -> Order {
+    let last = s.cities_of(P1).next().unwrap().id;
+    let c = s.cities.get_mut(&last).unwrap();
+    (c.hp, c.population) = (0, 1);
+    let target = c.pos;
+    let archer = unit(s, 0, UnitKind::Archer, target.neighbor(3));
+    crate::visibility::update_explored(s);
+    Order::RangedAttack {
+        unit: archer,
+        target,
+    }
+}
+
 fn disbanded(events: &[Event], id: UnitId) -> bool {
     events
         .iter()
@@ -101,37 +115,25 @@ fn a_disbanding_settler_still_counts_towards_the_next_ones_price() {
 fn a_disbanded_army_still_turns_rebel_when_its_empire_falls() {
     let (mut s, _, soldier) = beside(UnitKind::Spearman, 100);
     s.barbarians.get_or_insert_with(Default::default);
-    let last = s.cities_of(P1).next().unwrap().id;
-    s.cities.get_mut(&last).unwrap().hp = 0;
-    let at = s.cities[&last].pos;
-    let captor = unit(&mut s, 0, UnitKind::Spearman, hex(9, 8));
-    crate::visibility::update_explored(&mut s);
+    let shot = destroys_last_city(&mut s);
     let (next, events) = resolve_turn(
         &s,
-        &both(
-            vec![Order::MoveUnit {
-                unit: captor,
-                to: at,
-            }],
-            vec![Order::DisbandUnit { unit: soldier }],
-        ),
+        &both(vec![shot], vec![Order::DisbandUnit { unit: soldier }]),
     );
-    assert!(!next.player(P1).alive);
+    assert!(!next.player(P1).alive, "{events:#?}");
     assert!(!disbanded(&events, soldier));
     assert!(next.units[&soldier].owner.is_barbarian());
 }
 
 /// Player 0, as `captor`, walks into a fallen Swiss city while Switzerland (player 1) orders `gift`.
-fn swiss_city_falls_to(captor: Faction, cities: usize, gift: i32) -> (GameState, Vec<Event>) {
+fn swiss_city_falls_to(captor: Faction, gift: i32) -> (GameState, Vec<Event>) {
     let mut s = game(&[0, 1, 1]);
     s.player_mut(P0).faction = captor;
     s.player_mut(P1).faction = Faction::Switzerland;
     s.player_mut(P1).gold = 400;
     city(&mut s, 0, hex(1, 1), 3);
     let falls = city(&mut s, 1, hex(6, 5), 3);
-    if cities > 1 {
-        city(&mut s, 1, hex(10, 8), 9);
-    }
+    city(&mut s, 1, hex(10, 8), 9);
     city(&mut s, 2, hex(1, 8), 3);
     s.cities.get_mut(&falls).unwrap().hp = 0;
     let captor = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
@@ -146,8 +148,8 @@ fn swiss_city_falls_to(captor: Faction, cities: usize, gift: i32) -> (GameState,
     )
 }
 
-fn swiss_city_falls(cities: usize, gift: i32) -> (GameState, Vec<Event>) {
-    swiss_city_falls_to(Faction::Rome, cities, gift)
+fn swiss_city_falls(gift: i32) -> (GameState, Vec<Event>) {
+    swiss_city_falls_to(Faction::Rome, gift)
 }
 
 fn bounty(events: &[Event]) -> i32 {
@@ -162,8 +164,8 @@ fn bounty(events: &[Event]) -> i32 {
 
 #[test]
 fn a_gift_does_not_hide_the_swiss_treasury_from_a_captor() {
-    let (_, kept) = swiss_city_falls(2, 0);
-    let (_, gave) = swiss_city_falls(2, 400);
+    let (_, kept) = swiss_city_falls(0);
+    let (_, gave) = swiss_city_falls(400);
     assert_eq!(bounty(&gave), bounty(&kept));
     // The ally gets what the capture left.
     let left = 400 - bounty(&gave);
@@ -176,7 +178,7 @@ fn a_gift_does_not_hide_the_swiss_treasury_from_a_captor() {
 #[test]
 fn a_gift_does_not_shrink_the_food_the_inca_take_instead() {
     let food = |gift| {
-        let (_, events) = swiss_city_falls_to(Faction::Inca, 2, gift);
+        let (_, events) = swiss_city_falls_to(Faction::Inca, gift);
         events.iter().find_map(|e| match e {
             Event::CityCaptured { food, .. } => *food,
             _ => None,
@@ -188,7 +190,17 @@ fn a_gift_does_not_shrink_the_food_the_inca_take_instead() {
 
 #[test]
 fn an_empire_that_falls_in_the_fighting_gives_nothing() {
-    let (next, events) = swiss_city_falls(1, 400);
-    assert!(!next.player(P1).alive);
+    let mut s = game(&[0, 1, 1]);
+    s.player_mut(P1).gold = 400;
+    for (owner, at) in [(0, hex(1, 1)), (1, hex(6, 5)), (2, hex(1, 8))] {
+        city(&mut s, owner, at, 3);
+    }
+    let shot = destroys_last_city(&mut s);
+    let give = Order::GiveGold {
+        to: PlayerId(2),
+        amount: 400,
+    };
+    let (next, events) = resolve_turn(&s, &both(vec![shot], vec![give]));
+    assert!(!next.player(P1).alive, "{events:#?}");
     assert!(!events.iter().any(|e| matches!(e, Event::GoldGiven { .. })));
 }

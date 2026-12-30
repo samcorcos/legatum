@@ -1,4 +1,4 @@
-// Limited Wars (#4135): a move into an ally's city says why the unit can't stop there. It never asks about War.
+// #4135: a move into an ally's city says why the unit can't stop there. It never asks about War.
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
@@ -18,11 +18,11 @@ const refusal = "Allied units can pass through Harmonia but can't stop there.";
 beforeAll(async () => { await loadWasmModule(); });
 afterEach(() => { cleanup(); clearTouch(); useGame.setState(useGame.getInitialState(), true); });
 
-function game(kind: 'Spearman' | 'Archer', limited = true) {
+function game(kind: 'Spearman' | 'Archer') {
   const client = new FixtureClient();
   client.load(warPromptCoreSave(false, true));
   const raw = client.view(0);
-  const view = { ...raw, diplomacy: { ...raw.diplomacy, limited: limited ? { target: 3, memory: 20, gold_percent: 0 } : undefined, relations: raw.diplomacy.relations.map((r) => ({ ...r, state: 'Alliance' })) } } as unknown as PlayerView;
+  const view = { ...raw, diplomacy: { ...raw.diplomacy, relations: raw.diplomacy.relations.map((r) => ({ ...r, state: 'Alliance' })) } } as unknown as PlayerView;
   const unit = view.units.find((u) => u.owner === view.me && u.kind === kind)!;
   useGame.setState(useGame.getInitialState(), true);
   useGame.setState({ client, humans: [0], views: [view, client.view(1)], orders: [[], []], seat: 0, selection: { kind: 'unit', id: unit.id } });
@@ -37,12 +37,6 @@ it.each(['Spearman', 'Archer'] as const)("a %s ordered into an ally's city is to
     const s = useGame.getState();
     expect([s.error, s.warPrompt, s.orders[0]]).toEqual([refusal, null, []]);
   }
-});
-
-it('other games still ask about War', () => {
-  game('Spearman', false);
-  moveSelected(harmonia);
-  expect(useGame.getState().warPrompt).toMatchObject({ target: harmonia });
 });
 
 it('the hover hint and the touch card say it too, with no Declare War button', () => {
