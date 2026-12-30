@@ -68,8 +68,13 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
 ///
 /// An empire lives while it owns a city by law, whoever holds it. A capture only changes the
 /// holder, so only destruction ends an empire: a sack, a bombardment or a raze by
-/// the army that occupies the city.
-pub fn final_blow(earlier: &[Event], fallen: PlayerId) -> Option<(usize, PlayerId)> {
+/// the army that occupies the city. In an all-war benchmark (`GameSetup::legacy_all_war`) a city is
+/// its captor's at once, so there the capture of the last one ends an empire too.
+pub fn final_blow(
+    earlier: &[Event],
+    fallen: PlayerId,
+    legacy_all_war: bool,
+) -> Option<(usize, PlayerId)> {
     // The fall of Constantinople: the blow was its conqueror's capture of the capital, whoever
     // held the city just before, not the last town's to scatter.
     let fall = earlier.iter().find_map(|e| match e {
@@ -92,6 +97,9 @@ pub fn final_blow(earlier: &[Event], fallen: PlayerId) -> Option<(usize, PlayerI
     }
     // A city handed back (`CityLiberated`) was never its own.
     let last = earlier.iter().enumerate().rev().find_map(|(i, e)| match e {
+        Event::CityCaptured { from, to, .. } if legacy_all_war && *from == fallen => {
+            Some((i, Some(*to)))
+        }
         Event::CityRazed {
             by,
             ordered: true,
@@ -119,12 +127,16 @@ pub fn final_blow(earlier: &[Event], fallen: PlayerId) -> Option<(usize, PlayerI
 
 /// The final blows struck by one of `team`, by event index, with the rivals each one ended.
 /// Barbarians and other empires earn no credit.
-fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeMap<usize, Vec<PlayerId>> {
+fn decisive_losses(
+    events: &[Event],
+    team: &BTreeSet<PlayerId>,
+    legacy_all_war: bool,
+) -> BTreeMap<usize, Vec<PlayerId>> {
     let mut ended: BTreeMap<usize, Vec<PlayerId>> = BTreeMap::new();
     for (end, e) in events.iter().enumerate() {
         if let Event::PlayerEliminated { player, .. } = e
             && !team.contains(player)
-            && let Some((blow, by)) = final_blow(&events[..end], *player)
+            && let Some((blow, by)) = final_blow(&events[..end], *player, legacy_all_war)
             && team.contains(&by)
         {
             ended.entry(blow).or_default().push(*player);
@@ -185,7 +197,7 @@ pub fn visible_events(
         .chain(&after.cities)
         .map(|c| c.name.as_str())
         .collect();
-    let decisive = decisive_losses(events, &teammates);
+    let decisive = decisive_losses(events, &teammates, before.diplomacy.legacy);
     events
         .iter()
         .enumerate()
@@ -605,7 +617,8 @@ mod tests {
             paid: 5,
         };
         let team = BTreeSet::from([a, mate]);
-        let marked = |events: &[Event]| Vec::from_iter(decisive_losses(events, &team).into_keys());
+        let marked =
+            |events: &[Event]| Vec::from_iter(decisive_losses(events, &team, false).into_keys());
         assert_eq!(marked(&[sack(1, b, a), out(b)]), [0]);
         assert_eq!(
             marked(&[sack(1, b, mate), out(b)]),
@@ -651,6 +664,49 @@ mod tests {
             [0, 1],
             "two at once"
         );
+    }
+
+    /// In an all-war benchmark the capture of its last city ends an empire, and its captor is
+    /// credited.
+    #[test]
+    fn a_last_capture_ends_an_empire_and_is_credited_in_an_all_war_game() {
+        use crate::rules::{
+            resolve_turn,
+            test_support::{city, game, goto, hex, no_orders, unit},
+        };
+        let (a, b) = (PlayerId(0), PlayerId(1));
+        let mut s = game(&[0, 1, 2]);
+        s.setup.legacy_all_war = true;
+        s.diplomacy = None;
+        city(&mut s, 0, hex(1, 1), 3);
+        let last = city(&mut s, 1, hex(6, 5), 3);
+        city(&mut s, 2, hex(1, 8), 3);
+        s.cities.get_mut(&last).unwrap().hp = 0;
+        let army = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+        goto(&mut s, army, hex(6, 5));
+        let (next, events) = resolve_turn(&s, &no_orders());
+        assert_eq!(next.cities[&last].owner, a);
+        assert!(!next.player(b).alive);
+        let blow = events
+            .iter()
+            .position(|e| matches!(e, Event::CityCaptured { city, .. } if *city == last))
+            .unwrap();
+        assert_eq!(final_blow(&events, b, true), Some((blow, a)));
+        let marked = |viewer| {
+            let (before, after) = (
+                event_visibility_view(&s, viewer),
+                event_visibility_view(&next, viewer),
+            );
+            visible_events(&events, &before, &after)
+                .into_iter()
+                .filter_map(|e| match e {
+                    VisibleEvent::Decisive(d) => Some(d.decisive),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(marked(a), [vec![b]]);
+        assert!(marked(b).is_empty() && marked(PlayerId(2)).is_empty());
     }
 
     /// The marker reaches the credited team only; every other report keeps its bytes, and an unmarked event still

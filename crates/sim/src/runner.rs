@@ -645,7 +645,11 @@ fn observe_events(
             }
         }
         if let Event::PlayerEliminated { player, .. } = event {
-            let blow = legatum_core::event_visibility::final_blow(&events[..index], *player);
+            let blow = legatum_core::event_visibility::final_blow(
+                &events[..index],
+                *player,
+                state.setup.legacy_all_war,
+            );
             // A partner that destroyed its last city, held by an enemy, did not defeat it.
             let by = blow
                 .map(|(_, by)| by)
@@ -2411,6 +2415,22 @@ mod tests {
                 by: None,
             }]
         );
+        // In an all-war benchmark the capture ends the empire, and the captor is credited.
+        let mut all_war = state.clone();
+        all_war.setup.legacy_all_war = true;
+        let mut credited = Vec::new();
+        observe_events(
+            &all_war,
+            12,
+            &events,
+            &mut Collector::default(),
+            &mut 0,
+            &mut 0,
+            &mut 0,
+            &mut 0,
+            &mut credited,
+        );
+        assert_eq!(credited[0].by, Some(0));
         let mut summary = crate::telemetry::TelemetrySummary::default();
         summary.observe(crate::telemetry::Sample {
             telemetry: Some(&metrics),

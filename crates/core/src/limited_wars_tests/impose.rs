@@ -393,7 +393,7 @@ fn keeping_every_city_ends_the_empire() {
         assert!(!s.player(B).alive);
         assert!(w.b.iter().all(|c| owner(&s, *c) == (A, None)));
         assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 5);
-        assert_eq!(crate::event_visibility::final_blow(&events, B), None);
+        assert_eq!(crate::event_visibility::final_blow(&events, B, false), None);
         assert!(
             !events
                 .iter()
