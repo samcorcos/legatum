@@ -249,6 +249,7 @@ mod tests {
         assert!(!record.rome_opening.contains_key("50"));
         let events = [
             Event::CityRazed {
+                food: None,
                 city: CityId(8),
                 from: seat,
                 by: PlayerId::BARBARIAN,

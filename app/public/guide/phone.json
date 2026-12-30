@@ -276,7 +276,7 @@
     },
     {
      "k": "p",
-     "t": "From the planning turn after capture, open a city you hold but did not found, other than an original capital (original capitals cannot be razed), and tap Raze this city. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Stop razing stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
+     "t": "From the planning turn after capture, open a city you hold but did not found, other than an original capital (original capitals cannot be razed), and tap Raze this city. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (the Inca gain 10 Food in their nearest city that is not being razed), and the city is destroyed at 0 population, which releases its tiles. Stop razing stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and reward. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
     },
     {
      "k": "h",
@@ -376,7 +376,7 @@
     },
     {
      "k": "p",
-     "t": "Your first two military units cost no upkeep. Each extra one costs 1 Gold a turn (3 for Switzerland). Scouts and Settlers never cost upkeep and never use up a free unit. Every empire starts with 60 Gold in its treasury. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city takes a share of its owner’s treasury that matches the city’s share of that owner’s population. The share is doubled for a capital and never more than the whole treasury."
+     "t": "Your first two military units cost no upkeep. Each extra one costs 1 Gold a turn (3 for Switzerland). Scouts and Settlers never cost upkeep and never use up a free unit. Every empire starts with 60 Gold in its treasury. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city takes a share of its owner’s treasury that matches the city’s share of that owner’s population. The share is doubled for a capital and never more than the whole treasury. The Inca receive that much Food in their nearest city."
     },
     {
      "k": "p",

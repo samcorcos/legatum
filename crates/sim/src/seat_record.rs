@@ -596,6 +596,7 @@ mod tests {
         let events = vec![
             Event::WarDeclared { relation },
             Event::CityCaptured {
+                food: None,
                 city: legatum_core::CityId(9),
                 from: PlayerId(1),
                 to: PlayerId(0),

@@ -165,7 +165,7 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+10 Gold in all.');
 });
 
-it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€™a', async () => {
+it('shows razing and Swiss capture rewards in Food for moneyless Inca Mitâ€™a', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   const { city, view } = await renderCity();
   view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland' }));
@@ -176,7 +176,7 @@ it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Gold');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
-  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('Gold');
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Food');
 
   // Moneyless Inca production cards omit the empty Buy column (.production-secondary) and Gold upkeep lines.
   expect(container.querySelectorAll('.production-choice')).not.toHaveLength(0);
@@ -190,9 +190,9 @@ it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€
   const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };
   view.cities = [city, swissCity];
   act(() => root.render(<CityPanel city={swissCity} view={view} />));
-  expect(container.textContent).not.toContain('Capture bounty');
+  expect(container.textContent).toMatch(/Capture bounty.*Food/);
   act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));
-  expect(container.textContent).not.toContain('Capture bounty');
+  expect(container.textContent).toMatch(/Capture bounty.*Food/);
 });
 
 it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is switched off', async () => {

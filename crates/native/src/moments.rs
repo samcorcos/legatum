@@ -1691,6 +1691,7 @@ mod tests {
         let (view, me, rival) = views();
         let (city, pos, name) = capital(&view, me);
         let taken = Event::CityCaptured {
+            food: None,
             city,
             from: me,
             to: rival,
@@ -1712,6 +1713,7 @@ mod tests {
             ("Show on map", Some("show"), Some("Continue"))
         );
         let razed = Event::CityRazed {
+            food: None,
             city,
             from: me,
             by: PlayerId::BARBARIAN,
@@ -1727,6 +1729,7 @@ mod tests {
         assert_eq!((out[0].kind, out[1].kind), ("raid", "city_lost"));
         assert_eq!(out[1].lines[0], "Burned by Barbarians.");
         let mine = Event::CityCaptured {
+            food: None,
             city,
             from: rival,
             to: me,
@@ -1748,6 +1751,7 @@ mod tests {
             of: me,
         });
         let taken = Event::CityCaptured {
+            food: None,
             city,
             from: me,
             to: rival,
@@ -1778,6 +1782,7 @@ mod tests {
         let (mut view, me, rival) = views();
         let (city, _, name) = capital(&view, me);
         let captured = Event::CityCaptured {
+            food: None,
             city,
             from: rival,
             to: me,
@@ -1818,6 +1823,7 @@ mod tests {
             &view,
             &view,
             &[Event::CityCaptured {
+                food: None,
                 city,
                 from: me,
                 to: rival,

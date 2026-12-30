@@ -82,6 +82,7 @@ fn plural_people_verbs_and_possessives_agree() {
         [0, 0, 1, 2],
     );
     let raze = |owner: u8| Event::CityRazeTick {
+        food: None,
         city,
         owner: PlayerId(owner),
         from: PlayerId(0),
@@ -318,6 +319,7 @@ fn plural_peoples_take_the_in_city_unit_and_elimination_lines() {
         format_one(
             &v,
             Event::CityCaptured {
+                food: None,
                 city,
                 from: PlayerId(1),
                 to: PlayerId(0),
@@ -331,6 +333,7 @@ fn plural_peoples_take_the_in_city_unit_and_elimination_lines() {
         format_one(
             &v,
             Event::CityCaptured {
+                food: None,
                 city,
                 from: PlayerId(0),
                 to: PlayerId(2),
@@ -431,6 +434,7 @@ fn city_captures_retook_bounty_athens_and_tiles_reassigned() {
     let home = format_one(
         &v,
         Event::CityCaptured {
+            food: None,
             city,
             from: PlayerId(2),
             to: PlayerId(0),
@@ -447,6 +451,7 @@ fn city_captures_retook_bounty_athens_and_tiles_reassigned() {
     let taken = format_one(
         &v,
         Event::CityCaptured {
+            food: None,
             city,
             from: PlayerId(2),
             to: PlayerId(0),
@@ -459,6 +464,7 @@ fn city_captures_retook_bounty_athens_and_tiles_reassigned() {
     let bounty = format_one(
         &v,
         Event::CityCaptured {
+            food: None,
             city,
             from: PlayerId(2),
             to: PlayerId(0),
@@ -1192,6 +1198,7 @@ fn combined_assault_split_counterattack_and_city_garrison_capture() {
         unit_name: None,
     });
     cap_events.push(Event::CityCaptured {
+        food: None,
         city,
         from: PlayerId(1),
         to: PlayerId(0),
@@ -1995,6 +2002,7 @@ fn battles_city_shots_retreat_and_city_reinforced() {
         &complete(vec![
             own_reinf,
             Event::CityCaptured {
+                food: None,
                 city,
                 from: PlayerId(0),
                 to: PlayerId(2),
@@ -2915,6 +2923,7 @@ fn city_sacks_and_gradual_razing() {
         format_one(
             &v,
             Event::CityRazed {
+                food: None,
                 city,
                 from: PlayerId(2),
                 by: PlayerId(0),
@@ -2933,6 +2942,7 @@ fn city_sacks_and_gradual_razing() {
         format_one(
             &v,
             Event::CityRazed {
+                food: None,
                 city,
                 from: PlayerId(2),
                 by: PlayerId(0),
@@ -2950,6 +2960,7 @@ fn city_sacks_and_gradual_razing() {
     let tick_own = format_one(
         &v,
         Event::CityRazeTick {
+            food: None,
             city,
             owner: PlayerId(0),
             from: PlayerId(2),
@@ -2969,6 +2980,7 @@ fn city_sacks_and_gradual_razing() {
     let tick_no_gold = format_one(
         &v,
         Event::CityRazeTick {
+            food: None,
             city,
             owner: PlayerId(0),
             from: PlayerId(2),
@@ -3276,6 +3288,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 overkill: 1,
             },
             Event::CityRazed {
+                food: None,
                 city: foe_city,
                 from: PlayerId(1),
                 by: PlayerId(0),
@@ -3307,6 +3320,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 overkill: 0,
             },
             Event::CityRazed {
+                food: None,
                 city: foe_city,
                 from: PlayerId(1),
                 by: PlayerId(0),

@@ -516,6 +516,7 @@ mod tests {
     fn only_the_last_city_loss_before_an_elimination_is_decisive() {
         let (a, mate, b, c) = (PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3));
         let take = |city, from, to| Event::CityCaptured {
+            food: None,
             city: CityId(city),
             from,
             to,
@@ -596,6 +597,7 @@ mod tests {
         let far = state.cities.values().find(|x| x.owner == b).unwrap().id;
         let near = state.cities.values().find(|x| x.owner == a).unwrap().id;
         let take = |city, to| Event::CityCaptured {
+            food: None,
             city,
             from: b,
             to,
@@ -626,6 +628,7 @@ mod tests {
             serde_json::to_string(&visible_events(events, &view, &view)).unwrap()
         };
         let sacked = Event::CityRazed {
+            food: None,
             city: near,
             from: b,
             by: mate,
@@ -737,6 +740,7 @@ mod tests {
         update_explored(&mut state);
         let view = player_view(&state, PlayerId(0));
         let sack = |from: u8, by: u8, ordered: bool| Event::CityRazed {
+            food: None,
             city: CityId(9),
             from: PlayerId(from),
             by: PlayerId(by),
