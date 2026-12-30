@@ -241,6 +241,9 @@ fn the_silk_road_pays_each_working_city_joined_to_another() {
     let home = city(&mut s, 4, 4);
     let near = city(&mut s, 10, 4);
     let far = city(&mut s, 28, 20);
+    // A rival city, so the game doesn't end after one turn.
+    let rival = city(&mut s, 28, 4);
+    s.cities.get_mut(&rival).unwrap().owner = PlayerId(1);
     let gold = |s: &GameState, id: CityId| {
         economy::city_yields(s, &s.cities[&id])
             .sources
@@ -256,6 +259,7 @@ fn the_silk_road_pays_each_working_city_joined_to_another() {
     assert_eq!(next.player(P).gold - s.player(P).gold, income);
     // The roads are laid after income, so they pay from the next turn.
     s = next;
+    assert!(s.winner.is_none());
     assert_eq!([home, near, far].map(|id| gold(&s, id)), [1, 1, 0]);
     let income = economy::player_income(&s, P).gold.total;
     let (next, _) = resolve_turn(&s, &BTreeMap::new());

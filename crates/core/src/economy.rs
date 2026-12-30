@@ -1326,9 +1326,7 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
                 Yields::new(0, (CITY_MIN_PRODUCTION - y.y.total.production).max(0), 0, 0),
             );
         }
-        Faction::Mongols
-            if silk_road && !rules.rule_off(FactionRule::MongolsSilkRoad) =>
-        {
+        Faction::Mongols if silk_road && !rules.rule_off(FactionRule::MongolsSilkRoad) => {
             y.add("Silk Road", Yields::new(0, 0, data::SILK_ROAD_GOLD, 0));
         }
         _ => {}

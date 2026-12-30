@@ -8142,6 +8142,27 @@ mod bombardment_purchase_tests {
     }
 
     #[test]
+    fn roadworks_value_counts_the_mongol_cities_the_silk_road_does_not_pay_yet() {
+        let mut view = ViewBuilder::new(30, 20)
+            .faction(Faction::Mongols)
+            .city(1, ME, Hex::new(5, 5), 3)
+            .city(2, ME, Hex::new(11, 5), 3)
+            .city(3, ME, Hex::new(5, 11), 3)
+            .build();
+        let value = |view: &PlayerView| {
+            let knobs = Knobs::for_faction(Faction::Mongols);
+            Planner::new(view, knobs, Faction::Mongols, 1).roadworks_value(&view.cities[0])
+        };
+        let none_paid = value(&view);
+        view.cities[1].detail.as_mut().unwrap().silk_road = true;
+        assert_eq!(value(&view), none_paid - 30);
+        for city in &mut view.cities {
+            city.detail.as_mut().unwrap().silk_road = true;
+        }
+        assert_eq!(value(&view), none_paid - 90);
+    }
+
+    #[test]
     fn switzerland_buy_the_next_work_prerequisite_after_banking_the_goal() {
         let mut view = ViewBuilder::new(24, 16)
             .faction(Faction::Switzerland)
