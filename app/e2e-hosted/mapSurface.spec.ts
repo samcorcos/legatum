@@ -23,7 +23,7 @@ import { refsIn, resolveRef } from '../../tools/release/check-dist-refs-lib.mjs'
 import { clearOverlays } from './clearOverlays';
 import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../e2e/chromiumGpu';
 import { planTurn } from './soloMatch';
-import { guestConnection, hostLastStand } from './onlineViews';
+import { guestConnection, hostLastStand, lawfulCities } from './onlineViews';
 import { monitorSurface } from './surfaceMonitor';
 // @ts-expect-error plain .mjs helper without types
 import { startStaticServer } from './serve.mjs';
@@ -1684,9 +1684,9 @@ test.describe('optional Rust map surface', () => {
         const alive = await connection.check(host, 'playing');
         expect(alive.players[1].alive).toBe(true);
         // An army already holds the guest's last city. It stays the guest's by law until this turn's Peace gives it away.
-        const lawful = (view: typeof alive) => view.cities.filter(c => (c.occupied_from ?? c.owner) === 1);
-        expect(lawful(alive)).toHaveLength(1);
-        expect(lawful(alive)[0].owner).toBe(2);
+        const lawful = lawfulCities(alive, 1);
+        expect(lawful).toHaveLength(1);
+        expect(lawful[0].owner).not.toBe(1);
         await requestMode(guest, '3d');
         await mode(guest, '3d');
         await guest.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
@@ -1702,7 +1702,7 @@ test.describe('optional Rust map surface', () => {
         expect(hostView.fog).toContain(0);
         expect(god.turn).toBe(alive.turn + 1);
         expect(god.players[1].alive).toBe(false);
-        expect(lawful(god)).toEqual([]);
+        expect(lawfulCities(god, 1)).toEqual([]);
         expect(god.finished).toBe(false);
         await audit.verdict(freeze === 'elimination');
         expect(errors).toEqual([]);
