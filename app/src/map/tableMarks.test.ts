@@ -1,3 +1,4 @@
+import sizes from './unitScale.json';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { BUILDING_NAME, FACTIONS, UNIT_KINDS } from '../data';
@@ -89,7 +90,7 @@ describe('a unit\'s badge', () => {
     expect(shotStart(v, at, 'Rome')).toEqual(usual);
     // The Chariot's bow is behind its horses, not over them, and its arrows leave by the feathers so the shafts don't lie over the cart.
     expect(shotStart(v, at, 'Egypt')).toEqual({ reach: -1, side: 2, high: 27, tail: true });
-    expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(25);
+    expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(25 * 1.07);
     v.tiles[21].terrain = 'Coast';
     for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 17 * 0.6 });
   });
@@ -164,6 +165,7 @@ describe('a unit\'s badge', () => {
     ['cavalry', 'Cavalry', 'Russia', 30],
     ['trench-infantry', 'TrenchInfantry', 'Rome', 19],
     ['gun', 'FieldCannon', 'Rome', true], ['howitzer', 'Howitzer', 'Rome', true], ['artillery', 'Artillery', 'Rome', true],
+    ['landship', 'EarlyTank', 'Rome', false], ['carrier', 'MechanisedInfantry', 'Rome', 3],
     ['tank', 'Tank', 'Rome', 3], ['panzer', 'Tank', 'Germany', 3], ['main-battle-tank', 'MainBattleTank', 'Rome', 3], ['autonomous-armour', 'AutonomousArmour', 'Rome', 3],
     ['rockets', 'RocketArtillery', 'Rome', false], ['chariot', 'Archer', 'Egypt', false], ['keshig', 'Cataphract', 'Mongols', false], ['walker', 'HunterKiller', 'Rome', 3],
   ] as const)('lets a shot go from where the weapon is on the model: %s', (pack, kind, faction, barrel) => {
@@ -173,6 +175,7 @@ describe('a unit\'s badge', () => {
     // Every corner of the finest model as the shot goes: how far ahead, to the right, and up. A model faces along its y, with its right at -x.
     const [first, count] = models[pack].levels[0].corners as [number, number];
     // Of the rocket truck only its tubes (bone 2) count, or a part of the cab nearby would do.
+    const scale = (sizes as Record<string, number>)[`unit-${pack}`] ?? 1;
     const own = (i: number) => pack !== 'rockets' || skin[(first + i) * 8] === 2;
     const corners = Array.from({ length: count }, (_, i) => {
       const k = first + i, from = [0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)), to = [0, 0, 0];
@@ -180,7 +183,7 @@ describe('a unit\'s badge', () => {
         const m = ((frame * bones + skin[k * 8 + j]!) * 12 + axis * 4) * 4, by = skin[k * 8 + 4 + j]! / 255 * share;
         if (by) to[axis]! += by * (from[0]! * poses.readFloatLE(m) + from[1]! * poses.readFloatLE(m + 4) + from[2]! * poses.readFloatLE(m + 8) + poses.readFloatLE(m + 12));
       }
-      return { ahead: to[1]!, right: -to[0]!, up: to[2]!, bone: skin[k * 8]! };
+      return { ahead: to[1]! * scale, right: -to[0]! * scale, up: to[2]! * scale, bone: skin[k * 8]! };
     }).filter((_, i) => own(i));
     const v = view([{ pos: { q: 1, r: 1 }, kind, owner: pack === 'barbarian-spearman' ? 255 : 0 }]), { reach, side, high } = clashStart(v, v.units[0], faction);
     const off = (c: Omit<typeof corners[number], 'bone'>) => Math.hypot(c.ahead - reach, c.right - side, c.up - high);
@@ -374,7 +377,7 @@ describe('a unit\'s badge', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), at = v.units[0]!;
     expect(pieceHeight(v, at, 'Rome')).toBe(46);
     expect(pieceHeight(v, { ...at, kind: 'Archer' }, 'Egypt')).toBe(27);
-    expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBe(27);
+    expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBeCloseTo(37.8);
     // Turning the table moves only the War Elephant's.
     const c = cam(50, 0), p = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
     for (const high of [12, 27, 40, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);

@@ -953,6 +953,43 @@ mod tests {
         assert!(!apart(&with(clip(150, 0)), 174));
     }
 
+    #[test]
+    fn a_larger_piece_keeps_its_stone_and_its_footing() {
+        for name in [
+            "unit-landship",
+            "unit-walker",
+            "unit-artillery",
+            "unit-howitzer",
+            "unit-gun",
+        ] {
+            let mut pack = Pack::read(&crate::board::pack::files(name)).unwrap();
+            let moves = Moves::read(name, &mut pack).unwrap();
+            let base = moves.base.unwrap();
+            assert!(base.scale > 1., "{name}");
+            let bend = pack.bend.as_ref().unwrap();
+            let mut radius = 0_f32;
+            for (corner, hold) in pack.corners.iter().zip(&bend.holds) {
+                let [x, y, z] = corner.position;
+                let far = x.hypot(y) * base.scale;
+                let bone = hold.bones[0];
+                if bone == 0 && z <= base.high {
+                    radius = radius.max(far);
+                }
+                // A trail can overhang the rim. A boot, a planted foot or a wheel cannot.
+                let supported = match name {
+                    "unit-walker" => matches!(bone, 6 | 9 | 12 | 15),
+                    "unit-gun" => matches!(bone, 2 | 23 | 14 | 20),
+                    "unit-howitzer" | "unit-artillery" => matches!(bone, 4 | 5),
+                    _ => false,
+                };
+                if supported && z <= base.high + 0.13 {
+                    assert!(far <= base.radius, "{name} bone {bone} at {far}");
+                }
+            }
+            assert!((radius - base.radius).abs() < 0.001, "{name}: {radius}");
+        }
+    }
+
     /// A pack on the simple way with a wheel, a track or a belt would leave it standing.
     #[test]
     fn every_pack_bends_the_way_its_parts_need() {

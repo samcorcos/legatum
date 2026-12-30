@@ -1223,6 +1223,8 @@ def towed(name):
         base["uv"] = np.round((base["uv"] / 65535 * (768, 512) + (256, 0)) / SHEET * 65535)
         parts.append(level(base, order, g))
     listed["bones"] = 1 + len(near.on)
+    if name == "artillery":
+        listed["base"]["rest"] = -0.55  # The left trail clears the Settler beside it.
     listed["paint"]["size"] = list(SHEET)
     x = near.sizes["hubs" if name == "artillery" else "wheels"][:, 0].max() * PLACED[name][0] * 0.9
     y, z = near.placed((0, 0, near.sizes["wheel"][:, 2].max() / 2))[1:]

@@ -1582,6 +1582,19 @@ it('gives only a man on foot two steps over the last half hex, half as many agai
   expect(steps('Spearman', p => p.moves.get(1)!.push({ t0: next, t1: next + 470, path, from: path[0]!, to: path[1]! }))).toBe(1);
 });
 
+it('keeps the defending barrel out of the firing line in a tank duel', () => {
+  for (const tile of [34, 48]) {
+    const p = plan(), run = player();
+    Object.assign(p.clashes[0]!, { to: pt(tile), lunge: false, vehicle: 'stay', guns: true, armour: true });
+    const f = frame(p, 0, v => { v.units = [unit(1, 'MainBattleTank', 0, 33), unit(2, 'MainBattleTank', 1, tile)]; });
+    for (let t = 1000; t < 1700; t += 20) run.show(f.at(t), 20);
+    const rows = run.show(f.at(1700), 20), a = rows.get(1)!, b = rows.get(2)!;
+    expect(drawnWay(a)).toBeCloseTo(Math.atan2(a.x - b.x, b.y - a.y), 4);
+    // At 26 units from the defending turret the two barrels begin to overlap lengthwise.
+    expect(26 * Math.abs(Math.sin(drawnWay(a) - drawnWay(b)))).toBeGreaterThan(3);
+  }
+});
+
 it('fires from the starting hex and drives in after a kill or capture, on the same clash and turn clocks', () => {
   for (const kind of ['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour', 'MechanisedInfantry', 'HunterKiller']) for (const result of ['stay', 'kill', 'capture']) {
     const city = result === 'capture', advance = result !== 'stay';

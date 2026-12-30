@@ -446,6 +446,17 @@ it('centres the tank burst on the struck stand or facing wall, from either side'
   }
 });
 
+it('moves the tank impact up to the hull of the machine it hit', () => {
+  const p = clash({ armour: true, mounted: false, guns: true });
+  const centre = (kind?: UnitKind) => {
+    const chips = calls(p, 1600, { defender: { x: 177, y: 196, kind } }).filter(c => keys.get(c.args[0])?.includes('lump-earth'));
+    expect(chips).toHaveLength(10);
+    return chips[0]!.args[2]!;
+  };
+  expect(centre() - centre('Tank')).toBeCloseTo(13 * 1.4 * 0.64);
+  expect(centre() - centre('EarlyTank')).toBeCloseTo(9 * 1.4 * 0.64);
+});
+
 it('puts a melee hit on the near wall of a town, clear of the houses', () => {
   const town = clash({ atCity: true, defender: null, guns: false, mounted: false });
   const wall = 160 - 45 * 0.62;
@@ -570,7 +581,7 @@ it('aims at the shield, rider, machine, ship or wall, leaving misses and unavail
     const a = calls(p(at), 1710, opts).find(c => keys.get(c.args[0]) === 'table-ball')!.args;
     return [a[1] + a[3] / 2, a[2] + a[4] / 2];
   };
-  for (const [kind, high] of [['Spearman', 20], ['Cavalry', 23], ['Tank', 13]] as const) {
+  for (const [kind, high] of [['Spearman', 20], ['Cavalry', 23], ['Tank', 13 * 1.4], ['CombatDrone', 24 * 1.2]] as const) {
     for (const y of [170, 230]) {
       const defender = { x: 275, y, kind };
       expect(point({}, { defender })[1]).toBeCloseTo(y * 0.77 - high * 0.64);

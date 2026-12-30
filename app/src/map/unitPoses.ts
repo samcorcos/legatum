@@ -208,7 +208,7 @@ const DIPS: Partial<Record<UnitKind, number>> = {
   EarlyTank: -0.22, Tank: -0.26, MainBattleTank: -0.26, MechanisedInfantry: -0.2, AutonomousArmour: -0.24,
 };
 /** Which way they rest (`base.rest` in their packs). */
-const restsAt = (kind: UnitKind) => kind === 'MechanisedInfantry' ? 2.6 : -0.8;
+const restsAt = (kind: UnitKind) => kind === 'MechanisedInfantry' ? 2.6 : kind === 'Artillery' ? -0.55 : -0.8;
 /** The short way round. */
 const short = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 /** The most of that, for a quick march. */
@@ -970,7 +970,11 @@ export function unitPoser() {
           total = Number(m.left);
         }
 
-        const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
+        // Two long barrels would meet before either hull did. The tank taking the hit
+        // faces slightly across the shot. The one firing still aims straight at its target.
+        const across = fighting && beat.clip === Clip.Hit && !water
+          && (u.kind === 'MainBattleTank' || u.kind === 'Tank' && base.piece.faction === 'Germany');
+        const facing = fighting ? beat.heading + (across ? 0.18 : 0) : leg ? heading(leg.a, leg.b) : undefined;
         // Whoever strikes faces his mark by then, however little time he has: his shot leaves along that line.
         const due = !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
         if (heavy) {

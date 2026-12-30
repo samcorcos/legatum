@@ -1,5 +1,6 @@
 // What stands upright over the pieces of the 3D table: one badge for each unit and one plate for each town. A piece is a
 // painted miniature, so its badge alone has to say what it is, whose, how hurt and how seasoned.
+import { groundScale } from './gunKind';
 import { isBarbarian } from '../barbarians';
 import { isWaterTerrain, unitClass, unitIconName } from '../data';
 import { isColoniaFounder } from '../goalCities';
@@ -41,7 +42,9 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
-  return unitClass(kind) === 'Air' || kind === 'CombatDrone' ? AIRCRAFT : isRigid(kind, faction) ? 27 : 46;
+  if (unitClass(kind) === 'Air' || kind === 'CombatDrone') return AIRCRAFT;
+  if (!isRigid(kind, faction)) return 46;
+  return 27 * groundScale(kind, faction);
 }
 export type HandStrike = 'cut' | 'thrust' | 'throw';
 /** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
@@ -55,6 +58,8 @@ const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
   Crossbowman: from(22, 7, 35), Arquebusier: from(26, 1, 34.5), Musketman: from(31, -0.3, 31.5), Rifleman: from(28.5, 0, 34.5),
   TrenchInfantry: BAYONET, Cavalry: SABRE, Infantry: GRENADE,
   FieldCannon: from(24, 0, 14.5), Howitzer: from(27, 0, 25.5), Artillery: from(25, 0, 23),
+  // The Early Tank also has a gun on either side. Use the one in the centre of its cab.
+  EarlyTank: from(14.73, 0, 12), MechanisedInfantry: from(6.76, -0.78, 13.5),
   Tank: from(17.5, 0, 15.8), MainBattleTank: from(26.2, 0, 11.5), AutonomousArmour: from(18.3, 0, 12.8),
   RocketArtillery: from(-6, 0, 21.5), HunterKiller: from(11, 0, 21.3),
 };
@@ -93,7 +98,10 @@ export function shotStart(view: PlayerView, u: UnitView, faction: Faction | unde
     : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT
     : kind === 'Tank' && faction === 'Germany' ? PANZER_SHOT
     : SHOT_START[kind];
-  return own && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
+  if (isWaterTerrain(tileOf(view, u, home)?.terrain)) return from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
+  const scale = groundScale(kind, faction);
+  return own ? from(own.reach * scale, own.side * scale, own.high * scale, own.tail)
+    : from(14 * scale, 0, pieceHeight(view, u, faction, home) * 0.6);
 }
 // Only a clash can put a weapon at the defender. An unseen faction’s Keshig shoots as a plain Cataphract.
 export function clashStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
