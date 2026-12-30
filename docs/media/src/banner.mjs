@@ -11,7 +11,13 @@
 //   node docs/media/src/banner.mjs <name> [...]     renders specific target(s) by name
 //   node docs/media/src/banner.mjs --list           prints the table of targets and dimensions
 //
-// Environment overrides:
+// Archived masters live outside git (listed in tools/art/sources-manifest.json). Fetch missing masters with:
+//   LEGATUM_ART_SOURCES_URL=<archive-url> python3 tools/art/fetch-sources.py \
+//     app/src/assets/art/marketing-keyart-wide.png \
+//     app/src/assets/art/marketing-keyart-tall.png \
+//     app/src/assets/art/marketing-keyart-youtube.png
+//
+// Environment overrides (passing a missing path fails rather than falling back to another master):
 //   LEGATUM_ART_WIDE    path to wide key-art master (default: ~/LegatumData/media-masters/art/marketing-keyart-wide.png)
 //   LEGATUM_ART_TALL    path to tall key-art master (default: ~/LegatumData/media-masters/art/marketing-keyart-tall.png)
 //   LEGATUM_ART_YOUTUBE path to upward-outpainted YouTube sky master (default: ~/LegatumData/media-masters/art/marketing-keyart-youtube.png)
@@ -30,13 +36,31 @@ const root = resolve(here, "../../..");
 const DATA_ROOT = join(homedir(), "LegatumData", "media-masters");
 const STORE_DIR = process.env.LEGATUM_STORE_DIR ?? join(DATA_ROOT, "store");
 
-function resolveMaster(envVar, externalPath, repoRelPath) {
-  for (const candidate of [process.env[envVar], externalPath, join(root, repoRelPath)]) {
-    if (candidate && existsSync(candidate)) return candidate;
+const MASTERS = {
+  wide: { env: "LEGATUM_ART_WIDE", file: "marketing-keyart-wide.png" },
+  tall: { env: "LEGATUM_ART_TALL", file: "marketing-keyart-tall.png" },
+  youtube: { env: "LEGATUM_ART_YOUTUBE", file: "marketing-keyart-youtube.png" },
+};
+
+function resolveMaster(key) {
+  const { env, file } = MASTERS[key];
+  const repoRel = `app/src/assets/art/${file}`;
+  const override = process.env[env];
+  if (override !== undefined && override !== "") {
+    if (!existsSync(override)) {
+      throw new Error(`${env} points to a missing file: ${override}`);
+    }
+    return override;
+  }
+  const externalPath = join(DATA_ROOT, "art", file);
+  const repoPath = join(root, repoRel);
+  for (const candidate of [externalPath, repoPath]) {
+    if (existsSync(candidate)) return candidate;
   }
   throw new Error(
-    `Missing key-art master (${envVar}). Checked:\n  - ${externalPath}\n  - ${join(root, repoRelPath)}\n` +
-      `Fetch archived masters with tools/art/fetch-sources.py or set ${envVar}.`,
+    `Missing key-art master (${env}). Checked:\n  - ${externalPath}\n  - ${repoPath}\n` +
+      `Fetch it with: LEGATUM_ART_SOURCES_URL=<archive-url> python3 tools/art/fetch-sources.py ${repoRel}\n` +
+      `Or set ${env} to an existing local copy.`,
   );
 }
 
@@ -65,6 +89,25 @@ function extractLogoMarkSvg(rawSvg) {
 
 const SOFT_LOGO_SHADOW = "0 4px 18px rgba(10,7,4,.72)";
 const SOFT_TEXT_SHADOW = "0 3px 16px rgba(10,7,4,.92), 0 1px 4px rgba(10,7,4,.95)";
+
+// Shared layout for Steam Store Header Capsule and Steam Library Header (identical 920x430 spec).
+const STEAM_HEADER_BASE = {
+  width: 920,
+  height: 430,
+  type: "png",
+  master: "wide",
+  layout: "sky-left",
+  tagline: false,
+  frame: null,
+  bgPos: "center 20%",
+  logoWidth: 390,
+  left: 36,
+  topPx: 38,
+};
+
+// YouTube safe area across mobile/tablet/desktop is 1546x423 centered inside 2560x1440 (x: 507..2053, y: 508..931).
+const YT_SAFE_LEFT = 507;
+const YT_SAFE_TOP = 508;
 
 // Steam sizes verified against Valve's post-August 2024 Steamworks Store & Library Graphical Assets specification.
 export const TARGETS = [
@@ -108,10 +151,12 @@ export const TARGETS = [
   },
   {
     name: "github-social",
-    out: join(STORE_DIR, "github-social.png"),
+    // GitHub social preview limit is under 1 MB; JPEG quality 90 keeps it crisp and well under the cap (~260 KB).
+    out: join(STORE_DIR, "github-social.jpg"),
     width: 1280,
     height: 640,
-    type: "png",
+    type: "jpeg",
+    quality: 90,
     master: "wide",
     layout: "sky-left",
     tagline: true,
@@ -128,17 +173,7 @@ export const TARGETS = [
   {
     name: "steam-header",
     out: join(STORE_DIR, "steam-header-capsule.png"),
-    width: 920,
-    height: 430,
-    type: "png",
-    master: "wide",
-    layout: "sky-left",
-    tagline: false,
-    frame: null,
-    bgPos: "center 20%",
-    logoWidth: 390,
-    left: 36,
-    topPx: 38,
+    ...STEAM_HEADER_BASE,
   },
   {
     name: "steam-small",
@@ -204,17 +239,7 @@ export const TARGETS = [
   {
     name: "steam-library-header",
     out: join(STORE_DIR, "steam-library-header.png"),
-    width: 920,
-    height: 430,
-    type: "png",
-    master: "wide",
-    layout: "sky-left",
-    tagline: false,
-    frame: null,
-    bgPos: "center 20%",
-    logoWidth: 390,
-    left: 36,
-    topPx: 38,
+    ...STEAM_HEADER_BASE,
   },
   {
     name: "steam-library-hero",
@@ -224,10 +249,13 @@ export const TARGETS = [
     type: "png",
     master: "wide",
     // Valve requirement: artwork only, NO wordmark or text (Steam overlays steam-library-logo.png).
+    // Narrower crop (114% width anchored right) brings both the domed city and the sovereign's full face inside
+    // Valve's central 1720x760 safe area (x: 1060..2780, y: 240..1000) while keeping the sun and arch visible.
     layout: "art-only",
     tagline: false,
     frame: null,
-    bgPos: "center 28%",
+    bgSize: "114% auto",
+    bgPos: "100% 34%",
   },
   {
     name: "steam-library-logo",
@@ -269,13 +297,19 @@ export const TARGETS = [
     type: "jpeg",
     quality: 90,
     master: "youtube",
-    // YouTube safe area across mobile/tablet/desktop is 1546x423 centered (x: 507..2053, y: 508..931).
-    // Uses the Nano Banana upward-outpainted 2560x1440 sky master (zero stretched/blurred CSS sky).
-    layout: "youtube-safe",
+    // Uses the Nano Banana upward-outpainted 2560x1440 sky master directly via the standard sky-left layout,
+    // placing the wordmark and tagline at offsets inside YouTube's centered 1546x423 safe area.
+    layout: "sky-left",
     tagline: true,
+    frame: null,
+    bgPos: "center center",
     logoWidth: 880,
+    left: YT_SAFE_LEFT + 18,
+    topPx: YT_SAFE_TOP + 10,
     taglineSize: 44,
     taglineGap: 10,
+    taglineLineHeight: 1.1,
+    taglineMaxW: 960,
   },
   {
     name: "discord",
@@ -285,16 +319,11 @@ export const TARGETS = [
     type: "jpeg",
     quality: 90,
     master: "wide",
-    layout: "sky-left",
-    tagline: true,
-    frame: { inset: 28, inner: 9, border: 2, innerBorder: 1 },
-    bgPos: "center top",
-    logoWidth: 660,
-    left: 96,
-    topPx: 72,
-    taglineSize: 44,
-    taglineGap: 20,
-    taglineMaxW: 700,
+    // Discord advises against logos or text on server banners; ship the unobstructed painted key art alone.
+    layout: "art-only",
+    tagline: false,
+    frame: null,
+    bgPos: "center center",
   },
   {
     name: "avatar",
@@ -323,14 +352,8 @@ export const TARGETS = [
   },
 ];
 
-function buildHtml(t, { wordmarkSvg, markSvg, fontsDir, wideUrl, tallUrl, youtubeUrl }) {
-  const face = (family, file, weight, style = "normal") =>
-    `@font-face{font-family:'${family}';src:url('${pathToFileURL(file)}') format('woff2');font-weight:${weight};font-style:${style}}`;
-  const fontCss =
-    face("Cormorant", `${fontsDir}/cormorant-latin-600-italic.woff2`, 600, "italic") +
-    face("Cormorant", `${fontsDir}/cormorant-latin-500-normal.woff2`, 500);
-
-  const artUrl = t.master === "tall" ? tallUrl : t.master === "youtube" ? youtubeUrl : wideUrl;
+function buildHtml(t, { wordmarkSvg, markSvg, fontsDir, artUrls }) {
+  const artUrl = t.master ? artUrls[t.master] : "";
 
   if (t.layout === "logo-transparent") {
     const svg = wordmarkSvg.replace(
@@ -350,29 +373,14 @@ svg{width:840px;height:840px;display:block}
 </style>${markSvg}`;
   }
 
+  const fontCss = t.tagline
+    ? `@font-face{font-family:'Cormorant';src:url('${pathToFileURL(`${fontsDir}/cormorant-latin-600-italic.woff2`)}') format('woff2');font-weight:600;font-style:italic}`
+    : "";
   const frameCss = t.frame
     ? `.frame{position:absolute;inset:${t.frame.inset}px;border:${t.frame.border}px solid rgba(214,178,92,.56);pointer-events:none}
 .frame::after{content:"";position:absolute;inset:${t.frame.inner}px;border:${t.frame.innerBorder}px solid rgba(242,234,216,.22)}`
     : "";
   const frameEl = t.frame ? `<div class=frame></div>` : "";
-
-  if (t.layout === "youtube-safe") {
-    const svg = wordmarkSvg.replace(
-      "<svg ",
-      `<svg style="width:${t.logoWidth}px;display:block;filter:drop-shadow(${SOFT_LOGO_SHADOW})" `,
-    );
-    // Safe zone: 1546x423 centered inside 2560x1440 (left: 507px, top: 508px).
-    // Uses the full 2560x1440 Nano Banana upward-outpainted master directly at 1:1 with zero blurred or
-    // stretched sky extension, sizing the wordmark as large as the safe area allows in the dark upper-left clouds.
-    return `<!doctype html><meta charset=utf-8><style>
-${fontCss}
-html,body{margin:0;width:${t.width}px;height:${t.height}px;overflow:hidden;position:relative;background:#1a1510}
-.b{position:relative;width:${t.width}px;height:${t.height}px;overflow:hidden;background:#1a1510 url('${artUrl}') center/cover no-repeat}
-.safe{position:absolute;left:507px;top:508px;width:1546px;height:423px}
-.in{position:absolute;left:18px;top:10px;color:#f2ead8}
-.t{font:italic 600 ${t.taglineSize}px/1.10 Cormorant;margin:${t.taglineGap}px 0 0;padding:0;color:#f2ead8;text-shadow:${SOFT_TEXT_SHADOW}}
-</style><div class=b><div class=safe><div class=in>${svg}<p class=t>Empires rise and fall.<br>Some are remembered.</p></div></div></div>`;
-  }
 
   const shadow = t.logoShadow ?? SOFT_LOGO_SHADOW;
   const svg =
@@ -389,7 +397,7 @@ html,body{margin:0;width:${t.width}px;height:${t.height}px;overflow:hidden;posit
   }
 
   const tagCss = t.tagline
-    ? `.t{font:italic 600 ${t.taglineSize}px/1.16 Cormorant;margin:${t.taglineGap}px 0 0;padding:0;max-width:${t.taglineMaxW}px;color:#f2ead8;text-shadow:${SOFT_TEXT_SHADOW}}`
+    ? `.t{font:italic 600 ${t.taglineSize}px/${t.taglineLineHeight ?? 1.16} Cormorant;margin:${t.taglineGap}px 0 0;padding:0;max-width:${t.taglineMaxW}px;color:#f2ead8;text-shadow:${SOFT_TEXT_SHADOW}}`
     : "";
 
   const contentEl = t.layout === "art-only" ? "" : `<div class=in>${svg}${taglineEl}</div>`;
@@ -427,36 +435,10 @@ async function main() {
     return t;
   });
 
-  const needsWide = selected.some((t) => t.master === "wide");
-  const needsTall = selected.some((t) => t.master === "tall");
-  const needsYoutube = selected.some((t) => t.master === "youtube");
-  const wideUrl = needsWide
-    ? pathToFileURL(
-        resolveMaster(
-          "LEGATUM_ART_WIDE",
-          join(DATA_ROOT, "art", "marketing-keyart-wide.png"),
-          "app/src/assets/art/marketing-keyart-wide.png",
-        ),
-      ).href
-    : "";
-  const tallUrl = needsTall
-    ? pathToFileURL(
-        resolveMaster(
-          "LEGATUM_ART_TALL",
-          join(DATA_ROOT, "art", "marketing-keyart-tall.png"),
-          "app/src/assets/art/marketing-keyart-tall.png",
-        ),
-      ).href
-    : "";
-  const youtubeUrl = needsYoutube
-    ? pathToFileURL(
-        resolveMaster(
-          "LEGATUM_ART_YOUTUBE",
-          join(DATA_ROOT, "art", "marketing-keyart-youtube.png"),
-          "app/src/assets/art/marketing-keyart-youtube.png",
-        ),
-      ).href
-    : "";
+  const artUrls = {};
+  for (const key of new Set(selected.map((t) => t.master).filter(Boolean))) {
+    artUrls[key] = pathToFileURL(resolveMaster(key)).href;
+  }
 
   const appRequire = createRequire(process.env.LEGATUM_APP_PKG ?? join(root, "app/package.json"));
   const { chromium } = appRequire("playwright");
@@ -471,12 +453,19 @@ async function main() {
     for (const t of selected) {
       const outPath = isAbsolute(t.out) ? t.out : join(root, t.out);
       mkdirSync(dirname(outPath), { recursive: true });
-      const html = buildHtml(t, { wordmarkSvg, markSvg, fontsDir, wideUrl, tallUrl, youtubeUrl });
+      const html = buildHtml(t, { wordmarkSvg, markSvg, fontsDir, artUrls });
       writeFileSync(tmpHtml, html);
       const page = await browser.newPage({ viewport: { width: t.width, height: t.height }, deviceScaleFactor: 1 });
-      await page.goto(pathToFileURL(tmpHtml).href);
-      await page.evaluate(() => document.fonts.ready);
-      await page.waitForTimeout(250);
+      await page.goto(pathToFileURL(tmpHtml).href, { waitUntil: "load" });
+      await page.evaluate(async (url) => {
+        await document.fonts.ready;
+        if (url) {
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+        }
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }, t.master ? artUrls[t.master] : "");
       const shotOpts = { path: outPath, type: t.type, omitBackground: Boolean(t.omitBackground) };
       if (t.type === "jpeg") shotOpts.quality = t.quality ?? 90;
       await page.screenshot(shotOpts);
