@@ -811,6 +811,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   }
 
   const verb = e.meeting ? 'clashed with' : 'attacked';
+  // Other teams' fights list both sides' health. Keep the approach on the map and give losses their own sentence.
+  const fight = `${atk} ${verb} ${def}${where}${involved && from ? `,${from}` : ''}`;
   const showDefLoss = !omitDefDebit;
   const showAtkLoss = e.damage_to_attacker > 0 && !omitAtkDebit;
   const [atkSide, defSide] = battleSides(ctx, e, e.attacker);
@@ -820,7 +822,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${defSide} ${defLossText}`, hp: defMarks }] : []),
   ];
   if (mine(e.attacker_owner)) sides.reverse();
-  const losses = sides.map((x) => x.text).join(', ');
+  const losses = sides.length ? (involved ? ': ' : '. Losses: ') + sides.map((x) => x.text).join(', ') : '';
   const hp = sides.flatMap((x) => x.hp);
   if (both) {
     // One attack per order (G18): whoever attacked and left its opponent standing needs orders.
@@ -838,7 +840,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
       const mineLeft = mine(e.attacker_owner) ? e.attacker_hp_after : e.defender_hp_after;
       left = involved ? ` (${mineLeft} health left)` : ` (${e.attacker_hp_after} vs ${e.defender_hp_after} health left)`;
     }
-    return line(cat, `${atk} ${verb} ${def}${where}${from && `,${from}`}: ${losses}${left}.${next}`, { ...base, hp });
+    return line(cat, `${fight}${losses}${left}.${next}`, { ...base, hp });
   }
   // When a UnitDestroyed line follows for the same unit (a named veteran or a rival unit), it carries the death so
   // the battle line does not say it twice (#2153).
@@ -853,10 +855,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     : e.defender_hp_after <= 0
       ? d.kind === 'City' ? 'The city fell to 0 health.' : `${cap(defSide)} was destroyed.`
       : `${cap(atkSide)} was destroyed.`;
-  const body = losses
-    ? (outcome ? `: ${losses}. ${outcome}` : `: ${losses}.`)
-    : (outcome ? `. ${outcome}` : '.');
-  return line(cat, `${atk} ${verb} ${def}${where}${from && `,${from}`}${body}`, {
+  return line(cat, `${fight}${losses}.${outcome ? ` ${outcome}` : ''}`, {
     ...base, ...(hp.length ? { hp } : {}),
   });
 }
