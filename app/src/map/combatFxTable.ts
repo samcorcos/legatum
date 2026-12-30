@@ -164,6 +164,8 @@ const tongueSprite = () => cachedSprite('table-tongue', (g) => {
 
 /** How much of a machine there is to burn: a gun has only its powder, a rocket truck its whole load. */
 const BLAZE: Readonly<Record<string, number>> = { FieldCannon: 0.62, CombatDrone: 0.68, Howitzer: 0.75, Artillery: 0.8, MainBattleTank: 1.08, AutonomousArmour: 1.08, RocketArtillery: 1.18 };
+/** How many puffs make its column of smoke. The last is gone 1.75 s after the loss, just before the plan ends. */
+const COLUMN = 22;
 /** Machines lost together share the air, or a turn with many losses would end in one cloud: how thick the smoke of each is. */
 const pyres = new WeakMap<CombatPlan, number>();
 function pyreOf(plan: CombatPlan): number {
@@ -531,11 +533,17 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   function blaze(d: FxDeath, p: Pt, on: Ground) {
     const big = BLAZE[d.unit.kind] ?? 1, thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies;
     // The column stands behind the fire. It is fed while the wreck burns, and opens out as it climbs.
-    for (let i = 0; i < 4; i++) air('soot', d.seed + 20 + i * 7, d.t + 50 + i * 190, 920, p.x, p.y - hp * 0.12, 7, 0.17 * big, 0.46 * big, 0.62 * big, 1.75 * big, 0.85 * thick, { x: 0.34, y: -0.12 });
+    for (let i = 0; i < COLUMN; i++) {
+      const born = 50 + i * 36, k = (dt - born) / (830 + 90 * rnd(d.seed, i + 100));
+      if (k < 0 || k >= 1) continue;
+      const e = 1 - (1 - k) ** 2.2, r = (0.2 + 0.34 * e) * big * mark, x = p.x + (((i % 3) - 1) * 0.6 + (rnd(d.seed, i + 130) - 0.5) * 0.5) * (0.35 + 0.75 * e) * big * mark + 0.3 * k * k * mark, y = p.y - (0.1 + (1.15 + 0.5 * rnd(d.seed, i + 160)) * e * big) * mark;
+      stamp(billow('soot', i % 3), x, y, r, r, 0.92 * thick * Math.min(1, (dt - born) / 70) * Math.min(1, (1 - k) / 0.6) * veil(x, y, r));
+    }
     air(on, d.seed + 2, d.t + 40, 820, p.x, p.y + hp * 0.06, 12, 0.1 * big, 0.25 * big, 0.95 * big, 0.06, 0.8);
     // The burst itself.
     glow(d.t, p.x, p.y - hp * 0.15, hp * 0.95 * big, 240);
     air('fire', d.seed + 4, d.t, 430, p.x, p.y - hp * 0.1, 13, 0.14 * big, 0.33 * big, 0.85 * big, 0.5 * big, 1);
+    glow(d.t, p.x, p.y - hp * 0.15, hp * 0.5 * big, 150);
     thrown(on, d.seed, d.t + 30, p.x, p.y + hp * 0.05, 0.7 * big, 8);
     thrown('metal', d.seed + 9, d.t + 20, p.x, p.y - hp * 0.1, 1.05 * big, Math.round(7 * big));
     // Flames on the wreck, until it goes.
