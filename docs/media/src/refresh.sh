@@ -1,54 +1,79 @@
 #!/usr/bin/env bash
-# Re-record and rebuild every piece of README media from the running app, in one command:
-#   docs/media/src/refresh.sh                 record all clips, then rebuild docs/media
-#   docs/media/src/refresh.sh --no-capture    rebuild docs/media from the masters already recorded
-#   MEDIA_ONLY=battle,factions docs/media/src/refresh.sh    re-record only those clips, then rebuild
-# Masters (1920x1080, 60 fps) go to MEDIA_WORK (default ~/LegatumData/media-masters); they are not committed.
-# Needs: the Rust toolchain and wasm-pack, Node 22 with app dependencies, Playwright's Chromium, ffmpeg and img2webp.
-# Set LEGATUM_WASM_NO_OPT=1 where wasm-opt cannot be downloaded. Recording takes about an hour on four cores.
-# Where cinematics.playlegatum.com is unreachable (some cloud sandboxes), set MEDIA_FILMS_DIR to a folder of <sha256>.mp4
-# copies of the films in app/src/assets/cinematics/manifest.json: the e2e fixture serves those and skips any other film.
+# Film every README and launch clip from the running game, and encode the README loops, in one command (macOS or Linux):
+#   docs/media/src/refresh.sh                        film all clips, then encode all loops
+#   MEDIA_ONLY=land,battle docs/media/src/refresh.sh  only those clips, and the loops made from them
+#   docs/media/src/refresh.sh --film                 film only
+#   docs/media/src/refresh.sh --loops                encode only, from the masters already filmed
+#
+# Needs Node 22, a graphics chip, Playwright's Chromium (cd app && npx playwright install chromium), and an ffmpeg with x264
+# and SVT-AV1 (Homebrew's has both), on the PATH or named by FFMPEG. No Rust: the engine and the 3D map come from CI (below).
+#   MEDIA_OUT   where the masters go: <clip>.mp4, 2560x1440 at 60 fps, and stills/<clip>.png. Default ~/LegatumData/media-masters/masters
+#   FFMPEG      the ffmpeg to use
+#   CI_RUN      the CI run to take the engine from. Default: the newest with both artifacts whose Rust code is this checkout's
+#   MEDIA_SITE  a site already built, to film without building
+#
+# To fetch the engine by hand instead:
+#   gh run download RUN -n wasm-engine -n wasm-map -D /tmp/ci
+#   mkdir -p app/src/wasm-pkg/map && cp /tmp/ci/wasm-engine/* app/src/wasm-pkg/ && cp /tmp/ci/wasm-map/* app/src/wasm-pkg/map/
+#   scripts/build-map-web.sh --write-receipt
+#   LEGATUM_SKIP_VERSION_ARCHIVE=1 LEGATUM_WEB_MAP=1 LEGATUM_RELAY_URL=none scripts/build-web.sh --skip-wasm
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-work="${MEDIA_WORK:-$HOME/LegatumData/media-masters}"
-capture=1
-[ "${1:-}" = "--no-capture" ] && capture=0
-masters="$work/masters"
-mkdir -p "$masters"
+export FFMPEG="${FFMPEG:-ffmpeg}" MEDIA_OUT="${MEDIA_OUT:-$HOME/LegatumData/media-masters/masters}"
+command -v "$FFMPEG" >/dev/null || { echo "No ffmpeg: put one on the PATH, or name it in FFMPEG." >&2; exit 1; }
+mkdir -p "$MEDIA_OUT/stills"
 cd "$root"
-[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
-if [ "$capture" = 1 ]; then
-  [ -d app/node_modules ] || (cd app && npm ci)
-  # The recorder's fixtures refuse a build that was not made for the e2e relay, and a stale engine would film old rules.
-  LEGATUM_PLAYTEST_PROFILE=1 LEGATUM_RELAY_URL=http://127.0.0.1:8787 scripts/build-web.sh
-  (cd app && MEDIA_OUT="$masters" npx playwright test -c playwright.media.config.ts launch.media.ts --trace off)
-fi
-
-out="$root/docs/media"
-# The teaser: captions, then two passes to the README's size budget (1920x1080, 60 fps, with the soundtrack).
-node "$here/captions.mjs" "$work/captions"
-node "$here/teaser.mjs" "$masters" "$work/captions" "$out/legatum-teaser.mp4" --kbps "${TEASER_KBPS:-1350}"
-
-# README loops: name, master, start, seconds, width, fps, quality, optional crop (w:h:x:y in the 1920x1080 master).
-loop() {
-  local name="$1" clip="$2" ss="$3" t="$4" w="$5" fps="$6" q="$7" crop="${8:-}" pad="${9:-}" src="$masters/$2.mp4"
-  # pad: a colour (0xRRGGBB) that widens a taller crop to 16:9, so loops that share a README table row line up.
-  local vf="crop=$crop"
-  [ -n "$pad" ] && vf="$vf,pad=w=ceil(ih*16/9/2)*2:h=ih:x=(ow-iw)/2:y=0:color=$pad"
-  if [ -n "$crop" ]; then
-    ffmpeg -y -loglevel error -ss "$ss" -t "$t" -i "$src" -vf "$vf" -c:v libx264 -crf 12 -preset fast "$work/crop-$name.mp4"
-    "$here/webp.sh" "$work/crop-$name.mp4" "$out/$name.webp" 0 "$t" "$w" "$fps" "$q"
-  else
-    "$here/webp.sh" "$src" "$out/$name.webp" "$ss" "$t" "$w" "$fps" "$q"
+fetch_engine() {
+  local run="${CI_RUN:-}" tmp
+  if [ -z "$run" ]; then
+    # The same Rust code and lock file make the same engine, whatever else a commit changed.
+    while read -r id sha; do
+      git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q origin "$sha" 2>/dev/null || continue
+      git diff --quiet "$sha" HEAD -- crates Cargo.lock rust-toolchain.toml scripts/build-wasm.sh scripts/build-map-web.sh || continue
+      [ "$(gh api "repos/{owner}/{repo}/actions/runs/$id/artifacts" --jq '[.artifacts[] | select((.name == "wasm-engine" or .name == "wasm-map") and (.expired | not))] | length')" = 2 ] || continue
+      run="$id"; break
+    done < <(gh run list -w ci.yml -L 60 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"')
   fi
+  [ -n "$run" ] || { echo "No recent CI run built this checkout's engine. Name one in CI_RUN, or build it with scripts/build-wasm.sh and scripts/build-map-web.sh." >&2; exit 1; }
+  echo "engine and 3D map from CI run $run"
+  tmp="$(mktemp -d)"
+  gh run download "$run" -n wasm-engine -n wasm-map -D "$tmp"
+  mkdir -p app/src/wasm-pkg/map
+  cp "$tmp"/wasm-engine/* app/src/wasm-pkg/
+  cp "$tmp"/wasm-map/* app/src/wasm-pkg/map/
+  rm -rf "$tmp"
+  scripts/build-map-web.sh --write-receipt
+}
+
+if [ "${1:-}" != --loops ]; then
+  [ -d app/node_modules ] || (cd app && npm ci)
+  if [ -z "${MEDIA_SITE:-}" ]; then
+    { [ -f app/src/wasm-pkg/legatum_bg.wasm ] && [ -f app/src/wasm-pkg/map/legatum_map_bg.wasm ]; } || fetch_engine
+    LEGATUM_SKIP_VERSION_ARCHIVE=1 LEGATUM_WEB_MAP=1 LEGATUM_RELAY_URL=none scripts/build-web.sh --skip-wasm
+  fi
+  (cd app && npx playwright test -c playwright.media.config.ts launch.media.ts)
+fi
+[ "${1:-}" = --film ] && exit 0
+
+# loop <name> <clip> <start> <seconds> <width> <crf> [<still at, seconds into the loop>] [crossfade seconds]
+# Writes <name>.avif (10-bit AV1, 60 fps) and <name>.jpg, the sharp still for a browser that shows no AVIF. A crossfade
+# blends the end into the frames before the start, so that the loop has no jump.
+loop() {
+  local name="$1" clip="$2" ss="$3" t="$4" w="$5" crf="$6" at="${7:-0}" fade="${8:-0}" src="$MEDIA_OUT/$2.mp4" vf size
+  case ",${MEDIA_ONLY:-$clip}," in *",$clip,"*) ;; *) return 0 ;; esac
+  [ -f "$src" ] || { echo "no master for $name: $src" >&2; return 0; }
+  vf="fps=60,scale=$w:-2:flags=lanczos"
+  if [ "$fade" != 0 ]; then
+    vf="[0:v]trim=start=$ss:duration=$t,setpts=PTS-STARTPTS,$vf[main];[0:v]trim=start=$(echo "$ss - $fade" | bc):duration=$fade,setpts=PTS-STARTPTS,$vf[lead];[main][lead]xfade=transition=fade:duration=$fade:offset=$(echo "$t - $fade" | bc),format=yuv420p10le[v]"
+    "$FFMPEG" -y -loglevel error -i "$src" -filter_complex "$vf" -map '[v]' -an -c:v libsvtav1 -preset 4 -crf "$crf" -g 600 -loop 0 "$root/docs/media/$name.avif"
+  else
+    "$FFMPEG" -y -loglevel error -ss "$ss" -t "$t" -i "$src" -vf "$vf,format=yuv420p10le" -an -c:v libsvtav1 -preset 4 -crf "$crf" -g 600 -loop 0 "$root/docs/media/$name.avif"
+  fi
+  "$FFMPEG" -y -loglevel error -ss "$(echo "$ss + $at" | bc)" -i "$src" -frames:v 1 -vf "scale=$w:-2:flags=lanczos" -q:v 3 "$root/docs/media/$name.jpg"
+  size="$(wc -c < "$root/docs/media/$name.avif")"
+  awk -v n="$name" -v s="$size" 'BEGIN { printf "%6.2f MB  %s.avif%s\n", s / 1048576, n, s > 4.2e6 ? "  OVER 4 MB" : "" }'
 }
 # shellcheck source=/dev/null
 . "$here/loops.sh"
-# The teaser's poster for the README: one full-size frame with a play mark. A still stays sharp on a retina screen,
-# where the animated preview it replaced (720 px wide, 8 fps) looked pixelated and jumpy (user, 2026-11-22).
-ffmpeg -y -loglevel error -ss 2.0 -i "$out/legatum-teaser.mp4" -i "$here/play-mark.png" -filter_complex overlay -frames:v 1 -q:v 3 "$out/teaser-poster.jpg"
-
-node "$here/banner.mjs"
-ls -l "$out"/*.mp4 "$out"/*.webp "$out"/*.jpg | awk '{printf "%8.2f MB  %s\n", $5/1048576, $9}'
