@@ -6,10 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { openLateRace } from '../e2e/lateRaceSave';
 import { setMapSeed } from '../e2e/mapSeed';
-import { endPlanning } from '../e2e/turnActions';
+import { endPlanning, skipOpeningFilm } from '../e2e/turnActions';
 import { E2E_RELAY, flatMap, skipPeopleIntro, testWithFailingRequests } from '../e2e/fixtures';
 import { startOnline } from '../e2e/startOnline';
 import { newestAutosave } from '../e2e/autosave';
+import { lastBridgeFixture } from '../src/test/lastBridgeFixture';
 import { assaultFixture } from '../src/test/assaultFixture';
 import { coreFixture } from '../src/test/coreFixture';
 import { holdFixture } from '../src/test/vpHoldFixture';
@@ -43,6 +44,7 @@ type Host = Window & {
   legatumMap: {
     redraw(): void;
     toScreen(h: Hex): { x: number; y: number };
+    place: { prices?: { tile: Hex; price: number }[] } | null;
     banners: { city: number; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[];
     readonly visibleCamera: { x: number; y: number; zoom: number };
     camera: { x: number; y: number; zoom: number; table?: { lean: number; turn: number } };
@@ -101,6 +103,7 @@ const parts = [...own].map(f => f.slice('assets/'.length)).filter(f => /^(mapSur
 const built = process.env.LEGATUM_WEB_MAP === '1';
 const part = (name: RegExp) => '/assets/' + parts.find(f => name.test(f));
 const modulePath = part(/^legatum_map-.*\.js$/), binaryPath = part(/^legatum_map_bg-.*\.wasm$/);
+const desktops = [{ width: 1440, height: 900 }, { width: 1000, height: 600 }];
 const map = (page: Page) => page.locator('canvas.map-canvas');
 const surface = (page: Page) => page.locator('canvas[data-map-surface="3d"]');
 const requestMode = (page: Page, mode: '2d' | '3d') =>
@@ -398,7 +401,9 @@ test.describe('optional Rust map surface', () => {
     }
     const played = await match('3d');
     test.info().annotations.push({ type: 'won', description: `turn ${played.at(-1)!.turn}, hash ${played.at(-1)!.hash}` });
-    expect(await match('2d', played)).toEqual(played);
+    const replay = await match('2d', played);
+    expect(replay).toEqual(played);
+    console.log('Germany 424244, matching 3D and 2D turn hashes:', played.map(t => [t.turn, t.hash]));
   });
 
   // Ordered for CI's two-job map-3d split (job 1 runs @long-match then shard 1/3; job 2 runs shards 2/3 and 3/3)
@@ -501,7 +506,8 @@ test.describe('optional Rust map surface', () => {
     expect(errors).toEqual([]);
   });
 
-  test('tile edges, keys, lenses and the minimap answer the same in 2D and 3D', async ({ page, baseURL }) => {
+  for (const viewport of desktops) test(`tile edges, keys, lenses and the minimap answer the same in 2D and 3D at ${viewport.width}×${viewport.height}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(viewport);
     const { errors } = await watch(page, baseURL!);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openLateRace(page);
@@ -551,6 +557,12 @@ test.describe('optional Rust map surface', () => {
       await expect.poll(async () => (await camera()).x).toBeGreaterThan(still.x);
       const lenses: Record<string, unknown> = {};
       const radios = page.getByRole('radiogroup', { name: 'Map lens' }).getByRole('radio');
+      const yields = page.locator('[data-overlay="yields"]');
+      await yields.click();
+      await expect(yields).toBeChecked();
+      await yields.click();
+      await expect(yields).not.toBeChecked();
+      expect(await radios.count()).toBeGreaterThanOrEqual(2);
       for (let i = await radios.count() - 1; i >= 0; i--) {
         const lens = radios.nth(i);
         await lens.click();
@@ -562,6 +574,18 @@ test.describe('optional Rust map surface', () => {
       await expect.poll(async () => { const a = await camera(); await page.waitForTimeout(100); return JSON.stringify(a) === JSON.stringify(await camera()); }).toBe(true);
       return { picks, lenses, jumped: await camera() };
     }
+    const coverage = await page.evaluate(() => {
+      const s = (window as unknown as Host).legatum.getState(), v = s.views![s.seat];
+      const unique = (values: unknown[]) => [...new Set(values.filter(x => x != null))].sort();
+      return {
+        terrain: unique(v.tiles.map(t => t.terrain)), improvements: unique(v.tiles.map(t => t.improvement?.kind)),
+        resources: unique(v.tiles.map(t => t.resource)), eras: unique(v.players.map(p => p.era)),
+        factions: unique(v.players.map(p => p.faction)), units: unique(v.units.map(u => u.kind)),
+      };
+    });
+    for (const values of Object.values(coverage)) expect(values.length).toBeGreaterThan(0);
+    console.log('Turn 203 save contents in the player view');
+    console.table(coverage);
     const flat = await hands();
     expect(flat.picks).toEqual(Array(6).fill([true, false]));
     await requestMode(page, '3d');
@@ -588,7 +612,7 @@ test.describe('optional Rust map surface', () => {
     await openLateRace(page);
     await clearOverlays(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }]) {
+    for (const size of desktops) {
       await page.setViewportSize(size);
       await requestMode(page, '2d');
       await mode(page, '2d');
@@ -657,7 +681,8 @@ test.describe('optional Rust map surface', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the query flag starts the generated map and device loss preserves play', async ({ page, baseURL }) => {
+  for (const viewport of desktops) test(`the query flag starts the generated map and device loss preserves play at ${viewport.width}×${viewport.height}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(viewport);
     const { requests, errors } = await watch(page, baseURL!);
     await losableDevice(page);
     await generated(page, true);
@@ -665,9 +690,9 @@ test.describe('optional Rust map surface', () => {
     expect(requests).toContain(modulePath);
     const center = () => page.evaluate(() => (window as unknown as Host).legatumMap.camera.x);
     const initial = await center();
-    await page.mouse.move(720, 450);
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
     await page.mouse.down();
-    await page.mouse.move(840, 480, { steps: 10 });
+    await page.mouse.move(viewport.width / 2 + 120, viewport.height / 2 + 30, { steps: 10 });
     await page.mouse.up();
     await expect.poll(center).not.toBe(initial);
     const before = await snapshot(page);
@@ -678,9 +703,13 @@ test.describe('optional Rust map surface', () => {
     await page.evaluate(() => (window as unknown as Host).loseMapDevice!());
     await expect(map(page)).toHaveAttribute('data-map-status', 'failed');
     await mode(page, '2d');
+    // The minimap loses its table controls, then gains them again. Check beyond
+    // the selection reveal delay (420 ms) and glide (300 ms) on each side.
+    await page.waitForTimeout(800);
     expect(game(await snapshot(page))).toEqual(game(before));
     await requestMode(page, '3d');
     await mode(page, '3d');
+    await page.waitForTimeout(800);
     expect(game(await snapshot(page))).toEqual(game(before));
     await zoom(page);
     expect(errors).toEqual([]);
@@ -841,19 +870,90 @@ test.describe('optional Rust map surface', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the same attack has the same forecast, order and next-turn hash', async ({ browser, baseURL }) => {
+  // The Last Bridge has one free approach. Both maps must send the Spearman by that exact route.
+  for (const viewport of desktops) test(`Last Bridge path in 2D and 3D at ${viewport.width}×${viewport.height}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(viewport);
+    const { errors } = await watch(page, baseURL!);
+    const { fixture, attackers, cityPos, free, rightmost } = lastBridgeFixture();
+    fixture.players.forEach(p => { p.isHuman = p.id === 0; });
+    fixture.setup.players.forEach((p, i) => { p.is_human = i === 0; });
+    await resume(page, coreFixture(fixture), 2);
+    for (const target of ['2d', '3d'] as const) {
+      await requestMode(page, target);
+      await mode(page, target);
+      await page.evaluate(({ attackers, cityPos, rightmost }) => {
+        const s = (window as unknown as Host).legatum.getState();
+        s.editOrders(() => attackers.map(unit => ({ type: 'MoveUnit' as const, unit, to: cityPos })));
+        s.select({ kind: 'unit', id: rightmost }, true);
+      }, { attackers, cityPos, rightmost });
+      const point = () => page.evaluate(h => {
+        const p = (window as unknown as Host).legatumMap.toScreen(h);
+        const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        return { x: box.left + p.x, y: box.top + p.y };
+      }, cityPos);
+      await expect.poll(async () => {
+        const { x, y } = await point();
+        await page.waitForTimeout(100);
+        const next = await point();
+        if (next.x !== x || next.y !== y) return false;
+        await page.mouse.move(x + 3, y + 3);
+        await page.mouse.move(x, y);
+        return page.locator('.forecast').isVisible();
+      }).toBe(true);
+      await expect(page.getByTestId('route-warning')).toHaveCount(0);
+      const at = await point();
+      await page.mouse.click(at.x, at.y, { button: 'right' });
+      await expect.poll(async () => (await snapshot(page)).orders[0]).toContainEqual(
+        { type: 'MoveUnitPath', unit: rightmost, to: cityPos, path: [free, cityPos] });
+      await mode(page, target);
+      await page.mouse.move(4, 20);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  // The store retains a finished animation. Both this solo turn and its replay run at 1×.
+  async function waitForFightEnd(page: Page, replay: boolean) {
+    await expect.poll(() => page.evaluate(() => {
+      const anim = (window as unknown as Host).legatum.getState().anim;
+      const queue = anim?.plan?.queue;
+      if (!anim || !queue) return null;
+      return {
+        replay: !!queue.replay, skipped: !!queue.skipped, held: !!anim.hold,
+        rate: anim.rate, ended: queue.end > 0 && performance.now() - anim.start >= queue.end,
+      };
+    }), { timeout: 30_000 }).toEqual({ replay, skipped: false, held: false, rate: 1, ended: true });
+    await expect(page.getByTestId('fight-strip')).toHaveCount(0);
+  }
+
+  for (const viewport of desktops) test(`the same attack has the same forecast, order and next-turn hash at ${viewport.width}×${viewport.height}`, async ({ browser, baseURL }) => {
     const { fixture, open } = assaultFixture();
     // The test fixture normally has three human seats. Continue it as solo.
     fixture.players.forEach(p => { p.isHuman = p.id === 0; });
     fixture.setup.players.forEach((p, i) => { p.is_human = i === 0; });
     const game = coreFixture(fixture);
     async function attack(target: '2d' | '3d') {
-      const page = await browser.newPage({ baseURL, viewport: { width: 1000, height: 600 } });
+      const page = await browser.newPage({ baseURL, viewport, reducedMotion: 'no-preference' });
       try {
         const { errors } = await watch(page, baseURL!);
-        await resume(page, game, 2);
+        await page.goto('/?client=wasm');
+        const chooser = page.waitForEvent('filechooser');
+        await page.getByRole('button', { name: /^Load Game/ }).click();
+        await (await chooser).setFiles({ name: 'assault.legatum', mimeType: 'application/json', buffer: Buffer.from(saveFile(game, 2)) });
+        await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
+        await clearOverlays(page);
         await requestMode(page, target);
         await mode(page, target);
+        // Compare the map's territory picker with the prices in the imported city's own view.
+        const prices = await page.evaluate(() => {
+          const s = (window as unknown as Host).legatum.getState(), v = s.views![s.seat];
+          const city = v.cities.find(c => c.owner === v.me && c.detail && !c.detail.buy_tile_blocker && c.detail.buyable_tiles.length)!;
+          s.select({ kind: 'city', id: city.id });
+          s.set({ place: { city: city.id, building: null, intent: 'tile', pick: null } });
+          return city.detail!.buyable_tiles.map(({ tile, price }) => ({ tile, price }));
+        });
+        expect(prices.length).toBeGreaterThan(0);
+        await expect.poll(() => page.evaluate(() => (window as unknown as Host).legatumMap.place?.prices?.map(({ tile, price }) => ({ tile, price })))).toEqual(prices);
+        await page.evaluate(() => (window as unknown as Host).legatum.getState().set({ place: null }));
         const pos = await page.evaluate(id => {
           const s = (window as unknown as Host).legatum.getState();
           const at = s.views![s.seat].units.find(u => u.id === id)!.pos;
@@ -905,7 +1005,28 @@ test.describe('optional Rust map surface', () => {
         expect(hash).toMatch(/^\d+$/);
         expect(hash).not.toBe(queued.hash);
         expect(errors).toEqual([]);
-        return { forecast, orders: queued.orders, hash, fog };
+        await waitForFightEnd(page, false);
+        await clearOverlays(page);
+        await page.keyboard.press('l');
+        const panel = page.getByRole('complementary', { name: 'Turn report' });
+        const notices = panel.locator('.report-group:is([data-category="combat"], [data-category="losses"]) .rline-main');
+        await expect(notices.first()).toBeVisible();
+        const messages = await notices.allInnerTexts();
+        await panel.getByRole('button', { name: 'Close report' }).click();
+        const report = await page.evaluate(at => {
+          const store = (window as unknown as Host).legatum, s = store.getState();
+          return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat],
+            replay: s.replayFight(at) && store.getState().anim?.plan?.queue?.replay };
+        }, open.pos);
+        expect(report.lines.length).toBeGreaterThan(0);
+        expect(report.replay).toBe(true);
+        await expect(page.getByTestId('fight-strip')).toBeVisible();
+        await waitForFightEnd(page, true);
+        await mode(page, target);
+        expect(errors).toEqual([]);
+        expect((await snapshot(page)).hash).toBe(hash);
+        console.log(target, viewport, 'imported assault hashes', queued.hash, hash);
+        return { prices, forecast, orders: queued.orders, hash, fog, report, messages };
       } finally {
         await page.close();
       }
@@ -1159,8 +1280,28 @@ test.describe('optional Rust map surface', () => {
 
   test('a visitor who has chosen nothing plays in 3D, and 2D chosen in Settings lasts', async ({ page, baseURL }) => {
     const { requests, errors } = await watch(page, baseURL!, false);
-    await generated(page, false);
-    await mode(page, '3d');
+    // Exercise the real opening sequence here. The other generated cases skip it.
+    // CI disables runner traces for the large map suite, so retain just a failed first start.
+    const trace = test.info().project.use.trace === 'off';
+    if (trace) await page.context().tracing.start({ screenshots: true, snapshots: true });
+    try {
+      // Leave time before the test deadline to save the trace while the context is still open.
+      await test.step('cold start', async () => {
+        await page.goto('/?client=wasm');
+        await page.getByRole('button', { name: /^Single Player/ }).click();
+        await setMapSeed(page, '424242');
+        await page.getByRole('button', { name: /^Start game/ }).click();
+        await skipOpeningFilm(page);
+        await page.getByTestId('people-intro').getByRole('button', { name: /^Begin/ }).click();
+        await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+        await clearOverlays(page);
+        await mode(page, '3d');
+      }, { timeout: 120_000 });
+    } catch (error) {
+      if (trace) await page.context().tracing.stop({ path: test.info().outputPath('fresh-start.zip') });
+      throw error;
+    }
+    if (trace) await page.context().tracing.stop();
     expect(requests).toContain(modulePath);
     expect(await savedChoice(page)).toBeNull();
     await (await mapSettings(page)).getByRole('button', { name: '2D' }).click();
