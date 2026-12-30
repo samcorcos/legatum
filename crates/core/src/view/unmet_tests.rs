@@ -703,3 +703,110 @@ fn two_air_reports_of_one_turn_do_not_say_whose_they_are() {
         assert!(brain_views(&s).iter().all(|v| owners(v) == real));
     }
 }
+
+/// Out of sight a screen shows a city's Walls and their level only. Its strength and Walls bar hold its owner's era
+/// and the Walls of Constantinople.
+#[test]
+fn a_fogged_city_does_not_show_the_era_or_special_walls_of_an_unmet_empire() {
+    // The two cities, with nobody of ours or our ally's in sight of them.
+    let fogged = || {
+        let mut s = two_grey_cities(2, 3);
+        s.units.retain(|_, u| u.kind != crate::UnitKind::Scout);
+        crate::visibility::update_explored(&mut s);
+        s
+    };
+    let ahead = |seat: u8| {
+        let mut s = fogged();
+        let classical = (crate::TechId::ALL.into_iter())
+            .filter(|t| crate::eras::era_of_tech(*t) <= 1)
+            .collect::<Vec<_>>();
+        s.player_mut(PlayerId(seat)).techs.extend(classical);
+        s
+    };
+    let walled = |special: bool| {
+        let mut s = fogged();
+        let city = s.cities.values_mut().find(|c| c.owner == UNMET).unwrap();
+        city.buildings.insert(crate::BuildingKind::Walls);
+        if special {
+            city.buildings
+                .insert(crate::BuildingKind::WallsOfConstantinople);
+        }
+        s
+    };
+    let front = |v: &PlayerView| {
+        let of = v.cities.iter().filter(|c| c.owner != ME && c.owner != MET);
+        of.map(|c| (c.visible, c.strength, c.walls_hp, c.walls_max_hp))
+            .collect::<Vec<_>>()
+    };
+    for (mut a, mut b) in [(ahead(2), ahead(3)), (walled(false), walled(true))] {
+        let raw = front(&player_view(&a, ME));
+        assert!(raw.iter().all(|(visible, ..)| !visible));
+        assert_ne!(raw, front(&player_view(&b, ME)), "the leak it guards");
+        for (a, b) in brain_views(&a).iter().zip(&brain_views(&b)) {
+            assert_eq!(front(a), front(b));
+            assert!(a == b, "something else tells them apart");
+            let mut again = a.clone();
+            super::unmet::hide_unmet(&mut again);
+            assert!(*a == again, "hiding twice changed something");
+        }
+        // In sight, the numbers are on screen.
+        for s in [&mut a, &mut b] {
+            for x in [28, 35] {
+                let at = crate::Hex::from_offset(x, 7);
+                crate::game::spawn_unit(s, MET, crate::UnitKind::Scout, at);
+            }
+            let real = front(&player_view(s, ME));
+            assert!(real.iter().all(|(visible, ..)| *visible));
+            assert!(brain_views(s).iter().all(|v| front(v) == real));
+        }
+    }
+}
+
+/// The Mongols we know built a Yam Relay Station that an unknown empire now holds. Everyone may cross its holder's
+/// land, and only that.
+#[test]
+fn a_captured_station_does_not_say_which_unmet_empire_holds_it() {
+    use crate::BuildingKind::YamRelayStation;
+    let with = |west: u8, east: u8| {
+        let mut s = two_grey_cities(west, east);
+        s.player_mut(MET).faction = Faction::Mongols;
+        let city = s.cities.values_mut().find(|c| c.owner.0 == east).unwrap();
+        city.buildings.insert(YamRelayStation);
+        let (id, beside) = (city.id, city.pos.neighbors()[0]);
+        s.player_mut(MET).hall_city = Some(id);
+        let tile = s.map.index(beside).unwrap();
+        s.map.tiles[tile].landmark = Some(crate::landmarks::Landmark {
+            building: YamRelayStation,
+            city: id,
+            of: MET,
+        });
+        s
+    };
+    let (a, b) = (with(2, 3), with(3, 2));
+    let holder = |v: &PlayerView| v.courier_halls[0].holder;
+    assert_ne!(
+        holder(&player_view(&a, ME)),
+        holder(&player_view(&b, ME)),
+        "the leak it guards"
+    );
+    let open = |v: &PlayerView| {
+        let [west, east] = owners(v);
+        [west[0], east[0]].map(|o| v.passage_allowed(ME, crate::UnitKind::Scout, Some(o)))
+    };
+    assert_eq!(open(&player_view(&a, ME)), [false, true]);
+    for (a, b) in brain_views(&a).iter().zip(&brain_views(&b)) {
+        assert_eq!(holder(a), owners(a)[1][0]);
+        assert_eq!(open(a), [false, true]);
+        assert!(a == b, "something else tells them apart");
+        let mut again = a.clone();
+        super::unmet::hide_unmet(&mut again);
+        assert!(*a == again, "hiding twice changed something");
+    }
+    for (mut s, real) in [(a, 3), (b, 2)] {
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .meet_all(&[TeamId(0), TeamId(2), TeamId(3)]);
+        assert!(brain_views(&s).iter().all(|v| holder(v) == PlayerId(real)));
+    }
+}
