@@ -2,7 +2,9 @@
 //! gifts to met empires not at War, and Open Borders as a third treaty.
 use legatum_core::diplomacy::{Agreement, DEALS_OFF, ProposalId, RelationState, TreatyKind};
 use legatum_core::game::{blank_game, spawn_unit};
+use legatum_core::industry::SupplyKind;
 use legatum_core::state::Map;
+use legatum_core::stockpile::held;
 use legatum_core::*;
 
 fn h(c: i32, r: i32) -> Hex {
@@ -718,12 +720,27 @@ fn propose_trade(
     }
 }
 
-/// Give `player` a city with an owned Iron deposit on an adjacent tile (supply = 2).
-fn grant_iron_deposit(s: &mut GameState, player: PlayerId, at: Hex) {
-    let idx = s.map.index(at).expect("on map");
-    s.map.tiles[idx].terrain = Terrain::Hills;
-    s.map.tiles[idx].resource = Some(Resource::Iron);
-    s.map.tiles[idx].owner = Some(player);
+/// Put `n` of `kind` in `player`'s stockpile. No deposit is on the map, so nothing else comes in.
+fn give(s: &mut GameState, player: u8, kind: SupplyKind, n: i32) {
+    s.player_mut(PlayerId(player)).stock.insert(kind, n);
+}
+
+fn iron(s: &GameState, player: u8) -> i32 {
+    held(s.player(PlayerId(player)), SupplyKind::Iron)
+}
+
+/// A Trade offer to `to` with one Iron term: what the proposer gives, or asks for (negative).
+fn iron_trade(to: u8, gold: i32, amount: i32) -> Order {
+    propose_trade(
+        to,
+        TreatyKind::Trade,
+        gold,
+        0,
+        vec![diplomacy::ResourceTerm {
+            resource: Resource::Iron,
+            amount,
+        }],
+    )
 }
 
 #[test]
@@ -733,7 +750,7 @@ fn the_same_teammate_must_have_both_the_road_and_the_requested_iron() {
     for p in &mut s.players {
         p.techs.insert(TechId::IronWorking);
     }
-    grant_iron_deposit(&mut s, PlayerId(2), h(3, 2));
+    give(&mut s, 2, SupplyKind::Iron, 2);
     let ask = propose_trade(
         1,
         TreatyKind::Trade,
@@ -757,247 +774,118 @@ fn the_same_teammate_must_have_both_the_road_and_the_requested_iron() {
 }
 
 #[test]
-fn zero_supply_reports_the_first_applicable_cause_only_when_idle_changes() {
-    use events::ShortageReason::*;
-    let p = PlayerId(0);
+fn a_signed_deal_moves_a_lump_once_and_leaves_nothing_running() {
     let mut s = game(3, true);
-    for player in &mut s.players {
-        player.techs.insert(TechId::IronWorking);
-    }
-    spawn_unit(&mut s, p, UnitKind::Pikeman, h(4, 5));
-    let check = |mut state: GameState, expected| {
-        let mut events = Vec::new();
-        resources::update_supply(&mut state, &mut events);
-        assert!(
-            events.contains(&Event::SupplyShortage {
-                player: p,
-                resource: Resource::Iron,
-                idle: 1,
-                supplied: 0,
-                used: 1,
-                reason: Some(expected),
-            }),
-            "{events:?}"
-        );
-        state.diplomacy.as_mut().unwrap().resource_deals.clear();
-        state.map.tiles.iter_mut().for_each(|t| t.resource = None);
-        let mut again = Vec::new();
-        resources::update_supply(&mut state, &mut again);
-        assert!(again.is_empty(), "{again:?}");
-    };
-    check(s.clone(), NoDeposit);
-    grant_iron_deposit(&mut s, p, h(2, 2));
-    let lease = diplomacy::ActiveResourceDeal {
-        from: p,
-        to: PlayerId(1),
-        resource: Resource::Iron,
-        amount: 2,
-        turns_left: 10,
-    };
-    s.diplomacy
-        .as_mut()
-        .unwrap()
-        .resource_deals
-        .push(lease.clone());
-    check(s.clone(), LeasedOut);
-    let mut missing = s.clone();
-    missing
-        .diplomacy
-        .as_mut()
-        .unwrap()
-        .resource_deals
-        .push(diplomacy::ActiveResourceDeal {
-            from: PlayerId(2),
-            to: p,
-            ..lease
-        });
-    check(missing, Undelivered);
-    grant_iron_deposit(&mut s, p, h(3, 2));
-    spawn_unit(&mut s, PlayerId::BARBARIAN, UnitKind::Spearman, h(3, 2));
-    check(s.clone(), LeasedOut);
-    s.map.get_mut(h(2, 2)).unwrap().resource = None;
-    check(s, InactiveDeposits);
-}
-
-#[test]
-fn trade_resource_lease_transfers_for_thirty_turns_and_idles_users_on_expiry() {
-    let mut s = game(3, true);
-    // Over 30 turns barbarians would raid the cities and kill the Phalangite the test watches.
-    s.barbarians = None;
     for p in &mut s.players {
-        p.gold = 1000;
         p.techs.insert(TechId::IronWorking);
     }
-    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2));
-    assert_eq!(resources::supplied(&s, PlayerId(0), Resource::Iron), 2);
-    assert_eq!(resources::supplied(&s, PlayerId(1), Resource::Iron), 0);
-
-    // P0 offers standalone Trade: leases 2 Iron to P1 for 30 turns in exchange for 50 Gold + 2 GPT.
-    let offer = propose_trade(
-        1,
-        TreatyKind::Trade,
-        -50,
-        -2,
-        vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
-            amount: 2,
-        }],
-    );
+    give(&mut s, 0, SupplyKind::Iron, 30);
+    // P0 sells 20 Iron for 50 Gold.
+    let offer = iron_trade(1, -50, 20);
     assert!(errors(&s, 0, std::slice::from_ref(&offer)).is_empty());
     let (s, _) = step(&s, &[(0, vec![offer])]);
-    let id = proposal_id(&s);
-    let (mut s, events) = step(&s, &[(1, vec![accept(id)])]);
-
+    assert_eq!(
+        (iron(&s, 0), iron(&s, 1)),
+        (30, 0),
+        "an offer moves nothing"
+    );
+    let answer = [(1, vec![accept(proposal_id(&s))])];
+    let (moved, events) = gold_moved(&s, &answer);
+    assert_eq!(moved[..2], [50, -50]);
     assert!(
         events
             .iter()
             .any(|e| matches!(e, Event::ProposalAccepted { .. }))
     );
-    assert_eq!(s.diplomacy.as_ref().unwrap().resource_deals.len(), 1);
-    assert_eq!(
-        s.diplomacy.as_ref().unwrap().resource_deals[0].turns_left,
-        diplomacy::RESOURCE_DEAL_TURNS
-    );
-    assert_eq!(resources::supplied(&s, PlayerId(0), Resource::Iron), 0);
-    assert_eq!(resources::supplied(&s, PlayerId(1), Resource::Iron), 2);
-    assert_eq!(resources::spare(&s, PlayerId(1), Resource::Iron, None), 2);
-    // P0 still holds the deposit: the refusal blames the lease, and a Mine there would help.
-    assert_eq!(
-        resources::shortage::<String>(&s, PlayerId(0), Resource::Iron, None).as_deref(),
-        Some(
-            "Needs 1 Iron: all your Iron is leased out. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."
-        )
-    );
+    let (s, _) = step(&s, &answer);
+    assert_eq!((iron(&s, 0), iron(&s, 1)), (10, 20));
+    validation::check_state(&s).unwrap();
 
-    // View privacy & supply breakdown lines.
-    let v0 = player_view(&s, PlayerId(0));
-    let v1 = player_view(&s, PlayerId(1));
-    let v2 = player_view(&s, PlayerId(2));
-    assert_eq!(v0.diplomacy.resource_deals.len(), 1);
-    assert_eq!(v1.diplomacy.resource_deals.len(), 1);
-    assert!(v2.diplomacy.resource_deals.is_empty());
-    let iron0 = v0
-        .supply
-        .iter()
-        .find(|x| x.resource == Resource::Iron)
-        .unwrap();
-    let iron1 = v1
-        .supply
-        .iter()
-        .find(|x| x.resource == Resource::Iron)
-        .unwrap();
-    assert!(
-        iron0
-            .supplied
-            .parts
-            .iter()
-            .any(|(l, n)| l.contains("Exported to") && *n == -2)
-    );
-    assert!(
-        iron1
-            .supplied
-            .parts
-            .iter()
-            .any(|(l, n)| l.contains("Imported from") && *n == 2)
-    );
+    // Nothing runs on: the next turns move neither Iron nor Gold.
+    let (moved, _) = gold_moved(&s, &[]);
+    assert_eq!(moved[..2], [0, 0]);
+    let (s, _) = step(&s, &[]);
+    assert_eq!((iron(&s, 0), iron(&s, 1)), (10, 20));
 
-    // P1 uses the imported Iron on a Phalangite; it is supplied while the lease lasts.
-    let u = spawn_unit(&mut s, PlayerId(1), UnitKind::Phalangite, h(5, 5));
-    let (mut s, _) = step(&s, &[]);
-    assert_eq!(
-        resources::unit_unsupplied(&s, &s.units[&u]),
-        None,
-        "imported Iron keeps P1's Phalangite supplied"
-    );
-    legatum_core::validation::check_state(&s).expect("state with active resource lease is valid");
-
-    // Step the remaining 29 turns (1 already elapsed above) -> lease expires and unit goes idle.
-    for _ in 0..(diplomacy::RESOURCE_DEAL_TURNS - 1) {
-        let (next, _) = step(&s, &[]);
-        s = next;
-    }
-    assert!(s.diplomacy.as_ref().unwrap().resource_deals.is_empty());
-    assert_eq!(resources::supplied(&s, PlayerId(0), Resource::Iron), 2);
-    assert_eq!(resources::supplied(&s, PlayerId(1), Resource::Iron), 0);
-    assert_eq!(
-        resources::unit_unsupplied(&s, &s.units[&u]),
-        Some(Resource::Iron),
-        "unit goes idle when imported Iron lease expires"
-    );
+    // The Iron is the buyer's own: it can be sold on.
+    let (s, _) = step(&s, &[(1, vec![iron_trade(2, 0, 15)])]);
+    let id = proposal_id(&s);
+    let (s, _) = step(&s, &[(2, vec![accept(id)])]);
+    assert_eq!((iron(&s, 0), iron(&s, 1), iron(&s, 2)), (10, 5, 15));
 }
 
 #[test]
-fn resource_lease_cancels_on_war_and_never_mints_or_reexports() {
+fn the_works_leave_what_an_open_offer_promises() {
     let mut s = game(3, true);
+    s.setup.industry = true;
+    s.setup = legatum_core::industry::apply(&s.setup.clone());
     for p in &mut s.players {
         p.techs.insert(TechId::IronWorking);
     }
-    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2));
-    let offer = propose_trade(
+    let city = s.cities_of(PlayerId(0)).next().unwrap().id;
+    let forge = legatum_core::BuildingKind::Forge;
+    economy::install_building(s.cities.get_mut(&city).unwrap(), forge);
+    give(&mut s, 0, SupplyKind::Iron, 50);
+    let steel = |s: &GameState| held(s.player(PlayerId(0)), SupplyKind::Steel);
+    assert_eq!(steel(&step(&s, &[]).0), 1, "the Forge runs");
+
+    // All 50 are offered: the Forge waits while the offer is open, and signs before it runs.
+    let (s, _) = step(&s, &[(0, vec![iron_trade(1, -50, 50)])]);
+    assert_eq!((iron(&s, 0), steel(&s)), (50, 0));
+    let id = proposal_id(&s);
+    let (s, _) = step(&s, &[(1, vec![accept(id)])]);
+    assert_eq!((iron(&s, 0), iron(&s, 1), steel(&s)), (0, 50, 0));
+}
+
+#[test]
+fn a_deal_swaps_one_resource_for_another() {
+    let mut s = game(2, true);
+    for p in &mut s.players {
+        p.techs.extend([TechId::IronWorking, TechId::Gunpowder]);
+    }
+    give(&mut s, 0, SupplyKind::Iron, 12);
+    give(&mut s, 1, SupplyKind::Niter, 9);
+    let term = |resource, amount| diplomacy::ResourceTerm { resource, amount };
+    let swap = propose_trade(
         1,
         TreatyKind::Trade,
         0,
         0,
-        vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
-            amount: 2,
-        }],
+        vec![term(Resource::Iron, 12), term(Resource::Niter, -9)],
     );
-    let (s, _) = step(&s, &[(0, vec![offer])]);
+    let (s, _) = step(&s, &[(0, vec![swap])]);
     let id = proposal_id(&s);
     let (s, _) = step(&s, &[(1, vec![accept(id)])]);
-
-    // Imported Iron cannot be re-exported by P1 to P2.
-    assert_eq!(
-        resources::exportable_spare(&s, PlayerId(1), Resource::Iron),
-        0
-    );
-    let reexport = propose_trade(
-        2,
-        TreatyKind::Trade,
-        0,
-        0,
-        vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
-            amount: 1,
-        }],
-    );
-    assert!(
-        errors(&s, 1, &[reexport])[0].contains("spare Iron to export"),
-        "imported supply must not be re-exportable"
-    );
-
-    // If P0 loses its deposit, nothing is minted for P1 (capped at 0).
-    let mut lost = s.clone();
-    let idx = lost.map.index(h(2, 2)).unwrap();
-    lost.map.tiles[idx].owner = None;
-    assert_eq!(resources::supplied(&lost, PlayerId(0), Resource::Iron), 0);
-    assert_eq!(resources::supplied(&lost, PlayerId(1), Resource::Iron), 0);
-
-    // Declaring surprise War cancels the resource lease immediately.
-    let (after_war, _) = step(&s, &[(0, vec![war(1)])]);
-    assert!(
-        after_war
-            .diplomacy
-            .as_ref()
-            .unwrap()
-            .resource_deals
-            .is_empty()
-    );
-    assert_eq!(
-        resources::supplied(&after_war, PlayerId(0), Resource::Iron),
-        2
-    );
-    assert_eq!(
-        resources::supplied(&after_war, PlayerId(1), Resource::Iron),
-        0
-    );
+    let stock = |p| s.player(PlayerId(p)).stock.clone();
+    assert_eq!(stock(0), [(SupplyKind::Niter, 9)].into());
+    assert_eq!(stock(1), [(SupplyKind::Iron, 12)].into());
 }
 
 #[test]
-fn resource_lease_validation_checks_reveal_spare_and_cumulative_overcommit() {
+fn a_seller_who_no_longer_has_the_goods_signs_nothing() {
+    let mut s = game(2, true);
+    for p in &mut s.players {
+        p.techs.insert(TechId::IronWorking);
+    }
+    give(&mut s, 0, SupplyKind::Iron, 20);
+    let (mut s, _) = step(&s, &[(0, vec![iron_trade(1, -50, 20)])]);
+    let answer = [(1, vec![accept(proposal_id(&s))])];
+    give(&mut s, 0, SupplyKind::Iron, 19);
+    let (moved, events) = gold_moved(&s, &answer);
+    assert_eq!(moved, [0, 0]);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::ProposalAccepted { .. }))
+    );
+    let (s, _) = step(&s, &answer);
+    assert_eq!((iron(&s, 0), iron(&s, 1)), (19, 0));
+}
+
+#[test]
+fn resource_terms_need_the_reveal_the_stock_and_no_double_promise() {
     let mut s = game(3, true);
-    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2));
+    give(&mut s, 0, SupplyKind::Iron, 2);
 
     // Empty Trade offer is refused.
     let empty = propose_trade(1, TreatyKind::Trade, 0, 0, Vec::new());
@@ -1056,7 +944,7 @@ fn resource_lease_validation_checks_reveal_spare_and_cumulative_overcommit() {
             amount: 3,
         }],
     );
-    assert!(errors(&s, 0, &[too_much])[0].contains("2 spare Iron"));
+    assert!(errors(&s, 0, &[too_much])[0].contains("you have 2 free"));
 
     // Cumulative same-turn overcommit (2 to P1 + 1 to P2 = 3 > 2) rejects the second order.
     let errs = errors(
@@ -1096,7 +984,7 @@ fn resource_lease_validation_checks_reveal_spare_and_cumulative_overcommit() {
 #[test]
 fn public_spare_supply_exposes_met_mutually_revealed_resources_only() {
     let mut s = game(3, true);
-    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2));
+    give(&mut s, 0, SupplyKind::Iron, 2);
     s.player_mut(PlayerId(0)).techs.insert(TechId::IronWorking);
 
     // P1 hasn't revealed Iron yet -> empty.
@@ -1191,65 +1079,22 @@ fn declaring_war_while_owing_gpt_records_visible_betrayal() {
 }
 
 #[test]
-fn surprise_war_cancels_resource_lease_before_same_turn_combat() {
+fn a_war_declared_the_turn_a_deal_is_signed_stops_it() {
     let mut s = game(2, true);
     for p in &mut s.players {
         p.techs.insert(TechId::IronWorking);
     }
-    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2));
-    // P0 leases 2 Iron to P1.
-    let offer = propose_trade(
-        1,
-        TreatyKind::Trade,
-        0,
-        0,
-        vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
-            amount: 2,
-        }],
-    );
-    let (s, _) = step(&s, &[(0, vec![offer])]);
+    give(&mut s, 0, SupplyKind::Iron, 20);
+    let (s, _) = step(&s, &[(0, vec![iron_trade(1, 0, 20)])]);
     let id = proposal_id(&s);
-    let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
-
-    // P1's Phalangite is supplied by P0's leased Iron, standing next to P0's Spearman.
-    let phal = spawn_unit(&mut s, PlayerId(1), UnitKind::Phalangite, h(5, 5));
-    let spear = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
-    let (s, _) = step(&s, &[]);
-    assert_eq!(resources::unit_unsupplied(&s, &s.units[&phal]), None);
-
-    // P0 declares surprise War and attacks P1's Phalangite in the SAME turn.
-    // Lease cancels before combat and supply refreshes so P1's Phalangite defends at -25%.
-    let (after, events) = step(
-        &s,
-        &[(
-            0,
-            vec![
-                war(1),
-                Order::MoveUnit {
-                    unit: spear,
-                    to: h(5, 5),
-                },
-            ],
-        )],
-    );
-    assert!(after.diplomacy.as_ref().unwrap().resource_deals.is_empty());
-    let combat = events
-        .iter()
-        .find_map(|e| match e {
-            Event::Battle {
-                defender_strength, ..
-            } => Some(defender_strength),
-            _ => None,
-        })
-        .expect("same-turn surprise war combat occurred");
-    assert!(
-        combat
-            .parts
-            .iter()
-            .any(|(label, val)| label == "No Iron supply" && *val < 0),
-        "defender must fight unsupplied on turn 0 of surprise war: {combat:?}"
-    );
+    let (signed, _) = step(&s, &[(1, vec![accept(id)])]);
+    assert_eq!((iron(&signed, 0), iron(&signed, 1)), (0, 20));
+    let (after, _) = step(&s, &[(0, vec![war(1)]), (1, vec![accept(id)])]);
+    assert!(after.at_war(PlayerId(0), PlayerId(1)));
+    assert_eq!((iron(&after, 0), iron(&after, 1)), (20, 0));
+    // War after the handover doesn't take the Iron back.
+    let (later, _) = step(&signed, &[(0, vec![war(1)])]);
+    assert_eq!((iron(&later, 0), iron(&later, 1)), (0, 20));
 }
 
 #[test]
@@ -1259,11 +1104,8 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
         p.techs.insert(TechId::IronWorking);
         p.techs.insert(TechId::Gunpowder);
     }
-    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2)); // 2 spare Iron
-    let niter_idx = s.map.index(h(2, 3)).expect("on map");
-    s.map.tiles[niter_idx].terrain = Terrain::Plains;
-    s.map.tiles[niter_idx].resource = Some(Resource::Niter);
-    s.map.tiles[niter_idx].owner = Some(PlayerId(0)); // 2 spare Niter
+    give(&mut s, 0, SupplyKind::Iron, 2);
+    give(&mut s, 0, SupplyKind::Niter, 2);
 
     // Order 0 (valid): reserves all 2 Niter.
     // Order 1 (individually valid: 2 Iron + 2 Niter, fails cumulatively on Niter after
@@ -1318,7 +1160,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
     );
     assert_eq!(errs[0].index, 1);
 
-    // Requested resource check uses public spare (does not leak target's private outgoing
+    // A request is checked against what the target could sell (does not leak target's private outgoing
     // reservations) and requires a single living recipient on the target team to cover all
     // requested resources.
     let mut team_s = game(4, true);
@@ -1327,11 +1169,8 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
         p.techs.insert(TechId::IronWorking);
         p.techs.insert(TechId::Gunpowder);
     }
-    grant_iron_deposit(&mut team_s, PlayerId(1), h(3, 2)); // P1 has 2 Iron, 0 Niter
-    let p2_niter = team_s.map.index(h(3, 3)).expect("on map");
-    team_s.map.tiles[p2_niter].terrain = Terrain::Plains;
-    team_s.map.tiles[p2_niter].resource = Some(Resource::Niter);
-    team_s.map.tiles[p2_niter].owner = Some(PlayerId(2)); // P2 has 0 Iron, 2 Niter
+    give(&mut team_s, 1, SupplyKind::Iron, 2);
+    give(&mut team_s, 2, SupplyKind::Niter, 2);
     // Split across teammates: neither P1 nor P2 alone can supply both Iron and Niter.
     let split_errs = errors(
         &team_s,
@@ -1365,11 +1204,8 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
     mixed_s.players[0].techs.insert(TechId::Gunpowder);
     mixed_s.players[1].techs.insert(TechId::IronWorking);
     mixed_s.players[2].techs.insert(TechId::Gunpowder);
-    grant_iron_deposit(&mut mixed_s, PlayerId(1), h(3, 2)); // P1 has 2 Iron, does not know Niter
-    let p0_niter = mixed_s.map.index(h(2, 3)).expect("on map");
-    mixed_s.map.tiles[p0_niter].terrain = Terrain::Plains;
-    mixed_s.map.tiles[p0_niter].resource = Some(Resource::Niter);
-    mixed_s.map.tiles[p0_niter].owner = Some(PlayerId(0)); // P0 has 2 Niter
+    give(&mut mixed_s, 1, SupplyKind::Iron, 2);
+    give(&mut mixed_s, 0, SupplyKind::Niter, 2);
     let mixed_errs = errors(
         &mixed_s,
         0,
@@ -1457,7 +1293,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
         .id;
     let accept_errs = errors(&with_req, 1, &[accept(req_id)]);
     assert!(
-        accept_errs.iter().any(|e| e.contains("0 spare Iron")),
+        accept_errs.iter().any(|e| e.contains("you have 0 free")),
         "target's own accept path must still enforce private reservations: {accept_errs:?}"
     );
 
@@ -1516,21 +1352,21 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
     assert!(
         events
             .iter()
-            .any(|e| matches!(e, Event::OrderFailed { player, reason } if *player == PlayerId(0) && reason.contains("spare Iron"))),
+            .any(|e| matches!(e, Event::OrderFailed { player, reason } if *player == PlayerId(0) && reason.contains("Iron") && reason.contains("free"))),
         "second over-capacity proposal must emit OrderFailed: {events:?}"
     );
 }
 
 #[test]
-fn requested_and_bundled_resource_leases_work_across_peace_alliance_and_open_borders() {
+fn requested_and_bundled_resources_move_with_peace_alliance_and_open_borders() {
     let mut s = game(4, true);
     for p in &mut s.players {
         p.techs.insert(TechId::IronWorking);
     }
-    grant_iron_deposit(&mut s, PlayerId(0), h(2, 2)); // 2 spare Iron
-    grant_iron_deposit(&mut s, PlayerId(1), h(2, 4)); // 2 spare Iron
+    give(&mut s, 0, SupplyKind::Iron, 2);
+    give(&mut s, 1, SupplyKind::Iron, 2);
 
-    // 1. Requested lease (negative amount): P2 asks P1 for 1 Iron via OpenBorders.
+    // 1. Requested (negative amount): P2 asks P1 for 1 Iron via OpenBorders.
     let req = propose_trade(
         1,
         TreatyKind::OpenBorders,
@@ -1546,8 +1382,8 @@ fn requested_and_bundled_resource_leases_work_across_peace_alliance_and_open_bor
     let id = proposal_id(&s);
     let (s, _) = step(&s, &[(1, vec![accept(id)])]);
     assert!(borders_open(&s, 1, 2));
-    assert_eq!(resources::supplied(&s, PlayerId(1), Resource::Iron), 1);
-    assert_eq!(resources::supplied(&s, PlayerId(2), Resource::Iron), 1);
+    assert_eq!(iron(&s, 1), 1);
+    assert_eq!(iron(&s, 2), 1);
 
     // Requesting more than target's spare (2 > 1 remaining) is refused at proposal time.
     let too_much_req = propose_trade(
@@ -1560,7 +1396,7 @@ fn requested_and_bundled_resource_leases_work_across_peace_alliance_and_open_bor
             amount: -2,
         }],
     );
-    assert!(errors(&s, 3, &[too_much_req])[0].contains("1 spare Iron"));
+    assert!(errors(&s, 3, &[too_much_req])[0].contains("has 1 free"));
 
     // 2. Bundled into Alliance: P0 offers Alliance + 1 Iron to P3.
     let ally = propose_trade(
@@ -1585,7 +1421,7 @@ fn requested_and_bundled_resource_leases_work_across_peace_alliance_and_open_bor
             .state,
         RelationState::Alliance
     );
-    assert_eq!(resources::supplied(&s, PlayerId(3), Resource::Iron), 1);
+    assert_eq!(iron(&s, 3), 1);
 
     // 3. Bundled into Peace: P0 and P2 go to War, then P0 offers Peace + 1 Iron to P2.
     let (s, _) = step(&s, &[(0, vec![war(2)])]);
@@ -1604,8 +1440,8 @@ fn requested_and_bundled_resource_leases_work_across_peace_alliance_and_open_bor
     let id = proposal_id(&s);
     let (s, _) = step(&s, &[(2, vec![accept(id)])]);
     assert!(!s.at_war(PlayerId(0), PlayerId(2)));
-    assert_eq!(resources::supplied(&s, PlayerId(0), Resource::Iron), 0);
-    assert_eq!(resources::supplied(&s, PlayerId(2), Resource::Iron), 2);
+    assert_eq!(iron(&s, 0), 0);
+    assert_eq!(iron(&s, 2), 2);
 }
 
 fn grain(to: u8, food_per_turn: i32) -> Order {
@@ -1998,8 +1834,8 @@ fn a_later_alliance_cannot_leave_an_unfunded_peace_trade_or_its_truce() {
 }
 
 #[test]
-fn cancelling_a_contract_releases_all_three_commitments_before_signing() {
-    use diplomacy::{ActiveFoodDeal, ActiveGptDeal, ActiveResourceDeal};
+fn cancelling_a_contract_releases_its_food_and_gold_before_signing() {
+    use diplomacy::{ActiveFoodDeal, ActiveGptDeal};
     let seller = PlayerId(0);
     let buyer = PlayerId(1);
     let previous = PlayerId(2);
@@ -2009,7 +1845,7 @@ fn cancelling_a_contract_releases_all_three_commitments_before_signing() {
             p.gold = 1000;
             p.techs.insert(TechId::IronWorking);
         }
-        grant_iron_deposit(&mut s, seller, h(2, 2));
+        give(&mut s, seller.0, SupplyKind::Iron, 2);
         let offer = Order::ProposeTreaty {
             to: TeamId(1),
             kind,
@@ -2022,7 +1858,7 @@ fn cancelling_a_contract_releases_all_three_commitments_before_signing() {
             }],
         };
         let (mut before, _) = step(&s, &[(0, vec![offer])]);
-        // While this proposal was open a previous buyer took the remaining supply.
+        // While this proposal was open a previous buyer took the remaining Food and Gold.
         let food = food::exportable(&before, seller, previous);
         let gold = diplomacy::available_gpt(&before, seller);
         assert!(food > 0 && gold > 0);
@@ -2037,13 +1873,6 @@ fn cancelling_a_contract_releases_all_three_commitments_before_signing() {
             from: seller,
             to: previous,
             gold_per_turn: gold,
-            turns_left: 20,
-        });
-        d.resource_deals.push(ActiveResourceDeal {
-            from: seller,
-            to: previous,
-            resource: Resource::Iron,
-            amount: 2,
             turns_left: 20,
         });
         let id = proposal_id(&before);
@@ -2063,10 +1892,9 @@ fn cancelling_a_contract_releases_all_three_commitments_before_signing() {
                 d.food_deals.iter().map(|x| x.to).collect::<Vec<_>>(),
                 [recipient]
             );
-            assert_eq!(
-                d.resource_deals.iter().map(|x| x.to).collect::<Vec<_>>(),
-                [recipient]
-            );
+            // The Iron moves with the whole contract or not at all.
+            assert_eq!(iron(&after, buyer.0), i32::from(cancelled));
+            assert_eq!(iron(&after, seller.0), 2 - i32::from(cancelled));
             assert_eq!(
                 d.gpt_deals.iter().map(|x| x.to).collect::<Vec<_>>(),
                 [recipient]

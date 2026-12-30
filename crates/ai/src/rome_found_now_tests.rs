@@ -345,18 +345,11 @@ fn second_veteran_founds_when_first_takes_the_last_spare_iron() {
         u.upgrade_need = Some(legatum_core::Resource::Iron);
         u.upgrade_supply_blocker = None;
     }
-    v.supply.push(legatum_core::resources::SupplyView {
-        resource: legatum_core::Resource::Iron,
-        revealed_by: None,
-        revealed: true,
-        supplied: Default::default(),
-        deposits: Vec::new(),
-        used: Default::default(),
-        idle: Vec::new(),
-        undelivered: Vec::new(),
-        held: Vec::new(),
-        spare: 1,
-    });
+    v.stockpiles.push(crate::fixture::stockpile(
+        legatum_core::SupplyKind::Iron,
+        10,
+        0,
+    ));
     let mut p = hard(&v, 1);
     p.plan_settlers();
     let upgrades: Vec<UnitId> = p

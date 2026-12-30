@@ -9,20 +9,22 @@
 //! 1. research the shortest way to Air Power;
 //! 2. upgrade every Biplane to a Fighter, and every Fighter to its newest form;
 //! 3. add Fighters (Gold first, then the most productive cities) until every guard base holds
-//!    its hangar's worth, keeping Oil back for them;
+//!    its hangar's worth, keeping their materials back;
 //! 4. hold every Fighter on guard (no strikes, no recon) and rebase it to the guard base nearest
 //!    the bomber seat that has room.
 //!
 //! A guard base is one of the defender's cities within a Fighter's guard radius of one of its
 //! cities the bomber seat can strike. The overlay pays the game's real prices (Gold, Production,
-//! Oil, hangar slots) and every order it adds passes `validate_orders`, so it cannot do anything
+//! materials, hangar slots) and every order it adds passes `validate_orders`, so it cannot do anything
 //! a player could not.
 
 use legatum_core::experiments::RuleExperiments;
+use legatum_core::industry::{self, SupplyKind};
 use legatum_core::kind_set::KindSet;
+use legatum_core::rules::units::check_upgrade;
 use legatum_core::{
     CityId, GameState, Order, PlayerId, ProductionItem, TechId, UnitId, UnitKind, data, economy,
-    eras, resources, validate_orders,
+    eras, stockpile, validate_orders,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,10 +41,10 @@ pub struct Stats {
     pub rebases: u32,
     /// AI flight orders (strike, recon, rebase, upgrade) dropped to keep a Fighter on guard.
     pub flights_held: u32,
-    /// AI orders dropped because they would take Oil the missing Fighters need.
-    pub oil_held: u32,
-    /// Defender turns that wanted another Fighter and had no Oil for it.
-    pub oil_starved_turns: u32,
+    /// AI orders dropped because they would take materials the missing Fighters need.
+    pub materials_held: u32,
+    /// Defender turns that wanted another Fighter and had no materials for it.
+    pub starved_turns: u32,
     /// Overlay orders the engine refused (dropped before the turn resolved).
     pub refused: u32,
 }
@@ -63,8 +65,8 @@ pub struct Parts {
     pub hold: bool,
     /// `m`: move (rebase) guards to the front.
     pub rebase: bool,
-    /// `o`: keep Oil back for the Fighters still missing.
-    pub oil: bool,
+    /// `o`: keep materials back for the Fighters still missing.
+    pub materials: bool,
 }
 
 impl Parts {
@@ -75,7 +77,7 @@ impl Parts {
         produce: true,
         hold: true,
         rebase: true,
-        oil: true,
+        materials: true,
     };
 
     pub fn parse(letters: &str) -> Parts {
@@ -93,7 +95,7 @@ impl Parts {
             produce: on('p'),
             hold: on('g'),
             rebase: on('m'),
-            oil: on('o'),
+            materials: on('o'),
         }
     }
 }
@@ -277,13 +279,11 @@ impl AirGuard {
         let in_build = state.cities_of(d).filter(|c| building_guard(c)).count();
         let mut have = guards.len() + in_build;
 
-        // 2. Upgrades. The engine takes an aircraft to its newest researched form, which may need
-        // a resource the old one did not (a Stealth Fighter's Silicon).
-        let can_supply = |from: UnitKind, to: UnitKind| {
-            let need = resources::unit_need(to);
-            need == resources::unit_need(from)
-                || need.is_none_or(|r| resources::spare(state, d, r, None) > 0)
-        };
+        // 2. Upgrades. The engine takes an aircraft to its newest researched form, which may cost
+        // a material the old one did not.
+        let rules = state.setup.rule_experiments;
+        let mut left = Uses::of(state, d);
+        let upgrade_kinds = |from, to| industry::upgrade_supply_needs(rules, from, to);
         let mut gold = player.gold;
         let mut ordered: BTreeSet<UnitId> = BTreeSet::new();
         if knows_air_power && self.parts.upgrade {
@@ -291,7 +291,7 @@ impl AirGuard {
                 if let Ok((to, price)) =
                     legatum_core::rules::air::upgrade_price(state, d, a.id, Some(UnitKind::Fighter))
                     && price <= gold
-                    && can_supply(a.kind, to)
+                    && left.take(&upgrade_kinds(a.kind, to))
                 {
                     gold -= price;
                     ordered.insert(a.id);
@@ -311,7 +311,7 @@ impl AirGuard {
         {
             if let Ok((to, price)) = legatum_core::rules::air::upgrade_price(state, d, a.id, None)
                 && price <= gold
-                && can_supply(a.kind, to)
+                && left.take(&upgrade_kinds(a.kind, to))
             {
                 gold -= price;
                 ordered.insert(a.id);
@@ -328,10 +328,11 @@ impl AirGuard {
             data::unit_requires(state.setup.rule_experiments, kind)
                 .is_none_or(|t| player.techs.contains(&t))
         };
-        let supplied = |kind: UnitKind| {
-            resources::unit_need(kind).is_none_or(|r| resources::spare(state, d, r, None) > 0)
-        };
-        let new_kind = if knows(UnitKind::StealthFighter) && supplied(UnitKind::StealthFighter) {
+        let item_kinds = |item| industry::item_supply_kinds(rules, &player.techs, item);
+        let unit_kinds = |unit| item_kinds(ProductionItem::Unit { unit });
+        let new_kind = if knows(UnitKind::StealthFighter)
+            && left.count(&unit_kinds(UnitKind::StealthFighter)) > 0
+        {
             Some(UnitKind::StealthFighter)
         } else if knows(UnitKind::JetFighter) {
             Some(UnitKind::JetFighter)
@@ -342,8 +343,8 @@ impl AirGuard {
         } else {
             None
         };
-        let oil = new_kind.and_then(resources::unit_need);
-        let mut oil_left = oil.map_or(i32::MAX / 4, |r| resources::spare(state, d, r, None));
+        // What a new Fighter costs: the materials the overlay keeps back.
+        let needs = new_kind.map_or_else(Vec::new, unit_kinds);
         let mut my_cities: BTreeSet<CityId> = BTreeSet::new();
         let hangar_count = |city: CityId| own.iter().filter(|a| a.city == city).count();
         if let Some(kind) = new_kind
@@ -352,7 +353,7 @@ impl AirGuard {
             let item = ProductionItem::Unit { unit: kind };
             if self.parts.buy
                 && kind != UnitKind::Biplane
-                && oil_left > 0
+                && left.count(&needs) > 0
                 && let Some(city) = bases
                     .iter()
                     .filter_map(|b| state.cities.get(&b.1))
@@ -362,13 +363,13 @@ impl AirGuard {
                     .find(|c| economy::buy_cost_for(state, c, item).is_some_and(|p| p <= gold))
                     .map(|c| c.id)
             {
-                oil_left -= 1;
+                left.take(&needs);
                 have += 1;
                 mine.push(Order::BuyItem { city, item });
                 self.stats.buys += 1;
             }
-            // Builders: a city whose ground build already holds the Oil first (the swap is
-            // Oil-neutral), then the most productive.
+            // Builders: a city whose ground build already set the materials aside first (the swap
+            // uses no more), then the most productive.
             let n_cities = state.cities_of(d).count();
             let max_builders = if self.parts.produce {
                 n_cities.div_ceil(3).max(1)
@@ -383,12 +384,9 @@ impl AirGuard {
                 })
                 .filter(|c| economy::can_produce(state, c, item))
                 .map(|c| {
-                    let holds_oil = oil.is_some()
-                        && c.producing
-                            .and_then(|i| resources::item_need_for(player, i))
-                            == oil;
+                    let set_aside = c.producing.map_or_else(Vec::new, item_kinds);
                     (
-                        !holds_oil,
+                        !needs.iter().all(|kind| set_aside.contains(kind)),
                         -economy::city_totals(state, c).production,
                         c.id,
                     )
@@ -397,16 +395,13 @@ impl AirGuard {
             candidates.sort();
             let mut builders = in_build;
             let mut starved = false;
-            for (needs_spare, _, city) in candidates {
+            for (needs_more, _, city) in candidates {
                 if have >= wanted || builders >= max_builders {
                     break;
                 }
-                if needs_spare {
-                    if oil_left <= 0 {
-                        starved = true;
-                        continue;
-                    }
-                    oil_left -= 1;
+                if needs_more && !left.take(&needs) {
+                    starved = true;
+                    continue;
                 }
                 have += 1;
                 builders += 1;
@@ -414,8 +409,8 @@ impl AirGuard {
                 mine.push(Order::SetProduction { city, item });
                 self.stats.builds_set += 1;
             }
-            if starved || (oil_left <= 0 && have < wanted) {
-                self.stats.oil_starved_turns += 1;
+            if starved || (left.count(&needs) <= 0 && have < wanted) {
+                self.stats.starved_turns += 1;
             }
         }
 
@@ -445,6 +440,20 @@ impl AirGuard {
         // The AI's own orders, minus what would undo the above.
         let short = wanted.saturating_sub(have) as i32;
         let mut kept: Vec<Order> = Vec::with_capacity(ai.len());
+        // An AI order that takes what a Fighter needs goes through only while there is more of it
+        // than the missing Fighters will use.
+        let keep_back = self.parts.materials;
+        let mut take_from_fighters = |kinds: Vec<SupplyKind>, stats: &mut Stats| {
+            let shared: Vec<SupplyKind> = kinds.into_iter().filter(|k| needs.contains(k)).collect();
+            if !keep_back || shared.is_empty() {
+                return false;
+            }
+            if left.count(&shared) > short && left.take(&shared) {
+                return false;
+            }
+            stats.materials_held += 1;
+            true
+        };
         for o in ai {
             let drop = match &o {
                 Order::SetResearch { .. }
@@ -452,7 +461,7 @@ impl AirGuard {
                 | Order::SetResearchGoal { .. } => hold_research,
                 Order::AirStrike { plane, .. }
                 | Order::AirRecon { plane, .. }
-        | Order::AirHeal { plane }
+                | Order::AirHeal { plane }
                 | Order::Rebase { plane, .. }
                 | Order::UpgradeAircraft { plane, .. }
                     if self.parts.hold && guard_ids.contains(plane) =>
@@ -468,33 +477,19 @@ impl AirGuard {
                     true
                 }
                 Order::SetProduction { item, .. } | Order::BuyItem { item, .. }
-                    if self.parts.oil
-                        && oil.is_some()
-                        && resources::item_need_for(player, *item) == oil
-                        && !matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit)) =>
+                    if !is_aircraft(item) =>
                 {
-                    take_oil(&mut oil_left, short, &mut self.stats)
+                    take_from_fighters(item_kinds(*item), &mut self.stats)
                 }
-                Order::SetProductionQueue { queue, .. }
-                    if self.parts.oil
-                        && oil.is_some()
-                        && queue.first().is_some_and(|item| {
-                            resources::item_need_for(player, *item) == oil
-                                && !matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit))
-                        }) =>
-                {
-                    take_oil(&mut oil_left, short, &mut self.stats)
-                }
-                Order::UpgradeUnit { unit }
-                    if self.parts.oil
-                        && oil.is_some()
-                        && state
-                            .units
-                            .get(unit)
-                            .is_some_and(|u| resources::upgrade_need(u.kind) == oil) =>
-                {
-                    take_oil(&mut oil_left, short, &mut self.stats)
-                }
+                Order::SetProductionQueue { queue, .. } => queue
+                    .first()
+                    .filter(|item| !is_aircraft(item))
+                    .is_some_and(|item| take_from_fighters(item_kinds(*item), &mut self.stats)),
+                Order::UpgradeUnit { unit } => state.units.get(unit).is_some_and(|u| {
+                    check_upgrade(state, d, *unit, i32::MAX).is_ok_and(|(to, _)| {
+                        take_from_fighters(upgrade_kinds(u.kind, to), &mut self.stats)
+                    })
+                }),
                 _ => false,
             };
             if !drop {
@@ -551,15 +546,35 @@ impl AirGuard {
     }
 }
 
-/// An AI order that takes one Oil: let it through while Oil is left beyond what the missing
-/// Fighters need, else drop it (true).
-fn take_oil(oil_left: &mut i32, short: i32, stats: &mut Stats) -> bool {
-    if *oil_left > short {
-        *oil_left -= 1;
-        false
-    } else {
-        stats.oil_held += 1;
-        true
+fn is_aircraft(item: &ProductionItem) -> bool {
+    matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit))
+}
+
+/// How many more uses of each material the defender's stock covers this turn.
+struct Uses(BTreeMap<SupplyKind, i32>);
+
+impl Uses {
+    fn of(state: &GameState, p: PlayerId) -> Self {
+        let uses = |&kind: &SupplyKind| (kind, stockpile::affordable(state, p, kind, None));
+        Uses(state.player(p).stock.keys().map(uses).collect())
+    }
+
+    /// How many things that need all of `kinds` it covers.
+    fn count(&self, kinds: &[SupplyKind]) -> i32 {
+        (kinds.iter().map(|k| self.0.get(k).copied().unwrap_or(0)))
+            .min()
+            .unwrap_or(i32::MAX)
+    }
+
+    /// Pay for one, if the stock covers it.
+    fn take(&mut self, kinds: &[SupplyKind]) -> bool {
+        let covered = self.count(kinds) > 0;
+        if covered {
+            for kind in kinds {
+                *self.0.get_mut(kind).expect("a covered material") -= 1;
+            }
+        }
+        covered
     }
 }
 

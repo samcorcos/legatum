@@ -46,23 +46,11 @@ fn germany(n: u32, last_has_factory: bool) -> PlayerView {
     v.turn = 200;
     v.players[0].faction_goal_done = false;
     v.economy.gold = 5000;
-    for resource in [
-        legatum_core::resources::Resource::Iron,
-        legatum_core::resources::Resource::Iron,
-    ] {
-        v.supply.push(legatum_core::resources::SupplyView {
-            resource,
-            revealed_by: None,
-            revealed: true,
-            supplied: Default::default(),
-            deposits: vec![],
-            used: Default::default(),
-            idle: vec![],
-            undelivered: Vec::new(),
-            held: vec![],
-            spare: 4,
-        });
-    }
+    v.stockpiles.extend([crate::fixture::stockpile(
+        legatum_core::SupplyKind::Iron,
+        40,
+        0,
+    )]);
     let last = n as usize - 1;
     for (i, c) in v.cities.iter_mut().enumerate() {
         let d = c.detail.as_mut().unwrap();
@@ -142,12 +130,8 @@ fn a_nearly_complete_forge_values_the_fourth_city_and_each_step() {
     assert_eq!(poor.factory_goal_expansion_cost(), -1500);
     v.economy.gold = 5000;
     assert_eq!(planner(&v).factory_goal_expansion_cost(), -1500);
-    // The value does not require spare Gold or supply before founding.
-    v.supply
-        .iter_mut()
-        .find(|s| s.resource == legatum_core::resources::Resource::Iron)
-        .unwrap()
-        .spare = 0;
+    // The value does not require spare Gold or materials before founding.
+    v.stockpiles[0].held = 0;
     assert_eq!(planner(&v).factory_goal_expansion_cost(), -1500);
     let last = v.cities.len() - 1;
     v.cities[last].detail.as_mut().unwrap().buildings = vec![BuildingKind::Granary];

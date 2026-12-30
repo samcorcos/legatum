@@ -291,8 +291,8 @@ it('treats a blocked-only queue as a pending city decision until a valid build i
   spearman.no_room = true;
   expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name} can't start its Spearman: no room for it` });
   spearman.no_room = undefined;
-  spearman.resource_blocker = 'No Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders.';
-  expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name} can't start its Spearman: no Iron to spare` });
+  spearman.resource_blocker = 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.';
+  expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name} can't start its Spearman: needs 10 Iron` });
   // A queued item the city can no longer build is dropped at the end of the turn: the city needs a new choice.
   city.detail!.production_queue = [{ kind: 'Building', building: 'StockExchange' }];
   expect(city.detail!.options.some((o) => o.item.kind === 'Building' && o.item.building === 'StockExchange')).toBe(false);
@@ -313,11 +313,11 @@ it('leaves out a city whose queue starts by itself when the turn ends (#2045)', 
 
 it('names why a picked build was refused, so the Choose production prompt does not ignore the pick', () => {
   const city = view.cities.find((c) => c.owner === view.me && c.detail && !c.detail.producing)!;
-  // Orders are checked in list order: another city's Musketman took the last spare Niter.
+  // Orders are checked in list order: another city's Musketman took the last 10 Niter.
   const orders: Order[] = [{ type: 'SetProductionQueue', city: city.id, queue: [{ kind: 'Unit', unit: 'Musketman' }] }];
-  const message = `${city.name} cannot start Musketman: No Niter to spare: all 4 of your Niter are in use. Bring another Niter deposit inside your borders.`;
+  const message = `${city.name} cannot start Musketman: Needs 10 Niter: you have 4. +2 a turn, ready in 3 turns.`;
   expect(pendingDecisions(view, orders, [{ index: 0, message }])).toContainEqual(
-    { kind: 'city', id: city.id, label: `${city.name}: Musketman can't start: No Niter to spare`, refused: "Musketman can't start: No Niter to spare" });
+    { kind: 'city', id: city.id, label: `${city.name}: Musketman can't start: Needs 10 Niter`, refused: "Musketman can't start: Needs 10 Niter" });
   expect(pendingDecisions(view, orders).some((d) => d.kind === 'city' && d.id === city.id)).toBe(false);
   // The panel line drops the queue prefix and always ends its sentence before "Choose another build."
   expect(refusalLine('Queue item 1: Thun cannot produce Musketman: Requires Gunpowder')).toBe('Thun cannot produce Musketman: Requires Gunpowder.');
