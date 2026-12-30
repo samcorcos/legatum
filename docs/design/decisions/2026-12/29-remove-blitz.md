@@ -7,12 +7,12 @@ So the standard game is the only game. The engine, AI, app, simulator, tests and
 ## What went (rules 200)
 
 - The mode: the lobby's Game choice, `GameSetup::blitz`, `crates/core/src/blitz.rs` and the simulator's `--blitz`.
-- The empire score, which only Blitz used: `RuleExperiments::score_victory`, the score of each empire and its history, the AI's `score_race.rs` (`score_finish`), and every score display in the app.
+- The empire score, which only Blitz used: `RuleExperiments::score_victory`, the score of each empire and its history, the AI's `score_race.rs` (`score_finish`), and every score display in the app. Simulator runs could also turn the score on alone, with `--rules-experiment score-victory`; that switch is gone too.
 - `tools/sim/blitz_bars.py` and the tests that only covered Blitz.
 
 The simulator's `start-settlers` and `tech-cost-percent` experiments stay. They are older than Blitz and have other uses.
 
-A Blitz game under way finishes on the kept build that made it, for as long as the site keeps that build. A Blitz save or recording opened with this engine is refused with the reason. Unknown fields are ignored when a save is read, so without that check it would have replayed as a standard game.
+A Blitz game under way finishes on the kept build that made it, for as long as the site keeps that build. A Blitz save or recording opened with this engine is refused with the reason, and so is one that only used the score. Unknown fields are ignored when a save is read, so without that check it would have replayed as a standard game.
 
 ## What Blitz was
 
