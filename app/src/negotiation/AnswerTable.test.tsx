@@ -45,13 +45,15 @@ it('a counter-offer: their terms, changed, are sent as an offer to them; the row
   const view = await start({ kind: 'Peace', gold: -40 });
   quote = { acceptable: true, gold: 20, affordable: true };
   act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
-  click('answer-open'); click('answer-counter');
+  click('answer-open');
   // Nothing changed yet: their Gold is on the table, and there is nothing to send.
   expect(host.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('40');
-  expect($('deal-propose')!.disabled).toBe(true);
+  expect($('deal-propose')).toBeNull();
+  expect(primaries()).toEqual(['answer-accept']);
+  more('deal-you-give', '10 Gold less');
   expect($('answer-theirs')!.textContent).toBe('Their offer: Peace. You pay 40 Gold.');
   // Below their price they want more, and their price is the one filled button.
-  more('deal-you-give', '10 Gold less', 3);
+  more('deal-you-give', '10 Gold less', 2);
   expect($('deal-verdict')!.textContent).toContain('want more');
   expect(primaries()).toEqual(['deal-suggest']);
   click('deal-suggest');
@@ -77,16 +79,14 @@ it('says when their own offer is already the best they would take, and leads bac
   quote = { acceptable: true, gold: 40, affordable: true };
   act(() => root.render(<PeaceTalks />));
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
-  click('answer-counter');
   more('deal-you-give', '10 Gold less');
   expect($('deal-verdict')!.textContent).toContain('Their own offer is their best price.');
   expect(primaries()).toEqual(['answer-back']);
   click('answer-back');
   // Their terms are back, unchanged, with Accept as the one filled button.
-  expect($('answer-table')!.textContent).toMatch(/You pay 40/);
+  expect(host.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('40');
   expect(primaries()).toEqual(['answer-accept']);
-  click('answer-counter');
-  expect($('deal-propose')!.disabled).toBe(true);
+  expect($('deal-propose')).toBeNull();
 });
 
 it('a refusal beside their own offer is of the change, not of the agreement', async () => {
@@ -94,8 +94,7 @@ it('a refusal beside their own offer is of the change, not of the agreement', as
   quote = { acceptable: false, gold: 0, affordable: false };
   act(() => root.render(<PeaceTalks />));
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
-  click('answer-counter');
-  act(() => [...host.querySelectorAll<HTMLButtonElement>('[data-testid=deal-they-give] .dt-add-btn')].find((b) => b.textContent === '+ Gold')!.click());
+  act(() => $('deal-they-give-add-gold')!.click());
   expect($('deal-verdict')!.textContent).toContain('won’t change this offer right now. You can still accept it as it is.');
   // Asking anyway stays possible.
   expect($('deal-propose')!.disabled).toBe(false);
@@ -190,8 +189,7 @@ it('when their offer can’t be accepted, nothing points back to accepting it', 
   act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
   click('answer-open');
   expect($('answer-blocked')!.textContent).toBe('Can’t accept now: Accepting this offer costs 40 Gold; you have 30.');
-  expect(primaries()).toEqual(['answer-counter']);
-  click('answer-counter');
+  expect(primaries()).toEqual([]);
   more('deal-you-give', '10 Gold less');
   expect($('deal-verdict')!.textContent).toContain('You can’t accept it now either.');
   expect(primaries()).toEqual([]);

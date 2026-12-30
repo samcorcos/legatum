@@ -1,6 +1,6 @@
 // What the Declare War plate says (Civ 6's war moment): the facts between you, what happens if you declare, each
 // side's army points, the Alliances offered with it and the coalition it launches or joins. Shared by the desktop plate
-// (celebrate/PeaceTalks.tsx::WarPlate, through ui/DeclareWarPrompt.tsx) and the phone's war plate
+// (negotiation/WarTables.tsx::WarPlate, through ui/DeclareWarPrompt.tsx) and the phone's war plate
 // (mobile/pages/race/WarPeacePlate.tsx). Pure: no JSX.
 import { aircraftAsUnit } from './airWing';
 import type { GameClient } from './client';

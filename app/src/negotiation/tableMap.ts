@@ -61,15 +61,15 @@ export function placeArrows(from: readonly { team: TeamId; at: Point }[], room: 
 export const cityPoint = (c: Pick<CityView, 'pos'>): Point => hexToPixel(c.pos, HEX_SIZE);
 /** The points a frame must hold for these cities to stand clear in it, their ring of land included. */
 export const framePoints = (cities: readonly CityView[]): Point[] => cities.flatMap((c) => {
-  const p = cityPoint(c), r = HEX_SIZE * 1.7;
+  const p = cityPoint(c), r = HEX_SIZE * 1.3;
   return [{ x: p.x - r, y: p.y - r }, { x: p.x + r, y: p.y + r }];
 });
 
 const citiesOf = (view: PlayerView, team: TeamId) => view.cities.filter((c) => view.players.find((p) => p.id === c.owner)?.team === team);
-/** The cities you know where your lands and `team`'s come closest: what the map shows when no city is on the table. */
-export function meetingCities(view: PlayerView, team: TeamId): CityView[] {
-  if (unmetTeam(view, team)) return [];
-  const pairs = citiesOf(view, view.team).flatMap((a) => citiesOf(view, team).map((b) => ({ a, b, d: distance(a.pos, b.pos) })));
+/** The cities you know where two empires' lands come closest: what the map shows when no city is on the table. */
+export function meetingCities(view: PlayerView, team: TeamId, from: TeamId = view.team): CityView[] {
+  if (unmetTeam(view, team) || unmetTeam(view, from)) return [];
+  const pairs = citiesOf(view, from).flatMap((a) => citiesOf(view, team).map((b) => ({ a, b, d: distance(a.pos, b.pos) })));
   const best = pairs.sort((x, y) => x.d - y.d || x.a.id - y.a.id || x.b.id - y.b.id)[0];
   return best ? [best.a, best.b] : [];
 }

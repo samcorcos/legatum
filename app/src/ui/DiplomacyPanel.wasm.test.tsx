@@ -8,7 +8,7 @@ import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { CelebrationProvider } from '../celebrate/MomentLane';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
+import { PeaceTalks } from '../negotiation/PeaceTalks';
 import { VpTrack } from './VpTrack';
 import { contextFromViews, formatEvents } from '../format';
 import { createState, meetAll } from '../test/fixtureEngine';
@@ -119,10 +119,10 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
       orders: [[], []], errors: [[], []], ready: [false, false], diplomacyOpen: true, diplomacyTeam: 1 });
     act(() => root.render(<><VpTrack /><DiplomacyPanel /><PeaceTalks /></>));
     click('Make a deal');
-    click('Alliance');
+    // With Gold trades off an Alliance is all two empires at Peace can sign.
     expect(container.querySelector('[data-testid="deal-table"]')!.textContent).toContain(`Upkeep ${upkeep} Gold a turn`);
     expect(container.textContent).not.toContain('Net income');
-    click('Propose deal');
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid=deal-propose]')!.click());
     client.endTurn({ 0: useGame.getState().orders[0] }); refresh(client, 1);
     expect(container.textContent).toContain('India offers an Alliance');
     click('Answer');

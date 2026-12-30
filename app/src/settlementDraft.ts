@@ -36,7 +36,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   const all = (front.cities ?? []).filter((c) => !impose || c.holder !== c.legal);
   const theirs = offer?.settlement?.cities;
   const [cities, setCities] = useState<CityId[]>(() => queued?.cities
-    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : all.filter((c) => c.kept).map((c) => c.city)));
+    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : offer ? [] : all.filter((c) => c.kept).map((c) => c.city)));
   const held = all.filter((c) => c.holder !== c.legal && ours(view, c.holder));
   const lost = all.filter((c) => c.holder !== c.legal && !ours(view, c.holder));
   const others = all.filter((c) => c.holder === c.legal);

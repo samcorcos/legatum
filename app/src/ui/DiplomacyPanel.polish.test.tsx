@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { useGame, type TurnReport } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
+import { PeaceTalks } from '../negotiation/PeaceTalks';
 import { empireTitle } from '../empires';
 import { hiddenEmpire, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
 import { possessiveName } from '../plural';

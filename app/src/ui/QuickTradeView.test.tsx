@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll, connectForTrade } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
+import { PeaceTalks } from '../negotiation/PeaceTalks';
 import type { DealSuggestion, TreatyKind } from '../types';
 
 let container: HTMLDivElement, root: Root, client: FixtureClient;
@@ -170,24 +170,17 @@ it('at War, the Peace price opens the deal table on Peace', async () => {
   render(true);
   act(() => tabButton('Quick deals')!.click());
   act(() => (cellOf(1, 'Peace') as HTMLButtonElement).click());
-  expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Peace]')!.getAttribute('aria-pressed')).toBe('true');
+  expect(table()!.querySelector('h1')!.textContent).toMatch(/^Peace with /);
   expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')!.value).toBe('40');
 });
 
-it('at War, the deal table says "make Peace first" once, under the agreements it rules out', async () => {
+it('at War, the deal table is about Peace: no other agreement can be signed, so none is shown', async () => {
   await start({ warWith: [1], quotes: (_f, _t, kind) => kind === 'Peace' ? { acceptable: true, gold: -40, affordable: true } : { acceptable: false, gold: 0, affordable: false } });
   render(true);
   act(() => tabButton('Quick deals')!.click());
   act(() => (cellOf(1, 'Peace') as HTMLButtonElement).click());
-  expect(table()!.textContent!.match(/At War: make Peace first\./g)).toHaveLength(1);
-  const why = table()!.querySelector('[data-testid=deal-kinds-why]')!;
-  expect(why.textContent).toBe('At War: make Peace first.');
-  for (const kind of ['OpenBorders', 'Alliance', 'Trade']) {
-    const chip = table()!.querySelector<HTMLButtonElement>(`[data-testid=deal-kind-${kind}]`)!;
-    expect(chip.disabled).toBe(true);
-    expect(chip.getAttribute('aria-describedby')).toBe(why.id);
-  }
-  expect(table()!.querySelector('[data-testid=deal-kind-Peace]')!.hasAttribute('aria-describedby')).toBe(false);
+  expect(table()!.querySelectorAll('[data-testid^=deal-kind-]')).toHaveLength(0);
+  expect(table()!.textContent).not.toContain('make Peace first');
 });
 
 it('at Peace, a reason only one agreement has stays on its own button', async () => {
@@ -196,7 +189,8 @@ it('at Peace, a reason only one agreement has stays on its own button', async ()
   act(() => tabButton('Quick deals')!.click());
   act(() => (cellOf(1, 'Alliance') as HTMLButtonElement).click());
   expect(table()!.querySelector('[data-testid=deal-kinds-why]')).toBeNull();
-  expect(table()!.querySelector('[data-testid=deal-kind-Peace]')!.textContent).toContain('Already at Peace.');
+  // Peace is no choice for two empires already at Peace.
+  expect(table()!.querySelector('[data-testid=deal-kind-Peace]')).toBeNull();
 });
 
 it('hides unmet empires from the grid and counts them in the footer', async () => {
@@ -331,7 +325,7 @@ it('Buy tab lists rivals with spare supply cheapest-first and Customize opens De
   expect(table()).toBeTruthy();
   expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.getAttribute('aria-pressed')).toBe('true');
   expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('55');
-  expect(table()!.querySelector('[data-testid=deal-they-give]')!.textContent).toContain('Iron, 30 turns');
+  expect(table()!.querySelector('[data-testid=deal-they-give]')!.textContent).toContain('Iron30 turns');
 });
 
 it('shows replacement notice for different resource or opposite-direction Trade, and preserves exact queued state', async () => {

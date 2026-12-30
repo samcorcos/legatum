@@ -50,7 +50,7 @@ export function GoldStat({ text, tip }: { text: string; tip: string }) {
 export function Answer({ view, team, tone, head, children, testId }: { view: PlayerView; team: TeamId; tone?: 'yes' | 'no'; head: ReactNode; children?: ReactNode; testId?: string }) {
   return <div className={`nt-answer${tone ? ` ${tone}` : ''}`} role="status" data-testid={testId} data-verdict={testId ? tone : undefined}>
     <Face view={view} team={team} size={42} />
-    <div><strong>{tone === 'yes' && <Icon name="ui-check" size={13} />}{head}</strong>{children && <p>{children}</p>}</div>
+    <div><strong>{tone === 'yes' && <Icon name="ui-check" size={13} />}{head}</strong>{children && <> <p>{children}</p></>}</div>
   </div>;
 }
 
@@ -62,6 +62,9 @@ export function Verdict({ view, team, verdict, retry }: { view: PlayerView; team
     {(verdict.strong || verdict.retry) && <>{verdict.strong && verdict.text}{verdict.retry && <button type="button" className="nt-link" onClick={retry}>Ask again</button>}</>}
   </Answer>;
 }
+
+/** Puts the keyboard on the table's next step, or on Close when there is none yet, never on nothing. */
+export const focusStep = (el: HTMLButtonElement | null) => (el?.disabled ? el.closest('dialog')?.querySelector<HTMLButtonElement>('.nt-close') : el)?.focus({ preventScroll: true });
 
 /** A table's button, with its single key when it has one. The primary is the one thing to do next. */
 export function Act({ hotkey, primary, children, ref, ...rest }: { hotkey?: string; primary?: boolean; children: ReactNode; ref?: React.Ref<HTMLButtonElement> } & React.ButtonHTMLAttributes<HTMLButtonElement>) {

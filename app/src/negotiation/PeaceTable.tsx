@@ -2,19 +2,23 @@
 // goes to a side by a click on the map or in the tray, on the same draft the phone uses (settlementDraft.ts). With an offer
 // of theirs open it is your counter-offer; with no free city left to them, it imposes Peace.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { answerWindow, backlashText, imposeText, noDealText, ours, settlementSpeaker, type Backlash } from '../limitedWars';
+import { answerWindow, backlashText, imposeText, noDealText, ours, settlementSpeaker, settlementTerms, type Backlash } from '../limitedWars';
 import { IMPOSE_WHEN, settlementVerdict, useSettlementDraft, type SettlementAnswer } from '../settlementDraft';
-import { empireTitle } from '../empires';
-import { counted, upperFirst } from '../plural';
+import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../diplomacyTerms';
+import { empireMembers, empireTitle } from '../empires';
+import { counted, upperFirst, verbFor } from '../plural';
 import { withThe } from '../resources';
 import { useGame } from '../store';
 import { playerInk } from '../theme';
-import type { CityId, ClaimView, PeaceProposal, PlayerView, WarFront } from '../types';
+import type { CityId, ClaimView, DiplomaticAction, PeaceProposal, PlayerView, WarFront } from '../types';
+import { PEACE_OFFER } from '../celebrate/greetings';
 import { Icon } from '../ui/bits';
+import { Terms } from '../ui/DiplomacyPanel';
 import { keepNameTogether } from '../ui/nameWrap';
 import { Tip } from '../ui/Tip';
 import { warFacts } from '../warPlate';
-import { Act, Answer, ArmyStat, CityArt, SideCrest, WearinessStat } from './parts';
+import { markAnswered, plannedView, replyAction, ReplyActs, sentence } from './offer';
+import { Act, Answer, ArmyStat, CityArt, focusStep, SideCrest, WearinessStat } from './parts';
 import { cityOwner, quickTreaties, settlementFixes } from './settlementFixes';
 import { Face, Table, type CityMark } from './Table';
 
@@ -29,11 +33,11 @@ export function cityFate(view: PlayerView, c: ClaimView, on: boolean, impose = f
 /** Who might turn on a side over these terms, hung under the title in one strip. Each side's whole sentence is its hover. */
 export function BacklashNote({ view, sides }: { view: PlayerView; sides: readonly Backlash[] }) {
   if (!sides.length) return null;
-  const hot = (b: Backlash) => b.after >= b.target && b.joiners.length > 0, two = sides.length > 1;
-  return <div className={`nt-notice nt-backlash${sides.some(hot) ? ' hot' : ''}`}>{sides.map((b) => {
+  const hot = (b: Backlash) => b.after >= b.target && b.joiners.length > 0, two = sides.length > 1, room = two ? 2 : 4;
+  return <div className="nt-notice nt-backlash">{sides.map((b) => {
     const mine = b.team === view.team, text = backlashText(view, b);
-    return <Tip key={b.team} as="div" content={text}><span className="nt-notice-in" data-testid="settle-backlash"><span className="sr-only">{text}</span>
-      <span aria-hidden="true" className="nt-notice-face">{hot(b) ? b.joiners.slice(0, two ? 2 : 4).map((t) => <Face key={t} view={view} team={t} size={26} />) : <Icon name="ui-siege" size={14} />}</span>
+    return <Tip key={b.team} as="div" className={hot(b) ? (mine ? 'hot' : 'good') : undefined} content={text}><span className="nt-notice-in" data-testid="settle-backlash"><span className="sr-only">{text}</span>
+      <span aria-hidden="true" className="nt-notice-face">{hot(b) ? <>{b.joiners.slice(0, room).map((t) => <Face key={t} view={view} team={t} size={26} />)}{b.joiners.length > room && <b className="nt-rest">+{b.joiners.length - room}</b>}</> : <Icon name="ui-siege" size={14} />}</span>
       <span aria-hidden="true">{hot(b) && <b>{counted(b.joiners.length, 'neighbour')} may unite against {mine ? 'you' : 'them'}</b>}
         {!(two && hot(b)) && <small>{mine ? 'Your' : 'Their'} conquests {b.before} → {b.after}{hot(b) || two ? '' : b.after < b.target ? `. Neighbours may unite at ${b.target}` : '. No neighbour can reach'}</small>}</span></span></Tip>;
   })}</div>;
@@ -58,7 +62,8 @@ export function CityTile({ view, c, fate, owner, small, onToggle, onHot }: { vie
     : <div {...props}>{inside}</div>}</Tip>;
 }
 
-export function PeaceTable({ view, front, offer, asking = false, close }: { view: PlayerView; front: WarFront; offer?: PeaceProposal; /** Opened to ask for a city: that list starts open. */ asking?: boolean; close(): void }) {
+export function PeaceTable({ view, front, offer, asking = false, chain = false, close }: { view: PlayerView; front: WarFront; offer?: PeaceProposal;
+  /** Opened to ask for a city: that list starts open. */ asking?: boolean; /** Go on to the next offer after answering. */ chain?: boolean; close(): void }) {
   const team = front.enemy;
   const d = useSettlementDraft(view, front, offer);
   const client = useGame((s) => s.client);
@@ -74,7 +79,7 @@ export function PeaceTable({ view, front, offer, asking = false, close }: { view
   const terms = d.cities.join();
   const refused = d.answer === 'no' && !d.impose && !d.unchanged && !d.blocked;
   const fixes = useMemo(() => (refused ? settlementFixes(d, ask) : []), [refused, terms, ask]);
-  const starts = useMemo(() => (d.impose ? [] : quickTreaties(view, d, ask)), [view, terms, ask]);
+  const starts = useMemo(() => quickTreaties(view, d, ask), [view, terms, ask]);
 
   const all = [...d.held, ...d.lost, ...d.others];
   const on = (c: ClaimView) => d.cities.includes(c.city);
@@ -100,15 +105,25 @@ export function PeaceTable({ view, front, offer, asking = false, close }: { view
   }, [view, terms]);
 
   const mine = d.backlash.find((b) => b.team === view.team), theirs = d.backlash.find((b) => b.team !== view.team && b.after >= b.target);
+  // Their own offer, untouched, is there to accept. One opened to ask for a city goes back to that offer's own table.
+  const reading = !!offer && d.unchanged && !asking;
+  const [returned, setReturned] = useState(false);
+  const accept = offer && replyAction(view, offer.id, true), decline = offer && replyAction(view, offer.id, false);
+  const reply = (a: DiplomaticAction) => { close(); respondToOffer(offer!, a, plannedView(view), chain); };
+  const back = () => {
+    if (asking) useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: offer!.id } });
+    else { d.set(offer!.settlement?.cities ?? []); setReturned(true); }
+  };
   const verdict = settlementVerdict(d, They), imposing = imposeText(view, front);
   const primary = useRef<HTMLButtonElement>(null);
-  useEffect(() => { primary.current?.focus({ preventScroll: true }); }, []);
-  const send = () => { if (d.propose()) close(); };
-  const facts = [...warFacts(view, team)];
+  useEffect(() => { if (!reading) focusStep(primary.current); }, []);
+  const send = () => { if (!d.propose()) return; if (offer) markAnswered(offer.id); close(); };
+  const facts = warFacts(view, team), lead = empireMembers(view, team)[0], gold = offer ? goldTerm(offer, view) : [];
+  const effects = reading ? offerForecast(offer, view, accept).filter((l) => !settlementTerms(view, offer).some((t) => t.text === l.text)) : [];
   const column = (gain: boolean) => {
     const list = table.filter((r) => r.fate.gain === gain), small = list.length > 3;
-    return <section className="nt-side" aria-label={gain ? 'You get' : `${They} get`}>
-      <h3><SideCrest view={view} team={gain ? view.team : team} />{gain ? 'You get' : `${They} get`}</h3>
+    return <section className="nt-side" aria-label={gain ? 'You get' : `${They} ${verbFor(name, 'get')}`}>
+      <h3><SideCrest view={view} team={gain ? view.team : team} />{gain ? 'You get' : `${They} ${verbFor(name, 'get')}`}</h3>
       <div className={`nt-tiles${small ? ' many' : ''}`}>
         {list.map(({ c, fate, owner }) => <CityTile key={c.city} view={view} c={c} fate={fate} owner={owner} small={small} onHot={setHot} onToggle={fixed(c) ? undefined : () => toggle(c)} />)}
         {!list.length && <p className="nt-none">{table.length ? 'No city' : 'Peace, and no city changes hands'}</p>}
@@ -118,33 +133,35 @@ export function PeaceTable({ view, front, offer, asking = false, close }: { view
     </section>;
   };
 
-  return <Table view={view} team={team} tone="peace" label={`Peace with ${them}`} testId="deal-table" onClose={picking && !asking ? () => setPicking(false) : close}
-    title={<>{d.impose ? 'Impose Peace on' : offer ? 'Your counter-offer to' : 'Peace with'} {keepNameTogether(them)}</>}
-    facts={<>{facts.map((f) => <span key={f} className="nt-fact">{f}</span>)}<NoDealFact view={view} front={front} draft={d.blocked || d.unchanged || d.impose ? undefined : d.cities} /></>}
+  return <Table view={view} team={team} tone="peace" label={offer ? `Peace talks with ${them}` : `Peace with ${them}`} testId={offer ? 'peace-talks' : 'deal-table'} onClose={picking && !asking ? () => setPicking(false) : close}
+    titleId="answer-headline" title={reading ? offerHeadline(offer, view) : <>{d.impose ? 'Impose Peace on' : offer ? 'Your counter-offer to' : 'Peace with'} {keepNameTogether(them)}</>}
+    facts={<>{reading && lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}{facts.map((f) => <span key={f} className="nt-fact">{f}</span>)}<NoDealFact view={view} front={front} draft={d.blocked || d.unchanged || d.impose ? undefined : d.cities} />
+      {reading && <Tip className="nt-fact" content={<Terms items={effects} />}><span>What Peace does</span></Tip>}</>}
     notice={<>{imposing && !d.impose && <p className="nt-notice hot long" data-testid="settle-impose"><Icon name="ui-alert" size={14} />{imposing}</p>}
       <BacklashNote view={view} sides={[mine, theirs].filter((b) => !!b)} /></>}
     scene={{ show, marks, hot, joiners: mine && mine.after >= mine.target ? mine.joiners : undefined }}
     us={<><WearinessStat who="You" w={front.mine} /><ArmyStat view={view} team={view.team} /></>}
     them={<><WearinessStat who={They} w={front.theirs} /><ArmyStat view={view} team={team} /></>}
     over={<>
-      {starts.length > 1 && <div className="nt-starts" data-nt-block role="group" aria-label="Quick treaties">{starts.map((t) => <button key={t.label} type="button" aria-pressed={t.on} onClick={() => d.set(t.cities)}
-        aria-label={`${t.label}. ${t.answer === 'yes' ? 'They would sign' : t.answer === 'no' ? 'They won’t sign' : ''}. ${counted(t.conquests, 'conquest')}`}>
-        {(t.answer === 'yes' || t.answer === 'no') && <Icon name={t.answer === 'yes' ? 'ui-check' : 'ui-cross'} size={11} className={t.answer} />}<span>{t.label}</span><small><Icon name="ui-siege" size={11} />{t.conquests}</small></button>)}</div>}
+      {starts.length > 1 && <div className="nt-starts" data-nt-block role="group" aria-label="Quick treaties">{starts.map((t) => <Tip key={t.label} as="div" content={`Your conquests would count ${t.conquests}.`}><button type="button" aria-pressed={t.on} onClick={() => d.set(t.cities)}>
+        <b>{t.label}</b>{(t.answer === 'yes' || t.answer === 'no') && <small className={t.answer}>{t.answer === 'yes' ? 'They would sign' : 'They refuse'}</small>}</button></Tip>)}</div>}
       {picking && d.others.length > 0 && <Picker view={view} cities={d.others} on={on} toggle={toggle} hot={setHot} done={() => setPicking(false)} />}
     </>}
-    tray={<div className="nt-cols" data-testid="settlement-table">
+    tray={<div className="nt-cols" data-testid={offer ? 'answer-table' : 'settlement-table'} data-editing={(offer && !reading) || undefined}>
       {column(true)}{column(false)}
       <section className="nt-answer-col" aria-label="Their answer">
         {d.impose ? <Answer view={view} team={team} tone="yes" head="They can’t refuse"><span data-testid="settle-impose">{imposing}</span></Answer>
           : verdict ? <Answer view={view} team={team} tone={verdict.tone === 'muted' ? undefined : verdict.tone} testId="deal-verdict" head={verdict.text}>
             {refused ? fixes[0]?.reason ?? 'They won’t sign any Peace this turn.' : d.answer === 'yes' ? answerWindow(front, them) : undefined}</Answer>
-            : d.unchanged && <Answer view={view} team={team} head="This is their offer">Change a city to make a counter-offer.</Answer>}
+            : d.unchanged && <Answer view={view} team={team} head="This is their offer">{gold.map((t) => `${t.text} `)}{offer && `Answer by turn ${offer.respond_by}. `}Change a city to make a counter-offer.</Answer>}
+        {reading && accept?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">Can’t accept now: {sentence(accept.blocked_reason)}</p>}
         {d.blocked && <p className="nt-blocked">{d.blocked}</p>}
-        <div className="nt-acts">
+        {reading ? <ReplyActs id={offer.id} accept={accept} decline={decline} returned={returned} onAnswer={reply} onLater={close} /> : <div className="nt-acts">
           {fixes.map((f, i) => <Act key={f.label} ref={i ? undefined : primary} primary={!i} data-testid="settle-fix" onClick={() => { d.set(f.cities); primary.current?.focus({ preventScroll: true }); }}>{f.label}</Act>)}
           <Act ref={fixes.length ? undefined : primary} primary={!refused} className={`btn nt-act ${refused ? 'nt-link' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>
             {d.impose ? 'Impose Peace' : refused ? 'Offer anyway' : offer ? 'Send counter-offer' : 'Offer Peace'}</Act>
-        </div>
+          {offer && !d.impose && <Act data-testid="answer-back" onClick={back}>Back to their offer</Act>}
+        </div>}
         <p className="nt-window" data-testid="deal-window">{d.impose ? !d.blocked && IMPOSE_WHEN : offer && !d.unchanged ? 'Sending a counter-offer ends their offer.' : !d.blocked && !d.unchanged && `Sent when you end the turn.${d.answer === 'human' || d.answer === 'unknown' ? ` ${answerWindow(front, them)}` : ''}`}</p>
       </section>
     </div>} />;

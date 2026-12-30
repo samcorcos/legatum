@@ -4,8 +4,11 @@ dialog.nt {
   position: fixed; inset: 0; z-index: 120; margin: 0; padding: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none; overflow: hidden;
   background: none; color: var(--ink); font: 500 13px/1.35 var(--sans); text-align: left; font-variant-numeric: lining-nums;
 }
-dialog.nt.deal { --nt-dock: 324px; }
-dialog.nt.war { --nt-dock: 236px; }
+dialog.nt:has(.nt-side .nt-tiles.many > :nth-child(5)) { --nt-dock: 196px; }
+dialog.nt.deal { --nt-dock: 330px; }
+dialog.nt.deal:not(:has(.nt-agree, .nt-nogoods)) { --nt-dock: 282px; }
+dialog.nt.war { --nt-dock: 212px; }
+dialog.nt:has(.nt-nogoods) { --nt-dock: 236px; }
 dialog.nt::backdrop { background: none; }
 dialog.nt::after { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; box-shadow: inset 0 60px 70px -50px rgb(29 22 13 / .5); }
 dialog.nt.war::after { background: rgb(60 14 6 / .2); }
@@ -31,10 +34,13 @@ dialog.nt.war::after { background: rgb(60 14 6 / .2); }
 .nt-notice-in > span:last-child { display: flex; align-items: baseline; gap: 10px; }
 .nt-notice small { font-size: 12.5px; color: var(--ink-2); }
 .nt-notice b { font: 700 17px/1.1 var(--display); }
-.nt-notice.hot { background: #7e2517; color: #fff; }
-.nt-notice.hot small { color: #ffe3d8; }
-.nt-backlash { display: flex; }
-.nt-backlash > * + * { margin-left: 14px; padding-left: 14px; border-left: 1px solid rgb(255 255 255 / .35); }
+.nt-notice.hot, .nt-backlash > .hot { background: #7e2517; color: #fff; }
+.nt-notice.hot small, .nt-backlash > .hot small { color: #ffe3d8; }
+/* Only a warning against you is an alarm. */
+.nt-notice.nt-backlash { display: flex; padding: 0; }
+.nt-backlash > * { padding: 5px 14px 6px; }
+.nt-backlash > * + * { border-left: 1px solid var(--ink); }
+.nt-rest { margin-left: 11px; font: 700 13px/1 var(--sans) !important; }
 .nt-notice.long { display: flex; gap: 8px; align-items: center; max-width: 560px; padding: 8px 14px; font-weight: 600; }
 .nt-notice.long > svg, .nt-notice.long > span { flex: none; }
 .nt-notice-face { display: inline-flex; align-items: center; padding-right: 6px; }
@@ -102,6 +108,7 @@ dialog.nt.war::after { background: rgb(60 14 6 / .2); }
 .nt-answer p { margin-top: 2px; font-size: 12.5px; color: var(--ink-2); }
 .nt-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
 .nt .btn.nt-act { flex: 1 1 auto; min-height: 44px; padding: 8px 14px; font: 600 13px/1.15 var(--sans); letter-spacing: 0; text-transform: none; white-space: normal; border: 1px solid var(--control-border); background: var(--tip-bg); color: var(--ink); }
+.nt-acts.nt-reply { flex-wrap: nowrap; }
 .nt .btn.nt-act:hover:not(:disabled) { background: var(--panel-3); }
 .nt .btn.nt-act.primary { flex: 2 1 auto; font: 700 21px/1 var(--display); background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); }
 .nt.war .btn.nt-act.primary { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--primary-rule); color: #fff; }
@@ -114,13 +121,86 @@ dialog.nt.war::after { background: rgb(60 14 6 / .2); }
 .nt-window { font-size: 12px; color: var(--ink-2); }
 .nt-blocked { font-weight: 600; color: var(--bad); }
 
+/* A deal: the agreement across the top, then each side's goods and what else it could put in */
+.nt-deal { grid-template-rows: auto minmax(0, 1fr); row-gap: 10px; }
+.nt-agree { grid-column: 1 / 3; display: grid; gap: 4px; margin-right: 32px; }
+.nt-deal .nt-answer-col { grid-column: 3; grid-row: 1 / 3; }
+.nt-deal:not(:has(.nt-agree)) { grid-template-rows: 0 minmax(0, 1fr); row-gap: 0; }
+.nt-deal > .nt-side { grid-row: 2; }
+.nt-deal > .nt-none { grid-column: 1 / 3; }
+.nt-agree p { font-size: 12.5px; color: var(--ink-2); }
+.nt-kinds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); box-shadow: inset 0 0 0 1px var(--rule-2); background: var(--tip-bg); }
+.nt .nt-kind { display: flex; align-items: center; justify-content: center; gap: 9px; min-width: 0; min-height: 44px; padding: 4px 10px; border: 0; background: none; font: 700 17px/1 var(--display); text-align: left; }
+.nt-kind + .nt-kind { border-left: 1px solid var(--rule) !important; }
+.nt-kind > span:last-child { min-width: 0; }
+.nt-kind small { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11.5px/1.2 var(--sans); }
+.nt-kind:not(:disabled, [aria-pressed=true]):hover { background: #fff; }
+.nt .nt-kind[aria-pressed=true] { background: var(--panel-3); box-shadow: inset 0 -3px 0 var(--ink); }
+.nt .nt-kind:disabled { cursor: not-allowed; color: var(--ink-2); background: var(--panel); }
+.nt-kind:disabled .te { opacity: .45; }
+/* What the agreement itself gives, as a tile beside the goods. */
+.nt-term.nt-sign { height: 100%; grid-template-rows: auto 1fr; font-size: 12px; line-height: 1.2; text-align: center; }
+.nt-sign > span:last-child { align-self: center; padding: 5px 6px; font-weight: 600; }
+.nt-slot { display: grid; place-items: center; width: 112px; height: 116px; box-sizing: border-box; padding: 0; outline: 1.5px dashed var(--rule-2); outline-offset: -2px; font-size: 12.5px; }
+.nt-goods { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 2px; margin: -2px; }
+.nt-terms { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 11px; }
+.nt-term { position: relative; width: 112px; display: grid; background: var(--tip-bg); box-shadow: 0 0 0 1px var(--rule-2), 0 2px 6px rgb(36 23 8 / .14); }
+.nt-term.bad { box-shadow: 0 0 0 2px var(--bad); }
+.nt-term .nt-tile-art { height: 60px; background: var(--panel-2); box-shadow: none; }
+.nt-term .nt-tile-art::after { display: none; }
+.nt .nt-remove { position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); font: 500 18px/1 var(--sans); }
+.nt-remove::before { content: ''; position: absolute; inset: -5px; }
+.nt-remove:hover { background: var(--ink); color: var(--panel); }
+.nt-term-name { display: grid; gap: 1px; padding: 4px 4px 5px; text-align: center; }
+/* Gold and Food stand free, like the painted towns. */
+.nt .trade-yield { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; object-fit: contain; }
+.nt-term .trade-yield { width: 76px; height: 76px; }
+.nt-stock .trade-yield { width: 44px; height: 44px; margin: -8px 0 -6px; }
+.nt-term-name b { font: 700 15px/1.05 var(--display); }
+.nt-term-name small { font-size: 11.5px; color: var(--ink-2); }
+.nt .nt-term .gold-stepper { width: 100%; box-sizing: border-box; border-width: 1px 0 0; border-radius: 0; grid-template-columns: 32px 1fr 32px; }
+.nt .nt-term .gold-stepper input { font: 700 16px/1 var(--sans); min-width: 0; }
+.nt-goods h4 { margin: auto 0 0; font: 600 12px/1.2 var(--sans); color: var(--ink-2); }
+.nt-stocks { display: flex; flex-wrap: wrap; gap: 6px; }
+.nt .nt-stock { position: relative; width: 68px; min-height: 62px; box-sizing: border-box; padding: 5px 2px 4px; display: grid; justify-items: center; align-content: start; gap: 1px; border: 0; background: var(--tip-bg); box-shadow: inset 0 0 0 1px var(--rule-2); text-align: center; }
+.nt-stock b { font: 600 12px/1.15 var(--sans); }
+.nt-stock small { white-space: nowrap; font-size: 11px; line-height: 1.1; color: var(--ink-2); }
+.nt-stock i { position: absolute; right: 3px; top: 1px; font: 600 15px/1 var(--sans); color: var(--ink-2); }
+button.nt-stock:hover { background: #fff; box-shadow: inset 0 0 0 2px var(--ink); }
+.nt .nt-stock.off { width: 36px; min-height: 36px; padding: 0; align-content: center; align-self: end; background: none; box-shadow: inset 0 0 0 1px var(--rule); }
+.nt-stock.off .trade-icon { filter: grayscale(1); opacity: .5; }
+.nt-more { flex: 1 1 0; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 6px; font-size: 12.5px; line-height: 1.35; }
+.nt-more .nt-joins { display: flex; gap: 7px; align-items: center; font-weight: 600; color: var(--bad); }
+/* What the deal changes for you: before and after, the working on hover. */
+.nt-net { display: flex; flex-wrap: wrap; gap: 6px; }
+.nt-chip { padding: 5px 10px; background: var(--tip-bg); box-shadow: inset 0 0 0 1px var(--rule-2); font-weight: 600; font-size: 13px; line-height: 1.3; }
+.nt-chip > [aria-hidden] { display: flex; align-items: center; gap: 5px; }
+.nt-chip .cost { color: var(--bad); } .nt-chip .gain { color: var(--good); }
+/* A list longer than its room says so. */
+.nt :is(.nt-tiles.many, .nt-goods, .nt-more, .nt-lines)::-webkit-scrollbar { width: 9px; }
+.nt :is(.nt-tiles.many, .nt-goods, .nt-more, .nt-lines)::-webkit-scrollbar-thumb { background: var(--ink-2); border: 2px solid var(--panel); }
+.nt-deal .nt-acts { margin-top: 0; }
+.nt .nt-askcity { align-self: start; font-size: 12.5px; }
+
+/* A War: what happens, and one decision */
+.nt-war-cols { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); }
+.nt-happens .nt-lines { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 6px; font-size: 14px; }
+.nt-lines .nt-bad { display: flex; gap: 7px; align-items: center; font-weight: 600; color: var(--bad); }
+.nt-cost { color: var(--bad); }
+.nt-muster { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 4px; }
+.nt-muster > span { display: flex; align-items: center; gap: 9px; }
+.nt-muster b { display: block; font: 700 16px/1.05 var(--display); }
+.nt-muster small { font-size: 12px; color: var(--ink-2); }
+.nt-answer q { font-style: italic; font-weight: 500; }
+
 /* Whole treaties to start from, riding on the tray's edge */
 .nt-starts { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(100% + 4px); margin: 0 auto; width: max-content; display: flex; background: var(--panel); box-shadow: 0 0 0 1px var(--ink), 0 -3px 12px rgb(0 0 0 / .25); white-space: nowrap; }
-.nt .nt-starts button { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 12px; border: 0; background: none; font-weight: 600; font-size: 12.5px; }
-.nt-starts button + button { border-left: 1px solid var(--rule); }
+.nt .nt-starts button { display: grid; justify-items: center; align-content: center; gap: 1px; height: 42px; padding: 0 14px; border: 0; background: none; }
+.nt-starts b { font: 700 15px/1 var(--display); }
+.nt-starts > * + * { border-left: 1px solid var(--rule); }
 .nt-starts button:hover { background: var(--tip-bg); }
 .nt .nt-starts button[aria-pressed=true] { background: var(--ink); color: var(--panel); }
-.nt-starts small { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; opacity: .8; }
+.nt-starts small { font-weight: 600; font-size: 11.5px; line-height: 1.15; }
 .nt-starts button:not([aria-pressed=true]) .yes { color: var(--good); } .nt-starts button:not([aria-pressed=true]) .no { color: var(--bad); }
 .nt-picker { position: absolute; z-index: 2; left: 18px; bottom: calc(100% + 12px); width: min(560px, 60vw); max-height: 46vh; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--ink); box-shadow: 0 8px 28px rgb(0 0 0 / .4); box-sizing: border-box; }
 .nt-picker header { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; }
@@ -145,12 +225,19 @@ button.nt-seal:hover .nt-seal-text, .nt-seal.hot .nt-seal-text { background: #ff
 
 @media (max-width: 1240px), (max-height: 720px) {
   dialog.nt { --nt-lead-w: 178px; --nt-lead-h: 262px; --nt-dock: 142px; }
-  dialog.nt.deal { --nt-dock: 288px; }
-  dialog.nt.war { --nt-dock: 206px; }
+  dialog.nt:has(.nt-side .nt-tiles.many > :nth-child(6)) { --nt-dock: 174px; }
+  dialog.nt.deal { --nt-dock: 298px; }
+  dialog.nt.deal:not(:has(.nt-agree, .nt-nogoods)) { --nt-dock: 256px; }
+  dialog.nt.war { --nt-dock: 186px; }
+  dialog.nt:has(.nt-nogoods) { --nt-dock: 206px; }
+  .nt-facts blockquote { display: none; }
+  .nt .nt-reply .btn.nt-act { padding-inline: 8px; font-size: 12.5px; }
+  .nt .nt-reply .btn.nt-act.primary { font-size: 18px; }
+  .nt-reply .kbd { margin-left: 5px; }
   .nt-title { padding: 6px 22px 7px; }
   .nt-title h1 { font-size: 22px; }
   .nt-facts { font-size: 12px; margin-top: 2px; }
-  .nt-notice { padding: 3px 12px 4px; }
+  .nt-notice, .nt-backlash > * { padding: 3px 12px 4px; }
   .nt-notice b { font-size: 15.5px; }
   .nt-close { right: 10px; top: 10px; width: 36px; height: 36px; }
   .nt-plate { gap: 4px; padding: 0 10px 8px; }
@@ -181,9 +268,27 @@ button.nt-seal:hover .nt-seal-text, .nt-seal.hot .nt-seal-text { background: #ff
   .nt-answer p { font-size: 12px; }
   .nt .btn.nt-act { min-height: 38px; padding: 6px 11px; }
   .nt .btn.nt-act.primary { font-size: 19px; }
+  .nt-cols.nt-war-cols { grid-template-columns: minmax(0, 1.45fr) minmax(330px, 1fr); }
+  .nt-cols.nt-deal { row-gap: 7px; }
+  .nt-agree { margin-right: 20px; }
+  .nt .nt-kind { min-height: 36px; font-size: 15.5px; gap: 7px; padding: 3px 8px; }
+  .nt-term.nt-sign { font-size: 11.5px; line-height: 1.15; }
+  .nt-slot { width: 98px; height: 110px; }
+  .nt-term .nt-tile-art .trade-yield { width: 62px; height: 62px; }
+  .nt-goods { gap: 5px; }
+  .nt-terms { gap: 9px; }
+  .nt-term { width: 98px; }
+  .nt-term .nt-tile-art { height: 46px; }
+  .nt-term .nt-tile-art .trade-icon { width: 38px; height: 38px; }
+  .nt-term-name { padding: 3px 2px 4px; }
+  .nt-term-name b { font-size: 14px; }
+  .nt .nt-stock:not(.off) { width: 62px; min-height: 58px; }
+  .nt-more { font-size: 12px; }
+  .nt-happens .nt-lines { font-size: 13px; gap: 4px; }
   .nt-seal b { font-size: 15px; }
   .nt-seal small { font-size: 11.5px; }
-  .nt-starts button { min-height: 30px !important; font-size: 12px !important; }
+  .nt .nt-starts button { height: 36px; padding: 0 11px; }
+  .nt-starts b { font-size: 14px; }
 }
 /* The map jumps to the front; the table arrives over it. */
 @media (prefers-reduced-motion: no-preference) {

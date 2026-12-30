@@ -33,17 +33,27 @@ const tid = (id: string) => container.querySelector<HTMLButtonElement>(`[data-te
 const desktop = () => { useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }); act(() => root.render(<PeaceTalks />)); };
 const phone = () => act(() => root.render(<DealPage view={view} team={1} kind="Peace" onClose={() => {}} />));
 const shells = [['desktop', desktop], ['phone', phone]] as const;
+/** Gives an occupied city back: a click on its tile on the desktop, its second choice on the phone. */
+const giveBack = (id: number) => { const el = tid(`settle-${id}`); act(() => (el.tagName === 'BUTTON' ? el : el.querySelectorAll('button')[1]!).click()); };
+const keep = (id: number) => { const el = tid(`settle-${id}`); act(() => (el.tagName === 'BUTTON' ? el : el.querySelector('button')!).click()); };
+/** Asks for a city nobody occupies, from the list the table opened. */
+const demand = (id: number) => act(() => (tid(`ask-${id}`) ?? tid(`settle-${id}`).querySelector('button')!).click());
 
-it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer slot says', (_, open) => {
+it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer slot says', (shell, open) => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 0, 2), city(13, 2, 2)] });
   view.diplomacy.actions[0]!.blocked_reason = 'You already have an open offer with them';
   open();
   expect(container.textContent).toContain('You can impose Peace: they can’t refuse.');
-  expect(container.textContent).toContain('You get back City 12.');
-  expect(tid('settle-12')).toBeNull();
+  if (shell === 'phone') {
+    expect(container.textContent).toContain('You get back City 12.');
+    expect(tid('settle-12')).toBeNull();
+  } else {
+    expect(tid('settle-12').tagName).toBe('DIV');
+    expect(tid('settle-12').textContent).toContain('Comes home');
+  }
   expect(tid('settle-more')).toBeNull();
   expect(tid('deal-verdict')).toBeNull();
-  act(() => tid('settle-11').querySelectorAll('button')[1]!.click());
+  giveBack(11);
   expect(tid('settlement-propose').textContent).toBe('Impose Peace');
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10], impose: true }]);
@@ -52,8 +62,8 @@ it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer 
 it.each(shells)('%s: gives a long list back at once', (_, open) => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 2, 0)] });
   open();
-  act(() => tid('settle-all').click());
-  act(() => tid('settle-11').querySelector('button')!.click());
+  act(() => (tid('settle-all') ?? [...container.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Return every city'))!).click());
+  keep(11);
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [11], impose: true }]);
 });
@@ -72,7 +82,7 @@ it.each(shells)('%s: asks for a city though none is occupied', (_, open) => {
   war({ cities: [city(13, 2, 2)] });
   open();
   act(() => tid('deal-ask-city').click());
-  act(() => tid('settle-13').querySelector('button')!.click());
+  demand(13);
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [13] }]);
 });

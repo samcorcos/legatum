@@ -42,7 +42,7 @@ const MemoPeaceTalks = lazyPanel(
     const v = s.views?.[s.seat];
     return !isReadOnlyObserver(s) && (!!s.diplomacyTakeover || (!!v && (v.diplomacy.proposals.length > 0 || (v.diplomacy.calls?.length ?? 0) > 0)));
   }),
-  () => import('../celebrate/PeaceTalks').then((m) => ({ default: m.PeaceTalks })),
+  () => import('../negotiation/PeaceTalks').then((m) => ({ default: m.PeaceTalks })),
 );
 const MemoObjectiveSheet = lazyPanel(
   () => useGame((s) => s.vpExpanded),

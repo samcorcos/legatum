@@ -1,5 +1,5 @@
 // An offer or a call to arms in Diplomacy's list, in one line: who offers what, by when to answer, and Answer, which
-// opens it full screen (celebrate/AnswerTable.tsx). Once answered it is a ready line with Cancel.
+// opens it full screen (negotiation/DealTable.tsx). Once answered it is a ready line with Cancel.
 import { counterTo, incomingCalls, offerEnding, plannedByTeammate, proposalCounterparty, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { callHeadline, callOutlook, endingText, offerHeadline, queuedCallText, treatyName } from '../diplomacyTerms';
 import { empireMembers, empireTitle } from '../empires';

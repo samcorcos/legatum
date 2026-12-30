@@ -1,5 +1,5 @@
 // Which incoming offer, call to arms or manual diplomacy takeover opens now, shared by the desktop plate
-// (celebrate/PeaceTalks.tsx) and the phone's (mobile/pages/race/RaceLayer.tsx). The turn's story owns the screen first;
+// (negotiation/PeaceTalks.tsx) and the phone's (mobile/pages/race/RaceLayer.tsx). The turn's story owns the screen first;
 // each pending Peace offer then opens once for this seat, unless a war prompt, Diplomacy or another dialog is up.
 // Valid manually shown offers (both desktop/phone `diplomacyTakeover` and phone `OfferSheet` via `markPeaceOfferSeen`)
 // are recorded in the shared seen set for this seat so deferring/closing them does not immediately trigger an automatic

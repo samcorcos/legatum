@@ -53,10 +53,11 @@ export function Table({ view, team, label, testId, tone = 'deal', title, titleId
   const met = !unmetTeam(view, team);
   // The map's labels are measured against the open table.
   const [open, setOpen] = useState(false);
+  // Before anything on the table takes the focus: where it goes back to.
+  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!el) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeTips();
     if (!el.open) {
       if (typeof el.showModal === 'function') el.showModal();
@@ -153,7 +154,7 @@ function MapMarks({ view, scene: { show, marks = NO_MARKS, joiners = NOBODY, hot
     const r = room();
     if (!r || !shown.current.length) return;
     // Room for a label above the highest town.
-    const inset = { left: r.side + 8, right: r.side + 8, top: r.top + 22, bottom: r.v.h - r.bottom + 4 };
+    const inset = { left: r.side - 10, right: r.side - 10, top: r.top + 22, bottom: r.v.h - r.bottom + 4 };
     frameMap(framePoints(shown.current), inset, CLOSEST, FURTHEST);
   }, []);
   // The frame only ever grows: a city asked for joins it, one given up doesn't pull the map away.

@@ -1,6 +1,6 @@
 // The deal being drafted on a deal table (Civ 6's two-column trade screen): the agreement, the Gold, Gold a turn and
 // strategic resources on either side, their live answer, the forecasts and why it cannot be sent. Shared by the
-// desktop plate (celebrate/DealTable.tsx) and the phone page (mobile/pages/race/DealPage.tsx), which differ only in
+// desktop table (negotiation/DealTable.tsx) and the phone page (mobile/pages/race/DealPage.tsx), which differ only in
 // how they draw it. Pure apart from React state: no JSX.
 import { pursuingGift } from './missions/model';
 import { useState } from 'react';
@@ -38,6 +38,8 @@ export interface AddableResource { resource: Resource; spare: number }
 /** One side of the table: what it gives, what it could add, and the setters. */
 export interface DealSide {
   gold: number; gpt: number; food?: SideFood; resources: SideResource[]; addableResources: AddableResource[];
+  /** Resources both sides know, with none left to give. */
+  spentResources: Resource[];
   /** null: that term sits on the other side, so it can't be added here. */
   onGold: ((n: number) => void) | null; onGpt: ((n: number) => void) | null; onResource: (resource: Resource, amount: number) => void;
   /** What a new term starts at: on your side, no more than you can spare. */
@@ -205,6 +207,7 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   });
   const ourAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: ourCap(r) })).filter((r) => r.spare > 0);
   const theirAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: theirExportableResource(view, team, r, resources, rest) })).filter((r) => r.spare > 0);
+  const spent = (addable: AddableResource[]) => revealed.filter((r) => !inDeal.has(r) && !addable.some((a) => a.resource === r));
   const kinds = DEAL_KINDS.filter((k) => deals || (k !== 'OpenBorders' && k !== 'Trade')).map((k) => {
     const a = proposeAction(view, team, k);
     return { kind: k, why: !a || a.blocked_reason ? unavailableReason(view, team, k, relationWith(view, team), a) : null };
@@ -265,10 +268,10 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   };
   const noGold = !gold && (!goldBoth || (!connected && kind !== 'Peace')), noGpt = !gpt && (!goldBoth || !connected);
   return { ...draft, sides: {
-    ours: { gold: Math.max(0, gold), gpt: Math.max(0, gpt), food: draft.ourFood, resources: ours, addableResources: ourAddable,
+    ours: { gold: Math.max(0, gold), gpt: Math.max(0, gpt), food: draft.ourFood, resources: ours, addableResources: ourAddable, spentResources: spent(ourAddable),
       onGold: gold < 0 || noGold ? null : (n) => draft.setGold(n), onGpt: gpt < 0 || noGpt ? null : (n) => draft.setGpt(n), onResource: (r, n) => setResource(r, n),
       startGold: Math.max(1, Math.min(50, draft.freeGold)), startGpt: Math.max(1, Math.min(5, draft.freeGpt)) },
-    theirs: { gold: Math.max(0, -gold), gpt: Math.max(0, -gpt), food: draft.theirFood, resources: theirs, addableResources: theirAddable,
+    theirs: { gold: Math.max(0, -gold), gpt: Math.max(0, -gpt), food: draft.theirFood, resources: theirs, addableResources: theirAddable, spentResources: spent(theirAddable),
       onGold: gold > 0 || noGold ? null : (n) => draft.setGold(-n), onGpt: gpt > 0 || noGpt ? null : (n) => draft.setGpt(-n), onResource: (r, n) => setResource(r, -n),
       startGold: 50, startGpt: 5 },
   } };
