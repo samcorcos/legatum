@@ -757,6 +757,8 @@ pub fn projected_raze_lost_aircraft(
     // incoming rebase in Phase 2, then drops to pop 1 during production and is destroyed with the
     // rebased plane in razing; and an incoming rebase that fills a hangar defers Fighter builds).
     super::air::project_air_orders(&mut sim, player, &prospective, &visible);
+    // Units ordered to disband have left by Phase 6 (`units::leave_disbanded`).
+    sim.units.retain(|_, u| !u.disbanding);
     // Phase 6 provincial scheduling runs before pre-growth yield snapshotting (mirrors
     // `process_cities_recorded`), using planning visibility for strategic leases.
     crate::provinces::schedule(&mut sim, Some((player, &visible)), &mut Vec::new());

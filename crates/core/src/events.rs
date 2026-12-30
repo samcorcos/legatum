@@ -480,7 +480,7 @@ pub enum Event {
         name: String,
     },
     /// Seen by both empires' teams: Gold one empire gave another (`Order::GiveGold`, after this
-    /// turn's purchases; `amount` is what moved, capped at the Gold the giver had left), or Gold
+    /// turn's purchases and combat; `amount` is what moved, capped at the Gold the giver had left), or Gold
     /// paid in a deal when its treaty took effect (deals, rules 61).
     GoldGiven {
         from: PlayerId,

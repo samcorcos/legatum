@@ -618,12 +618,13 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(failures(events)[0].reason).toContain('No room for the new unit');
   });
 
-  it('a disband frees spawn space before buying, regardless of list position', () => {
+  it('a disbanding unit keeps its tile until after combat, so a purchase finds no room', () => {
     const { s, a } = fixture();
     const u = block(s, a, 0);
     const { reports: [events] } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: spearman }, { type: 'DisbandUnit', unit: u.id }] }]);
-    expect(failures(events)).toEqual([]);
-    expect(purchases(events)).toHaveLength(1);
+    expect(purchases(events)).toEqual([]);
+    expect(failures(events)[0].reason).toContain('No room for the new unit');
+    expect(events).toContainEqual(expect.objectContaining({ type: 'UnitDisbanded', unit: u.id }));
   });
 
   it.each(GREAT_WORKS)('starting %s announces it once, and only the mission’s city may build it', (building) => {

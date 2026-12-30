@@ -16,6 +16,8 @@ use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub mod actions;
+#[cfg(test)]
+mod after_combat_tests;
 pub mod air;
 #[cfg(test)]
 mod air_promotion_tests;
@@ -466,8 +468,6 @@ pub fn resolve_turn(
     // Reserve Gold for city purchases before gifts and upkeep so a validated purchase forecast
     // holds even under negative net income; transfer and seller payout settle after diplomacy.
     let reserved_city_buys = crate::buy_city::reserve_orders(state, &mut s, &orders, &mut events);
-    // Gifts between teammates move after every purchase, so a teammate spends them next turn.
-    gifts::apply_gifts(&mut s, &orders, &mut events);
     // 2. Ranged attacks.
     let held = air::resolve_ranged_phase_with_evacuations(
         &mut s,
@@ -529,6 +529,9 @@ pub fn resolve_turn(
         }
     }
     units::check_elimination(&mut s, &mut events);
+    // What a player gives up leaves only after combat, so it cannot be used to dodge a loss.
+    units::leave_disbanded(&mut s, &plan.disband, &mut events);
+    gifts::apply_gifts(&mut s, &orders, &mut events);
     units::heal_and_fortify(&mut s);
     if s.setup.rule_experiments.campaigns {
         for p in &mut s.players {
@@ -781,6 +784,7 @@ fn tactical_phases(
     if !plan.found.is_empty() {
         let _ = units::found_city_candidates(s, &plan.found, events);
     }
+    units::leave_disbanded(s, &plan.disband, events);
     units::heal_and_fortify(s);
     units::wake_healed(s, events);
     units::finish_automation(s, &plan);
@@ -1062,6 +1066,7 @@ pub(crate) mod test_support {
         );
         occupation::return_unrelieved(&mut s, &mut events);
         let _ = units::found_city_candidates(&s, &plan.found, &mut events);
+        units::leave_disbanded(&mut s, &plan.disband, &mut events);
         units::heal_and_fortify(&mut s);
         units::wake_healed(&mut s, &mut events);
         units::finish_automation(&mut s, &plan);

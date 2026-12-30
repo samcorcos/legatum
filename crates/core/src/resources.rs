@@ -996,7 +996,7 @@ pub(crate) fn exportable_spare_all(
     }
     for u in state.units.values() {
         let idx = u.owner.0 as usize;
-        if idx >= n_players || !alive[idx] {
+        if idx >= n_players || !alive[idx] || u.disbanding {
             continue;
         }
         for r in Resource::STRATEGIC {
@@ -1465,7 +1465,7 @@ pub fn current_users(state: &GameState, p: PlayerId) -> Vec<(SupplyUser, Resourc
             }
         }
     }
-    for u in state.units_of(p) {
+    for u in state.staying_units_of(p) {
         if let Some(r) = unit_need_in(rules, u.kind) {
             out.push((SupplyUser::Unit { unit: u.id }, r));
         }
@@ -1497,7 +1497,7 @@ pub(crate) fn current_industry_users(
         return Vec::new();
     }
     let mut out = Vec::new();
-    for u in state.units_of(p) {
+    for u in state.staying_units_of(p) {
         for m in crate::industry::unit_manufactured_needs(u.kind) {
             out.push((SupplyUser::Unit { unit: u.id }, m));
         }
@@ -1536,7 +1536,7 @@ fn batch_input(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
 
 fn chips_in_use(state: &GameState, p: PlayerId) -> i32 {
     state
-        .units_of(p)
+        .staying_units_of(p)
         .filter(|u| crate::industry::unit_microchips_need(u.kind))
         .count() as i32
         + state
@@ -1597,7 +1597,7 @@ pub fn in_use(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
         .sum();
     // Siege is an additional user of the same unit (raw Iron outside industry mode).
     let units: i32 = state
-        .units_of(p)
+        .staying_units_of(p)
         .map(|u| {
             i32::from(unit_uses_resource_in(rules, u.kind, resource))
                 + i32::from(u.siege && siege_need_in(rules) == Some(resource))
@@ -1797,7 +1797,7 @@ impl ViewSupply {
             }
         }
         // Single pass over units and aircraft for in_use.
-        for u in state.units_of(player) {
+        for u in state.staying_units_of(player) {
             for r in Resource::STRATEGIC {
                 if unit_uses_resource_in(rules, u.kind, r) {
                     used_counts[r as usize] += 1;

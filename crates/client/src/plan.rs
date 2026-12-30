@@ -4058,7 +4058,6 @@ fn raze_forecast_single_pass(
     let mut units: Vec<(Option<UnitId>, PlayerId, Hex, bool)> = view
         .units
         .iter()
-        .filter(|u| !disbanded_units.contains(&u.id))
         .map(|u| (Some(u.id), u.owner, u.pos, u.military))
         .collect();
     let mut own_units: BTreeMap<UnitId, (Hex, UnitKind, bool)> = view
@@ -5174,6 +5173,9 @@ fn raze_forecast_single_pass(
             sim.schedule_governor(d.governor_next, egypt);
         }
     }
+
+    // A disbanding unit keeps its tile until combat is over (`units::leave_disbanded`).
+    units.retain(|&(id, ..)| id.is_none_or(|id| !disbanded_units.contains(&id)));
 
     // Phase 6 production in CityId order up to `city.id` (mirrors `process_cities_recorded`,
     // `process_city_step`, and `produce` in `crates/core/src/rules/cities.rs`).

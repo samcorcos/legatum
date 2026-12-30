@@ -785,7 +785,7 @@ pub(crate) fn supply_summary_with_raw(
         }
     }
     let mut siege_used = 0;
-    for u in state.units_of(player) {
+    for u in state.staying_units_of(player) {
         count_unit(u.kind);
         siege_used += i32::from(u.siege && crate::data::SIEGE_USES_IRON);
     }

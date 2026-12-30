@@ -33,6 +33,8 @@ pub struct UnitPlan {
     pub pillage: Vec<(PlayerId, UnitId)>,
     /// Phase 5.
     pub found: Vec<(PlayerId, UnitId)>,
+    /// Units on the map that leave after combat and elimination (`leave_disbanded`).
+    pub disband: Vec<(PlayerId, UnitId)>,
     /// Attackers that must hold until War starts next turn. Surprise wars already started
     /// before orders were collected, so their attackers can move this turn.
     pub awaiting_war: BTreeSet<UnitId>,
@@ -153,19 +155,42 @@ pub fn order_unit(order: &Order) -> Option<UnitId> {
     }
 }
 
-pub(super) fn remove_disbanded(state: &mut GameState, id: UnitId) {
-    if state.units.remove(&id).is_none() {
+/// A plane leaves its hangar at once. A unit on the map is only marked: it stays for this turn's
+/// combat and leaves in `leave_disbanded`, so disbanding never denies an enemy a kill or a capture.
+fn order_disband(state: &mut GameState, id: UnitId) {
+    if let Some(u) = state.units.get_mut(&id) {
+        u.disbanding = true;
+    } else {
         state.aircraft.retain(|a| a.id != id);
     }
 }
 
-fn disband(state: &mut GameState, player: PlayerId, id: UnitId, events: &mut Vec<Event>) {
-    remove_disbanded(state, id);
-    events.push(Event::UnitDisbanded {
-        unit: id,
-        owner: player,
+fn disbanded(unit: UnitId, owner: PlayerId) -> Event {
+    Event::UnitDisbanded {
+        unit,
+        owner,
         reason: "Disbanded by order".into(),
-    });
+    }
+}
+
+/// After combat and elimination: units ordered to disband leave if their owner still has them.
+/// One that was captured or turned barbarian this turn stays with its new owner.
+pub(super) fn leave_disbanded(
+    state: &mut GameState,
+    disbands: &[(PlayerId, UnitId)],
+    events: &mut Vec<Event>,
+) {
+    for &(player, id) in disbands {
+        let Some(u) = state.units.get_mut(&id) else {
+            continue;
+        };
+        if u.owner == player {
+            state.units.remove(&id);
+            events.push(disbanded(id, player));
+        } else {
+            u.disbanding = false;
+        }
+    }
 }
 
 /// Gold to upgrade a unit of this kind, if it has an upgrade.
@@ -712,7 +737,7 @@ pub(crate) fn validate_unit_order(
     {
         return if acted.insert(id) {
             let proj = projected.get_or_insert_with(|| state.clone());
-            remove_disbanded(proj, id);
+            order_disband(proj, id);
             Ok(())
         } else {
             Err(format!(
@@ -818,7 +843,7 @@ pub(crate) fn validate_unit_order(
         } => check_heal(state, u),
         Order::DisbandUnit { .. } => {
             let proj = projected.get_or_insert_with(|| state.clone());
-            remove_disbanded(proj, id);
+            order_disband(proj, id);
             Ok(())
         }
         Order::UpgradeUnit { .. } => {
@@ -1558,7 +1583,8 @@ pub fn apply_unit_orders(
                 if checked_path && view.is_none() {
                     view = Some(crate::view::order_check_view(state, player));
                 }
-                disband(state, player, id, events);
+                order_disband(state, id);
+                events.push(disbanded(id, player));
                 vision = None;
                 continue;
             };
@@ -1741,11 +1767,13 @@ pub fn apply_unit_orders(
                     }
                 }
                 Order::DisbandUnit { .. } => {
-                    if checked_path && view.is_none() {
-                        view = Some(crate::view::order_check_view(state, player));
-                    }
-                    disband(state, player, id, events);
-                    vision = None;
+                    order_disband(state, id);
+                    let u = state.units.get_mut(&id).expect("unit");
+                    u.goto = None;
+                    u.path.clear();
+                    u.path_stop_on_block = false;
+                    u.needs_orders = false;
+                    plan.disband.push((player, id));
                 }
                 Order::RangedAttack { target, .. } => {
                     let u = state.units.get_mut(&id).expect("unit");

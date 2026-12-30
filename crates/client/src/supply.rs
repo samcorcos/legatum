@@ -1771,44 +1771,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             .get(&city_id)
             .is_some_and(|set| set.iter().any(|&b| data::building_satisfies(b, required)))
     };
-    let disband_frees_spawn = |city: &legatum_core::view::CityView, item: ProductionItem| -> bool {
-        let ProductionItem::Unit { unit } = item else {
-            return false;
-        };
-        if data::is_aircraft(unit) || disbanded_units.is_empty() {
-            return false;
-        }
-        let military = data::unit_stats(unit).military;
-        let friendly =
-            |owner: legatum_core::PlayerId| crate::rel::team_of(view, owner) == Some(view.team);
-        let mut ring = Vec::with_capacity(7);
-        ring.push(city.pos);
-        ring.extend(city.pos.neighbors());
-        ring.into_iter().any(|pos| {
-            let Some(tile) = view.tile(pos) else {
-                return false;
-            };
-            if !tile.visible
-                || tile.terrain.and_then(|t| t.move_cost()).is_none()
-                || !crate::rel::can_enter(view, unit, tile.owner, false)
-            {
-                return false;
-            }
-            let mut had_disbanded = false;
-            for u in view.units.iter().filter(|u| u.pos == pos) {
-                if disbanded_units.contains(&u.id) {
-                    had_disbanded = true;
-                } else if !(friendly(u.owner) && u.military != military) {
-                    return false;
-                }
-            }
-            had_disbanded
-                && !view
-                    .cities
-                    .iter()
-                    .any(|c| c.pos == pos && !friendly(c.owner))
-        })
-    };
     let tile_occupied_by_enemy = |at: legatum_core::Hex| -> bool {
         if view
             .cities
@@ -2217,7 +2179,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             } else {
                                 false
                             };
-                            if raw_no_room && !disband_frees_spawn(c, q) {
+                            if raw_no_room {
                                 return false;
                             }
                             if let Some(b) = q_opt.and_then(|o| o.resource_blocker.as_deref())
