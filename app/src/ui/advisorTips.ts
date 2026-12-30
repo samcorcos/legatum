@@ -5,14 +5,14 @@
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
 import { distance, hexAt, hexEq, neighbors } from '../hex';
-import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, SIEGE_USES_IRON, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
-import { isIndustryMode } from '../industry';
+import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
-import { fixClause, suppliesAny, withArticle, withThe } from '../resources';
-import { siegeBlocker, upgradeCheck } from './UnitImprovements';
-import { pendingSpend } from './productionPurchases';
+import { STRATEGIC_RESOURCES, withArticle, withThe } from '../resources';
+import { COST, freeStock, materialShortage } from '../stockpile';
+import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
+import { pendingSpend, siegeSupplyKinds } from './productionPurchases';
 import { effectiveProduction, productionQueue } from '../orders';
 import { isExploring } from '../automation';
 import { clicksTo, clicksToCity, tileCycle } from '../map/tileCycle';
@@ -21,18 +21,19 @@ import { pluralName, upperFirst, verbFor } from '../plural';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, Resource, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
-import { freeGold } from '../deals';
+import { dealsOn, freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
+import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
 import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
 import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
 
-/** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
+/** A build a tip may name: one short of a material, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
 
 
@@ -332,10 +333,10 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
 
 /**
  * At war beside a walled enemy city with no unit that can break Walls (rules, combat "Breakable Walls"): units without
- * Siege do half damage to Walls. Siege is equipped on a unit in your own territory once Mathematics is known, using 1
+ * Siege do half damage to Walls. Siege is equipped on a unit in your own territory once Mathematics is known, for 10
  * Iron, and is easy to miss because it sits under the unit's Improve section. The tip names the step that is missing:
  * Mathematics, a unit to equip, Iron, or a unit back in your territory. Iron comes before the trip home: a unit is
- * sent back only when there is Iron for it to use there.
+ * sent back only when there is enough Iron.
  */
 function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   const mine = v.units.filter((u) => u.owner === v.me && landMilitary(u) && u.hp > 0);
@@ -369,12 +370,11 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
         : [{ instruction: `${click(touch)} Research and plan a path to ${mathLabel}.`, target: { kind: 'control', name: 'research' } }] };
   }
   const byDistance = [...mine].sort((a, b) => distance(a.pos, target.pos) - distance(b.pos, target.pos) || a.id - b.id);
-  const industry = isIndustryMode(v);
-  // Gold and Iron (or Steel in Industry) this turn's orders already use can block the button too, as on the unit's card.
+  // Gold and materials this turn's orders already use can block the button too, as on the unit's card.
   const spend = pendingSpend(v, [...orders], []);
   const ready = byDistance.find((u) => {
-    const { gold, supply, steel, machines } = spend.available({ type: 'UpgradeSiege', unit: u.id });
-    return u.siege_offer && !siegeBlocker(u, v, gold, supply, steel, machines) && !cityFireIsLethal(v, u);
+    const { gold, stock } = spend.available({ type: 'UpgradeSiege', unit: u.id });
+    return u.siege_offer && !siegeBlocker(u, v, gold, stock) && !cityFireIsLethal(v, u);
   });
   if (ready) {
     const name = itemName({ kind: 'Unit', unit: ready.kind }, faction);
@@ -386,35 +386,21 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
         { instruction: `${click(touch)} Siege.`, target: { kind: 'control', name: 'siege' } }] };
   }
   const blockers = byDistance.map((u) => {
-    const { gold, supply, steel, machines } = spend.available({ type: 'UpgradeSiege', unit: u.id });
-    return siegeBlocker(u, v, gold, supply, steel, machines) ? (u.siege_offer?.blocker ?? '') : '';
+    const { gold, stock } = spend.available({ type: 'UpgradeSiege', unit: u.id });
+    return siegeBlocker(u, v, gold, stock) ?? '';
   });
   // A unit that city fire destroys this turn never makes the trip.
   const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory') && !cityFireIsLethal(v, u));
-  if (industry) {
-    const iv = v.industry;
-    const baseSteelSpare = iv
-      ? iv.steel_supply - (iv.steel_direct_used ?? 0) - (iv.steel_reserved ?? 0) - iv.machines_used - (iv.machines_reserved ?? 0)
-      : 0;
-    const outsideBal = outside ? spend.available({ type: 'UpgradeSiege', unit: outside.id }) : null;
-    const noSteel = !!outside && SIEGE_USES_IRON && baseSteelSpare - (outsideBal?.steel ?? 0) - (outsideBal?.machines ?? 0) < 1;
-    if (noSteel || blockers.some((b) => b.includes('Steel'))) {
-      const forgeName = faction === 'Germany' ? 'Ruhr Foundry' : 'Forge';
-      return { key, kind: 'siege', title: 'Get Steel to equip Siege',
-        why: `${walls} Each unit needs 1 spare Steel to equip Siege.`,
-        steps: [{ instruction: `Build a working ${forgeName} (1 Iron → 1 Steel).`, target: null }] };
-    }
-  } else {
-    // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
-    // names Iron. Walking it home is no use with none to spare, so the Iron is checked here as well.
-    const spareIron = v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
-    const noIron = !!outside && SIEGE_USES_IRON && (spend.available({ type: 'UpgradeSiege', unit: outside.id }).supply.get('Iron') ?? 0) >= spareIron;
-    if (noIron || blockers.some((b) => b.includes('Iron'))) {
-      const iron = v.supply?.find((s) => s.resource === 'Iron');
-      return { key, kind: 'siege', title: 'Get Iron to equip Siege',
-        why: `${walls} Each unit needs 1 spare Iron to equip Siege.`,
-        steps: [{ instruction: fixClause('Iron', !!iron && suppliesAny(iron), faction), target: null }] };
-    }
+  // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
+  // names the material. Walking it home is no use without enough, so that is checked here as well.
+  const material = siegeSupplyKinds(v)[0];
+  const lack = (outside && materialShortage(spend.available({ type: 'UpgradeSiege', unit: outside.id }).stock, siegeSupplyKinds(v)))
+    ?? blockers.find((b) => b.includes(`${COST} ${material}:`))?.replace(/^Siege: n/, 'N');
+  if (lack) {
+    // With none coming in, the shortage itself says how to get some. Only a raw resource is sold in deals.
+    const wait = !/\bready in\b/.test(lack) ? ''
+      : dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? ` Wait, or buy ${material} in a deal.` : ` Wait for more ${material}.`;
+    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: null }] };
   }
   const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && isOccupied(c))), outside.pos);
   if (outside && home) {
@@ -567,13 +553,10 @@ function garrisonTip(v: PlayerView, locks: LockLog): Tip | null {
 function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], placingTile: number | null): Tip | null {
   const cities = buildCities(v);
   if (!cities.length) return null;
-  for (const s of v.supply ?? []) {
-    if (!s.revealed) continue;
-    const none = !(s.deposits?.length) && s.supplied.total <= 0;
-    const short = (s.idle?.length ?? 0) > 0;
-    if (!none && !short) continue;
-    const r: Resource = s.resource;
-    const reason = short ? `You are short of ${r}: ${s.idle![0]} needs it.` : `You have no ${r}, and some units and buildings need it.`;
+  for (const r of STRATEGIC_RESOURCES) {
+    const s = v.stockpiles?.find((row) => row.kind === r);
+    if (!s?.revealed || s.deposits?.length || s.income.total > 0 || freeStock(s) >= COST) continue;
+    const reason = `Some units and buildings cost ${COST} ${r}, and you don’t have enough.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
@@ -617,7 +600,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const buy = plan?.flatMap((o) => {
     if (o.type !== 'BuyItem') return [];
     const city = buildCities(v).find((c) => c.id === o.city && c.occupation_lock == null);
-    const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && canStart(x));
+    const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && canStart(x) && !x.buy_blocker);
     return city && option ? [{ city, item: o.item }] : [];
   })[0];
   if (buy) {
@@ -649,14 +632,14 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   for (const id of planned) {
     const unit = v.units.find((u) => u.id === id && u.owner === v.me && u.occupation_lock == null);
     if (!unit) continue;
-    const { gold, supply, machines, steel, munitions, microchips } = spend.available({ type: 'UpgradeUnit', unit: id });
-    const check = upgradeCheck(unit, v, gold, supply, machines, steel, munitions, microchips);
+    const { gold, stock } = spend.available({ type: 'UpgradeUnit', unit: id });
+    const check = upgradeCheck(unit, v, gold, stock);
     const liveTarget = check && !check.blocker && check.cost != null ? check.to : null;
     // A doomed unit's card offers no Upgrade (#1632), unless the upgrade itself saves it.
     if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit, liveTarget)) continue;
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
-    const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(check.cost)} Gold`;
+    const priceText = upgradePrice(v, check);
     return { key: 'upgrade', kind: 'upgrade', title: `Upgrade your ${name}`,
       why: `Your ${name} can upgrade to ${to} ${priceText}.`, detail: spendingNote(v, orders),
       current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,

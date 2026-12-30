@@ -2,8 +2,8 @@
 
 use crate::goal_actions;
 use crate::scripted::Planner;
-use legatum_core::view::{CityView, UnitView};
-use legatum_core::{BuildingKind, CityId, Faction, Hex, Order, data, goals};
+use legatum_core::view::{CityView, PlayerView, UnitView};
+use legatum_core::{BuildingKind, CityId, Faction, Hex, Order, UnitId, data, goals};
 
 /// Garrison expected for a retired Sparta army, and denial value per missing defender.
 const RETIRED_FULL_GARRISON: i32 = 3;
@@ -16,8 +16,77 @@ pub(crate) const DENIAL_CAMP_RANGE: i32 = 4;
 const WILD_APPROACH_STEPS: i32 = 8;
 const WILD_ARRIVAL_MIN_HP: i32 = 40;
 
+/// XP a soldier earns in a turn: attacking a city at War gives [`data::XP_CITY_ATTACK`], with
+/// some turns lost to marching and healing; at Peace only the odd Barbarian comes near.
+const STUDENT_XP_AT_WAR: i32 = 2;
+const STUDENT_XP_AT_PEACE_PER_TEN_TURNS: i32 = 3;
+/// Turns to walk home to an Agoge, and to build one first.
+const RETIRE_WALK_TURNS: i32 = 5;
+const AGOGE_BUILD_TURNS: i32 = 10;
+
+fn soldier(u: &UnitView) -> bool {
+    let stats = data::unit_stats(u.kind);
+    stats.military && u.kind != legatum_core::UnitKind::Scout && !data::is_aircraft(u.kind)
+}
+
+/// The soldiers nearest to being the veterans Sparta still owes, most experienced first. Only
+/// units one level short or better count: an Agoge trains new ones to that level.
+pub(crate) fn students(v: &PlayerView, skip: impl Fn(UnitId) -> bool) -> Vec<&UnitView> {
+    let Some(r) = v.actions.retire.as_ref() else {
+        return Vec::new();
+    };
+    let mut out: Vec<&UnitView> = v
+        .units
+        .iter()
+        .filter(|u| u.owner == v.me && soldier(u) && u.level + 1 >= r.level && !skip(u.id))
+        .collect();
+    out.sort_by_key(|u| (std::cmp::Reverse((u.level >= r.level, u.xp)), u.id));
+    out.truncate(usize::from(r.target.saturating_sub(r.retired)));
+    out
+}
+
+/// Turns until Sparta can have retired the veterans it owes.
+pub(crate) fn retire_turns(v: &PlayerView, skip: impl Fn(UnitId) -> bool) -> Option<i32> {
+    let r = v.actions.retire.as_ref()?;
+    let owed = usize::from(r.target.saturating_sub(r.retired));
+    let level_xp = |level: u8| data::PROMOTION_XP[usize::from(level) - 1];
+    let (goal, start) = (level_xp(r.level), level_xp(r.level - 1));
+    let at_war = v
+        .players
+        .iter()
+        .any(|p| p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
+    let train = |xp: i32| {
+        let missing = (goal - xp).max(0);
+        if at_war {
+            missing / STUDENT_XP_AT_WAR
+        } else {
+            missing * 10 / STUDENT_XP_AT_PEACE_PER_TEN_TURNS
+        }
+    };
+    let build = if r.shrines.is_empty() {
+        AGOGE_BUILD_TURNS
+    } else {
+        0
+    };
+    // They train side by side, so the last of them sets the time. One still to be recruited
+    // starts at the Agoge's level, once there is an Agoge.
+    let class = students(v, skip);
+    let recruit = if class.len() < owed {
+        build + train(start)
+    } else {
+        0
+    };
+    let last = class
+        .iter()
+        .filter(|u| u.level < r.level)
+        .map(|u| train(u.xp.map_or(start, |xp| xp as i32)))
+        .max()
+        .unwrap_or(0);
+    Some(RETIRE_WALK_TURNS + last.max(build).max(recruit))
+}
+
 impl Planner<'_> {
-    // ---------- Sparta: Honour the Fallen ----------
+    // ---------- Sparta: Honour the Veterans ----------
 
     fn city_has_agoge(c: &CityView) -> bool {
         c.detail
@@ -117,7 +186,8 @@ impl Planner<'_> {
         }
     }
 
-    /// Bring veterans to the nearest Agoge city in the retirement window once enough exist.
+    /// Bring veterans to the nearest Agoge city in the retirement window: each as he qualifies
+    /// when the rest are in training, otherwise once enough exist.
     pub(crate) fn gather_veterans(&mut self) {
         let Some(r) = self.view().actions.retire.clone() else {
             return;
@@ -136,7 +206,11 @@ impl Planner<'_> {
             })
             .collect();
         let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
-        if need == 0 || veterans.len() < need || !goal_actions::retire_window(self.view(), hard) {
+        let skip = |id| self.unit_protected_by_allocation(id);
+        if need == 0
+            || !goal_actions::enough_to_retire(self.view(), veterans.len(), need, skip)
+            || !goal_actions::retire_window(self.view(), hard)
+        {
             return;
         }
         let shrines: Vec<Hex> = self.agoge_cities().iter().map(|c| c.pos).collect();

@@ -13,7 +13,7 @@
 //!   `Tile::terrain_improvement` records the built terrain kind so on hidden-resource reveal or
 //!   ownership transfer, a matching kind carries over — bare-Hill Mine -> Iron/Coal Mine — while a
 //!   mismatched terrain improvement keeps paying its terrain yield without granting free resource
-//!   yields or supply until replaced by building the resource works), Lumber Mill on Forest
+//!   yields or income until replaced by building the resource works), Lumber Mill on Forest
 //!   (Machinery, +1 Production), and Aquaculture on Coast (Green Revolution, +1 Food,
 //!   un-pillageable). Non-resource terrain improvements do not auto-upgrade and do not gain the
 //!   Railways Mine bonus.
@@ -21,8 +21,8 @@
 //!   worked tiles can be improved; tiles claimed beyond that block rivals and yield nothing).
 //! - An improved resource tile yields its resource bonus, plus its upgrade bonus once the owner
 //!   knows the improvement's upgrade technology (`upgrade_tech`).
-//! - Supply: a known strategic deposit inside the borders supplies 2, and a Mine on it adds 1
-//!   (`resources::SUPPLY_PER_MINE`, or +2 for Germany).
+//! - Stockpile income: a known strategic deposit inside the borders pays 2 a turn, 3 with a Mine on
+//!   it (`resources::SUPPLY_PER_DEPOSIT`, `SUPPLY_PER_MINE`; Germany gets double).
 //! - Razing a city or founding a city on an improved tile clears `Tile::improved`; a captured
 //!   city's improved land passes to the captor.
 

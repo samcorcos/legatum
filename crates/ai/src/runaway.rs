@@ -76,7 +76,7 @@ pub(crate) fn unit_army_value(u: &UnitView) -> i32 {
     if !u.military || u.kind == UnitKind::Scout || data::is_aircraft(u.kind) {
         return 0;
     }
-    legatum_core::army::combat_value(u.strength, u.ranged, u.hp, u.level, false)
+    legatum_core::army::combat_value(u.strength, u.ranged, u.hp, u.level)
 }
 
 /// The runaway score of `team` from public numbers, before the strict-leader test.
@@ -368,8 +368,7 @@ impl Planner<'_> {
                     / 100)
                     .max(1);
                 let count = (p.gold.max(0) / cost).min(p.cities as i32);
-                let value =
-                    legatum_core::army::combat_value(stats.strength, stats.ranged, 100, 0, false);
+                let value = legatum_core::army::combat_value(stats.strength, stats.ranged, 100, 0);
                 let known = cities.iter().filter(|c| c.owner == p.id).count() as u32;
                 (
                     p.id,
@@ -716,6 +715,23 @@ impl Planner<'_> {
             });
         }
         if self.difficulty != AiDifficulty::Hard {
+            return None;
+        }
+        // Suppress unreachable late joiners ONLY when the pact has already launched, OR the
+        // target is on a Victory Hold and at least 1 standing member is already in the pact
+        // (Hold launches with 1 standing member, so an unreachable joiner adds zero launch
+        // capacity). Pre-launch pledges and already-warring members are preserved.
+        let has_standing_member = if pact.parts.is_empty() {
+            !pact.members.is_empty()
+        } else {
+            pact.parts.iter().any(|part| part.counted)
+        };
+        let late_join_without_launch_value = pact.launched.is_some()
+            || (crate::hold::rival_hold_of(v, pact.target).is_some() && has_standing_member);
+        if late_join_without_launch_value
+            && !v.teams_at_war(v.team, pact.target)
+            && !self.can_strike_war_target(pact.target)
+        {
             return None;
         }
         let chance = (self.wariness(v.team, pact.target) / 2).clamp(0, 100);

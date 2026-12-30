@@ -2,14 +2,13 @@ import { expect, it } from 'vitest';
 import { industryForecast, nestBuildingUpgrades, progressText, queueEditBlocker, unavailableText, unitLines, withUnavailable } from './productionChoices';
 import { itemName } from '../data';
 import type { ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
-it('forecasts every worked Farm and the Machines and road capacity lost to synthetic Niter', () => {
+it('forecasts every worked Farm, and the Steel and road capacity lost to synthetic Niter', () => {
   const works = { item: { kind: 'Building', building: 'FertilizerWorks' }, fertilizer_food: 12,
     fertilizer_farms: Array.from({ length: 6 }, (_, q) => ({ q, r: 0 })) } as ProductionOption;
-  expect(industryForecast(works, 1)).toBe('+12 Food from 6 Farms · +2 per working Farm · uses 1 Niter');
-  const plant = { item: { kind: 'Building', building: 'HaberBoschPlant' }, plant_machines_after: 0 } as ProductionOption;
-  expect(industryForecast(plant, 1, { steel_supply: 1, steel_used: 0, machines_supply: 1, machines_used: 0,
-    active_corridors: [{ from: 1, to: 2, production: 7 }] }))
-    .toBe('−1 Steel permanently · +2 Niter · Machines 1 → 0 · ends 7 Production by road');
+  expect(industryForecast(works, 1)).toBe('+12 Food from 6 Farms · +2 per working Farm');
+  const plant = { item: { kind: 'Building', building: 'HaberBoschPlant' } } as ProductionOption;
+  expect(industryForecast(plant, 1, { active_corridors: [{ from: 1, to: 2, production: 7 }] }))
+    .toBe('+2 Niter a turn · −1 Steel a turn · ends 7 Production by road');
 });
 const option = (unit: UnitKind) => ({ item: { kind: 'Unit', unit } }) as ProductionOption;
 it('folds only available superior successors and keeps every old choice discoverable', () => {
@@ -141,7 +140,7 @@ it('blocks queue moves and removes that strand dependent buildings while preserv
       { item: granary } as ProductionOption,
       { item: mill } as ProductionOption,
       { item: walls } as ProductionOption,
-      { item: musket, resource_blocker: 'No Niter to spare: all 1 in use.', supply_need: 'Niter' } as ProductionOption,
+      { item: musket, resource_blocker: 'Needs 10 Niter: you have 4. +2 a turn, ready in 3 turns.', supply_need: 'Niter' } as ProductionOption,
     ],
     unavailable: [
       { item: works, cost: 220, reason: 'Requires Mill', prerequisite_building: 'Mill', production_banked: 0 },
@@ -188,9 +187,9 @@ it('blocks queue moves and removes that strand dependent buildings while preserv
 
   // Supply-blocked unit cannot be moved to or left at the head.
   expect(queueEditBlocker(ctx, [spear, musket], [musket, spear], { kind: 'move' }))
-    .toBe('Musketman can’t start yet: needs Niter.');
+    .toBe('Musketman can’t start yet: needs 10 Niter.');
   expect(queueEditBlocker(ctx, [spear, musket], [musket], { kind: 'remove', index: 0 }))
-    .toBe('Musketman can’t start yet: needs Niter. Remove Musketman first.');
+    .toBe('Musketman can’t start yet: needs 10 Niter. Remove Musketman first.');
 
   // Continuing building at head cannot move back if it can no longer start fresh.
   const continuingCtx = {

@@ -6,7 +6,9 @@ use crate::purchase_defense::purchased_defender;
 use crate::scripted::{Planner, tag};
 use legatum_core::data;
 use legatum_core::view::{CityDetail, CityView, ProductionOption, UnitView};
-use legatum_core::{AiDifficulty, BuildingKind, Faction, Hex, Order, ProductionItem, UnitKind};
+use legatum_core::{
+    AiDifficulty, BuildingKind, Faction, Hex, Order, ProductionItem, SupplyKind, UnitKind,
+};
 #[cfg(test)]
 use legatum_core::{CityId, PlayerView};
 
@@ -640,18 +642,16 @@ impl Planner<'_> {
                     return None;
                 }
                 let cost = option.buy_cost.filter(|cost| *cost <= available)?;
-                // Discretionary replacement must not consume Iron/Coal/Machines reserved for
-                // Industry buildings or Bombers; emergency rescues and Defend buys retain their
-                // exception.
-                if self.view().rule_experiments.industry && !self.defend_buy_cities.contains(&city)
-                {
+                // A discretionary replacement must not take materials other orders or the Bombers
+                // need; emergency rescues and Defend buys retain their exception.
+                if !self.defend_buy_cities.contains(&city) {
                     let other_orders: Vec<Order> = orders
                         .iter()
                         .enumerate()
                         .filter(|&(j, _)| j != index && !removed.contains(&j))
                         .map(|(_, o)| o.clone())
                         .collect();
-                    if self.industry_discretionary_unit_blocked_with(wanted, &other_orders) {
+                    if self.materials_refuse(wanted, &other_orders) {
                         return None;
                     }
                 }
@@ -1379,12 +1379,7 @@ impl Planner<'_> {
             self.ctx.own_cities.iter().copied().enumerate().collect();
         // Allocate scarce Oil to the highest-valued option across aircraft, ground, and Labs.
         let oil = legatum_core::resources::Resource::Oil;
-        let spare_oil = self
-            .view()
-            .supply
-            .iter()
-            .find(|s| s.resource == oil)
-            .map_or(0, |s| s.spare.max(0));
+        let spare_oil = self.stock_left().uses(SupplyKind::Oil);
         let can_assign = |c: &CityView| {
             c.detail.as_ref().is_some_and(|d| {
                 crate::provinces::open_to_orders(d)
@@ -1490,6 +1485,9 @@ impl Planner<'_> {
         self.keep_guard_builds();
         if self.difficulty == AiDifficulty::Hard {
             self.air_orders_claim_oil_first();
+            if self.view().rule_experiments.industry {
+                self.keep_for_units(&tally);
+            }
         }
         self.drop_set_production_blocked_by_buys();
         // The reserve ledger closes the turn: troops the runway can't pay for pause in
@@ -1679,17 +1677,11 @@ impl Planner<'_> {
         self.orders.retain(|_| !iter.next().unwrap_or(false));
     }
 
-    /// Whether replacing `city_id`'s production with `required` fits remaining strategic supply
+    /// Whether replacing `city_id`'s production with `required` fits the materials left
     /// after surviving `self.orders` (avoiding displacing a legal fallback with an order that
     /// `supply::within_budget` would later drop).
-    fn reserved_set_production_fits_supply(
-        &self,
-        city_id: legatum_core::CityId,
-        required: ProductionItem,
-    ) -> bool {
-        if self.view().supply.is_empty()
-            || crate::supply::item_need_for_view(self.view(), required).is_none()
-        {
+    fn materials_cover(&self, city_id: legatum_core::CityId, required: ProductionItem) -> bool {
+        if crate::supply::starts_freely(self.view(), required) {
             return true;
         }
         let mut candidate: Vec<Order> = self
@@ -1786,7 +1778,7 @@ impl Planner<'_> {
                         .options
                         .iter()
                         .any(|o| o.item == required && o.resource_blocker.is_none())
-                        && self.reserved_set_production_fits_supply(city_id, required)
+                        && self.materials_cover(city_id, required)
                     {
                         clear_city_prod(&mut self.orders);
                         self.orders.push(Order::SetProduction {
@@ -1805,7 +1797,7 @@ impl Planner<'_> {
     fn factory_armour_bonus(&self, c: &CityView, unit: UnitKind) -> i32 {
         if !self.view().rule_experiments.industry
             || !legatum_core::industry::unit_machines_need(unit)
-            || self.remaining_spare_machines() < 1
+            || self.stock_left().uses(SupplyKind::Machines) < 1
             || !self
                 .view()
                 .industry
@@ -1820,11 +1812,7 @@ impl Planner<'_> {
             .iter()
             .filter(|u| legatum_core::industry::unit_machines_need(u.kind))
             .count() as i32;
-        let target = self
-            .view()
-            .industry
-            .as_ref()
-            .map_or(1, |ind| (ind.machines_supply / 2).max(1));
+        let target = (self.stock_left().uses_soon(SupplyKind::Machines) / 2).max(1);
         if armour < target {
             350
         } else if armour < 2 {
@@ -1834,172 +1822,107 @@ impl Planner<'_> {
         }
     }
 
-    /// Remaining spare strategic supply of `resource` after already-queued orders in `self.orders`,
-    /// using the shared `supply::spare_after` accounting path.
-    pub(crate) fn remaining_spare_resource(&self, resource: legatum_core::Resource) -> i32 {
-        crate::supply::spare_after(self.view(), &self.orders)
-            .get(&resource)
-            .copied()
-            .unwrap_or(0)
-            .max(0)
+    /// The materials left after the orders already queued in `self.orders`.
+    pub(crate) fn stock_left(&self) -> crate::supply::Stock {
+        crate::supply::Stock::after(self.view(), &self.orders)
     }
 
-    /// Remaining spare `Machines` supply in `industry` mode after already-queued orders in
-    /// `self.orders`, using the shared `supply::spare_after_with_machines` accounting path.
-    pub(crate) fn remaining_spare_machines(&self) -> i32 {
-        crate::supply::spare_after_with_machines(self.view(), &self.orders)
-            .1
-            .max(0)
+    /// Whether `orders` leave too little for a discretionary purchase of `unit`: a material it
+    /// needs is short, or a ground unit would take one the Bombers wait for.
+    fn materials_refuse(&self, unit: UnitKind, orders: &[Order]) -> bool {
+        let needs = crate::supply::item_needs(self.view(), ProductionItem::Unit { unit });
+        !needs.is_empty()
+            && (!crate::supply::Stock::after(self.view(), orders).covers(&needs)
+                || (!data::is_aircraft(unit) && self.bombers_need(&needs, orders)))
     }
 
-    /// Whether a discretionary combat unit purchase/build of `unit` in `industry` mode would
-    /// consume Iron/Coal reserved for waiting Forges/Factories, exceed spare `Machines`, or breach
-    /// the Bomber `Machines` reserve against `orders`.
-    pub(crate) fn industry_discretionary_unit_blocked_with(
-        &self,
-        unit: UnitKind,
-        orders: &[Order],
-    ) -> bool {
+    /// Whether the uses of a material covered soon are kept for Bombers once Air Power is known
+    /// or being researched: Oil, or in Industry the Machines that Armour and aircraft share.
+    fn bombers_need(&self, needs: &[SupplyKind], orders: &[Order]) -> bool {
         let v = self.view();
-        if !v.rule_experiments.industry {
-            return false;
-        }
-        if legatum_core::industry::unit_microchips_need(unit) {
-            let budget = crate::supply::AirBudget::after(v, orders);
-            return !budget.can_add_chip()
-                || (legatum_core::industry::unit_munitions_need(unit)
-                    && budget.spare_munitions() < 1);
-        }
-        let (spare, machines_spare) = crate::supply::spare_after_with_machines(v, orders);
-        if legatum_core::industry::unit_machines_need(unit) {
-            if machines_spare < 1 {
-                return true;
-            }
-            if !data::is_aircraft(unit)
-                && self.difficulty == AiDifficulty::Hard
-                && (self.decisions.air_offense & 2) != 0
-            {
-                let bomber_want = crate::supply_value::industry_bomber_machines_reserve(v, orders);
-                if bomber_want > 0 && machines_spare <= bomber_want {
-                    return true;
-                }
-            }
-        }
-        if let Some(res) = legatum_core::resources::unit_need_in(v.rule_experiments, unit)
-            && matches!(
-                res,
-                legatum_core::Resource::Iron | legatum_core::Resource::Coal
-            )
-        {
-            let floor = crate::supply_value::industry_building_reserve_after(v, orders, res);
-            let left = spare.get(&res).copied().unwrap_or(0).max(0);
-            if left <= floor {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Discretionary Iron/Coal reserve check in `industry` mode: protects foundational Forge and
-    /// Factory supply slots from routine ground upgrades without blocking emergency frontline
-    /// defense upgrades (`defend_op.rs`).
-    pub(crate) fn industry_reserve_blocks_upgrade(&self, u: &UnitView) -> bool {
-        if !self.view().rule_experiments.industry {
-            return false;
-        }
-        let Some(res) = u.upgrade_need else {
-            return false;
+        let kind = if v.rule_experiments.industry {
+            SupplyKind::Machines
+        } else {
+            SupplyKind::Oil
         };
-        if !matches!(
-            res,
-            legatum_core::Resource::Iron | legatum_core::Resource::Coal
-        ) {
-            return false;
-        }
-        let reserve =
-            crate::supply_value::industry_building_reserve_after(self.view(), &self.orders, res);
-        self.remaining_spare_resource(res) <= reserve
-    }
-
-    /// Remaining spare Oil after already-queued Oil-consuming upgrades and unit purchases.
-    fn remaining_spare_oil(&self) -> i32 {
-        let v = self.view();
-        let base = v
-            .supply
-            .iter()
-            .find(|s| s.resource == legatum_core::Resource::Oil)
-            .map_or(0, |s| s.spare);
-        let used = self
-            .orders
-            .iter()
-            .filter(|o| match o {
-                Order::UpgradeUnit { unit } => {
-                    v.units.iter().find(|u| u.id == *unit).is_some_and(|u| {
-                        let uses_oil = |k: UnitKind| {
-                            if v.rule_experiments.industry {
-                                legatum_core::industry::unit_machines_need(k)
-                            } else {
-                                legatum_core::resources::unit_need_in(v.rule_experiments, k)
-                                    == Some(legatum_core::Resource::Oil)
-                            }
-                        };
-                        !uses_oil(u.kind) && u.upgrade_to.is_some_and(uses_oil)
-                    })
-                }
-                Order::BuyItem {
-                    item: ProductionItem::Unit { unit },
-                    ..
-                } => {
-                    legatum_core::resources::unit_need_in(v.rule_experiments, *unit)
-                        == Some(legatum_core::Resource::Oil)
-                }
-                _ => false,
-            })
-            .count() as i32;
-        (base - used).max(0)
-    }
-
-    /// Reserve up to 3 Oil for Bombers once AirPower is known or being researched, so ground
-    /// Oil units and upgrades (Trench Infantry, Early Tank, Howitzer) do not starve Bomber builds.
-    /// In `industry` mode, `Machines` (`min(Steel, Oil)`) is tighter and shared exclusively by
-    /// Armour and Aircraft, so reserve at most 1–2 Machines slots (only when a working Factory
-    /// city has hangar space) to avoid starving Tanks completely.
-    pub(crate) fn bomber_oil_reserved(&self, need: Option<legatum_core::Resource>) -> bool {
-        if need != Some(legatum_core::Resource::Oil)
+        if !needs.contains(&kind)
             || self.difficulty != AiDifficulty::Hard
             || (self.decisions.air_offense & 2) == 0
         {
             return false;
         }
-        let v = self.view();
-        let air_ready = v.research.known.contains(&legatum_core::TechId::AirPower)
-            || v.research.current == Some(legatum_core::TechId::AirPower);
-        if !air_ready {
-            return false;
-        }
-        if v.rule_experiments.industry {
-            let want = crate::supply_value::industry_bomber_machines_reserve(v, &self.orders);
-            return want > 0 && self.remaining_spare_machines() <= want;
-        }
-        let own_bombers = v
-            .aircraft
-            .iter()
-            .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
-            .count() as i32;
-        let want = (3 - own_bombers).max(0);
-        want > 0 && self.remaining_spare_oil() <= want
+        let want = crate::supply_value::bomber_reserve(v, orders);
+        want > 0 && crate::supply::Stock::after(v, orders).uses_soon(kind) <= want
     }
 
-    /// Shared Oil admission check for ground unit upgrades (`modernization.rs` and `military.rs`),
+    /// Shared check for ground unit upgrades (`modernization.rs`, `military.rs`, `defend_op.rs`),
     /// applied before spending Gold or marking the unit acted.
-    pub(crate) fn bomber_oil_blocks_upgrade(&self, u: &UnitView) -> bool {
-        let rules = self.view().rule_experiments;
-        let old_oil = legatum_core::resources::unit_need_in(rules, u.kind)
-            == Some(legatum_core::Resource::Oil);
-        let new_oil = u.upgrade_to.is_some_and(|to| {
-            legatum_core::resources::unit_need_in(rules, to) == Some(legatum_core::Resource::Oil)
-        });
-        new_oil && !old_oil && self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
+    pub(crate) fn bombers_block_upgrade(&self, u: &UnitView) -> bool {
+        u.upgrade_to.is_some_and(|to| {
+            let needs = legatum_core::industry::upgrade_supply_needs(
+                self.view().rule_experiments,
+                u.kind,
+                to,
+            );
+            self.bombers_need(&needs, &self.orders)
+        })
+    }
+
+    /// What `c` saves for when it does better to bank its Production than to train `unit`: the
+    /// materials for a stronger unit of the same line come in before the bank is full.
+    fn saves_for_better(&self, ci: usize, c: &CityView, unit: UnitKind) -> Option<Vec<SupplyKind>> {
+        let v = self.view();
+        let d = c.detail.as_ref().filter(|_| self.ctx.threat[ci] == 0)?;
+        let room = (d.idle_production_cap - d.production_stored) / d.yields.total.production.max(1);
+        let stock = self.stock_left();
+        std::iter::successors(data::unit_stats(unit).upgrades_to, |u| {
+            data::unit_stats(*u).upgrades_to
+        })
+        .take_while(|&u| {
+            data::unit_requires(v.rule_experiments, u).is_none_or(|t| v.research.known.contains(&t))
+        })
+        .filter(|&u| {
+            !legatum_core::industry::unit_machines_need(u)
+                || v.industry
+                    .as_ref()
+                    .is_none_or(|ind| ind.factory_cities.contains(&c.id))
+        })
+        .map(|better| crate::supply::item_needs(v, ProductionItem::Unit { unit: better }))
+        .find(|needs| stock.turns_until(needs).is_some_and(|t| t > 0 && t <= room))
+    }
+
+    /// Have the works leave one use of a material for each city that saves for a unit with it.
+    fn keep_for_units(&mut self, tally: &Tally) {
+        let v = self.view();
+        let mut uses = std::collections::BTreeMap::new();
+        for (ci, c) in self.ctx.own_cities.iter().enumerate() {
+            let Some(d) = c.detail.as_ref() else {
+                continue;
+            };
+            if crate::supply_value::effective_city_producing(c, &self.orders)
+                .is_some_and(|item| !crate::supply::item_needs(v, item).is_empty())
+            {
+                continue;
+            }
+            let saving = d.options.iter().find_map(|opt| {
+                let ProductionItem::Unit { unit } = opt.item else {
+                    return None;
+                };
+                let needs = self.saves_for_better(ci, c, unit).filter(|_| {
+                    composition::is_combat(unit) && !self.troop_unfunded(ci, c, unit)
+                })?;
+                (self.item_value(ci, c, opt, tally) > 0).then_some(needs)
+            });
+            for kind in saving.into_iter().flatten() {
+                *uses.entry(kind).or_default() += 1;
+            }
+        }
+        for s in &v.stockpiles {
+            let keep = uses.get(&s.kind).copied().unwrap_or(1) * legatum_core::stockpile::COST;
+            if keep != s.keep {
+                self.orders.push(Order::SetReserve { kind: s.kind, keep });
+            }
+        }
     }
 
     /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
@@ -2071,7 +1994,7 @@ impl Planner<'_> {
                     | Order::BuyItem { city, .. } if *city == id)
             })
         };
-        let oil = Some(legatum_core::Resource::Oil);
+        let holds = |i| crate::supply::item_needs(v, i).contains(&SupplyKind::Oil);
         let building = self
             .ctx
             .own_cities
@@ -2103,9 +2026,7 @@ impl Planner<'_> {
                 {
                     return None;
                 }
-                let holds_oil = d
-                    .producing
-                    .is_some_and(|i| crate::supply::item_need_for_view(v, i) == oil);
+                let holds_oil = d.producing.is_some_and(holds);
                 Some((!holds_oil, -d.yields.total.production, c.id, item))
             })
             .collect();
@@ -2332,7 +2253,7 @@ impl Planner<'_> {
                     | Order::BuyItem { city, .. } if *city == id)
             })
         };
-        let oil = Some(legatum_core::Resource::Oil);
+        let holds = |i| crate::supply::item_needs(v, i).contains(&SupplyKind::Oil);
         let building = self
             .ctx
             .own_cities
@@ -2344,7 +2265,7 @@ impl Planner<'_> {
             })
             .count();
         let room = (self.ctx.own_cities.len().div_ceil(3).max(1)).saturating_sub(building);
-        let mut spare_oil = self.remaining_spare_oil();
+        let mut spare_oil = self.stock_left().uses(SupplyKind::Oil);
         let mut candidates: Vec<(bool, i32, legatum_core::CityId, ProductionItem)> = self
             .ctx
             .own_cities
@@ -2365,9 +2286,7 @@ impl Planner<'_> {
                 {
                     return None;
                 }
-                let holds_oil = d
-                    .producing
-                    .is_some_and(|i| crate::supply::item_need_for_view(v, i) == oil);
+                let holds_oil = d.producing.is_some_and(holds);
                 Some((!holds_oil, -d.yields.total.production, c.id, item))
             })
             .collect();
@@ -2389,10 +2308,10 @@ impl Planner<'_> {
         }
     }
 
-    /// Air Oil first: `supply::within_budget` gives spare supply to city orders in list
+    /// Air Oil first: `supply::within_budget` gives materials to city orders in list
     /// order, so within each run of consecutive production orders the aircraft move ahead of the
     /// others (stable otherwise). Any other order (a purchase, an upgrade) is a boundary that
-    /// nothing crosses, so a purchase keeps its claim on supply ahead of later production.
+    /// nothing crosses, so a purchase keeps its claim on them ahead of later production.
     fn air_orders_claim_oil_first(&mut self) {
         let is_air = |o: &Order| {
             matches!(o, Order::SetProduction { item: ProductionItem::Unit { unit }, .. }
@@ -3260,13 +3179,9 @@ impl Planner<'_> {
                                 Order::BuyItem {
                                     city,
                                     item: ProductionItem::Unit { unit },
-                                } if *city == c.id => Some(self.modernization_power(
-                                    *unit,
-                                    0,
-                                    data::UNIT_HP,
-                                    false,
-                                    c.pos,
-                                )),
+                                } if *city == c.id => {
+                                    Some(self.modernization_power(*unit, 0, data::UNIT_HP, c.pos))
+                                }
                                 _ => None,
                             })
                             .sum::<i32>()
@@ -3295,7 +3210,7 @@ impl Planner<'_> {
                                 .requires
                                 .map(legatum_core::eras::era_of_tech)
                                 .unwrap_or(0),
-                            self.modernization_power(unit, 0, data::UNIT_HP, false, c.pos),
+                            self.modernization_power(unit, 0, data::UNIT_HP, c.pos),
                             -o.turns,
                         )
                     })
@@ -3816,7 +3731,7 @@ impl Planner<'_> {
                             )),
                         );
                         let strength = if self.decisions.modern_army > 0 {
-                            self.modernization_power(*unit, 0, data::UNIT_HP, false, c.pos)
+                            self.modernization_power(*unit, 0, data::UNIT_HP, c.pos)
                         } else {
                             let stats = self
                                 .view()
@@ -3965,7 +3880,7 @@ impl Planner<'_> {
                             .filter(|(_, unit)| data::unit_era_tier(*unit) >= floor)
                             .max_by_key(|(o, unit)| {
                                 let strength = if self.decisions.modern_army > 0 {
-                                    self.modernization_power(*unit, 0, data::UNIT_HP, false, c.pos)
+                                    self.modernization_power(*unit, 0, data::UNIT_HP, c.pos)
                                 } else {
                                     let stats = self
                                         .view()
@@ -4179,6 +4094,17 @@ impl Planner<'_> {
                 && self.troop_unfunded(ci, c, unit)
             {
                 self.record_option_gate(opt.item, "troop unfunded");
+                continue;
+            }
+            if d.producing != Some(opt.item) && !self.materials_cover(c.id, opt.item) {
+                self.record_option_gate(opt.item, "materials planned for another city");
+                continue;
+            }
+            if let ProductionItem::Unit { unit } = opt.item
+                && composition::is_combat(unit)
+                && self.saves_for_better(ci, c, unit).is_some()
+            {
+                self.record_option_gate(opt.item, "saving for a better unit");
                 continue;
             }
             if self.defer_slow_duplicate_unit(c, opt) {
@@ -4406,7 +4332,6 @@ impl Planner<'_> {
                             unit,
                             sparta_level,
                             data::UNIT_HP,
-                            false,
                             c.pos,
                             foes,
                         )
@@ -4528,23 +4453,21 @@ impl Planner<'_> {
             }
             _ => value,
         };
-        // Another Iron or Coal user can crowd out the remaining Foundry chain.
+        // Another use of Iron can crowd out the remaining Foundry chain.
         // Price its opportunity cost; a valuable defender can still outbid it.
-        let supply_cost = match crate::supply::item_need_for_view(self.view(), opt.item) {
-            Some(resource)
-                if c.detail
-                    .as_ref()
-                    .is_some_and(|d| d.producing != Some(opt.item))
-                    && !matches!(
-                        opt.item,
-                        ProductionItem::Building {
-                            building: BuildingKind::Forge | BuildingKind::Factory
-                        }
-                    ) =>
-            {
-                self.factory_goal_supply_value(resource)
-            }
-            _ => 0,
+        let supply_cost = if c
+            .detail
+            .as_ref()
+            .is_some_and(|d| d.producing != Some(opt.item))
+            && opt.item
+                != (ProductionItem::Building {
+                    building: BuildingKind::Forge,
+                })
+            && crate::supply::item_needs(self.view(), opt.item).contains(&SupplyKind::Iron)
+        {
+            self.factory_goal_supply_value(legatum_core::Resource::Iron)
+        } else {
+            0
         };
         (value - supply_cost).max(0)
     }
@@ -4604,11 +4527,12 @@ impl Planner<'_> {
         }
     }
 
-    /// Start one converter before its first units unlock. Add another as the army
-    /// fills the last slot, provided the inputs can feed it.
+    /// Start one works before its first units unlock. Another pays only while the inputs that come
+    /// in or have piled up feed it, and while the goods in stock run short.
     fn converter_value(&self, c: &CityView, threatened: bool, building: BuildingKind) -> i32 {
         use legatum_core::industry;
-        let Some(ind) = &self.view().industry else {
+        let v = self.view();
+        let Some(ind) = &v.industry else {
             return 0;
         };
         let item = ProductionItem::Building { building };
@@ -4617,29 +4541,38 @@ impl Planner<'_> {
                 && (crate::supply_value::effective_city_producing(other, &self.orders) == Some(item)
                     || self.orders.iter().any(|o| matches!(o, Order::BuyItem { city, item: bought } if *city == other.id && *bought == item)))
         }).count();
-        let (capacity, demand, supported) = if building == BuildingKind::ChipFab {
-            let demand = ind.microchips_used + ind.microchips_reserved;
-            let fabs = (ind.chip_fab_cities.len() + pending) as i32;
-            let mut inputs = ind.fab_inputs(0);
-            inputs.fabs = fabs + 1;
-            (
-                fabs * industry::MICROCHIPS_PER_FAB,
-                demand,
-                inputs.capacity(),
-            )
-        } else {
-            (
-                (ind.munitions_cities.len() + pending) as i32 * industry::MUNITIONS_PER_WORKS,
-                ind.munitions_used + ind.munitions_reserved,
-                ind.niter_for_munitions.min(ind.coal_available),
-            )
-        };
+        let (standing, rate, good, made, inputs): (_, _, _, _, &[SupplyKind]) =
+            if building == BuildingKind::ChipFab {
+                (
+                    ind.chip_fab_cities.len(),
+                    1,
+                    SupplyKind::Microchips,
+                    industry::MICROCHIPS_PER_FAB,
+                    &[SupplyKind::Machines, SupplyKind::Silicon],
+                )
+            } else {
+                (
+                    ind.munitions_cities.len(),
+                    industry::MUNITIONS_PER_WORKS,
+                    SupplyKind::Munitions,
+                    industry::MUNITIONS_PER_WORKS,
+                    &[SupplyKind::Niter, SupplyKind::Coal],
+                )
+            };
+        let stock = self.stock_left();
+        let runs = (standing + pending) as i32 * rate;
+        // Works under way answer a shortage as well as the ones that stand.
+        let coming =
+            pending as i32 * made * crate::supply::PLAN_TURNS / legatum_core::stockpile::COST;
+        let cities = self.ctx.own_cities.len() as i32;
         let k = self.knobs;
-        if capacity >= supported || capacity - demand > 1 {
+        if runs >= crate::supply_value::runs_supported(v, &stock, inputs)
+            || (runs > 0 && stock.uses_soon(good) + coming >= cities)
+        {
             0
         } else if threatened {
             320 + k.military * 2
-        } else if capacity == 0 {
+        } else if runs == 0 {
             1400 + k.military * 4 + k.economy * 2
         } else {
             650 + k.military * 3 + k.economy * 2
@@ -5165,13 +5098,12 @@ impl Planner<'_> {
                     }
                 }
                 unit if composition::is_combat(unit) => {
-                    // Reserve spare Oil for Bombers when `air_offense` (bit 2) is active and
-                    // Flight/AirPower is known or underway, unless this city is under immediate threat.
+                    // Keep Oil (or Machines) for Bombers, unless this city is under immediate threat.
                     if !threatened
-                        && self.bomber_oil_reserved(legatum_core::resources::unit_need_in(
-                            self.view().rule_experiments,
-                            unit,
-                        ))
+                        && self.bombers_need(
+                            &crate::supply::item_needs(self.view(), opt.item),
+                            &self.orders,
+                        )
                     {
                         return 0;
                     }
@@ -5202,28 +5134,6 @@ impl Planner<'_> {
                                 })));
                     if russia_conscript_hold {
                         return 0;
-                    }
-                    // In `industry` mode, preserve core Iron/Coal supply for the empire's first
-                    // Forges and Factories so Riflemen/FieldCannons/Infantry do not starve Steel.
-                    if !threatened
-                        && self.view().rule_experiments.industry
-                        && let Some(res) = legatum_core::resources::unit_need_in(
-                            self.view().rule_experiments,
-                            unit,
-                        )
-                        && matches!(
-                            res,
-                            legatum_core::Resource::Iron | legatum_core::Resource::Coal
-                        )
-                    {
-                        let reserve = crate::supply_value::industry_building_reserve_after(
-                            self.view(),
-                            &self.orders,
-                            res,
-                        );
-                        if reserve > 0 && self.remaining_spare_resource(res) <= reserve {
-                            return 0;
-                        }
                     }
                     // A Pikeman takes the Iron a Forge-ready city is waiting for unless its
                     // strength is worth more than the Production the Forge would add.
@@ -5693,7 +5603,7 @@ impl Planner<'_> {
                                             .max(0)
                                     },
                                 );
-                            // Spare supply is valued by Production gained unless city growth has stalled.
+                            // Valued by Production gained unless city growth has stalled.
                             let supply = if threatened || d.yields.total.food - 2 * c.population < 4
                             {
                                 0
@@ -5710,11 +5620,8 @@ impl Planner<'_> {
                                     .industry
                                     .as_ref()
                                     .map_or(0, |ind| ind.factory_cities.len());
-                                let machines_tight = self
-                                    .view()
-                                    .industry
-                                    .as_ref()
-                                    .is_some_and(|ind| ind.machines_spare() <= 1);
+                                let stock = self.stock_left();
+                                let machines_tight = stock.uses_soon(SupplyKind::Machines) <= 1;
                                 let era = self.view().era_of(self.view().me);
                                 let zero_yield_boost = if gain == 0 { 450 } else { 0 };
                                 match building {
@@ -5733,7 +5640,7 @@ impl Planner<'_> {
                                         score += unlock;
                                     }
                                     BuildingKind::Forge => {
-                                        // Forges supply Steel from Iron Working (Classical) on,
+                                        // Forges make Steel from Iron Working (Classical) on,
                                         // unlocking Siege, Crossbowmen, mounted units and
                                         // later Factories.
                                         let forges_total = self
@@ -5754,11 +5661,7 @@ impl Planner<'_> {
                                                 })
                                             })
                                             .count();
-                                        let steel_tight = self
-                                            .view()
-                                            .industry
-                                            .as_ref()
-                                            .is_some_and(|ind| ind.steel_spare() <= 1);
+                                        let steel_tight = stock.uses_soon(SupplyKind::Steel) <= 1;
                                         let prep = if !threatened && forges_total == 0 {
                                             820 + k.economy * 3 + k.military * 3 + zero_yield_boost
                                         } else if !threatened && (forges_total < 3 || steel_tight) {
@@ -6240,7 +6143,22 @@ impl Planner<'_> {
         } else {
             0
         };
+        // The Silk Road: Gold for each Mongol city these roads would newly join to another.
+        let silk_road = if self.faction == Faction::Mongols
+            && !off.contains(legatum_core::experiments::FactionRule::MongolsSilkRoad)
+        {
+            let me = self.view().me;
+            let own = |o: &CityView| o.owner == me && near(o.pos);
+            let unpaid = |o: &CityView| o.detail.as_ref().is_some_and(|d| !d.silk_road);
+            let cities = &self.view().cities;
+            let joined = cities.iter().filter(|o| own(o) && unpaid(o)).count() as i32;
+            let here = i32::from(unpaid(c) && cities.iter().any(own));
+            30 * data::SILK_ROAD_GOLD * (joined + here)
+        } else {
+            0
+        };
         30 + 10 * others.min(6)
+            + silk_road
             + self.knobs.military
             + warlike_value
             + tambos_bonus
@@ -6277,7 +6195,7 @@ impl Planner<'_> {
                 4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science
             }
         };
-        // A Mine on Iron or Coal adds supply: the Forge or Factory it would put to work.
+        // A Mine on Iron or Coal adds income: what it would pay for.
         let strategic = preview
             .resource
             .filter(|r| legatum_core::resources::is_strategic(*r));
@@ -6312,7 +6230,7 @@ impl Planner<'_> {
         {
             return 0;
         }
-        // The Forge or Factory its supply lets us build is worth its priority (the Mine is
+        // The Forge or Factory its income pays for is worth its priority (the Mine is
         // half the way there), so a Mine on the deposit that caps an industry beats lesser work.
         let unlock = if let Some(resource) = strategic {
             let techs: legatum_core::kind_set::KindSet<_> =
@@ -6334,14 +6252,13 @@ impl Planner<'_> {
         } else {
             0
         };
+        // A deposit whose resource pays for few uses soon is mined first.
+        let uses_soon = strategic
+            .and_then(SupplyKind::from_resource)
+            .map_or(i32::MAX, |kind| self.stock_left().uses_soon(kind));
         let strategic_mine_bonus = if self.mongol_horde()
             && strategic == Some(legatum_core::resources::Resource::Iron)
-            && self
-                .view()
-                .supply
-                .iter()
-                .find(|s| s.resource == legatum_core::resources::Resource::Iron)
-                .is_some_and(|s| s.spare < 4)
+            && uses_soon < 4
         {
             1200
         } else if self.difficulty == legatum_core::AiDifficulty::Hard
@@ -6352,12 +6269,7 @@ impl Planner<'_> {
                     | legatum_core::resources::Resource::Niter
                     | legatum_core::resources::Resource::Coal
             )
-            && self
-                .view()
-                .supply
-                .iter()
-                .find(|s| s.resource == res && s.revealed)
-                .is_some_and(|s| s.spare < 3)
+            && uses_soon < 3
         {
             1200
         } else {
@@ -7263,7 +7175,7 @@ impl Planner<'_> {
         let is_legacy_iron_buyer = self.mongol_horde()
             || is_hard_byz
             || (self.faction == Faction::Rome && self.hard_defense());
-        let needed_spare = |res: Resource| -> i32 {
+        let wanted_uses = |res: Resource| -> i32 {
             match res {
                 Resource::Iron => {
                     if is_legacy_iron_buyer {
@@ -7278,17 +7190,17 @@ impl Planner<'_> {
                 _ => 0,
             }
         };
-        let spare_for = |res: Resource| -> Option<i32> {
-            v.supply
-                .iter()
-                .find(|s| s.resource == res && s.revealed)
-                .map(|s| s.spare)
+        let stock = self.stock_left();
+        let wants = |res: Resource| -> bool {
+            SupplyKind::from_resource(res).is_some_and(|kind| {
+                v.stockpiles.iter().any(|s| s.kind == kind && s.revealed)
+                    && stock.uses_soon(kind) < wanted_uses(res)
+            })
         };
-        let want_iron = spare_for(Resource::Iron).is_some_and(|s| s < needed_spare(Resource::Iron));
-        let want_niter = (is_hard_byz || all_hard)
-            && spare_for(Resource::Niter).is_some_and(|s| s < needed_spare(Resource::Niter));
-        let want_coal = spare_for(Resource::Coal).is_some_and(|s| s < needed_spare(Resource::Coal));
-        let want_oil = spare_for(Resource::Oil).is_some_and(|s| s < needed_spare(Resource::Oil));
+        let want_iron = wants(Resource::Iron);
+        let want_niter = (is_hard_byz || all_hard) && wants(Resource::Niter);
+        let want_coal = wants(Resource::Coal);
+        let want_oil = wants(Resource::Oil);
         if !want_iron && !want_niter && !want_coal && !want_oil {
             return;
         }
@@ -7746,18 +7658,14 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    if self.view().rule_experiments.industry {
-                        if self.industry_discretionary_unit_blocked_with(unit, &self.orders) {
-                            continue;
-                        }
-                        if self.difficulty == AiDifficulty::Hard
+                    if self.materials_refuse(unit, &self.orders)
+                        || (self.difficulty == AiDifficulty::Hard
                             && composition::is_combat(unit)
-                            && let Some(upgraded) = self.purchase_generation(c, unit)
-                            && upgraded != unit
-                            && self.industry_discretionary_unit_blocked_with(upgraded, &self.orders)
-                        {
-                            continue;
-                        }
+                            && self
+                                .purchase_generation(c, unit)
+                                .is_some_and(|better| self.materials_refuse(better, &self.orders)))
+                    {
+                        continue;
                     }
                     let Some(cost) = o.buy_cost.filter(|c| *c > 0) else {
                         continue;
@@ -7999,7 +7907,7 @@ mod bombardment_purchase_tests {
     use super::*;
     use crate::{
         Knobs,
-        fixture::{ENEMY, ME, ViewBuilder},
+        fixture::{ENEMY, ME, ViewBuilder, stockpile},
     };
     use legatum_core::Hex;
 
@@ -8015,11 +7923,16 @@ mod bombardment_purchase_tests {
             .city(2, ME, Hex::new(12, 5), 5)
             .build();
         v.rule_experiments.industry = true;
-        v.industry = Some(IndustryView {
-            niter_for_munitions: 8,
-            coal_available: 8,
-            ..Default::default()
-        });
+        v.industry = Some(IndustryView::default());
+        let stocks = |munitions, coal| {
+            vec![
+                stockpile(SupplyKind::Niter, 0, 4),
+                stockpile(SupplyKind::Coal, 0, coal),
+                stockpile(SupplyKind::Munitions, munitions, 0),
+            ]
+            .into()
+        };
+        v.stockpiles = stocks(0, 4);
         let value = |view: &PlayerView, orders| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.orders = orders;
@@ -8034,39 +7947,33 @@ mod bombardment_purchase_tests {
             },
         };
         assert_eq!(value(&v, vec![start]), 0);
-        let ind = v.industry.as_mut().unwrap();
-        ind.munitions_cities = vec![CityId(2), CityId(3), CityId(4)];
-        ind.munitions_used = 5;
-        let fourth = value(&v, vec![]);
-        assert!(fourth > 0 && fourth < first);
-        v.industry.as_mut().unwrap().coal_available = 6;
-        assert_eq!(value(&v, vec![]), 0);
+        v.industry.as_mut().unwrap().munitions_cities = vec![CityId(2)];
+        let second = value(&v, vec![]);
+        assert!(second > 0 && second < first);
+        v.stockpiles = stocks(20, 4);
+        assert_eq!(value(&v, vec![]), 0, "a use for each city is in stock");
+        v.stockpiles = stocks(0, 2);
+        assert_eq!(value(&v, vec![]), 0, "the first works takes all the Coal");
     }
 
     #[test]
-    fn chip_fab_cannot_count_a_fighters_machine_before_upgrade() {
+    fn chip_fab_needs_both_inputs_coming_in_or_piled_up() {
         let mut v = ViewBuilder::new(30, 20)
             .known_techs(&[legatum_core::TechId::Semiconductors])
             .city(1, ME, Hex::new(5, 5), 8)
-            .aircraft(1, UnitKind::Fighter, 1)
             .build();
         v.rule_experiments.industry = true;
         v.industry = Some(legatum_core::industry::IndustryView {
-            machines_used: 1,
             factory_cities: vec![CityId(1)],
-            steel_supply: 1,
-            silicon_available: 1,
-            oil_available: 1,
             ..Default::default()
         });
         let value = |view: &PlayerView| {
             let p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.converter_value(&view.cities[0], false, BuildingKind::ChipFab)
         };
+        v.stockpiles = vec![stockpile(SupplyKind::Machines, 0, 1)].into();
         assert_eq!(value(&v), 0);
-        v.industry.as_mut().unwrap().nuclear_fission = true;
-        assert_eq!(value(&v), 0);
-        v.industry.as_mut().unwrap().machines_used = 0;
+        v.stockpiles.push(stockpile(SupplyKind::Silicon, 30, 0));
         assert!(value(&v) > 0);
         v.industry.as_mut().unwrap().chip_fab_cities.push(CityId(2));
         assert_eq!(value(&v), 0);
@@ -8107,6 +8014,27 @@ mod bombardment_purchase_tests {
             target_owner: None,
         });
         assert!(sparta.roadworks_value(own_city) >= sparta_value + 300);
+    }
+
+    #[test]
+    fn roadworks_value_counts_the_mongol_cities_the_silk_road_does_not_pay_yet() {
+        let mut view = ViewBuilder::new(30, 20)
+            .faction(Faction::Mongols)
+            .city(1, ME, Hex::new(5, 5), 3)
+            .city(2, ME, Hex::new(11, 5), 3)
+            .city(3, ME, Hex::new(5, 11), 3)
+            .build();
+        let value = |view: &PlayerView| {
+            let knobs = Knobs::for_faction(Faction::Mongols);
+            Planner::new(view, knobs, Faction::Mongols, 1).roadworks_value(&view.cities[0])
+        };
+        let none_paid = value(&view);
+        view.cities[1].detail.as_mut().unwrap().silk_road = true;
+        assert_eq!(value(&view), none_paid - 30);
+        for city in &mut view.cities {
+            city.detail.as_mut().unwrap().silk_road = true;
+        }
+        assert_eq!(value(&view), none_paid - 90);
     }
 
     #[test]
@@ -10750,8 +10678,6 @@ mod obsolete_and_thrashing_tests {
                 t.resource = None;
             }
         }
-        let mut events = Vec::new();
-        legatum_core::resources::update_supply(&mut state, &mut events);
         let mut enemy = state
             .units
             .values()
@@ -11231,31 +11157,24 @@ mod obsolete_and_thrashing_tests {
         p.air_orders_claim_oil_first();
         assert_eq!(p.orders, vec![buy.clone(), plane.clone(), tank.clone()]);
 
-        // Through the supply budget, with three cities and Oil to spare: the aircraft outranks
+        // Through the materials budget, with three cities and Oil for two: the aircraft outranks
         // a competing ground build, but never a purchase listed before it.
         let mut sv = ViewBuilder::new(28, 18)
             .city(1, ME, off(4, 4), 3)
             .city(2, ME, off(10, 4), 3)
             .city(3, ME, off(16, 4), 3)
             .build();
-        sv.supply.push(legatum_core::resources::SupplyView {
-            resource: legatum_core::resources::Resource::Oil,
-            revealed_by: None,
-            revealed: true,
-            supplied: Default::default(),
-            deposits: vec![],
-            used: Default::default(),
-            idle: vec![],
-            undelivered: Vec::new(),
-            held: vec![],
-            spare: 2,
-        });
+        sv.stockpiles.push(crate::fixture::stockpile(
+            legatum_core::SupplyKind::Oil,
+            20,
+            0,
+        ));
         assert_eq!(
             crate::supply::within_budget(&sv, p.orders.clone()),
             vec![buy.clone(), plane.clone()]
         );
         // A purchase that door defence appended after other production stays ahead of the
-        // aircraft: with one spare Oil the purchase keeps it.
+        // aircraft: with Oil for one the purchase keeps it.
         let granary = Order::SetProduction {
             city: city(1),
             item: ProductionItem::Building {
@@ -11265,7 +11184,7 @@ mod obsolete_and_thrashing_tests {
         p.orders = vec![granary.clone(), buy.clone(), plane.clone()];
         p.air_orders_claim_oil_first();
         assert_eq!(p.orders, vec![granary.clone(), buy.clone(), plane.clone()]);
-        sv.supply[0].spare = 1;
+        sv.stockpiles[0].held = 10;
         assert_eq!(
             crate::supply::within_budget(&sv, p.orders.clone()),
             vec![granary, buy]
@@ -11423,7 +11342,7 @@ mod coastal_fish_tests {
     use crate::Brain;
     use legatum_core::{
         AiDifficulty, BuildingKind, Faction, GameSetup, ImprovementKind, Order, PlayerId,
-        ProductionItem, Resource, Terrain, new_game, player_view,
+        ProductionItem, Resource, SupplyKind, Terrain, new_game, player_view,
     };
 
     #[test]
@@ -11772,9 +11691,9 @@ mod coastal_fish_tests {
         assert_eq!(
             hard_on - normal_on,
             1200,
-            "Hard Sparta should get +1200 strategic Mine bonus over Normal (hard={hard_on}, normal={normal_on}, imp={:?}, supply={:?})",
+            "Hard Sparta should get +1200 strategic Mine bonus over Normal (hard={hard_on}, normal={normal_on}, imp={:?}, stockpiles={:?})",
             mine_opt.improvement,
-            view.supply
+            view.stockpiles
         );
     }
 
@@ -12453,80 +12372,6 @@ mod coastal_fish_tests {
     }
 
     #[test]
-    fn industry_surplus_army_purchase_respects_coal_reserve() {
-        use super::Tally;
-        use crate::fixture::{ME, ViewBuilder, off};
-        use legatum_core::{Resource, TechId, UnitKind};
-
-        let mut v = ViewBuilder::new(20, 14)
-            .faction(Faction::Germany)
-            .city_with_detail(1, ME, off(4, 5), 6)
-            .city_with_detail(2, ME, off(10, 5), 6)
-            .gold(2_500)
-            .known_techs(&[TechId::Industrialization, TechId::Rifling])
-            .build();
-        v.rule_experiments.industry = true;
-        v.players[ME.0 as usize].era = 4;
-        v.economy.gold_per_turn.total = 80;
-        for c in &mut v.cities {
-            let d = c.detail.as_mut().unwrap();
-            d.buildings = vec![BuildingKind::Workshop, BuildingKind::Forge];
-            let tpl = d.options[0].clone();
-            let mut rifle = tpl;
-            rifle.item = ProductionItem::Unit {
-                unit: UnitKind::Rifleman,
-            };
-            rifle.cost = 180;
-            rifle.buy_cost = Some(300);
-            rifle.buy_block = None;
-            rifle.resource_blocker = None;
-            rifle.supply_need = None;
-            d.options = vec![rifle];
-        }
-        v.supply = vec![legatum_core::resources::SupplyView {
-            resource: Resource::Coal,
-            revealed_by: None,
-            revealed: true,
-            supplied: legatum_core::types::Breakdown {
-                total: 1,
-                parts: Vec::new(),
-            },
-            deposits: Vec::new(),
-            used: Default::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 1,
-        }]
-        .into();
-
-        let mut p = crate::scripted::Planner::new(
-            &v,
-            crate::Knobs::for_faction(Faction::Germany),
-            Faction::Germany,
-            1,
-        );
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Hard);
-        let mut tally = Tally {
-            army: 1,
-            rangers: 0,
-            scouts: 0,
-            settler_pipeline: 0,
-            relay_started: false,
-            sites: 0,
-        };
-        // Under #3691, Industry Factories consume 0 Coal (Coal feeds Munitions Works on demand),
-        // so surplus Rifleman purchases no longer conflict with waiting Factories.
-        p.buy_surplus_army(&mut tally, 0);
-        assert_eq!(
-            crate::supply_value::industry_building_reserve(&v, Resource::Coal),
-            0
-        );
-    }
-
-    #[test]
     fn industry_egypt_plan_buy_caps_stripped_workshops_at_three_in_one_turn() {
         use super::Tally;
         use crate::fixture::{ME, ViewBuilder, off};
@@ -12602,9 +12447,95 @@ mod coastal_fish_tests {
     }
 
     #[test]
+    fn a_city_banks_production_only_while_iron_for_the_better_unit_beats_the_bank() {
+        use crate::fixture::{ME, ViewBuilder, off, stockpile};
+        use legatum_core::{TechId, UnitKind};
+
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::Germany)
+            .city_with_detail(1, ME, off(4, 5), 4)
+            .known_techs(&[TechId::IronWorking, TechId::Mathematics])
+            .build();
+        let mut saves = |held, income, stored| {
+            v.stockpiles = vec![stockpile(SupplyKind::Iron, held, income)].into();
+            v.cities[0].detail.as_mut().unwrap().production_stored = stored;
+            let p = crate::fixture::planner(&v, 1);
+            p.saves_for_better(0, &v.cities[0], UnitKind::Spearman)
+                .is_some()
+        };
+        // Six turns until Iron for a Phalangite, and room to bank fifteen turns of Production.
+        assert!(saves(4, 1, 0));
+        assert!(!saves(4, 1, 50), "the bank fills in two turns");
+        assert!(!saves(4, 0, 0), "no Iron comes in");
+        assert!(!saves(10, 1, 0), "a Phalangite can start now");
+    }
+
+    #[test]
+    fn hard_has_the_works_leave_enough_for_every_city_that_saves() {
+        use crate::fixture::{ME, ViewBuilder, off, stockpile};
+        use legatum_core::UnitKind;
+
+        // In Industry a Crossbowman, two steps up from the Archer, costs Steel.
+        let line = [
+            UnitKind::Archer,
+            UnitKind::CompositeArcher,
+            UnitKind::Crossbowman,
+        ];
+        let known: Vec<_> = line
+            .into_iter()
+            .filter_map(|u| legatum_core::data::unit_stats(u).requires)
+            .collect();
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Germany)
+            .known_techs(&known)
+            .city_with_detail(1, ME, off(4, 5), 4)
+            .unit(10, ME, UnitKind::Spearman, off(4, 5))
+            .city_with_detail(2, ME, off(12, 5), 4)
+            .unit(11, ME, UnitKind::Spearman, off(12, 5))
+            .city_with_detail(3, ME, off(20, 5), 4)
+            .unit(12, ME, UnitKind::Spearman, off(20, 5))
+            .build();
+        v.rule_experiments.industry = true;
+        // `supply::affordable` drops what a city has no Steel for.
+        let crossbowman = ProductionItem::Unit {
+            unit: UnitKind::Crossbowman,
+        };
+        for c in &mut v.cities {
+            let d = c.detail.as_mut().unwrap();
+            d.options.retain(|o| o.item != crossbowman);
+        }
+        let reserves = |v: &legatum_core::PlayerView| -> Vec<Order> {
+            let mut p = crate::fixture::planner(v, 1);
+            p.difficulty = AiDifficulty::Hard;
+            p.decisions =
+                crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Hard);
+            p.keep_for_units(&super::Tally {
+                army: 4,
+                rangers: 0,
+                scouts: 0,
+                settler_pipeline: 0,
+                relay_started: false,
+                sites: 0,
+            });
+            p.orders
+        };
+        // Nobody can start a Crossbowman yet, and Steel for one comes in before a bank fills.
+        v.stockpiles = vec![stockpile(SupplyKind::Steel, 4, 3)].into();
+        let kind = SupplyKind::Steel;
+        assert_eq!(reserves(&v), [Order::SetReserve { kind, keep: 30 }]);
+        v.stockpiles[0].keep = 30;
+        assert_eq!(reserves(&v), [], "the order stands until changed");
+        // Two cities have started theirs, so one still saves and the works take the rest again.
+        for c in 0..2 {
+            v.cities[c].detail.as_mut().unwrap().producing = Some(crossbowman);
+        }
+        assert_eq!(reserves(&v), [Order::SetReserve { kind, keep: 10 }]);
+    }
+
+    #[test]
     fn industry_queued_bomber_does_not_double_reserve_machines() {
         use crate::fixture::{ME, ViewBuilder, off};
-        use legatum_core::{CityId, Resource, TechId, UnitKind};
+        use legatum_core::{CityId, TechId, UnitKind};
 
         let mut v = ViewBuilder::new(20, 14)
             .faction(Faction::Germany)
@@ -12617,32 +12548,14 @@ mod coastal_fish_tests {
             unit: UnitKind::Bomber,
         });
         v.industry = Some(legatum_core::industry::IndustryView {
-            steel_supply: 2,
-            steel_used: 0,
-            machines_supply: 2,
-            machines_used: 0,
-            machines_reserved: 1,
             factory_cities: vec![CityId(1), CityId(2)],
-            active_corridors: Vec::new(),
             ..Default::default()
         });
-        v.supply = vec![legatum_core::resources::SupplyView {
-            resource: Resource::Oil,
-            revealed_by: None,
-            revealed: true,
-            supplied: legatum_core::types::Breakdown {
-                total: 2,
-                parts: Vec::new(),
-            },
-            deposits: Vec::new(),
-            used: Default::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 1,
+        v.stockpiles = vec![legatum_core::stockpile::StockpileView {
+            set_aside: 10,
+            ..crate::fixture::stockpile(SupplyKind::Machines, 20, 0)
         }]
         .into();
-
         let mut p = crate::scripted::Planner::new(
             &v,
             crate::Knobs::for_faction(Faction::Germany),
@@ -12653,17 +12566,17 @@ mod coastal_fish_tests {
         p.decisions =
             crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Hard);
         assert_eq!(p.own_bombers_in_flight_or_queue(), 1);
-        assert_eq!(p.remaining_spare_machines(), 1);
+        assert_eq!(p.stock_left().uses(SupplyKind::Machines), 1);
         assert!(
-            !p.bomber_oil_reserved(Some(Resource::Oil)),
-            "queued Bomber already consumes its reserved Machine and satisfies the 1-Bomber Industry target"
+            !p.bombers_need(&[SupplyKind::Machines], &p.orders),
+            "the Bomber in progress has its Machines set aside and satisfies the 1-Bomber Industry target"
         );
     }
 
     #[test]
     fn industry_surplus_purchase_generation_replacement_does_not_displace_factory() {
         use crate::fixture::{ME, ViewBuilder, off};
-        use legatum_core::{CityId, Resource, TechId, UnitKind};
+        use legatum_core::{CityId, TechId, UnitKind};
 
         let mut v = ViewBuilder::new(20, 14)
             .faction(Faction::Germany)
@@ -12715,41 +12628,14 @@ mod coastal_fish_tests {
             factory.supply_need = None;
             d.options = vec![musket, rifle, factory];
         }
-        v.supply = vec![
-            legatum_core::resources::SupplyView {
-                resource: Resource::Niter,
-                revealed_by: None,
-                revealed: true,
-                supplied: legatum_core::types::Breakdown {
-                    total: 2,
-                    parts: Vec::new(),
-                },
-                deposits: Vec::new(),
-                used: Default::default(),
-                idle: Vec::new(),
-                undelivered: Vec::new(),
-                held: Vec::new(),
-                spare: 2,
-            },
-            legatum_core::resources::SupplyView {
-                resource: Resource::Coal,
-                revealed_by: None,
-                revealed: true,
-                supplied: legatum_core::types::Breakdown {
-                    total: 1,
-                    parts: Vec::new(),
-                },
-                deposits: Vec::new(),
-                used: Default::default(),
-                idle: Vec::new(),
-                undelivered: Vec::new(),
-                held: Vec::new(),
-                spare: 1,
-            },
+        v.stockpiles = vec![
+            crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
+            crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
+            crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 0, 1),
         ]
         .into();
 
-        // Full city-planning + generation enforcement + final supply budget path:
+        // City planning, generation enforcement and the materials budget together:
         // one Factory must survive and no surplus Rifleman may displace it.
         let mut p = crate::scripted::Planner::new(
             &v,
@@ -12781,8 +12667,7 @@ mod coastal_fish_tests {
             "at least one Factory must survive generation enforcement and final budgeting: {budgeted:?}"
         );
 
-        // Direct generation-pass check: a Factory start survives alongside Rifleman under #3691
-        // because Industry Factories no longer consume Coal.
+        // Direct generation-pass check: a Factory start survives alongside a Rifleman.
         let mut p2 = crate::scripted::Planner::new(
             &v,
             crate::Knobs::for_faction(Faction::Germany),
@@ -12823,7 +12708,7 @@ mod coastal_fish_tests {
     #[test]
     fn industry_single_factory_city_generation_and_rome_buy_preserve_queued_factory() {
         use crate::fixture::{ME, ViewBuilder, off};
-        use legatum_core::{CityId, Resource, TechId, UnitKind};
+        use legatum_core::{CityId, TechId, UnitKind};
 
         let build_view = |faction: Faction, turn: u32| {
             let mut v = ViewBuilder::new(20, 14)
@@ -12841,8 +12726,7 @@ mod coastal_fish_tests {
             v.turn = turn;
             v.players[ME.0 as usize].era = 5;
             v.economy.gold_per_turn.total = 80;
-            // City 1 has no Forge and no Factory option (so once City 2 queues its Factory,
-            // `industry_building_reserve_after(..., Coal)` drops to 0).
+            // City 1 has no Forge and no Factory option.
             {
                 let d = v.cities[0].detail.as_mut().unwrap();
                 d.buildings.clear();
@@ -12886,43 +12770,16 @@ mod coastal_fish_tests {
                 factory.supply_need = None;
                 d.options = vec![factory];
             }
-            v.supply = vec![
-                legatum_core::resources::SupplyView {
-                    resource: Resource::Niter,
-                    revealed_by: None,
-                    revealed: true,
-                    supplied: legatum_core::types::Breakdown {
-                        total: 2,
-                        parts: Vec::new(),
-                    },
-                    deposits: Vec::new(),
-                    used: Default::default(),
-                    idle: Vec::new(),
-                    undelivered: Vec::new(),
-                    held: Vec::new(),
-                    spare: 2,
-                },
-                legatum_core::resources::SupplyView {
-                    resource: Resource::Coal,
-                    revealed_by: None,
-                    revealed: true,
-                    supplied: legatum_core::types::Breakdown {
-                        total: 1,
-                        parts: Vec::new(),
-                    },
-                    deposits: Vec::new(),
-                    used: Default::default(),
-                    idle: Vec::new(),
-                    undelivered: Vec::new(),
-                    held: Vec::new(),
-                    spare: 1,
-                },
+            v.stockpiles = vec![
+                crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
+                crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
+                crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 0, 1),
             ]
             .into();
             v
         };
 
-        // Case A: Direct generation pass with a single Factory city (`reserve == 0` once queued).
+        // Case A: Direct generation pass with a single Factory city.
         let v_ger = build_view(Faction::Germany, 140);
         let mut p = crate::scripted::Planner::new(
             &v_ger,
@@ -12945,10 +12802,6 @@ mod coastal_fish_tests {
                 building: BuildingKind::Factory,
             },
         });
-        assert_eq!(
-            crate::supply_value::industry_building_reserve_after(&v_ger, &p.orders, Resource::Coal),
-            0
-        );
         p.enforce_purchase_generation();
         let budgeted = crate::supply::within_budget(&v_ger, p.orders);
         assert!(
@@ -12961,7 +12814,7 @@ mod coastal_fish_tests {
                     }
                 }
             )),
-            "sole queued Factory must survive generation enforcement when reserve reaches 0: {budgeted:?}"
+            "sole queued Factory must survive generation enforcement: {budgeted:?}"
         );
 
         // Case B: Hard Rome on turn 85 (`buy_rome_melee` window, no injected orders).
@@ -12994,99 +12847,6 @@ mod coastal_fish_tests {
                 }
             )),
             "Hard Rome turn-85 melee buy must not displace the sole Factory: {budgeted_rome:?}"
-        );
-    }
-
-    #[test]
-    fn industry_routine_upgrade_does_not_displace_sole_queued_forge() {
-        use crate::fixture::{ME, ViewBuilder, off};
-        use legatum_core::{CityId, Resource, TechId, UnitId, UnitKind};
-
-        let mut v = ViewBuilder::new(20, 14)
-            .faction(Faction::Mongols)
-            .city_with_detail(1, ME, off(5, 5), 6)
-            .unit(10, ME, UnitKind::Horseman, off(5, 5))
-            .gold(1_500)
-            .known_techs(&[
-                TechId::BronzeWorking,
-                TechId::IronWorking,
-                TechId::Horsemanship,
-            ])
-            .build();
-        v.rule_experiments.industry = true;
-        v.players[ME.0 as usize].era = 4; // 1-based Renaissance -> era_of == 3
-        v.turn = 110;
-        v.economy.gold_per_turn.total = 60;
-        v.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop];
-        v.supply = vec![legatum_core::resources::SupplyView {
-            resource: Resource::Iron,
-            revealed_by: Some(TechId::IronWorking),
-            revealed: true,
-            supplied: legatum_core::types::Breakdown {
-                total: 1,
-                parts: Vec::new(),
-            },
-            deposits: Vec::new(),
-            used: Default::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 1,
-        }]
-        .into();
-        let u10 = v.units.iter_mut().find(|u| u.id == UnitId(10)).unwrap();
-        u10.upgrade_to = Some(UnitKind::Cataphract);
-        u10.upgrade_cost = Some(120);
-        u10.upgrade_need = Some(Resource::Iron);
-        u10.upgrade_breakdown = Some(
-            legatum_core::types::Breakdown {
-                total: 120,
-                parts: Vec::new(),
-            }
-            .into(),
-        );
-
-        let mut p = crate::scripted::Planner::new(
-            &v,
-            crate::Knobs::for_faction(Faction::Mongols),
-            Faction::Mongols,
-            1,
-        );
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Hard);
-        p.orders.push(Order::SetProduction {
-            city: CityId(1),
-            item: ProductionItem::Building {
-                building: BuildingKind::Forge,
-            },
-        });
-        assert_eq!(
-            crate::supply_value::industry_building_reserve_after(&v, &p.orders, Resource::Iron),
-            0
-        );
-        assert_eq!(p.remaining_spare_resource(Resource::Iron), 0);
-
-        let u10 = v.units.iter().find(|u| u.id == UnitId(10)).unwrap();
-        p.hold_or_upgrade(u10);
-        let budgeted = crate::supply::within_budget(&v, p.orders);
-        assert!(
-            !budgeted
-                .iter()
-                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
-            "routine upgrade must not displace the sole queued Forge when remaining Iron is 0: {budgeted:?}"
-        );
-        assert!(
-            budgeted.iter().any(|o| matches!(
-                o,
-                Order::SetProduction {
-                    city: CityId(1),
-                    item: ProductionItem::Building {
-                        building: BuildingKind::Forge
-                    }
-                }
-            )),
-            "sole queued Forge must survive final supply budgeting: {budgeted:?}"
         );
     }
 }

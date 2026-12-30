@@ -1,8 +1,8 @@
 // Quick deals (the Civ 6 quick-deal mod's idea, in Legatum's look): Treaties grid plus
-// Sell and Buy tabs for Food and strategic resource leases, sorted best-offer-first with
+// Sell and Buy tabs for Food and strategic resources, sorted best-offer-first with
 // Lump Gold or Gold-a-turn payment toggle, 1-click Propose, and Customize in the Deal Table.
 import { useEffect, useMemo, useState } from 'react';
-import { foodCapacity, freeGold, freeGpt, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, GPT_DEAL_TURNS, RESOURCE_DEAL_TURNS, ROAD_REQUIRED, withDealTerms } from '../deals';
+import { firstResourceAmount, foodCapacity, freeGold, freeGpt, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, GPT_DEAL_TURNS, ROAD_REQUIRED, withDealTerms } from '../deals';
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -14,6 +14,7 @@ import {
   nearestTeamCityHex,
   NO_HOST_REPLY,
   sellableResources,
+  tradeStep,
   TRADE_TREATIES,
   upkeepNote,
   tradeTerms,
@@ -162,12 +163,12 @@ function ResourceTradeSection({
   const sellable = useMemo(() => sellableResources(view, orders), [view, orders]);
   const rawBuyable = useMemo(() => buyableResources(view, orders, errors), [view, orders, errors]);
   // Keep an explicit pre-filtered resource (e.g. Find Oil) visible as a pill even when 0 met
-  // empires hold spare supply, so the player sees Oil's sellers & known map deposits instead of
+  // empires have any to sell, so the player sees Oil's sellers & known map deposits instead of
   // silently landing on Iron.
   const buyable = useMemo(() => {
     if (side !== 'buy' || !dealsResource) return rawBuyable;
     if (rawBuyable.some((x) => x.resource === dealsResource)) return rawBuyable;
-    return [{ resource: dealsResource, totalSpare: 0, sellerCount: 0 }, ...rawBuyable];
+    return [{ resource: dealsResource, totalFree: 0, sellerCount: 0 }, ...rawBuyable];
   }, [side, dealsResource, rawBuyable]);
   const items: TradeItem[] = side === 'sell' ? sellable.map((x) => x.resource) : buyable.map((x) => x.resource);
   items.push('Food');
@@ -176,11 +177,14 @@ function ResourceTradeSection({
   const activeResource = picked && items.includes(picked) ? picked : (preferred ?? items[0]!);
   const isFood = activeResource === 'Food';
   const limit = isFood ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE;
-  const [amount, setAmount] = useState('1');
+  // Until the player types an amount: 1 Food a turn, or one build's worth of a material.
+  const [typed, setAmount] = useState<string | null>(null);
+  const step = tradeStep(activeResource);
+  const amount = typed ?? String(side === 'sell' && !isFood ? firstResourceAmount(sellable.find((x) => x.resource === activeResource)!.free) : step);
   const quantity = Number(amount);
   const valid = Number.isInteger(quantity) && quantity > 0 && quantity <= limit;
   const selectResource = (r: TradeItem) => {
-    if (r !== activeResource) setAmount('1');
+    if (r !== activeResource) setAmount(null);
     setPicked(r);
     if (dealsResource && dealsResource !== r) useGame.getState().set({ dealsResource: null });
   };
@@ -241,10 +245,10 @@ function ResourceTradeSection({
         {items.map((item) => {
           const sale = sellable.find((x) => x.resource === item);
           const buy = buyable.find((x) => x.resource === item);
-          const hint = side === 'sell' && sale ? `${sale.free}/${sale.spare} spare`
+          const hint = side === 'sell' && sale ? `${sale.free} free`
             : side === 'buy' && buy ? (buy.sellerCount > 0
-              ? `${buy.totalSpare} across ${buy.sellerCount} ${buy.sellerCount === 1 ? 'empire' : 'empires'}`
-              : '0 spare') : null;
+              ? `${buy.totalFree} across ${buy.sellerCount} ${buy.sellerCount === 1 ? 'empire' : 'empires'}`
+              : 'None for sale') : null;
           return <button key={item} type="button" className={`trade-res-pill${activeResource === item ? ' on' : ''}`}
             aria-pressed={activeResource === item} data-testid={`trade-res-${item.toLowerCase()}`} onClick={() => selectResource(item)}>
             <TradeIcon item={item} size={40} />
@@ -258,9 +262,9 @@ function ResourceTradeSection({
       <div className="trade-quantity">
         <div className="trade-res-hint">
           <strong>{verb}</strong>
-          <GoldStepper showIcon={false} value={amount} onChange={setAmount} max={max} step={1} label={`${unit} to ${side}`}
+          <GoldStepper showIcon={false} value={amount} onChange={setAmount} max={max} step={step} label={`${unit} to ${side}`}
             resource={isFood ? undefined : activeResource} food={isFood} />
-          <span>{unit} for {isFood ? FOOD_DEAL_TURNS : RESOURCE_DEAL_TURNS} turns</span>
+          <span>{unit}{isFood && ` for ${FOOD_DEAL_TURNS} turns`}</span>
           {valid && !asking && <span className="sr-only">sorted by {side === 'sell' ? 'highest offer' : 'lowest price'} first</span>}
         </div>
         <div className="trade-pay-toggle" role="group" aria-label="Payment form">
@@ -324,15 +328,7 @@ function ResourceTradeSection({
                             {isFood && side === 'sell' && row.ourSpare >= quantity && (
                               <small className="trade-spare-tag">You can send up to {row.ourSpare} Food a turn</small>
                             )}
-                            {side === 'buy' && row.theirSpare > 0 && (() => {
-                              const renewable = Math.max(0, row.theirSpare - row.theirOrdinarySpare);
-                              const label = renewable === 0
-                                ? `${row.theirOrdinarySpare} spare ${row.resource}`
-                                : row.theirOrdinarySpare > 0
-                                  ? `${row.theirOrdinarySpare} spare · ${renewable} renewable ${row.resource}`
-                                  : `${renewable} renewable ${row.resource} (replaces expiring lease)`;
-                              return <small className="trade-spare-tag">{label}</small>;
-                            })()}
+                            {side === 'buy' && row.theirSpare > 0 && <small className="trade-spare-tag">{row.theirSpare} {row.resource} free</small>}
                           </span>
                         </span>
                       </span>

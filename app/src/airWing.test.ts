@@ -9,6 +9,7 @@ import { contextFromViews, formatEvent } from './format';
 import { distance, fromOffset, tileIndex } from './hex';
 import { describeOrder } from './orders';
 import type { AircraftView, AirPick, BattleForecast, CityView, Event, Order, PlayerView } from './types';
+import { stockRow } from './test/stockFixture';
 import { meetEveryone } from './test/meetEveryone';
 
 let base: PlayerView;
@@ -641,57 +642,43 @@ describe('airRestingHeal', () => {
 });
 
 describe('an aircraft upgrade (issue 2142)', () => {
-  it('only the bomber branch spends the last Munitions and checks both ingredients', () => {
+  const ready = { kind: 'ready' } as Parameters<typeof airUpgrades>[2];
+  it('only the bomber branch costs Munitions, and two aircraft cannot spend the same 10', () => {
     const { v, bomber } = wing();
     const plane: AircraftView = { ...bomber, kind: 'Biplane', upgrade_options: [
       { via: 'Fighter', to: 'Fighter', cost: 80 }, { via: 'Bomber', to: 'Bomber', cost: 100 },
     ] };
     v.aircraft = [plane, { ...plane, id: plane.id + 1 }];
-    v.industry = { steel_supply: 2, steel_used: 2, machines_supply: 2, machines_used: 2, factory_cities: [],
-      munitions_cities: [plane.city], munitions_used: 1, active_corridors: [] };
+    v.industry = { factory_cities: [], active_corridors: [] };
     v.economy.gold = 500;
-    v.supply = ['Coal', 'Niter'].map((resource) => ({ resource, spare: 2 })) as typeof v.supply;
-    const ready = { kind: 'ready' } as Parameters<typeof airUpgrades>[2];
+    v.stockpiles = [stockRow('Munitions', 10, { income: 2 }), stockRow('Machines', 0)];
     const quote = (orders: Order[]) => airUpgrades(v, v.aircraft![1]!, ready, orders, []).options.map((o) => o.blocker);
     expect(quote([])).toEqual([null, null]);
-    expect(quote([{ type: 'UpgradeAircraft', plane: plane.id, to: 'Bomber' }])).toEqual([null, expect.stringContaining('Munitions')]);
-    v.supply![0]!.spare = 0;
-    expect(quote([])).toEqual([null, expect.stringContaining('Munitions')]);
+    expect(quote([{ type: 'UpgradeAircraft', plane: plane.id, to: 'Bomber' }]))
+      .toEqual([null, 'Needs 10 Munitions: you have 0. +2 a turn, ready in 5 turns.']);
+    v.stockpiles = [stockRow('Munitions', 14, { aside: 10 })];
+    expect(quote([])).toEqual([null, 'Needs 10 Munitions: you have 4 free. How to earn Munitions.']);
   });
 
-  it('lets a bomber reuse its Machines for jets, then retain its Microchip and Munitions for stealth', () => {
+  it('a jet costs only the Microchips its old form did not, and stealth costs nothing more', () => {
     const { v, bomber } = wing();
-    v.industry = { steel_supply: 1, steel_used: 1, machines_supply: 1, machines_used: 1, factory_cities: [bomber.city],
-      chip_fab_cities: [bomber.city], silicon_available: 1, oil_available: 1, active_corridors: [] };
+    v.industry = { factory_cities: [], active_corridors: [] };
     v.economy.gold = 500;
-    v.supply = [];
+    v.stockpiles = [stockRow('Microchips', 10), stockRow('Munitions', 0)];
     const plane: AircraftView = { ...bomber, upgrade_options: [{ via: 'JetBomber', to: 'JetBomber', cost: 100 }] };
-    const quote = () => airUpgrades(v, plane, { kind: 'ready' } as Parameters<typeof airUpgrades>[2], [], []).options[0]!;
-    expect(quote().blocker).toContain('extra Oil');
-    v.industry.nuclear_fission = true;
-    expect(quote()).toMatchObject({ needs: ['Microchips', 'Munitions'], blocker: null });
-    v.industry.silicon_available = 0;
-    expect(quote().blocker).toContain('Silicon');
-    v.industry.silicon_available = 1;
-    plane.unsupplied_manufactured = 'Munitions';
-    expect(quote().blocker).toMatch(/^Requires Munitions/);
+    const quote = () => airUpgrades(v, plane, ready, [], []).options[0]!;
+    expect(quote()).toMatchObject({ needs: ['Microchips'], blocker: null });
+    v.stockpiles = [stockRow('Microchips', 4)];
+    expect(quote().blocker).toBe('Needs 10 Microchips: you have 4. How to earn Microchips.');
     plane.kind = 'JetBomber';
     plane.upgrade_options![0]!.to = 'StealthBomber';
-    v.industry.microchips_used = 2;
-    plane.unsupplied_manufactured = 'Microchips';
-    plane.also_unsupplied = 'Munitions';
-    expect(quote().blocker).toContain('Microchips');
-    plane.unsupplied_manufactured = null;
-    expect(quote().blocker).toContain('Munitions');
-    plane.also_unsupplied = null;
-    expect(quote()).toMatchObject({ needs: ['Microchips', 'Munitions'], blocker: null });
+    expect(quote()).toMatchObject({ needs: [], blocker: null });
   });
 
   it('one row per line it can take, priced in Gold, with why it cannot be bought now', () => {
     const { v, bomber } = wing();
     v.economy.gold = 100;
     const plane = { ...bomber, kind: 'Biplane' as const, upgrade_options: [{ via: 'Fighter' as const, to: 'Fighter' as const, cost: 80 }, { via: 'Bomber' as const, to: 'Bomber' as const, cost: 140 }] };
-    const ready = { kind: 'ready' } as Parameters<typeof airUpgrades>[2];
     const { options, gold } = airUpgrades(v, plane, ready, [], []);
     expect(gold).toBe(100);
     expect(options.map((o) => [o.name, o.cost])).toEqual([['Fighter', 80], ['Bomber', 140]]);

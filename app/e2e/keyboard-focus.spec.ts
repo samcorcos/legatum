@@ -23,7 +23,7 @@ test('keyboard focus follows the dark end plate and the paper report', async ({ 
 });
 
 test('Esc restores an inset ink frame on the supply chip', async ({ page }) => {
-  await openGame(page, coreFixture(supplyCity('short')), { turn: 12 });
+  await openGame(page, coreFixture(supplyCity(12)), { turn: 12 });
   const chip = page.locator('.supply-stat.supply-iron');
   await chip.click();
   await expect(page.locator('.supply-tip')).toBeVisible();
@@ -38,7 +38,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const controls = desk ? ['.d-turn', '.d-anyway'] : ['.topbar .research-chip'];
     test(`inset focus on ${controls.join(' and ')} at ${size.width}×${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
-      await openGame(page, coreFixture(supplyCity('short')), { turn: 12, url: desk ? '/?client=wasm&desk=1' : '/?client=wasm' });
+      await openGame(page, coreFixture(supplyCity(12)), { turn: 12, url: desk ? '/?client=wasm&desk=1' : '/?client=wasm' });
       await page.keyboard.press('Tab');
       const buttons = controls.map((selector) => page.locator(selector));
       if (!desk) {

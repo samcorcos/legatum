@@ -60,8 +60,8 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             free_techs_captured: None,
             free_techs_pool: Default::default(),
             veterans_retired: 0,
-            supply: Default::default(),
-            industry_supply: Default::default(),
+            stock: Default::default(),
+            reserve: Default::default(),
             cities_bought: 0,
             wild_called_turn: None,
         })
@@ -146,6 +146,7 @@ pub fn unit_with_id(
         acted: false,
         attack_revealed_to: Default::default(),
         attack_revealed_turn: None,
+        attack_revealed_at: None,
         created_turn: state.turn,
     }
 }
