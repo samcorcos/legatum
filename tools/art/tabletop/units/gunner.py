@@ -215,13 +215,17 @@ def marching(t):
         w = min(max(((t - start) % 1) / 0.44, 0), 1)
         lift[s] = math.sin(math.pi * w) ** 1.5 if w < 1 else 0
         base = REST[f"foot_{s}"]
-        row[f"foot_{s}"] = (base[0], base[1] + 1.6 * lift[s], base[2] + 3.4 * lift[s], -20 * lift[s] * math.cos(math.pi * w) - 6 * lift[s], 0, 0)
-    sway = lift["r"] - lift["l"]
-    row["at"] = np.array(REST["at"]) + [0.45 * -sway, 0.3, 0.35 * (lift["l"] + lift["r"]) - 0.2]
-    row["hips"] = (0, 2.0 * sway, -4 - 4 * sway)
-    row["chest"] = (-3, -2.0 * sway - 1, -4 + 5 * sway)
-    row["grip"] = np.array(REST["grip"]) + [0.2 * -sway, 0.25, 0.4 * (lift["l"] + lift["r"]) + 0.3]
-    row["shaft"] = (-0.34 + 0.03 * sway, 0.12, 1)
+        # His right boot starts almost four units behind the left. Let it pass the other boot at the top of the step.
+        reach = 2 if s == "l" else 5.6
+        row[f"foot_{s}"] = (base[0], base[1] + reach * lift[s], base[2] + 3.8 * lift[s], -20 * lift[s] * math.cos(math.pi * w) - 6 * lift[s], 0, 0)
+    sway, rise = lift["r"] - lift["l"], lift["r"] + lift["l"]
+    # Shift onto the supporting leg and counter the turn of the hips with his shoulders and rammer.
+    row["at"] = np.array(REST["at"]) + [0.6 * sway, 0.3, 0.9 * rise - 0.65]
+    row["hips"] = (0, 2 * sway, -4 - 7 * sway)
+    row["chest"] = (-6 + 2 * rise, -2 * sway - 1, -4 + 12 * sway)
+    row["head"] = (2 - 3 * rise, 0, -64 - 4 * sway)
+    row["grip"] = np.array(REST["grip"]) + [0.6 * sway, 0.7 - 0.65 * sway, rise - 0.2]
+    row["shaft"] = (-0.34 + 0.06 * sway, 0.2 - 0.1 * sway, 1)
     return REST | row
 
 
@@ -243,7 +247,7 @@ BUCKLED = dict(at=(-1.5, -2.1, -5.0), hips=(12, -5, 6), chest=(-15, -8, 8), head
                free_l=(1, -4.4, -4.2, 15.0), free_r=(0.5, -14.5, -5.0, 15.5))
 KNEEL = dict(at=(-0.7, -2.8, -6.9), hips=(4, -6, 4), chest=(-35, 3, 5), head=(-16, 0, 4), grip=(-17.0, -0.8, 7.0), shaft=(0.02, 1.0, 0.18),
              foot_l=(-0.4, -1.2, 1.4, -32, 0, -6), foot_r=(-0.8, 0.8, 0.5, -30, 0, 14), free_l=(1, -4.6, -1.4, 7.0), free_r=(1, -15.6, -4, 6.5))
-DOWN = dict(at=(-0.6, -3.5, -7.3), hips=(-26, 0, 10), chest=(-48, -12, 4), head=(-20, 0, 2), grip=(-16.5, 2.8, 4.0), shaft=(-0.28, 1.0, 0.0),
+DOWN = dict(at=(-0.6, -3.5, -7.3), hips=(-26, 0, 10), chest=(-48, -12, 4), head=(-20, 0, 2), grip=(-16.5, 2.1, 4.0), shaft=(-0.17, 1.0, 0.0),
             foot_l=(-0.4, -1.2, 1.4, -36, 0, -6), foot_r=(-0.8, 0.8, 0.5, -33, 0, 14), free_l=(1, -6.4, 1.0, 5.2), free_r=(1, -15.0, -1.0, 4.0))
 for fallen in (BUCKLED, KNEEL, DOWN):
     fallen["elbow_l"] = (0.8, -0.5, 0)
@@ -307,7 +311,8 @@ def plain_red(sheet, box):
 def longer(fig, v, hold):
     on = hold["b"][:, 0] == SHAFT
     p = v["p"][on].astype(float)
-    v["p"][on] = p + np.outer((p - fig.grip) @ fig.along, fig.along) * (LONGER - 1)
+    # Move the shaft through his grip so that its lower end clears the stone.
+    v["p"][on] = p + np.outer((p - fig.grip) @ fig.along * (LONGER - 1) + 4.75, fig.along)
 
 
 def skinned(rows, v, hold):
@@ -358,7 +363,7 @@ def level(fig, k, g, men):
         vs.append(v[used])
         hs.append(hold[used])
     v, hold, f = map(np.concatenate, (vs, hs, fs))
-    bottom, faces = stone(fig.listed, "gun", min(k + 1, 2))
+    bottom, faces = stone(fig.listed, "gun", k)
     bottom["uv"] = np.round((bottom["uv"] / 65535 * (2048, 1792) - (1280, 1280) + (768, KIT[1])) / SHEET * 65535)
     base, order = np.concatenate([bottom, v]), np.concatenate([faces, f + len(bottom)])
     out, tris, held = G.level(base, order, g, SHEET, KIT)
@@ -374,7 +379,7 @@ def moved(rows, back):
     return (small @ whole(rows) @ back @ big)[:, :3]
 
 
-MARCH, STRIKE, FALL, IDLE = 24, 41, 45, 16
+MARCH, STRIKE, FALL, IDLE = 24, 41, 45, 14
 SHIFT = 0.27  # metres the gun runs back
 
 
@@ -447,4 +452,9 @@ def cannon():
                               ("fall", FALL, dict(seconds=0.7)), ("idle", IDLE, dict(loop=True, seconds=7.0))):
         listed["clips"][name] = {"first": first, "count": count, **more}
         first += count
-    return parts, out.getvalue(), np.round(np.stack(rows), 5).astype("<f4"), listed
+    poses = np.round(np.stack(rows), 5).astype("<f4")
+    for v, _, hold in parts:
+        shaft = v["p"][hold["b"][:, 0] == SHAFT]
+        up = poses[:, SHAFT, 2]
+        assert (up[:, :3] @ shaft.T + up[:, 3:]).min() >= G.STONE, "rammer through stone"
+    return parts, out.getvalue(), poses, listed
