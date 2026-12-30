@@ -736,6 +736,52 @@ def scout_clips(pack):
     p.write(pack)
 
 
+def scout_cloak(pack):
+    """Fold the cloak over the fallen Scout after fitting the three meshes to one another."""
+    cloak, hem = 19, 21
+    # The belt bags already travel with the pelvis. Give their bone to the hem.
+    assert np.array_equal(pack.poses[:, hem], pack.poses[:, B['pelvis']])
+    bones = pack.skin[:, :4]
+    bones[bones == hem] = B['pelvis']
+    pack.poses[:, hem] = pack.poses[:, cloak]
+
+    # Split only the cloak's share, keeping the shoulders attached and the lining with the cloth.
+    _, y, z = pack.v['p'].T
+    tail = step(z, 29, 19) * step(-y, 3, 11)
+    # The coarsest mesh spans the back with long triangles. Support the hem from above
+    # and carry the fold up to the collar so the tunic stays underneath.
+    far = pack.corners(2)
+    back = -y[far]
+    tail[far] = tail[far] * (1 - .25 * step(back, 5, 10)) + .7 * (1 - tail[far]) * step(back, 1.4, 3.4)
+    for i in np.flatnonzero(bones[:, 0] == cloak):
+        weights = pack.skin[i, 4:]
+        share = round(tail[i] * weights[0])
+        if share == weights[0]:
+            bones[i, 0] = hem
+        elif share:
+            free = np.flatnonzero(weights == 0)[0]
+            weights[0] -= share
+            bones[i, free], weights[free] = hem, share
+            order = np.argsort(-weights.astype(int), kind='stable')
+            pack.skin[i] = np.r_[bones[i, order], weights[order]]
+
+    collar, fold = np.array([.72, 1.13, 33.94]), np.array([2., -5.7, 26.])
+    rows = pack.rows('fall')
+    for i, row in enumerate(rows):
+        t = i / (len(rows) - 1)
+        # First the collar dips, then the hem swings in and settles on the back.
+        swing = -4 * step(t, .18, .68)
+        dip = 4 * step(t, 0, .13) + swing
+        bend = 14 * step(t, 0, .14) + 37 * step(t, .21, .60)
+        # Start from the packed pose so the fold reproduces the tested animation byte for byte.
+        upper = row[cloak].astype('<f4').astype(float)
+        turn = turned(np.radians([dip, .55 * swing, 0])) @ upper[:, :3]
+        row[cloak] = about(turn, collar, at(upper, collar))
+        row[hem] = about(turn @ turned(np.radians([bend, swing, 0])), fold, at(row[cloak], fold))
+        # Leave room for the tunic and the bags under the folds.
+        row[[cloak, hem], 2, 3] += np.array([.66, 2.88]) * step(t, .42, .68)
+
+
 def shoulders(fig, part, J, wide):
     """An old coat's shoulders go in under the new sleeves."""
     middle = (J['upperarm_l'] + J['upperarm_r'])[0] / 2
@@ -1088,6 +1134,8 @@ def build(unit, folder):
     pack = Pack(unit, SOURCE, ROOT)
     UNITS[unit](pack)
     tuck(pack, most=(.8, 1.3 if unit == 'scout' else .7))  # The far cloak has long flat sides.
+    if unit == 'scout':
+        scout_cloak(pack)
     pack.write(folder)
     roll.repair(folder)
     if unit in walk.UNITS:

@@ -631,6 +631,8 @@ pub fn resolve_turn(
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.
     let walls_changed = cities::scale_walls_to_era(&mut s);
+    // Before sight is settled: an attack reveal shows where its attacker ended the turn.
+    occupation::leave_foreign_cities(&mut s, &mut events);
     // An attack reveal lasts one planning turn.
     visibility::settle_attack_reveals(&mut s, true);
     // Newly allied sight must enter observation memory before its sources can disappear.

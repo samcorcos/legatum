@@ -577,6 +577,7 @@ impl ViewBuilder {
             revenue_office_upkeep_savings: None,
             occupation_lock: foreign_team.then_some(owner),
             occupied_from: None,
+            freed_for: None,
             construction: None,
             walls_building: false,
             constantinople_walls: false,
@@ -657,6 +658,7 @@ impl ViewBuilder {
         let production = 4;
         CityDetail {
             shared_food: 0,
+            silk_road: false,
             captured: false,
             original_capital: false,
             former_owner: None,

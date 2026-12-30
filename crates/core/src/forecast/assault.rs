@@ -105,7 +105,7 @@ impl AssaultShare {
 /// What this attack and the other queued attacks on the city do together.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityAssaultForecast {
-    /// The visible garrison falls without relief, capture or destruction of the city.
+    /// See [`super::BattleForecast::liberated_to`]; `capture_chance` tells the two cases apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub liberated_to: Option<PlayerId>,
     /// Visible enemy shooters can kill the conquering unit on the fallen city.
@@ -816,7 +816,8 @@ pub(super) fn project(
                 && !out.captured
                 && out.population > 0
         })
-        .and_then(|u| u.occupation_lock);
+        .and_then(|u| u.occupation_lock)
+        .or_else(|| city.freed_for.filter(|_| out.captured));
     Some(CityAssaultForecast {
         liberated_to,
         garrison_at_risk: view.rule_experiments.limited_wars

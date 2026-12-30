@@ -579,19 +579,17 @@ fn mongols_moves_off_drops_the_extra_move() {
 }
 
 #[test]
-fn mongols_commerce_off_drops_the_long_road_gold() {
+fn mongols_silk_road_off_drops_its_gold() {
     let gold = |rule: Option<FactionRule>| {
         let mut s = state_of(Faction::Mongols, rule);
         found(&mut s, P0, at(2, 2));
-        let far = found(&mut s, P0, at(14, 14));
-        s.cities
-            .get_mut(&far)
-            .unwrap()
-            .buildings
-            .insert(BuildingKind::Market);
+        let far = found(&mut s, P0, at(8, 2));
+        let works = &mut s.cities.get_mut(&far).unwrap().buildings;
+        works.insert(BuildingKind::Roadworks);
+        crate::roads::extend_roadworks(&mut s);
         economy::city_yields(&s, &s.cities[&far]).total.gold
     };
-    assert_eq!(gold(None) - gold(Some(FactionRule::MongolsCommerce)), 2);
+    assert_eq!(gold(None) - gold(Some(FactionRule::MongolsSilkRoad)), 1);
 }
 
 #[test]

@@ -194,20 +194,6 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(native.sources.find((x) => x.label === 'India network')?.yields).toEqual({ food: 1, production: 0, gold: 0, science: 0 }); // Population is territory: the city network adds Food.
   });
 
-  it.each([7, 8, 9])('Mongols commerce begins at eight hexes, with upgraded Markets (distance %s)', (distance) => {
-    const { s, a, b } = fixture();
-    s.players[0].faction = 'Mongols';
-    a.producing = b.producing = null;
-    b.pos = fromOffset(4 + distance, 4);
-    b.buildings = ['Bank'];
-    const core = makeCore();
-    core.load(coreFixture(s));
-    const native = core.view(0).cities.find((c) => c.id === b.id)!.detail!.yields;
-    expect(native.sources.find((x) => x.label === 'Mongols: long-road commerce')?.yields.gold ?? 0).toBe(distance >= 8 ? 2 : 0);
-    b.resistance = 1;
-    expect(cityYields(s, b).total.gold).toBe(0);
-  });
-
   it.each([
     ['India', 'Walls'], ['Switzerland', 'Walls'],
   ] as const)('%s cannot buy the Walls-line building %s', (faction, building) => {
