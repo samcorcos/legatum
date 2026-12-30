@@ -3,9 +3,9 @@
 //! a start, purchase or upgrade without the materials is an invalid order.
 
 use legatum_core::kind_set::KindSet;
-use legatum_core::stockpile::{COST, bought_build};
+use legatum_core::stockpile::{COST, bought_build, has_input, works_inputs};
 use legatum_core::view::ProductionOption;
-use legatum_core::{Order, PlayerView, ProductionItem, SupplyKind, TechId, industry};
+use legatum_core::{BuildingKind, Order, PlayerView, ProductionItem, SupplyKind, TechId, industry};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -15,11 +15,20 @@ pub(crate) const PLAN_TURNS: i32 = 10;
 
 /// What the view's owner pays for `item`, [`COST`] of each.
 pub(crate) fn item_needs(view: &PlayerView, item: ProductionItem) -> Vec<SupplyKind> {
-    let techs: KindSet<TechId> = match item {
+    industry::item_supply_kinds(view.rule_experiments, &techs_for(view, item), item)
+}
+
+/// Whether `item` starts whatever the stock: it costs no materials and is no works.
+pub(crate) fn starts_freely(view: &PlayerView, item: ProductionItem) -> bool {
+    item_needs(view, item).is_empty() && works_inputs(&techs_for(view, item), item).is_empty()
+}
+
+/// The known technologies, which only change what a building needs.
+fn techs_for(view: &PlayerView, item: ProductionItem) -> KindSet<TechId> {
+    match item {
         ProductionItem::Building { .. } => view.research.known.iter().copied().collect(),
         _ => KindSet::new(),
-    };
-    industry::item_supply_kinds(view.rule_experiments, &techs, item)
+    }
 }
 
 /// The view with production options that have no materials (blocked by core) removed from own
@@ -143,6 +152,31 @@ impl Stock {
         covered
     }
 
+    /// Whether `item`, if it is new works, has every input in stock or coming in.
+    fn feeds(&self, view: &PlayerView, item: ProductionItem) -> bool {
+        works_inputs(&techs_for(view, item), item)
+            .into_iter()
+            .all(|kind| {
+                let row = self.row(kind);
+                has_input(row.free, row.income)
+            })
+    }
+
+    /// Bought works stand at once and take their inputs from the income later works count on.
+    fn run_bought(&mut self, view: &PlayerView, item: ProductionItem) {
+        let runs = match item {
+            ProductionItem::Building {
+                building: BuildingKind::MunitionsWorks,
+            } => industry::MUNITIONS_PER_WORKS,
+            _ => 1,
+        };
+        for kind in works_inputs(&techs_for(view, item), item) {
+            if let Some(row) = self.rows.as_mut().and_then(|rows| rows.get_mut(&kind)) {
+                row.income -= runs;
+            }
+        }
+    }
+
     fn add(&mut self, kinds: &[SupplyKind], amount: i32) {
         let Some(rows) = &mut self.rows else {
             return;
@@ -233,8 +267,12 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
             continue;
         };
         // A purchase that finishes the build in progress spends what the build set aside.
-        if buy && item.is_some_and(|item| bought_build(id, *current, item).is_some()) {
+        if buy
+            && let Some(item) = item
+            && bought_build(id, *current, item).is_some()
+        {
             *current = None;
+            stock.run_bought(view, item);
             continue;
         }
         if !buy && *current == item {
@@ -242,11 +280,13 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
         }
         let released = if buy { Vec::new() } else { needs(*current) };
         stock.add(&released, COST);
-        *keep = stock.pay(&needs(item));
+        *keep = item.is_none_or(|item| stock.feeds(view, item)) && stock.pay(&needs(item));
         if !*keep {
             stock.add(&released, -COST);
         } else if !buy {
             *current = item;
+        } else if let Some(item) = item {
+            stock.run_bought(view, item);
         }
     }
     let mut upgrades: Vec<_> = orders
@@ -275,7 +315,7 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
 mod tests {
     use super::*;
     use crate::fixture::{ME, ViewBuilder, off, stockpile};
-    use legatum_core::{BuildingKind, CityId, UnitId, UnitKind};
+    use legatum_core::{CityId, UnitId, UnitKind};
 
     fn view(iron: i32) -> PlayerView {
         let mut view = ViewBuilder::new(20, 20)
@@ -338,6 +378,39 @@ mod tests {
         // A bought unit leaves the same build in progress alone, so it pays for itself.
         v.cities[0].detail.as_mut().unwrap().producing = Some(PIKEMAN);
         assert!(within_budget(&v, vec![buy(PIKEMAN)]).is_empty());
+    }
+
+    /// Core's rule for new works (#4174), for the builds after the first one in a turn too.
+    #[test]
+    fn new_works_need_inputs_the_builds_before_them_leave() {
+        let building = |building| ProductionItem::Building { building };
+        let works = building(BuildingKind::MunitionsWorks);
+        let mut v = view(0);
+        let mut stocks = |niter, niter_income| {
+            v.stockpiles = vec![
+                stockpile(SupplyKind::Niter, niter, niter_income),
+                stockpile(SupplyKind::Coal, 50, 0),
+            ]
+            .into();
+            v.clone()
+        };
+        // Works leave the last 10 alone, so 10 in stock with nothing coming in feeds none.
+        assert!(within_budget(&stocks(10, 0), vec![set(1, works)]).is_empty());
+        let both = vec![set(1, works), set(2, works)];
+        assert_eq!(within_budget(&stocks(11, 0), both.clone()), both);
+        assert_eq!(within_budget(&stocks(0, 2), both.clone()), both);
+        // A bank that costs Niter comes first and leaves too little for the works.
+        let bank = vec![set(1, building(BuildingKind::Bank)), set(2, works)];
+        assert_eq!(within_budget(&stocks(20, 0), bank.clone()), bank[..1]);
+        assert_eq!(within_budget(&stocks(21, 0), bank.clone()), bank);
+        // Works bought this turn already use the Niter that comes in.
+        let buy = Order::BuyItem {
+            city: CityId(1),
+            item: works,
+        };
+        let bought = vec![buy, set(2, works)];
+        assert_eq!(within_budget(&stocks(0, 2), bought.clone()), bought[..1]);
+        assert_eq!(within_budget(&stocks(0, 3), bought.clone()), bought);
     }
 
     #[test]
