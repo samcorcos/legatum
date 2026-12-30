@@ -31,6 +31,9 @@ export interface RivalWin {
   offers: { team: TeamId; action: DiplomaticAction }[];
 }
 
+/** Why you can't declare War on `people` now. A reason from the core that already says so is not said twice. */
+export const declareBlockedLine = (people: string, reason: string) => /^You can't declare War on /.test(reason) ? reason : `You cannot declare War on ${people} now: ${reason}`;
+
 /** The standing of `team` against its target, from `view`, or null for your own team or one out of the game. */
 export function rivalWin(view: PlayerView, team: TeamId): RivalWin | null {
   const standing = view.standings?.find((s) => s.team === team);

@@ -313,13 +313,22 @@
   .right-sidebar .vhc-hold-text b { font-size: 19px; }
   .right-sidebar .turn-action-dock .cta { min-height: 48px; }
 }
-/* Two full countdowns fit only from about 780px tall. */
+/* Two full countdowns fit only from about 780px tall, and so does one beside a city alert and a coalition card (#4234). */
 @media (max-height: 780px) {
-  /* Two teams holding: one line each, so the second's turns are never cut. The rest is a tap away in the Score ledger. */
-  .right-sidebar .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
-  .right-sidebar .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
-  .right-sidebar .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
-  .right-sidebar .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
+  /* One line each, so the turns left are never cut. The rest is a tap away in the Score ledger. */
+  .right-sidebar .vhc-hold:is(:not(:only-child), .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) *) {
+    grid-template-columns: 14px 1fr auto; column-gap: 5px;
+    & .vhc-hold-text b { font-size: 14px; }
+    & :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
+    & .vhc-reset { grid-column: 3; margin-top: 0; }
+  }
+}
+/* Beside a city alert and a coalition card, the missions fold to their heading and See all, so the race above is whole (#4234). */
+@media (max-height: 840px) {
+  .right-sidebar:has(.siege-alerts) .sidebar-scroll:has(> :is(.lr-coalition-card, .rv-coalition-against)) { gap: 4px; }
+  .right-sidebar:has(.siege-alerts) .sidebar-scroll > .lr-coalition-card > .rv-coalition { padding-block: 4px 5px; }
+  .right-sidebar:has(.siege-alerts) .sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against) ~ .ms-side { padding-block: 2px; }
+  .right-sidebar:has(.siege-alerts) .sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against) ~ .ms-side > header ~ * { display: none; }
 }
 
 /* ...and with a city alert below them, up to 1080px while there is a second city alert: it needs the room (#2462). */

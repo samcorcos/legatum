@@ -5,7 +5,7 @@ import { empireTitle, headNameIfMet } from './empires';
 import { upperFirst } from './plural';
 import { withThe } from './resources';
 import type { DiplomaticAction, PlayerView } from './types';
-import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
+import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -18,6 +18,12 @@ beforeAll(async () => {
 const at = (team: number, vp: number): PlayerView => ({ ...view, standings: view.standings.map((s) => (s.team === team ? { ...s, vp, target: 10 } : s)) });
 
 describe('rivalWin', () => {
+  it('says once that War cannot be declared', () => {
+    const inside = "You can't declare War on the Celts inside your Alliance: leave it first";
+    expect(declareBlockedLine('the Celts', inside)).toBe(inside);
+    expect(declareBlockedLine('the Celts', 'Already at War')).toBe('You cannot declare War on the Celts now: Already at War');
+  });
+
   it('never names a close rival you have not met, unless you are at War with it', () => {
     const v = at(1, 8);
     const hidden = { ...v, diplomacy: { ...v.diplomacy, met: v.diplomacy.met!.filter((t) => t !== 1), relations: v.diplomacy.relations.filter((r) => r.state !== 'War') } };

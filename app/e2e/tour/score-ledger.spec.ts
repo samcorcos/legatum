@@ -181,11 +181,21 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await meetEveryone(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
-    for (const holders of [0, 1, 2]) {
+    const rivals = base.standings.filter((r) => r.team !== base.team).map((r) => r.team);
+    const relation = (state: string) => rivals.filter((t) => base.diplomacy.relations.some((r) => r.state === state && [r.a, r.b].includes(t) && [r.a, r.b].includes(base.team)));
+    const [ally, ally2] = relation('Alliance'), [war, war2] = relation('War'), [peace] = relation('Peace');
+    // A holder you are not allied with brings up the coalition card too, and so does a rival close to its target (#4234).
+    const cases: [string, (number | undefined)[], number?][] = [['nobody', []], ['an ally', [ally]], ['two allies', [ally, ally2]],
+      ['an enemy', [war]], ['an empire at Peace', [peace]], ['two enemies', [war, war2]], ['an enemy and an empire at Peace', [war, peace]], ['nobody yet, one close', [], peace]];
+    for (const [who, teams, close] of cases) {
+      const holders = teams.length, card = close !== undefined || teams.some((t) => t !== ally && t !== ally2) ? 1 : 0;
+      expect(teams, `${who}: in this save`).not.toContain(undefined);
       const view = structuredClone(base);
-      view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
+      view.standings.forEach((r) => { const i = teams.indexOf(r.team); if (i >= 0) { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; } if (r.team === close) r.vp = r.target - 2; });
       await page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, view);
       await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(holders);
+      await expect(page.locator('.sidebar-scroll').getByTestId('coalition-strip')).toHaveCount(card);
+      await expect(page.getByTestId('open-missions')).toBeVisible();
       for (const height of size.height === 600 ? [600] : [701, 720, 780, 781, 900]) {
         await page.setViewportSize({ width: size.width, height });
         await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
@@ -198,9 +208,10 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
             detailsCut: Math.max(0, Math.ceil(box('.sidebar-turn-more > summary').bottom - box('.turn-details').bottom)),
             endTurnCut: Math.max(0, Math.ceil(box('.turn-action-dock .cta').bottom - innerHeight)),
           };
-        }), { message: `${holders} holding at ${size.width}x${height}` }).toEqual({ raceScroll: 0, turnScroll: 0, goCut: 0, detailsCut: 0, endTurnCut: 0 });
+        }), { message: `${who} holding at ${size.width}x${height}` }).toEqual({ raceScroll: 0, turnScroll: 0, goCut: 0, detailsCut: 0, endTurnCut: 0 });
       }
       await page.setViewportSize({ width: size.width, height: size.height });
+      if (who === 'an empire at Peace') await shot(page, size, '80h-race-hold-coalition-city-alert');
     }
   });
 
