@@ -274,8 +274,8 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
     for (turn, sent, left) in [(42, "offers 2", 2), (43, "nothing", 2), (44, "offers 0", 4)] {
         let mut w = stage(war(2, 23, 2, 16, 2));
         w.s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
-        for c in w.b[..2].to_vec() {
-            let pos = w.s.cities[&c].pos;
+        for c in &w.b[..2] {
+            let pos = w.s.cities[c].pos;
             spawn_unit(&mut w.s, A, UnitKind::Spearman, pos);
         }
         let view = player_view(&w.s, A);
