@@ -91,17 +91,18 @@ unit on a tile a team sees is seen by that team; no unit is hidden.
 
 **A seen unit shows its occupation lock (view only, 2026-12-16, #2104).** `UnitView::occupation_lock`
 (`rules::occupation::lock`, see `combat.md`) is filled for every unit in the view, not only the
-viewer's own: the lock follows from public facts, the city's previous owner and the war. A unit
-seen only because it attacked (`attack_revealed_to`) from a tile out of the team's sight carries no
-lock (`view.rs::player_view`). On the map a rival's held unit wears the same padlock as yours, and
+viewer's own: the lock follows from public facts, the city's previous owner and the war. On the map a rival's held unit wears the same padlock as yours, and
 its tile card says "Garrison of <city> · held here until Peace with <people>" ("you" when the lock
 is against the viewer; `forecastWarnings.ts::occupationTileLine`). No rule change, no
 `RULES_VERSION` change.
 
 
-**Ordinary attackers** are revealed to the attacked empire and its permanent teammate through the
-next planning view, even if they stand outside sight (`Unit::attack_revealed_turn`,
-`visibility.rs::attack_revealed_to`). Their battle report retains the attacker position when that unit
+**An attack reveals the attacker's tile** (#4204): the attacked team sees the tile the attacker
+ended the turn on, and so everyone on it, for its next turn, whatever hides it (`Unit::attack_revealed_at`,
+`visibility.rs::settle_attack_reveals`, `add_attack_sight`). It is ordinary native sight: active allies share it
+and the attacker can be shot back at if the shot is otherwise legal (range and line of sight still
+apply: a forest in between blocks an Archer, not a Howitzer whose owner knows Steel). The AI's search worlds get the same sight
+(`determinize.rs::grant_known_sight`). It shows no tile beyond that one, and not where the unit goes next. Their battle report retains the attacker position when that unit
 is revealed (`event_visibility.rs::visible_events`).
 
 ### Colonies (Beta, #4035)

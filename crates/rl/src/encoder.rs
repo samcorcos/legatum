@@ -147,7 +147,7 @@ fn write_city_memory(
 /// into caller-provided flat `f32` slices without allocating a `PlayerView`.
 ///
 /// Fog-isolation invariants (Pillar 6):
-/// - Unexplored tiles emit all `0.0` (except an `attack_revealed_to` attacker if any).
+/// - Unexplored tiles emit all `0.0`.
 /// - Explored-but-fogged tiles read only static terrain/river/revealed-resource plus
 ///   `Player::tile_memory` (owner, improved, pillaged, ruin, remembered city); mutable
 ///   live fields (`road`, `wonder`/`landmark`, live `City`, hidden `Unit`) are NEVER read
@@ -281,9 +281,7 @@ pub fn encode_observation(
         };
         let valid_owner =
             !unit.owner.is_barbarian() && (unit.owner.0 as usize) < state.players.len();
-        let seen = (valid_owner && state.team_of(unit.owner) == team)
-            || visible.get(tile_idx)
-            || visibility::attack_revealed_to(state, team, unit);
+        let seen = (valid_owner && state.team_of(unit.owner) == team) || visible.get(tile_idx);
         if !seen {
             continue;
         }

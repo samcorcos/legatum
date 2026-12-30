@@ -249,8 +249,6 @@ pub(crate) fn caravans(
     for cities in networks.into_values() {
         let (from, to): (Vec<_>, Vec<_>) = cities.into_iter().partition(|c| c.2 < 0);
         let (given, wanted) = (
-            // Sum magnitudes. Rust 1.98.1 on arm64 can miscompile a sum of negations
-            // by subtracting the partial sums, even cancelling four equal senders (#4168).
             from.iter().map(|c| c.2.abs()).sum::<i32>(),
             to.iter().map(|c| c.2).sum::<i32>(),
         );

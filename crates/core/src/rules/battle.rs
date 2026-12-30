@@ -1009,8 +1009,8 @@ fn flower_wars(
     }
 }
 
-/// An attacker is seen by the team it attacked for one planning turn, even when it stands out
-/// of that team's sight (`Unit::attack_revealed_to`). Planned from the stage's snapshot.
+/// The team it attacked sees an attacker's tile for one planning turn, even out of that team's
+/// other sight (`visibility::settle_attack_reveals`). Planned from the stage's snapshot.
 fn record_attack_reveals(state: &mut GameState, fights: &[Fight]) {
     let mut attack_reveals = Vec::new();
     for f in fights {
@@ -1026,6 +1026,7 @@ fn record_attack_reveals(state: &mut GameState, fights: &[Fight]) {
         if unit.attack_revealed_turn != Some(turn) {
             unit.attack_revealed_to.clear();
             unit.attack_revealed_turn = Some(turn);
+            unit.attack_revealed_at = None;
         }
         unit.attack_revealed_to.insert(team);
     }
