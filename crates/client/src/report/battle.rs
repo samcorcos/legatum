@@ -674,7 +674,11 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
         let outcome = match (&def_loss, strike) {
             (None, _) => "destroyed".into(),
             (Some(loss), Some((true, s))) if s.walls == 0 && s.hp == 0 => {
-                format!("{loss} (already at 0 health)")
+                if b.damage_to_defender == 0 {
+                    "no damage (already at 0 health)".into()
+                } else {
+                    format!("{loss} (already at 0 health)")
+                }
             }
             (Some(loss), _) if hp <= 0 => match b.target() {
                 Target::City(_) => format!("{loss}, the city fell to 0 health"),

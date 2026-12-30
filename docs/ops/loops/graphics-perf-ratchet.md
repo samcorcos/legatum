@@ -1,6 +1,6 @@
 # Graphics performance ratchet (Loop 6 sub-procedure)
 
-Part of **Loop 6 — Performance** ([perf-supervisor.md](perf-supervisor.md)). Reusable multi-model, hardware-measured procedure for improving Legatum's 3D WebGPU and 2D map rendering performance without visual or gameplay quality loss (established in #3929). Any agent family (`gemini`, `claude`, or `chatgpt`) can run or resume it using the stub below.
+Part of **Loop 6 — Performance** ([perf-supervisor.md](perf-supervisor.md)). Reusable multi-model, hardware-measured procedure for improving Legatum's 3D WebGPU and 2D map rendering performance without visual or gameplay quality loss (established in #3929; tracked in #3820). Any agent family (`gemini`, `claude`, or `chatgpt`) can run or resume it using the stub below.
 
 **Coordination rule:** Claim an exclusive **idle-GPU timing window** on the measurement host before running Phase 0 or before/after timings; do not run concurrent Loop 5 3D renders or Loop 7 headless Chromium screenshot suites on that host during measurements.
 
@@ -16,7 +16,7 @@ Run Legatum Loop 6 (Graphics performance ratchet) for samcorcos/legatum as <gemi
 Run Loop 6's Graphics Performance Ratchet on samcorcos/legatum until the target frame-time budgets in `docs/ops/loops/perf-supervisor.md` are met (`p95 <= 17 ms`, `p99 <= 20 ms` on dense 3D late-game boards at `2880x1800` warmed 60 s), the plateau auto-pause rule triggers (5 consecutive non-winning candidates or 7 days without a confirmed gain), or the maintainer tells you to pause or stop. Your stub names your agent family (gemini, claude, or chatgpt); follow AGENTS.md, CLAUDE.md, docs/ops/multi-agent.md, and docs/ops/loops/README.md.
 
 1. Scope, tracking, and multi-model consensus RFC (before changing shaders or architecture)
-- Check open issues under the `Performance` milestone (starting with #3929) and open `status:handoff` graphics-perf PRs before starting a new cycle. Resume unowned handoffs first.
+- Check open issues under the `Performance` milestone (starting with #3820) and open `status:handoff` graphics-perf PRs before starting a new cycle. Resume unowned handoffs first.
 - Pin a single current `origin/master` 40-char commit SHA as the baseline for the cycle. If recent renderer PRs have materially changed hot passes since the last baseline, re-pin to current `origin/master` first.
 - For any new optimization campaign (or before entering structural shader/architecture changes), post an RFC on the tracking issue and immediately dispatch two independent model families via T3 `delegate_task` (`role: "review"`) to perform independent codebase audits first (verifying exact files, lines, invariants, and visual risks against the pinned SHA without leading conclusions), then iterate until all participating families record explicit consensus on the phased plan, invariants, and parity bar.
 - Use an isolated git worktree and private `CARGO_TARGET_DIR` per active branch so builds and edits never collide.
@@ -49,7 +49,7 @@ Run Loop 6's Graphics Performance Ratchet on samcorcos/legatum until the target 
 - **Standard repository gates:**
   - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, relevant `cargo test` (`--release` for heavy suites), relevant `app` `vitest` + `tsc -b` + `npm run typecheck:strict-ui` + `npm run build`.
   - `python3 tools/gates/check.py --checks-only --skip art --base origin/master HEAD` (and list required specialist reviewers).
-  - Post required upfront specialist verdicts as triggered by `check.py` at the exact 40-char head SHA, mark the PR Ready with `needs-review` + `author:<family>` + appropriate `lane:*`, release active `claimed:<family>` on the issue while awaiting review, and immediately dispatch an independent model family via T3 `delegate_task` (`role: "review"`) alongside CI (never self-review or self-merge).
+  - Get the commit through [review before the pull request](../multi-agent.md#review-before-the-pull-request) by a different model family (never self-review or self-merge), then open the PR from it, post required upfront specialist verdicts as triggered by `check.py` at the exact 40-char head SHA, label it `needs-review` + `author:<family>` + appropriate `lane:*` and release active `claimed:<family>` on the issue.
 
 5. Follow through to `MERGED`, re-measure, pause at finish line, and clean up
 - Address review findings promptly, re-verify on the updated head, and re-dispatch independent review until the PR is `MERGED` on `master`.

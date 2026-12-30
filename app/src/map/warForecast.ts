@@ -19,7 +19,7 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
   return {
     forecast: (unit, at, mode, pending) => {
       let f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
-      if (f && client.assault && view.diplomacy?.limited && view.aircraft?.some((a) => a.id === unit)
+      if (f && client.assault && view.aircraft?.some((a) => a.id === unit)
         && view.units.some((u) => u.occupation_lock != null && hexEq(u.pos, at))) {
         const queue = assaultAlongside(view, unit, at, accepted);
         if (queue.some((a) => a.unit !== unit)) {

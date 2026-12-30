@@ -42,6 +42,7 @@ fn standings(v: &mut PlayerView) {
         vp: 2,
         target: 10,
         victory_hold: None,
+        fought: true,
     })
     .to_vec()
     .into();

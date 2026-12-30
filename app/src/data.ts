@@ -19,6 +19,7 @@ import type {
 } from './types';
 import { industryBuildingRecipe } from './industry';
 // The attribute lets Node's ESM loader (Playwright specs import data.ts) load it, as Vite does.
+import { COST } from './stockpile';
 import coreRules from './rules.generated.json' with { type: 'json' };
 
 /** Offline presentation data exported and checked by crates/ai/tests/ui_rules.rs. */
@@ -187,11 +188,11 @@ export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
 export const siegeRule = (industry = false): string => {
   const mat = industry ? 'Steel' : 'Iron';
-  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 ${mat} supply. The unit keeps it until you remove it in your own territory, which frees the ${mat}. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
+  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs ${COST} ${mat}. The unit keeps it until you remove it, which gives the ${COST} ${mat} back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
 };
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
-/** Core `data::SIEGE_USES_IRON`: each Siege unit uses 1 Iron supply while it exists. */
+/** Core `data::SIEGE_USES_IRON`: Siege costs Iron (Steel in Industry). */
 export const SIEGE_USES_IRON: boolean = RULES.siege.usesIron;
 /** Core `data::BUILT_IN_SIEGE_ERA`: from this era (0-based unit era) land military units have Siege built in: Industrial. */
 export const BUILT_IN_SIEGE_ERA: number = RULES.siege.builtInEra;
@@ -284,10 +285,10 @@ export const BUILDING_STATS: Record<
   ImperialDiwan: { cost: 300, yields: {}, cityStrength: 0, requires: 'Currency', summary: 'Build after every city has a Revenue Office; it can count toward a mission', blurb: 'India only: build after every owned city has a Revenue Office. It can count toward a mission.' },
   Library: { cost: 80, yields: { science: 3 }, cityStrength: 0, requires: 'Writing', summary: '+3 Science', blurb: '+3 Science' },
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
-  FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Uses 1 Niter. Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit. Losing Niter stops the bonus.' },
-  HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'Permanently converts 1 Steel to 2 Niter at a working Factory.', blurb: 'Construction reserves the Steel and ends road support. The Factory supplies Niter for domestic use only.' },
-  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'Supplies up to two units. Nuclear Fission removes the extra Oil cost. Machines still need Oil.' },
-  MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'Supplies gunpowder infantry, artillery and bombers. Uses Niter and Coal only as needed.' },
+  FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit.' },
+  HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'This Factory makes 2 Niter each turn instead of 1 Steel, for good.', blurb: 'Once you start it, the Factory makes no Steel and sends no Production by road.' },
+  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'After Nuclear Fission it needs no Oil.' },
+  MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'For gunpowder infantry, artillery and bombers.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: 'First capital only: Walls that grow and mend; they can count toward a mission', blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. Can count toward a mission; lost with the city.` },
   AirDefence: { cost: 320, yields: {}, cityStrength: 0, requires: 'GuidedMissiles', summary: 'Meets enemy air strikes on this city', blurb: 'Stops one enemy air strike on this city each turn. Stealth Bombers pass it.' },
@@ -536,7 +537,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   get Byzantium(): UniquePiece {
     return { name: 'Tagmatic Soldier', replaces: 'Pikeman', cost: 162, effect: `${unitStatsFor('Byzantium', 'Pikeman').strength} strength, 2 moves`, requires: 'Feudalism', rules: ['Phalangite upgrade costs 84 Gold.'] };
   },
-  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 320, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 4 or more. Needs Iron.'] },
+  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 320, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 4 or more. Costs 10 Iron.'] },
   Celts: null,
   // The Keshig's numbers are the Cataphract's plus the bow, read from the stats so a retuned bow follows (a getter: `unitStatsFor` needs constants declared further down).
   get Mongols(): UniquePiece {
@@ -681,7 +682,7 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Switzerland: factionInfo("switzerland", "Switzerland", "Guard the passes. Keep the accounts.", `${swissTollRule()} ${swissInterestRule()} ${SWISS_CHEAP_BUYS} ${SWISS_PASSES}`, uniquePieceText(UNIQUE_PIECE.Switzerland), `Military unit upkeep is triple: 3 Gold a turn instead of 1. ${SWISS_CAPTURE_RULE}`),
   India: factionInfo("india", "India", "Akbar's regional courts bind a populous empire.", `Cities can be founded 3 tiles apart. +1 Food in every city. Each other Indian city within ${RULES.indiaNetworkRadius} tiles adds ${RULES.indiaNetworkPercentPerCity}% to Food and Production. A city with a Revenue Office pays no city upkeep.`, uniquePieceText(UNIQUE_PIECE.India), `Corruption cuts all four city yields by ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital, up to 100%. Production never falls below 3.`),
   Byzantium: factionInfo("byzantium", "Byzantium", "Hold Constantinople.", BYZANTIUM_BUY_CITY, BYZANTIUM_LEGIONARY, BYZANTIUM_COLLAPSE),
-  Germany: factionInfo("germany", "Germany", "Coal, steel, and skilled hands.", `Your strategic deposits supply twice as much. Your Gold and Science projects pay more: ${RULES.germanyProjectGoldPercent}% and ${RULES.germanyProjectSciencePercent}% of a city’s Production. Other empires get ${RULES.projectGoldPercent}% and ${RULES.projectSciencePercent}%.`, uniquePieceText(UNIQUE_PIECE.Germany), 'Each Production building in a German city costs 1 Food.'),
+  Germany: factionInfo("germany", "Germany", "Coal, steel, and skilled hands.", `Your strategic deposits give twice as much. Your Gold and Science projects pay more: ${RULES.germanyProjectGoldPercent}% and ${RULES.germanyProjectSciencePercent}% of a city’s Production. Other empires get ${RULES.projectGoldPercent}% and ${RULES.projectSciencePercent}%.`, uniquePieceText(UNIQUE_PIECE.Germany), 'Each Production building in a German city costs 1 Food.'),
   Celts: factionInfo("celts", "Celts", "Raid, burn and move on.", `A sack takes ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp. Barbarians don't attack the Celts.`, '', `Celts burn the cities they capture, except original capitals. A city you founded comes home intact when you retake it. Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`),
   Mongols: factionInfo("mongols", "Mongols", "Across the steppe, news travels.", "Military units, Scouts too, get +1 move. Settlers keep 2 moves. Start with a Horseman instead of a Spearman. Horse-mounted units cost 33% less Production and Gold. Each city joined by road to another of your cities earns +1 Gold.", uniquePieceText(UNIQUE_PIECE.Mongols), "Mongol military units get no defence bonus from terrain, though fortifying still works. The Mongols never build or upgrade Walls, and a city they capture loses its Walls."),
   Sparta: factionInfo("sparta", "Sparta", "Train in the agoge. Hold the line.", `Spartan military units start at level 1, gain experience 50% faster, and alone can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit's strength. Hoplites gain +${HOPLITE_PHALANX_STRENGTH} strength next to another Hoplite. The melee line fights at full strength when wounded. Capturing a city fully heals Spartan melee units within 2 tiles.`, uniquePieceText(UNIQUE_PIECE.Sparta), `Settlers and non-military buildings cost 50% more Production, except Walls and its upgrades and the Agoge.`),
@@ -722,12 +723,12 @@ export const IMPROVEMENT_SUMMARY: Record<ImprovementKind, string> = {
   Farm: 'Adds Food to a worked tile; improves automatically later',
   FishingBoats: 'Adds Food on Fish and upgrades later. Cannot be pillaged.',
   LumberMill: 'Adds Production to a worked Forest tile; improves automatically later',
-  QuartzMine: 'Adds tile yields and Silicon supply',
-  Mine: 'Adds Production to a worked tile, plus supply on Iron or Coal',
-  OilWell: 'Adds tile yields and Oil supply',
+  QuartzMine: 'Adds tile yields and more Silicon a turn',
+  Mine: 'Adds Production to a worked tile, and more Iron or Coal a turn',
+  OilWell: 'Adds tile yields and more Oil a turn',
   Pasture: 'Adds Food to a worked tile; improves automatically later',
   Quarry: 'Adds Production to a worked tile',
-  SaltpetreWorks: 'Adds tile yields and Niter supply',
+  SaltpetreWorks: 'Adds tile yields and more Niter a turn',
 };
 /** A project's card text. Egypt's projects convert the build progress its surplus Food makes. */
 function projectCopy(project: 'Gold' | 'Science' | 'Food' | 'Grow', faction?: Faction): { summary: string; blurb: string } {
@@ -825,7 +826,7 @@ export function availableToPlayer(faction: Faction, item: ProductionItem, indust
 
 /** The building families named in effect lines. Only the Workshop family changes with the faction: Germany's Forge is the Ruhr Foundry. */
 const FAMILY_NAMES: Record<string, string> = {
-  Granary: 'Granary and Mill', Library: 'Library, University and Research Lab', Market: 'Market and Bank',
+  Granary: 'Granary and Mill', Library: 'Library, University and Research Lab', Market: 'Market and Bank', Bank: 'Bank and Stock Exchange',
   University: 'University and Research Lab',
 };
 export const familyNames = (faction: Faction | undefined, family: string): string =>
@@ -833,9 +834,8 @@ export const familyNames = (faction: Faction | undefined, family: string): strin
 /** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
 const factionEffectLabel = (faction: Faction, label: string): string => {
   const text = label
-    .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
-    .replace(/^Every city claims its best available ring-2 tile$/, 'Each city claims its best tile 2 tiles out')
-    .replace(/^Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil$/, 'Stealth aircraft use Silicon instead of Oil');
+    .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|Bank|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
+    .replace(/^Every city claims its best available ring-2 tile$/, 'Each city claims its best tile 2 tiles out');
   return faction === 'Mongols'
     ? text.replace(/^Horsemen can upgrade to Cataphracts$/, 'Horsemen can upgrade to Keshigs').replace(/^Cataphracts can upgrade to (.+)$/, 'Keshigs can upgrade to $1 and lose the bow')
     : text;
@@ -902,6 +902,14 @@ export function nileWonder(faction: Faction | undefined, building: BuildingKind)
   return faction === 'Egypt' && isGreatWork(building) && isProductionBuilding(building);
 }
 
+/** Use the current owner’s yields for both the short build card and its description. */
+function buildingGoldText(faction: Faction | undefined, building: BuildingKind, text: string): string {
+  if (faction === 'Egypt' && (building === 'Market' || building === 'Bank')) {
+    return text.replace(/^\+\d+ Gold/, `+${buildingStatsFor(faction, building).yields.gold} Gold`);
+  }
+  return goldAsFood(faction, building, text);
+}
+
 /** Mit'a (core `data::building_stats_for_rules`): a building whose Gold the Inca get as Food says Food. The text is the
  * standard item's, so the swap is read from the faction's own stat line rather than written per building. */
 export function goldAsFood(faction: Faction | undefined, building: BuildingKind, text: string): string {
@@ -911,19 +919,19 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
   return swapped ? text.replace(/\bGold\b/g, 'Food') : text;
 }
 
-/** Show the payoff before the player has any units drawing on this supply. */
-export function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
-  if (good === 'Microchips') return 'Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each use 1 Microchip.';
+/** Show the payoff before the player can build any of the units. */
+function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
+  if (good === 'Microchips') return `Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost ${COST} Microchips.`;
   const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank' } as const;
   const tech = unitRequires(first[good], true);
   if (tech && !known.includes(tech)) {
     const units = good === 'Munitions' ? 'Musketmen and Arquebusiers' : pluralUnit(UNIT_NAME[first[good]]);
-    return `${techName(tech, true)} unlocks ${units}. Each needs 1 ${good} supply.`;
+    return `${techName(tech, true)} unlocks ${units}. Each costs ${COST} ${good}.`;
   }
   switch (good) {
-    case 'Steel': return 'Each Crossbowman needs 1 Steel. Factories use Steel to make Machines.';
-    case 'Munitions': return 'Musketmen through Infantry and Arquebusiers through Rocket Artillery each need 1 Munitions. So does every bomber.';
-    case 'Machines': return 'Armour, Mechanised Infantry, Hunter-Killers and aircraft before jets each need 1 Machines. Chip Fabs also use Machines.';
+    case 'Steel': return `Each Crossbowman costs ${COST} Steel. Factories use Steel to make Machines.`;
+    case 'Munitions': return `Musketmen through Infantry and Arquebusiers through Rocket Artillery each cost ${COST} Munitions. So does every bomber.`;
+    case 'Machines': return `Armour, Mechanised Infantry, Hunter-Killers and aircraft before jets each cost ${COST} Machines. Chip Fabs also use Machines.`;
   }
 }
 
@@ -966,9 +974,9 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
   const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
   if (item.kind === 'Unit') return UNIT_STATS[item.unit].summary;
-  if (item.kind === 'Building' || item.kind === 'Wonder') return goldAsFood(faction, item.building, BUILDING_STATS[item.building].summary);
-  // The Nile: Egypt has no Production, so its Mine is for Copper's Gold and the supply.
-  if (item.kind === 'Improvement') return faction === 'Egypt' && item.improvement === 'Mine' ? 'Gives Gold on Copper, and supply on Iron or Coal' : IMPROVEMENT_SUMMARY[item.improvement];
+  if (item.kind === 'Building' || item.kind === 'Wonder') return buildingGoldText(faction, item.building, BUILDING_STATS[item.building].summary);
+  // The Nile: Egypt has no Production, so its Mine is for Copper's Gold and the resource.
+  if (item.kind === 'Improvement') return faction === 'Egypt' && item.improvement === 'Mine' ? 'Gives Gold on Copper, and more Iron or Coal a turn' : IMPROVEMENT_SUMMARY[item.improvement];
   return projectCopy(item.project, faction).summary;
 }
 
@@ -994,7 +1002,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   if (item.kind === 'Building' && BUILDING_STATS[item.building].predecessor) {
     const stats = BUILDING_STATS[item.building];
     const from = itemName({ kind: 'Building', building: stats.predecessor! }, faction);
-    const text = `${stats.blurb}. Upgrades your ${from}.${stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : ''}`;
+    const text = `${buildingGoldText(faction, item.building, stats.blurb)}. Upgrades your ${from}.${stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : ''}`;
     if (faction === 'Germany' && item.building === 'Factory') return `${text} ${GERMANY_FACTORY_NOTE}`;
     return text;
   }
@@ -1006,7 +1014,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   const successor = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === item.building);
   if (successor) {
     const next = BUILDING_STATS[successor];
-    return `${BUILDING_STATS[item.building].blurb}. Upgrades to the ${itemName({ kind: 'Building', building: successor }, faction)}${next.requires ? ` with ${TECH_NAME[next.requires]}` : ''}.`;
+    return `${buildingGoldText(faction, item.building, BUILDING_STATS[item.building].blurb)}. Upgrades to the ${itemName({ kind: 'Building', building: successor }, faction)}${next.requires ? ` with ${TECH_NAME[next.requires]}` : ''}.`;
   }
   return buildingBlurb(faction, item.building);
 }
@@ -1015,7 +1023,7 @@ export function buildingBlurb(faction: Faction | undefined, building: BuildingKi
   if (nileWonder(faction, building)) {
     return `The Nile gives Egypt no Production. Build it for a mission.`;
   }
-  return goldAsFood(faction, building, BUILDING_STATS[building].blurb);
+  return buildingGoldText(faction, building, BUILDING_STATS[building].blurb);
 }
 
 /** What a German Factory leaves standing: the Foundry stays, and the deed still counts it (core `goals::factory_cities` counts the Forge-slot building wherever it stands). */

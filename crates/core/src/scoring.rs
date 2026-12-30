@@ -290,6 +290,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>, capitals: &
     if state.finished {
         return;
     }
+    record_fights(state, events);
     crate::eras::open_ages(state, events);
     for id in state
         .players
@@ -395,10 +396,50 @@ fn finish(state: &mut GameState, winner: Option<TeamId>, reason: String, events:
     });
 }
 
+/// Whether `team` has fought a rival, which every way to win asks for (Victory principle 7). One
+/// member's fight counts for the team.
+pub fn has_fought(state: &GameState, team: TeamId) -> bool {
+    state.fought.contains(&team)
+}
+
+/// Record the teams that fought a rival this turn: both sides of every battle between two teams in
+/// which either took damage, so a city that only holds out has fought too. Battles with barbarians
+/// don't count, nor does a city changing hands without one, nor a shot that found only a city's last
+/// population: it did no damage (`rules::bombard`).
+fn record_fights(state: &mut GameState, events: &[Event]) {
+    for event in events {
+        let (a, b) = match event {
+            Event::Battle {
+                attacker_owner,
+                defender:
+                    crate::events::Defender::Unit { owner, .. }
+                    | crate::events::Defender::City { owner, .. },
+                damage_to_attacker,
+                damage_to_defender,
+                ..
+            } if *damage_to_attacker > 0 || *damage_to_defender > 0 => (*attacker_owner, *owner),
+            Event::CityBombarded {
+                by,
+                owner,
+                population_lost: 1..,
+                ..
+            } => (*by, *owner),
+            _ => continue,
+        };
+        if a.is_barbarian() || b.is_barbarian() {
+            continue;
+        }
+        let (a, b) = (state.team_of(a), state.team_of(b));
+        if a != b {
+            state.fought.extend([a, b]);
+        }
+    }
+}
+
 /// Advance every team's VP hold at the end of a turn: a team at its target starts a hold (count
 /// 1, event: the turn it reaches the target is the first turn held) and gains one per later turn
 /// end; a team below it, or eliminated, loses its hold
-/// (event if it had one). Returns the teams whose hold is complete.
+/// (event if it had one). A team that has not fought a rival cannot start one (`has_fought`). Returns the teams whose hold is complete.
 fn update_vp_holds(
     state: &mut GameState,
     alive: &[TeamId],
@@ -409,7 +450,7 @@ fn update_vp_holds(
     for team in state.teams() {
         let vp = team_vp(state, team);
         let target = team_target(state, team);
-        let at_target = alive.contains(&team) && vp >= target;
+        let at_target = alive.contains(&team) && vp >= target && has_fought(state, team);
         match (state.vp_holds.get(&team).copied(), at_target) {
             (None, true) => {
                 state.vp_holds.insert(team, 1);
@@ -442,8 +483,8 @@ fn update_vp_holds(
 }
 
 /// Whether `member`'s original capital still counts for the capitals victory: it stands and a
-/// member of the same team owns it (a capital owned by another team, an occupation lock included,
-/// or no longer on the map has fallen; retaking it restores it). Hand-built scenarios and
+/// member of the same team owns it by law (one an army only occupies still stands; one a Peace gave
+/// to another team, or no longer on the map, has fallen; retaking it restores it). Hand-built scenarios and
 /// `blank_game` may leave an empire without any founding record: they do not hand another team a
 /// capitals victory before that empire has had a capital.
 pub fn capital_stands(state: &GameState, member: PlayerId) -> bool {
@@ -471,7 +512,9 @@ pub fn holds_own_capital(state: &GameState, team: TeamId) -> bool {
 /// Last team standing; else the only team that still holds an original capital of its own; else a
 /// team that has held its VP target for `data::VP_HOLD_TURNS`
 /// turn ends (several complete the same turn: highest VP, then population, exact tie = draw);
-/// else at the turn limit the highest VP (exact tie = draw).
+/// else at the turn limit the highest VP (exact tie = draw). A team that has not fought a rival
+/// (`has_fought`) wins none of these ways: as the last team standing it draws, and at the turn limit
+/// it is left out, a draw if nobody is left.
 fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
     let all_teams = state.teams();
     let alive: Vec<TeamId> = all_teams
@@ -485,8 +528,13 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
         })
         .collect();
 
-    if all_teams.len() > 1 && alive.len() <= 1 {
+    // A game set up with one team plays on while that team lives.
+    if !all_teams.is_empty() && alive.len() <= usize::from(all_teams.len() > 1) {
         match alive.first() {
+            Some(t) if !has_fought(state, *t) => {
+                let reason = "the last team standing never fought a rival".into();
+                finish(state, None, reason, events);
+            }
             Some(t) => {
                 let reason = format!("{} is the last team standing", team_label(state, *t));
                 finish(state, Some(*t), reason, events);
@@ -502,7 +550,10 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
             .copied()
             .filter(|t| holds_own_capital(state, *t))
             .collect();
-        if let [team] = holders[..] {
+        // Every holder counts, so a team that has not fought never clears the way for another.
+        if let [team] = holders[..]
+            && has_fought(state, team)
+        {
             let reason = format!(
                 "{} holds the last capital: every rival's capital has fallen",
                 team_label(state, team)
@@ -551,14 +602,26 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
             .setup
             .turn_limit
             .unwrap_or(crate::data::DEFAULT_TURN_LIMIT)
-        && let Some(&(team, vp, _)) = ranked.first()
+        && !ranked.is_empty()
     {
+        let unfought = ranked.iter().find(|r| !has_fought(state, r.0)).map(|r| r.1);
+        ranked.retain(|r| has_fought(state, r.0));
+        let Some(&(team, vp, _)) = ranked.first() else {
+            let reason = "no surviving team had fought a rival by the turn limit".into();
+            finish(state, None, reason, events);
+            return;
+        };
+        let among = if unfought.is_some_and(|most| most >= vp) {
+            " among teams that fought a rival"
+        } else {
+            ""
+        };
         if ranked.get(1).is_some_and(|r| r.1 == vp) {
-            let reason = format!("Draw at the turn limit: tied on {vp} VP");
+            let reason = format!("Draw at the turn limit: tied on {vp} VP{among}");
             finish(state, None, reason, events);
         } else {
             let reason = format!(
-                "{} has the most VP ({vp}) at the turn limit",
+                "{} has the most VP ({vp}) at the turn limit{among}",
                 team_label(state, team)
             );
             finish(state, Some(team), reason, events);
@@ -567,12 +630,17 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
 }
 
 #[cfg(test)]
+#[path = "fought_tests.rs"]
+mod fought_tests;
+
+#[cfg(test)]
 mod capitals_victory_tests {
     use super::*;
     use crate::rules::test_support::{city, game, hex, unit};
 
     fn won_by(s: &mut GameState) -> (Option<TeamId>, String) {
         let mut events = Vec::new();
+        s.fought = s.teams().into_iter().collect();
         check_victory(s, &mut events);
         let reason = events
             .iter()
@@ -663,9 +731,10 @@ mod capitals_victory_tests {
         let b = capital(&mut s, 1, 8);
         found_in_chronicle(&mut s, 1);
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
-        let mut events = Vec::new();
-        crate::rules::battle::capture_city(&mut s, b, PlayerId(0), &mut events);
+        crate::rules::battle::capture_city(&mut s, b, PlayerId(0), &mut Vec::new());
         assert_eq!(s.cities.get(&b).map(|c| c.owner), Some(PlayerId(0)));
+        assert_eq!(won_by(&mut s).0, None, "only occupied so far");
+        s.cities.get_mut(&b).unwrap().occupied_from = None;
         assert_eq!(won_by(&mut s).0, Some(TeamId(0)));
     }
 
@@ -728,14 +797,14 @@ mod capitals_victory_tests {
     }
 
     #[test]
-    fn an_occupation_locked_capital_counts_as_fallen() {
+    fn an_occupied_capital_still_stands() {
         let mut s = game(&[0, 1]);
         capital(&mut s, 0, 2);
         let b = capital(&mut s, 1, 8);
         let c = s.cities.get_mut(&b).unwrap();
         c.owner = PlayerId(0);
         c.occupied_from = Some(PlayerId(1));
-        assert_eq!(won_by(&mut s).0, Some(TeamId(0)));
+        assert_eq!(won_by(&mut s).0, None);
     }
 
     #[test]
@@ -785,6 +854,7 @@ mod held_capital_tests {
     #[test]
     fn a_held_capital_point_moves_with_the_city_and_breaks_the_hold_the_same_turn() {
         let mut s = game(&[0, 1, 2]);
+        s.fought = s.teams().into_iter().collect();
         s.setup.rule_experiments.vp_target = Some(1);
         city(&mut s, 0, hex(2, 5), 3);
         let rome = city(&mut s, 1, hex(8, 5), 3);
@@ -890,6 +960,7 @@ mod continue_after_victory_tests {
         s.setup.players[1].is_human = false;
         city(&mut s, 0, hex(2, 5), 3);
         city(&mut s, 1, hex(8, 5), 3);
+        s.fought = s.teams().into_iter().collect();
         s
     }
 

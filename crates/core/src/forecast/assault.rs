@@ -802,7 +802,6 @@ pub(super) fn project(
     let attacks = 1 + others.len() as u32;
     let can_capture = !ranged || others.iter().any(|h| !h.ranged);
     let liberated_to = garrison
-        .filter(|_| view.rule_experiments.limited_wars)
         .filter(|u| {
             u.owner == city.owner
                 && out.garrison == Some(0)
@@ -813,8 +812,7 @@ pub(super) fn project(
         .or_else(|| city.freed_for.filter(|_| out.captured));
     Some(CityAssaultForecast {
         liberated_to,
-        garrison_at_risk: view.rule_experiments.limited_wars
-            && out.captured
+        garrison_at_risk: out.captured
             && !ranged
             && exposed_after_capture(view, city, att, left - out.reply),
         attacks,

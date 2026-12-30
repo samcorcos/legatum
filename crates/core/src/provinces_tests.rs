@@ -297,7 +297,7 @@ fn the_governor_never_picks_what_is_the_players_to_order() {
         ] {
             let mut c = s.cities[&rest[0]].clone();
             for _ in 0..60 {
-                let item = governor::choose(&s, &c, focus, None, None).expect("never idle");
+                let item = governor::choose(&s, &c, focus, None).expect("never idle");
                 match item {
                     ProductionItem::Building { building } => {
                         let rules = s.setup.rule_experiments;
@@ -325,7 +325,7 @@ fn focus_steers_the_first_build() {
     let first = |focus| {
         let mut c = s.cities[&rest[0]].clone();
         c.population = 8;
-        governor::choose(&s, &c, focus, None, None)
+        governor::choose(&s, &c, focus, None)
     };
     let science = first(ProvinceFocus::Science);
     assert_eq!(science, Some(LIBRARY));
@@ -365,6 +365,7 @@ fn a_city_taken_in_war_keeps_its_place_until_peace() {
 
     // Peace settles the loss: the bordering province city is offered, the far one is not.
     war(&mut s, false);
+    keep(&mut s, hand[0]);
     reconcile(&mut s, &mut vec![]);
     let near = s.cities[&rest[0]].pos;
     for n in near.within(3) {
@@ -396,6 +397,7 @@ fn a_city_taken_in_war_keeps_its_place_until_peace() {
     // Taken again later, the lost city finds its place filled.
     war(&mut s, true);
     battle::capture_city(&mut s, hand[0], ME, &mut vec![]);
+    keep(&mut s, hand[0]);
     reconcile(&mut s, &mut vec![]);
     assert!(s.player(ME).provinces.of(hand[0]).is_some());
 }
@@ -414,13 +416,21 @@ fn a_small_empire_without_provinces_fills_its_own_places() {
     assert_eq!(s.player(ME).provinces.hand_run, [a, c]);
 }
 
+/// A Peace leaves `city` to the army that holds it.
+fn keep(s: &mut GameState, city: CityId) {
+    s.cities.get_mut(&city).unwrap().occupied_from = None;
+}
+
 #[test]
-fn a_captured_city_joins_a_province_at_once() {
+fn a_captured_city_joins_a_province_once_a_peace_keeps_it() {
     let (mut s, ..) = empire(&[(5, 9)]);
     let town = add_city(&mut s, FOE, (8, 9), 4);
     reconcile(&mut s, &mut vec![]);
     war(&mut s, true);
     battle::capture_city(&mut s, town, ME, &mut vec![]);
+    reconcile(&mut s, &mut vec![]);
+    assert!(s.player(ME).provinces.of(town).is_none());
+    keep(&mut s, town);
     reconcile(&mut s, &mut vec![]);
     let own = &s.player(ME).provinces;
     assert_eq!(own.of(town).map(|p| p.id), Some(own.provinces[0].id));
@@ -435,15 +445,12 @@ fn the_forge_is_asked_for_once() {
     let c = s.cities.get_mut(&rest[0]).unwrap();
     c.population = 12;
     c.buildings.insert(BuildingKind::Workshop);
-    // One Iron deposit, improved, is enough for one Forge.
-    let mine = s.cities[&rest[0]].pos.neighbors()[0];
-    let t = s.map.get_mut(mine).unwrap();
-    (t.terrain, t.improved) = (Terrain::Hills, true);
-    t.resource = Some(crate::resources::Resource::Iron);
-    assert!(asks_forge(&s, &s.cities[&rest[0]], None));
+    assert!(!asks_forge(&s, &s.cities[&rest[0]]), "no Iron yet");
+    crate::rules::test_support::stock(&mut s, ME, &[(crate::SupplyKind::Iron, 10)]);
+    assert!(asks_forge(&s, &s.cities[&rest[0]]));
     assert!(!governor::may_pick(&s, &s.cities[&rest[0]], FORGE));
     let (s, _) = play(&s, vec![Order::DeclineForge { city: rest[0] }]);
-    assert!(!asks_forge(&s, &s.cities[&rest[0]], None));
+    assert!(!asks_forge(&s, &s.cities[&rest[0]]));
     // Still the player's to build.
     let order = Order::SetProduction {
         city: rest[0],

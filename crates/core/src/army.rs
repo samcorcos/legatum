@@ -2,7 +2,7 @@
 //! The square is calibrated on real tactical battles, not on production costs. It rewards
 //! quality without the unbounded exponential's extreme late-era ratios (damage caps at +/-50).
 use crate::{
-    GameState, PlayerId, UnitKind, data, resources,
+    GameState, PlayerId, UnitKind, data,
     rules::promotion,
     state::{Aircraft, Unit},
 };
@@ -11,17 +11,12 @@ use serde::{Deserialize, Serialize};
 /// A healthy strength-20 Spearman contributes 20 points.
 pub const STRENGTH_REFERENCE: i32 = 20;
 
-/// Strength before situational bonuses: the better attack, promotions and supply included.
+/// Strength before situational bonuses: the better attack, promotions included.
 /// Health scales endurance separately; terrain, fortification and matchup bonuses depend on
 /// where/whom a unit fights, so neither they nor the wound penalty alter this standing value.
-pub fn effective_strength(strength: i32, ranged: i32, level: u8, unsupplied: bool) -> i32 {
+pub fn effective_strength(strength: i32, ranged: i32, level: u8) -> i32 {
     let base = strength.max(ranged).max(0);
     base + promotion::strength_bonus(base, level)
-        - if unsupplied {
-            resources::unsupplied_penalty(base)
-        } else {
-            0
-        }
 }
 
 /// The integer points at full health. i64 intermediates keep the calculation deterministic.
@@ -31,8 +26,8 @@ pub fn full_health_value(strength: i32) -> i32 {
 }
 
 /// Health is applied to the displayed full-health value so the ledger's numbers reproduce it.
-pub fn combat_value(strength: i32, ranged: i32, hp: i32, level: u8, unsupplied: bool) -> i32 {
-    let full = full_health_value(effective_strength(strength, ranged, level, unsupplied));
+pub fn combat_value(strength: i32, ranged: i32, hp: i32, level: u8) -> i32 {
+    let full = full_health_value(effective_strength(strength, ranged, level));
     (i64::from(full) * i64::from(hp.clamp(0, data::UNIT_HP)) / i64::from(data::UNIT_HP)) as i32
 }
 
@@ -48,7 +43,6 @@ pub fn unit_value(state: &GameState, unit: &Unit) -> i32 {
         stats.ranged,
         unit.hp,
         promotion::level_for_rules(off, f, unit.xp),
-        resources::unit_is_unsupplied(state, unit),
     )
 }
 
@@ -61,13 +55,12 @@ pub fn aircraft_value(state: &GameState, aircraft: &Aircraft) -> i32 {
         .setup
         .rule_experiments
         .unit_stats_for(state.player(owner).faction, aircraft.kind);
-    let unsupplied = resources::aircraft_is_unsupplied(state, aircraft);
     let level = promotion::level_for_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(owner).faction,
         aircraft.xp,
     );
-    combat_value(stats.strength, stats.ranged, aircraft.hp, level, unsupplied)
+    combat_value(stats.strength, stats.ranged, aircraft.hp, level)
 }
 
 /// A fresh unit's contribution, for the AI's army purchase and production forecasts.
@@ -81,7 +74,6 @@ pub fn fresh_value(faction: crate::Faction, kind: UnitKind) -> i32 {
         stats.ranged,
         data::UNIT_HP,
         u8::from(faction == crate::Faction::Sparta),
-        false,
     )
 }
 
@@ -92,9 +84,7 @@ pub struct Contribution {
     pub strength: i32,
     pub ranged: i32,
     pub level: u8,
-    pub unsupplied: bool,
     pub promotion_bonus: i32,
-    pub supply_penalty: i32,
     pub combat_strength: i32,
     pub full_health: i32,
     pub hp: i32,
@@ -113,21 +103,14 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
                 return None;
             }
             let level = promotion::level_for_rules(off, f, u.xp);
-            let unsupplied = resources::unit_is_unsupplied(state, u);
-            let strength = effective_strength(stats.strength, stats.ranged, level, unsupplied);
+            let strength = effective_strength(stats.strength, stats.ranged, level);
             Some(Contribution {
                 unit: u.id,
                 kind: u.kind,
                 strength: stats.strength,
                 ranged: stats.ranged,
                 level,
-                unsupplied,
                 promotion_bonus: promotion::strength_bonus(stats.strength.max(stats.ranged), level),
-                supply_penalty: if unsupplied {
-                    resources::unsupplied_penalty(stats.strength.max(stats.ranged))
-                } else {
-                    0
-                },
                 combat_strength: strength,
                 full_health: full_health_value(strength),
                 hp: u.hp,
@@ -142,21 +125,14 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
             .is_some_and(|city| city.owner == player)
     }) {
         let stats = data::unit_stats_for(state.player(player).faction, aircraft.kind);
-        let unsupplied = resources::aircraft_is_unsupplied(state, aircraft);
-        let strength = effective_strength(stats.strength, stats.ranged, 0, unsupplied);
+        let strength = effective_strength(stats.strength, stats.ranged, 0);
         contributions.push(Contribution {
             unit: aircraft.id,
             kind: aircraft.kind,
             strength: stats.strength,
             ranged: stats.ranged,
             level: 0,
-            unsupplied,
             promotion_bonus: 0,
-            supply_penalty: if unsupplied {
-                resources::unsupplied_penalty(stats.strength.max(stats.ranged))
-            } else {
-                0
-            },
             combat_strength: strength,
             full_health: full_health_value(strength),
             hp: aircraft.hp,

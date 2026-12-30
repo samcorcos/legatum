@@ -345,8 +345,7 @@ fn adjacent_military_takes_ruin_when_neutral_unit_forces_scout_detour() {
 
 #[test]
 fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
-    use legatum_core::resources::{DepositView, SupplyView};
-    use legatum_core::types::Breakdown;
+    use legatum_core::resources::DepositView;
 
     let home = off(5, 5);
     let deposit = off(8, 5);
@@ -358,31 +357,22 @@ fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
         .unit(1, ME, UnitKind::Spearman, defender)
         .unit(2, ENEMY, UnitKind::Spearman, enemy)
         .ruin(ruin)
+        // Iron, and the Phalangite that costs it.
+        .known_techs(&[TechId::IronWorking, TechId::Mathematics])
         .build();
-    let mut supplied = Breakdown::default();
-    supplied.add("deposit", 1);
-    let mut used = Breakdown::default();
-    used.add("users", 1);
-    view.supply.push(SupplyView {
-        resource: Resource::Iron,
-        revealed_by: None,
-        revealed: true,
-        supplied,
-        deposits: vec![DepositView {
-            hex: deposit,
-            city: Some(CityId(1)),
-            mined: true,
-            pillaged: false,
-            blocked: false,
-            unguarded_outpost: false,
-            supply: 1,
-        }],
-        used,
-        idle: Vec::new(),
-        undelivered: Vec::new(),
-        held: Vec::new(),
-        spare: 0,
-    });
+    view.stockpiles
+        .push(legatum_core::stockpile::StockpileView {
+            deposits: vec![DepositView {
+                hex: deposit,
+                city: Some(CityId(1)),
+                mined: true,
+                pillaged: false,
+                blocked: false,
+                unguarded_outpost: false,
+                supply: 1,
+            }],
+            ..crate::fixture::stockpile(legatum_core::SupplyKind::Iron, 0, 1)
+        });
     let orders = scripted(&view);
     assert_ne!(
         move_target(&orders, 1),
@@ -1800,6 +1790,7 @@ fn late_campaign_prioritizes_reachable_vp_leader_and_keeps_garrison() {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
         TeamStanding {
             team: TeamId(3),
@@ -1807,6 +1798,7 @@ fn late_campaign_prioritizes_reachable_vp_leader_and_keeps_garrison() {
             vp: 4,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
     ]
     .into();

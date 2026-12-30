@@ -179,15 +179,14 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
     assert_eq!(errs.len(), 1);
     assert!(errs[0].message.contains("The Inca use no Gold"));
 
-    // Zero-Gold, zero-GPT strategic resource lease IS allowed!
+    // Zero-Gold, zero-GPT strategic resource deal IS allowed!
     for p in &mut s.players {
         p.techs.insert(TechId::BronzeWorking);
         p.techs.insert(TechId::IronWorking);
     }
-    let iron_hex = Hex::new(6, 7);
-    let t = s.map.get_mut(iron_hex).unwrap();
-    t.resource = Some(Resource::Iron);
-    t.improved = true;
+    s.player_mut(P0)
+        .stock
+        .insert(legatum_core::industry::SupplyKind::Iron, 10);
     let errs = rules::validate_orders(
         &s,
         P0,
@@ -203,7 +202,7 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
             }],
         }],
     );
-    assert!(errs.is_empty(), "resource lease should be valid: {errs:?}");
+    assert!(errs.is_empty(), "a resource deal should be valid: {errs:?}");
 }
 
 #[test]
@@ -228,9 +227,9 @@ fn mita_production_bonus_free_upgrades_and_army_food_upkeep() {
     );
     s.player_mut(P0).techs.insert(TechId::Engineering);
     s.player_mut(P0).techs.insert(TechId::IronWorking);
-    let iron_tile = s.map.get_mut(Hex::new(6, 7)).unwrap();
-    iron_tile.resource = Some(Resource::Iron);
-    iron_tile.improved = true;
+    s.player_mut(P0)
+        .stock
+        .insert(legatum_core::industry::SupplyKind::Iron, 10);
     let u1 = legatum_core::game::spawn_unit(&mut s, P0, UnitKind::Archer, pos1);
     let price = rules::units::upgrade_price(&s, P0, UnitKind::Archer, false).unwrap();
     assert_eq!(price.total, 0);
@@ -515,7 +514,7 @@ fn inca_ruin_that_would_give_gold_gives_science_instead() {
 }
 
 #[test]
-fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
+fn inca_receive_food_for_razing_and_swiss_capture() {
     // 1. Ordered Raze: Inca gets 0 Gold and Event::CityRazed carries sack_gold: None.
     {
         let mut s = flat_game(Faction::Inca, Faction::Rome);
@@ -527,7 +526,6 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
             c.founder = P1;
             c.original_capital = false;
             c.is_capital = false;
-            c.occupied_from = Some(P1);
             c.resistance = 0;
         }
         s.turn = 3;
@@ -550,6 +548,7 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
                     owner: P0,
                     population_left: 2,
                     gold: 0,
+                    food: Some(10),
                     ..
                 } if *city == captured
             )),
@@ -570,6 +569,7 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
                     city,
                     by: P0,
                     sack_gold: None,
+                    food: Some(10),
                     ordered: true,
                     ..
                 } if *city == captured
@@ -610,6 +610,7 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
                     city,
                     to: P0,
                     bounty: None,
+                    food: Some(600),
                     ..
                 } if *city == swiss_city
             )),
@@ -625,9 +626,9 @@ fn inca_free_upgrade_requires_own_city() {
     let _c = add_city(&mut s, P0, city_pos, 2);
     s.player_mut(P0).techs.insert(TechId::Engineering);
     s.player_mut(P0).techs.insert(TechId::IronWorking);
-    let iron_tile = s.map.get_mut(Hex::new(7, 6)).unwrap();
-    iron_tile.resource = Some(Resource::Iron);
-    iron_tile.improved = true;
+    s.player_mut(P0)
+        .stock
+        .insert(legatum_core::industry::SupplyKind::Iron, 10);
 
     // Standing inside an own city: free 0-Gold upgrade is allowed and exposed in view.
     let in_city = legatum_core::game::spawn_unit(&mut s, P0, UnitKind::Archer, city_pos);

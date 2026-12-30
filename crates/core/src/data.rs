@@ -168,8 +168,8 @@ pub const SETTLER_MIN_POP: i32 = 2;
 pub const START_GOLD: i32 = 60;
 /// Fixed duration in turns for Gold-per-turn (GPT) diplomatic deal obligations.
 pub const GPT_DEAL_TURNS: u32 = 30;
-/// Fixed duration in turns for strategic resource supply lease obligations.
-pub const RESOURCE_DEAL_TURNS: u32 = 30;
+/// Fixed duration in turns for Food deals.
+pub const FOOD_DEAL_TURNS: u32 = 30;
 /// Military units per empire (not per city) with no gold upkeep. Scouts never count
 /// (`pays_upkeep`).
 pub const FREE_MILITARY_UNITS: i32 = 2;
@@ -211,9 +211,9 @@ pub const YAM_RELAY_STATION_COST: i32 = 600;
 pub const ROADWORKS_COST: i32 = 140;
 /// Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): an upgrade
 /// that makes one land military unit ignore enemy Walls when it attacks a city. Costs 0 Gold and
-/// is gated solely by 1 Iron supply (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
+/// is gated solely by its materials (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
 pub const SIEGE_BASE_GOLD: i32 = 0;
-/// Each Siege unit uses 1 Iron supply while it exists, as the Pikeman does.
+/// Siege costs Steel (Iron without Industry), once (`industry::siege_supply_kind`).
 pub const SIEGE_USES_IRON: bool = true;
 pub const ROADWORKS_RANGE: i32 = 8;
 pub const RAILWAYS_ROADWORKS_RANGE: i32 = 12;
@@ -1155,10 +1155,7 @@ pub fn tech_card_effect_list(
                 "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
                 Other,
             ),
-            (
-                "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
-                Other,
-            ),
+            ("Stealth aircraft cost Silicon instead of Oil", Other),
             ("Hangars hold 3 aircraft", Other),
         ],
         RecursiveAi => &[
@@ -1297,7 +1294,7 @@ fn tech_card_effects_for_rules(
     let no_horses = faction == Faction::Aztecs && !off.contains(FactionRule::AztecsNoHorses);
     let no_production = faction == Faction::Egypt && !off.contains(FactionRule::EgyptNile);
     let no_gold = no_gold_rules(off, faction);
-    let effects: Vec<&'static str> = tech_card_effect_list(rules, tech)
+    let mut effects: Vec<&'static str> = tech_card_effect_list(rules, tech)
         .iter()
         .filter(|(_, effect)| !no_horses || *effect != CardEffect::HorseUpgrade)
         .filter(|(_, effect)| !no_production || *effect != CardEffect::Production)
@@ -1312,6 +1309,13 @@ fn tech_card_effects_for_rules(
             label => label,
         })
         .collect();
+    if no_production {
+        match tech {
+            TechId::Guilds => effects.push("+1 Gold per Market family"),
+            TechId::AssemblyLine => effects.push("+1 Gold per Bank family"),
+            _ => {}
+        }
+    }
     effects
 }
 
@@ -1345,9 +1349,9 @@ pub fn tech_card_effects_in(
     match tech {
         TechId::SteamPower => {
             effects.push(if faction == Faction::Germany {
-                "Improved Iron deposits supply +4 Iron"
+                "Each improved Iron deposit gives 4 more Iron a turn"
             } else {
-                "Improved Iron deposits supply +2 Iron"
+                "Each improved Iron deposit gives 2 more Iron a turn"
             });
         }
         TechId::FusionPower => {
@@ -1378,11 +1382,8 @@ pub fn tech_has_benefit(
         })
 }
 
-/// A wonder that needs a building (`great_work_requirement`) is a benefit only to a faction that
-/// can build that building: Egypt, with no Workshop line, can never raise the Highland Park Ford
-/// Plant, so Assembly Line gives it nothing and it skips it. In `industry` mode, Egypt can build
-/// the stripped-yield Workshop line for strategic utility, so it does not skip Assembly Line.
-fn wonder_within_reach(
+/// A wonder must be possible for this people, regardless of current mission progress.
+pub(crate) fn wonder_within_reach(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
     item: ProductionItem,
@@ -1390,6 +1391,13 @@ fn wonder_within_reach(
     let ProductionItem::Building { building } = item else {
         return true;
     };
+    if is_great_work(building)
+        && crate::missions::wonder_slots(faction, building)
+            .next()
+            .is_none()
+    {
+        return false;
+    }
     great_work_requirement(building).is_none_or(|(needed, _)| {
         available_to_faction_for(
             rules,
@@ -1401,9 +1409,8 @@ fn wonder_within_reach(
 
 /// Technologies that give this faction nothing (`tech_has_benefit` is false). Every empire starts
 /// knowing them, so no faction ever researches a card that does nothing for it (user,
-/// 2026-11-22: "there shouldn't be a tech that you get just to advance the era"). Egypt skips
-/// Bronze Working: the Nile leaves it no Production, so the Workshop is unavailable to it.
-/// It skips Assembly Line for the same reason: its wonder needs a Factory.
+/// 2026-11-22: "there shouldn't be a tech that you get just to advance the era"). Without Industry,
+/// Egypt skips Bronze Working because it cannot build a Workshop. Assembly Line still helps Banks.
 pub fn skipped_techs(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
@@ -2255,6 +2262,11 @@ pub fn building_stats_for_rules(
         (Faction::Russia, BuildingKind::Mill) if !off.contains(FactionRule::RussiaZemstvo) => {
             s.yields.food = 4;
             s.yields.production = 1;
+        }
+        (Faction::Egypt, BuildingKind::Market | BuildingKind::Bank)
+            if !off.contains(FactionRule::EgyptNile) =>
+        {
+            s.yields.gold -= 1;
         }
         (Faction::Athens, BuildingKind::Market)
             if !off.contains(FactionRule::AthensWeakMarkets) =>

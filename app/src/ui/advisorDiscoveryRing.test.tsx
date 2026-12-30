@@ -9,6 +9,8 @@ import { targetElement } from './Advisor';
 import { discoverySuggestion } from './advisorDiscovery';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
+import { SupplyChips } from './SupplyChips';
+import { stockRow } from '../test/stockFixture';
 import { AirWing } from './AirWing';
 import { PingControl } from './PingControl';
 import { CitiesButton } from './CitiesOverview';
@@ -80,6 +82,18 @@ it('rings Cities and the map chooser before its hidden Yields control', () => {
   expect(targetElement({ kind: 'control', name: 'mapYields' })?.className).toContain('lens-toggle');
   mounted.rerender(<LensSwitcher lens="default" onChange={() => {}} sites={[]} onInspect={() => {}} settlerId={null} players={view.players} me={view.me} />);
   expect(targetElement({ kind: 'control', name: 'mapYields' })?.getAttribute('data-overlay')).toBe('yields');
+});
+
+it.each(['topbar', 'd-strip'])('rings the real chip of a stockpile in the .%s bar, then the + in its open tip', (bar) => {
+  view.stockpiles = [stockRow('Iron', 4), stockRow('Coal', 20)];
+  view.industry = { ...view.industry!, forge_cities: [view.cities.find((c) => c.owner === view.me)!.id] };
+  render(<div className={bar}><SupplyChips view={view} /></div>);
+  const chip = targetElement({ kind: 'control', name: 'stockpile', value: 'Iron' });
+  expect(chip?.className).toContain('supply-iron');
+  const keep = () => targetElement({ kind: 'control', name: 'stockpileKeep', value: 'Iron' });
+  expect(keep()).toBe(chip);
+  act(() => chip!.click());
+  expect(keep()?.getAttribute('aria-label')).toBe('10 Iron more');
 });
 
 it('rings the Pillage action button on UnitPanel when pillage is available', () => {

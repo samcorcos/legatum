@@ -98,6 +98,35 @@ fn a_shot_at_the_last_population_does_not_stop_the_city_healing() {
     assert_eq!(healed(3), 0, "a shot that kills population still does");
 }
 
+/// Shooting an empty city that can lose nothing more is no fight, so it opens no win (#4191). The hits of the same
+/// volley that did something are.
+#[test]
+fn a_shot_that_does_nothing_is_not_a_fight() {
+    let fought = |pop: i32, hp: i32, shots: usize| {
+        let (mut s, c, at, archers) = fallen(pop);
+        s.cities.get_mut(&c).unwrap().hp = hp;
+        let orders = archers[..shots].iter().map(|a| shoot(*a, at)).collect();
+        let (next, events) = crate::resolve_turn(&s, &two(orders, vec![]));
+        let harmless = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Event::Battle {
+                        damage_to_defender: 0,
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert_eq!(next.cities[&c].population, 1, "{events:#?}");
+        (!next.fought.is_empty(), harmless)
+    };
+    assert_eq!(fought(1, 0, 3), (false, 3), "nothing left to hit");
+    assert_eq!(fought(2, 0, 3), (true, 2), "the first kills 1 population");
+    assert_eq!(fought(1, 1, 3), (true, 2), "the first takes its health");
+}
+
 /// Every weapon in the game that fires at range, one kind at a time: three hits on a city of 2.
 #[test]
 fn no_ranged_weapon_takes_the_last_population_even_of_a_capital() {
@@ -800,7 +829,6 @@ fn pooled_strikes_always_leave_a_city_to_go_home() {
     };
     for pop in [1, 2, 3] {
         let (mut s, id, at, _, planes) = guarded(pop, 1, 2);
-        s.setup.rule_experiments.limited_wars = true;
         s.cities.get_mut(&id).unwrap().occupied_from = Some(PlayerId(0));
         let v = crate::player_view(&s, PlayerId(0));
         let strike = forecast_air_strike(&v, planes[0], at).unwrap();

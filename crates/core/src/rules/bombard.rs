@@ -38,6 +38,11 @@ pub(crate) fn population_lost(population: i32, hits: i32) -> i32 {
     (hits * POPULATION_PER_HIT).clamp(0, (population - POPULATION_FLOOR).max(0))
 }
 
+/// The last of `hits` bombarding hits killed nobody: those before it left only the last population.
+pub(crate) fn spent(population: i32, hits: i32) -> bool {
+    population_lost(population, hits) == population_lost(population, hits - 1)
+}
+
 /// An air strike by `attacker` on the city at `target` could do nothing: it is at 0 HP with
 /// nobody in it, and ranged fire has already killed all the population it can.
 pub(crate) fn at_floor(state: &GameState, attacker: PlayerId, target: Hex) -> Option<&City> {

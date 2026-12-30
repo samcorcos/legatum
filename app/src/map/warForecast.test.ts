@@ -31,7 +31,7 @@ describe('a forecast for the planned turn', () => {
     expect(client.forecast).toHaveBeenLastCalledWith(0, 1, v.units[1].pos, 'Melee', undefined, [1]);
   });
 
-  it('pools a second Bomber against a locked garrison only in Limited Wars', () => {
+  it('pools a second Bomber against a locked garrison only', () => {
     const v = peaceView();
     const target = v.units[1]!.pos;
     v.units[1]!.occupation_lock = 0;
@@ -42,10 +42,10 @@ describe('a forecast for the planned turn', () => {
       assault: vi.fn(() => ({ attacks: 2, city_hp: 0, city_hp_after: 0, walls_hp: 0, walls_hp_after: 0, can_capture: false, capture_chance: 0 })),
     };
     const strike = () => warForecast(client, v, orders).forecast(8, target, 'Ranged');
-    expect(strike()?.air_assault).toBeUndefined();
-    expect(client.assault).not.toHaveBeenCalled();
-    v.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
     expect(strike()?.air_assault?.attacks).toBe(2);
+    expect(client.assault).toHaveBeenCalledOnce();
+    v.units[1]!.occupation_lock = null;
+    expect(strike()?.air_assault).toBeUndefined();
     expect(client.assault).toHaveBeenCalledOnce();
   });
 
