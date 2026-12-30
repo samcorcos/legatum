@@ -10,6 +10,8 @@ export interface MapCue {
   hex: Hex;
   /** The living unit that lost the health: the figure goes where it goes. Null: the tile's own (a city, a fallen unit). */
   unit: number | null;
+  /** The piece that falls on the 3D board. A city or camp can also say "Destroyed". */
+  fallen?: number;
   text: string;
   /** good: the player's side came out ahead here; bad: the player lost something. */
   tone: 'good' | 'bad' | 'neutral';
@@ -35,6 +37,7 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
     const at = cues.findIndex((c) => hexEq(stands(c.hex, c.unit), stands(hex, unit)));
     if (at < 0) cues.push(cue);
     else if (strong) cues[at] = cue;
+    return cue;
   };
   // Aircraft met in the air never stand on the map: their result goes where they met, not on their bases.
   const inAir = new Set<number>();
@@ -62,7 +65,7 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
       const attacker = view.units.find((u) => u.id === attackerUnit(e.attacker));
       if (attacker && e.damage_to_attacker > 0) put(attacker.pos, `−${e.damage_to_attacker}`, team.has(e.attacker_owner), false, attacker.id);
     } else if (e.type === 'UnitDestroyed') {
-      put(e.at, 'Destroyed', team.has(e.owner), true);
+      put(e.at, 'Destroyed', team.has(e.owner), true).fallen = e.unit;
     } else if (e.type === 'CityBombarded') {
       // Bombardment (rules 141): the hit costs people, not health.
       put(e.at, `−${e.population_lost} population`, team.has(e.owner), true);
@@ -81,6 +84,21 @@ export function replayCues(beat: Pick<FxBeat, 'events' | 'hexes'>, view: PlayerV
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+/** On the 3D board a unit's result sits just below its base, without a second lift from its banner.
+ * If that space is taken, try beside the base, then just above the banner. Keep the outline on screen. */
+export function tableCueSpot(front: { x: number; y: number }, piece: Box, width: number, size: number, w: number, h: number, covers: readonly Box[]) {
+  const half = width / 2 + 3, high = size / 2 + 3;
+  const x = Math.max(half, Math.min(w - half, front.x)), y = front.y + high + 2;
+  const beside = Math.min(front.y - high, h - high);
+  return [
+    { x, y },
+    { x: piece.x + piece.w + half + 2, y: beside },
+    { x: piece.x - half - 2, y: beside },
+    { x, y: piece.y - high - 2 },
+    { x, y: y + high * 2 },
+  ].find((p) => p.x >= half && p.x <= w - half && p.y >= high && p.y <= h - high &&
+    !covers.some((b) => p.x + half > b.x && p.x - half < b.x + b.w && p.y + high > b.y && p.y - high < b.y + b.h));
+}
 /** A figure's middle on screen; `down`: it hangs below what it is about; `under`: how far down that is (null: a city's own, which never changes sides). */
 export interface CueSpot { x: number; y: number; down: boolean; under: number | null }
 /** Whether a figure `half` as wide as its words, its middle at `x`, `y`, would meet a banner, drift and all. */

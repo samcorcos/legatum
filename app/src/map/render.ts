@@ -32,7 +32,7 @@ import { getTerrainVariant } from './terrainVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, stackOffset, stackSpacing, tokenHalf, tracePolylines } from './grid';
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
-import { cueBox, cueSpot, spreadCues, type MapCue, type ReportArrow } from './cues';
+import { cueBox, cueSpot, spreadCues, tableCueSpot, type MapCue, type ReportArrow } from './cues';
 import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
@@ -928,7 +928,16 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const iconView = moments?.hold.resources.size
     ? { ...view, tiles: view.tiles.map((tile, i) => moments.hold.resources.has(i) ? { ...tile, resource: null } : tile) }
     : view;
-  drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers, solidWorks, pieces.map((p) => p.rect), steady('resource'));
+  // The new roster has already lost these units. Keep their space until they actually leave the board.
+  const falling = table ? (inp.ghosts ?? []).map((g) => {
+    const u = g.unit, faction = factionOf.get(u.owner), solid = inp.modeledUnits?.get(u.id);
+    const spot = pieceSpot(cam, w, h, solid ?? g, pieceHeight(view, u, faction, solid?.home));
+    const flag = badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u));
+    return { g, faction, spot, rect: pieceRect(spot, flag, z) };
+  }) : [];
+  const resourceCovers = pieces.map((p) => p.rect);
+  if (!far) for (const p of falling) resourceCovers.push(p.rect);
+  drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers, solidWorks, resourceCovers, steady('resource'));
   // On the table a wonder's name keeps clear of the plates, with the alarm round a city under attack, and of the pieces and pills.
   const named = table && !isFar(hexPx) && landmarksOf(view).length > 0;
   if (named && tableNames.game !== gameOf(view)) tableNames = { game: gameOf(view), spots: new Map() };
@@ -1235,7 +1244,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const liftedHits: { hex: Hex; rect: Rect }[] = [];
   const drawnUnits: DrawnUnitBox[] = [];
   // Where each token stands (a lunge aside), for the damage figures that go with it.
-  const unitStands = new Map<number, { x: number; y: number; top?: number }>();
+  const unitStands = new Map<number, Point>();
+  const tableUnits = new Map<number, { front: Point; rect: Rect }>();
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
   // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
@@ -1284,11 +1294,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const focused = chosen(u) || inp.hover != null && hexEq(u.pos, inp.hover);
       const { foot, front, badge } = spot;
       // Use this frame's pose so the fade follows a moving miniature.
-      if (!far) {
+      if (!far || inp.cues?.length) {
         const flag = badgeRect(badge, r, u, faction, mine, !!leftMark(view, u));
-        drawnUnits.push({ id: u.id, pos: u.pos, rect: pieceRect(spot, flag, z) });
+        const rect = far ? flag : pieceRect(spot, flag, z);
+        if (!far) drawnUnits.push({ id: u.id, pos: u.pos, rect });
+        if (inp.cues?.length) tableUnits.set(u.id, { front: far ? { x: badge.x, y: flag.y + flag.h } : front, rect });
       }
-      if (inp.cues?.length) unitStands.set(u.id, { ...badge, top: standardBox(r, pieceRank(u, faction)).top });
       const tile = tileIndex(u.pos, W, H);
       unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, front.y - S2(u.pos).y + 4));
       const paint = () => {
@@ -1430,18 +1441,17 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   wonderPillsOverUnits();
 
   // Units that fell this turn stand (from the view before the turn) until their blow lands, then sink and fade.
-  for (const g of inp.ghosts ?? []) {
+  for (const { g, faction, spot, rect } of falling) {
+    if (inp.cues?.length) tableUnits.set(g.unit.id, { front: spot.front, rect });
+    if (g.alpha <= 0) continue;
+    ctx.save();
+    ctx.globalAlpha = g.alpha;
+    drawPieceBadge(ctx, g.unit, spot.badge, badgeRadius(hexPx), dpr, faction);
+    ctx.restore();
+  }
+  if (!table) for (const g of inp.ghosts ?? []) {
     let { x, y } = worldToScreen(cam, w, h, g.x, g.y);
     if (x < -60 || x > w + 60 || y < -60 || y > h + 60 || g.alpha <= 0) continue;
-    if (table) {
-      // Its body falls in 3D, and its badge fades with it.
-      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceHeight(view, g.unit, faction, solid?.home));
-      ctx.save();
-      ctx.globalAlpha = g.alpha;
-      drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);
-      ctx.restore();
-      continue;
-    }
     if (cityTiles.has(`${g.unit.pos.q},${g.unit.pos.r}`) && !far) y += hexPx * CITY_UNIT_DROP;
     y += g.sink * z;
     ctx.save();
@@ -1642,7 +1652,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Where the turn's damage figures go: placed before the fights are drawn, whose captions keep clear of them.
   const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
-  const figures = (inp.cues ?? []).map((c) => {
+  const cues = inp.cues ?? [];
+  const figures = cues.filter((c) => !table || c.unit == null && c.fallen == null).map((c) => {
     const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
     // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
     const tile = S2(c.hex);
@@ -1652,6 +1663,35 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   }).sort((a, b) => Number(b.own) - Number(a.own));
   // A city's figure keeps its place; the others step clear of it.
   const spots = spreadCues(figures, cueSize, bannerCovers);
+  if (table && cues.length) {
+    const covers = [...bannerCovers, ...inp.lensAvoid ?? [], ...unitHits.map((u) => u.rect), ...Array.from(tableUnits.values(), (u) => u.rect),
+      ...figures.map((f, i) => cueBox(f.text, cueSize, spots[i]))];
+    ctx.save();
+    ctx.font = `700 ${cueSize}px ${FONTS[look].sans}`;
+    for (const c of cues) {
+      const id = c.fallen ?? c.unit;
+      if (id == null) continue;
+      let alpha = c.alpha;
+      if (c.fallen != null) {
+        // Several blows can land on this hex. Only the fatal one starts the word. Fade it
+        // in the first half of the banner's fade so the incoming winner never inherits it.
+        const death = fxNow?.plan.deaths.find((d) => d.unit.id === id);
+        const ghost = falling.find((p) => p.g.unit.id === id);
+        if (death && fxNow) alpha = fxNow.t < death.t ? 0 : Math.max(0, 2 * (ghost?.g.alpha ?? 0) - 1);
+        else if (!inp.reducedMotion || vc.byTile.has(`${c.hex.q},${c.hex.r}`)) continue;
+      }
+      const unit = tableUnits.get(id), front = unit?.front ?? S2(c.hex);
+      const rect = unit?.rect ?? { ...front, w: 0, h: 0 };
+      const width = ctx.measureText(c.text).width;
+      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers);
+      if (!at) continue;
+      const spot = { ...at, down: true, under: at.y };
+      covers.push({ x: at.x - width / 2 - 3, y: at.y - cueSize / 2 - 3, w: width + 6, h: cueSize + 6 });
+      figures.push({ cue: { ...c, alpha, rise: 0 }, text: c.text, own: false, spot });
+      spots.push(spot);
+    }
+    ctx.restore();
+  }
 
   // Combat playback: missiles, clashes, losses and captures over the units and banners, under the damage cues.
   // The 3D map shows none of a fight of another seat or turn: its board casts nobody for it, and its marks could tell what this seat may not see.
