@@ -183,11 +183,12 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
       await expect.poll(() => topBarProblems(page), `turn ${turn}, ${conn}, ${warned ? 'with' : 'without'} the treasury warning`).toEqual([]);
       await expect.poll(() => researchTruncated(page), `the research text is whole on turn ${turn}, ${conn}, ${warned ? 'with' : 'without'} the warning`).toBe(false);
     }
-    // At 1440 four materials keep their names and the research its label, even with the warning showing.
+    // At 1440, online and with the warning showing, three materials keep their names and the research its label.
     if (size.width === 1440) {
       await stageTreasuryWarning(page);
-      await stageStockpiles(page, 4);
-      await expect(visibleNames).toHaveCount(4);
+      await stageOnline(page, 'open', true, 12);
+      await stageStockpiles(page, 3);
+      await expect(visibleNames).toHaveCount(3);
       await expect(page.locator('.topbar .research-label')).toBeVisible();
     }
     expect(errors).toEqual([]);

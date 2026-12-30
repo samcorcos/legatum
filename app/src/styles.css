@@ -1167,7 +1167,7 @@ dialog.settings-modal {
   .topbar[data-compact~='year'] .turn-year { display: none; }
   /* The very last step, below about 860 px with many materials: a chip's figure goes under its icon, and its income is in the tooltip. */
   .topbar[data-compact~='chips'] .supply-income { display: none; }
-  .topbar[data-compact~='chips'] .supplies.many .supply-stat { flex-direction: column; justify-content: center; gap: 1px; padding-inline: 2px; position: relative; }
+  .topbar[data-compact~='chips'] .supplies.many .supply-stat { flex-direction: column; justify-content: center; gap: 1px; min-width: 28px; padding-inline: 2px; position: relative; }
   /* The alert sits on the icon's corner, so the figure keeps its place. */
   .topbar[data-compact~='chips'] .supplies.many .supply-alert { position: absolute; top: 1px; right: 0; border-radius: 50%; background: var(--field); }
   .topbar[data-compact~='chips'] .supplies.many .supply-stat b { font-size: 12px; }
