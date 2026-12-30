@@ -74,6 +74,7 @@ for (const size of [{ name: '1000', width: 1000, height: 600 }, { name: '1440', 
     await first.scrollIntoViewIfNeeded();
     // The core's reason is one hover away.
     await first.locator('.upgrade-detail').hover();
+    // gate-allow: the core's stockpile wording
     await expect(page.locator('.tip-bubble:visible').first()).toContainText('Needs 10 Iron: you have 0. +2 a turn, ready in 5 turns.');
     await page.mouse.move(2, 2);
     // "Iron" opens the Iron chip, which says where it comes from.

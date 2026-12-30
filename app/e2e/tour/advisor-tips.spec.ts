@@ -54,6 +54,7 @@ async function edit(page: Page, kind: 'gold' | 'buy' | 'found' | 'army') {
     g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
     s.select(null);
     return { city: city.id, name: city.name };
+  // gate-allow: the staged row's hint; the app shows the core's own
   }, { kind, iron: stockRow('Iron', 0, { hint: 'Bring an Iron deposit inside your borders.', revealed_by: 'IronWorking' }) });
 }
 

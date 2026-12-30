@@ -196,11 +196,13 @@ for (const vp of VIEWPORTS) {
       await shot(page, `industry-rifling-${vp.name}`);
       await page.locator('.tree-node[data-tech="AirPower"]').click();
       const bomber = page.locator('.tree-inspector .era-unlock').filter({ hasText: 'Bomber' });
+      // gate-allow: the price line builds this from the stockpile costs
       await expect(bomber).toContainText('Costs 10 Machines · 10 Munitions');
       await expect(page.locator('.tree-inspector .era-unlock').filter({ hasText: 'Fighter' })).not.toContainText('Munitions');
       await bomber.scrollIntoViewIfNeeded();
       await bomber.hover();
       const card = page.getByTestId('unlock-card');
+      // gate-allow: the price line builds this from the stockpile costs
       await expect(card).toContainText('Costs 10 Machines · 10 Munitions');
       await expect(card).toContainText('1 Steel and 1 Oil');
       await expect(card).toContainText('1 Niter and 1 Coal');
@@ -213,9 +215,11 @@ for (const vp of VIEWPORTS) {
       await page.locator('.tree-node[data-tech="NuclearFission"]').click();
       await expect(inspector).toContainText('Machines still need Oil');
       await page.locator('.tree-node[data-tech="JetEngines"]').click();
+      // gate-allow: the price line builds this from the stockpile costs
       await expect(inspector.locator('.era-unlock').filter({ hasText: 'Jet Bomber' })).toContainText('Costs 10 Microchips · 10 Munitions');
       await page.locator('.tree-node[data-tech="GuidedMissiles"]').click();
       const rocket = inspector.locator('.era-unlock').filter({ hasText: 'Rocket Artillery' });
+      // gate-allow: the price line builds this from the stockpile costs
       await expect(rocket).toContainText('Costs 10 Microchips · 10 Munitions');
       await rocket.hover();
       await expect(card).toContainText('Chip Fab');
