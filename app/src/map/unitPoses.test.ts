@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { aircraftAsUnit } from '../airWing';
+import { playedBoard } from './playedBoard';
 import { hexAt, hexToPixel } from '../hex';
 import type { Event, UnitView } from '../types';
 import { buildCombatPlan, DEATH_MS, fallTimes, FLAT_PACE, fxUnits, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
@@ -1304,34 +1305,42 @@ it('gives only a man on foot two steps over the last half hex, and one if he has
   expect(steps('Spearman', p => p.moves.get(1)!.push({ t0: next, t1: next + 470, path, from: path[0]!, to: path[1]! }))).toBe(1);
 });
 
-it('fires from the starting hex and drives in only after a kill, on the same clash and turn clocks', () => {
-  for (const kind of ['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour', 'MechanisedInfantry', 'HunterKiller']) for (const kill of [false, true]) {
-    const before = frame(plan(), 0, v => { v.units[0] = unit(1, kind, 0, 33); }).view;
-    const after = frame(plan(), 0, v => {
-      if (kill) killed(34)(v);
-      v.units[0] = unit(1, kind, 0, kill ? 34 : 33);
+it('fires from the starting hex and drives in after a kill or capture, on the same clash and turn clocks', () => {
+  for (const kind of ['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour', 'MechanisedInfantry', 'HunterKiller']) for (const result of ['stay', 'kill', 'capture']) {
+    const city = result === 'capture', advance = result !== 'stay';
+    const view = (after: boolean) => frame(plan(), 0, v => {
+      if (city || after && advance) killed(34)(v);
+      if (city) v.cities = [{ id: 70, pos: hex(34), owner: after ? 0 : 1, visible: true, population: 8, hp: after ? 50 : 38, max_hp: 100 }] as typeof v.cities;
+      v.units[0] = unit(1, kind, 0, after && advance ? 34 : 33);
     }).view;
+    const before = view(false), after = view(true);
     const events: Event[] = [{
       type: 'Battle', attacker: 1, attacker_owner: 0, attacker_at: hex(33), at: hex(34), ranged: false, meeting: false,
-      defender: { kind: 'Unit', unit: 2, owner: 1, unit_kind: 'Spearman' }, damage_to_attacker: 10, damage_to_defender: kill ? 100 : 38,
-      attacker_hp_after: 90, defender_hp_after: kill ? 0 : 62, attacker_roll: 0, defender_roll: 0,
+      defender: city ? { kind: 'City', city: 70, owner: 1 } : { kind: 'Unit', unit: 2, owner: 1, unit_kind: 'Spearman' },
+      damage_to_attacker: 10, damage_to_defender: result === 'kill' ? 100 : 38,
+      attacker_hp_after: 90, defender_hp_after: advance ? 0 : 62, attacker_roll: 0, defender_roll: 0,
       attacker_strength: { total: 40, parts: [] }, defender_strength: { total: 20, parts: [] },
     }];
-    if (kill) events.push({ type: 'UnitDestroyed', unit: 2, owner: 1, unit_kind: 'Spearman', at: hex(34) },
-      { type: 'UnitMoved', unit: 1, owner: 0, from: hex(33), to: hex(34) });
+    if (city) events.push({ type: 'CityCaptured', city: 70, from: 1, to: 0 });
+    if (result === 'kill') events.push({ type: 'UnitDestroyed', unit: 2, owner: 1, unit_kind: 'Spearman', at: hex(34) });
+    if (advance) events.push({ type: 'UnitMoved', unit: 1, owner: 0, from: hex(33), to: hex(34) });
     const p = buildCombatPlan(events, before, after, { pace: SOLID_PACE, queue: true })!;
     const c = p.clashes[0]!;
     expect(c).toMatchObject({ t: 650, lunge: false, guns: true, mounted: false });
     expect(p.hp.get('u1')!.at(-1)).toEqual({ t: c.t, hp: 90 });
-    expect(p.total - c.t).toBe(kill ? 1860 : 1400);
-    const f = frame(p, 0, v => { v.units = after.units; });
+    if (city) {
+      expect([p.total, p.queue!.end, p.captures[0]!.t]).toEqual([2670, 1550, 870]);
+      const board = playedBoard(events, before, after, p.total, p, null)!;
+      expect([499, 500].map(dt => board.at(c.t + dt).cities[0]!.owner)).toEqual([1, 0]);
+    } else expect(p.total - c.t).toBe(advance ? 1860 : 1400);
+    const f = frame(p, 0, v => { v.units = after.units; v.cities = after.cities; });
     const row = (dt: number) => one(f.at(c.t + dt), 1)!;
     for (const dt of [-150, 0, 70, 400, 730]) expect(row(dt).x, kind).toBeCloseTo(pt(33).x, 4);
     expect(contactPlace(f.at(c.t), c)!.x).toBeCloseTo(pt(33).x, 4);
     expect(row(0).clip).toBe(STRIKE);
     expect(one({ ...f.at(c.t + 70), reducedMotion: true }, 1)!.lean).toEqual({ x: 0, y: 0 });
     if (kind !== 'HunterKiller') expect(row(70).lean.x).toBeLessThan(0);
-    if (kill) {
+    if (advance) {
       expect(row(1084).x).toBeCloseTo((pt(33).x + pt(34).x) / 2, 4);
       expect(row(1438).x).toBeCloseTo(pt(34).x, 4);
     } else {
@@ -1345,7 +1354,7 @@ it('fires from the starting hex and drives in only after a kill, on the same cla
 
 it('keeps the original charge when the next move leaves no time for a full drive', () => {
   const p = duel(2);
-  Object.assign(p.clashes[0]!, { vehicle: true, guns: true, armour: true });
+  Object.assign(p.clashes[0]!, { vehicle: 'advance', guns: true, armour: true });
   const f = frame(p, 0, v => { killed(35)(v); v.units[0] = unit(1, 'Tank', 0, 35); });
   expect(one(f.at(1700), 1)!.x).toBeGreaterThan(pt(33).x + 0.45 * (pt(34).x - pt(33).x));
   expect(one(f.at(1920), 1)!.x).toBeCloseTo(pt(34).x, 4);

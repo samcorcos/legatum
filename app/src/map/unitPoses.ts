@@ -223,32 +223,34 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
     const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
       .sort((a, b) => b.end - a.end || Number(!!won(b)) - Number(!!won(a)))[0];
     // Someone who marches on soon hurries over the rest, or has no time to wait at all.
-    if (!body) return;
+    // A vehicle can win a city without a unit falling there. Only its drive waits, not the capture.
+    const win = (body && won(body)) || plan.clashes.find(c => c.vehicle === 'advance' && c.atCity &&
+      c.attacker === id && c.t >= s.t0 && c.t <= s.t1 && span(c.to, s.to) < 1);
+    if (!body && !win) return;
     const next = steps[i + 1]?.t0 ?? Infinity;
-    let end = Math.min(body.end, next);
-    let until = body.until;
+    let end = Math.min(body?.end ?? Infinity, next);
+    let until = body?.until ?? 0;
     let strike: Beat | undefined;
-    const win = won(body);
     if (win) {
       // About a quarter of the body remains this far into the smooth fade.
-      const sets = body.fell + lies + (gone - lies) * 0.68;
+      const sets = win.t + lies + (gone - lies) * 0.68;
       // He is there before he goes on, or falls there himself.
-      end = Math.min(sets + STEP_IN_MS, next, plan.deaths.find(d => d.unit.id === id && d.t > body.fell)?.t ?? Infinity);
+      end = Math.min(sets + STEP_IN_MS, next, plan.deaths.find(d => d.unit.id === id && d.t > win.t)?.t ?? Infinity);
       // Only the winner draws back his weapon while he waits. Leave a later strike its full wind-up.
       for (const b of beatsOf(plan).get(id) ?? []) if (b.clip === Clip.Strike) {
-        if (b.at === body.fell) strike = b;
-        if (b.at > body.fell) end = Math.min(end, starts(b, steps));
+        if (b.at === win.t) strike = b;
+        if (b.at > win.t) end = Math.min(end, starts(b, steps));
       }
       until = Math.min(sets, end - HURRY_MS);
       // A vehicle fires from home and crosses a whole hex. Keep the existing charge on
       // a continuous march or if the next order leaves less than a normal step to drive.
-      const driveAt = body.fell + 730;
+      const driveAt = win.t + 730;
       if (win.vehicle && s.path.length === 2 && end - driveAt >= s.t1 - s.t0) {
         waits.set(s, { until: driveAt, end, strike, drive: true });
         return;
       }
     }
-    if (until >= body.until && end - until >= HURRY_MS && eased(s, until) > edgeOf(s)) waits.set(s, { until, end, strike });
+    if (body && until >= body.until && end - until >= HURRY_MS && eased(s, until) > edgeOf(s)) waits.set(s, { until, end, strike });
   });
   waitLists.set(plan, waits);
   return waits;
@@ -759,7 +761,7 @@ export function unitPoser() {
         const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0, pace: { x: 0, y: 0 }, usual: { x: 0, y: 0 } };
         // Between a stack's two places, the open hex and a town gate the painted token jumps a little. A body steps across.
         const state = `${!!moved}${slot}${stacked && town}${elephant}`;
-        // A winner cut off on his way in has up to half a hex to go, and then to his place beside another. He may march on from there at once.
+        // A winner cut off on the way in has up to half a hex left (a whole hex for a vehicle) and may march on at once.
         const from = step ? step.path[0]! : road ? world(walk!.path[0]!) : middle;
         const arrives = was?.enters && Math.hypot(from.x - was.enters.x, from.y - was.enters.y) < 1;
         const broken = cut && arrives;

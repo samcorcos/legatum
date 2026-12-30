@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import recorded from '../test/fixtures/recorded-fights.json';
-import { buildCombatPlan, FLAT_PACE, replayPlan, skipQueue, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash } from './combatFx';
+import { buildCombatPlan, FLAT_PACE, fxUnits, replayPlan, skipQueue, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash } from './combatFx';
+import type { RenderInput } from './render';
+import { unitPoser } from './unitPoses';
 
 // 32 turns with fights from full AI games (docs/sim-results/ai-quality/visible-assaults), each played once for every side that fought
 // in it (20 of the 130 for the Barbarians), with all the turn's events in sight. One test below hides what a side could not see.
@@ -30,10 +32,9 @@ function beside(plan: CombatPlan, c: FxClash, events: Event[]): boolean {
     const at = stepPos(steps, c.t);
     return Math.hypot(at.x - x, at.y - y) / HEX;
   };
-  // This checks the planned road, before the pose delays a winner's advance. A vehicle
-  // that stays put doesn't lunge either, so check for the step into the target hex.
-  const enters = c.attacker != null && plan.moves.get(c.attacker)?.some(s => s.t0 <= c.t && c.t <= s.t1 && s.path.some(p => p.x === c.to.x && p.y === c.to.y));
-  const share = c.lunge || c.vehicle && !enters ? 0 : 0.5;
+  // Test the road against the step awarded this round, independently of its playback time.
+  const share = c.lunge || c.vehicle === 'stay' ? 0 : 0.5;
+  if (c.vehicle === 'advance' && (c.attacker == null || !plan.moves.get(c.attacker)?.length)) return false;
   return off(c.attacker, c.from.x + (c.to.x - c.from.x) * share, c.from.y + (c.to.y - c.from.y) * share) < 0.1 && (events.some((e) => e.type === 'Battle' && e.meeting && attackerUnit(e.attacker) === c.attacker && e.defender.kind === 'Unit' && e.defender.unit === c.defender) || off(c.defender, c.to.x, c.to.y) < 0.1);
 }
 const blow = (c: FxClash) => `${c.attacker}>${c.defender}`;
@@ -70,6 +71,31 @@ describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)
     expect([...early].sort()).toEqual(KNOWN);
     // Every sort of blow is among them.
     for (const [sort, n] of Object.entries(seen)) expect(n, sort).toBeGreaterThan(4);
+  });
+
+  if (pace.solid) it('detects a late advance and checks when a vehicle actually drives in', () => {
+    let advances = 0, drives = 0;
+    for (const { events, view, plan } of plans) for (const c of plan.clashes) {
+      if (c.vehicle !== 'advance') continue;
+      const id = c.attacker!, steps = plan.moves.get(id)!, moves = new Map(plan.moves);
+      moves.set(id, steps.map(s => ({ ...s, t0: s.t0 + plan.stepMs, t1: s.t1 + plan.stepMs })));
+      expect(beside(plan, c, events)).toBe(true);
+      expect(beside({ ...plan, moves }, c, events)).toBe(false);
+      advances++;
+      // For a single step, draw just the winner on clear ground, without offsets from a stack.
+      if (steps.length !== 1 || steps[0]!.path.length !== 2) continue;
+      const ground = { ...view, units: view.units.filter(u => u.id === id), cities: [],
+        tiles: Array(view.width * view.height).fill({ visible: true, explored: true, terrain: 'Grassland' }) };
+      for (const [dt, at] of [[0, c.from], [730, c.from], [1438, c.to]] as const) {
+        const t = c.t + dt, fx = fxUnits(plan, t), poser = unitPoser();
+        const input = { view: ground, cam: { zoom: 1.25 }, fx: { plan, t }, unitPos: fx.pos, unitShift: fx.shift } as unknown as RenderInput;
+        poser.cast(input);
+        const pos = poser.pose(input, 0).places.get(id)!;
+        expect(Math.hypot(pos.x - at.x, pos.y - at.y)).toBeLessThan(1);
+      }
+      drives++;
+    }
+    expect([advances, drives]).toEqual([29, 19]);
   });
 
   it('marches quicker only in your own fights that someone marches to, at 433 ms a hex on the 3D map', () => {

@@ -72,8 +72,8 @@ export interface FxClash {
   t: number;
   /** The attacker lunges and falls back. A step into the hex supplies its own movement. */
   lunge: boolean;
-  /** On the 3D map these vehicles fire from their starting hex when there is time to drive in afterwards. */
-  vehicle?: true;
+  /** A 3D vehicle never lunges. Keep whether the rules gave it a step into the target this round. */
+  vehicle?: 'stay' | 'advance';
   mounted: boolean;
   /** Gunpowder era or later: muskets and rifles fire as the lines close. */
   guns: boolean;
@@ -459,7 +459,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     clashes.push({
       attacker: id, defender: e.defender.kind === 'Unit' ? e.defender.unit : null, from, to, t,
       lunge: !steppedIn && !vehicle, mounted: !vehicle && !!kind && unitClass(kind) === 'Mounted', guns: !!kind && unitEraTier(kind) >= 3, rifles: !!kind && unitEraTier(kind) >= 4,
-      armour, ...(vehicle ? { vehicle: true } : {}),
+      armour, ...(vehicle ? { vehicle: steppedIn ? 'advance' : 'stay' } : {}),
       atCity: e.defender.kind === 'City', hit: e.damage_to_defender > 0 || e.damage_to_attacker > 0, seed: 7 + i * 13,
     });
     impact.set(i, t);

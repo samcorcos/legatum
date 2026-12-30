@@ -598,7 +598,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       const mouth = tip ?? { x: a.x + dx * 0.2, y: a.y + dy * 0.2 - hp * 0.45 };
       report(c.seed + 4, c.t, mouth.x, mouth.y, ux, uy, c.armour ? 1.15 : 0.7);
     }
-    // Tanks strike the same edge of the piece or wall as a Field Cannon. Lighter blows kick up dirt at the base.
+    // Tanks hit the same spot on the stand or wall as a Field Cannon. Lighter blows kick up dirt at the base.
     const base = defender ? v.toScreen(defender) : b, edge = c.armour ? hp / 6 : hp / 3;
     const p = c.atCity ? { x: b.x - ux * hp * 0.62, y: b.y - uy * hp * 0.62 * 0.76 }
       : { x: base.x - ux * edge, y: base.y - uy * edge };
