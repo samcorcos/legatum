@@ -31,7 +31,6 @@ const crests = <T,>(members: T[]) => members.length > MAX_CRESTS ? members.slice
 /** " · AI 2" tells twin rows apart, so a wrap may fall before the dot but never strands the number. */
 const keepSuffix = (name: string) => name.replace(/ · AI (\d+)/g, ' ·\u00a0AI\u00a0$1');
 
-/** Moved to `raceView.ts` (shared with the phone's empire page). */
 export { STRONG_ARMY_RATIO, teamStats, type RivalStats };
 
 /** What each column of the rivals table counts: the hover text on its icon (an icon alone never explains itself). */

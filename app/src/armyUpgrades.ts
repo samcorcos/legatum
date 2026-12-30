@@ -1,5 +1,4 @@
-// Upgrading your army from a list (the desktop's Army overview, ui/ArmyOverview.tsx, and the phone's Cities and Army
-// list, mobile/pages/EmpireListPage.tsx): each unit's and aircraft's upgrade, priced from the view with the same
+// Upgrading your army from a list (the Army overview, ui/ArmyOverview.tsx): each unit's and aircraft's upgrade, priced from the view with the same
 // reservations as the unit cards, and the guarded order that queues one. No JSX.
 import { isIndustryMode, upgradeIndustrySupplyNeeds } from './industry';
 import { aircraftStatus, unitStatus } from './armyStatus';

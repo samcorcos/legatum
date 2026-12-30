@@ -8,7 +8,6 @@ import { useGame } from '../store';
 import { CelebrationProvider } from './MomentLane';
 import { MeetingTakeover } from './MeetingTakeover';
 import { PeaceTalks, WarPlate } from './PeaceTalks';
-import { PeaceTalksLayer, RaceLayer } from '../mobile/pages/race/RaceLayer';
 import type { Moment } from './moments';
 import type { ClaimView, PlayerView } from '../types';
 
@@ -491,98 +490,3 @@ it('defers auto-opening when a sibling opens a modal dialog in a layout effect i
   expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
 });
 
-it('applies the same manual-first deferral and same-commit modal guard in phone PeaceTalksLayer via shared usePeaceOffer', async () => {
-  function LayoutModal({ open }: { open: boolean }) {
-    const ref = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => {
-      const el = ref.current;
-      if (!el) return;
-      if (open) el.showModal();
-      else el.close();
-    }, [open]);
-    return <dialog ref={ref} data-testid="phone-sibling-modal" />;
-  }
-
-  const view = useGame.getState().views![0];
-  useGame.setState({ diplomacyOpen: true });
-  act(() => root.render(<PeaceTalksLayer view={view} storyHolds={false} />));
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-
-  // Manual open + Decide later (onLater close button) marks offer seen so closing Diplomacy does not auto-reopen it.
-  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
-  expect(host.querySelector('[data-testid="peace-plate"]')).not.toBeNull();
-  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Decide later"]')!.click());
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-  act(() => useGame.getState().set({ diplomacyOpen: false }));
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-
-  // Fresh client/session with a same-commit layout-effect modal holds back the phone plate until the modal closes.
-  act(() => root.render(null));
-  const nextClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client);
-  useGame.setState({ client: nextClient, diplomacyOpen: false, diplomacyTakeover: null });
-  act(() => root.render(<><LayoutModal open /><PeaceTalksLayer view={view} storyHolds={false} /></>));
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-  await act(async () => {
-    root.render(<><LayoutModal open={false} /><PeaceTalksLayer view={view} storyHolds={false} /></>);
-    await Promise.resolve();
-  });
-  expect(host.querySelector('[data-testid="peace-plate"]')).not.toBeNull();
-});
-
-it('phone Answer -> Close in Quick deals and Empire page marks the Peace offer seen so closing Diplomacy does not auto-open PeaceTalksLayer, while deliberate reopen still works', () => {
-  client.debugState().setup.deals = true;
-  const view = client.view(0);
-
-  // Path 1: Quick deals (Diplomacy open with no empire selected).
-  useGame.setState({ views: [view], diplomacyOpen: true, diplomacyTeam: null, vpExpanded: false, diplomacyTakeover: null });
-  act(() => root.render(<><RaceLayer view={view} /><PeaceTalksLayer view={view} storyHolds={false} /></>));
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-  const quickDealsAnswer = host.querySelector<HTMLButtonElement>('[data-testid="deals-offer"]')!;
-  expect(quickDealsAnswer).not.toBeNull();
-  act(() => quickDealsAnswer.click());
-  expect(host.querySelector('[data-testid="offer-sheet"]')).not.toBeNull();
-
-  // Close the sheet without answering, then close Diplomacy via the real page control.
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="offer-sheet"] button[aria-label="Close"]')!.click());
-  expect(host.querySelector('[data-testid="offer-sheet"]')).toBeNull();
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="race-page"] button[aria-label="Close the Victory race"]')!.click());
-  expect(useGame.getState().diplomacyOpen).toBe(false);
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-
-  // Deliberate reopening still works both via Diplomacy -> Answer and via manual takeover.
-  act(() => useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: null }));
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="deals-offer"]')!.click());
-  expect(host.querySelector('[data-testid="offer-sheet"]')).not.toBeNull();
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="offer-sheet"] button[aria-label="Close"]')!.click());
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="race-page"] button[aria-label="Close the Victory race"]')!.click());
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-
-  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
-  expect(host.querySelector('[data-testid="peace-plate"]')).not.toBeNull();
-  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Decide later"]')!.click());
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-
-  // Path 2: Empire page on a fresh client/session (Diplomacy open on team 1).
-  const nextClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client);
-  act(() => {
-    useGame.setState({ client: nextClient, diplomacyOpen: true, diplomacyTeam: 1, vpExpanded: false, diplomacyTakeover: null });
-    root.render(<><RaceLayer view={view} /><PeaceTalksLayer view={view} storyHolds={false} /></>);
-  });
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-  const empireAnswer = host.querySelector<HTMLButtonElement>('[data-testid="empire-answer"]')!;
-  expect(empireAnswer).not.toBeNull();
-  act(() => empireAnswer.click());
-  expect(host.querySelector('[data-testid="offer-sheet"]')).not.toBeNull();
-
-  // Close OfferSheet without answering, then leave the Empire page via its real Back control.
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="offer-sheet"] button[aria-label="Close"]')!.click());
-  expect(host.querySelector('[data-testid="offer-sheet"]')).toBeNull();
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="empire-back"]')!.click());
-  expect(useGame.getState().diplomacyOpen).toBe(false);
-  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
-
-  // Deliberate reopening from the Empire page still opens OfferSheet cleanly.
-  act(() => useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: 1 }));
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="empire-answer"]')!.click());
-  expect(host.querySelector('[data-testid="offer-sheet"]')).not.toBeNull();
-});

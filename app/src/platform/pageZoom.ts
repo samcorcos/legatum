@@ -11,7 +11,7 @@ export const isPageZoomWheel = (e: Pick<WheelEvent, 'ctrlKey'>): boolean => e.ct
 
 /**
  * Stops a trackpad pinch and ctrl+wheel from zooming the page anywhere in it; returns the uninstaller. Safari's gesture
- * events are only stopped without a touch screen: on a phone or tablet they are a finger pinch, which stays the player's.
+ * events are only stopped without a touch screen: on a tablet they are a finger pinch, which stays the player's.
  */
 export function installPageZoomGuard(target: Window = window, touch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0): () => void {
   const wheel = (e: WheelEvent) => { if (isPageZoomWheel(e)) e.preventDefault(); };

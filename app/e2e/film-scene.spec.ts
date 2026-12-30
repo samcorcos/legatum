@@ -18,13 +18,13 @@ async function expectFilmFocus(button: Locator) {
 }
 
 // A first unit's film and card are one scene (#3773): the longest words, a wide picture and a short film at every shape.
-for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
+for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 844, height: 390 }]) {
   test.describe(`unit scene ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
     test('plays, stops on a clear frame with every word on screen, and one press ends it', async ({ page }, info) => {
       test.setTimeout(120_000);
       await page.goto('/?client=wasm');
-      await expect(page.getByRole('button', { name: /^(Single Player|New game)/ })).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
       for (const [kind, name] of [['Archer', 'Archer'], ['StealthBomber', 'Stealth Bomber'], ['Biplane', 'Biplane']] as const) {
         await inject(page, { kind, faction: 'Rome' });
         const film = page.getByTestId('unit-intro-film');
@@ -65,7 +65,7 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
     test('a rival you knock out is one scene, or its still card', async ({ page }, info) => {
       test.setTimeout(120_000);
       await page.goto('/?client=wasm');
-      await expect(page.getByRole('button', { name: /^(Single Player|New game)/ })).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
       await inject(page, { eliminated: 'Aztecs' });
       const film = page.getByTestId('moment-film');
       await expect(film).toHaveAttribute('data-phase', 'held', { timeout: 40_000 });
@@ -81,10 +81,10 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       await page.screenshot({ path: info.outputPath('fall-scene.png') });
       await film.getByRole('button', { name: /^Continue/ }).click();
       await expect(film).toHaveCount(0);
-      await expect(page.locator('.moment-card, .m-plate')).toHaveCount(0);
+      await expect(page.locator('.moment-card')).toHaveCount(0);
       // No film: the card says it all, once, with every line in reach.
       await inject(page, { eliminated: 'Byzantium', cascade: true });
-      const card = page.locator('.moment-card, .m-plate');
+      const card = page.locator('.moment-card');
       await expect(card.getByRole('heading', { name: 'You defeated Byzantium' })).toBeVisible();
       for (const line of [/fell with 2 more cities/, /^Cities taken: .+, 2 you had not seen\.$/, 'Gold taken: 45.', 'A warband camp was raised among the ruins.']) {
         const row = card.getByText(line);
@@ -103,13 +103,12 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
     test('films say what they show', async ({ page }, info) => {
       test.setTimeout(120_000);
       await page.goto('/?client=wasm');
-      await expect(page.getByRole('button', { name: /^(Single Player|New game)/ })).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
       for (const [shot, options, kicker, title] of [
         ['contact', { meeting: 'Byzantium' }, 'First contact', 'You met Byzantium'],
         ['wonder', { wonder: 'HighlandParkFordPlant' }, 'You built', 'Highland Park Ford Plant'],
         ['era', { era: 3 }, 'Your empire has advanced', 'The Medieval Era'],
-        // The upright phone shell opens on its people page, with no film.
-        ...(viewport.height > viewport.width ? [] : [['opening', { opening: true, faction: 'Mongols' }, 'A new beginning', 'You lead the Mongols'] as const]),
+        ['opening', { opening: true, faction: 'Mongols' }, 'A new beginning', 'You lead the Mongols'],
       ] as const) {
         await inject(page, options);
         const film = page.locator('.et-cine');
@@ -129,7 +128,7 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
         await page.keyboard.press('Escape');
         await expect(film).toHaveCount(0);
         await page.reload();
-        await expect(page.getByRole('button', { name: /^(Single Player|New game)/ })).toBeVisible({ timeout: 60_000 });
+        await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
       }
     });
   });

@@ -1,6 +1,6 @@
 // Two Bombers and a city with an Air Defence (#2519): it stops one strike a turn, the lowest aircraft id's. Every
 // surface says which strike that is and why the other lands, and a stopped strike shows the strengths of the fight it
-// loses. Desktop: target row, hover card, ordered card. Phone: strip, Why?, hangar rows.
+// loses. Target row, hover card, ordered card.
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
@@ -36,13 +36,6 @@ async function start(page: Page, kind = 'Bomber'): Promise<number> {
 }
 
 const select = (page: Page, id: number) => page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'air', id }, true), id);
-/** Aim `plane` at the city, as a tap on it does. */
-const aim = (page: Page, plane: number, city: number) => page.evaluate(({ plane, city }) => {
-  const s = (window as unknown as GameWindow).legatum.getState();
-  const at = s.views![s.seat].cities.find((c) => c.id === city)!.pos;
-  s.set({ air: { plane, what: 'strike', hover: at } });
-  s.jumpTo(at);
-}, { plane, city });
 const strike = (page: Page, plane: number, city: number) => page.evaluate(({ plane, city }) => {
   const s = (window as unknown as GameWindow).legatum.getState();
   const target = s.views![s.seat].cities.find((c) => c.id === city)!.pos;
@@ -117,57 +110,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.locator('.forecast details')).toHaveCount(0);
     expect(await row.locator('.air-forecast').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await snap(page, '4-may');
-  });
-});
-
-for (const size of [{ width: 320, height: 568 }, { width: 390, height: 664 }]) test.describe(`phone ${size.width}`, () => {
-  test.use({ viewport: size, hasTouch: true, isMobile: true });
-  // A Jet Fighter's own status line is the longest there is, so its rows show whether the answer still fits.
-  for (const kind of ['Bomber', 'JetFighter']) test(`the strip, Why? and the hangar rows agree on which strike is stopped (${kind})`, async ({ page }) => {
-    const city = await start(page, kind);
-    const strip = page.getByTestId('air-strike-strip');
-    const rows = page.getByTestId('air-tray');
-    await strike(page, 901, city);
-    await select(page, 900);
-    await aim(page, 900, city);
-    await expect(strip).toContainText('Air Defence stops the strike');
-    await snap(page, `${kind}-1-stopped`);
-    await strip.getByRole('button', { name: /^Why/ }).tap();
-    await expect(page.getByTestId('forecast-why')).toContainText('Air Defence strength');
-    await snap(page, `${kind}-2-stopped-why`);
-    await page.getByTestId('forecast-why-close').tap();
-
-    await aim(page, 901, city);
-    await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ air: { plane: null, what: null, hover: null } }); });
-    await strike(page, 900, city);
-    await select(page, 901);
-    await expect(rows.getByTestId('air-row-900')).toContainText('Air Defence stops the strike');
-    await expect(rows.getByTestId('air-row-901')).toContainText(SPENT);
-    expect(await rows.locator('.m-plane small').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1))).toBe(true);
-    // The first row, beside the ×, says the aircraft and its city whole (#2539).
-    expect(await rows.locator('.m-plane .m-row-line').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
-    // Bad news reads as bad: only the stopped strike is red.
-    const colour = (id: number) => rows.getByTestId(`air-row-${id}`).locator('small').evaluate((el) => getComputedStyle(el).color);
-    expect(await colour(900)).not.toBe(await colour(901));
-    await snap(page, `${kind}-3-ordered`);
-
-    await rows.locator('.m-orb', { hasText: 'Cancel order' }).tap();
-    await aim(page, 901, city);
-    await expect(strip).toContainText(`${SPENT}, not this one.`);
-    await snap(page, `${kind}-4-lands`);
-    await strip.getByRole('button', { name: /^Why/ }).tap();
-    await expect(page.getByTestId('why-note-air-defence')).toHaveText(`${SPENT}, not this one.`);
-    await page.getByTestId('forecast-why-close').tap();
-
-    await giveAway(page);
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders(() => []));
-    await aim(page, 901, city);
-    await expect(strip).toContainText(/If Air Defence stops (it|the strike),.*If not, /);
-    expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    await snap(page, `${kind}-5-may`);
-    await strip.getByRole('button', { name: /^Why/ }).tap();
-    await expect(page.getByTestId('why-note-air-defence')).toHaveText("A teammate's strike may meet the Air Defence first.");
-    await snap(page, `${kind}-6-may-why`);
   });
 });
 

@@ -13,7 +13,6 @@ import { RingMedallion } from '../ui/ringMedallion';
 import { holdFacts, holdSubline, nearFacts, type Alarm, type AlarmTone } from './alarms';
 
 type Tone = AlarmTone;
-/** Moved to `alarms.ts` (shared with the phone's alarm plate, `mobile/pages/race/AlarmPlate.tsx`). */
 export { holdFacts, nearFacts };
 
 export function AlarmToneMark({ tone }: { tone: Tone }) {

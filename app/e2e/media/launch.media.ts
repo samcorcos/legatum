@@ -12,7 +12,7 @@ import { OUT, installCursor, wanted } from './recorder';
 import { Film, busiest, cinema, frameAll, load, pagePoint, park, playbackMs, push, resolveTurn, save, settle, snap, tick, war, worldOf, type Cam, type Hex, type W } from './stepped';
 import { setMapSeed } from '../mapSeed';
 
-// 1280x720 CSS px at 1.5x is a crisp 1920x1080 frame, with interface text large enough to read on a phone.
+// 1280x720 CSS px at 1.5x is a crisp 1920x1080 frame, with interface text large enough to read in a small video player.
 test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
 test.beforeEach(async ({ page }) => { page.setDefaultTimeout(90_000); await installCursor(page); mkdirSync(join(OUT, 'stills'), { recursive: true }); });
 

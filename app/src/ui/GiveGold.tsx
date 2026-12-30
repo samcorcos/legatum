@@ -19,7 +19,6 @@ export const GIVE_GOLD_RULE = `Give Gold to a teammate. ${GIFT_ARRIVES}`;
 /** Deals: the same rule for another empire, in the Guide's words. */
 export const GIFT_RIVAL_RULE = GIFT_ARRIVES;
 
-/** Moved to `deals.ts` (shared with the phone's empire page). */
 export { giftForecast };
 
 export function TeamGifts({ view }: { view: PlayerView }) {

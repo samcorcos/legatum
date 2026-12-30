@@ -12,6 +12,5 @@
 /* The margins keep Continue's focus ring (3 px, 3 px out) off this line. */
 .unit-intro-note { margin: 6px 0 14px; font-size: 12px; color: #c9bda7; }
 .unit-intro-copy button { min-height: 44px; padding: 8px 24px; }
-@media(max-width: 600px) { .unit-intro { padding: 12px; align-items: safe center; } .unit-intro-card { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 20px; } .unit-intro-card > img { height: 150px; } .unit-intro-copy h2 { font-size: 36px; } }
 
 .unit-intro .btn.quiet { color: #eadfc9; }

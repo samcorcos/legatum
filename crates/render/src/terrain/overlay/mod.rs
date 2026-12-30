@@ -18,7 +18,7 @@
 //! widths, the far-zoom marks, medallions, names, and the banners things keep clear of), so a chunk shows them at its
 //! level's size, at most a level step (about 1.4x) from the web's at the same camera. The banners' covers are
 //! `cityBanners`' at the level's zoom, every city placed (the web places those near the screen); they depend on the
-//! zoom alone. Not drawn: wonders' name labels (Georgia, which the app does not ship), the seals of works left
+//! zoom alone. Not drawn: wonders' name labels (Georgia, which the game does not ship), the seals of works left
 //! unpainted, the Yam Relay Station's rhumb lines, badge, Egypt's Royal Tomb (its stages and
 //! finished painting), yields and every lens. Payoff-moment reveals and animations stay with the web.
 
@@ -117,7 +117,7 @@ pub struct OverlayArt {
 
 impl OverlayArt {
     /// Beside a `terrain/` folder: the Vite-imported art in `<terrain>/../../src/assets` (a checkout), else in
-    /// `<terrain>/<folder>` (an app bundle, as `tools/release/app-dist.sh` lays it out); the natural wonders in
+    /// `<terrain>/<folder>` (as `app/src/rustmap/art.ts` offers it); the natural wonders in
     /// `<terrain>/../wonders`.
     pub fn locate(terrain: &Path) -> OverlayArt {
         let repo = terrain.join("../../src/assets");
