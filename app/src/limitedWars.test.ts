@@ -287,7 +287,9 @@ it('warns when armies occupy every city you own, and says what can save you (#44
   expect(lastCityWarning(last, [held] as never)).toEqual({ city: held, title: 'Your last city is occupied',
     danger: 'If Peace takes Agra, you are out of the game.', hope: 'You stay in if you found a city or get it back before or at Peace.' });
   // The War's last turn, no offer open, and a teammate's free city: they can't impose Peace, and no new offer can be signed.
-  const deadline = lastCityWarning(all([held, { id: 17, name: 'Pataliputra', owner: 3 }], { ends_turn: 40 }), [held] as never);
+  const v = all([held, { id: 17, name: 'Pataliputra', owner: 3 }], { ends_turn: 40, imposed_on: false });
+  const mate = { ...v.players[0]!, id: 3, name: 'Mate' };
+  const deadline = lastCityWarning({ ...v, players: [...v.players, mate] }, [held] as never);
   expect(deadline.hope).toBe('You stay in if you found a city or get it back before or at Peace.');
   const now = lastCityWarning(all([held], { imposed_on: true }), [held] as never);
   expect(now.danger).toBe('The Celts may impose Peace this turn and keep Agra. You would be out of the game.');
