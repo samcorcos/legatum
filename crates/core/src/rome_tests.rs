@@ -105,7 +105,8 @@ fn castrum_restores_fifty_hp_on_one_melee_upgrade_order() {
         TechId::IronWorking,
         TechId::Feudalism,
     ]);
-    state.map.get_mut(at(5, 5).neighbors()[0]).unwrap().resource = Some(crate::Resource::Iron);
+    // One upgrade, and another for the capped clone below.
+    crate::rules::test_support::stock(&mut state, P0, &[(crate::industry::SupplyKind::Iron, 20)]);
     let id = spawn_unit(&mut state, P0, UnitKind::Spearman, at(5, 5));
     state.units.get_mut(&id).unwrap().hp = 40;
     assert!(crate::rules::units::check_upgrade(&state, P0, id, state.player(P0).gold).is_ok());

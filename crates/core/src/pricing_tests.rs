@@ -270,11 +270,7 @@ fn swiss_hoard_upgrade_price_and_capture_resistance_read_the_tables() {
     let pos = s.cities[&city].pos;
     let soldier = spawn_unit(&mut s, P0, UnitKind::Phalangite, pos);
     s.player_mut(P0).techs.insert(TechId::Feudalism);
-    // Phalangite→Pikeman also uses 1 Iron supply: an Iron deposit inside the border.
-    s.player_mut(P0)
-        .techs
-        .extend([TechId::BronzeWorking, TechId::IronWorking]);
-    s.map.get_mut(pos.neighbors()[0]).unwrap().resource = Some(crate::Resource::Iron);
+    // The Phalangite already paid the Iron the Pikeman needs.
     assert_eq!(units::check_upgrade(&s, P0, soldier, 10000).unwrap().1, 84);
     s.player_mut(P0).gold = crate::goals::SWISS_HOARD_GOLD - 1;
     assert!(!goals::met(&s, P0));
@@ -305,7 +301,6 @@ fn research_upgrade_preview_matches_gold_charged() {
         s.player_mut(P0)
             .techs
             .extend([TechId::BronzeWorking, TechId::IronWorking]);
-        s.map.get_mut(pos.neighbors()[0]).unwrap().resource = Some(crate::Resource::Iron);
         let advertised = research::tech_unlocks(&s, P0)
             .into_iter()
             .find(|unlock| {

@@ -141,7 +141,7 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (/\bLibrary\b/.test(label)) return { slug: buildingArtSlug('Library') };
   if (/\bMarket\b/.test(label)) return { slug: buildingArtSlug('Market') };
   if (/^Roadworks link/.test(label)) return { slug: buildingArtSlug('Roadworks') };
-  if (/^Improved Iron deposits/.test(label)) return { slug: improvementArtSlug('Mine') };
+  if (/^Each improved Iron deposit gives/.test(label)) return { slug: improvementArtSlug('Mine') };
   if (/^Mines (?:on a resource )?\+1/.test(label)) return { slug: improvementArtSlug('Mine', true) };
   if (/^Factories\b/.test(label)) return { slug: buildingArtSlug('Factory') };
   if (tech === 'CropRotation') return { slug: buildingArtSlug('Granary') };

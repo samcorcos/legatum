@@ -13,11 +13,10 @@ async function cutTrade(page: Page) {
   await page.evaluate(() => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = s.views![s.seat]!;
     const partner = v.players.find((p) => p.team !== v.team && p.alive && v.diplomacy.met?.includes(p.team))!;
-    const at = v.supply!.find((x) => x.revealed && x.supplied.total > 0) ?? v.supply!.find((x) => x.revealed)!;
     const cut: PlayerView = {
       ...v,
-      supply: v.supply!.map((x) => (x === at ? { ...x, undelivered: [{ from: partner.id, amount: 4, road_blocked: true }] } : x)),
-      diplomacy: { ...v.diplomacy, blocked_partners: [partner.id], gpt_deals: [{ from: v.me, to: partner.id, gold_per_turn: 6, turns_left: 12 }] },
+      diplomacy: { ...v.diplomacy, blocked_partners: [partner.id], gpt_deals: [{ from: v.me, to: partner.id, gold_per_turn: 6, turns_left: 12 }],
+        food_deals: [{ from: partner.id, to: v.me, food_per_turn: 4, turns_left: 12 }] },
     };
     store.setState({ views: s.views!.map((x, i) => (i === s.seat ? cut : x)), selection: null, reportOpen: false });
   });
@@ -38,10 +37,6 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop
   await expect(page.getByTestId('trade-alerts').getByRole('heading')).toContainText('not arriving');
   await expect(page.getByTestId('trade-alerts')).toBeInViewport({ ratio: 1 });
   await shot(page, `desktop-${width}`);
-  await page.locator('.supply-short').first().click();
-  await expect(page.locator('.supply-cut-note')).toBeVisible();
-  await shot(page, `desktop-${width}-tip`);
-  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'See the deal' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
 });

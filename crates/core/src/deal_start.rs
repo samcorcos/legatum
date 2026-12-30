@@ -1,6 +1,6 @@
 //! What a player's own running deals deliver at the start of the turn.
 //!
-//! A party to a deal is told whether its goods, Food and Gold arrive (user, 2026-12-28), but never
+//! A party to a deal is told whether its Food and Gold arrive (user, 2026-12-28), but never
 //! what blocks the road, whose it is or where. So the true map is read once, on the state the turn
 //! starts from, and the result is carried on the copy that the view or order validation works on.
 //! A plan is then judged by that result and by the roads the player knows, never by the true map
@@ -9,7 +9,6 @@
 //! Turn resolution and proposal checks never carry one, so they are unaffected.
 
 use crate::bitset::BitSet;
-use crate::resources::Resource;
 use crate::roads::{self, CommercialSight};
 use crate::state::GameState;
 use crate::types::PlayerId;
@@ -28,7 +27,6 @@ struct Route {
 pub(crate) struct DealStart {
     viewer: PlayerId,
     routes: BTreeMap<PlayerId, Route>,
-    goods: BTreeMap<(PlayerId, Resource), i32>,
     food: BTreeMap<PlayerId, i32>,
     /// The viewer's own Food sales, when any goes differently from what the known roads say: they
     /// share one harvest, so then every open one is recorded.
@@ -62,15 +60,6 @@ impl DealStart {
                 (p, Route { open, known })
             })
             .collect();
-        let goods = |transfers: Vec<(PlayerId, PlayerId, Resource, i32, u32)>| {
-            let mut sum = BTreeMap::new();
-            for (from, to, r, n, _) in transfers {
-                if to == viewer {
-                    *sum.entry((from, r)).or_insert(0) += n;
-                }
-            }
-            sum
-        };
         let food = |transfers: Vec<(PlayerId, PlayerId, i32)>| {
             let (mut got, mut sent) = (BTreeMap::new(), BTreeMap::new());
             for (from, to, n) in transfers {
@@ -107,16 +96,11 @@ impl DealStart {
             viewer,
             gold,
             routes,
-            goods: goods(crate::resources::effective_resource_transfers(state)),
             food: arriving,
             food_sent,
             seen: crate::visibility::visible_tiles(state, state.team_of(viewer)),
         };
         let told = actual.routes.values().all(|r| r.open == r.known)
-            && actual.goods
-                == goods(crate::resources::effective_resource_transfers_visible(
-                    state, viewer,
-                ))
             && actual.food == known_arriving
             && actual.food_sent.is_empty()
             && actual.gold.is_none();
@@ -200,12 +184,6 @@ impl DealStart {
 
     pub(crate) fn gold(&self) -> Option<&[i32]> {
         self.gold.as_deref()
-    }
-
-    /// Goods arriving from `from` at the start; `None` if its road was not open then.
-    pub(crate) fn goods(&self, from: PlayerId, resource: Resource) -> Option<i32> {
-        self.routes.get(&from).filter(|r| r.open)?;
-        Some(self.goods.get(&(from, resource)).copied().unwrap_or(0))
     }
 
     /// Food arriving from `from` at the start; `None` if its road was not open then.

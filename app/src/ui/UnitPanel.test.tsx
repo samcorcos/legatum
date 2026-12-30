@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { improvementReason, upgradeGain } from './UnitImprovements';
+import { upgradeGain } from './UnitImprovements';
 import { UnitPanel, disbandTip, unitLead, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
@@ -10,6 +10,7 @@ import { useAdvisor } from './advisorModel';
 import { RemoteClient } from '../remote';
 import { tileIndex } from '../hex';
 import type { PlayerView, UnitView } from '../types';
+import { stockRow } from '../test/stockFixture';
 import { unitsNeedingOrders } from '../orders';
 import { foundCitySelected, healBlocker, healForecast, upgradeSelected } from '../commands';
 
@@ -31,10 +32,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const NO_IRON = 'No Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.';
+const NO_IRON = 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.';
 
-/** A Spearman whose upgrade to Phalangite (Classical, Mathematics) costs 60 Gold and uses 1 Iron, with the requirements set as asked. */
-async function spearman({ tech, owned, gold, spare = 3 }: { tech: boolean; owned: boolean; gold: number; spare?: number }) {
+/** A Spearman whose upgrade to Phalangite (Classical, Mathematics) costs 60 Gold and 10 Iron, with the requirements set as asked. */
+async function spearman({ tech, owned, gold, iron = 30 }: { tech: boolean; owned: boolean; gold: number; iron?: number }) {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
   const view: PlayerView = structuredClone(client.view(0));
@@ -44,26 +45,22 @@ async function spearman({ tech, owned, gold, spare = 3 }: { tech: boolean; owned
   view.research.known = tech ? [...view.research.known, 'Mathematics'] : view.research.known.filter((t) => t !== 'Mathematics');
   view.tiles[tileIndex(unit.pos, view.width, view.height)].owner = owned ? view.me : null;
   view.economy.gold = gold;
-  // Phalangite also uses 1 Iron while it exists (the Spearman uses none), so it needs one to spare.
-  view.supply = [{ resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 6, parts: [['Iron near Home', 6]] }, used: { total: 6 - spare, parts: [] }, idle: [], held: [], spare }, ...(view.supply ?? []).filter((x) => x.resource !== 'Iron')];
+  view.stockpiles = [stockRow('Iron', iron, { income: 2 }), ...(view.stockpiles ?? []).filter((x) => x.kind !== 'Iron')];
   unit.upgrade_breakdown = { total: 60, parts: [['Base upgrade Gold', 60]] };
   // The engine reports null for every failure (tech, territory and Gold alike).
-  unit.upgrade_cost = tech && owned && gold >= 60 && spare >= 1 ? 60 : null;
-  // The core words the supply refusal; the panel compacts only recognized supply messages.
-  unit.upgrade_supply_blocker = spare < 1 ? NO_IRON : null;
+  unit.upgrade_cost = tech && owned && gold >= 60 && iron >= 10 ? 60 : null;
+  unit.upgrade_supply_blocker = iron < 10 ? NO_IRON : null;
   return { view, unit, client };
 }
 
 it.each([
-  [{ tech: false, owned: true, gold: 500 }, 'Research Mathematics first', ['Mathematics ✗', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
-  [{ tech: true, owned: false, gold: 500 }, 'Units upgrade only in your territory', ['Mathematics ✓', 'in your territory ✗', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
+  [{ tech: false, owned: true, gold: 500 }, 'Research Mathematics first', ['Mathematics ✗', 'in your territory ✓', '60 Gold ✓', '10 Iron ✓']],
+  [{ tech: true, owned: false, gold: 500 }, 'Units upgrade only in your territory', ['Mathematics ✓', 'in your territory ✗', '60 Gold ✓', '10 Iron ✓']],
   // The playtest bug: owned territory, the tech, 59 Gold used to say "Only inside your territory".
-  [{ tech: true, owned: true, gold: 59 }, 'Needs 60 Gold (you have 59)', ['Mathematics ✓', 'in your territory ✓', '60 Gold ✗', 'Iron supply: needs 1 spare, you have 3 ✓']],
-  [{ tech: true, owned: true, gold: 60 }, null, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
-  // The supply comes after the Gold, as in the engine.
-  [{ tech: true, owned: true, gold: 60, spare: 0 }, NO_IRON, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have none ✗']],
-  // Idle users make the spare negative: never "you have -2" (8.9.16 review).
-  [{ tech: true, owned: true, gold: 60, spare: -2 }, NO_IRON, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have none ✗']],
+  [{ tech: true, owned: true, gold: 59 }, 'Needs 60 Gold (you have 59)', ['Mathematics ✓', 'in your territory ✓', '60 Gold ✗', '10 Iron ✓']],
+  [{ tech: true, owned: true, gold: 60 }, null, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', '10 Iron ✓']],
+  // The material comes after the Gold, as in the engine.
+  [{ tech: true, owned: true, gold: 60, iron: 4 }, NO_IRON, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', '10 Iron (you have 4 free) ✗']],
 ])('names the exact upgrade blocker and every requirement (%o)', async (setup, blocker, needs) => {
   const { view, unit } = await spearman(setup);
   const check = upgradeCheck(unit, view, view.economy.gold)!;
@@ -162,12 +159,12 @@ it('names both when the same reason blocks Upgrade and Siege', async () => {
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
-  expect(lines).toEqual(['Upgrade and Siege need 60 Gold (you have 59)']);
+  expect(lines).toEqual(['Upgrade and Siege each need 60 Gold (you have 59)']);
   expect(container.querySelector('.improve-reason b')?.textContent).toBe('Upgrade and Siege');
 });
 
 it('names Siege once beside an upgrade that lists its needs', async () => {
-  const { view, unit, client } = await spearman({ tech: false, owned: false, gold: 500, spare: 0 });
+  const { view, unit, client } = await spearman({ tech: false, owned: false, gold: 500, iron: 4 });
   unit.siege_offer = { price: { total: 30, parts: [] }, blocker: 'Siege is equipped only in your own territory' } as unknown as UnitView['siege_offer'];
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
@@ -186,7 +183,7 @@ it('queues the upgrade from the U key when every requirement is met', async () =
 });
 
 it('says on the button and first in its tooltip which technology to research', async () => {
-  const { view, unit, client } = await spearman({ tech: false, owned: false, gold: 500, spare: 0 });
+  const { view, unit, client } = await spearman({ tech: false, owned: false, gold: 500, iron: 4 });
   view.research.known = view.research.known.filter((t) => t !== 'Mathematics');
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
@@ -204,7 +201,7 @@ it('says on the button and first in its tooltip which technology to research', a
 });
 
 it('shows marked requirements beside the row when more than one is unmet', async () => {
-  const { view, unit, client } = await spearman({ tech: true, owned: false, gold: 500, spare: 0 });
+  const { view, unit, client } = await spearman({ tech: true, owned: false, gold: 500, iron: 4 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const reason = upgradeReason(container);
@@ -212,40 +209,40 @@ it('shows marked requirements beside the row when more than one is unmet', async
   expect(reason.textContent).toContain('in your territory');
   const marks = [...reason.querySelectorAll('.act-needs .ui-mark[aria-label], .act-needs .not-met-mark')].map((m) => m.getAttribute('aria-label'));
   expect(marks).toEqual(['done', 'missing', 'done', 'missing']);
-  expect(reason.querySelector('.resource-reason-link')?.textContent).toBe('Iron');
+  expect(reason.textContent).toContain('10 Iron (you have 4 free)');
   const info = container.querySelector<HTMLButtonElement>('.improve-row .tip-info')!;
   act(() => info.click());
   // The Needs line under the row is the one place that lists them: the ⓘ card has the stats and the price.
   const card = document.getElementById(info.getAttribute('aria-controls')!)!.textContent;
-  expect(card).not.toContain('Iron supply: needs 1 spare');
+  expect(card).not.toContain('10 Iron (you have');
   expect(card).toContain('Upgrade cost');
 });
 
-it('puts Gold and supply costs beside the benefit, keeping the treasury forecast in details', async () => {
+it('puts Gold and material costs beside the benefit, keeping the treasury forecast in details', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 100 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const row = container.querySelector('.improve-row')!;
-  expect(row.querySelector('.improve-cost')!.getAttribute('aria-label')).toBe('Costs 60 Gold; uses 1 Iron');
+  expect(row.querySelector('.improve-cost')!.getAttribute('aria-label')).toBe('Costs 60 Gold and 10 Iron');
   expect(row.querySelector('.improve-copy small')!.textContent).toMatch(/\+\d+ Strength/);
   expect(row.querySelector('.improve-supply [data-amount="Iron"]')).not.toBeNull();
-  expect(row.querySelector('.improve-supply .amt-iron .amt-n')?.textContent).toBe('1');
+  expect(row.querySelector('.improve-supply .amt-iron .amt-n')?.textContent).toBe('−10');
   expect(row.querySelector('.improve-supply .amt-iron .amt-icon')).not.toBeNull();
 });
 
 it('names Siege once when only Siege is short of Iron', async () => {
-  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, spare: 0 });
-  view.supply![0] = { ...view.supply![0], supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
-  unit.siege_offer = { price: { total: 160, parts: [] }, blocker: 'Siege: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.' };
-  unit.upgrade_need = null;
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, iron: 4 });
+  unit.siege_offer = { price: { total: 160, parts: [] }, blocker: 'Siege: needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' };
+  // A Phalangite has paid its Iron already: the Pikeman upgrade costs none.
+  Object.assign(unit, { kind: 'Phalangite', upgrade_to: 'Pikeman', upgrade_steps: ['Pikeman'], upgrade_need: null, upgrade_supply_needs: [], upgrade_supply_blocker: null, upgrade_cost: 60 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
-  expect(lines).toContain('Siege needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+  expect(lines).toContain('Siege needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
 });
 
 it('names Siege once when the reason from the engine already starts with it', async () => {
-  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, spare: 2 });
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, iron: 20 });
   unit.siege_offer = { price: { total: 160, parts: [] }, blocker: 'Siege: needs 160 Gold' };
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
@@ -255,21 +252,21 @@ it('names Siege once when the reason from the engine already starts with it', as
 });
 
 it('shares one Iron reason between Upgrade and Siege and links both disabled controls to it', async () => {
-  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, spare: 0 });
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, iron: 4 });
   unit.siege_offer = { price: { total: 160, parts: [] }, blocker: `Siege: ${NO_IRON[0].toLowerCase()}${NO_IRON.slice(1)}` };
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const reasons = container.querySelectorAll('.improve-reason');
   expect(reasons).toHaveLength(1);
-  expect(reasons[0].textContent).toBe('Upgrade and Siege need 1 Iron. No spare Iron (6 in use): claim another Iron deposit or build a Mine on one (+1 Iron).');
-  expect(reasons[0].querySelector('.resource-reason-link')?.getAttribute('aria-label')).toBe('Open Iron supply');
+  expect(reasons[0].textContent).toBe('Upgrade and Siege each need 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
+  expect(reasons[0].querySelector('.resource-reason-link')?.getAttribute('aria-label')).toBe('Open Iron stockpile');
   const buttons = [...container.querySelectorAll<HTMLButtonElement>('.improve-row button.act')];
   expect(buttons.length).toBeGreaterThan(0);
   buttons.forEach((button) => {
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-describedby')).toContain(reasons[0].id);
   });
-  // The hover leads with the need alone: the remedy stays in the line under the buttons.
+  // The hover leads with the same reason.
   vi.useFakeTimers();
   try {
     for (const button of buttons) {
@@ -279,26 +276,10 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
       });
       pointer('pointerover', document.body);
       const text = [...document.querySelectorAll<HTMLElement>('.tip-bubble')].filter((b) => !b.hidden).map((b) => b.textContent).join(' ');
-      expect(text).toContain('Upgrade and Siege each need 1 spare Iron.');
-      expect(text).not.toContain('No spare Iron');
+      expect(text).toContain('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
       pointer('pointerout', document.body);
     }
   } finally { vi.useRealTimers(); }
-});
-
-it('does not compact unrelated engine refusals or call reserved/idle supply in use', async () => {
-  const { view } = await spearman({ tech: true, owned: true, gold: 500, spare: 0 });
-  expect(improvementReason('Units upgrade only in your territory', 'Iron', view)).toBe('Units upgrade only in your territory');
-  view.supply![0].held = ['Forge in Kyoto'];
-  expect(improvementReason(NO_IRON, 'Iron', view)).toContain('reserved for construction');
-  view.supply![0].idle = ['Pikeman'];
-  expect(improvementReason(NO_IRON, 'Iron', view)).toContain('You are already 1 Iron short: claim another Iron deposit or build a Mine on one (+1 Iron).');
-  expect(improvementReason(`Siege: ${NO_IRON[0].toLowerCase()}${NO_IRON.slice(1)}`, 'Iron', view)).toMatch(/^Siege needs 1 Iron\. You are already 1 Iron short: /);
-  // No supply at all: a Mine helps only on a deposit, so the deposit is the only step named.
-  view.supply![0] = { ...view.supply![0], supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
-  const none = improvementReason('Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.', 'Iron', view);
-  expect(none).toBe('Upgrade needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
-  expect(none).not.toContain('Mine');
 });
 
 it('computes promotion-aware upgrade gains and preserves a lost bow in the visible effect', async () => {
@@ -307,27 +288,6 @@ it('computes promotion-aware upgrade gains and preserves a lost bow in the visib
   expect(upgradeGain(unit, 'Sparta', 'Phalangite')).toBe('+4 Strength');
   unit.kind = 'Cataphract'; unit.ranged = 20;
   expect(upgradeGain(unit, 'Mongols', 'Knight')).toContain('Loses its bow');
-});
-
-it('says a unit short of its supply is idle, fights weaker, and shows the strength it fights with', async () => {
-  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 100 });
-  unit.unsupplied = 'Iron';
-  unit.strength = 36;
-  unit.level = 0;
-  unit.unsupplied_loss = 9;
-  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
-  act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(container.querySelector('[data-testid="unit-unsupplied"]')!.textContent!.trim()).toBe('Idle: you are short of Iron. It fights 25% weaker until supply returns.');
-  expect(container.querySelector('[data-testid="unit-strength-idle"]')!.textContent).toBe('27');
-  expect(container.querySelector('[data-testid="unit-strength-was"]')!.textContent).toBe('was 36: no Iron');
-});
-
-it('an unsupplied unit with no loss from the core shows its strength unchanged', async () => {
-  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 100 });
-  unit.strength = 36; unit.level = 0;
-  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
-  act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(container.querySelector('[data-testid="unit-strength-idle"]')).toBeNull();
 });
 
 it('prices an upgrade one line per step, each with its own faction part', () => {
@@ -805,13 +765,13 @@ it('a unit outside any city has no Open city line', async () => {
 
 it('says why the upgrade stops short of the newest researched unit', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 200 });
-  unit.upgrade_held_back = { to: 'Pikeman', need: 'Niter', reason: 'Needs 1 Niter: you have none yet.' };
+  unit.upgrade_held_back = { to: 'Pikeman', need: 'Niter', reason: 'Needs 10 Niter: you have 0. Bring a Niter deposit inside your borders.' };
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const button = [...container.querySelectorAll<HTMLButtonElement>('button.act')].find((b) => b.textContent?.startsWith('Upgrade to Phalangite'))!;
   expect(button.disabled).toBe(false);
   // One quiet line under the upgrade row names the newer unit and the resource it needs.
-  expect(container.querySelector('.upgrade-held-back')?.textContent).toBe('Pikeman needs Niter');
+  expect(container.querySelector('.upgrade-held-back')?.textContent).toBe('Pikeman needs 10 Niter');
 });
 
 it('shows Harrying on pre-Modern mounted unit cards and descriptions, never on foot infantry or tanks', async () => {

@@ -1266,7 +1266,7 @@ impl Planner<'_> {
                 {
                     budget.commit();
                 }
-                // Gold, GPT, and strategic supply we agreed to pay are not spent or re-committed this turn.
+                // Gold, GPT, and materials we agreed to pay are not spent or re-committed this turn.
                 if matches!(order, Order::RespondToProposal { accept: true, .. }) {
                     let pays_us = if p.from == other { p.gold } else { -p.gold };
                     self.gold_left -= (-pays_us).max(0);
@@ -6563,10 +6563,6 @@ mod multifront_tests {
             record: Default::default(),
             upgrade_cost: None,
             upgrade_options: Vec::new(),
-            unsupplied: None,
-            unsupplied_manufactured: None,
-            also_unsupplied: None,
-            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         assert!(

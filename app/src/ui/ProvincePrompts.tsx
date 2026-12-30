@@ -13,7 +13,8 @@ import { beforeRunByHand, FORGE, forgeAnswer, runByHandAnswer, withForge, withRu
 import { isReadOnlyObserver, useGame } from '../store';
 import type { CityId, CityView, PlayerView } from '../types';
 import { Icon } from './bits';
-import { liveResourceBlocker, pendingSupply } from './productionPurchases';
+import { COST } from '../stockpile';
+import { liveResourceBlocker, pendingSpend } from './productionPurchases';
 import { ReplacementChoice } from './ProvinceControls';
 
 export function ProvincePrompts() {
@@ -47,19 +48,19 @@ function Prompts({ view }: { view: PlayerView }) {
   const answer = (city: CityView, text: string, build: boolean) => {
     answerDecision(text, (list) => (build ? withForge(list, city) : beforeRunByHand(list, { type: 'DeclineForge', city: city.id })), undefined, 'commit');
   };
-  const supply = forges ? pendingSupply(view, orders, errors) : null;
+  const spend = forges ? pendingSpend(view, orders, errors) : null;
   const forge = itemName(FORGE, view.players.find((p) => p.id === view.me)?.faction);
   const nameOf = (id: CityId) => view.provinces!.provinces.find((p) => p.cities.includes(id))?.name;
   return <section ref={card} className="pv-prompts paper-grain" role="region" aria-label="Your provinces ask" data-testid="province-prompts" data-tip-avoid>
     <button type="button" className="icon-btn pv-prompts-x" aria-label="Close until next turn" onClick={() => { feel.select(); setClosed(true); }}><Icon name="ui-cross" size={12} /></button>
     {forges && <div data-testid="forge-asks">
       <h3>{asking.length === 1 ? `Build a ${forge}?` : `Build ${counted(asking.length, forge)}?`}</h3>
-      <p className="pv-note">Each uses 1 Iron, so the governor asks you first.</p>
+      <p className="pv-note">Each costs {COST} Iron, so the governor asks you first.</p>
       {/* An answered city keeps its place, so no button moves under the pointer. */}
       <ul className="pv-asks">{asking.map((city) => {
         const given = forgeAnswer(city, orders);
         const option = city.detail!.options.find((o) => sameItem(o.item, FORGE));
-        const blocked = given || !option ? null : liveResourceBlocker(view, city, option, supply!);
+        const blocked = given || !option ? null : liveResourceBlocker(view, city, option, spend!);
         return <li key={city.id} data-testid="forge-ask" data-city={city.id}>
           <span className="pv-ask-city"><b>{city.name}</b> <small>{nameOf(city.id)}{option ? ` · ${counted(option.turns, 'turn')}` : ''}</small>
             {blocked && <small className="pv-ask-why">{blocked}</small>}</span>

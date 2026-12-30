@@ -576,7 +576,7 @@ pub struct Unit {
     /// Moved or fought this turn (no healing).
     pub acted: bool,
     /// Ordered to disband this turn: it fights this turn's combat like any other unit and leaves
-    /// after it (`rules::units::leave_disbanded`), but no longer holds supply. Set only while a
+    /// after it (`rules::units::leave_disbanded`). Set only while a
     /// turn resolves or is projected.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disbanding: bool,
@@ -1251,15 +1251,12 @@ pub struct Player {
     /// `goals::SPARTA_RETIRE_COUNT`.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub veterans_retired: u8,
-    /// Strategic supply users (Forges, Factories, Pikemen), sorted by user, with since when
-    /// each has used supply and whether it is idle (`resources::update_supply`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub supply: Vec<crate::resources::SupplyRecord>,
-    /// Industry (Beta) (#3333, #3691): manufactured supply users (`Steel`, `Munitions`,
-    /// `Machines`), sorted by `(user, material)`, tracking `since`, `idle`, and `bottleneck`.
-    /// Empty and omitted outside `industry` mode.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub industry_supply: Vec<crate::industry::IndustrySupplyRecord>,
+    /// Strategic resources and goods saved up (`stockpile`). Kinds with none are left out.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub stock: crate::stockpile::Stock,
+    /// What the works leave of a material, where the player changed it (`Order::SetReserve`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub reserve: crate::stockpile::Stock,
     /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -1524,9 +1521,9 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     free_techs_captured: None,
     free_techs_pool: KindSet::new(),
     veterans_retired: 0,
-    // Barbarians have no economy: no supply.
-    supply: Vec::new(),
-    industry_supply: Vec::new(),
+    // Barbarians have no economy: no stockpiles.
+    stock: std::collections::BTreeMap::new(),
+    reserve: std::collections::BTreeMap::new(),
     cities_bought: 0,
     wild_called_turn: None,
 });
@@ -1740,12 +1737,6 @@ impl GameState {
 
     pub fn units_of(&self, p: PlayerId) -> impl Iterator<Item = &Unit> {
         self.units.values().filter(move |u| u.owner == p)
-    }
-
-    /// `units_of` without the units leaving this turn (`Unit::disbanding`): the ones that hold
-    /// supply and count towards prices.
-    pub fn staying_units_of(&self, p: PlayerId) -> impl Iterator<Item = &Unit> {
-        self.units_of(p).filter(|u| !u.disbanding)
     }
 
     pub fn capital_of(&self, p: PlayerId) -> Option<&City> {

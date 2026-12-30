@@ -138,9 +138,9 @@ function Faces({ view, onOpenRace }: { view: PlayerView; onOpenRace: () => void 
 
 /**
  * What the strip gives up, in order, when the window is too narrow for all of it (02-spec.md, section 4). Measured,
- * not media queries, because what the strip holds varies: 0 to 6 supplies, 1 to 8 faces, a faction's readout.
+ * not media queries, because what the strip holds varies: 0 to 9 materials, 1 to 8 faces, a faction's readout.
  */
-const COMPACTION = ['names', 'faces', 'cities', 'spare', 'ask', 'meter', 'readout'] as const;
+const COMPACTION = ['names', 'faces', 'cities', 'stack', 'ask', 'meter', 'readout'] as const;
 
 function useStripFit() {
   const strip = useRef<HTMLElement>(null);

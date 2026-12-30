@@ -66,6 +66,13 @@ pub(crate) fn terrain(s: &mut GameState, h: Hex, t: Terrain) {
     s.map.get_mut(h).unwrap().terrain = t;
 }
 
+/// Put `amount` of each kind in `owner`'s stockpiles.
+pub(crate) fn stock(s: &mut GameState, owner: u8, held: &[(industry::SupplyKind, i32)]) {
+    s.player_mut(PlayerId(owner))
+        .stock
+        .extend(held.iter().copied());
+}
+
 fn road(s: &mut GameState, h: Hex) {
     s.map.get_mut(h).unwrap().road = legatum_core::roads::NODE;
     s.map.roaded = true;
@@ -866,16 +873,12 @@ fn land_of_an_empire_not_met_never_names_it() {
         view.tiles[i].owner = Some(PlayerId(owner));
         view.tiles[i].resource = Some(legatum_core::resources::Resource::Iron);
     }
-    let holders = |view: &PlayerView| {
-        let iron = legatum_core::resources::Resource::Iron;
-        crate::supply::deposit_holders(view, iron).empires
-    };
+    let said = |view: &PlayerView| crate::founding::empire_if_met(view, PlayerId(1));
     let all: Vec<TeamId> = view.players.iter().map(|p| p.team).collect();
     view.diplomacy.met = all;
-    let iron = holders(&view);
-    assert!(iron.contains(&"Rome".into()) && iron.contains(&"Sparta".into()));
+    assert_eq!(said(&view), "Rome");
     view.diplomacy.met = vec![view.team];
-    assert_eq!(holders(&view), ["an unknown empire"]);
+    assert_eq!(said(&view), "an unknown empire");
 }
 
 /// An ally can show you a unit of an empire you have not met: an attack on it says the plain kind, never the name only
