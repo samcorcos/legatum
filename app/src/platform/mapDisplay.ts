@@ -15,9 +15,10 @@ function initialMode() {
 /**
  * `failed` is how 3D last failed: before its first picture ('start') or after it ('running').
  * `untold` is the same until the map has said so (map/MapStopped.tsx).
+ * `solid` while the 3D map is the one on the screen, which sets the pace of a turn (map/combatFx.ts, `SOLID_PACE`).
  * `starting` from the choice of 3D until its first whole picture is on the screen.
  */
-export const useMapDisplay = create<{ enabled: boolean; failed?: 'start' | 'running'; untold?: 'start' | 'running'; starting: boolean }>(
+export const useMapDisplay = create<{ enabled: boolean; failed?: 'start' | 'running'; untold?: 'start' | 'running'; starting: boolean; solid?: boolean }>(
   () => ({ enabled: initialMode(), starting: false }));
 
 // Only the player's own choice is remembered. The internal event can exercise the surface without changing what is saved.

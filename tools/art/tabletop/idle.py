@@ -317,16 +317,7 @@ def made(folder, unit):
     for _, bones, _, on in UNITS.get(unit, [[]])[0]:
         if on == 'hand':
             poses = unspun(folder, listed, poses, bones[0])
-    seen = poses.astype(float)
-    for foot in listed.get('gait', {}).get('feet', []):
-        if len(foot['bones']) == 1:  # The board mixes it with its place at rest (`march::Gait::plant`), and only then does it meet the shin.
-            first, count = clips['march']['first'], clips['march']['count']
-            k = ((np.arange(count) / count - foot['lift']) % 1) / foot['swing']
-            up = np.clip(np.minimum(k, 1 - k) / .3, 0, 1)
-            up = np.where(np.minimum(k, 1 - k) < 1e-3, 0, up * up * (3 - 2 * up))[:, None, None]
-            rows = seen[first:first + count, foot['bones'][0]]
-            rows[:] = poses[0, foot['bones'][0]] + up * (rows - poses[0, foot['bones'][0]])
-    moving = np.concatenate([seen[c['first']:][:c['count']] for n, c in clips.items() if n != 'fall'])
+    moving = np.concatenate([poses[c['first']:][:c['count']] for n, c in clips.items() if n != 'fall']).astype(float)
     if unit == 'elephant':
         rows = elephant()
     elif unit in MOUNTED:
