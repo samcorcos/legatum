@@ -1,7 +1,8 @@
 // One guard for every negotiating table. Its buttons share one place, so a click can put another button, or another
 // table, under the pointer. They act only on a fresh press: one begun at least WAIT_MS after the buttons it lands on
 // could first be seen. It is judged by when the player pressed, not when the game got round to it. The later clicks of a
-// double click and the repeats of a held key belong to the press that began them.
+// double click and the repeats of a held key belong to the press that began them. It is for accidents, not for every
+// sequence anyone could contrive: an offer or an answer can be cancelled until the turn ends.
 import { useLayoutEffect, type RefObject } from 'react';
 
 /** Quicker than anyone reads a new button and answers it; a double click needs no more, however slow. */
@@ -9,8 +10,8 @@ const WAIT_MS = 250;
 let table: HTMLElement | null = null;
 /** The buttons as last seen, and when the player could first see them so: Infinity until they are painted. */
 let seen = '', shownAt = -Infinity;
-/** When the pointer went down, when its run of clicks began, and when the key held now was pressed. */
-let downAt = -Infinity, clicksFrom = -Infinity, keyFrom = -Infinity;
+/** When the pointer last went down, and when the press being made began: its first click, or the key before any repeat. */
+let downAt = -Infinity, pressedAt = -Infinity;
 let frame = 0, timer: ReturnType<typeof setTimeout> | undefined;
 
 const FOOT = '.nt-foot button';
@@ -34,29 +35,26 @@ function wait() {
   }); });
 }
 
-const fresh = (pressedAt: number, wait = WAIT_MS) => pressedAt >= shownAt + wait;
+/** Whether the press being made may act on the buttons, or end the turn behind a table that has just closed. */
+export const freshPress = (wait = WAIT_MS) => pressedAt >= shownAt + wait;
 const stop = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
 const on = (e: Event, selector: string) => e.target instanceof Element && !!e.target.closest(selector);
-/** On an open table its bottom buttons are guarded, and once it has closed, whatever stood behind it. */
-const guarded = (e: Event) => !table || (table.contains(e.target as Node) && on(e, FOOT));
+/** Whether this press may go on. Behind a closed table a new one may at once; only ending the turn waits (`turnReady.ts`). */
+const passes = (e: Event) => (table ? !(table.contains(e.target as Node) && on(e, FOOT)) || freshPress() : freshPress(0));
 
 const pointer = (e: PointerEvent) => { downAt = e.timeStamp; };
-const mouse = (e: MouseEvent) => { if (e.detail <= 1) clicksFrom = downAt; };
+const mouse = (e: MouseEvent) => { if (e.detail <= 1) pressedAt = downAt; };
 function click(e: MouseEvent) {
   // No count: the keyboard, judged at its key already, or a screen reader's press.
-  // Behind a closed table nothing has changed places: a new click there only has to have begun once it could be seen.
-  if (!guarded(e) || fresh(e.detail ? clicksFrom : e.timeStamp, table ? WAIT_MS : 0)) return;
+  if (!e.detail) pressedAt = e.timeStamp;
+  if (passes(e)) return;
   stop(e);
   // Ready by the look of them, but this was still the double click that changed them.
-  if (table) wait();
+  if (table && e.timeStamp >= shownAt + WAIT_MS) wait();
 }
 function key(e: KeyboardEvent) {
-  const presses = e.key === 'Enter' || e.key === ' ';
-  if (e.type === 'keydown' && !e.repeat) keyFrom = e.timeStamp;
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  // Single keys answer an open table from anywhere but a field or another button.
-  if (table ? !(presses || e.key.length === 1) || (!guarded(e) && on(e, 'button, a, input, textarea, select')) : !presses) return;
-  if (!fresh(keyFrom) || (table && e.repeat)) stop(e);
+  if (e.type === 'keydown' && !e.repeat) pressedAt = e.timeStamp;
+  if ((e.key === 'Enter' || e.key === ' ') && (!passes(e) || (e.repeat && table && on(e, FOOT)))) stop(e);
 }
 
 export function useTableGuard(dialog: RefObject<HTMLDialogElement | null>) {

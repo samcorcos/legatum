@@ -7,6 +7,7 @@ import { offerTerms } from '../dealDraft';
 import { connectForTrade, FixtureClient, meetAll } from '../test/fixtureEngine';
 import { paintAtOnce } from '../test/deliberateClicks';
 import { useGame } from '../store';
+import { commitReady } from '../turnReady';
 import type { ClaimView, DealSuggestion, Order, PeaceProposal, PlayerView, TreatyKind, WarFront } from '../types';
 import { PeaceTalks } from './PeaceTalks';
 
@@ -256,9 +257,39 @@ it('a key held from before never presses a new button, and a screen reader’s p
   expect(orders()).toHaveLength(1);
 });
 
-it('behind a table that has just closed, a new click counts and the double click that closed it does not', async () => {
+const press1 = (b: Element) => { mouse(b, 'pointerdown', 0); mouse(b, 'mousedown', 1); mouse(b, 'click', 1); };
+
+it.each(['a', 'd'])('%s waits for the answers whatever has the focus, which keeps its own keys', async (name) => {
+  await start(gold40);
+  const plus = () => [...host.querySelectorAll<HTMLButtonElement>('.nt-term button')].find((b) => b.textContent === '+' || /more/.test(b.getAttribute('aria-label') ?? ''))!;
+  const key = (k: string) => { const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }); act(() => { plus().dispatchEvent(e); }); return e.defaultPrevented; };
+  now += 1000;
+  press1(plus());
+  now += 1000;
+  click('answer-back');
+  now += 95;
+  key(name);
+  expect(orders()).toEqual([]);
+  expect(key('Enter')).toBe(false);
+  now += 1000;
+  key(name);
+  expect(orders()).toEqual([expect.objectContaining({ type: 'RespondToProposal', accept: name === 'a' })]);
+});
+
+it('a click too early leaves the wait as it was', async () => {
+  await fixed();
+  now += 175;
+  press1(send());
+  now += 200;
+  press1(send());
+  expect(orders()).toHaveLength(1);
+});
+
+it('behind a table that has just closed, a new press works at once, the one that closed it does not, and ending the turn waits', async () => {
   await start({ offer: { kind: 'Alliance' } });
-  const behind = document.body.appendChild(document.createElement('button')), pressed = vi.fn();
+  const toggleReady = vi.fn(async () => {});
+  useGame.setState({ toggleReady });
+  const behind = document.body.appendChild(document.createElement('button')), pressed = vi.fn(() => commitReady(0));
   behind.addEventListener('click', pressed);
   now += 1000;
   const later = $('answer-later')!;
@@ -268,12 +299,16 @@ it('behind a table that has just closed, a new click counts and the double click
   expect(host.querySelector('dialog.nt')).toBeNull();
   now += 95;
   mouse(behind, 'pointerdown', 0); mouse(behind, 'mousedown', 2); mouse(behind, 'click', 2);
-  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-  behind.dispatchEvent(enter);
-  expect(enter.defaultPrevented).toBe(true);
+  const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+  behind.dispatchEvent(held);
+  expect(held.defaultPrevented).toBe(true);
   expect(pressed).not.toHaveBeenCalled();
-  mouse(behind, 'pointerdown', 0); mouse(behind, 'mousedown', 1); mouse(behind, 'click', 1);
+  press1(behind);
   expect(pressed).toHaveBeenCalledTimes(1);
+  expect(toggleReady).not.toHaveBeenCalled();
+  now += 250;
+  press1(behind);
+  expect(toggleReady).toHaveBeenCalledTimes(1);
   behind.remove();
 });
 

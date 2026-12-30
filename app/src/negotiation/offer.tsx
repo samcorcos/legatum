@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { withLocalDiplomacy } from '../diplomacy';
 import { useGame } from '../store';
 import type { DiplomaticAction, PlayerView } from '../types';
+import { freshPress } from './guard';
 import { Act } from './parts';
 
 export const replyAction = (view: PlayerView, id: number, accept: boolean) =>
@@ -23,7 +24,7 @@ function useAnswerKeys(keys: Record<string, (() => void) | undefined>) {
       const act = live.current[e.key.toLowerCase()];
       if (!act) return;
       e.preventDefault(); e.stopPropagation();
-      act();
+      if (freshPress()) act();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);

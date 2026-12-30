@@ -160,3 +160,59 @@ for (const size of SIZES) for (const state of ['a city too many', 'a treaty they
     }
   });
 }
+
+for (const size of SIZES) for (const key of ['a', 'd']) test(`${key.toUpperCase()} waits for the answers, wherever the focus is (${size.name})`, async ({ page }) => {
+  const { table, orders } = await atTable(page, size, STATES['an offer with Gold']!);
+  const [less, more] = [table.locator('.nt-term button').filter({ hasText: /^−$/ }), table.locator('.nt-term button').filter({ hasText: /^\+$/ })];
+  await less.click();
+  await expect(table.getByTestId('answer-accept')).toHaveCount(0);
+  await more.click();
+  await page.keyboard.press(key);
+  await expect(table.getByTestId('answer-accept')).toBeEnabled();
+  expect(await orders()).toEqual([]);
+  await expect(more).toBeFocused();
+  await page.keyboard.press(key);
+  expect(await orders()).toEqual([expect.objectContaining({ type: 'RespondToProposal', proposal: 901, accept: key === 'a' })]);
+});
+
+// At 1000x600 the send button reaches over End turn, the one thing that can't be taken back.
+for (const second of ['a second click a little to the side', 'a double click']) test(`${second} on Offer Peace never ends the turn behind it`, async ({ page }) => {
+  // Nothing else to decide this turn, so End turn needs no second look.
+  const quiet = () => withFront(mid(), { me: INDIA, enemy: SPARTA, names: INDIA_SPARTA.names, edit: (s) => {
+    s.setup.deals = true;
+    s.players[INDIA]!.gold = 340;
+    const mine = (list: object) => Object.values(list).filter((x) => x.owner === INDIA) as Record<string, unknown>[];
+    for (const u of mine(s.units)) delete u.xp;
+    for (const c of mine(s.cities)) c.producing = { kind: 'Unit', unit: 'Crossbowman' };
+  } });
+  const { table, orders } = await atTable(page, SIZES[0], { game: quiet, takeover: { mode: 'deal', team: SPARTA, kind: 'Peace' }, has: 'deal-propose' });
+  const turn = () => page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); return s.views![s.seat]!.turn; });
+  await page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); s.editOrders((list) => [...list, { type: 'SetResearch', tech: s.views![s.seat]!.research.available.find((t) => t.researchable)!.tech }]); });
+  const end = page.getByTestId('desk-turn-block');
+  await expect(end).toHaveAttribute('data-advisor-target', 'turn-end');
+  const suggest = table.getByTestId('deal-suggest');
+  if (await suggest.count()) await suggest.click();
+  const offer = table.getByTestId('deal-propose');
+  await expect(offer).toBeEnabled();
+  const a = (await offer.boundingBox())!, b = (await end.boundingBox())!;
+  const x = Math.max(a.x, b.x) + 6, y = (Math.max(a.y, b.y) + Math.min(a.y + a.height, b.y + b.height)) / 2;
+  expect(x + 14).toBeLessThan(Math.min(a.x + a.width, b.x + b.width));
+  if (second === 'a double click') await page.mouse.dblclick(x, y, { delay: 40 });
+  else { await page.mouse.click(x, y); await page.waitForTimeout(60); await page.mouse.click(x + 14, y); }
+  await expect(table).toHaveCount(0);
+  await page.waitForTimeout(400);
+  expect(await orders()).toHaveLength(1);
+  expect(await page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); return [s.busy, s.ready[s.seat]]; })).toEqual([null, false]);
+  expect(await turn()).toBe(119);
+  await end.click();
+  await expect.poll(turn, { timeout: 30_000 }).toBe(120);
+});
+
+test('Undo works at once after Decline', async ({ page }) => {
+  const { table, orders } = await atTable(page, SIZES[0], STATES['an offer with Gold']!);
+  // The first frame it can be seen, as fast as a pointer already there.
+  await table.getByTestId('answer-decline').click();
+  await page.locator('.decision-notice').getByRole('button', { name: /Undo/ }).click();
+  expect(await orders()).toEqual([]);
+  await expect(table.getByTestId('answer-accept')).toBeVisible();
+});
