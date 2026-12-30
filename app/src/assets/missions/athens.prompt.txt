@@ -5,21 +5,21 @@ Files are `athens-<chapter>-<route>.webp`. Entries below are numbered by these s
 | Slot | Mission | Painting |
 | --- | --- | --- |
 | 1-1 | Spend the silver on arms | existing |
-| 1-2 | Send the ship to Delos | none yet: the game shows the seal |
+| 1-2 | Send the ship to Delos | OpenAI (#4190) |
 | 2-1 | Spare the rebel port | existing (the second ship) |
 | 2-2 | Shelter the philosophers | existing (philosophers in Persia) |
 | 3-1 | Win the Acropolis | existing (medieval Acropolis) |
-| 3-2 | Teach the West Greek | none yet: the game shows the seal |
-| 4-1 | Retake the Acropolis | none yet: the game shows the seal |
+| 3-2 | Teach the West Greek | OpenAI (#4190) |
+| 4-1 | Retake the Acropolis | OpenAI (#4190) |
 | 4-2 | Teach your rivals | existing |
-| 5-1 | Win the race to the port | none yet: the game shows the seal |
+| 5-1 | Win the race to the port | OpenAI (#4190) |
 | 5-2 | Revive the Games | existing |
 | 6-1 | Blow up the viaduct | existing |
-| 6-2 | Sail out and come home | none yet: the game shows the seal |
+| 6-2 | Sail out and come home | OpenAI (#4190) |
 | 7-1 | Give the dead a face | existing |
 | 7-2 | Build a rebel radio | existing |
 | 8-1 | Bring the marbles home | existing (the museum gallery) |
-| 8-2 | Launch the fleet again | none yet: the game shows the seal |
+| 8-2 | Launch the fleet again | OpenAI (#4190) |
 
 ## OpenAI paintings for #3522
 
@@ -107,3 +107,28 @@ Athenian trireme racing across the Aegean to Mytilene in 427 BC. Wide seascape, 
 
 athens-2-1
 The second ship, 427 BC. A first person view leaning out over the side of a fast Athenian trireme looking forward across deep blue Aegean water towards another Greek war galley under oars far ahead in a shaft of sunlight below the island city of Mytilene. Bold foreground of the pursuing ship: down the very left edge a sliver of weathered wooden gunwale, from beneath it a powerful diagonal sweep of long parallel wooden oar blades plunges into foaming waves, spraying water. Only the oars and a little of the port or starboard railing of our own ship are in view, no people visible, no near prow. The distant ship has low slim hull, curved stern, no mast. Rugged island promontory with small walled Greek town. Storm clouds breaking. Emphasise speed and urgency, glancing light on rich slate sea. No sails, no flags, no lettering or insignia. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### athens-1-2: Send the ship to Delos
+Piraeus, Athens in 399 BC. Close view from the quay of the tall curved wooden stern of a classical Greek sacred galley setting off for Delos. A large fresh green laurel wreath hangs from the curved sternpost, the focal point. A pair of steering oars, a row of oars dipping into limpid turquoise water, crew in simple short linen chitons, distant pale Attic hills. No later ships, no ruins.
+
+### athens-3-2: Teach the West Greek
+Florence, 1488. A Greek scholar in long wine-red wool robe and dark round scholar cap seen directly from behind instructs young Italian printers at a wooden table beside a large early wooden screw printing press. His hands are out of sight. A stack of small closed leather-bound codices on table. Seen over shoulders looking through an arched opening at the terracotta ribs of the great dome of Florence cathedral, late afternoon. All books closed and papers turned away. No writing.
+
+### athens-4-1: Retake the Acropolis
+Athens during the June 1822 siege. From the parched top of the Acropolis looking out over a small town of red tiled roofs and open fields to Mount Hymettus. A dry stone cistern mouth with slack rope, two empty terracotta water pitchers lying on their sides and a dusty wooden bucket dominate the foreground beside a worn limestone parapet. Edge of one immense fluted ancient marble column. Harsh dry daylight. No people, celebration or modern city.
+
+### athens-5-1: Win the race to the port
+Approaching Ottoman Thessaloniki from the west, autumn 1912. A small file of Greek infantry in khaki wool tunics, matching breeches and khaki peaked caps carrying long wood-stock rifles slung by leather straps, brown packs and dark puttees, marching away along the muddy coast road towards the port. Thermaic gulf on right with steamers, a densely built low tile-roof city dotted with slender minarets uphill to left, misty autumn light. No helmets or vehicles.
+
+### athens-6-2: Sail out and come home
+Faliro Bay near Athens in October 1944. Distant broadside of the Greek armoured cruiser Georgios Averof anchored in calm blue water. Long low grey hull, ram bow at left, exactly THREE slender tall round funnels in a close row amidships BETWEEN two tall thin military masts with platforms and fine rigging. One low twin gun turret at each end. Foreground two Greek sailors seen from behind in dark navy square collar uniforms with white sailor caps watch from the quay. Dry mountains behind. No modern electronics, no markings or flags.
+
+### athens-8-2: Launch the fleet again
+Underwater at Piraeus, Greece in 2012. Two modern maritime archaeologists in black scuba wetsuits, fins, masks, air hoses and single silver diving cylinders seen from behind swimming above the submerged foundations of ancient Greek shipsheds. Parallel straight rows of algae-encrusted rectangular limestone blocks on a shallow sloping sandy seabed, receding towards the surface. One diver holds a plain yellow survey line. Clear teal Aegean water with slanting golden rays, muted olive sea grass. No standing buildings or ships.
