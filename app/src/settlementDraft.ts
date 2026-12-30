@@ -35,16 +35,21 @@ export interface SettlementDraft {
   propose(): boolean;
 }
 
-/** The settlement on the table with `team`: it opens on their offer, else on each side keeping what it holds; `first` is a city asked for besides. */
-export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal, first?: CityId): SettlementDraft {
+const same = (a: readonly CityId[], b: readonly CityId[]) => a.length === b.length && a.every((id) => b.includes(id));
+
+/** The settlement on the table with `team`: it opens on their offer, else on each side keeping what it holds; `first` is a city asked for besides.
+ *  `whole` holds all of their offer while it is untouched: they can ask for a free city of yours, which you can never offer. */
+export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal, { first, whole = false }: { first?: CityId; whole?: boolean } = {}): SettlementDraft {
   const client = useGame((s) => s.client);
   const queued = useGame((s) => (s.orders[s.seat] ?? []).find((o): o is Extract<Order, { type: 'ProposeSettlement' }> => o.type === 'ProposeSettlement' && o.to === front.enemy));
   const impose = !!front.impose;
   // An imposed Peace keeps only cities your team occupies.
   const all = (front.cities ?? []).filter((c) => !impose || c.holder !== c.legal);
   const theirs = offer?.settlement?.cities;
+  /** What a draft can hold: their exact terms, or cities the front lists. */
+  const valid = (next: readonly CityId[]) => (whole && theirs && same(next, theirs) ? [...theirs] : next.filter((id) => all.some((c) => c.city === id)));
   const [cities, setCities] = useState<CityId[]>(() => withCity(first, queued?.cities
-    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : all.filter((c) => c.kept).map((c) => c.city))));
+    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? valid(theirs) : all.filter((c) => c.kept).map((c) => c.city))));
   const held = all.filter((c) => c.holder !== c.legal && ours(view, c.holder));
   const lost = all.filter((c) => c.holder !== c.legal && !ours(view, c.holder));
   const others = all.filter((c) => c.holder === c.legal);
@@ -56,20 +61,20 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
     const says = client?.settlementAnswer?.(view.me, lead.id, asked);
     return says == null ? 'unknown' : says ? 'yes' : 'no';
   }, [client, view, lead?.id]);
-  const answer = useMemo(() => ask(cities), [ask, key]);
   const blocked = view.finished ? 'The game is over' : impose ? null : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
   // A plain Peace offer moves no city.
-  const unchanged = !impose && !!offer && [...(theirs ?? [])].sort((a, b) => a - b).join(',') === key;
+  const unchanged = !impose && !!offer && same(cities, theirs ?? []);
+  const answer = useMemo(() => (unchanged ? 'unknown' : ask(cities)), [ask, key, unchanged]);
   const act = ourAct(view, { to: front.enemy, cities, impose });
   // A counter-offer that asks for nothing is still named as one.
   const countering = !!offer && !impose;
   const title = countering && act !== 'surrender' ? `Your counter-offer to ${withThe(empireTitle(view, front.enemy))}` : act === 'offer' ? `Peace with ${withThe(empireTitle(view, front.enemy))}` : actTitle(view, front.enemy, act);
-  const button = countering && act === 'offer' ? 'Send counter-offer' : actButton(view, front.enemy, act);
+  const button = actButton(view, front.enemy, act);
   return {
     title, button, fallen: fallenLines(view, front.enemy, { cities, claims: front.cities ?? [], proposer: view.me }).map((l) => l.text),
     front, held, lost, others, cities, answer, ask, action, blocked, unchanged, impose,
     toggle: (city) => setCities((now) => (now.includes(city) ? now.filter((c) => c !== city) : [...now, city])),
-    set: (next) => setCities(next.filter((id) => all.some((c) => c.city === id))),
+    set: (next) => setCities(valid(next)),
     keepAll: (keep) => setCities((now) => [...now.filter((c) => !held.some((h) => h.city === c)), ...(keep ? held.map((h) => h.city) : [])]),
     backlash: backlash(view, front, cities, impose ? 'at_signing' : 'at_answer'),
     propose: () => {

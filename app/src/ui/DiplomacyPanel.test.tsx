@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
@@ -21,6 +22,7 @@ import { offerDecisionLabel } from '../turnFlow';
 
 let container: HTMLDivElement, root: Root;
 beforeEach(async () => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
@@ -418,7 +420,8 @@ it('renders standalone Trade offers without Peace or truce fallbacks in pending 
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   open();
   expect(tid('deal-they-give').textContent).toContain('Iron30 turns');
-  expect(tid('deal-you-give').querySelector('input')!.value).toBe('30');
+  // No Trade of yours can be offered here: their terms are only read.
+  expect(tid('deal-you-give').querySelector('.nt-amount')!.textContent).toBe('30');
   expect(card().textContent).not.toMatch(/Peace|truce/);
 });
 

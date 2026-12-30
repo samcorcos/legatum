@@ -5,6 +5,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
@@ -28,6 +29,7 @@ import type { Order, PlayerView } from '../types';
 let container: HTMLDivElement, root: Root, client: FixtureClient;
 // Players: 0 Ada and 1 Bo (team 0), 2 (team 1), 3 (team 2), 4 (team 3), ...
 beforeEach(async () => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);

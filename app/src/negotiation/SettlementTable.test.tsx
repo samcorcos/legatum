@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { DealPage } from '../mobile/pages/race/DealPage';
 import { buildQuickTradeRows } from '../quickTrade';
@@ -28,6 +29,7 @@ const war = (front: Partial<WarFront>) => {
   view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...front }] };
 };
 beforeEach(async () => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);

@@ -54,9 +54,9 @@ export function ArmyStat({ view, team }: { view: PlayerView; team: TeamId }) {
 }
 
 /** A figure these terms change shows both: before → after. */
-export function GoldStat({ from, to = from, plus = false, unit, tip, children }: { from: number; to?: number; plus?: boolean; unit: string; tip: ReactNode; children?: ReactNode }) {
+export function GoldStat({ who, from, to = from, plus = false, unit, tip, children }: { /** Whose, on a team. */ who?: string; from: number; to?: number; plus?: boolean; unit: string; tip: ReactNode; children?: ReactNode }) {
   const say = (n: number) => `${plus && n >= 0 ? '+' : ''}${thousands(n)}`;
-  return <Tip as="div" className="nt-stat" content={tip}><Icon name="yield-gold" size={16} color="#d3b36a" /><span>{say(from)}{to !== from && <> → <b className={to < from ? 'cost' : 'gain'}>{say(to)}</b></>} {unit}</span>{children}</Tip>;
+  return <Tip as="div" className="nt-stat" content={tip}><Icon name="yield-gold" size={16} color="#d3b36a" /><span>{who && `${who}: `}{say(from)}{to !== from && <> → <b className={to < from ? 'cost' : 'gain'}>{say(to)}</b></>} {unit}</span>{children}</Tip>;
 }
 
 /** What a side has conquered lately, and what these terms make of it. */

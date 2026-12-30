@@ -6,6 +6,7 @@ import { act } from 'react';
 import { fireEvent } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient, meetAll, connectForTrade } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
@@ -30,6 +31,7 @@ async function start({ roads = true, deals = true, proposals = [] as PeacePropos
   return view;
 }
 beforeEach(() => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
@@ -212,7 +214,8 @@ it('an incoming offer says its Gold in its row and on the answering table', asyn
   act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
   expect(row().querySelector('h4')!.textContent).toMatch(/offers Peace and 40 Gold$/);
   act(() => button('Answer')!.click());
-  expect(card().querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')!.value).toBe('40');
+  // Already at Peace, you have no Peace to offer: their terms are only read.
+  expect(card().querySelector('[data-testid=deal-they-give] .nt-amount')!.textContent).toBe('40');
 });
 
 it('the live answer: below their price they want more; What would it take? fills it in', async () => {

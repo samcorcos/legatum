@@ -72,8 +72,8 @@ type Good = Resource | 'Gold' | 'Food';
 const Picture = ({ item, name }: { item: Good; name: string }) => <><TradeIcon item={item} size={52} />{name.endsWith(' a turn') && <i className="nt-each" aria-hidden="true">/ turn</i>}</>;
 
 /** One good on the table: its picture, its amount and a cross that takes it off. */
-function Term({ termKey, at, item, name, when, label, value, max, step, forecast, syncVersion = 0, onChange, onRemove, onInvalidChange }: {
-  termKey: string; /** Where the keyboard finds it. */ at: string; item: Good; name: string; when: string; label: string; value: number; max: number; step: number; forecast?: DealForecast | null; syncVersion?: number;
+function Term({ termKey, at, item, name, when, label, value, max, step, forecast, syncVersion = 0, fixed, onChange, onRemove, onInvalidChange }: {
+  termKey: string; /** Where the keyboard finds it. */ at: string; item: Good; name: string; when: string; label: string; value: number; max: number; step: number; forecast?: DealForecast | null; syncVersion?: number; fixed?: boolean;
   onChange(n: number): void; onRemove(): void; onInvalidChange(key: string, error: string | null): void;
 }) {
   const [input, setInput] = useState<TermInputState>({ status: 'synced', value });
@@ -98,8 +98,8 @@ function Term({ termKey, at, item, name, when, label, value, max, step, forecast
   return <li className={`nt-row nt-term${bad ? ' bad' : ''}`} data-testid="deal-term" data-term={at}>
     <Tip as="div" className="nt-pic" content={<><b>{value} {name}</b>{forecast && <p>{forecast.error ?? forecast.text}</p>}</>}><Picture item={item} name={name} />{forecast && !bad && <span className="sr-only" data-testid="deal-forecast">{forecast.text}</span>}</Tip>
     <span className="nt-what"><b>{name.replace(/ a turn$/, '')}</b><small>{when}</small></span>
-    <GoldStepper showIcon={false} value={input.status === 'synced' ? String(input.value) : input.text} onChange={set} onBlur={onBlur} max={max} step={step} label={label} resource={item === 'Gold' || item === 'Food' ? undefined : item} food={item === 'Food'} />
-    <button type="button" className="nt-mark nt-remove" aria-label={`Remove ${label}`} onClick={onRemove}>×</button>
+    {fixed ? <b className="nt-amount">{thousands(value)}</b> : <><GoldStepper showIcon={false} value={input.status === 'synced' ? String(input.value) : input.text} onChange={set} onBlur={onBlur} max={max} step={step} label={label} resource={item === 'Gold' || item === 'Food' ? undefined : item} food={item === 'Food'} />
+    <button type="button" className="nt-mark nt-remove" aria-label={`Remove ${label}`} onClick={onRemove}>×</button></>}
   </li>;
 }
 
@@ -119,9 +119,9 @@ export function useMovedGood() {
 type Move = ReturnType<typeof useMovedGood>;
 
 /** One side of the board: every good that side gives, its amount set in place. */
-export function Goods({ side, title, testId, sync, onInvalidChange, sign, move, tray, stock }: {
+export function Goods({ side, title, testId, sync, onInvalidChange, sign, move, tray, stock, fixed }: {
   side: DealSide; /** Names each field: "You give". */ title: string; testId: string; sync: TermSync; onInvalidChange(key: string, error: string | null): void;
-  /** What the agreement itself gives this side. */ sign?: ReactNode; move: Move; tray: string; stock: ReactNode;
+  /** What the agreement itself gives this side. */ sign?: ReactNode; move: Move; tray: string; stock: ReactNode; /** These terms can only be read. */ fixed?: boolean;
 }) {
   const { gold, gpt, food, resources, onGold, onGpt, onResource } = side;
   const empty = gold <= 0 && gpt <= 0 && !food?.amount && !resources.length;
@@ -129,11 +129,11 @@ export function Goods({ side, title, testId, sync, onInvalidChange, sign, move, 
   return <Half title={title} testId={testId} tray={tray} stock={stock}>
     {empty && !sign ? <p className="nt-none">Nothing yet</p> : <ul className="nt-rows">
       {sign}
-      {gold > 0 && onGold && <Term termKey="gold" at={key('gold')} item="Gold" name="Gold" when="once" label={`${title}: Gold`} value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} syncVersion={sync.gold} onChange={onGold} onRemove={move(key('gold'), () => onGold(0))} onInvalidChange={onInvalidChange} />}
-      {gpt > 0 && onGpt && <Term termKey="gpt" at={key('gpt')} item="Gold" name="Gold a turn" when={`${GPT_DEAL_TURNS} turns`} label={`${title}: Gold a turn`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} syncVersion={sync.all} onChange={onGpt} onRemove={move(key('gpt'), () => onGpt(0))} onInvalidChange={onInvalidChange} />}
-      {food && food.amount > 0 && <Term termKey="food" at={key('food')} item="Food" name="Food a turn" when={`${FOOD_DEAL_TURNS} turns`} label={`${title}: Food a turn`} value={food.amount} max={food.max} step={1} syncVersion={sync.all} forecast={food.forecast} onChange={food.setAmount} onRemove={move(key('food'), () => food.setAmount(0))} onInvalidChange={onInvalidChange} />}
+      {gold > 0 && onGold && <Term termKey="gold" at={key('gold')} item="Gold" name="Gold" when="once" label={`${title}: Gold`} value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} syncVersion={sync.gold} onChange={onGold} onRemove={move(key('gold'), () => onGold(0))} onInvalidChange={onInvalidChange} fixed={fixed} />}
+      {gpt > 0 && onGpt && <Term termKey="gpt" at={key('gpt')} item="Gold" name="Gold a turn" when={`${GPT_DEAL_TURNS} turns`} label={`${title}: Gold a turn`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} syncVersion={sync.all} onChange={onGpt} onRemove={move(key('gpt'), () => onGpt(0))} onInvalidChange={onInvalidChange} fixed={fixed} />}
+      {food && food.amount > 0 && <Term termKey="food" at={key('food')} item="Food" name="Food a turn" when={`${FOOD_DEAL_TURNS} turns`} label={`${title}: Food a turn`} value={food.amount} max={food.max} step={1} syncVersion={sync.all} forecast={food.forecast} onChange={food.setAmount} onRemove={move(key('food'), () => food.setAmount(0))} onInvalidChange={onInvalidChange} fixed={fixed} />}
       {resources.map((r) => <Term key={r.resource} termKey={`res:${r.resource}`} at={key(r.resource)} item={r.resource} name={r.resource} when={`${RESOURCE_DEAL_TURNS} turns`} label={`${title}: ${r.resource}`} value={r.amount} max={Math.min(r.max, MAX_DEAL_RESOURCE)} step={1} syncVersion={sync.all} forecast={r.forecast}
-        onChange={(n) => onResource(r.resource, n)} onRemove={move(key(r.resource), () => onResource(r.resource, 0))} onInvalidChange={onInvalidChange} />)}
+        onChange={(n) => onResource(r.resource, n)} onRemove={move(key(r.resource), () => onResource(r.resource, 0))} onInvalidChange={onInvalidChange} fixed={fixed} />)}
     </ul>}
   </Half>;
 }

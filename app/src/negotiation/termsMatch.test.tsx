@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // What the negotiating table shows is exactly what Accept takes and what Send sends, for every kind of deal.
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { offerTerms } from '../dealDraft';
@@ -25,7 +25,7 @@ const tired = { total: 40, turns: 40, units: 0, cities: 0 };
 const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 1, kept: legal !== holder });
 const base = { id: 7, from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0, consents: [1] };
 /** A game with trades, an open offer of theirs, and (at War) the Limited wars front as the engine shows it to you. */
-async function start({ offer, war, edit }: { offer?: Partial<PeaceProposal>; war?: Partial<WarFront>; edit?(v: PlayerView): void }) {
+async function start({ offer, war, edit, answer = () => true }: { offer?: Partial<PeaceProposal>; war?: Partial<WarFront>; edit?(v: PlayerView): void; /** What they say to these cities. */ answer?(cities: number[]): boolean }) {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('700040', 'India', 'Byzantium', 'Ada', 'Bo'));
   const s = client.debugState();
@@ -40,15 +40,17 @@ async function start({ offer, war, edit }: { offer?: Partial<PeaceProposal>; war
   if (war) view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...war }] };
   edit?.(view);
   const suggest = (_me: number, _to: number, kind: TreatyKind) => quote(kind);
-  const priced = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold: suggest, suggestTradeGold: suggest, settlementAnswer: () => true });
+  const priced = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold: suggest, suggestTradeGold: suggest, settlementAnswer: (_me: number, _to: number, cities: number[]) => answer(cities) });
   useGame.setState({ client: priced, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0,
     diplomacyTakeover: offer ? { mode: 'offer', id: 7 } : { mode: 'deal', team: 1, ...(war ? { kind: 'Peace' as const } : {}) } });
   act(() => root.render(<PeaceTalks />));
+  now += 1000;
 }
 const $ = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
-const click = (id: string) => act(() => $(id)!.click());
+/** A click made on purpose: well after the last change. */
+const click = (id: string) => { now += 1000; act(() => $(id)!.click()); };
 const half = (title: string) => host.querySelector<HTMLElement>(`[aria-label="${title}"]`)!;
-const press = (title: string, label: string) => act(() => half(title).querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!.click());
+const press = (title: string, label: string) => { now += 1000; act(() => half(title).querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!.click()); };
 const type = (title: string, label: string, text: string) => {
   const box = half(title).querySelector<HTMLInputElement>(`input[aria-label*="${label}"]`)!;
   act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, text); box.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -95,7 +97,9 @@ it('Peace: a city of yours they ask for is on the board before Accept, and after
   click('settle-13');
   expect($('answer-accept')).toBeNull();
   expect(shown().cities).toEqual([11, 13]);
-  expect($('settle-9')!.textContent).toContain('You keep it');
+  // It isn't yours to offer, so it isn't among what you could give.
+  expect($('settle-9')).toBeNull();
+  expect(half('You give').querySelector('.nt-in')!.textContent).toContain('You keep A city.');
   now += 1000;
   click('answer-back');
   expect(shown().cities).toEqual([9, 11]);
@@ -156,24 +160,6 @@ it('accepting an Alliance names the War it starts beside Accept, and a waived up
   expect(host.querySelector('section[aria-label="You"]')!.textContent).not.toContain('→');
 });
 
-it('coming back to their offer from its cities never answers it with the same double click', async () => {
-  const plain = { offer: { kind: 'Peace' as const }, war: { cities: [city(13, 2, 2)] } };
-  await start(plain);
-  const wayBack = [() => click('answer-back'), () => click('settle-13')];
-  for (const back of wayBack) {
-    click('settle-13');
-    now += 1000;
-    back();
-    now += 30;
-    click('answer-accept'); click('answer-decline');
-    expect(orders()).toEqual([]);
-    expect($('answer-accept')).not.toBeNull();
-    now += 1000;
-  }
-  click('answer-accept');
-  expect(orders()).toHaveLength(1);
-});
-
 it.each([['Gold they won’t pay', 0, null], ['Gold they would pay', -50, 'Drop Open Borders']] as const)('Drop a treaty only when they take the exact trade left: %s', async (_, price, label) => {
   quote = (kind) => (kind === 'Trade' ? { acceptable: true, gold: price, affordable: true } : { acceptable: false, gold: 0, affordable: false });
   await start({});
@@ -196,4 +182,120 @@ it.each([true, false])('an ordinary Peace says Offer Peace (they would sign: %s)
   quote = () => ({ acceptable, gold: 0, affordable: true });
   await start({ war: {} });
   expect($('deal-propose')!.textContent).toBe('Offer Peace');
+});
+
+// One guard for every table: buttons that have just appeared, moved or changed take nothing for a moment, whatever changed them.
+const foot = () => [...host.querySelectorAll<HTMLButtonElement>('.nt-foot .nt-acts button')];
+const fix = () => { now += 1000; act(() => foot()[0]!.click()); };
+/** The second click of a double click, on every button now under the table, and both answer keys. */
+const secondClick = () => {
+  now += 95;
+  for (const b of foot()) act(() => b.click());
+  for (const key of ['a', 'd']) act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+};
+const again = () => { act(() => root.unmount()); root = createRoot(host); };
+const gold40 = { offer: { kind: 'Peace' as const, gold: -40 }, war: { cities: [city(13, 2, 2)] } };
+const routes: [string, () => Promise<unknown>, () => void][] = [
+  ['Drop a treaty', async () => { quote = (k) => ({ acceptable: k === 'Trade', gold: -50, affordable: true }); await start({}); click('deal-they-give-add-gold'); }, () => click('deal-drop')],
+  ['What would it take?', async () => { quote = () => ({ acceptable: true, gold: 20, affordable: true }); await start({}); }, () => click('deal-suggest')],
+  ['Drop a city', async () => { await start({ war: { cities: [city(10, 2, 0), city(13, 2, 2)] }, answer: (cs) => cs.length < 2 }); click('settle-13'); }, fix],
+  ['Drop the last city', async () => { await start({ ...gold40, answer: (cs) => !cs.length }); click('settle-13'); }, fix],
+  ['× on the last city', async () => { await start(gold40); click('settle-13'); }, () => click('settle-13')],
+  ['Back to their offer', async () => { await start({ offer: { kind: 'Trade', gold: 60 } }); press('You get', '10 Gold more'); }, () => click('answer-back')],
+  ['a counter-offer begun', async () => { await start({ offer: { kind: 'Trade', gold: 60 } }); }, () => press('You get', '10 Gold more')],
+  ['the table opening', async () => { await start({ offer: { kind: 'Alliance' } }); }, () => { again(); act(() => root.render(<PeaceTalks />)); }],
+];
+it.each(routes)('%s: the second click of a double click sends nothing, and one more click sends one order', async (_, open, change) => {
+  await open();
+  now += 1000;
+  change();
+  secondClick();
+  expect(orders()).toEqual([]);
+  expect(host.querySelector('dialog.nt')).not.toBeNull();
+  expect(foot().every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+  now += 1000;
+  act(() => ($('answer-accept') ?? $('deal-propose') ?? $('settlement-propose'))!.click());
+  expect(orders()).toHaveLength(1);
+});
+
+it.each([-40, 0])('the last city asked for goes back to their whole offer, by × or by the fix (%s Gold)', async (gold) => {
+  for (const take of [() => click('settle-13'), fix]) {
+    again();
+    await start({ offer: { kind: 'Peace', gold }, war: { cities: [city(13, 2, 2)] }, answer: (cs) => !cs.length });
+    click('settle-13');
+    now += 1000;
+    expect(foot()[0]!.textContent).toBe('Drop City 13');
+    take();
+    expect(host.querySelector('#answer-headline')!.textContent).not.toContain('counter-offer');
+    expect([$('answer-accept'), $('answer-decline')].every(Boolean)).toBe(true);
+    expect(shown()).toEqual({ goods: gold ? { gold: 40 } : {}, cities: [] });
+  }
+});
+
+const theirGold = () => host.querySelector('.nt-lead.them')!.textContent!;
+it('their treasury is the one that pays: the member who made the offer, and nobody’s until someone accepts yours', async () => {
+  const rich = (v: PlayerView) => { v.players.find((p) => p.id === 3)!.team = 1; v.players.find((p) => p.id === 2)!.gold = 7; v.players.find((p) => p.id === 3)!.gold = 123; };
+  await start({ offer: { kind: 'Peace', gold: 40, proposer: 3 }, edit: rich });
+  expect(theirGold()).toContain('123 → 83 Gold');
+  expect(theirGold()).not.toContain('7 Gold');
+  // Your counter is for whichever of them accepts.
+  press('You get', '10 Gold more');
+  expect(theirGold()).not.toContain('→');
+  for (const n of ['7 Gold', '123 Gold']) expect(theirGold()).toContain(n);
+  again();
+  await start({ edit: rich });
+  expect($('deal-they-give-add-gold')!.textContent).not.toContain('up to');
+  click('deal-they-give-add-gold');
+  expect(theirGold()).not.toContain('→');
+});
+
+it('says a counter-offer is possible only when something can change', async () => {
+  const says = () => host.querySelector('.nt-foot')!.textContent;
+  await start({ offer: { kind: 'Peace' }, war: { cities: [] }, edit: (v) => { v.diplomacy.deals = false; } });
+  expect(says()).not.toMatch(/Move a city|Change anything/);
+  // Their offer can be signed, but no other Peace can be offered now.
+  const shut = (v: PlayerView) => { v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 1)!.blocked_reason = 'The War ends this turn'; };
+  for (const offer of [{ kind: 'Peace' as const, gold: -40 }, demand]) {
+    again();
+    await start({ offer, war: offer === demand ? front : { cities: [city(13, 2, 2)] }, edit: shut });
+    expect(says()).not.toMatch(/Move a city|Change anything/);
+    expect(host.querySelectorAll('.nt-halves :is(button, input)')).toHaveLength(0);
+    expect(half('You give').textContent).toContain(offer === demand ? 'A city' : '40');
+    // (The deal's empty trays hide their headings.)
+    if (offer === demand) expect(host.querySelector('.nt-halves')!.textContent).not.toContain('You could');
+    expect($('answer-accept')!.disabled).toBe(false);
+  }
+});
+
+it('an Alliance you can only accept or decline has no agreement button', async () => {
+  await start({ offer: { kind: 'Alliance' }, edit: (v) => { v.diplomacy.deals = false; } });
+  expect($('deal-kind-Alliance')).toBeNull();
+  expect(half('You give').textContent).toContain('Alliance');
+});
+
+it('a changed Peace still says Offer Peace, and warns that it ends their offer', async () => {
+  await start({ offer: { kind: 'Peace', gold: -40 } });
+  press('You give', '10 Gold less');
+  expect($('deal-propose')!.textContent).toBe('Offer Peace');
+  expect(host.querySelector('#answer-headline')!.textContent).toContain('Your counter-offer');
+  expect($('answer-note')!.textContent).toBe('Sending a counter-offer ends their offer.');
+  again();
+  // Every city goes home: a counter to their demands that asks for nothing.
+  await start({ offer: demand, war: front });
+  click('settle-9'); click('settle-11');
+  expect($('settlement-propose')!.textContent).toBe('Offer Peace');
+  expect(host.querySelector('#answer-headline')!.textContent).toContain('Your counter-offer');
+  expect($('deal-window')!.textContent).toBe('Sending a counter-offer ends their offer.');
+});
+
+it.each([false, true])('the buttons are on again after a moment (mounted twice: %s)', async (twice) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await start({ offer: { kind: 'Alliance' } });
+    again();
+    act(() => root.render(twice ? <StrictMode><PeaceTalks /></StrictMode> : <PeaceTalks />));
+    expect($('answer-accept')!.getAttribute('aria-disabled')).toBe('true');
+    vi.advanceTimersByTime(400);
+    expect($('answer-accept')!.getAttribute('aria-disabled')).toBeNull();
+  } finally { vi.useRealTimers(); }
 });

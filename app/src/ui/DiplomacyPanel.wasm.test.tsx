@@ -4,6 +4,7 @@ import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
@@ -28,6 +29,7 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     makeClient = () => new WasmClient(mod.Game);
   });
   beforeEach(() => {
+    deliberateClicks();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     useGame.setState(useGame.getInitialState(), true);
     container = document.body.appendChild(document.createElement('div'));

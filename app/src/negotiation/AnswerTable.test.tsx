@@ -4,6 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { connectForTrade, FixtureClient, meetAll } from '../test/fixtureEngine';
 import { PeaceTalksLayer, RaceLayer } from '../mobile/pages/race/RaceLayer';
 import { pendingDecisions } from '../turnFlow';
@@ -15,6 +16,7 @@ import { PeaceTalks } from './PeaceTalks';
 let host: HTMLDivElement, root: Root;
 let quote: { acceptable: boolean; gold: number; affordable: boolean; reason?: string };
 beforeEach(() => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   host = document.body.appendChild(document.createElement('div')); root = createRoot(host);
   useGame.setState(useGame.getInitialState(), true);
@@ -169,13 +171,14 @@ it('the second click of a double click never answers the next offer unread', asy
     actions: [...view.diplomacy.actions, ...reply.map((a) => ({ ...a, order: { ...a.order, proposal: 8 } as typeof a.order }))] } };
   useGame.setState({ views: [twice], diplomacyOpen: false, diplomacyTakeover: { mode: 'offer', id: 7 } });
   act(() => root.render(<PeaceTalks />));
+  now.mockReturnValue(1_000_500);
   click('answer-decline');
   act(() => useGame.setState({ diplomacyTakeover: { mode: 'offer', id: 8 } }));
   const before = orders();
   click('answer-decline'); click('answer-later');
   expect(orders()).toEqual(before);
   expect($('answer-table')).not.toBeNull();
-  now.mockReturnValue(1_000_500);
+  now.mockReturnValue(1_001_000);
   click('answer-later');
   expect($('answer-table')).toBeNull();
   now.mockRestore();

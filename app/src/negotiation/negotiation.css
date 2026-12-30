@@ -100,6 +100,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-what em { margin-left: 5px; font: 600 13px/1 var(--sans); color: var(--bad); }
 .nt .nt-mark { position: relative; flex: none; width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid var(--rule-2); border-radius: 50%; background: var(--tip-bg); font: 500 19px/1 var(--sans); }
 .nt-tray .nt-mark { border-color: var(--ink); background: var(--ink); color: var(--panel); }
+.nt-amount { font: 600 17px/1 var(--sans); }
 .nt-remove::before { content: ''; position: absolute; inset: -6px; }
 .nt .nt-remove:hover, .nt-in button.nt-row:is(:hover, :focus-visible) .nt-mark { background: var(--ink); color: var(--panel); }
 .nt-closed { padding: 10px 16px; border: 0 !important; font-size: 13.5px; color: var(--ink-2); }

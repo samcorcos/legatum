@@ -12,6 +12,7 @@ import type { PlayerView, TeamId } from '../types';
 import { Icon } from '../ui/bits';
 import { PortraitRoundel } from '../ui/premium';
 import { EmpireCrest } from '../ui/vpParts';
+import { useTableGuard } from './guard';
 import './negotiation.css';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -30,6 +31,7 @@ export function Table({ view, team, label, testId, tone = 'deal', title, titleId
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const met = !unmetTeam(view, team);
+  useTableGuard(dialog);
   // Before anything on the table takes the focus: where it goes back to.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useLayoutEffect(() => {

@@ -807,7 +807,7 @@ describe('diplomacy tips from the Hard plan', () => {
     lead(v, leader, 12);
     const plan: Order[] = [{ type: 'ProposeTreaty', to: friend, kind: 'Alliance' }];
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
-    expect(tip).toMatchObject({ id: `tip:ally:${friend}`, steps: [{ instruction: expect.stringMatching(/then click Make a deal and pick Alliance\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
+    expect(tip).toMatchObject({ id: `tip:ally:${friend}`, steps: [{ instruction: expect.stringMatching(/then click Make a deal and add Alliance if it isn’t already on the table\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
     expect(tip.steps).toHaveLength(1);
     expect(tip.why).toMatch(/^Ally with .+ to stop the race leader, .+ \(12 of 20 VP\)\./);
     // A leader you haven't met stays unnamed, as in the Victory race.
@@ -815,7 +815,7 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/ would help you if you are attacked\./);
     v.diplomacy.met = [...v.diplomacy.met, leader];
     // Off the shell, `touch` chooses only the verb.
-    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, false)!.steps[0].instruction).toMatch(/^Tap .+ in the rivals list, then tap Make a deal and pick Alliance\.$/);
+    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, false)!.steps[0].instruction).toMatch(/^Tap .+ in the rivals list, then tap Make a deal and add Alliance if it isn’t already on the table\.$/);
     // The phone shell keeps the card over the empire's page: the row first, then that page's Make a deal.
     const shell = strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: null })!;
     expect(shell.current).toBe(0);

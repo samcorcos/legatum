@@ -46,7 +46,7 @@ export function CallTable({ view, call, close }: { view: PlayerView; call: WarCa
       <section className="nt-foot" aria-label="Your answer">
         <Answer head={line ?? `${upperFirst(ally)} declared this war.`}>Answer by turn {call.respond_by}. If you don’t answer, you decline.</Answer>
         {join?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">Can’t join now: {sentence(join.blocked_reason)}</p>}
-        <ReplyActs key={call.id} id={call.id} accept={ended ? undefined : join} decline={decline} acceptLabel={`Join ${possessiveName(ally)} war`} primary={!line}
+        <ReplyActs key={call.id} accept={ended ? undefined : join} decline={decline} acceptLabel={`Join ${possessiveName(ally)} war`} primary={!line}
           onAnswer={(a) => { close(); respondToCall(call, a, plannedView(view)); }} onLater={close} />
       </section>
     </div>
