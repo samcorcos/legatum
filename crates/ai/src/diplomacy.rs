@@ -1248,7 +1248,10 @@ impl Planner<'_> {
                         || (self.containment_target() == Some(with)
                             && (self.difficulty != legatum_core::AiDifficulty::Hard
                                 || coalition_target(v) == Some(with)
-                                || v.diplomacy.pact.as_ref().is_some_and(|p| p.target == with)
+                                || v.diplomacy
+                                    .pact
+                                    .as_ref()
+                                    .is_some_and(|p| p.target == with)
                                 || (self.tyrant_threat_raw(v.team, with) >= 45
                                     && !v.standings.iter().any(|s| {
                                         s.team != v.team
@@ -1257,12 +1260,14 @@ impl Planner<'_> {
                                             && v.teams_at_war(v.team, s.team)
                                             && v.teams_at_war(with, s.team)
                                     })
-                                    && !self.shared_tyrant_threat(with).is_some_and(|(t, st)| {
-                                        st >= 30
-                                            && self.partner_help_scale(with, t) >= 40
-                                            && self.tyrant_threat_raw(v.team, t)
-                                                > self.tyrant_threat_raw(v.team, with)
-                                    }))))
+                                    && !self.shared_tyrant_threat(with).is_some_and(
+                                        |(t, st)| {
+                                            st >= 30
+                                                && self.partner_help_scale(with, t) >= 40
+                                                && self.tyrant_threat_raw(v.team, t)
+                                                    > self.tyrant_threat_raw(v.team, with)
+                                        },
+                                    ))))
                         || oath_target == Some(with)
                         || (!self.endangered()
                             && (self.difficulty != legatum_core::AiDifficulty::Hard
@@ -5406,6 +5411,8 @@ mod multifront_tests {
             .city(5, ME, off(6, 7), 4)
             .city(6, PlayerId(1), off(10, 10), 4)
             .city(7, PlayerId(2), off(14, 10), 4)
+            .unit(1, ME, UnitKind::Spearman, off(7, 10))
+            .unit(2, PlayerId(1), UnitKind::Spearman, off(11, 10))
             .build();
         v.turn = 80;
         v.diplomacy.legacy = false;
@@ -5565,6 +5572,121 @@ mod multifront_tests {
         assert!(
             score.is_none_or(|s| s < 0),
             "peacetime re-sign score must stay negative after loosening: {score:?}"
+        );
+    }
+
+    #[test]
+    fn hard_holds_shared_war_alliance_even_when_ally_is_local_containment_target() {
+        let mut v = ViewBuilder::new(30, 20)
+            .city(1, ME, off(4, 10), 4)
+            .city(2, PlayerId(1), off(9, 10), 4)
+            .city(3, PlayerId(2), off(15, 10), 4)
+            .unit(1, ME, UnitKind::Spearman, off(6, 10))
+            .unit(2, PlayerId(1), UnitKind::Spearman, off(10, 10))
+            .build();
+        v.turn = 80;
+        v.diplomacy.legacy = false;
+        v.diplomacy.met = vec![TeamId(1), TeamId(2)];
+        for p in &mut v.players {
+            p.team = TeamId(p.id.0);
+            p.alive = true;
+            p.cities = if p.id == PlayerId(1) { 5 } else { 3 };
+            p.army = 1200;
+        }
+        v.standings = vec![
+            TeamStanding {
+                team: TeamId(0),
+                members: vec![PlayerId(0)],
+                vp: 3,
+                target: 10,
+                victory_hold: None,
+            },
+            TeamStanding {
+                team: TeamId(1),
+                members: vec![PlayerId(1)],
+                vp: 3,
+                target: 10,
+                victory_hold: None,
+            },
+            TeamStanding {
+                team: TeamId(2),
+                members: vec![PlayerId(2)],
+                vp: 4,
+                target: 10,
+                victory_hold: None,
+            },
+        ]
+        .into();
+        // Team 0 and Team 1 are allied and fighting Team 2 together; Team 1 declared a war so it
+        // qualifies as Team 0's local containment_target() (5 cities >= 3+2, distance <= 12).
+        v.diplomacy.relations = vec![
+            Relation {
+                a: TeamId(0),
+                b: TeamId(1),
+                state: RelationState::Alliance,
+                effective_turn: 50,
+                guarantee_until: 60,
+                version: 2,
+                security: Some(legatum_core::diplomacy::SecurityTreaty {
+                    id: 1,
+                    started_turn: 50,
+                    protected_until: 60,
+                    coalition_target: None,
+                }),
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: TeamId(0),
+                b: TeamId(2),
+                state: RelationState::War,
+                effective_turn: 70,
+                guarantee_until: 0,
+                version: 2,
+                security: None,
+                war_id: Some(10),
+                declarers: vec![TeamId(2)],
+            },
+            Relation {
+                a: TeamId(1),
+                b: TeamId(2),
+                state: RelationState::War,
+                effective_turn: 70,
+                guarantee_until: 0,
+                version: 2,
+                security: None,
+                war_id: Some(11),
+                declarers: vec![TeamId(1)],
+            },
+        ];
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: Order::BreakTreaty {
+                with: TeamId(1),
+                agreement: legatum_core::diplomacy::Agreement::Security,
+            },
+            cost: 0,
+            upkeep: 0,
+            betrayal: false,
+            effective_turn: v.turn,
+            blocked_reason: None,
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+        });
+        let mut p_hard = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_hard.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(p_hard.containment_target(), Some(TeamId(1)));
+        p_hard.plan_diplomacy();
+        assert!(
+            !p_hard.orders.iter().any(|o| matches!(
+                o,
+                Order::BreakTreaty {
+                    with: TeamId(1),
+                    agreement: legatum_core::diplomacy::Agreement::Security
+                }
+            )),
+            "Hard must not break an active shared-war alliance solely on local containment_target: {:?}",
+            p_hard.orders
         );
     }
 

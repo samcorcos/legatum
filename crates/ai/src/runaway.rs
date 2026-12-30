@@ -676,20 +676,22 @@ impl Planner<'_> {
     }
 
     /// Credible reachable army contribution of `partner` against `threat`, scaled 0..=100
-    /// (0 when `partner` has zero public army or zero reach — at both Peace and War — rising
-    /// linearly to 100% once `partner` brings at least 25% of `threat`'s army within reach).
+    /// (0 when `partner` has zero public army, zero reach, or brings less than 5% of `threat`'s
+    /// army — at both Peace and War — rising linearly to 100% once `partner` brings at least
+    /// 12.5% of `threat`'s army within reach).
     pub(crate) fn partner_help_scale(&self, partner: TeamId, threat: TeamId) -> i32 {
         let v = self.view();
         let reach = self.helper_reach_percent(partner, threat);
         let a = army(v, partner);
+        let t_army = army(v, threat).max(1);
         if reach <= 0 || a <= 0 {
             return 0;
         }
         let brought = a * reach / 100;
-        if brought <= 0 {
+        if brought * 100 < t_army * 5 {
             return 0;
         }
-        (brought * 400 / army(v, threat).max(1)).clamp(1, 100)
+        (brought * 800 / t_army).clamp(1, 100)
     }
 
     /// Bit 1: what an Alliance with `other` is worth against a runaway or tyrant that `other`
@@ -820,7 +822,11 @@ impl Planner<'_> {
                 .values()
                 .filter(|t| v.team_of(t.rival) == target)
                 .fold((0u32, 0u32, 0u32), |(c, e, w), t| {
-                    (c + t.recent_captures, e + t.eliminations, w.max(t.wars_declared))
+                    (
+                        c + t.recent_captures,
+                        e + t.eliminations,
+                        w.max(t.wars_declared),
+                    )
                 })
         });
         let limited_conq = v
@@ -1042,7 +1048,7 @@ impl Planner<'_> {
             let Some((threat, shared_t)) = self.shared_tyrant_threat(other) else {
                 return 0;
             };
-            let excess = (shared_t - 20).max(0);
+            let excess = (shared_t - 15).max(0);
             if excess == 0 {
                 return 0;
             }
@@ -1052,7 +1058,7 @@ impl Planner<'_> {
             let brought = army(v, v.team) * reach_me / 100 + army(v, other) * reach_other / 100;
             let slow = (brought * 100 / army(v, threat).max(1)).clamp(0, 100);
             let near = nearest_known(v, other).is_some_and(|d| d <= 8);
-            let raw = shared_t * 70 / 100 + slow * 25 / 100 + 10 * i32::from(near);
+            let raw = shared_t * 75 / 100 + slow * 30 / 100 + 10 * i32::from(near);
             let ramp = (excess * 100 / 30).min(100);
             return raw * ramp / 100 * partner_scale / 100;
         }
@@ -1151,9 +1157,9 @@ impl Planner<'_> {
             return 0;
         }
         if merged.len() == 3 {
-            ((shared_t - 30) * 100 / 25).clamp(0, 100)
+            ((shared_t - 25) * 100 / 25).clamp(0, 100)
         } else {
-            ((shared_t - 40) * 100 / 25).clamp(0, 100)
+            ((shared_t - 35) * 100 / 25).clamp(0, 100)
         }
     }
 
@@ -1990,9 +1996,15 @@ mod tests {
         let (me, third, leader) = (v.team, v.team_of(THIRD), v.team_of(ENEMY));
         let fourth = TeamId(9);
         assert!(planner(&v, 4).coalition_size_discount(&[me, third, fourth], third) > 0);
-        assert_eq!(planner(&v, 3).coalition_size_discount(&[me, third, fourth], third), 0);
+        assert_eq!(
+            planner(&v, 3).coalition_size_discount(&[me, third, fourth], third),
+            0
+        );
         // Never discount a merged bloc that includes the threat itself.
-        assert_eq!(planner(&v, 4).coalition_size_discount(&[me, third, leader], third), 0);
+        assert_eq!(
+            planner(&v, 4).coalition_size_discount(&[me, third, leader], third),
+            0
+        );
     }
 
     #[test]
@@ -2640,7 +2652,7 @@ mod tests {
 
     #[test]
     fn unarmed_and_distant_partners_at_war_get_zero_tyrant_bonuses_while_reachable_armed_partner_scores()
-    {
+     {
         let mut v = peaceful_pincer_view(25, 2400);
         let (me, threat, third) = (v.team, v.team_of(ENEMY), v.team_of(THIRD));
         v.diplomacy.limited = Some(legatum_core::limited_wars::LimitedWarsView {
