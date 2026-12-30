@@ -845,19 +845,14 @@ pub(crate) fn repository_position(path: &std::path::Path) -> bool {
     let Ok(root) = root.canonicalize() else {
         return false;
     };
-    let resolved = if path.exists() {
-        path.canonicalize().ok()
+    let directory = if path.exists() {
+        path.canonicalize()
+            .ok()
+            .and_then(|p| p.parent().map(std::path::Path::to_owned))
     } else {
-        path.parent()
-            .and_then(|dir| dir.canonicalize().ok())
-            .map(|dir| dir.join("new.json"))
+        path.parent().and_then(|dir| dir.canonicalize().ok())
     };
-    resolved
-        .as_deref()
-        .and_then(|p| p.parent())
-        .is_some_and(|parent| {
-            parent == root || parent == root.join("lab") || parent == root.join("war")
-        })
+    directory.is_some_and(|dir| dir == root || dir == root.join("lab") || dir == root.join("war"))
 }
 
 pub fn run(cli: &Cli) -> Result<(), String> {

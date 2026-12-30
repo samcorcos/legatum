@@ -1,7 +1,7 @@
 //! Records written before the 2026-11-22 identifier rename (rules 52) name units and buildings
 //! by their old identifiers (`Soldier`, `Ranger`, `Laboratory`, ...). They still parse, through
 //! the serde aliases in `legatum_core::types`. These two fixtures are such records: a recorded
-//! tape of orders and a saved state (only its `save_version` is refreshed at a rules bump).
+//! tape of orders and a saved state (the test supplies its `save_version`).
 use legatum_core::{Order, ProductionItem, UnitKind};
 use legatum_wasm::tape::Tape;
 

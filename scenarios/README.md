@@ -2,7 +2,7 @@
 
 The JSON files here are start positions for measuring the AI. They are not playable from the game. The `lab/` folder and its position IDs remain because AI genes and reports refer to them by ID; `war/` contains short wars cut from recorded games. Root-level positions serve simulator and engine tests.
 
-Each `legatum-scenario` file contains an encoded game state with a checked state hash, an objective, scoring rules and optional AI memory or a scripted rusher. `crates/wasm/src/scenario.rs` reads the format; `crates/core/src/scenario.rs` scores objectives. The format stays at version 1. The historical `minutes` and briefing fields remain for compatibility, but no player card or feedback is used.
+Each `legatum-scenario` file contains an encoded game state with a checked state hash, an objective, scoring rules and optional AI memory or a scripted rusher. `crates/wasm/src/scenario.rs` reads the format; `crates/core/src/scenario.rs` scores objectives. The format stays at version 1. Repository positions use `"save_version":"current"` inside the encoded state. The measurement runner and gate supply the number before validation. Imported scenarios require a numeric version. The historical `minutes` and briefing fields remain for compatibility, but no player card or feedback is used.
 
 ## Cut a position from a save
 

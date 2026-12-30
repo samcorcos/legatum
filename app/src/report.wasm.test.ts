@@ -2,6 +2,7 @@
 // every line's words, section, tone, weight, place, players and icon. Real turns come from the fixture saves; every event
 // type is also constructed, alone and among others, since some never happen in a save. A `case` added to `format.ts`
 // without a builder here, or without a line in Rust, fails.
+import { currentGame } from './test/currentSave.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -420,7 +421,7 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
 
   for (const save of list) {
     it(`${save.name}: three real turns, or up to the game's end, read the same for every living empire`, () => {
-      client.load(save.game);
+      client.load(currentGame(save.game));
       const start = client.view(living(client.view(0))[0]);
       if (start.finished) {
         // A finished game has no turn to play: its view is for the constructed events.
