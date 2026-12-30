@@ -351,7 +351,6 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
     let opt = |item: ProductionItem, cost: i32, turns: i32| ProductionOption {
         fertilizer_food: None,
         fertilizer_farms: Vec::new(),
-        plant_machines_after: None,
         item,
         cost,
         production_stored: 0,
@@ -447,7 +446,6 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
     let opt = |item: ProductionItem, cost: i32, turns: i32| ProductionOption {
         fertilizer_food: None,
         fertilizer_farms: Vec::new(),
-        plant_machines_after: None,
         item,
         cost,
         production_stored: 0,
@@ -547,10 +545,6 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
             record: Default::default(),
             upgrade_cost: None,
             upgrade_options: Vec::new(),
-            unsupplied: None,
-            also_unsupplied: None,
-            unsupplied_manufactured: None,
-            unsupplied_steel: false,
             resting_heal: Default::default(),
         })
         .collect();
@@ -879,6 +873,7 @@ fn byz_collapse_retaliation_prices_stronger_neighbor_and_bomber_threat_only_for_
             vp: 10,
             target: 10,
             victory_hold: hold,
+            fought: true,
         });
     }
     assert_eq!(
@@ -1075,6 +1070,7 @@ fn hard_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
             vp: 3,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
         legatum_core::view::TeamStanding {
             team: enemy_team,
@@ -1082,6 +1078,7 @@ fn hard_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
     ];
     let prop_id = legatum_core::diplomacy::ProposalId(42);

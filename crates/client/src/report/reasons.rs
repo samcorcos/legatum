@@ -199,11 +199,6 @@ fn plain_blocker(reason: &str) -> String {
         }
         _ => text,
     };
-    // The caller's sentence already has its colon.
-    let text = match text.split_once(" to spare: ") {
-        Some((what, rest)) if what.starts_with("no ") && rest.starts_with("all ") => rest.into(),
-        _ => text,
-    };
     text.trim_end_matches('.').to_string()
 }
 
@@ -254,6 +249,11 @@ pub fn city_production_failure(reason: &str) -> Option<(&str, String)> {
 
 /// How the game was won, from core's reason (which opens with seat names the line leaves out).
 pub fn victory_suffix(reason: &str) -> String {
+    // A team that never fought a rival had as much VP or more, and could not win.
+    const AMONG: &str = " among teams that fought a rival";
+    if let Some(rest) = reason.strip_suffix(AMONG) {
+        return format!("{}{AMONG}", victory_suffix(rest));
+    }
     let digits = |t: &str| number(t).is_some_and(|(_, rest)| rest.is_empty());
     if let Some((_, held)) = reason.rsplit_once(" held ")
         && let Some((vp, rest)) = held.split_once(" of ")

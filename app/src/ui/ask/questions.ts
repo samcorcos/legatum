@@ -13,19 +13,21 @@ import { tombOnAfterOrders } from '../../goalCities';
 import { missionsOpen, savingWarning } from '../../missions/model';
 import { counted } from '../../plural';
 import { isOccupied } from '../../limitedWars';
-import { fixClause, suppliesAny } from '../../resources';
+import { itemSupplyKinds } from '../../resources';
+import { COST, freeStock } from '../../stockpile';
 import { thousands } from '../../score';
 import { effectiveProduction, effectiveResearchQueue, pendingUnitOrder, productionQueue } from '../../orders';
 import type { State } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
+import { FIGHT_RULE, FIGHT_TO_WIN, hasFought } from '../../vp';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget } from '../advisorModel';
 import { waitingTag } from '../forecastWarnings';
 import { unitLines } from '../productionChoices';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
-import { liveResourceBlocker, pendingSpend, pendingSupply } from '../productionPurchases';
-import { improvementReason, siegeBlocker, upgradeCheck } from '../UnitImprovements';
+import { liveResourceBlocker, pendingSpend } from '../productionPurchases';
+import { siegeBlocker, upgradeCheck } from '../UnitImprovements';
 
 export interface AskContext {
   view: PlayerView; orders: Order[]; errors: OrderError[];
@@ -79,7 +81,7 @@ function noBuilds({ view: v, orders }: AskContext, city: CityView): string | nul
 /** What a city builds once this turn's orders apply, then what waits behind it. */
 const queueOf = ({ orders }: AskContext, city: CityView) => productionQueue(orders, city.id, city.detail!.producing, city.detail!.production_queue);
 /** What a city is building: its own build, or one chosen this turn that can start. A waiting queue is only that: core settles who gets the last Iron. */
-function building(c: AskContext, city: CityView, pending: ReturnType<typeof pendingSupply>): ProductionOption | undefined {
+function building(c: AskContext, city: CityView, pending: ReturnType<typeof pendingSpend>): ProductionOption | undefined {
   const { producing, options } = city.detail!, item = noBuilds(c, city) ? null : effectiveProduction(accepted(c), city.id, producing);
   const o = options.find((x) => sameItem(x.item, item));
   return sameItem(item, producing) || (o && !o.no_room && !liveResourceBlocker(c.view, city, o, pending)) ? o : undefined;
@@ -87,10 +89,10 @@ function building(c: AskContext, city: CityView, pending: ReturnType<typeof pend
 /** The same for any city, one that takes no new builds included: its current build can go on. */
 export function buildingNow(c: AskContext, city: CityView): ProductionItem | null {
   const { producing } = city.detail!;
-  return sameItem(effectiveProduction(accepted(c), city.id, producing), producing) ? producing : building(c, city, pendingSupply(c.view, c.orders, c.errors))?.item ?? null;
+  return sameItem(effectiveProduction(accepted(c), city.id, producing), producing) ? producing : building(c, city, pendingSpend(c.view, c.orders, c.errors))?.item ?? null;
 }
-/** The city's builds that could start now, by this turn's supply. The first in its queue has no card to point at. */
-function startable(c: AskContext, city: CityView, pending = pendingSupply(c.view, c.orders, c.errors)): ProductionOption[] {
+/** The city's builds that could start now, by what is free this turn. The first in its queue has no card to point at. */
+function startable(c: AskContext, city: CityView, pending = pendingSpend(c.view, c.orders, c.errors)): ProductionOption[] {
   if (noBuilds(c, city)) return [];
   const now = queueOf(c, city)[0];
   return city.detail!.options.filter((o) => !o.no_room && !sameItem(o.item, now) && !liveResourceBlocker(c.view, city, o, pending))
@@ -114,8 +116,8 @@ function siege(c: AskContext): Answer {
   const army = ownUnits(v).filter((u) => landMilitary(u.kind));
   const ready = army.filter((u) => u.siege || builtInSiege(u.kind));
   if (ready.length) text.push(`You already have ${list([...new Set(ready.map((u) => a(unitName(v, u))))].slice(0, 3))} with Siege.`);
-  // What a city of yours can train now, by today's technology and supply.
-  const pending = pendingSupply(v, orders, errors);
+  // What a city of yours can train now, by today's technology and materials.
+  const pending = pendingSpend(v, orders, errors);
   const soldier = (o: ProductionOption | undefined) => o?.item.kind === 'Unit' && landMilitary(o.item.unit);
   const training = ownCities(v).flatMap((city) => {
     const o = building(c, city, pending);
@@ -125,21 +127,21 @@ function siege(c: AskContext): Answer {
   const trains = [...new Set([...training.map((t) => t.o), ...choices.flatMap((x) => x.options)].map((o) => itemName(o.item, factionOf(v))))];
   if (trains.length) text.push(`You can train these now: ${list(trains)}.`);
   const industry = isIndustryMode(v);
-  const siegeSupplyName = industry ? 'Steel' : 'Iron';
+  const siegeMaterial = industry ? 'Steel' : 'Iron';
   if (!siegeTier(v.research.known)) {
     const mathLabel = techName('Mathematics', industry);
     text.push(effectiveResearchQueue(accepted(c), v.research)[0] === 'Mathematics' ? `You are researching ${mathLabel}.`
-      : `Research ${mathLabel} first.`, `Then a soldier in your own territory can equip Siege${SIEGE_USES_IRON ? ` with 1 spare ${siegeSupplyName}` : ''}. Scouts can’t.`);
+      : `Research ${mathLabel} first.`, `Then a soldier in your own territory can equip Siege${SIEGE_USES_IRON ? ` for ${COST} ${siegeMaterial}` : ''}. Scouts can’t.`);
     return { text, show: tech('Mathematics'), next };
   }
   const spend = pendingSpend(v, orders, errors), given = accepted(c);
   const offers = army.filter((u) => u.siege_offer && !given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id)).map((u) => {
-    const { gold, supply, steel, machines } = spend.available({ type: 'UpgradeSiege', unit: u.id });
-    return { u, held: noOrders(c, u), blocker: siegeBlocker(u, v, gold, supply, steel, machines) };
+    const { gold, stock } = spend.available({ type: 'UpgradeSiege', unit: u.id });
+    return { u, held: noOrders(c, u), blocker: siegeBlocker(u, v, gold, stock) };
   });
   const open = offers.find((o) => !o.blocker && !o.held);
   if (open) {
-    text.push(`Your ${where(v, open.u)} can equip Siege now. It uses ${SIEGE_USES_IRON ? `1 ${siegeSupplyName} and ` : ''}the unit’s turn.`);
+    text.push(`Your ${where(v, open.u)} can equip Siege now. It costs ${SIEGE_USES_IRON ? `${COST} ${siegeMaterial} and ` : ''}the unit’s turn.`);
     return { text, show: pick(open.u, 'siege'), next };
   }
   const equipping = army.find((u) => given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id));
@@ -160,12 +162,12 @@ function siege(c: AskContext): Answer {
     const unit = itemName(start.o.item, factionOf(v)), under = start === training[0];
     text.push(under ? `${start.city.name} is training ${a(unit)}.` : `Train ${a(unit)} in ${start.city.name}.`);
     if (start.o.item.kind === 'Unit' && builtInSiege(start.o.item.unit)) text.push('It has Siege built in.');
-    else text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That uses 1 spare ${siegeSupplyName}.${start.o.supply_need === siegeSupplyName ? ` ${a(unit).replace(/^a/, 'A')} uses 1 as well.` : ''}` : ''}`);
+    else text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That costs ${COST} ${siegeMaterial}.${itemSupplyKinds(v, start.o.item).includes(siegeMaterial) ? ` ${a(unit).replace(/^a/, 'A')} costs ${COST} as well.` : ''}` : ''}`);
     return { text, show: openCity(start.city, under ? undefined : { kind: 'control', name: 'build', value: itemKey(start.o.item) }), next: ['iron', 'capture', 'war'] };
   }
   const first = offers.find((o) => !o.held);
   if (!first && offers[0]) text.push(offers[0].held!);
-  const reason = first && improvementReason(first.blocker, industry ? null : (SIEGE_USES_IRON ? 'Iron' : null), v)?.replace(/^Siege: /, '');
+  const reason = first && first.blocker?.replace(/^Siege: /, '');
   if (first && reason) text.push(`Your ${where(v, first.u)} can’t equip Siege yet. ${reason.charAt(0).toUpperCase()}${reason.slice(1)}${/[.!]$/.test(reason) ? '' : '.'}`);
   return { text, next };
 }
@@ -227,7 +229,7 @@ function gold(c: AskContext): Answer {
   if (!v.research.known.includes('Currency')) return { text: [...text, `Research ${techName('Currency', isIndustryMode(v))} to build ${a(name)}, which makes Gold.`], show: tech('Currency'), next: ['production', 'iron', 'win'] };
   if (at) text.push(`${a(name).replace(/^a/, 'A')} in ${at.name} would make more Gold.`);
   else if (planned) text.push(`${planned.name} already has ${a(name)} on the way.`);
-  text.push('You can also sell spare resources in a deal.');
+  text.push('You can also sell resources in a deal.');
   return { text, show: at && openCity(at, { kind: 'control', name: 'build', value: itemKey(market) }), next: ['production', 'iron', 'win'] };
 }
 
@@ -256,8 +258,8 @@ function upgrade(c: AskContext): Answer {
   // The selected unit comes first, and what stops it is said even when another can upgrade.
   for (const u of [...ownUnits(v)].sort((x, y) => Number(y.id === chosen) - Number(x.id === chosen))) {
     if (pendingUnitOrder(given, u.id)) continue;
-    const { gold: left, supply, machines, steel, munitions, microchips } = spend.available({ type: 'UpgradeUnit', unit: u.id });
-    const check = upgradeCheck(u, v, left, supply, machines, steel, munitions, microchips);
+    const { gold: left, stock } = spend.available({ type: 'UpgradeUnit', unit: u.id });
+    const check = upgradeCheck(u, v, left, stock);
     if (check?.blocker) {
       const why = `Your ${where(v, u)} can’t become ${a(itemName({ kind: 'Unit', unit: check.to }, factionOf(v)))} yet. ${check.blocker.replace(/\.?$/, '.')}`;
       if (u.id === chosen) text.push(why); else blocked ??= why;
@@ -279,6 +281,7 @@ function win({ view: v }: AskContext): Answer {
   const rule = holdRule(mine?.target ?? 0, mine?.victory_hold?.turns_needed ?? HOLD_TURNS), hold = holdOf(v, v.team);
   const text = [...(mine ? [rule] : []), missionsOpen(v) ? 'Missions and rival capitals score VP.' : 'Rival capitals score VP now. Missions open in the Classical Age.'];
   if (mine) text.push(`You have ${mine.vp} of ${mine.target} VP.${lead ? ` The best rival has ${lead.vp} of ${lead.target}.` : ''}`);
+  if (mine && !hasFought(mine)) text.push(`${FIGHT_TO_WIN} ${FIGHT_RULE}`);
   if (hold) text.push(`You have held your target for ${counted(hold.held, 'turn')} of ${hold.needed}.`);
   return { text, show: race, next: ['next', 'capture', 'settle'] };
 }
@@ -323,12 +326,11 @@ function defend(c: AskContext): Answer {
 }
 
 function iron({ view: v, orders, errors }: AskContext): Answer {
-  const start = v.supply?.find((x) => x.resource === 'Iron');
-  const s = start && pendingSupply(v, orders, errors).effectiveSupply(start);
+  const s = pendingSpend(v, orders, errors).stock.find((x) => x.kind === 'Iron');
   const next = ['siege', 'upgrade', 'settle'];
-  if (!s || !s.revealed) return { text: [`You can’t see Iron yet. ${s?.revealed_by ? `Research ${techName(s.revealed_by, isIndustryMode(v))} to find it on the map.` : ''}`.trim()],
-    show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
-  return { text: [`You get ${s.supplied.total} Iron and have ${Math.max(0, s.spare)} to spare.`, fixClause('Iron', suppliesAny(s), factionOf(v)), 'You can also lease it from another empire in a deal.'], next };
+  if (!s?.revealed) return { text: [`You can’t see Iron yet. ${s?.hint ?? ''}`.trim()], show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
+  const income = s.income.total;
+  return { text: [`You have ${freeStock(s)} Iron free and get ${income > 0 ? income : 'none'} a turn. A unit or building that needs Iron costs ${COST}.`, s.hint, 'You can also buy it from another empire in a deal.'], next };
 }
 
 function todo({ view: v, orders, errors, local, ready }: AskContext): Answer {
@@ -351,7 +353,7 @@ export const QUESTIONS: Question[] = [
   { id: 'settle', ask: () => 'Where should I settle?', words: 'settle settler found expand new site', weak: 'city where', answer: settle },
   { id: 'war', ask: () => 'How do I declare War?', words: 'war declare peace fight enemy hostile', answer: war },
   { id: 'defend', ask: () => 'How do I defend my cities?', words: 'defend defense defence protect wall garrison safe guard', weak: 'city', answer: defend },
-  { id: 'iron', ask: () => 'How do I get Iron?', words: 'iron resource supply deposit', weak: 'get more', answer: iron },
+  { id: 'iron', ask: () => 'How do I get Iron?', words: 'iron resource deposit stockpile', weak: 'get more', answer: iron },
   { id: 'next', ask: () => 'What should I do next?', words: 'next now stuck todo help start', weak: 'should', answer: todo },
 ];
 

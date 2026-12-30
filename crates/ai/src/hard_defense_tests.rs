@@ -614,6 +614,7 @@ fn dispatch_maintains_containment_but_allows_peace_when_home_is_overrun() {
             vp: 4,
             target: 20,
             victory_hold: None,
+            fought: true,
         },
         TeamStanding {
             team: TeamId(2),
@@ -621,6 +622,7 @@ fn dispatch_maintains_containment_but_allows_peace_when_home_is_overrun() {
             vp: 8,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
     ]
     .into();

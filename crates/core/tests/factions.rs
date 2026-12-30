@@ -1147,10 +1147,10 @@ fn upgrades_follow_replacement_cost_difference_and_preserve_hp() {
             .techs
             .extend([TechId::BronzeWorking, TechId::IronWorking]);
         s.player_mut(P).gold = 300;
-        // The Phalangite uses 1 Iron (the Classical era's resource).
-        let tile = s.map.get_mut(at(5, 4)).unwrap();
-        tile.resource = Some(legatum_core::Resource::Iron);
-        tile.owner = Some(P);
+        // The Phalangite costs 10 Iron (the Classical era's resource).
+        s.player_mut(P)
+            .stock
+            .insert(legatum_core::industry::SupplyKind::Iron, 10);
         let u = game::spawn_unit(&mut s, P, UnitKind::Spearman, at(4, 4));
         s.units.get_mut(&u).unwrap().hp = 55;
         assert_eq!(

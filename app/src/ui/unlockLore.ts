@@ -112,7 +112,7 @@ export const BUILDING_WHY: Record<BuildingKind, string> = {
   Bank: 'More Gold per turn; own two to build the Suez Canal.',
   StockExchange: 'The step up from the Bank: more Gold from the same city.',
   FertilizerWorks: 'Commit Niter where you work the most Farms to grow your city faster.',
-  HaberBoschPlant: 'Trade a Factory’s Steel for a domestic supply of nitrogen.',
+  HaberBoschPlant: 'Your Factory makes Niter instead of Steel.',
   ChipFab: 'Makes Microchips for jets, guided rockets and autonomous weapons.',
   MunitionsWorks: 'Makes Munitions for your army, from the first Musketmen to Rocket Artillery.',
   Supermarket: 'The step up from the Mill: more Food from the same city.',

@@ -60,8 +60,8 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             free_techs_captured: None,
             free_techs_pool: Default::default(),
             veterans_retired: 0,
-            supply: Default::default(),
-            industry_supply: Default::default(),
+            stock: Default::default(),
+            reserve: Default::default(),
             cities_bought: 0,
             wild_called_turn: None,
         })
@@ -95,6 +95,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
         finished: false,
         continued_after_victory: false,
         vp_holds: BTreeMap::new(),
+        fought: Default::default(),
         era_firsts: BTreeMap::new(),
         world_age: 1,
         aircraft: Vec::new(),

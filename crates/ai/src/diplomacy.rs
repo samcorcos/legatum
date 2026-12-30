@@ -1266,7 +1266,7 @@ impl Planner<'_> {
                 {
                     budget.commit();
                 }
-                // Gold, GPT, and strategic supply we agreed to pay are not spent or re-committed this turn.
+                // Gold, GPT, and materials we agreed to pay are not spent or re-committed this turn.
                 if matches!(order, Order::RespondToProposal { accept: true, .. }) {
                     let pays_us = if p.from == other { p.gold } else { -p.gold };
                     self.gold_left -= (-pays_us).max(0);
@@ -3824,6 +3824,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4180,6 +4181,7 @@ mod tests {
                 vp: 4,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -4187,6 +4189,7 @@ mod tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4223,6 +4226,7 @@ mod tests {
                 vp: 4,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -4230,6 +4234,7 @@ mod tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4279,6 +4284,7 @@ mod tests {
                 vp: 6,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -4286,6 +4292,7 @@ mod tests {
                 vp: 3,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(3),
@@ -4293,6 +4300,7 @@ mod tests {
                 vp: 3,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4342,6 +4350,7 @@ mod tests {
                 vp: 8,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -4349,6 +4358,7 @@ mod tests {
                 vp: 8,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(0),
@@ -4356,6 +4366,7 @@ mod tests {
                 vp: 7,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4393,6 +4404,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4633,6 +4645,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4664,6 +4677,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4694,6 +4708,7 @@ mod tests {
             vp,
             target: 10,
             victory_hold,
+            fought: true,
         })
         .to_vec()
         .into();
@@ -5067,6 +5082,7 @@ mod multifront_tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .collect::<Vec<_>>()
             .into();
@@ -5400,6 +5416,7 @@ mod multifront_tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(1),
@@ -5407,6 +5424,7 @@ mod multifront_tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -5520,6 +5538,7 @@ mod multifront_tests {
             if leader_hold {
                 legatum_core::missions::fixture::score(&mut s, PlayerId(0), 4);
                 s.vp_holds.insert(TeamId(0), 1);
+                s.fought.insert(TeamId(0));
             }
             for i in 0..4 {
                 spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, off(14, 2 + i));
@@ -5767,6 +5786,7 @@ mod multifront_tests {
                     vp,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .to_vec()
                 .into();
@@ -6080,6 +6100,7 @@ mod multifront_tests {
                     vp,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .to_vec()
                 .into();
@@ -6271,6 +6292,7 @@ mod multifront_tests {
                 (TeamId(5), PlayerId(5), 6),
             ]
             .map(|(team, member, vp)| TeamStanding {
+                fought: true,
                 team,
                 members: vec![member],
                 vp,
@@ -6569,10 +6591,6 @@ mod multifront_tests {
             record: Default::default(),
             upgrade_cost: None,
             upgrade_options: Vec::new(),
-            unsupplied: None,
-            unsupplied_manufactured: None,
-            also_unsupplied: None,
-            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         assert!(
@@ -6656,6 +6674,7 @@ mod multifront_tests {
                     (TeamId(3), PlayerId(3), 2, None),
                 ]
                 .map(|(team, member, vp, victory_hold)| TeamStanding {
+                    fought: true,
                     team,
                     members: vec![member],
                     vp,

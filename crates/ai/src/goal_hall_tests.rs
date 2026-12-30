@@ -55,6 +55,7 @@ fn standings(vp: u32, target: u32) -> Vec<TeamStanding> {
         vp,
         target,
         victory_hold: None,
+        fought: true,
     }]
 }
 

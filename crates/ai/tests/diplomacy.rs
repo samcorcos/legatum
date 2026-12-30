@@ -2210,6 +2210,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
     let mut s_hold = s.clone();
     relation_mut(&mut s_hold, 0, 1).effective_turn = 40; // age = 20
     s_hold.vp_holds.insert(TeamId(1), 2);
+    s_hold.fought.insert(TeamId(1));
     let (quote_hold, first_hold) = assert_monotone(&s_hold, "active rival VictoryHold age 20");
     assert_eq!(
         quote_hold,

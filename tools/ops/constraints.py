@@ -5,19 +5,28 @@
   python3 tools/ops/constraints.py --dry-run  the same, without the ledger row
 
 For every pull request merged in the window, the time from opening to live is cut into stages that
-add up exactly, so the longest total is where the next fix should go. Two times are estimates: the
-final push is when GitHub created that commit's first CI run, and going live is when the deploy
-workflow finished. Runner figures come from an evenly spaced sample of CI runs, because reading every
+add up exactly, so the longest total is where the next fix should go. "draft" is the time before a pull
+request was first marked ready: mostly building, though it can include idle time. Some times are
+estimates. A push is when GitHub created that commit's first checks (its first CI run for the final
+push), so time before a push that GitHub no longer shows (force-pushed away, or older than the last
+20 commits) counts towards the next one. Going live is when the deploy workflow finished.
+Runner figures come from an evenly spaced sample of CI runs, because reading every
 run would use up the shared API allowance.
 The ledger is a local file ($LEGATUM_CONSTRAINTS_DIR, default ~/.local/state/legatum-constraints).
 """
 import argparse, concurrent.futures as cf, json, os, pathlib, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "gates"))
+from peer_review import parse_comment
+
 REPO = "samcorcos/legatum"
 SAMPLE = 60
 STAGES = {
-    "revising": "Opened, but the final commit was not pushed yet (more work, fixes, merge conflicts)",
+    "draft": "Being built: not marked ready for the first time yet",
+    "after_fail": "Ready, from a failed review until the next push",
+    "merge_push": "Ready, until a push that contains a merge (usually newer master)",
+    "other_push": "Ready, until any other push (more work, CI fixes)",
     "checks_and_review": "Final commit pushed, and neither CI nor review has passed yet",
     "ci_only": "Approved, waiting only for CI",
     "review_only": "CI is green, waiting only for review",
@@ -52,13 +61,47 @@ def actions(path):
 
 # ---- pull requests ----------------------------------------------------------
 
-def stages(opened, pushed, ci, review, merged, live=None):
-    """Cut opened -> merged (-> live) into stages. The first five always add up to opened -> merged."""
+def failed_reviews(pr):
+    """When each review verdict of FAIL was posted, read the way the merge gate reads them."""
+    out = []
+    for c in pr["comments"]["nodes"]:
+        parsed = parse_comment({"user": c["author"] or {}, "body": c["body"]})
+        if parsed and "FAIL" in parsed[2].values():
+            out.append(when(c["createdAt"]))
+    return sorted(out)
+
+
+def before_final_push(opened, pushed, pr):
+    """Cut opened -> final push at each push and each failed review. The parts always add up."""
+    out = dict.fromkeys(("draft", "after_fail", "merge_push", "other_push"), 0.0)
+    marked = pr["timelineItems"]["nodes"]
+    start = min(max(when(marked[0]["createdAt"]), opened), pushed) if marked else opened
+    out["draft"] = hours(opened, start)
+    fails, merge = failed_reviews(pr), False
+    for c in (n["commit"] for n in pr["history"]["nodes"]):
+        merge |= c["parents"]["totalCount"] > 1
+        final = c["oid"] == pr["headRefOid"]
+        checks = c["checkSuites"]["nodes"]
+        if not checks and not final:
+            continue  # pushed together with a later commit
+        end = pushed if final else min(when(checks[0]["createdAt"]), pushed)
+        if end > start:
+            failed = min((f for f in fails if start <= f < end), default=end)
+            out["merge_push" if merge else "other_push"] += hours(start, failed)
+            out["after_fail"] += hours(failed, end)
+            start = end
+        merge = False
+    out["other_push"] += hours(start, pushed)
+    return out
+
+
+def stages(opened, pushed, ci, review, merged, pr, live=None):
+    """Cut opened -> merged (-> live) into stages. All but "deploy" always add up to opened -> merged."""
     clamp = lambda t, low: min(max(t, low), merged)
     pushed = clamp(pushed, opened)
     ci, review = clamp(ci, pushed), clamp(review, pushed)
     first, ready = min(ci, review), max(ci, review)
-    out = {"revising": hours(opened, pushed), "checks_and_review": hours(pushed, first),
+    out = {**before_final_push(opened, pushed, pr), "checks_and_review": hours(pushed, first),
            "ci_only": hours(review, ci), "review_only": hours(ci, review), "merge": hours(ready, merged)}
     if live:
         out["deploy"] = hours(merged, live)
@@ -67,6 +110,9 @@ def stages(opened, pushed, ci, review, merged, live=None):
 
 PR_QUERY = """query($q:String!,$after:String){search(query:$q,type:ISSUE,first:25,after:$after){
  pageInfo{hasNextPage endCursor} nodes{... on PullRequest{number createdAt mergedAt headRefOid mergeCommit{oid}
+ timelineItems(first:1,itemTypes:READY_FOR_REVIEW_EVENT){nodes{... on ReadyForReviewEvent{createdAt}}}
+ comments(last:100){nodes{createdAt body author{login}}}
+ history:commits(last:20){totalCount nodes{commit{oid parents{totalCount} checkSuites(first:1){nodes{createdAt}}}}}
  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
   ... on CheckRun{name conclusion completedAt checkSuite{createdAt workflowRun{workflow{name}}}}}}}}}}}}}}"""
 
@@ -219,14 +265,14 @@ def measure(now, window):
         live = go_live(pr, deploys)
         if live == "waiting":
             undeployed, live = undeployed + 1, now
-        cut.append((pr["number"], stages(when(pr["createdAt"]), *land, when(pr["mergedAt"]), live)))
+        cut.append((pr["number"], stages(when(pr["createdAt"]), *land, when(pr["mergedAt"]), pr, live)))
     table = {}
     for s in STAGES:
         v = [(c[s], n) for n, c in cut if s in c]
         table[s] = {"total_h": round(sum(x for x, _ in v), 1), "p50_h": pct([x for x, _ in v], .5),
                     "p90_h": pct([x for x, _ in v], .9), "worst": [n for _, n in sorted(v, reverse=True)[:3]]}
     return {"at": now.isoformat(timespec="seconds"), "window_h": window, "merged": len(prs),
-            "unreadable": skipped, "undeployed": undeployed, "stages": table, "ci": ci}
+            "unreadable": skipped, "long": sum(pr["history"]["totalCount"] > len(pr["history"]["nodes"]) for pr in prs), "undeployed": undeployed, "stages": table, "ci": ci}
 
 
 def earlier(rows, now, back=24):
@@ -239,7 +285,8 @@ def earlier(rows, now, back=24):
 def report(row, old):
     ci = row["ci"]
     out = [f"{row['merged']} pull requests merged in {row['window_h']} h ({row['unreadable']} lacked check times and are left out). "
-           f"{row['undeployed']} not on the site yet, counted up to now.",
+           f"{row['undeployed']} not on the site yet, counted up to now. "
+           f"{row['long']} have more than 20 commits, so their early pushes are not seen.",
            "", "Hours by stage, all pull requests added up, largest first:"]
     for name, s in sorted(row["stages"].items(), key=lambda kv: -kv[1]["total_h"]):
         was = f", was {old['stages'][name]['total_h']} h a day ago" if old and name in old["stages"] else ""

@@ -191,6 +191,12 @@ pub(crate) fn determinize_with(
     if !view.air_contacts.is_empty() {
         state.air_contacts.insert(me, view.air_contacts.clone());
     }
+    state.fought = view
+        .standings
+        .iter()
+        .filter(|s| s.fought)
+        .map(|s| s.team)
+        .collect();
     state.winner = view.winner;
     state.finished = view.finished;
     state.continued_after_victory = view.continued_after_victory;
@@ -227,7 +233,18 @@ pub(crate) fn determinize_with(
         player.techs = my_techs.clone();
         player.failed_city_sites = view.failed_city_sites.clone();
         player.observed_threats = view.observed_threats.clone();
-        player.supply = own_supply(view);
+        player.stock = view
+            .stockpiles
+            .iter()
+            .filter(|s| s.held > 0)
+            .map(|s| (s.kind, s.held))
+            .collect();
+        player.reserve = view
+            .stockpiles
+            .iter()
+            .filter(|s| s.keep != legatum_core::stockpile::KEPT)
+            .map(|s| (s.kind, s.keep))
+            .collect();
         player.provinces = legatum_core::provinces::Provinces {
             hand_run: view.provinces.hand_run.clone(),
             provinces: view.provinces.provinces.clone(),
@@ -237,48 +254,6 @@ pub(crate) fn determinize_with(
                 .unwrap_or(0),
             offer: view.provinces.offer,
         };
-        if view.rule_experiments.industry {
-            let mut ind_supply: Vec<legatum_core::industry::IndustrySupplyRecord> = Vec::new();
-            for u in view.units.iter().filter(|u| u.owner == view.me) {
-                for mat in legatum_core::industry::unit_manufactured_needs(u.kind) {
-                    let idle =
-                        u.unsupplied_manufactured == Some(mat) || u.also_unsupplied == Some(mat);
-                    ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
-                        user: legatum_core::resources::SupplyUser::Unit { unit: u.id },
-                        material: mat,
-                        since: if idle { view.turn } else { 0 },
-                        idle,
-                        bottleneck: None,
-                    });
-                }
-                if u.siege && legatum_core::data::SIEGE_USES_IRON {
-                    let idle = u.unsupplied_siege_steel;
-                    ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
-                        user: legatum_core::resources::SupplyUser::Siege { unit: u.id },
-                        material: legatum_core::industry::ManufacturedGood::Steel,
-                        since: if idle { view.turn } else { 0 },
-                        idle,
-                        bottleneck: None,
-                    });
-                }
-            }
-            for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
-                for mat in legatum_core::industry::unit_manufactured_needs(a.kind) {
-                    let idle = a.unsupplied_manufactured == Some(mat)
-                        || a.also_unsupplied == Some(mat)
-                        || (a.unsupplied_manufactured.is_none() && a.unsupplied_steel);
-                    ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
-                        user: legatum_core::resources::SupplyUser::Unit { unit: a.id },
-                        material: mat,
-                        since: if idle { view.turn } else { 0 },
-                        idle,
-                        bottleneck: None,
-                    });
-                }
-            }
-            ind_supply.sort_by_key(|r| (r.user, r.material));
-            player.industry_supply = ind_supply;
-        }
         // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
         player.wild_called_turn = view.actions.wild.as_ref().and_then(|w| w.called_turn);
     }
@@ -289,6 +264,16 @@ pub(crate) fn determinize_with(
         player.gold = p.gold.max(0);
         player.techs = my_techs.clone();
         player.settlers_trained = (p.cities as i32 - 1).max(0);
+        // Only what it could sell is public. Its goods and what its builds hold are not.
+        player.stock = view
+            .diplomacy
+            .spare_supply
+            .get(&p.id)
+            .into_iter()
+            .flatten()
+            .filter(|&(_, &n)| n > 0)
+            .filter_map(|(&r, &n)| Some((legatum_core::SupplyKind::from_resource(r)?, n)))
+            .collect();
     }
     // Teammates share our research view only through what's public: treat like rivals.
 
@@ -823,7 +808,6 @@ pub(crate) fn determinize_with(
         s.peace_cooldowns = d.peace_cooldowns.clone();
         s.gpt_deals = d.gpt_deals.clone();
         s.food_deals = d.food_deals.clone();
-        s.resource_deals = d.resource_deals.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
@@ -1069,7 +1053,8 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         },
         occupied_from: c
             .occupied_from
-            .or((c.owner == me).then_some(c.occupation_lock).flatten()),
+            .or((c.owner == me).then_some(c.occupation_lock).flatten())
+            .or(c.freed_for),
         walls_breached_by: c.walls_breached.then_some(me),
         founded_turn: 1,
         resistance: 0,
@@ -1320,61 +1305,6 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
             }
         }
     }
-}
-
-/// The seat's own supply records as its view shows them: which key buildings and units are
-/// idle. `since` is unknown to the view, so idle users keep their place by staying idle.
-fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
-    use legatum_core::resources::{
-        SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need_with_techs, unit_need_in,
-    };
-    let rules = view.rule_experiments;
-    let has_fusion = view
-        .research
-        .known
-        .contains(&legatum_core::TechId::FusionPower);
-    let mut out = Vec::new();
-    for c in view.cities.iter().filter(|c| c.owner == view.me) {
-        let Some(d) = c.detail.as_ref() else { continue };
-        for tier in SUPPLY_TIERS {
-            let Some(resource) = building_need_with_techs(rules, has_fusion, tier) else {
-                continue;
-            };
-            if !d
-                .buildings
-                .iter()
-                .any(|b| legatum_core::data::building_satisfies(*b, tier))
-            {
-                continue;
-            }
-            out.push(SupplyRecord {
-                user: SupplyUser::Building {
-                    city: c.id,
-                    building: tier,
-                },
-                resource,
-                since: if d.idle_buildings.iter().any(|i| i.building == tier) {
-                    view.turn
-                } else {
-                    0
-                },
-                idle: d.idle_buildings.iter().any(|i| i.building == tier),
-            });
-        }
-    }
-    for u in view.units.iter().filter(|u| u.owner == view.me) {
-        if let Some(resource) = unit_need_in(rules, u.kind) {
-            let unit_idle = u.unsupplied == Some(resource);
-            out.push(SupplyRecord {
-                user: SupplyUser::Unit { unit: u.id },
-                resource,
-                since: if unit_idle { view.turn } else { 0 },
-                idle: unit_idle,
-            });
-        }
-    }
-    out.sort_by_key(|r| r.user);
-    out
 }
 
 #[cfg(test)]

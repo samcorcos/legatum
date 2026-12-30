@@ -3512,7 +3512,9 @@ fn surprise_war_order_permutations_give_identical_verdicts_and_keep_automation_p
     let (mut s, _) = corridor_fixture();
     s.players[0].techs.insert(TechId::Mathematics);
     s.players[0].techs.insert(TechId::IronWorking);
-    s.map.get_mut(h(1, 3)).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+    s.players[0]
+        .stock
+        .insert(legatum_core::industry::SupplyKind::Iron, 10);
     s.players[0].gold = 500;
     // Place one unit per order type so every order targets a distinct unit.
     let u_auto = spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(3, 3));
@@ -3606,7 +3608,9 @@ fn surprise_war_projection_does_not_leak_into_post_unit_city_or_raze_checks() {
     let bomber = spawn_bomber(&mut s, 0, raze_city);
     s.players[0].techs.insert(TechId::Mathematics);
     s.players[0].techs.insert(TechId::IronWorking);
-    s.map.get_mut(h(1, 3)).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+    s.players[0]
+        .stock
+        .insert(legatum_core::industry::SupplyKind::Iron, 10);
     s.players[0].gold = 500;
     let u_disband = spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(1, 3));
     let u_upgrade = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(1, 3));

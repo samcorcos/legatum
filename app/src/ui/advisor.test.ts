@@ -5,7 +5,7 @@ import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngi
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { neighbors, tileIndex } from '../hex';
-import type { Order, TechId } from '../types';
+import type { BuildingKind, Order, PlayerView, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
 import { ownerName } from '../barbarians';
@@ -242,11 +242,17 @@ describe('one decision at a time', () => {
     });
     // Limited wars: the first occupation says whose the city is, and points at the Peace that settles it.
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+    city.detail!.captured = true;
     city.original_capital = true;
     const occupied = advisorSuggestion(ctx(), seen, []);
     expect(occupied?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. While it holds the city, your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
     city.original_capital = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toContain(`Or select ${city.name} and raze it: your army is free once the city is destroyed.`);
+    city.detail!.raze_blocker = 'Wait until the turn after capture';
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
+    delete city.detail!.raze_blocker;
+    city.detail!.captured = false;
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
     expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
@@ -543,6 +549,14 @@ describe('one decision at a time', () => {
       expect(why).not.toMatch(/adds \d+ Production/);
       expect(advisorWhy(order, { ...view, rule_experiments: { ...view.rule_experiments, industry: true } }, city)).toMatch(/adds \d+ Production/);
     }
+    // What works leave the player, and what they make.
+    const why = (building: BuildingKind, v: PlayerView = egyptIndustry) => advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Building', building } }, v, city);
+    const knows = (known: TechId[]): PlayerView => ({ ...egyptIndustry, research: { ...egyptIndustry.research, known } });
+    expect(why('Forge')).toMatch(/ It leaves you 10 Iron\.$/);
+    expect(why('Factory')).toMatch(/ It leaves you 10 Steel and 10 Oil\.$/);
+    expect(why('MunitionsWorks')).toBe('It makes Munitions from your Niter and Coal. It leaves you 10 Niter and 10 Coal.');
+    expect(why('ChipFab', knows([]))).toBe('It makes Microchips from your Machines, Silicon and Oil. It leaves you 10 Machines, 10 Silicon and 10 Oil.');
+    expect(why('ChipFab', knows(['NuclearFission']))).toBe('It makes Microchips from your Machines and Silicon. It leaves you 10 Machines and 10 Silicon.');
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
@@ -672,7 +686,7 @@ describe('one decision at a time', () => {
     view.turn = 3;
     const win = advisorSuggestion(ctx(), ['welcome', 'report'], []);
     expect(win).toMatchObject({ id: 'howToWin', acknowledge: true, steps: [{ target: { kind: 'control', name: 'missionTree' } }] });
-    expect(win?.why).toBe('Get 20 victory points (VP) with your team and keep them for 10 turns. If nobody does by turn 500, the most VP then wins.');
+    expect(win?.why).toBe('Fight a rival and get 20 victory points (VP) with your team. Once you have done both, keep the VP for 10 turns to win. If nobody does by turn 500, the most VP wins, among teams that have fought a rival. You have fought once you deal or take damage in a battle with one.');
     expect(win?.steps[0].instruction).toBe('Rival capitals score VP now. Missions open in the Classical Age.');
     view.continued_after_victory = true;
     expect(advisorSuggestion(ctx(), ['welcome', 'report'], [])?.id).not.toBe('howToWin');
@@ -787,6 +801,18 @@ describe('one decision at a time', () => {
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
     view.cities[view.cities.length - 1].population = 1;
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+    // An ally's city goes home (#4135): walking in frees it, for a charge or a shot's alternative, and for the Celts too.
+    const last = view.cities.length - 1;
+    const ally = 77;
+    view.players.push({ ...rival, id: ally, team: 77 });
+    view.cities[last] = { ...view.cities[last], freed_for: ally };
+    for (const faction of ['Rome', 'Celts'] as const) {
+      const v = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction } : p)) };
+      expect(advisorWhy(order, v, undefined, unit, stub(100))).toBe(`Walking in frees ${city.name}.`);
+      expect(advisorWhy(shot, v, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in frees it instead.`);
+    }
+    view.players.pop();
+    view.cities[last] = { ...view.cities[last], freed_for: null };
     // The Celts burn a city they take: the advisor says "sacks", as the forecast does (#2180).
     const celts = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Celts' as const } : p)) };
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], founder: rival.id, original_capital: false };

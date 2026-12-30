@@ -94,6 +94,16 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(unlockCardFor(views.get('Byzantium')!, 'PrintingPress').tiles).not.toEqual([]);
   });
 
+  it('gives the materials beside the Production, and only there', () => {
+    const tile = (faction: Faction, tech: TechId, name: string) => unlockCardFor(views.get(faction)!, tech).tiles.find((t) => t.name === name);
+    expect(tile('Germany', 'Machinery', 'Crossbowman')?.materials).toBe('10 Iron');
+    expect(tile('Germany', 'IronWorking', 'Ruhr Foundry')?.materials).toBe('10 Iron');
+    expect(tile('India', 'BronzeWorking', 'Workshop')?.materials).toBeNull();
+    for (const [faction, view] of views) for (const tech of TECHS) for (const t of unlockCardFor(view, tech).tiles) {
+      if (t.materials) expect([t.sentence, ...t.notes].join(' '), `${faction} ${t.name}`).not.toMatch(/cost\w* 10 /i);
+    }
+  });
+
   it('names the research that continues and the city that builds the unlock', () => {
     const view = structuredClone(views.get('India')!);
     view.research.current = 'Currency';

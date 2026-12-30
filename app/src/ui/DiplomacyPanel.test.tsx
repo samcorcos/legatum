@@ -421,7 +421,7 @@ it('renders standalone Trade offers without Peace or truce fallbacks in pending 
 
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   open();
-  expect(tid('deal-they-give').textContent).toContain('Iron30 turns');
+  expect(tid('deal-they-give').textContent).toContain('Irononce');
   // No Trade of yours can be offered here: their terms are only read.
   expect(tid('deal-you-give').querySelector('.nt-amount')!.textContent).toBe('30');
   expect(card().textContent).not.toMatch(/Peace|truce/);

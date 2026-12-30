@@ -43,9 +43,9 @@ pub enum Order {
         /// Food supplied each turn. The proposer gives a positive amount or asks for a negative one.
         #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
         food_per_turn: i32,
-        /// Deals (`GameSetup::deals`): strategic resource supply leased for `RESOURCE_DEAL_TURNS`
-        /// (30) turns after the deal takes effect. Positive: proposer supplies recipient; negative:
-        /// recipient supplies proposer. Omitted when empty.
+        /// Deals (`GameSetup::deals`): strategic resources that change hands once, when
+        /// the deal takes effect. Positive: the proposer gives them; negative: the recipient does.
+        /// Omitted when empty.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         resources: Vec<crate::diplomacy::ResourceTerm>,
     },
@@ -189,6 +189,11 @@ pub enum Order {
     SetScienceConversion {
         to: ScienceConversion,
     },
+    /// How much of a material the works leave alone each turn (`stockpile::reserve`); persists.
+    SetReserve {
+        kind: crate::industry::SupplyKind,
+        keep: i32,
+    },
     /// Ranged units only: attack a target within range without moving. No retaliation.
     RangedAttack {
         unit: UnitId,
@@ -199,13 +204,13 @@ pub enum Order {
         unit: UnitId,
     },
     /// Buy Siege for a land military unit in own territory (`rules::siege`): its attacks on a
-    /// city then ignore enemy Walls until it is removed (`RemoveSiege`). Costs no Gold and uses 1
-    /// Iron supply; the unit acts next turn.
+    /// city then ignore enemy Walls until it is removed (`RemoveSiege`). Costs no Gold and 10
+    /// Iron (Steel with Industry); the unit acts next turn.
     UpgradeSiege {
         unit: UnitId,
     },
-    /// Take equipped Siege off a unit in own territory (`rules::siege`): no Gold, frees its Iron for
-    /// later orders this turn; the unit acts next turn.
+    /// Take equipped Siege off a unit in own territory (`rules::siege`): no Gold, and its materials go
+    /// back to the stockpile for later orders this turn; the unit acts next turn.
     RemoveSiege {
         unit: UnitId,
     },

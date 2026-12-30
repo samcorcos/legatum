@@ -404,12 +404,14 @@ fn a_lost_city_freed_by_others_does_not_count() {
     let c = f.s.cities.get_mut(&home).unwrap();
     (c.owner, c.occupied_from) = (P0, None);
     let pos = c.pos;
-    let freed = Event::CityLiberated {
+    let freed_by = |by| Event::CityLiberated {
         city: home,
         from: P1,
         to: P0,
         at: pos,
+        by,
     };
+    let freed = freed_by(None);
     let mut r = start.clone();
     tend(&f.s, &mut r, &m, std::slice::from_ref(&freed));
     assert!(!names(&r).contains(&home), "freed by others");
@@ -438,6 +440,11 @@ fn a_lost_city_freed_by_others_does_not_count() {
     };
     let mut r = start.clone();
     tend(&f.s, &mut r, &m, &[assault(PlayerId(2)), freed.clone()]);
+    assert!(!names(&r).contains(&home));
+    // An ally that marches in frees it, whoever wore the garrison down (#4135).
+    let mut r = start.clone();
+    let ally = freed_by(Some(PlayerId(2)));
+    tend(&f.s, &mut r, &m, &[assault(P0), ally]);
     assert!(!names(&r).contains(&home));
     let mut r = start;
     tend(&f.s, &mut r, &m, &[assault(P0), freed]);

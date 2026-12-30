@@ -12264,7 +12264,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Aztecs": {
@@ -12312,7 +12312,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Byzantium": {
@@ -12366,7 +12366,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Celts": {
@@ -12420,7 +12420,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Egypt": {
@@ -12471,7 +12471,7 @@
           "Hangars hold 3 aircraft"
         ],
         "SteamPower": [
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Germany": {
@@ -12525,7 +12525,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +4 Iron"
+          "Each improved Iron deposit gives 4 more Iron a turn"
         ]
       },
       "Inca": {
@@ -12572,7 +12572,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "India": {
@@ -12626,7 +12626,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Mongols": {
@@ -12680,7 +12680,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Rome": {
@@ -12734,7 +12734,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Russia": {
@@ -12788,7 +12788,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Sparta": {
@@ -12842,7 +12842,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Switzerland": {
@@ -12896,7 +12896,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Improved Iron deposits supply +2 Iron"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       }
     },
@@ -24072,6 +24072,7 @@
       "StockExchange": "Oil",
       "University": "Iron"
     },
+    "cost": 10,
     "eraResources": [
       null,
       "Iron",
@@ -24083,6 +24084,7 @@
       "Oil",
       "Silicon"
     ],
+    "kept": 10,
     "perDeposit": 2,
     "perMine": 1,
     "strategic": [
@@ -24125,8 +24127,7 @@
       "StealthFighter": "Silicon",
       "Tank": "Oil",
       "TrenchInfantry": "Oil"
-    },
-    "unsuppliedStrengthPercent": 25
+    }
   },
   "swissInterestThreshold": 100,
   "swissTollPopulation": 2,
@@ -25071,7 +25072,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -25243,7 +25244,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -25421,7 +25422,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -25599,7 +25600,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -25769,7 +25770,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [],
@@ -25945,7 +25946,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -26116,7 +26117,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -26294,7 +26295,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -26472,7 +26473,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -26650,7 +26651,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -26828,7 +26829,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -27006,7 +27007,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [
@@ -27184,7 +27185,7 @@
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Stealth aircraft cost Silicon instead of Oil",
         "Hangars hold 3 aircraft"
       ],
       "SteamPower": [

@@ -299,6 +299,7 @@ pub(crate) mod tests {
             | Order::SetResearchQueue { .. }
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
+            | Order::SetReserve { .. }
             | Order::RangedAttack { .. }
             | Order::UpgradeUnit { .. }
             | Order::UpgradeSiege { .. }
@@ -1640,6 +1641,7 @@ pub(crate) mod tests {
             vp: 18,
             target: 20,
             victory_hold: None,
+            fought: true,
         }]
         .into();
         v.cities[0]
