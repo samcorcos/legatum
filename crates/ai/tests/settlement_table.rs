@@ -216,6 +216,7 @@ fn a_winner_takes_more_beside_weak_neighbours_and_less_beside_strong_ones() {
 fn last_capitals(w: War) -> World {
     let mut world = stage(w);
     let s = &mut world.s;
+    s.fought = s.teams().into_iter().collect();
     let c = (s.cities.values()).find(|c| c.original_capital && c.owner == C);
     let id = c.expect("C's capital").id;
     let c = s.cities.get_mut(&id).unwrap();
