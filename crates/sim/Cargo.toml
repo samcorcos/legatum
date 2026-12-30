@@ -38,3 +38,7 @@ test = true
 [[example]]
 name = "live_latency_bench"
 test = true
+
+[[example]]
+name = "combat_lab"
+test = true

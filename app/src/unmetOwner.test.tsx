@@ -34,7 +34,7 @@ const view = (met: number[], over: Partial<PlayerView> = {}) => ({
   me: 0, team: 0, turn: 9, width: 4, height: 4,
   tiles: Array.from({ length: 16 }, () => ({ explored: true, visible: false, terrain: 'Hills', ruin: false, owner: 1 })),
   units: [], cities: [], research: { known: [], available: [] }, supply: [],
-  players: [{ id: 0, team: 0, faction: 'India', name: 'You', alive: true }, { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', alive: true }],
+  players: [{ id: 0, team: 0, faction: 'India', name: 'You', era: 1, alive: true }, { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', era: 1, alive: true }],
   diplomacy: { met, relations: [], actions: [], proposals: [] },
   ...over,
 }) as unknown as PlayerView;
