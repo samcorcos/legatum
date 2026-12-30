@@ -1560,7 +1560,7 @@ impl ScriptedBrain {
             .extend(p.active_operation_protected_units());
         allocation
             .protected_units
-            .extend(p.posted_abroad.iter().copied());
+            .extend(p.allocation.protected_units.iter().copied());
         if let Some((city_id, _, _)) = p.active_defend_operation() {
             let ordered_item = orders.iter().rev().find_map(|o| match *o {
                 Order::SetProduction { city, item } if city == city_id => Some(item),
@@ -2032,8 +2032,6 @@ pub(crate) struct Planner<'a> {
     pub assault_attacks: BTreeSet<UnitId>,
     /// Tactical escapes keep their priority through the final movement reservations.
     pub retreats: BTreeSet<UnitId>,
-    /// Units on their way to, or posted on, a partner's land for a mission.
-    pub posted_abroad: BTreeSet<UnitId>,
     /// Sites settlers are headed for this turn (found orders within 3 of each other all fail).
     pub settle_targets: Vec<Hex>,
     /// Sites settlers are walking to (not founding at this turn): candidates for an escort.
@@ -2384,7 +2382,6 @@ impl<'a> Planner<'a> {
             assault_groups: Vec::new(),
             assault_attacks: BTreeSet::new(),
             retreats: BTreeSet::new(),
-            posted_abroad: BTreeSet::new(),
             settle_targets: Vec::new(),
             escort_sites: Vec::new(),
             roman_founder: None,

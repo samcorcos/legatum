@@ -1720,9 +1720,9 @@ impl Planner<'_> {
             .copied()
             .filter(|u| u.military && !data::is_aircraft(u.kind))
             .filter(|u| {
-                !self.has_acted(u.id)
+                u.occupation_lock.is_none()
+                    && !self.has_acted(u.id)
                     && !self.unit_protected_by_allocation(u.id)
-                    && !self.last_defender(u)
             })
             .map(|u| {
                 let soldier = u.kind != UnitKind::Scout;
@@ -1743,6 +1743,10 @@ impl Planner<'_> {
             if needed == 0 {
                 break;
             }
+            // Asked again for each: the unit sent before may have left this one alone.
+            if self.last_defender(u) {
+                continue;
+            }
             land.sort_by_key(|h| (h.distance(u.pos), *h));
             let to = land.iter().copied().find(|&h| {
                 self.exposure_at(h) < u.hp
@@ -1752,22 +1756,33 @@ impl Planner<'_> {
             });
             if let Some(to) = to {
                 self.go_to(u, to);
-                self.posted_abroad.insert(u.id);
+                // Later passes, the defence among them, leave it to its journey.
+                self.allocation.protected_units.insert(u.id);
                 needed -= 1;
             }
         }
     }
 
-    /// Whether `u` alone guards a city of ours that an enemy threatens.
+    /// Whether `u` alone guards a city of ours that an enemy threatens. A unit already ordered
+    /// away guards nothing.
     fn last_defender(&self, u: &UnitView) -> bool {
         self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
             c.pos.distance(u.pos) <= 1
                 && self.ctx.threat[i] > 0
                 && !self.ctx.own_units.iter().any(|o| {
+                    let to = self.orders.iter().find_map(|x| match x {
+                        Order::MoveUnit { unit, to, .. } | Order::MoveUnitPath { unit, to, .. }
+                            if *unit == o.id =>
+                        {
+                            Some(*to)
+                        }
+                        _ => None,
+                    });
                     o.id != u.id
                         && o.military
                         && o.kind != UnitKind::Scout
                         && o.pos.distance(c.pos) <= 1
+                        && to.is_none_or(|to| to.distance(c.pos) <= 1)
                 })
         }) && u.kind != UnitKind::Scout
     }
