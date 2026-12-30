@@ -85,6 +85,7 @@ test('ranged attack on a city at Peace asks to declare War; Esc and Return keep 
 
   await aimAtCity(page);
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Keep the Peace' })).toBeEnabled();
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   expect(await orders(page)).toEqual([]);

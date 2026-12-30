@@ -71,7 +71,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await expect(p3.locator('.seatbar .cta')).toHaveClass(/cta-call/);
       await p3.getByRole('button', { name: /Answer call to arms/ }).first().click();
       const card = p3.getByTestId('answer-call');
-      await expect(card.locator('h1')).toContainText(/calls? you to war with .+/);
+      await expect(p3.locator('.nt h1')).toContainText(/calls? you to war with .+/);
       await expect(card.locator('.btn.primary')).toHaveCount(1);
       await expect(card.locator('.btn.primary')).toContainText(/^Join .+ war/);
       await p3.mouse.move(4, size.height / 2);
@@ -111,12 +111,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await openDiplomacy(page);
     await page.getByTestId('make-deal').click();
     const terms = page.getByTestId('deal-table');
-    await expect(terms.getByTestId('deal-kind-Peace')).toHaveAttribute('aria-pressed', 'true');
-    await expect(terms.getByText('At War: make Peace first.')).toHaveCount(1);
-    await expect(terms.getByTestId('deal-you-give')).toBeVisible();
-    await expect(terms.getByTestId('deal-they-give')).toBeVisible();
+    // At War there is only Peace to sign: it is in the deal already, on both sides.
+    await expect(terms.locator('.nt-pact')).toHaveCount(0);
+    for (const side of ['deal-you-give', 'deal-they-give']) await expect(terms.getByTestId(side).locator('.nt-sign')).toContainText('Peace');
     // The terms you edit come first: their add buttons and the answer are on screen, not under the cut.
-    for (const el of [terms.getByTestId('deal-they-give').getByRole('button', { name: '+ Gold', exact: true }), terms.getByTestId('deal-verdict')]) {
+    for (const el of [terms.getByTestId('deal-they-give-add-gold'), terms.getByTestId('deal-verdict')]) {
       expect(await el.evaluate((node) => {
         const r = node.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -422,7 +421,7 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     const refuse = card.getByRole('button', { name: 'Decline', exact: true });
     const later = card.getByRole('button', { name: 'Decide later', exact: true });
     const lightInk = await later.evaluate(el => getComputedStyle(el).color);
-    for (const label of ['Accept', 'Counter-offer', 'Decline', 'Decide later']) {
+    for (const label of ['Accept', 'Decline', 'Decide later']) {
       const button = card.getByRole('button', { name: label, exact: true });
       await expect(button).toBeVisible();
       for (const hover of [false, true]) {
@@ -450,6 +449,7 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     await loadFixture(page, JSON.stringify(peaceProposalSave()), 50);
     const card = page.getByTestId('peace-talks');
     await expect(card.getByRole('button', { name: 'Decide later' })).toBeFocused();
+    await expect(card.getByRole('button', { name: 'Decide later' })).toBeEnabled();
     await page.mouse.move(4, 4);
     await shot(page, size, 'initial-safe-focus');
     await page.keyboard.press('Enter');
@@ -460,7 +460,10 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     })).toEqual([]);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
     await expect(card.getByRole('button', { name: 'Decide later' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    await expect(card.getByRole('button', { name: 'Decide later' })).toBeEnabled();
+    // Accept, Decline, Decide later: two steps back.
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
     await expect(card.getByRole('button', { name: 'Accept' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(card).toHaveCount(0);
@@ -480,11 +483,11 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     await expect(card.getByRole('button', { name: 'Accept' })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Decline' })).toBeVisible();
     const layout = await card.evaluate((el) => {
-      const buttons = [...el.querySelectorAll<HTMLButtonElement>('.pt-actions button')];
+      const buttons = [...el.querySelectorAll<HTMLButtonElement>('.nt-acts button')];
       return { buttons: buttons.map((b) => ({ height: b.getBoundingClientRect().height, line: parseFloat(getComputedStyle(b).lineHeight) })),
         lastRowBottom: buttons.at(-1)?.getBoundingClientRect().bottom ?? 0, viewport: innerHeight };
     });
-    expect(layout.buttons).toHaveLength(4);
+    expect(layout.buttons).toHaveLength(3);
     for (const button of layout.buttons) expect(button.height).toBeLessThan(button.line * 2 + 20);
     expect(layout.lastRowBottom).toBeLessThanOrEqual(layout.viewport);
     await shot(page, size, 'peace-card');
