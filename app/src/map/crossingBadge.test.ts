@@ -5,7 +5,7 @@ import type { PlayerView } from '../types';
 import { HEX_SIZE } from './grid';
 import type { CombatPlan, FxClash, FxShot } from './combatFx';
 import { CUE_LEAVE_FADE_MS } from './cues';
-import { CUE_MIN_MS, fxUnits } from './combatFx';
+import { CUE_MIN_MS, fallTimes, fxUnits } from './combatFx';
 import { drawTableFx } from './combatFxTable';
 import { draw, type RenderInput } from './render';
 import { badgeRadius, badgeRect, pieceSpot } from './tableMarks';
@@ -236,6 +236,33 @@ it('projects a melee gun muzzle at contact with stack and lunge offsets, keeps i
   expect(ghFalling).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
   expect(ghGone).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
   expect(sampleGhost(203, false)).toBeNull();
+});
+
+it('draws the blow and the landing at the fallen defender’s stand beside a partner', () => {
+  const { input, at } = shotScene(true);
+  const death = { ...input.fx!.plan.deaths[0]!, atContact: true as const };
+  const clash: FxClash = { attacker: null, defender: death.unit.id, from: hexToPixel(B, HEX_SIZE), to: at, t: death.t, lunge: false, mounted: false, guns: false, atCity: false, hit: true, seed: 3 };
+  const plan = { ...input.fx!.plan, solid: true, shots: [], clashes: [clash], deaths: [death] };
+  input.fx = { plan, t: death.t };
+  input.view.units.push({ ...death.unit, id: 8, kind: 'Settler', military: false });
+  const poser = unitPoser();
+  const sample = (dt: number) => {
+    input.fx!.t = death.t + dt;
+    input.ghosts = fxUnits(plan, input.fx!.t).ghosts;
+    poser.cast(input);
+    input.modeledUnits = poser.pose(input, input.fx!.t).places;
+    vi.mocked(drawTableFx).mockClear();
+    draw(paper(), input);
+    const [, , , table, fell] = vi.mocked(drawTableFx).mock.calls[0]!;
+    return { hit: table.defender!(clash), landing: fell(death) };
+  };
+  const blow = sample(0), { x, y } = input.modeledUnits!.get(death.unit.id)!;
+  expect(Math.abs(x - at.x)).toBeGreaterThan(16);
+  expect(blow.hit).toEqual({ x, y });
+  expect(sample(340).landing).toEqual(blow.hit);
+  expect(sample(744).hit).toEqual(blow.hit);
+  // Smoke from a machine can last longer than its model.
+  expect(sample(fallTimes(plan).gone).landing).toEqual(blow.hit);
 });
 
 it('keeps the resource aside through the fall and times the word to the dying unit alone', () => {
