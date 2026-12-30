@@ -262,10 +262,10 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
     match v.get("save_version").and_then(Value::as_u64) {
         None if carries_rules_49_fields(&v) => upgrade_value_from_49(v),
         None => upgrade_value_from_50(v),
-        Some(49) => upgrade_value_from_49(v),
         Some(n) if (50..u64::from(legatum_core::RULES_VERSION)).contains(&n) => {
             upgrade_value_from_50(v)
         }
+        Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
             "upgrade reads rules {UPGRADABLE_RULES_VERSION} to {}, got {n}",
@@ -727,6 +727,7 @@ mod tests {
         // Rules 202: Blitz and its score are removed (#4223).
         // Rules 203: Provinces (Beta, #4107) replaces Provinces & Outposts; the old beta's city fields are ignored on load.
         // Rules 204: Campaigns (Beta), with private rosters omitted when empty (#4171).
+        // Rules 205: new mission trees, so `mission_edition` is 3 (#4022). New fields are omitted when empty.
         // Later changes are recorded in crates/core/rules-changes/.
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;

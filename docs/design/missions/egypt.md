@@ -4,13 +4,19 @@ In the order of the tree: two missions for each Age. Links to the Web Archive ar
 
 ## Classical Age
 
-### Feed the starving south
+### Bring home the myrrh
 
-Ankhtifi’s tomb text says all of Upper Egypt was dying of hunger and people were eating their children, except in his own province. [Coulon, Famine, UCLA Encyclopedia of Egyptology](https://escholarship.org/content/qt2nv473z9/qt2nv473z9.pdf). He says the south and the north came to him for barley. [Translation quoted at Wikipedia, Ankhtifi](https://en.wikipedia.org/wiki/Ankhtifi).
+The Punt reliefs list “Thirty-one fresh myrrh trees, brought as marvels of Punt” for Amun, and say trees “were taken up in God’s-Land, and set in the ground” in Egypt. [Breasted, Ancient Records of Egypt 2, sections 265, 272 and 295](https://archive.org/stream/ancientrecordsof02brea/ancientrecordsof02brea_djvu.txt).
 
-**Disputed** This is a governor praising himself. Scholars have disputed how bad the famine really was.
+**Disputed** Where Punt was. [NOVA, Where Is Punt?](https://www.pbs.org/wgbh/nova/article/egypt-punt/) (the title was opened, the text seen only in a search extract).
 
-**Trade-off** A small town must stop building to grow by two, and 100 Gold goes to another people.
+### Rush the narrow pass
+
+The officers objected that the road “threatens to be narrow”; the king went “at the head of his army himself”; the enemy fled, leaving horses and chariots; plundering lost the quick capture; the city was then measured and “walled about with a thick wall”. [Breasted, Ancient Records of Egypt 2, from section 421](https://archive.org/stream/ancientrecordsof02brea/ancientrecordsof02brea_djvu.txt).
+
+**Disputed** This is the king’s own account, carved in his temple. How many fought is unknown.
+
+## Medieval Age
 
 ### Pay the tomb builders
 
@@ -18,25 +24,11 @@ The museum that holds the papyrus calls it the first documented strike and quote
 
 **Disputed** None on these points.
 
-**Trade-off** A library goes to one of the smallest towns, which must then stop building to grow while the Gold is kept.
+### Make peace with Hatti
 
-## Medieval Age
+A relief shows the storming of Deper, a town listed under the eighth year, and calls the beaten “the vanquished of Kheta”. Breasted adds that Ramesses “never succeeded in breaking the power” of the Hittites. [Ancient Records of Egypt 3, sections 356 to 369](https://archive.org/stream/ancientrecordsof03brea/ancientrecordsof03brea_djvu.txt). The treaty came in his twenty-first year, and each side pledged to respect the other’s territory and defend it against attack. [PBS, Egypt’s Golden Empire](https://www.pbs.org/empires/egypt/special/virtual_library/ramesses_hittite.html).
 
-### Watch the desert road
-
-The dispatch records the track of 32 men and three donkeys. [Ferreira, Athens Journal of History](https://www.athensjournals.gr/history/2019-5-1-2-Ferreira.pdf). Reports went to an official in Thebes. [Wikipedia, Semna Despatches](https://en.wikipedia.org/wiki/Semna_Despatches).
-
-**Disputed** None on these points.
-
-**Trade-off** Walls and soldiers come before growth in a border town.
-
-### Farm the Fayum
-
-The farmers from the Heliopolite nome wrote to Apollonios in 257 BC about his 10,000 arouras: “there are not a few mistakes”, “because there is no one with experience in agriculture”. [Zenon letters, P.Lond. 1954, tr. Thompson](https://www.attalus.org/docs/zenon_letters.html). Ptolemy II had granted the estate at Philadelphia to Apollonios. [University of Michigan, the Zenon Archive](https://apps.lib.umich.edu/files/collections/papyrus/exhibits/snapshots/Zenon%20Archive/zenon.html), seen in a search extract. The Fayum is a basin in the desert just west of the Nile. [Faiyum Oasis](https://en.wikipedia.org/wiki/Faiyum_Oasis).
-
-**Disputed** It is the farmers’ side. Their quarrel was also about land taken back from them.
-
-**Trade-off** A road, a Mill and two growths go to far land while the river towns wait.
+**Disputed** Where Deper, often written Dapur, stood. That Egypt soon lost it again was found only on Wikipedia, so the card does not say it. The game’s return of the city stands for the frontier both sides accepted.
 
 ## Renaissance Age
 
@@ -46,43 +38,27 @@ People of all walks of life could read and copy, with ink, reed pens and paper s
 
 **Disputed** One historian in the article says its palace setting would have drawn educated visitors more than the general public.
 
-**Trade-off** The university goes to a small town, and the Gold for its paper is not spent on troops.
-
 ### Raise the river regiment
 
-The Bahri Mamluks were slaves, freed after training, named after their barracks on the Nile; mamluks overthrew the sultan Turan Shah. [Metropolitan Museum, The Art of the Mamluk Period](https://web.archive.org/web/2023/https://www.metmuseum.org/toah/hd/maml/hd_maml.htm). Officers killed Turan Shah in May 1250 and chose Shajar al-Durr, a former slave, as sultan. [Encyclopedia.com, Women in World History](https://www.encyclopedia.com/women/encyclopedias-almanacs-transcripts-and-maps/shajar-al-durr-d-1259). He was al-Salih Ayyub’s son. [Al-Muazzam Turanshah](https://en.wikipedia.org/wiki/Al-Muazzam_Turanshah). The raid in the deeds is real too: the sultan’s men dragged galleys overland to cut the crusaders’ food supply. [Joinville](https://sourcebooks.fordham.edu/basis/joinville.asp).
+The Bahri Mamluks were slaves, freed after training and named after their barracks on the Nile, and mamluks took power. [Metropolitan Museum, The Art of the Mamluk Period](https://web.archive.org/web/2023/https://www.metmuseum.org/toah/hd/maml/hd_maml.htm). On 3 September 1260 the Mamluks under Qutuz beat Kitbugha’s Mongols with heavier horsemen. The author calls it the Mongols’ first decisive defeat. [John P. Dunn, EBSCO](https://www.ebsco.com/research-starters/military-history-and-science/battle-ayn-jahlut).
 
-**Disputed** She ruled for a few months, then married the emir Aybak, who took the throne. Power did not pass smoothly to the Bahri regiment.
-
-**Trade-off** Veterans must leave the walls to raid, or the mission never ends.
+**Disputed** The size of the Mongol force and how much the battle changed. The card makes no claim on either.
 
 ## Industrial Age
 
-### Carry the Nile to port
+### Walk a giraffe to Paris
 
-Possibly 300,000 peasants were conscripted in 1819, with 12,000 to 100,000 casualties. [Encyclopedia.com, Mahmudiyya Canal](https://www.encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/mahmudiyya-canal). Within twenty years it had filled with sand. [Wikipedia, Mahmoudiyah Canal](https://en.wikipedia.org/wiki/Mahmoudiyah_Canal). The canal was built to supply food and fresh water, as the second source says.
+The giraffe was a gift from the Pasha of Egypt to Charles X in 1826, captured young in Sudan. [Victoria and Albert Museum](https://collections.vam.ac.uk/item/O287276/zarafa-the-giraffe-furnishing-fabric-unknown/). She walked nearly 900 kilometres from Marseille to Paris, with an Egyptian and a Sudanese attendant. [The Veterinarian](https://theveterinarian.com.au/?p=3670). He wanted French favour to modernise Egypt. [Christian Science Monitor](https://proof.csmonitor.com/1998/0723/072398.feat.feat.10.html). Crowds came along the road. [Irish Times](https://www.irishtimes.com/news/zarafamania-1.142324).
 
-**Disputed** The death toll is very uncertain. The source says casualties, so the card does too.
+**Disputed** Many accounts add that he hoped France would stay out of his war against the Greeks. That was seen only in search extracts, so it is not on the card.
 
-**Trade-off** A far port must grow by four, and an Egyptian city that is growing builds nothing.
+### Let them into the town
 
-### Drill the farmers
+British troops “entered Rosetta without encountering any opposition”, dispersed “among the narrow streets”, and met “a deadly fire” from latticed windows and roofs. They lost 185 killed and 281 wounded, and heads were fixed on stakes in Cairo. [Encyclopædia Britannica 1911, Egypt: History](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Egypt/3_History).
 
-Peasants pulled out front teeth to avoid loading muskets. Mehmed Ali answered that other teeth would serve and that they should be taken anyway. [Fahmy, The Nation and its Deserters](https://www.cambridge.org/core/services/aop-cambridge-core/content/view/D80F42B31DD1CC7937D6ECA4E92DB6DB/S0020859098000236a.pdf/nation_and_its_deserters_conscription_in_mehmed_alis_egypt.pdf).
-
-**Disputed** A regiment made only of maimed men is often mentioned, but was not found in the pages opened.
-
-**Trade-off** A small town must grow by three and raise four regiments, and in Egypt it cannot do both at once.
+**Disputed** None on these points. The garrison served the Ottoman governor, not Muhammad Ali, who was away in the south.
 
 ## Machine Age
-
-### Rescue the old kings
-
-More than fifty mummies went to Cairo by steamer after a two day clearance. Many tombs had been looted, and the bodies were moved for safety. [The Past, The Royal Cache](https://web.archive.org/web/2024/https://the-past.com/shorts/the-picture-desk/the-royal-cache-at-deir-el-bahri-1881/). The Abd el-Rassul family had found the shaft by 1871, perhaps earlier. [Wikipedia, Royal Cache](https://en.wikipedia.org/wiki/Royal_Cache).
-
-**Disputed** Mourners on the river bank are a famous part of the story. The only page found with the scene was weak, so the card leaves it out.
-
-**Trade-off** A far town must grow, which stops work on its University, while three units stand guard there and the borders wait.
 
 ### Dig the Suez Canal
 
@@ -90,25 +66,25 @@ Tens of thousands of peasants dug with picks and shovels under threat of violenc
 
 **Disputed** Some accounts date the end of forced labour to 1864. The number who died is argued over, so the card gives none.
 
-**Trade-off** The canal is a wonder’s worth of Food, and needs two Banks first. Nothing else grows out of that city meanwhile.
+### Drill the farmers
+
+Peasants pulled out front teeth to avoid loading muskets. [Fahmy, The Nation and its Deserters](https://www.cambridge.org/core/services/aop-cambridge-core/content/view/D80F42B31DD1CC7937D6ECA4E92DB6DB/S0020859098000236a.pdf/nation_and_its_deserters_conscription_in_mehmed_alis_egypt.pdf). Ibrahim’s troops stormed Acre on 27 May 1832, and he took his army back to Egypt in 1840 after European powers stepped in. [John P. Dunn, EBSCO](https://ebsco.com/research-starters/history/egypto-turkish-wars).
+
+**Disputed** None on these points. The episode is about forty years earlier than the Machine Age.
 
 ## World War Age
 
-### Take back the canal
-
-Three groups waited to hear “de Lesseps” in Nasser’s speech, then took the company’s offices. [BBC, interview with Ezzat Adel](http://news.bbc.co.uk/2/hi/middle_east/5168698.stm). Officials took over while Nasser spoke, and shareholders were promised payment. [US State Department, FRUS 1955 to 1957, volume 16](https://history.state.gov/historicaldocuments/frus1955-57v16/d1). Other pilots left, Greek pilots stayed, and Egypt kept the canal going. [EBSCO Research Starters](https://www.ebsco.com/research-starters/politics-and-government/egypt-attempts-nationalize-suez-canal).
-
-**Disputed** Britain, France and Israel attacked Egypt that autumn and the canal then closed for months. The card stops before the war, and its deeds ask for no conquest.
-
-**Trade-off** A far town must stop raising soldiers to grow by four, for new people have to run the canal, and its roads must stay open.
-
 ### Lift the temples
 
-The temples were cut up between 1964 and 1968 and rebuilt 65 metres higher, in a campaign by a coalition of fifty countries. [Wikipedia, Nubia campaign](https://en.wikipedia.org/wiki/International_Campaign_to_Save_the_Monuments_of_Nubia). See also [National Geographic](https://www.nationalgeographic.com/history/world-history-magazine/article/egyptian-temples-excavation-abu-simbel). About 70,000 Egyptian and 50,000 Sudanese Nubians were moved. [Encyclopedia.com, Nubians](https://www.encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/nubians).
+Supply roads had to be laid, and the temples were cut into more than a thousand blocks and moved uphill. The new site was opened on 22 September 1968. [National Geographic](https://www.nationalgeographic.com/history/world-history-magazine/article/egyptian-temples-excavation-abu-simbel). Some rescued monuments were given to other nations, the Temple of Dendur among them. [JSTOR Daily](https://daily.jstor.org/an-epic-face-lift-moving-abu-simbel-out-of-the-nile). About 70,000 Egyptian and 50,000 Sudanese Nubians were moved. [Encyclopedia.com, Nubians](https://www.encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/nubians). [UNESCO](https://whc.unesco.org/en/activities/173/) names four gift temples, for Spain, the Netherlands, Italy and the United States (search extract; the page refuses automated readers).
 
 **Disputed** Other counts of the Egyptian Nubians are nearer 50,000.
 
-**Trade-off** Every city stops for the Royal Tomb, while a rival is kept friendly and paid 280 Gold.
+### Take back the canal
+
+Nasser announced the nationalisation on 26 July 1956; Israel attacked on 29 October and Britain and France landed soon after; the United States pressed them to accept a ceasefire. [US State Department](https://history.state.gov/milestones/1953-1960/suez). Port Said was bombarded from the sea. [National Army Museum](https://www.nam.ac.uk/explore/suez-crisis). The British and French were gone by 22 December. [Government of Canada](https://www.canada.ca/en/department-national-defence/services/military-history/history-heritage/past-operations/middle-east/united-nations-emergency-force-i.html).
+
+**Disputed** How many civilians died in Port Said. The Imperial War Museum gives about one thousand (search extract), so the card gives no number. Outside pressure ended the occupation more than fighting did, and the card says so.
 
 ## Modern Age
 
@@ -118,36 +94,28 @@ Subsidies on 25 goods were halved on IMF advice; protests filled 18 and 19 Janua
 
 **Disputed** The number killed is disputed and is not on the card. Historians argue over whether it was a revolt against the IMF or something older.
 
-**Trade-off** A town that is growing builds nothing in Egypt, and the Gold must come in at the same time.
-
 ### Cross the canal
 
-Baki Zaki Youssef had used high pressure water cannon to move sand for the dam at Aswan, and proposed the same for the sand ramparts Israel built after taking Sinai in 1967. On 6 October 1973 the engineers broke through in less than three hours. [The National](https://www.thenationalnews.com/world/mena/baki-zaki-youssef-egyptian-military-engineer-who-became-a-hero-1.745926). The first passage was open in less than an hour, and infantry crossed in waves. [Wikipedia, Operation Badr](https://en.wikipedia.org/wiki/Operation_Badr_(1973)). At the last ceasefire Israeli troops held land on the canal’s west bank. [Yom Kippur War](https://en.wikipedia.org/wiki/Yom_Kippur_War). The treaty of 1979 returned Sinai, the last part in 1982. [History, Yom Kippur War](https://www.history.com/articles/yom-kippur-war).
+High pressure hoses cut some seventy gaps in the sand wall, and Sagger missiles let infantry hit Israeli tanks from cover. [David T. Zabecki, HistoryNet](https://www.historynet.com/slugfest-on-the-suez.htm). The water cannon was an Egyptian engineer’s idea. [The National](https://www.thenationalnews.com/world/mena/baki-zaki-youssef-egyptian-military-engineer-who-became-a-hero-1.745926). At the last ceasefire Israeli troops held land on the west bank. [Yom Kippur War](https://en.wikipedia.org/wiki/Yom_Kippur_War).
 
-**Disputed** Who won the war as a whole is argued over. The card gives both crossings and names no victor.
-
-**Trade-off** A late war for one city puts everything behind it at risk.
+**Disputed** Who won the war as a whole is argued over. The card gives both crossings and names no victor. Fighting for a town, El-Qantarah, was found only on Wikipedia, so no town is named.
 
 ## Future Age
 
-### Harvest the desert sun
-
-As many as 7.2 million panels; summer temperatures that frequently top 38 degrees strain the inverters, and sand on the panels lowers their output. [IEEE Spectrum](https://spectrum.ieee.org/egypts-massive-18gw-benban-solar-park-nears-completion). The 37 square kilometre plot near Aswan lies in desert uninhabited for millennia. [IFC](https://www.ifc.org/en/stories/2010/benban-solar-park-egypt).
-
-**Disputed** Its capacity is given as anything from 1.5 to 1.8 gigawatts, so the card gives none.
-
-**Trade-off** The laboratory and five growths go to a far town that has little else to offer.
-
 ### Reunite the treasure
 
-Almost the entire collection, over 4,500 artefacts, was displayed together for the first time since the tomb was found in 1922. [Agence France-Presse in Al-Monitor](https://www.al-monitor.com/originals/2025/11/king-tuts-collection-displayed-first-time-egypts-grand-museum). The opening ceremony in Giza was on 1 November 2025. [NBC News](https://www.nbcnews.com/world/africa/egypt-ancient-pharaoh-tutankhamun-grand-museum-giza-pyramids-rcna240005).
+Some 160 pieces went from the old Egyptian Museum in Cairo to the Grand Egyptian Museum in 2025, part of a plan to show the whole collection in one place. [The Art Newspaper](https://www.theartnewspaper.com/2025/05/14/over-160-tutankhamun-treasures-have-arrived-at-the-grand-egyptian-museum). Almost the entire collection was displayed together for the first time since 1922. [Agence France-Presse in Al-Monitor](https://www.al-monitor.com/originals/2025/11/king-tuts-collection-displayed-first-time-egypts-grand-museum). The opening ceremony was on 1 November 2025. [NBC News](https://www.nbcnews.com/world/africa/egypt-ancient-pharaoh-tutankhamun-grand-museum-giza-pyramids-rcna240005). Another 122 pieces came from the Luxor Museum (Ahram, search extract).
 
 **Disputed** Counts of the objects run from 4,500 to more than 5,300, so the card gives none.
 
-**Trade-off** A fortune sits unspent, two rivals must be kept friendly, and the capital grows when it could build.
+### Trade land for peace
 
-## Three weakest missions
+The treaty was signed on 26 March 1979. [US State Department](https://history.state.gov/milestones/1977-1980/camp-david). Israel withdrew from almost all of Sinai in 1982 and kept Taba until an award in Egypt’s favour. [MIT Cascon, Taba Strip](https://web.mit.edu/cascon-project/cases/case_tas.html). Turkey gave the United Nations a copy of the treaty between Hattusili and Ramesses in 1970, and it hangs near the Security Council. [UN Photo](https://media.un.org/photo/en/asset/oun7/oun7755654).
 
-- **Farm the Fayum** is close to ordinary settling, saved by the distance.
-- **Rescue the old kings** uses a University to stand for a museum.
-- **Harvest the desert sun** is a builder’s mission. The game has no solar power.
+**Disputed** Jordan and Saudi Arabia did not support the accords behind the treaty. The player does what Israel did, not what Egypt did, and the card says so.
+
+## Weakest links between story and deed
+
+- **Trade land for peace** has the player do what the other side did in 1979.
+- **Take back the canal** asks for an army where pressure from abroad did more.
+- **Drill the farmers** is a story of the 1830s in the Machine Age.

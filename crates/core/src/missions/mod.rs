@@ -14,10 +14,12 @@ mod auto;
 pub mod fixture;
 pub(crate) use auto::{fill, wants};
 pub mod grammar;
+pub mod targets;
 pub mod text;
 pub mod trees;
 
 pub use grammar::*;
+pub use targets::{Retarget, Target, TargetView};
 
 use crate::bitset::BitSet;
 use crate::events::{Defender, Event};
@@ -32,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// record keeps its counts by the deed's place and its mission by the slot, so a game begun with
 /// other trees would be misread. **Raise it whenever a tree's deeds or slots change**; a test
 /// (`the_edition_changes_with_the_deeds`) fails until you do.
-pub const EDITION: u32 = 2;
+pub const EDITION: u32 = 3;
 
 /// Why a saved game's missions can't be read here: they are of other trees than these.
 pub fn check_edition(state: &GameState) -> Result<(), String> {
@@ -305,10 +307,15 @@ pub struct MissionRecord {
     /// The city works on it by itself (`auto`). Off for AI empires, which plan their own builds.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto: bool,
-    /// Rival cities already counted, so trading one city back and forth counts once.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub taken: BTreeSet<CityId>,
-    /// `Gift` only: the Gold given to each rival team, less what that team gave this empire's team.
+    /// The rival cities `Take` names, in the order they were named.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<Target>,
+    /// Units on a `Voyage` or a `Tour`, and the cities each has been to since it left the
+    /// mission's city. A voyage notes its own city once it is far enough out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub travellers: BTreeMap<UnitId, BTreeSet<CityId>>,
+    /// `Gift` and `Subsidy`: the Gold given to each rival team, less what that team gave this
+    /// empire's team.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub gifts: BTreeMap<TeamId, i32>,
     /// While it is done again elsewhere: the city it was completed in, and its name. Giving up
@@ -391,14 +398,22 @@ pub fn locked(state: &GameState, p: PlayerId, slot: Slot) -> Option<String> {
     }
     let faction = state.player(p).faction;
     let mut needs = slot.needs().peekable();
+    // Nobody is shut out for good: an Age later the pair opens to everyone.
     let open = needs.peek().is_none()
+        || state.world_age > slot.age()
         || needs.any(|s| record(state, p, s).is_some_and(|r| r.done.is_some()));
     (!open).then(|| {
         let names: Vec<String> = slot
             .needs()
             .map(|s| format!("“{}”", s.mission(faction).name))
             .collect();
-        format!("Finish {} first", names.join(" or "))
+        let names = names.join(" or ");
+        if slot.chapter == CHAPTERS {
+            format!("Finish {names} first")
+        } else {
+            let next = text::age_title(slot.age() + 1);
+            format!("Finish {names}, or wait for the {next}")
+        }
     })
 }
 
@@ -589,6 +604,13 @@ pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<Str
             data::building_name_for(state.player(p).faction, b)
         ));
     }
+    if let Some((_, aim, _, terms)) = targets::take(mission) {
+        let other = targets::elsewhere(state, p, mission);
+        let known = targets::choose(state, p, c.pos, aim, terms, 1, &other).len();
+        if known == 0 {
+            return Some("No other rival city you know can be named".into());
+        }
+    }
     // A city where everything is done already is welcome: the mission scores next turn. Refusing
     // it could close a wonder's mission for good, for no other city may begin that one.
     None
@@ -618,7 +640,11 @@ fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> 
         counts: vec![0; mission.deeds.len()],
         ran: None,
         auto: state.player(p).is_human,
-        taken: BTreeSet::new(),
+        targets: targets::take(mission).map_or_else(Vec::new, |(_, aim, n, terms)| {
+            let other = targets::elsewhere(state, p, mission);
+            targets::choose(state, p, c.pos, aim, terms, n, &other)
+        }),
+        travellers: BTreeMap::new(),
         gifts: BTreeMap::new(),
         done_in: None,
     }
@@ -678,6 +704,7 @@ pub(crate) fn apply_order(
     let mut fresh = fresh_record(state, p, &state.cities[&city], mission);
     fresh.done = done;
     fresh.done_in = done_in;
+    let named = fresh.targets.clone();
     events.push(Event::MissionBegun {
         player: p,
         chapter,
@@ -687,6 +714,20 @@ pub(crate) fn apply_order(
     });
     let auto = fresh.auto;
     state.player_mut(p).missions.insert(slot.key(), fresh);
+    if sight.is_none() {
+        for t in named {
+            events.push(Event::MissionTarget {
+                player: p,
+                chapter,
+                route,
+                city: Some(t.city),
+                name: t.name,
+                owner: Some(t.owner),
+                old: None,
+                why: Retarget::Found,
+            });
+        }
+    }
     auto::release(state, freed, planning, events);
     if auto {
         auto::take_up(state, p, slot, sight, events);
@@ -798,16 +839,35 @@ fn progress(
         }
         Deed::Peace(turns) => of(counted, turns as i32),
         Deed::Friends(n) => of(friends(state, p), n.min(rival_teams(state, p)).max(1)),
-        Deed::Conquer(n) | Deed::Camps(n) | Deed::Found(n) | Deed::Work(_, n) => {
-            of(counted, n as i32)
+        Deed::Found(n) | Deed::Work(_, n) | Deed::Buy(n) => of(counted, n as i32),
+        // How far each city is stands beside its name (`MissionView::targets`).
+        Deed::Take { cities, .. } => of(
+            (r.targets.iter().filter(|t| t.done).count() as i32).min(cities.into()),
+            cities.into(),
+        ),
+        Deed::Ring(n) => {
+            let closed = r.targets.iter().any(|t| t.ringed);
+            let (have, need) = targets::ring_now(state, p, r, n);
+            DeedProgress {
+                done: closed,
+                ..of(if closed { need } else { have.min(need - 1) }, need)
+            }
         }
+        Deed::Rout { units, .. } => of(counted, units as i32),
+        Deed::Encamp { units, turns } => DeedProgress {
+            now: Some((units_encamped(state, p), units)),
+            ..of(counted, turns as i32)
+        },
+        Deed::Tribute(n) | Deed::Subsidy(n) => of(counted, n),
+        Deed::Voyage(_) => of(counted, 2),
+        Deed::Tour(n) => of(counted, n + 1),
         Deed::Link(n) => of(
             crate::limited_wars::owned_cities(state, p)
                 .filter(|o| o.id != c.id && joined(state, p, c.pos, o.pos, sight))
                 .count() as i32,
             n,
         ),
-        Deed::Repel(n) | Deed::Raid(n) => of(counted, n as i32),
+        Deed::Raid(n) => of(counted, n as i32),
         Deed::Gift(n) => of(counted, n),
         Deed::Abroad { units, turns } => DeedProgress {
             now: Some((units_abroad(state, p), units)),
@@ -979,6 +1039,39 @@ fn units_abroad(state: &GameState, p: PlayerId) -> i32 {
         .count() as i32
 }
 
+/// Military units of `p` on land of empires it is at War with.
+fn units_encamped(state: &GameState, p: PlayerId) -> i32 {
+    state
+        .units_of(p)
+        .filter(|u| rules::is_military(u.kind) && on_enemy_land(state, p, u.pos))
+        .count() as i32
+}
+
+fn on_enemy_land(state: &GameState, p: PlayerId, at: Hex) -> bool {
+    state
+        .map
+        .get(at)
+        .and_then(|t| t.owner)
+        .is_some_and(|o| !o.is_barbarian() && state.at_war(p, o))
+}
+
+/// Gold a rival paid at once in a treaty that ended a War. Called as it is paid: the treaties
+/// take effect after missions are counted.
+pub(crate) fn tribute(state: &mut GameState, to: PlayerId, amount: i32) {
+    let faction = state.player(to).faction;
+    for slot in Slot::all() {
+        let deeds = slot.mission(faction).deeds;
+        let Some(i) = deeds.iter().position(|d| matches!(d, Deed::Tribute(_))) else {
+            continue;
+        };
+        let missions = &mut state.player_mut(to).missions;
+        if let Some(r) = missions.get_mut(&slot.key()).filter(|r| r.active) {
+            r.counts.resize(deeds.len(), 0);
+            r.counts[i] = r.counts[i].saturating_add(amount.max(0) as u32);
+        }
+    }
+}
+
 /// Other teams still in the game: nobody can befriend more than these.
 fn rival_teams(state: &GameState, p: PlayerId) -> i32 {
     let team = state.team_of(p);
@@ -1064,6 +1157,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
     let mut started = Vec::new();
     let mut running = BTreeSet::new();
     for (p, faction) in players {
+        let claims = rout_claims(state, p, faction, events);
         for slot in Slot::all() {
             let Some(r) = record(state, p, slot) else {
                 continue;
@@ -1097,7 +1191,50 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     continue;
                 }
                 let mission = slot.mission(faction);
-                count(state, p, &mut r, mission, events);
+                let own_kills: Vec<Event> = events
+                    .iter()
+                    .filter(|e| {
+                        !matches!(e, Event::UnitDestroyed { unit, .. }
+                            if claims.get(unit).is_some_and(|by| *by != slot))
+                    })
+                    .cloned()
+                    .collect();
+                let seen = if claims.is_empty() {
+                    &*events
+                } else {
+                    &own_kills
+                };
+                count(state, p, &mut r, mission, seen);
+                let before: Vec<CityId> = r
+                    .targets
+                    .iter()
+                    .filter(|t| t.done)
+                    .map(|t| t.city)
+                    .collect();
+                let changes = targets::tend(state, p, &mut r, mission, events);
+                // Written down at once, so moving the mission cannot name the same city again.
+                for t in &r.targets {
+                    if t.done && !before.contains(&t.city) {
+                        let war = targets::war_with(state, p, t.owner);
+                        state.player_mut(p).mission_cities.insert(t.city, war);
+                    }
+                }
+                for change in changes {
+                    let (old, why) = change
+                        .old
+                        .map_or((None, Retarget::Found), |(name, why)| (Some(name), why));
+                    let new = change.new.as_ref();
+                    news.push(Event::MissionTarget {
+                        player: p,
+                        chapter: slot.chapter,
+                        route: slot.route,
+                        city: new.map(|t| t.city),
+                        name: new.map_or_else(String::new, |t| t.name.clone()),
+                        owner: new.map(|t| t.owner),
+                        old,
+                        why,
+                    });
+                }
                 // Never on the turn it begins: a rival gets to see it under way.
                 let complete = r.started < state.turn
                     && mission
@@ -1117,7 +1254,8 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     r.active = false;
                     r.scoring = true;
                     r.counts.clear();
-                    r.taken.clear();
+                    r.targets.clear();
+                    r.travellers.clear();
                     r.gifts.clear();
                     r.done_in = None;
                     let prize = (!again).then(|| award(state, p, r.city, mission.prize));
@@ -1243,21 +1381,193 @@ fn award(state: &mut GameState, p: PlayerId, city: CityId, prize: Prize) -> Priz
 }
 
 /// Whether `p` had a part this turn in fighting `unit`: a kill by somebody else is not its deed.
-fn fought(events: &[Event], p: PlayerId, unit: UnitId) -> bool {
+/// `by` asks for one of its units of that class; a city's own shot is of none.
+fn fought(
+    state: &GameState,
+    events: &[Event],
+    p: PlayerId,
+    unit: UnitId,
+    by: Option<UnitClass>,
+) -> bool {
+    // A unit that fell in the same fight is known by its own end.
+    let kind = |id: UnitId| {
+        state.units.get(&id).map(|u| u.kind).or_else(|| {
+            events.iter().find_map(|e| match e {
+                Event::UnitDestroyed {
+                    unit, unit_kind, ..
+                } if *unit == id => Some(*unit_kind),
+                _ => None,
+            })
+        })
+    };
+    let ours = |id: Option<UnitId>| {
+        by.is_none_or(|class| id.and_then(kind).and_then(data::unit_class) == Some(class))
+    };
     events.iter().any(|e| match e {
         Event::Battle {
             attacker,
             attacker_owner,
             defender,
+            air_strike,
             ..
         } => match defender {
             Defender::Unit {
                 unit: hit, owner, ..
-            } => (*attacker_owner == p && *hit == unit) || (*owner == p && *attacker == unit),
-            Defender::City { owner, .. } => *owner == p && *attacker == unit,
+            } => {
+                // An aircraft is not among the units on the map, so its class is read here.
+                let struck = if *air_strike {
+                    by.is_none_or(|class| class == UnitClass::Air)
+                } else {
+                    ours(attacker.unit())
+                };
+                (*attacker_owner == p && *hit == unit && struck)
+                    || (*owner == p && *attacker == unit && ours(Some(*hit)))
+            }
+            Defender::City { owner, .. } => *owner == p && *attacker == unit && by.is_none(),
         },
         _ => false,
     })
+}
+
+/// The rival unit whose end `e` tells, if it counts for a `Rout` begun in `c`. Scouts never do.
+fn routed(
+    state: &GameState,
+    events: &[Event],
+    p: PlayerId,
+    c: &City,
+    e: &Event,
+    by: Option<UnitClass>,
+    place: Place,
+) -> Option<UnitId> {
+    let Event::UnitDestroyed {
+        unit,
+        owner,
+        unit_kind,
+        at,
+        ..
+    } = e
+    else {
+        return None;
+    };
+    let counts = !owner.is_barbarian()
+        && !state.same_team(p, *owner)
+        && *unit_kind != UnitKind::Scout
+        && rules::is_military(*unit_kind)
+        && placed(state, p, c, *owner, *at, place)
+        && fought(state, events, p, *unit, by);
+    counts.then_some(*unit)
+}
+
+/// One destroyed unit never pays for two missions: which mission each one counts for when two
+/// under way ask for a `Rout`, the one begun first until it has enough.
+fn rout_claims(
+    state: &GameState,
+    p: PlayerId,
+    faction: Faction,
+    events: &[Event],
+) -> BTreeMap<UnitId, Slot> {
+    let mut under_way: Vec<_> = Slot::all()
+        .filter_map(|s| {
+            let r = record(state, p, s).filter(|r| r.active)?;
+            let deeds = s.mission(faction).deeds.iter().enumerate();
+            let (i, units, by, place) = deeds.into_iter().find_map(|(i, d)| match *d {
+                Deed::Rout { units, by, place } => Some((i, units, by, place)),
+                _ => None,
+            })?;
+            let left = units.saturating_sub(r.counts.get(i).copied().unwrap_or(0));
+            Some((r.started, s, state.cities.get(&r.city)?, left, by, place))
+        })
+        .collect();
+    let mut claims = BTreeMap::new();
+    if under_way.len() < 2 {
+        return claims;
+    }
+    under_way.sort_by_key(|(started, slot, ..)| (*started, slot.key()));
+    for e in events {
+        for (_, slot, c, left, by, place) in &mut under_way {
+            if *left > 0
+                && let Some(unit) = routed(state, events, p, c, e, *by, *place)
+            {
+                *left -= 1;
+                claims.insert(unit, *slot);
+                break;
+            }
+        }
+    }
+    claims
+}
+
+/// Whether a unit of `owner` destroyed `at` fell in the right place for a `Rout` begun in `c`.
+fn placed(
+    state: &GameState,
+    p: PlayerId,
+    c: &City,
+    owner: PlayerId,
+    at: Hex,
+    place: Place,
+) -> bool {
+    let land = state.map.get(at).and_then(|t| t.owner);
+    match place {
+        Place::Anywhere => true,
+        Place::Home => at.distance(c.pos) <= HOME_RANGE,
+        // The War may have ended this very turn, so the dead unit's own land counts as it is.
+        Place::TheirLand => {
+            land.is_some_and(|o| state.same_team(o, owner)) || on_enemy_land(state, p, at)
+        }
+    }
+}
+
+/// Whether `to` was at War with an empire this turn while `p` is at Peace with both. A War that
+/// ends the very turn the Gold arrives still counts.
+fn fights_for_us(state: &GameState, p: PlayerId, to: PlayerId, events: &[Event]) -> bool {
+    let ended = |q: PlayerId| {
+        events.iter().any(|e| {
+            matches!(e, Event::PeaceEstablished { relation }
+                if relation.between(state.team_of(to), state.team_of(q)))
+        })
+    };
+    !state.at_war(p, to)
+        && state.players.iter().any(|q| {
+            q.alive
+                && !state.same_team(p, q.id)
+                && !state.same_team(to, q.id)
+                && (state.at_war(to, q.id) || ended(q.id))
+                && !state.at_war(p, q.id)
+        })
+}
+
+/// Follow the units that left the mission's city: `note` marks where each has been.
+fn travel(
+    state: &GameState,
+    p: PlayerId,
+    r: &mut MissionRecord,
+    c: &City,
+    note: impl Fn(&crate::state::Unit, &mut BTreeSet<CityId>),
+) {
+    r.travellers.retain(|u, _| state.units.contains_key(u));
+    for u in state.units_of(p) {
+        if u.pos.distance(c.pos) <= 1 {
+            r.travellers.entry(u.id).or_default();
+        }
+        if let Some(been) = r.travellers.get_mut(&u.id) {
+            note(u, been);
+        }
+    }
+}
+
+/// The most cities one traveller has been to (`stops` at most), and one more when it is back.
+fn travelled(state: &GameState, r: &MissionRecord, c: &City, n: u32, stops: u32) -> u32 {
+    let best = r.travellers.iter().map(|(u, been)| {
+        let seen = been.len() as u32;
+        let back = state.units[u].pos.distance(c.pos) <= 1;
+        seen.min(stops) + u32::from(seen >= stops && back)
+    });
+    // The journey stays done once made.
+    if n > stops {
+        n
+    } else {
+        best.max().unwrap_or(0)
+    }
 }
 
 /// A unit unlocked ahead of the empire's era counts too. The era is zero-based.
@@ -1298,8 +1608,15 @@ fn count(
     events: &[Event],
 ) {
     let c = &state.cities[&r.city];
+    // Treaties are made after every gift, and `diplomacy::move_deal_gold` keeps their Gold out of
+    // the hoard itself.
+    let treaties = events
+        .iter()
+        .position(|e| matches!(e, Event::ProposalAccepted { .. }))
+        .unwrap_or(events.len());
+    let gifts = &events[..treaties];
     // Gold a gift brought in was not earned, so the hoard starts that much higher.
-    for e in events {
+    for e in gifts {
         if let Event::GoldGiven { to, amount, .. } = e
             && *to == p
         {
@@ -1319,27 +1636,53 @@ fn count(
             Deed::Garrison { units, turns } => run(turns, units_at(state, p, c, |_| true) >= units),
             Deed::Peace(turns) => run(turns, !at_war_with_anyone(state, p)),
             Deed::Abroad { units, turns } => run(turns, units_abroad(state, p) >= units),
-            Deed::Repel(_) => {
+            Deed::Rout { by, place, .. } => {
+                n + seen(&|e| routed(state, events, p, c, e, by, place).is_some())
+            }
+            Deed::Encamp { units, turns } => run(turns, units_encamped(state, p) >= units),
+            Deed::Voyage(tiles) => {
+                travel(state, p, r, c, |u, been| {
+                    if u.pos.distance(c.pos) >= tiles {
+                        been.insert(c.id);
+                    }
+                });
+                travelled(state, r, c, n, 1)
+            }
+            Deed::Tour(cities) => {
+                travel(state, p, r, c, |u, been| {
+                    let here = crate::limited_wars::owned_cities(state, p)
+                        .find(|o| o.id != c.id && o.pos.distance(u.pos) <= 1);
+                    been.extend(here.map(|o| o.id));
+                });
+                travelled(state, r, c, n, cities as u32)
+            }
+            Deed::Buy(_) => {
                 n + seen(&|e| {
-                    matches!(e, Event::UnitDestroyed { unit, owner, at, .. }
-                        if !state.same_team(p, *owner)
-                            && state.at_war(p, *owner)
-                            && at.distance(c.pos) <= REPEL_RANGE
-                            && fought(events, p, *unit))
+                    matches!(e, Event::CityBought { buyer, seller, .. }
+                        if *buyer == p && !state.same_team(p, *seller))
                 })
             }
             Deed::Raid(_) => {
                 n + seen(&|e| matches!(e, Event::TilePillaged { raider, .. } if *raider == p))
             }
             // Two rivals who swap the same Gold have given nothing.
-            Deed::Gift(_) => {
+            Deed::Gift(_) | Deed::Subsidy(_) => {
                 let team = state.team_of(p);
-                for e in events {
+                let subsidy = matches!(deed, Deed::Subsidy(_));
+                // Gold paid in a deal buys something, so it is no gift; Gold that comes back in
+                // one still undoes a gift.
+                for (i, e) in events.iter().enumerate() {
                     let Event::GoldGiven { from, to, amount } = e else {
                         continue;
                     };
+                    if *from == p && i >= treaties {
+                        continue;
+                    }
                     let (giver, taker) = (state.team_of(*from), state.team_of(*to));
                     let (rival, change) = if *from == p && taker != team {
+                        if subsidy && !fights_for_us(state, p, *to, events) {
+                            continue;
+                        }
                         (taker, *amount)
                     } else if taker == team && giver != team {
                         (giver, -*amount)
@@ -1353,46 +1696,8 @@ fn count(
                     .values()
                     .fold(0, |sum: u32, net| sum.saturating_add((*net).max(0) as u32))
             }
-            Deed::Camps(_) => {
-                n + seen(&|e| matches!(e, Event::BarbarianCampCleared { by, .. } if *by == p))
-            }
             Deed::Found(_) => {
                 n + seen(&|e| matches!(e, Event::CityFounded { owner, .. } if *owner == p))
-            }
-            Deed::Conquer(_) => {
-                for e in events {
-                    match e {
-                        Event::CityCaptured { city, from, to, .. }
-                        | Event::CityBought {
-                            city,
-                            seller: from,
-                            buyer: to,
-                            ..
-                        } if *to == p && !from.is_barbarian() && !state.same_team(p, *from) => {
-                            // Taking back your own city is not a conquest.
-                            if state
-                                .cities
-                                .get(city)
-                                .is_none_or(|c| !state.same_team(p, c.founder))
-                            {
-                                r.taken.insert(*city);
-                            }
-                        }
-                        // The Celts sack the cities they take.
-                        Event::CityRazed {
-                            city,
-                            from,
-                            by,
-                            ordered: false,
-                            bombed: false,
-                            ..
-                        } if *by == p && !from.is_barbarian() && !state.same_team(p, *from) => {
-                            r.taken.insert(*city);
-                        }
-                        _ => {}
-                    }
-                }
-                r.taken.len() as u32
             }
             Deed::Treasury(need) => n.max(saved(state, p, r).clamp(0, need) as u32),
             // Trained or bought in this city: a prize or a unit from elsewhere is not.
@@ -1473,6 +1778,9 @@ pub struct MissionCity {
     /// What the city would build first for it, by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ProductionItem>,
+    /// The rival cities the mission would name if it began here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<TargetView>,
 }
 
 /// A mission as `PlayerView` shows it. The static part (names, history, rules) is
@@ -1504,6 +1812,14 @@ pub struct MissionView {
     /// The use of this building in a later mission. Show only with an actual building payout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prize_use: Option<String>,
+    /// The rival cities it names. Public, as far as you know the city and have met its owner.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<TargetView>,
+    /// Your own units on its `Voyage` or `Tour`, with the cities each has been to since it left.
+    /// A voyage notes the mission's own city once the unit is far enough out.
+    /// A list, since a view inside a tagged request can't be read back with numbers as keys.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub travellers: Vec<(UnitId, BTreeSet<CityId>)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
     /// What its city builds next for it, by itself. Your own missions only.
@@ -1577,6 +1893,17 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                 next: r
                     .filter(|r| own && r.active && r.auto)
                     .and_then(|r| auto::next_item(state, q.id, r, mission, Some(visible), &[])),
+                targets: r
+                    .filter(|r| r.active)
+                    .and_then(|r| {
+                        let (_, aim, _, _) = targets::take(mission)?;
+                        Some(targets::views(state, me, q.id, aim, &r.targets))
+                    })
+                    .unwrap_or_default(),
+                travellers: r
+                    .filter(|r| own && r.active)
+                    .map(|r| r.travellers.clone().into_iter().collect())
+                    .unwrap_or_default(),
                 deeds,
                 stand_in: own.then(|| stand_in(state, me, mission)).flatten(),
                 cities: if own && open {
@@ -1604,12 +1931,16 @@ fn host_cities(
         .map(|c| {
             let blocker = city_blocker(state, p, slot, c.id);
             let mut next = None;
+            let mut targets = Vec::new();
             // Another mission in the way does not hide where the deeds stand: stopping that one
             // this turn frees the city.
             let here = record(state, p, slot).is_some_and(|r| r.active && r.city == c.id);
             let fits = blocker.is_none() || (!here && unfit(state, p, slot, c).is_none());
             let deeds: Vec<DeedProgress> = if fits {
                 let fresh = fresh_record(state, p, c, mission);
+                if let Some((_, aim, _, _)) = targets::take(mission) {
+                    targets = targets::views(state, p, p, aim, &fresh.targets);
+                }
                 if fresh.auto {
                     next = auto::next_item(state, p, &fresh, mission, Some(visible), &[]);
                 }
@@ -1647,6 +1978,7 @@ fn host_cities(
                     blocker,
                     deeds,
                     next,
+                    targets,
                 },
             )
         })

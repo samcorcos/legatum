@@ -36,7 +36,11 @@ function scene() {
   const at = (h: Hex) => { const r = h.r, c = h.q + Math.floor((r - (r & 1)) / 2); return c < 0 || r < 0 || c >= W || r >= H ? -1 : r * W + c; };
   const terrainAt = (h: Hex): string | null => { const i = at(h); return i < 0 ? null : g.terrain[i]; };
   const taken = (h: Hex) => g.units.some((u) => hexEq(u.pos, h)) || g.cities.some((c) => hexEq(c.pos, h)) || g.resource?.[at(h)] || g.wonder?.[at(h)] || g.ruin?.[at(h)];
-  const used: Hex[] = [];
+  // Reserve the original contrast scene before choosing the other shots. Resource placement
+  // changes which woods the search leaves available, even when this wood has not changed.
+  const lone = { q: 21, r: 7 };
+  if (taken(lone) || within(lone, 1).some((h) => terrainAt(h) !== 'Forest')) throw new Error('Expected a free tile surrounded by forest');
+  const used: Hex[] = [lone];
   /** The tile of a terrain with the most same-terrain tiles within two steps and no city, unit or resource near, far from tiles already used. */
   const interior = (t: string, minGap = 6): Hex => {
     let best: Hex | null = null, bestScore = -1;
@@ -67,8 +71,6 @@ function scene() {
   });
   // A Settler beside a wood, for the Settle lens.
   const settler = spawnUnit(g, 0, 'Settler', interior('Plains', 4), false);
-  // A lone Spearman in the deepest remaining wood, for the contrast check.
-  const lone = interior('Forest');
   spawnUnit(g, 0, 'Spearman', lone, false);
   const ownerScout = interior('Desert');
   const enemyScout = spawnUnit(g, 2, 'Scout', ownerScout, false);
