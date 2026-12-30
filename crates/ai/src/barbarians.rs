@@ -54,8 +54,7 @@ impl Planner<'_> {
                 }
             }
         }
-        let rome_barb_hunter =
-            self.faction == Faction::Rome && self.hard_defense() && self.rome_wants_more_cities();
+        let rome_barb_hunter = self.faction == Faction::Rome && self.rome_wants_more_cities();
         let rome_camp_cities = self.rome_camp_cities_on();
         let mut camps: Vec<(bool, bool, i32, Hex, bool)> = self
             .view()
