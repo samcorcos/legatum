@@ -558,21 +558,24 @@ def poses():
         # with a short rebound, while the bonnet springs open on the hinge under the windscreen.
         jump = 1.12 * math.sin(math.pi * min(t / 0.24, 1))
         flat = ease(t, 0.12, 0.36)
-        heel = 3 * ease(t, 0, 0.1) - 9 * flat + 1.3 * sway(t - 0.36, 3, 7)
-        nose = 2.5 * ease(t, 0, 0.1) - 5.5 * flat + 0.9 * sway(t - 0.36, 3, 7)
-        truck = spin(0, nose, seat, [0, 0, jump - 0.2 * flat]) @ spin(1, heel, seat)
+        heel = 3 * ease(t, 0, 0.1) - 16 * flat + 1.3 * sway(t - 0.36, 3, 7)
+        nose = 2.5 * ease(t, 0, 0.1) - 5.75 * flat + 0.9 * sway(t - 0.36, 3, 7)
+        truck = spin(0, nose, seat, [0, 0, jump - 0.35 * flat]) @ spin(1, heel, seat)
         # The bent mount slews to the right as the rack drops. Keep all ten rounds in their tubes.
-        mount = spin(2, 19 * ease(t, 0.1, 0.41), pivot) @ spin(1, -6 * flat, pivot)
-        put(first + i, truck, 4 * ease(t, 0, 0.1) - 43 * ease(t, 0.1, 0.41) + 3 * sway(t - 0.41, 3, 8), mount=mount)
+        mount = spin(2, 65 * ease(t, 0.06, 0.48), pivot) @ spin(1, -6 * flat, pivot)
+        put(first + i, truck, 4 * ease(t, 0, 0.1) - 52 * ease(t, 0.1, 0.41) + 3 * sway(t - 0.41, 3, 8), mount=mount)
         lid = 79 * ease(t, 0, 0.17) - 11 * ease(t, 0.17, 0.34) + 4 * sway(t - 0.34, 3, 7)
         out[first + i, HOOD] = truck @ spin(0, lid, hinge)
         for k in range(6):
             hub = np.array([TRACK * (1, -1)[k % 2], AXLES[k // 2], R]) * SCALE + low
             # The wheels follow their axles in the air. On landing the springs take up the difference in height.
             at = truck[:3, :3] @ hub + truck[:3, 3]
-            squash = 0.56 * flat if k == BURST else 0
-            at[2] += flat * (hub[2] - R * SCALE * squash - at[2])
-            wheel = np.diag([1 + 0.3 * squash, 1, 1 - squash, 1])
+            # The burst wheel folds nearly flat under the cab. Allow for the width of the tyre as it comes down.
+            bend = 84 * flat if k == BURST else 0
+            wheel = spin(1, -bend)
+            height = HALF * abs(wheel[2, 0]) + R * wheel[2, 2]
+            ground = low[2] + height * SCALE
+            at[2] = max(ground, at[2] + flat * (ground - at[2]))
             wheel[:3, 3] = at - wheel[:3, :3] @ hub
             out[first + i, ROLLS + k] = wheel
 
