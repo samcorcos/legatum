@@ -2,7 +2,7 @@
 
 Date: 2026-12-30  
 Issue: [#3937](https://github.com/samcorcos/legatum/issues/3937)  
-Mode A Design Review: Astra Mode A amended review summarized on [#3937](https://github.com/samcorcos/legatum/issues/3937) (Phase 1 exact replays and 2×2 ablations run on `ff30d0c3bb`; Phase 2 tests, pins, `human_bench`, 60-game `diplomacy_metrics.py`, and 1,200-seed Actions H2H verified on `dd1039c1da` vs `4cbecb0c58`; rebased cleanly onto `1d4cf70b1b` including `#4261` and `#4248`)
+Mode A Design Review: Astra Mode A amended review summarized on [#3937](https://github.com/samcorcos/legatum/issues/3937) (Phase 1 exact replays and 2×2 ablations run on `ff30d0c3bb`; Phase 2 `human_bench`, 60-game `diplomacy_metrics.py`, and 1,200-seed Actions H2H were run on `dd1039c1da` vs `4cbecb0c58` before the `settle_pull` survival-escape fix and `#4187`; branch rebased cleanly onto `c19aaa3b1d` including `#4261`, `#4248`, and `#4187`)
 
 ## Root Causes
 
@@ -47,6 +47,8 @@ All changes live in `crates/ai/src/{diplomacy,runaway,search/win_plan}.rs` (plus
 - `can_strike_war_target` checks `v.diplomacy.met` or visible enemy cities/units first (`#4157` fog safety) and checks `v.aircraft` targets strictly against visible enemy cities and visible enemy military units (`air.rs` parity).
 
 ## Verification & Benchmarks
+
+> **Benchmark scope note:** The paired 60-game `diplomacy_metrics.py` + behavior run, 1,200-seed (`2,400`-game) Actions half-roster swap H2H (`52731693795`), and `human_bench.py run --mode all` were measured on `dd1039c1da` vs `4cbecb0c58` before the narrow `settle_pull` `caller_commitment_exempt` survival-escape fix and before `#4187` (`c19aaa3b1d`) merged. Full Rust unit/integration/determinism/pin suites and mutation checks were verified on the final rebased head (`c19aaa3b1d`).
 
 ### 1. Exact Saved-State Replay Check (all three replays matched)
 
@@ -248,10 +250,10 @@ conquest: the human seat takes a city by the recorded first capture + 10 turns (
 Gate: PASS
 ```
 
-### 6. Unit, Integration, Determinism & Pin Checks
+### 6. Unit, Integration, Determinism & Pin Checks (Rebased onto `c19aaa3b1d`, `#4187`)
 
 - `cargo fmt --all --check`: PASS.
-- `cargo clippy --workspace --all-targets -- -D warnings`: PASS (0 warnings).
-- `cargo test --release -p legatum-ai`: PASS (`1,347/1,347` `--lib` unit tests, `41/41` `--test diplomacy` integration tests — including all 7 required tests for same-boundary `resolve_turn` caller commitment + survival escape, matching vs unrelated `war_id`, 2-ally anti-infinite-renewal cap, outgoing trap-Alliance covering `new_wars` + `calls` with Pillar 5 incoming/quote control, post-launch vs pre-launch & 0-member Hold pledges, `can_strike_war_target` Scout/combat/Bomber-in-range/Bomber-out-of-range, and unreachable vs reachable ground/air offensive `CallToArms`).
+- `cargo clippy -p legatum-ai -p legatum-sim --all-targets -- -D warnings`: PASS (0 warnings).
+- `cargo test --release -p legatum-ai`: PASS (`1,354` `--lib` unit tests [`3` ignored], `41/41` `--test diplomacy` integration tests, plus all other `legatum-ai` integration tests including `ui_rules` — covering all 7 required test groups and the endangered `settle_pull` Peace-score escape; mutation suite verified 9/9 D3 mutations killed on top of Opus 5.6's 23/23 check).
 - `cargo test --release -p legatum-sim --test determinism`: PASS (`12/12`, 0 fixture drift).
-- `cargo test --release -p legatum-sim --bin legatum-sim`: PASS (`144/144`; Easy/Normal `default_ai_tapes` unchanged; Hard-only `scripted_hard_city_fire_tape` updated `8802626896107410353 -> 13053425023240418370`).
+- `cargo test --release -p legatum-sim --bin legatum-sim`: PASS (`144/144` [`1` ignored]; Easy/Normal `default_ai_tapes` unchanged from `origin/master` `c19aaa3b1d`; Hard-only `scripted_hard_city_fire_tape` updated `1708699093727179171 -> 17771585859011607593`).
