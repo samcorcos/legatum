@@ -40,15 +40,12 @@ function usePointNotices(): PointNotice[] {
  * or its close button moves on. The turn report keeps every line.
  */
 function PointBanner({ notice, more, covered, next }: { notice: PointNotice; more: number; covered: boolean; next(): void }) {
-  const { active, holding } = useCelebration();
-  // Under a takeover or an alarm nobody could read it: its few seconds start once the screen is clear.
-  const paused = covered || holding || heldMoment(active);
   useEffect(() => {
-    if (paused) return;
+    if (covered) return;
     const timer = setTimeout(next, POINT_NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [paused, next]);
-  if (paused) return null;
+  }, [covered, next]);
+  if (covered) return null;
   return <div className="toast era-notice point-notice" role="status" data-testid="point-notice" onClick={next}>
     <EmpireCrest e={{ faction: notice.faction, ink: playerColor(notice.player), unmet: notice.unmet }} size={30} />
     <span className="point-notice-text"><b>{notice.title}</b><span>{notice.text}</span>{more > 0 && <small>{more} more to come</small>}</span>
@@ -64,10 +61,12 @@ export function EraNotice() {
   const pointsUp = points.length > 0 && pointsDone !== batch;
   const done = useCallback(() => setPointsDone(batch), [batch]);
   // A notice would cover an open report's title and close button, a replayed fight's strip and Skip, or the Losses
-  // card's headline and close button: it waits for all three (#2428).
+  // card's headline and close button: it waits for all three (#2428). Under a takeover, a held card or an alarm nobody
+  // could read it: its few seconds start once the screen is clear.
   const reportOpen = useGame((s) => s.reportOpen);
   const losses = useLossesShown((s) => s.shown);
-  const covered = useReplayPlaying() || reportOpen || losses;
+  const { active, holding } = useCelebration();
+  const covered = useReplayPlaying() || reportOpen || losses || holding || heldMoment(active);
   return <>
     {pointsUp && <PointBannerQueue key={batch} notices={points} covered={covered} done={done} />}
     <EraBanner waiting={pointsUp || covered} />

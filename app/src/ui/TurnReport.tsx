@@ -176,7 +176,7 @@ export function TurnReport() {
     const category = line ? line.category : reportFocus as EventCategory;
     setHidden((old) => { const next = new Set(old); next.delete(category); return next; });
     if (line?.details.length) setExpanded(line);
-    const frame = requestAnimationFrame(() => document.querySelector(line ? '.rline.asked' : `.report-group[data-category="${category}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
+    const frame = requestAnimationFrame(() => document.querySelector(line ? '.rline.asked' : `.report-group[data-category="${category}"]`)?.scrollIntoView({ block: line ? 'center' : 'nearest', behavior: 'instant' }));
     return () => cancelAnimationFrame(frame);
   }, [open, reportFocus, report]);
   // A tall window can show the drawer under a second card. Keep the request until
