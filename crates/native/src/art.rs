@@ -266,6 +266,7 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
         ("Workshop", B::Workshop),
         ("Library", B::Library),
         ("Market", B::Market),
+        ("Bank", B::Bank),
     ];
     let names = |name: &str| {
         label
@@ -370,6 +371,7 @@ fn card_words(label: &str, faction: Faction) -> String {
         }
         "+1 Science per University family" => "+1 Science for each University and Research Lab",
         "+1 Food per Granary family" => "+1 Food for each Granary and Mill",
+        "+1 Gold per Bank family" => "+1 Gold for each Bank and Stock Exchange",
         "+1 Gold per Market family" => "+1 Gold for each Market and Bank",
         "Every city claims its best available ring-2 tile" => {
             "Each city claims its best tile 2 tiles out"

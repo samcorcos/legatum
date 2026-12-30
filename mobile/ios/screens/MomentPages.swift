@@ -93,11 +93,11 @@ let momentSamplePages: [TourPage] = [
         """) }, shown: { $0.snapshot != nil }),
     TourPage("moment-technologies", open: { await $0.showSample("""
         {"id": 9007, "kind": "tech", "kicker": "", "title": "4 technologies", "tone": "good",
-         "art": "terrain/eras/ancient-1920.jpg", "figure": {"art": "unlocks/building-maribdam-256.png", "unit": false},
+         "art": "terrain/eras/ancient-1920.jpg", "figure": {"art": "unlocks/building-walls-256.png", "unit": false},
          "standings": [], "facts": [], "army": [],
          "unlocks": [
-             {"name": "Masonry", "text": "Unlocks Marib Dam · 1 more",
-              "picture": {"art": "unlocks/building-maribdam-128.png", "icon": "building-maribdam"}},
+             {"name": "Masonry", "text": "Unlocks Walls",
+              "picture": {"art": "unlocks/building-walls-128.png", "icon": "building-walls"}},
              {"name": "Sailing", "text": "Units can embark onto Coast",
               "picture": {"art": "unlocks/effect-sailing-128.png", "icon": "effect-insight"}},
              {"name": "Currency", "text": "Unlocks Market",

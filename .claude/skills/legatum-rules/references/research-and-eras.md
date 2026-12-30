@@ -53,7 +53,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Machine Age | Replaceable Parts | 480 | Trench Infantry (Riflemen upgrade to it); **a resting unit outside its own territory heals 5 more** (rules 120, `data::REPLACEABLE_PARTS_FIELD_HEAL`, `rules/units.rs::resting_heal`) |
 | Machine Age | Combustion | 490 | Early Tank (`EarlyTank`; Cavalry upgrade to it); Oil Wells +1 Gold; Oil visible |
 | Machine Age | Steel | 500 | Howitzer (Field Cannons upgrade to it); Howitzers, Artillery, Rocket Artillery and Combat Drones fire indirectly over terrain at targets their team sees (`data::indirect_fire`, `los::ranged_clear_with_tech`) |
-| Machine Age | Assembly Line (`AssemblyLine`, needs Replaceable Parts) | 510 | Highland Park Ford Plant (world wonder); Factories +2 Production. Egypt skips it |
+| Machine Age | Assembly Line (`AssemblyLine`, needs Replaceable Parts) | 510 | Highland Park Ford Plant when a mission can request it. Factories gain 2 Production. Under the Nile, Egypt gains 1 Gold per working Bank family instead. |
 | Machine Age | Flight | 520 | Biplane (aircraft, based in cities); **cities see 1 tile farther** (rules 120, `visibility::city_sight`) |
 | Machine Age | Electricity | 530 | Stock Exchange; **+1 Science per University family** (rules 120, `economy.rs` line "Electricity: University") |
 | World War | Mass Mobilisation (`MassMobilisation`) | 680 | Infantry (Trench Infantry upgrades to it); **a resting unit in its own territory heals 10 more** (rules 120, `data::MASS_MOBILISATION_HOME_HEAL`) |

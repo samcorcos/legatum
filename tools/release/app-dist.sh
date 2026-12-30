@@ -95,7 +95,6 @@ rm app/dist/terrain/unlocks/effect-printingpress-128.png
 rm app/dist/terrain/unlocks/effect-printingpress-256.png
 rm app/dist/terrain/unlocks/effect-quantumcomputing-256.png
 rm app/dist/terrain/unlocks/effect-recursiveai-256.png
-rm app/dist/terrain/unlocks/improvement-deep-quarry-256.png
 rm app/dist/terrain/unlocks/improvement-ranch-128.png
 rm app/dist/terrain/unlocks/improvement-ranch-256.png
 # ...and the peoples' paintings the native pages show beside a name (NativePortraits.swift).

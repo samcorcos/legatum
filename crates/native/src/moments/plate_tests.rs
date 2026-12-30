@@ -418,7 +418,11 @@ fn every_technology_has_its_unlocks() {
 /// technology gives does.
 #[test]
 fn a_locked_wonder_does_not_stand_on_the_plate() {
-    let (mut view, _, _) = setup();
+    // Use a people whose missions can ask for Marib Dam.
+    let setup = legatum_core::GameSetup::standard(11, [Faction::Germany, Faction::Rome]);
+    let game =
+        legatum_wasm::Game::from_setup_json(&serde_json::to_string(&setup).unwrap()).unwrap();
+    let mut view = game.player_view(0).unwrap();
     let before = turn_before(&view, true);
     let events = [TechId::Masonry, TechId::Writing].map(|tech| Event::TechResearched {
         player: view.me,

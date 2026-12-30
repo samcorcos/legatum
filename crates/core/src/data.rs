@@ -1412,9 +1412,8 @@ pub(crate) fn wonder_within_reach(
 
 /// Technologies that give this faction nothing (`tech_has_benefit` is false). Every empire starts
 /// knowing them, so no faction ever researches a card that does nothing for it (user,
-/// 2026-11-22: "there shouldn't be a tech that you get just to advance the era"). Egypt skips
-/// Bronze Working: the Nile leaves it no Production, so the Workshop is unavailable to it.
-/// It skips Assembly Line for the same reason: its wonder needs a Factory.
+/// 2026-11-22: "there shouldn't be a tech that you get just to advance the era"). Without Industry,
+/// Egypt skips Bronze Working because it cannot build a Workshop. Assembly Line still helps Banks.
 pub fn skipped_techs(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
