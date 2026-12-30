@@ -444,6 +444,8 @@ it('limits the whole shove in a volley, and gives less ground beside a partner o
   const crowd = frame({ ...plan(), shots: Array.from({ length: 9 }, () => plan().shots[0]!) }, 0);
   expect(one(crowd.at(540), 4)!.x - pt(38).x).toBeCloseTo(9, 3);
   expect(one(crowd.at(540), 4)!.lean.x).toBeCloseTo(0.3, 5);
+  crowd.view.units[3] = unit(4, 'Howitzer', 1, 38);
+  expect(one(crowd.at(540), 4)!.lean.x).toBeCloseTo(0.28, 5);
 });
 
 it('removes the painted token shake from a killing blow even when the fall has begun', () => {

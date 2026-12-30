@@ -34,6 +34,8 @@ const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6
 const SHOVE_MS = 560, SHOVE_MOST = 9;
 /** How far a body gives under a blow, for each unit of its height, at the hardest shove and under several blows at once. */
 const BENDS = 0.24, LEAN_MOST = 0.3;
+/** Keep even the Howitzer's low carriage above the base when several shots land together. */
+const ROCK_MOST = 0.28;
 /** How far its own shot rocks a machine back. */
 const KICKS: Partial<Record<UnitKind, number>> = { FieldCannon: 0.04, Howitzer: 0.05, Artillery: 0.05, RocketArtillery: 0.035, EarlyTank: 0.04, Tank: 0.07, MainBattleTank: 0.07, MechanisedInfantry: 0.025, AutonomousArmour: 0.045 };
 /** When the gun reaches the end of its recoil, and when it settles. */
@@ -176,11 +178,12 @@ function leaning(beats: readonly Beat[], t: number, death: number | undefined, k
     const dt = t - b.at;
     if (dt <= 0 || dt >= LEAN_MS) continue;
     const k = b.clip === Clip.Strike ? spring(dt) * (KICKS[kind] ?? 0)
-      : give === 'suspension' ? Math.min(LEAN_MOST, 0.24 + b.shove * 0.012) * brace(dt, 0.4, 320)
+      : give === 'suspension' ? Math.min(ROCK_MOST, 0.24 + b.shove * 0.01) * brace(dt, 0.4, 320)
       : give * BENDS * Math.min(1, 0.6 + b.shove / 16) * brace(dt);
     out.x += Math.sin(b.heading) * k; out.y -= Math.cos(b.heading) * k;
   }
-  const k = Math.min(1, LEAN_MOST / (Math.hypot(out.x, out.y) || 1));
+  const limit = give === 'suspension' ? ROCK_MOST : LEAN_MOST;
+  const k = Math.min(1, limit / (Math.hypot(out.x, out.y) || 1));
   return { x: out.x * k, y: out.y * k };
 }
 
