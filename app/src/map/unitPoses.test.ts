@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { aircraftAsUnit } from '../airWing';
 import { hexAt, hexToPixel } from '../hex';
 import type { UnitView } from '../types';
-import { buildCombatPlan, DEATH_MS, FLAT_PACE, fxUnits, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
+import { buildCombatPlan, DEATH_MS, fallTimes, FLAT_PACE, fxUnits, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
 import type { RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
@@ -227,13 +227,20 @@ it('lands every blow on the painted clock at the painted position', () => {
   expect([300, 440, 750].map(t => { const row = one(f.at(t), 4)!; return [row.clip, row.progress]; })).toEqual([[HIT, 0], [HIT, 0], [HIT, 0.5]]);
 });
 
-it('drops the fallen when their blow lands and removes them with the painted ghost', () => {
-  const f = frame(plan(), 0);
+atEveryPace('drops the fallen when their blow lands, lets them lie, and fades them and their banner together', () => {
+  const f = frame(plan(), 0), { lies, gone } = fallTimes(pace), banner = (t: number) => f.at(t).ghosts!.find(g => g.unit.id === 6)!.alpha;
   expect(one(f.at(739), 6)!.clip).not.toBe(FALL);
   const half = one(f.at(740 + DEATH_MS / 2), 6)!;
   expect([half.clip, half.progress, half.fade]).toEqual([FALL, 0.5, 0]);
-  expect(one(f.at(740 + DEATH_MS * 0.95), 6)!.fade).toBeGreaterThan(0.8);
-  expect(one(f.at(740 + DEATH_MS), 6)).toBeUndefined();
+  expect(one(f.at(740 + lies), 6)!.fade).toBe(0);
+  expect(one(f.at(740 + gone * 0.98), 6)!.fade).toBeGreaterThan(0.8);
+  expect(one(f.at(740 + gone), 6)).toBeUndefined();
+  if (!pace.solid) return;
+  // No full banner stands over a body, and none outlasts it.
+  expect(lies).toBeGreaterThanOrEqual(DEATH_MS);
+  expect(banner(741)).toBe(1);
+  expect(banner(740 + 500)).toBeCloseTo(0.5);
+  for (let t = 740 + lies; t < 740 + gone; t += 20) expect(banner(t)).toBeCloseTo((1 - one(f.at(t), 6)!.fade) / 2, 5);
 });
 
 /** Seat 0's man at 33 charges 34, kills the one there and steps in, on the clock planFor gives a turn of one round. */
@@ -270,18 +277,21 @@ it('lands a whole step at the edge while a body blocks the last half hex', () =>
   }
 });
 
-atEveryPace('lets the winner wait at the edge until the fallen one lies, and step in as he fades, within the same time', () => {
+atEveryPace('lets the winner wait at the edge until the fallen one is down, and step in as he fades, within the same time', () => {
   const f = frame(duel(), 0, killed(34)), p = player(), hexes = pt(34).x - pt(33).x;
+  const { enter, entered } = fallTimes(pace);
   let last = pt(33).x;
-  for (let t = 1500; t <= 1700 + DEATH_MS + 100; t += 1000 / 60) {
+  for (let t = 1500; t <= 1700 + entered + 100; t += 1000 / 60) {
     const rows = p.show(f.at(t), 1000 / 60), winner = rows.get(1)!, body = rows.get(2);
-    if (body && body.fade === 0) expect(pt(34).x - winner.x).toBeGreaterThan(hexes * 0.49);
+    if (t <= 1700 + enter) expect(pt(34).x - winner.x).toBeGreaterThan(hexes * 0.49);
+    // He is not over it while most of it shows.
+    if (body && body.fade < 0.5) expect(pt(34).x - winner.x).toBeGreaterThan(hexes * 0.24);
     expect(winner.x).toBeGreaterThan(last - 1e-3);
     expect(winner.x - last).toBeLessThan(hexes / 8);
     last = winner.x;
   }
   expect(last).toBeCloseTo(pt(34).x, 3);
-  expect(1700 + DEATH_MS).toBeLessThan(duel().total);
+  expect(1700 + entered).toBeLessThan(duel().total);
   // With another step to make in the next round he can't wait.
   const on = frame(duel(2), 0, killed(35));
   expect(one(on.at(1700 + pace.stepMs * 0.46), 1)!.x).toBeCloseTo(pt(34).x, 3);
@@ -440,11 +450,12 @@ it('removes the painted token shake from a killing blow even when the fall has b
   expect(hit.x - pt(42).x).toBeCloseTo(9, 3);
 });
 
-it('takes a lost machine down more slowly than a man, and both within the same time', () => {
-  const fade = (kind: string, k: number) => { const dead = unit(6, kind, 1, 42); return one(frame({ ...plan(), deaths: [{ unit: dead, t: 740, seed: 1 }], ghosts: new Map([[6, dead]]) } as CombatPlan, 0).at(740 + DEATH_MS * k), 6)?.fade; };
-  expect([fade('Crossbowman', 0.6), fade('Tank', 0.3)]).toEqual([0, 0]);
-  expect(fade('Tank', 0.6)).toBeGreaterThan(0.2);
-  expect([fade('Crossbowman', 1), fade('Tank', 1)]).toEqual([undefined, undefined]);
+it('hurries the winner over the last half hex when he marches on soon', () => {
+  const p = duel(), next = 1700 + 900, path = [pt(34), pt(35)];
+  p.moves.get(1)!.push({ t0: next, t1: next + 470, path, from: path[0]!, to: path[1]! });
+  const f = frame(p, 0, killed(35));
+  expect(pt(34).x - one(f.at(1700 + 590), 1)!.x).toBeGreaterThan((pt(34).x - pt(33).x) * 0.49);
+  expect(one(f.at(next), 1)!.x).toBeCloseTo(pt(34).x, 3);
 });
 
 it('has as much room for a shove as there was where the blow landed, wherever the unit goes or came from', () => {
@@ -593,7 +604,7 @@ it('slides a lone unit to its place and back as others come through, and never j
 
 it('stands an escort and its Settler beside each other until the escort has fallen and gone', () => {
   const escort = unit(6, 'Spearman', 1, 33), p = bare({ deaths: [{ unit: escort, t: 1700, seed: 1 }], ghosts: new Map([[6, escort]]) });
-  const seen = played(p, [settler(9, 1, 33)], 1000, 1700 + DEATH_MS - 20);
+  const seen = played(p, [settler(9, 1, 33)], 1000, 1700 + fallTimes(pace).gone - 20);
   for (const { t, rows } of seen) expect(apart(rows.get(6)!, rows.get(9)!), `at ${t}`).toBeGreaterThan(30);
 });
 
@@ -896,10 +907,10 @@ it('gives way to a strike from its wind-up on, standing or on the move, and to o
 });
 
 it('holds the clip of a blow that a wait at a body would break off, or let in halfway', () => {
-  // The wait is from 2162 to 2400.
+  // The wait is from 2300 to 2900.
   const p = (at: number) => ({ ...duel(), clashes: [], shots: [{ ...plan().shots[0]!, target: 1, launch: 0, flight: at }] });
-  for (const at of [1543, 1900, 2161, 2162, 2300, 2399]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([]);
-  for (const at of [1542, 2400]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([at]);
+  for (const at of [1681, 2000, 2299, 2300, 2700, 2899]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([]);
+  for (const at of [1680, 2900]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([at]);
 });
 
 it('shoves, tips and turns him for every blow, whether its clip plays or not', () => {
@@ -969,6 +980,26 @@ it('uses a visible casualty’s stand at the blow, even if it is gone by the nex
     const at = contactPlace(f.at(clash.t + DEATH_MS), clash, 'defender');
     if (!visible) expect(at).toBeNull();
     else expect(at!.x).toBeCloseTo(one(f, 2)!.x);
+  }
+});
+
+it('keeps a casualty on his stand beside a partner until the last dirt of the blow is gone', () => {
+  const clash = plan().clashes[0]!, fallen = unit(2, 'Spearman', 1, 34);
+  // The longest puff of `jolt` in combatFxTable.ts.
+  const lastDirt = 620 * 1.2;
+  for (const solid of [true, false]) {
+    const p = bare({ solid, clashes: [clash], deaths: [{ unit: fallen, t: clash.t + 60, seed: 1 }], ghosts: new Map([[2, fallen]]) });
+    const f = frame(p, clash.t, v => { v.units = [unit(1, 'Spearman', 0, 33), settler(7, 1, 34)]; });
+    const at = contactPlace(f, clash, 'defender')!;
+    expect(at.x).toBeGreaterThan(clash.to.x + 16);
+    for (let dt = 0; dt <= lastDirt; dt += 1000 / 60) {
+      // Without his row the dirt would go to the middle of the hex.
+      expect(one(f.at(clash.t + dt), 2), `${solid} ${dt}`).toBeDefined();
+      expect(contactPlace(f.at(clash.t + dt), clash, 'defender')).toEqual(at);
+    }
+    const { gone } = fallTimes(p);
+    expect(one(f.at(clash.t + 60 + gone - 1), 2)).toBeDefined();
+    expect(one(f.at(clash.t + 60 + gone), 2)).toBeUndefined();
   }
 });
 

@@ -213,13 +213,14 @@ pub fn module(d: &Device, label: &str, parts: &[&str]) -> ShaderModule {
 }
 
 /// How a pipeline draws: into the sun's depth, into the multisampled picture, thinly over what is already in that, solid but
-/// half there over it, over a whole flat texture, or over two at once.
+/// half there over it, only into its depth, over a whole flat texture, or over two at once.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Into {
     Sun,
     Picture,
     Over,
     Fading,
+    Depth,
     Flat(TextureFormat),
     Two([TextureFormat; 2]),
 }
@@ -272,6 +273,11 @@ impl Draw<'_> {
                 blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::COLOR,
             },
+            Into::Depth => wgpu::ColorTargetState {
+                format,
+                blend: None,
+                write_mask: wgpu::ColorWrites::empty(),
+            },
             _ => format.into(),
         })];
         if let Into::Two([_, second]) = into {
@@ -307,7 +313,10 @@ impl Draw<'_> {
                 }
             }),
             multisample: wgpu::MultisampleState {
-                count: if matches!(into, Into::Picture | Into::Over | Into::Fading) {
+                count: if matches!(
+                    into,
+                    Into::Picture | Into::Over | Into::Fading | Into::Depth
+                ) {
                     crate::gpu::SAMPLES
                 } else {
                     1
