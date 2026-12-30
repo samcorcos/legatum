@@ -23,6 +23,15 @@ CHEST, HEAD, L_UPPER, L_FORE, R_UPPER, R_FORE, HAND, WEAPON, REINS = 19, 20, 21,
 HORSE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
 
 
+def check_saddle(skin, faces):
+    """Nothing may stretch between horse and rider when they part. The reins stay with the horse."""
+    bones, live = skin[:, :4], skin[:, 4:] > 0
+    horse = (live & np.isin(bones, [*HORSE, REINS])).any(1)
+    rider = (live & (bones >= 18) & (bones <= WEAPON)).any(1)
+    if (horse[faces].any(1) & rider[faces].any(1)).any():
+        raise ValueError('a triangle is weighted to both horse and rider')
+
+
 class Pack:
     def __init__(self, name):
         def read(file):
@@ -67,7 +76,9 @@ class Pack:
             meshes = [kit.Part(self.v[a + used], f.reshape(-1, 3), self.h[a + used]), *new(k)]
             starts = np.cumsum([0] + [len(p.v) for p in meshes])
             f = np.concatenate([p.f + s for p, s in zip(meshes, starts)])
-            v, i, h = v + [p.v for p in meshes], i + [f.ravel()], h + [p.h for p in meshes]
+            skin = np.concatenate([p.h for p in meshes])
+            check_saddle(skin, f)
+            v, i, h = v + [p.v for p in meshes], i + [f.ravel()], h + [skin]
             lv['corners'], lv['indices'] = [first, int(starts[-1])], [count, int(f.size)]
             first, count = first + int(starts[-1]), count + int(f.size)
             print(self.name, 'level', k, len(f), 'triangles', starts[-1], 'corners')
