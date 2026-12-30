@@ -8600,7 +8600,7 @@ mod tests {
             muster: None,
             prize_use: None,
             targets: Vec::new(),
-            travellers: Vec::new(),
+            travellers: Default::default(),
             deeds,
             stand_in: None,
             next: None,
