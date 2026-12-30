@@ -179,16 +179,15 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
 
     const dealTable = page.getByTestId('deal-table');
     await expect(dealTable).toBeVisible();
-    await expect(dealTable.getByTestId('deal-kind-Trade')).toHaveAttribute('aria-pressed', 'true');
-    await expect(dealTable.getByTestId('deal-they-give')).toContainText('Niter');
-    await expect(dealTable.getByTestId('deal-you-give').getByTestId('deal-add-iron').locator('img')).toBeVisible();
+    await expect(dealTable.locator('.nt-pact[aria-pressed=true]')).toHaveCount(0);
+    await expect(dealTable.getByTestId('deal-they-give')).toContainText(/Niter\s*once/);
+    await expect(dealTable.getByTestId('deal-add-iron').locator('img')).toBeVisible();
     await dealTable.getByTestId('deal-you-give-add-food').click();
-    await expect(dealTable.getByTestId('deal-you-give')).toContainText('Food a turn, 30 turns');
+    await expect(dealTable.getByTestId('deal-you-give')).toContainText(/Food\s*30 turns/);
     await expect(dealTable.getByTestId('deal-they-give-add-food')).toHaveCount(0);
     const removeFood = dealTable.getByRole('button', { name: 'Remove You give: Food a turn' });
     await expect(removeFood).toBeInViewport({ ratio: 1 });
-    await expect(dealTable.getByTestId('deal-kind-Peace')).toBeInViewport({ ratio: 1 });
-    expect(await dealTable.locator('.dt-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(await dealTable.locator('.nt-side').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
     if (process.env.LEGATUM_SHOTS) {
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/deal-table-trade-${width}x${height}.png` });
     }
@@ -323,7 +322,11 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/buy-oil-${width}x${height}.png` });
     await panel.getByTestId('trade-res-customize').first().click();
     const dealTable = page.getByTestId('deal-table');
-    await expect(dealTable.getByTestId('deal-they-give')).toContainText('Oil');
-    await expect(dealTable.getByTestId('deal-they-give')).not.toContainText('turns');
+    await expect(dealTable).toBeVisible();
+    await expect(dealTable.locator('.nt-pact[aria-pressed=true]')).toHaveCount(0);
+    await expect(dealTable.getByTestId('deal-they-give')).toContainText(/Oil\s*once/);
+    if (process.env.LEGATUM_SHOTS) {
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/buy-oil-deal-${width}x${height}.png` });
+    }
   });
 }

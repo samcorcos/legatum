@@ -6,12 +6,13 @@ import { act } from 'react';
 import { fireEvent } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient, meetAll, connectForTrade } from '../test/fixtureEngine';
 import { stockRow } from '../test/stockFixture';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
-import { canAskDealPrice, parseTermInput, termInputError } from '../celebrate/DealTable';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
+import { canAskDealPrice, parseTermInput, termInputError } from '../negotiation/terms';
+import { PeaceTalks } from '../negotiation/PeaceTalks';
 import type { PeaceProposal, PlayerView } from '../types';
 
 let container: HTMLDivElement, root: Root, client: FixtureClient;
@@ -31,6 +32,7 @@ async function start({ roads = true, deals = true, proposals = [] as PeacePropos
   return view;
 }
 beforeEach(() => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
@@ -43,8 +45,15 @@ const render = () => act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>
 const table = () => document.querySelector<HTMLElement>('[data-testid=deal-table]');
 const inTable = (prefix: string) => [...(table()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent?.startsWith(prefix));
 const side = (id: 'deal-you-give' | 'deal-they-give') => table()!.querySelector<HTMLElement>(`[data-testid=${id}]`)!;
-const addTo = (id: 'deal-you-give' | 'deal-they-give', what: '+ Gold' | '+ Gold a turn') =>
-  act(() => [...side(id).querySelectorAll<HTMLButtonElement>('.dt-add-btn')].find((b) => b.textContent === what)!.click());
+const addTo = (id: 'deal-you-give' | 'deal-they-give', what: 'gold' | 'gpt') =>
+  act(() => table()!.querySelector<HTMLButtonElement>(`[data-testid=${id}-add-${what}]`)!.click());
+/** Puts a treaty in the deal; "Trade" takes any treaty back out, so the deal is only its goods. */
+const agree = (kind: string) => act(() => {
+  const on = table()!.querySelector<HTMLButtonElement>('.nt-pact[aria-pressed=true]');
+  if (kind === 'Trade') on?.click();
+  else if (on?.dataset.testid !== `deal-kind-${kind}`) table()!.querySelector<HTMLButtonElement>(`[data-testid=deal-kind-${kind}]`)!.click();
+});
+const propose = () => table()?.querySelector<HTMLButtonElement>('[data-testid=deal-propose]');
 const verdict = () => table()!.querySelector('[data-testid=deal-verdict]');
 function stubQuotes(impl: (from: number, to: number, kind: string, gpt?: number) => unknown) {
   const suggestDealGold = vi.fn(impl);
@@ -61,7 +70,7 @@ it('without deals: no Gold in deals, no Open Borders, no Give Gold to another em
   expect(container.querySelector('[data-testid=give-gold-open]')).toBeNull();
   act(() => button('Make a deal')!.click());
   expect(table()!.querySelector('[data-testid=deal-kind-OpenBorders]')).toBeNull();
-  expect(table()!.querySelector('[data-testid=deal-you-give]')).toBeNull();
+  expect(table()!.querySelector('.nt-stock, [data-testid=deal-term]')).toBeNull();
   expect(table()!.textContent).toContain('Gold trades are off in this game.');
 });
 
@@ -73,10 +82,12 @@ it('shows why trade is unavailable without a road while allowing a bare Alliance
   expect(container.querySelector('[data-testid=active-gpt-deal]')?.textContent).toContain('You agreed to send 3 Gold a turn (7 turns left).');
   expect(container.querySelector('[data-testid=trade-road-missing]')?.textContent).toMatch(/^No known road for a new deal\./);
   act(() => button('Make a deal')!.click());
-  expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.disabled).toBe(true);
+  // Without a road there is no deal of goods alone: the treaty can't be taken out.
+  agree('Trade');
+  expect(table()!.querySelector('.nt-pact[aria-pressed=true]')).toBeTruthy();
   expect(table()!.textContent).toContain('road');
   expect(table()!.querySelector('[data-testid=deal-they-give-add-food]')).toBeNull();
-  expect(inTable('Propose deal')!.disabled).toBe(false);
+  expect(propose()!.disabled).toBe(false);
 });
 
 it('quotes Food in either direction and queues only the selected shipment', async () => {
@@ -85,16 +96,16 @@ it('quotes Food in either direction and queues only the selected shipment', asyn
   const quote = vi.spyOn(client, 'suggestTradeGold').mockReturnValue({ acceptable: true, gold: 0, affordable: true });
   render();
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.click());
+  agree('Trade');
   const addFood = (who: string) => act(() => table()!.querySelector<HTMLButtonElement>(`[data-testid=deal-${who}-give-add-food]`)!.click());
   addFood('you');
   expect(quote).toHaveBeenLastCalledWith(v.me, ai.id, 'Trade', 0, [], 1);
   expect(table()!.textContent).toContain('You supply 1 Food a turn for 30 turns.');
-  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('.dt-remove')!.click());
+  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('.nt-term .nt-remove')!.click());
   addFood('they');
   expect(quote).toHaveBeenLastCalledWith(v.me, ai.id, 'Trade', 0, [], -1);
   expect(table()!.textContent).toContain('You get 1 Food a turn for 30 turns.');
-  act(() => inTable('Propose deal')!.click());
+  act(() => propose()!.click());
   expect(orders()).toEqual([{ type: 'ProposeTreaty', kind: 'Trade', to: 1, food_per_turn: -1 }]);
 });
 
@@ -116,15 +127,15 @@ it('the deal table: Gold you give, its forecast and stepper, then Propose deal q
   render();
   act(() => button('Make a deal')!.click());
   expect(table()).toBeTruthy();
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
-  expect(side('deal-you-give').textContent).toContain('Nothing yet.');
-  addTo('deal-you-give', '+ Gold');
+  agree('Alliance');
+  expect(side('deal-you-give').textContent).toContain('You defend them');
+  addTo('deal-you-give', 'gold');
   expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toBe('You pay 50 Gold when they accept.');
   act(() => side('deal-you-give').querySelector<HTMLButtonElement>('button[aria-label="10 Gold less"]')!.click());
   expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toBe('You pay 40 Gold when they accept.');
   // Gold sits on one side only: the other side can't add it too.
-  expect([...side('deal-they-give').querySelectorAll('.dt-add-btn')].map((b) => b.textContent)).toEqual(['+ Food a turn', '+ Gold a turn']);
-  act(() => inTable('Propose deal')!.click());
+  expect([...side('deal-they-give').querySelectorAll('button.nt-stock')].map((b) => b.getAttribute('aria-label'))).toEqual(['Add Gold a turn (30 turns)', 'Add Food a turn (30 turns)']);
+  act(() => propose()!.click());
   expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 40 }]);
   expect(table()).toBeNull();
   // The leader screen shows the queued offer with its own Cancel.
@@ -138,24 +149,24 @@ it('asking for Gold queues a negative amount, and paying more than you have is r
   await start({ gold: 30 });
   render();
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
-  addTo('deal-they-give', '+ Gold');
+  agree('Alliance');
+  addTo('deal-they-give', 'gold');
   expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toBe('They pay you 50 Gold when they accept.');
-  act(() => inTable('Propose deal')!.click());
+  act(() => propose()!.click());
   expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: -50 }]);
   act(() => useGame.getState().set({ orders: [[]] }));
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
+  agree('Alliance');
   // A new term starts at what you can spare; going past it is refused in place.
-  addTo('deal-you-give', '+ Gold');
+  addTo('deal-you-give', 'gold');
   expect(side('deal-you-give').querySelector('input')!.value).toBe('30');
   act(() => side('deal-you-give').querySelector<HTMLButtonElement>('button[aria-label="10 Gold more"]')!.click());
   expect(table()!.querySelector('[data-testid=deal-forecast]')!.getAttribute('role')).toBe('alert');
   expect(table()!.textContent).toContain('You have 30 Gold, so offer at most 30.');
-  expect(inTable('Propose deal')!.disabled).toBe(true);
-  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('.dt-remove')!.click());
+  expect(propose()!.disabled).toBe(true);
+  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('.nt-term .nt-remove')!.click());
   expect(table()!.querySelector('[data-testid=deal-forecast]')).toBeNull();
-  expect(inTable('Propose deal')!.disabled).toBe(false);
+  expect(propose()!.disabled).toBe(false);
 });
 
 it('Give Gold to a met empire at Peace queues a gift to its leader', async () => {
@@ -181,7 +192,7 @@ it('Open Borders: the mark beside the treaty state, the passage line and Close b
   expect(container.querySelector('.empire-relation.open-borders [role=img]')!.getAttribute('aria-label')).toBe('Open Borders emblem');
   act(() => button('Make a deal')!.click());
   expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.disabled).toBe(true);
-  act(() => inTable('Cancel')!.click());
+  act(() => table()!.querySelector<HTMLButtonElement>('.nt-close')!.click());
   act(() => button('Close borders')!.click());
   expect(orders()).toEqual([{ type: 'BreakTreaty', with: 1, agreement: 'OpenBorders' }]);
 });
@@ -193,7 +204,7 @@ it('an incoming offer says its Gold in its row and on the answering table', asyn
   const row = () => container.querySelector('.answer-row')!, card = () => container.querySelector('[data-testid=answer-table]')!;
   expect(row().querySelector('h4')!.textContent).toMatch(/asks 40 Gold for Open Borders$/);
   act(() => button('Answer')!.click());
-  expect(card().querySelector('.at-term.cost')!.textContent).toMatch(/^You pay 40/);
+  expect(card().querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('40');
   expect(card().textContent).not.toContain('You have');
   expect(card().querySelector('[data-testid=answer-accept]')).toBeTruthy();
   act(() => root.unmount()); root = createRoot(container);
@@ -202,7 +213,8 @@ it('an incoming offer says its Gold in its row and on the answering table', asyn
   act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
   expect(row().querySelector('h4')!.textContent).toMatch(/offers Peace and 40 Gold$/);
   act(() => button('Answer')!.click());
-  expect(card().querySelector('.at-term.gain')!.textContent).toMatch(/^You get 40/);
+  // Already at Peace, you have no Peace to offer: their terms are only read.
+  expect(card().querySelector('[data-testid=deal-they-give] .nt-amount')!.textContent).toBe('40');
 });
 
 it('the live answer: below their price they want more; What would it take? fills it in', async () => {
@@ -213,24 +225,24 @@ it('the live answer: below their price they want more; What would it take? fills
     : { acceptable: false, gold: 0, affordable: false });
   render();
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
+  agree('Alliance');
   expect(quotes).toHaveBeenLastCalledWith(0, ai.id, 'Alliance', 0);
   expect(verdict()!.getAttribute('data-verdict')).toBe('no');
-  expect(verdict()!.textContent).toBe('The Athenians want more. They accept if you pay 60 Gold.');
+  expect(verdict()!.textContent).toBe('The Athenians want more. They would sign for 60 Gold.');
   // The primary follows their answer: What would it take? while they want more, Propose once they accept.
   expect(inTable('What would it take?')!.classList.contains('primary')).toBe(true);
-  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
+  expect(propose()!.classList.contains('primary')).toBe(false);
   act(() => inTable('What would it take?')!.click());
   expect(side('deal-you-give').querySelector('input')!.value).toBe('60');
   expect(verdict()!.getAttribute('data-verdict')).toBe('yes');
   expect(verdict()!.textContent).toContain('The Athenians would accept these terms now.');
-  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
+  expect(propose()!.classList.contains('primary')).toBe(true);
   // Gold a turn on the table is part of the price they quote; a new term starts at what you can spare.
-  addTo('deal-you-give', '+ Gold a turn');
+  addTo('deal-you-give', 'gpt');
   expect(quotes).toHaveBeenLastCalledWith(0, ai.id, 'Alliance', 1);
   act(() => inTable('What would it take?')!.click());
   expect(side('deal-you-give').querySelector('input')!.value).toBe('52');
-  act(() => inTable('Propose deal')!.click());
+  act(() => propose()!.click());
   expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 52, gold_per_turn: 1 }]);
 });
 
@@ -241,11 +253,11 @@ it('a refusal or a lapse says so, surfaces any refusal reason, and leaves the te
     : { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' });
   render();
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
+  agree('OpenBorders');
   expect(verdict()!.textContent).toBe('The Athenians won’t agree to Open Borders at any price right now. You lead the victory race.');
-  expect(inTable('What would it take?')!.disabled).toBe(true);
-  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
+  expect(inTable('What would it take?')).toBeUndefined();
+  expect(propose()!.classList.contains('primary')).toBe(false);
+  agree('Alliance');
   expect(verdict()!.textContent).toBe('The Athenians won’t answer any Alliance offer this turn.');
 });
 
@@ -258,7 +270,7 @@ it('prices ask the living AI seat on a 2-AI team when the first seat is eliminat
   useGame.setState({ views: [teamView] });
   render();
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
+  agree('OpenBorders');
   expect(quotes).toHaveBeenLastCalledWith(0, livingAi.id, 'OpenBorders', 0);
 });
 
@@ -284,26 +296,64 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries su
   });
   render();
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.click());
+  agree('Trade');
 
   // Empty Trade is blocked with clear guidance.
-  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(propose()!.disabled).toBe(true);
   expect(verdict()!.textContent).toContain('Add Gold, Food or a strategic resource');
 
   // Add Iron on our side; Niter (their spare) is available on their side.
-  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
   expect(suggestTradeGold).toHaveBeenLastCalledWith(0, ai.id, 'Trade', 0, [{ resource: 'Iron', amount: 10 }]);
   expect(table()!.textContent).toContain('You give 10 Iron when they accept. You have 25 free.');
-  expect(side('deal-they-give').querySelector('[data-testid=deal-add-niter]')).toBeTruthy();
+  expect(table()!.querySelector('[data-testid=deal-add-niter]')).toBeTruthy();
 
   // "What would it take?" fills in their offer of 40 Gold on their side, and Propose queues the Trade.
   act(() => inTable('What would it take?')!.click());
   expect(side('deal-they-give').querySelector('input')!.value).toBe('40');
-  expect(inTable('Propose deal')!.disabled).toBe(false);
-  act(() => inTable('Propose deal')!.click());
+  expect(propose()!.disabled).toBe(false);
+  act(() => propose()!.click());
   expect(orders()).toEqual([
     { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -40, resources: [{ resource: 'Iron', amount: 10 }] },
   ]);
+});
+
+it('when only the treaty is refused, the one filled button drops it and leaves the goods', async () => {
+  const v = await start({ gold: 200 });
+  stubQuotes(() => ({ acceptable: false, gold: 0, affordable: false }));
+  vi.spyOn(useGame.getState().client as typeof client, 'suggestTradeGold').mockImplementation((_f, _t, kind) => ({ acceptable: kind === 'Trade', gold: 0, affordable: true }));
+  render();
+  act(() => button('Make a deal')!.click());
+  agree('OpenBorders');
+  // The treaty alone: dropping it would leave nothing to trade.
+  expect(table()!.querySelector('[data-testid=deal-drop]')).toBeNull();
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-you-give-add-food]')!.click());
+  const drop = table()!.querySelector<HTMLButtonElement>('[data-testid=deal-drop]')!;
+  expect(drop.textContent).toBe('Drop Open Borders');
+  expect([...table()!.querySelectorAll('.nt-act.primary')]).toEqual([drop]);
+  expect(verdict()!.textContent).toContain('They would still trade without it.');
+  act(() => drop.click());
+  expect(table()!.querySelector('.nt-sign')).toBeNull();
+  expect(verdict()!.getAttribute('data-verdict')).toBe('yes');
+  act(() => propose()!.click());
+  expect(orders()).toEqual([{ type: 'ProposeTreaty', kind: 'Trade', to: v.players.find((p) => p.team === 1)!.team, food_per_turn: 1 }]);
+});
+
+it('a click moves a good from what you could add into the deal and back, and the keyboard goes with it', async () => {
+  await start({ gold: 200 });
+  render();
+  act(() => button('Make a deal')!.click());
+  agree('Trade');
+  const add = () => side('deal-you-give').querySelector<HTMLButtonElement>('[data-testid=deal-you-give-add-gold]');
+  add()!.focus();
+  act(() => add()!.click());
+  expect(add()).toBeNull();
+  expect(document.activeElement).toBe(side('deal-you-give').querySelector('.nt-term input'));
+  const off = side('deal-you-give').querySelector<HTMLButtonElement>('.nt-term .nt-remove')!;
+  off.focus();
+  act(() => off.click());
+  expect(side('deal-you-give').querySelector('.nt-term')).toBeNull();
+  expect(document.activeElement).toBe(add());
 });
 
 it('unsupported quoting shows unavailable pricing rather than a refusal, and reason-less refusals stay bounded', async () => {
@@ -316,16 +366,16 @@ it('unsupported quoting shows unavailable pricing rather than a refusal, and rea
   const openCell = container.querySelector('[data-testid=leader-agree] [data-status=no_quotes]');
   expect(openCell?.textContent).toContain('No price');
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
+  agree('OpenBorders');
   expect(verdict()!.textContent).toBe('Live price quotes aren’t available for the Athenians in this mode.');
   expect(verdict()!.getAttribute('data-verdict')).toBeNull();
-  expect(inTable('What would it take?')!.disabled).toBe(true);
-  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
+  expect(inTable('What would it take?')).toBeUndefined();
+  expect(propose()!.classList.contains('primary')).toBe(true);
   // Genuine reason-less refusal uses bounded language rather than "whatever the Gold".
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
+  agree('Alliance');
   expect(verdict()!.textContent).toBe('The Athenians won’t agree to Alliance at any price right now.');
   expect(verdict()!.getAttribute('data-verdict')).toBe('no');
-  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
+  expect(propose()!.classList.contains('primary')).toBe(false);
 });
 
 it('DealTable Term input blocks submitting without blurring on empty or invalid text instead of sending a stale prior number', async () => {
@@ -340,8 +390,8 @@ it('DealTable Term input blocks submitting without blurring on empty or invalid 
   stubQuotes(() => ({ acceptable: true, gold: 50, affordable: true }));
   render();
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
-  addTo('deal-you-give', '+ Gold');
+  agree('Alliance');
+  addTo('deal-you-give', 'gold');
   const input = side('deal-you-give').querySelector('input')!;
   expect(input.value).toBe('50');
 
@@ -354,28 +404,28 @@ it('DealTable Term input blocks submitting without blurring on empty or invalid 
   // and the Gold price repair action stays available.
   act(() => { fireEvent.change(input, { target: { value: '' } }); });
   expect(input.value).toBe('');
-  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(propose()!.disabled).toBe(true);
   expect(inTable('What would it take?')!.disabled).toBe(false);
   expect(table()!.querySelector('[data-testid=deal-forecast]')).toBeNull();
   expect(verdict()).toBeNull();
   expect(table()!.querySelector('[data-testid=deal-term-error]')!.textContent).toContain('1 to 999');
-  act(() => inTable('Propose deal')!.click());
+  act(() => propose()!.click());
   expect(orders()).toEqual([]);
 
   // Blurring an invalid input does not silently snap it back to stale 50 or restore stale messages.
   act(() => { fireEvent.blur(input); });
   expect(input.value).toBe('');
-  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(propose()!.disabled).toBe(true);
   expect(table()!.querySelector('[data-testid=deal-forecast]')).toBeNull();
   expect(verdict()).toBeNull();
 
   // Typing 0 or an out-of-range value also blocks submit without sending stale 50.
   act(() => { fireEvent.change(input, { target: { value: '0' } }); });
-  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(propose()!.disabled).toBe(true);
   expect(table()!.querySelector('[data-testid=deal-forecast]')).toBeNull();
   expect(verdict()).toBeNull();
   act(() => { fireEvent.change(input, { target: { value: '1500' } }); });
-  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(propose()!.disabled).toBe(true);
 
   // Clicking "What would it take?" resyncs Gold even when their price equals the prior 50, restoring forecast and verdict.
   act(() => inTable('What would it take?')!.click());
@@ -384,12 +434,12 @@ it('DealTable Term input blocks submitting without blurring on empty or invalid 
   expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toBe('You pay 50 Gold when they accept.');
   expect(verdict()!.getAttribute('data-verdict')).toBe('yes');
   expect(verdict()!.textContent).toContain('The Athenians would accept these terms now.');
-  expect(inTable('Propose deal')!.disabled).toBe(false);
+  expect(propose()!.disabled).toBe(false);
 
   // Typing a valid amount and submitting without blurring sends the new amount.
   act(() => { fireEvent.change(input, { target: { value: '35' } }); });
-  expect(inTable('Propose deal')!.disabled).toBe(false);
-  act(() => inTable('Propose deal')!.click());
+  expect(propose()!.disabled).toBe(false);
+  act(() => propose()!.click());
   expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 35 }]);
 });
 
@@ -415,45 +465,45 @@ it('caps resource inputs and error ranges at MAX_DEAL_RESOURCE (999) on both sid
   });
   render();
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.click());
+  agree('Trade');
 
   // Our side: 1,000 Iron free, 999 on the table: entering 1000 is refused with the range 1 to 999, and never quietly sends 999.
-  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
   const ourIronInput = side('deal-you-give').querySelector('input')!;
   expect(ourIronInput.max).toBe('999');
   act(() => { fireEvent.change(ourIronInput, { target: { value: '999' } }); });
-  expect(inTable('Propose deal')!.disabled).toBe(false);
+  expect(propose()!.disabled).toBe(false);
   expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toContain('You give 999 Iron when they accept. You have 1000 free.');
 
   act(() => { fireEvent.change(ourIronInput, { target: { value: '1000' } }); });
   expect(ourIronInput.value).toBe('1000');
-  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(propose()!.disabled).toBe(true);
   expect(table()!.querySelector('[data-testid=deal-term-error]')!.textContent).toBe('Enter a whole number from 1 to 999 for You give: Iron, or remove it.');
   expect(table()!.querySelector('[data-testid=deal-forecast]')).toBeNull();
   expect(verdict()).toBeNull();
-  act(() => inTable('Propose deal')!.click());
+  act(() => propose()!.click());
   expect(orders()).toEqual([]);
 
   // Correct back to 999 -> valid again.
   act(() => { fireEvent.change(ourIronInput, { target: { value: '999' } }); });
-  expect(inTable('Propose deal')!.disabled).toBe(false);
+  expect(propose()!.disabled).toBe(false);
 
-  // Their side: 1,000 Niter free, capped at 999 as well.
-  act(() => side('deal-they-give').querySelector<HTMLButtonElement>('[data-testid=deal-add-niter]')!.click());
+  // Their side: 1,000 Niter free -> capped at 999 as well.
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-niter]')!.click());
   const theirNiterInput = side('deal-they-give').querySelector('input')!;
   expect(theirNiterInput.max).toBe('999');
   act(() => { fireEvent.change(theirNiterInput, { target: { value: '999' } }); });
-  expect(inTable('Propose deal')!.disabled).toBe(false);
+  expect(propose()!.disabled).toBe(false);
 
   act(() => { fireEvent.change(theirNiterInput, { target: { value: '1000' } }); });
-  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(propose()!.disabled).toBe(true);
   expect(table()!.querySelector('[data-testid=deal-term-error]')!.textContent).toContain('1 to 999');
-  expect(table()!.querySelector('[data-testid=deal-forecast]')).toBeNull();
+  expect(side('deal-they-give').querySelector('[data-testid=deal-forecast]')).toBeNull();
   expect(verdict()).toBeNull();
 
   act(() => { fireEvent.change(theirNiterInput, { target: { value: '999' } }); });
-  expect(inTable('Propose deal')!.disabled).toBe(false);
-  act(() => inTable('Propose deal')!.click());
+  expect(propose()!.disabled).toBe(false);
+  act(() => propose()!.click());
   expect(orders()).toEqual([
     { type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 999 }, { resource: 'Niter', amount: -999 }] },
   ]);
@@ -470,34 +520,33 @@ it('aligns DealTable canAsk with blocked forecast checks (engineBlocked, gptFore
   stubQuotes(() => ({ acceptable: true, gold: 40, affordable: true }));
   render();
   act(() => button('Make a deal')!.click());
-  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
+  agree('Alliance');
   expect(inTable('What would it take?')!.disabled).toBe(false);
 
   // Typing unaffordable Gold alone still lets "What would it take?" fix the Gold amount.
-  addTo('deal-you-give', '+ Gold');
+  addTo('deal-you-give', 'gold');
   const goldInput = side('deal-you-give').querySelector('input')!;
   act(() => { fireEvent.change(goldInput, { target: { value: '200' } }); });
-  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(propose()!.disabled).toBe(true);
   expect(inTable('What would it take?')!.disabled).toBe(false);
 
   // Adding unaffordable Gold a turn disables "What would it take?" because setting lump Gold cannot fix GPT.
-  addTo('deal-you-give', '+ Gold a turn');
+  addTo('deal-you-give', 'gpt');
   const inputs = side('deal-you-give').querySelectorAll('input');
   const gptInput = inputs[1]!;
-  act(() => { fireEvent.change(gptInput, { target: { value: '99' } }); });
-  expect(inTable('What would it take?')!.disabled).toBe(true);
-  expect(inTable('What would it take?')!.classList.contains('primary')).toBe(false);
+  act(() => { fireEvent.change(gptInput, { target: { value: '999' } }); });
+  expect(inTable('What would it take?')).toBeUndefined();
 
   // Clearing GPT to invalid text also keeps "What would it take?" disabled.
   act(() => { fireEvent.change(gptInput, { target: { value: '' } }); });
-  expect(inTable('What would it take?')!.disabled).toBe(true);
+  expect(inTable('What would it take?')).toBeUndefined();
 
   // Removing the invalid GPT term re-enables "What would it take?", which fixes the Gold amount to 40.
-  act(() => side('deal-you-give').querySelectorAll<HTMLButtonElement>('.dt-remove')[1]!.click());
+  act(() => side('deal-you-give').querySelectorAll<HTMLButtonElement>('.nt-term .nt-remove')[1]!.click());
   expect(inTable('What would it take?')!.disabled).toBe(false);
   act(() => inTable('What would it take?')!.click());
   expect(goldInput.value).toBe('40');
-  expect(inTable('Propose deal')!.disabled).toBe(false);
+  expect(propose()!.disabled).toBe(false);
 });
 
 it('DiplomacyPanel resets to Empires synchronously on reopen with a selected empire and closes Give Gold on turn advance', async () => {

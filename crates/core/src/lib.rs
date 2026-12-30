@@ -211,8 +211,8 @@ pub mod rules;
 /// 203: Provinces (Beta, #4107) replaces Provinces & Outposts: five cities run by hand, governors for the rest, no Annex/Occupy/Raze choice. Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and loses the old beta's city fields.
 /// 204: Campaigns (Beta, #4171) saves private city objectives and applies host-planned recovery.
 /// 205: New mission trees (#4022, `missions::EDITION` 3): each people needs a fight to win, `Take` names rival cities (`MissionRecord::targets`), and the deeds `Take`, `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour` are new. `MissionRecord::taken` gives way to `Player::mission_cities` and `MissionRecord::travellers` is new, each omitted when empty. A chapter also opens an Age later, whatever was finished.
-/// 206: Strategic resources and Industry goods pile up and are spent (2026-12-30, #4200, `stockpile`), in every game. Each deposit pays its number each turn, with no cap; whatever used 1 supply costs 10 once. A build sets its materials aside and pays when it finishes; purchases, upgrades and Siege pay at once. Nothing has material upkeep, idles or fights unsupplied. Works leave 10 of each material. A deal moves a lump once, when signed; the 30-turn resource leases, their renewals and the shortage events are gone. `Player::stock` replaces `supply` and `industry_supply`, and `DiplomacyState::resource_deals` is removed.
-pub const RULES_VERSION: u32 = 206;
+/// Later changes each add one entry under `crates/core/rules-changes/`.
+pub const RULES_VERSION: u32 = include!(concat!(env!("OUT_DIR"), "/rules_version.rs"));
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

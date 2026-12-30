@@ -727,10 +727,7 @@ const SAVES: [(&str, &str); 6] = [
 fn state_of(envelope: &str) -> GameState {
     let save: serde_json::Value = serde_json::from_str(envelope).unwrap();
     let mut v: serde_json::Value = serde_json::from_str(save["game"].as_str().unwrap()).unwrap();
-    assert_eq!(
-        v["save_version"], RULES_VERSION,
-        "fixture saves are current"
-    );
+    assert_eq!(v["save_version"], "current", "fixture saves are current");
     let seed: u64 = v["setup"]["seed"].as_str().unwrap().parse().unwrap();
     v["setup"]["seed"] = seed.into();
     let state: GameState = serde_json::from_value(v).unwrap();

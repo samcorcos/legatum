@@ -753,7 +753,7 @@ describe('diplomacy tips from the Hard plan', () => {
     v.players = v.players.map((p) => (p.team === enemy ? { ...p, army: 40 } : p.team === v.team ? { ...p, army: 6 } : p));
     const plan: Order[] = [{ type: 'ProposeTreaty', to: enemy, kind: 'Peace' }];
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
-    expect(tip).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringMatching(/^Click .+ in the rivals list, then click Make a deal and pick Peace\.$/), target: { kind: 'control', name: 'rivalRow', value: String(enemy) } }] });
+    expect(tip).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringMatching(/^Click .+ in the rivals list, then click Make a deal, then click Offer Peace\.$/), target: { kind: 'control', name: 'rivalRow', value: String(enemy) } }] });
     expect(tip.steps).toHaveLength(1);
     expect(tip.title).toMatch(/^Make Peace with /);
     expect(tip.why).toMatch(/^Army points: 40 for .+, \d+ for you\. They can't attack you at Peace, so you can rebuild\.$/);
@@ -804,7 +804,7 @@ describe('diplomacy tips from the Hard plan', () => {
     lead(v, leader, 12);
     const plan: Order[] = [{ type: 'ProposeTreaty', to: friend, kind: 'Alliance' }];
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
-    expect(tip).toMatchObject({ id: `tip:ally:${friend}`, steps: [{ instruction: expect.stringMatching(/then click Make a deal and pick Alliance\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
+    expect(tip).toMatchObject({ id: `tip:ally:${friend}`, steps: [{ instruction: expect.stringMatching(/then click Make a deal and add Alliance if it isn’t already on the table\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
     expect(tip.steps).toHaveLength(1);
     expect(tip.why).toMatch(/^Ally with .+ to stop the race leader, .+ \(12 of 20 VP\)\./);
     // A leader you haven't met stays unnamed, as in the Victory race.
@@ -812,7 +812,7 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/ would help you if you are attacked\./);
     v.diplomacy.met = [...v.diplomacy.met, leader];
     // `touch` chooses only the verb.
-    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan)!.steps[0].instruction).toMatch(/^Tap .+ in the rivals list, then tap Make a deal and pick Alliance\.$/);
+    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan)!.steps[0].instruction).toMatch(/^Tap .+ in the rivals list, then tap Make a deal and add Alliance if it isn’t already on the table\.$/);
     // Below half the target there is no race leader to name.
     lead(v, leader, 9);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/ would help you if you are attacked\./);

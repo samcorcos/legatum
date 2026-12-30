@@ -398,7 +398,6 @@ fn ui_rules_match_core() {
         .filter_map(|b| resources::building_need(b).map(|r| (format!("{b:?}"), json!(r))))
         .collect::<BTreeMap<_, _>>();
     let expected = json!({
-        "saveVersion": legatum_core::RULES_VERSION,
         "factionGoals": Faction::ALL.map(|faction| {
             let spec = goals::spec(faction);
             (

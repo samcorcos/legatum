@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Parity of the Rust music choice (`crates/client/src/music.rs`, through `Game.music_call`) with the web's player
 // (`feel/sound.ts`): the same views and steps, the same random numbers, the same track playing after each step.
+import { currentGame } from './test/currentSave.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,7 +91,7 @@ describe.skipIf(!available)('the Rust music choice agrees with the web player', 
   it('reads the same mood from real saves, and from their wars, deaths and old all-war games', () => {
     const moods = new Set<string>();
     for (const file of readdirSync(SAVES).filter((f) => f.endsWith('.current.legatum'))) {
-      const game = Game.load((JSON.parse(readFileSync(path.join(SAVES, file), 'utf8')) as { game: string }).game);
+      const game = Game.load(currentGame((JSON.parse(readFileSync(path.join(SAVES, file), 'utf8')) as { game: string }).game));
       const first = JSON.parse(game.view(0)) as PlayerView;
       for (const p of first.players.filter((q) => q.id < 64 && q.alive)) {
         const view = JSON.parse(game.view(p.id)) as PlayerView;

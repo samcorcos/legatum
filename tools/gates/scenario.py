@@ -12,13 +12,13 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import git  # noqa: E402
+from rules_history import history
 
 LAB = re.compile(r"^scenarios/lab/([a-z0-9-]+)\.json$")
-RULES = re.compile(r"pub const RULES_VERSION:\s*u32\s*=\s*(\d+)\s*;")
-
 
 def main_checkout(repo):
     common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -33,16 +33,11 @@ def master_checkout(repo):
     return top if (git(repo, "symbolic-ref", "--short", "-q", "HEAD") or "").strip() == "master" else main_checkout(repo)
 
 
-def rules_version_of(lib_rs_text):
-    m = RULES.search(lib_rs_text or "")
-    return int(m.group(1)) if m else None
-
-
 def master_rules_version(repo, ref="refs/heads/master"):
-    return rules_version_of(git(repo, "show", f"{ref}:crates/core/src/lib.rs"))
+    return history(repo, ref)[0]
 
 
-def state_save_version(state):
+def state_save_version(state, materialize=None):
     """The `save_version` inside a scenario's encoded state, or raise ValueError with the reason."""
     enc, data = state.get("encoding"), state.get("data")
     if not isinstance(data, str):
@@ -54,7 +49,11 @@ def state_save_version(state):
             raw = gzip.decompress(base64.b64decode(data)).decode("utf-8")
         else:
             raise ValueError(f"unknown state encoding {enc!r}")
-        v = json.loads(raw).get("save_version")
+        value = json.loads(raw)
+        v = value.get("save_version")
+        if materialize is not None and v == "current":
+            value["save_version"] = materialize
+            state.update(encoding="json", data=json.dumps(value, separators=(",", ":")))
     except ValueError:
         raise
     except Exception as e:  # noqa: BLE001 - any decode failure is a reason, not a crash
@@ -87,7 +86,7 @@ def shape_findings(label, text, rules_version, file_id=None):
     else:
         try:
             v = state_save_version(state)
-            if v != rules_version:
+            if v not in ("current", rules_version):
                 out.append(f"{label}: made for rules version {v}; the engine is {rules_version}"
                            + (" (re-cut it: tools/scenarios/cut.sh --replace)" if rules_version else ""))
         except ValueError as e:
@@ -139,7 +138,18 @@ def check_files(root, files, rules_version, engine=True):
         if not mine:
             sound.append(path)
     if sound and engine:
-        findings += engine_findings(root, sound)
+        # The engine only accepts numeric imports. Expand trusted gate inputs in a temporary copy.
+        with tempfile.TemporaryDirectory() as tmp:
+            copies = []
+            for path in sound:
+                with open(path, encoding="utf-8") as f:
+                    doc = json.load(f)
+                state_save_version(doc["state"], rules_version)
+                copy = os.path.join(tmp, os.path.basename(path))
+                with open(copy, "w", encoding="utf-8") as f:
+                    json.dump(doc, f)
+                copies.append(copy)
+            findings += engine_findings(root, copies)
     return findings
 
 
@@ -147,9 +157,8 @@ def check(repo, tip, files, land):
     """[finding] for a scenario-only branch: FILES are the `scenarios/lab/*.json` paths it changes, read at TIP
     (a deleted file is skipped). The rules version is LAND's (the ref the branch lands on); the engine is the merging
     checkout's."""
-    import tempfile
     from common import cat_files
-    version = master_rules_version(repo, land)
+    version, entries = history(repo, land)
     if version is None:
         return [f"[scenario] cannot read RULES_VERSION from crates/core/src/lib.rs on {land}"]
     tmp = tempfile.mkdtemp(prefix="legatum-scenario-gate-")
@@ -160,6 +169,12 @@ def check(repo, tip, files, land):
             out = os.path.join(tmp, label)
             with open(out, "wb") as f:
                 f.write(data)
+            if entries:
+                try:
+                    if state_save_version(json.loads(data)["state"]) != "current":
+                        findings.append(f"{label}: expected the current fixture marker")
+                except (KeyError, ValueError, TypeError):
+                    pass  # shape_findings reports the malformed state
             paths[label] = out
         return findings + check_files(master_checkout(repo), paths, version)
     finally:

@@ -2,6 +2,7 @@
 // replace: reach, route previews, tap intents, units needing orders, the next unit, the decisions (offers to answer
 // included), the race and who is not met yet, on real saves,
 // for every unit of every living empire and every tile in its range.
+import { currentGame } from './test/currentSave.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -75,7 +76,7 @@ const chariot = (view: PlayerView, u: UnitView) => u.kind === 'Archer' && view.p
 /** The views to compare: every living empire's. */
 function views(text: string): PlayerView[] {
   const envelope = JSON.parse(text) as { game: string };
-  client.load(envelope.game);
+  client.load(currentGame(envelope.game));
   const first = client.view(0);
   return first.players.filter((p) => p.alive && p.id < 64).map((p) => (p.id === 0 ? first : client.view(p.id)));
 }

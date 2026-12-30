@@ -5,12 +5,13 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { SeatBar } from './SeatBar';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
+import { PeaceTalks } from '../negotiation/PeaceTalks';
 import { incomingCalls, incomingOffers, joinLapse, proposalCounterparty, withLocalDiplomacy } from '../diplomacy';
 import { callLines, callOutlook, endingText } from '../diplomacyTerms';
 import { contextFromViews, formatEvent } from '../format';
@@ -24,6 +25,7 @@ import type { Order, PlayerView } from '../types';
 let container: HTMLDivElement, root: Root, client: FixtureClient;
 // Players: 0 Ada and 1 Bo (team 0), 2 (team 1), 3 (team 2), 4 (team 3), ...
 beforeEach(async () => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
@@ -47,7 +49,7 @@ function dealTable(team: number, kind: 'Alliance' | 'Peace') {
 /** Open offer or call `id` from its row and return the table that answers it. */
 function answer(id: number): HTMLElement {
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id } }));
-  return container.querySelector<HTMLElement>('[data-testid=answer-call], [data-testid=answer-table]')!;
+  return container.querySelector<HTMLElement>('[data-testid=peace-talks]')!;
 }
 const relation = (a: number, b: number) => client.debugState().diplomacy!.relations.find((r) => r.a === Math.min(a, b) && r.b === Math.max(a, b))!;
 
@@ -66,8 +68,8 @@ it('says which war you would join before you sign', () => {
   Object.assign(relation(1, 2), { state: 'War', war_id: 1, declarers: [2], effective_turn: 2 });
   client.debugState().diplomacy!.next_war_id = 1;
   show(client.view(0), { diplomacyTeam: 1 });
-  // Right under the Alliance's definition in the deal table, before any terms.
-  expect(dealTable(1, 'Alliance').querySelector('.dt-definition + [data-testid=join-war]')!.textContent).toMatch(/^Joins you to the war against/);
+  // Beside their answer, before the button that sends it.
+  expect(dealTable(1, 'Alliance').querySelector('.nt-foot [data-testid=join-war]')!.textContent).toMatch(/^Joins you to the war against/);
   const joins = client.view(0).diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind === 'Alliance')!.new_wars;
   expect(joins).toEqual([{ team: 0, enemy: 2 }]);
 });
@@ -106,8 +108,8 @@ it('shows a call to arms as one decision: Join is the primary action, Decline si
   expect(card.querySelector('h1')!.textContent).toMatch(/calls you to war with .*[^.]$/);
   expect(card.textContent).toContain('Declining keeps your Alliance');
   // Said once: no second line that declining is safe.
-  expect(card.querySelector('.dt-consequences')!.textContent!.match(/Declining/g)).toHaveLength(1);
-  const buttons = [...card.querySelectorAll<HTMLButtonElement>('.pt-actions button')];
+  expect(card.querySelector('.nt-terms-list')!.textContent!.match(/Declining/g)).toHaveLength(1);
+  const buttons = [...card.querySelectorAll<HTMLButtonElement>('.nt-acts button')];
   expect(buttons.map((b) => b.textContent)).toEqual([expect.stringMatching(/^Join .+ war/), expect.stringMatching(/^Decline/), 'Decide later']);
   expect(buttons.filter((b) => b.classList.contains('primary'))).toHaveLength(1);
   expect(buttons[0].classList.contains('primary')).toBe(true);

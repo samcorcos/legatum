@@ -1,3 +1,4 @@
+import { rulesVersion } from '../rules-version.mjs';
 // UI-side copy of the display data in crates/core/src/data.rs and the first-playable spec.
 // Numbers here are only for display fallbacks and the client-side path preview; the core is
 // authoritative for every rule.
@@ -22,7 +23,7 @@ import { COST } from './stockpile';
 import coreRules from './rules.generated.json' with { type: 'json' };
 
 /** Offline presentation data exported and checked by crates/ai/tests/ui_rules.rs. */
-export const RULES = coreRules;
+export const RULES = { ...coreRules, saveVersion: rulesVersion };
 
 /** The turn the game ends on: the configured limit, else the default (core `data::DEFAULT_TURN_LIMIT`, rules 62). */
 export const effectiveTurnLimit = (limit: number | null | undefined): number => limit ?? RULES.defaultTurnLimit;

@@ -6,7 +6,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 
 **Scoring words here are history.** Since rules 191 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 
-**So are words about resources as supply, in use, idle or spare.** Since rules 206 (2026-12-30, #4200) materials pile up and are spent once: nothing goes idle, and no unit weakens for want of a resource. The current chip and shortage rules are in SKILL.md.
+**So are words about resources as supply, in use, idle or spare.** Since rules 207 (2026-12-30, #4200) materials pile up and are spent once: nothing goes idle, and no unit weakens for want of a resource. The current chip and shortage rules are in SKILL.md.
 
 ## From the 8.9.6 UI review (2026-10-19)
 - **A card's headline, list and button agree** about whether there is something to do: never "No targets" over a non-empty target list. Test such cards in every state (at Peace, no sight, nothing in range).
@@ -41,7 +41,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 - **Show a purchase's per-turn income change and its broke consequence before commit.** A Company costs 2 Gold a turn and turns barbarian when unpaid: the chosen row says "-3 to -5 a turn" and what happens at 0 (not yet built; open item).
 - **A section that adds more than about 4 rows folds to a best-3 preview** with "+N more" (the hire shop does the fold per seller; folding the whole shop is open).
 - **Rows blocked only by a shared "one at a time" rule keep their dimmed price, and the selected row shows an inline Cancel.**
-- **When 3 or more disabled rows share one reason, say it once in the section head.** The desktop deal table's agreement buttons say it once under their row ("At War: make Peace first."; `dealDraft.ts::kindReasons`, #2454); a reason only one or two share stays on the button.
+- **When 3 or more disabled rows share one reason, say it once in the section head.** The phone deal page's agreement chips say it once under their row ("At War: make Peace first."; `dealDraft.ts::kindReasons`, #2454); a reason only one or two share stays on the button.
 - **A far-zoom plaque never shows a bare number** (the contract countdown reads "7 turns" or "Last turn").
 - **"Countered by" lists only actions the rival controls** (outlast a public countdown, drain the treasury), never "sell to them" or a war that does not stop the faction hiring elsewhere.
 - **Glossary:** "tribute" is gone; the words are "Company" (a hired unit with a contract), "contract", "thin levies" (never "levy cap"), "hired from <empire>" (never "(Spartan)").
