@@ -170,7 +170,11 @@ export function eligibleUpgradeTarget(unit: UnitView, view: PlayerView, gold: nu
 /** One change to a stockpile: `held` spent, or `aside` set aside (or given back) for a build. */
 interface Move { phase: number; at: number; kind: SupplyKind; held: number; aside: number }
 
-/** One queued order this turn's Gold pays for. */
+/** `stock` with `COST` of each kind in `back` no longer set aside. */
+const givenBack = (stock: Stock, back: readonly SupplyKind[]): Stock =>
+  back.length ? stock.map((s) => (back.includes(s.kind) ? { ...s, set_aside: Math.max(0, (s.set_aside ?? 0) - COST) } : s)) : stock;
+
+/** One queued order this turn's Gold and materials pay for. */
 export interface SpendEntry { order: SpendOrder; index: number; gold: number; supplies: readonly SupplyKind[] }
 
 /** Core `rules/mod.rs::resolve_turn`: unit orders (including Siege and land upgrades), `cities::apply_city_orders` in
@@ -228,7 +232,7 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
       gold = unit?.siege_offer?.price.total ?? 0;
       supplies = siegeSupplyKinds(view);
     }
-    if (gold > remaining) return;
+    if (gold > remaining || materialShortage(stockBefore(0, i), supplies)) return;
     remaining -= gold;
     entries.push({ order, index: i, gold, supplies });
     pay(order, i, supplies);
@@ -246,19 +250,15 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     const option = cities.find((c) => c.id === order.city)?.detail?.options.find((o) => sameItem(o.item, order.item));
     return { gold: option ? quotedBuyCost(option, orders, errors, index) ?? 0 : 0, supplies: itemSupplyKinds(view, order.item) };
   };
-  const late = orders.flatMap((order, index): SpendEntry[] => (
-    !rejected.has(index) && (order.type === 'BuyItem' || order.type === 'BuyTile' || order.type === 'UpgradeAircraft')
-      ? [{ order, index, ...quoteLate(order, index) }]
-      : []
-  ));
-  late.sort((a, b) => { const [ap, an] = rank(a.order, a.index), [bp, bn] = rank(b.order, b.index); return ap - bp || an - bn; });
-  for (const entry of late) {
-    if (entry.gold > remaining) continue;
+  /** Pays for a purchase or an aircraft upgrade, unless the Gold or the materials left are short. `back`: what the build it finishes set aside. */
+  const payLate = (order: Extract<SpendOrder, { type: 'BuyItem' | 'BuyTile' | 'UpgradeAircraft' }>, index: number, back: readonly SupplyKind[] = []) => {
+    const entry: SpendEntry = { order, index, ...quoteLate(order, index) };
+    if (entry.gold > remaining || materialShortage(givenBack(stockAfter(), back), entry.supplies)) return;
     remaining -= entry.gold;
-    affordableSpend.add(entry.index);
+    affordableSpend.add(index);
     entries.push(entry);
-    pay(entry.order, entry.index, entry.supplies);
-  }
+    pay(order, index, entry.supplies);
+  };
 
   // Replay each owned city's effective active build and queue tail in city-order sequence
   // (core `rules/cities.rs`): buying the active building, wonder or improvement finishes it
@@ -298,12 +298,15 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     set.add(building);
     boughtBuildingsInCity.add(cityId);
   };
-  const switchCityBuild = (cityId: number, nextItem: ProductionItem | null, at: number) => {
+  /** Points a city at its next build. False, changing nothing, when the materials are short; the old build gives its own back. */
+  const switchCityBuild = (cityId: number, nextItem: ProductionItem | null, at: number): boolean => {
     const prev = effectiveProducing.get(cityId) ?? null;
-    if (sameItem(prev, nextItem)) return;
+    if (sameItem(prev, nextItem)) return true;
+    if (materialShortage(givenBack(stockAfter(), itemSupplyKinds(view, prev)), itemSupplyKinds(view, nextItem))) return false;
     for (const kind of itemSupplyKinds(view, prev)) moves.push({ phase: 1, at, kind, held: 0, aside: -COST });
     for (const kind of itemSupplyKinds(view, nextItem)) moves.push({ phase: 1, at, kind, held: 0, aside: COST });
     effectiveProducing.set(cityId, nextItem);
+    return true;
   };
   const canStartQueued = (c: CityView, item: ProductionItem, at: number): boolean => {
     const opt = c.detail?.options.find((o) => sameItem(o.item, item));
@@ -343,14 +346,19 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     return !materialShortage(stockAfter((m) => m.phase === 0 || (m.phase === 1 && m.at <= at)), kinds);
   };
   orders.forEach((o, i) => {
-    if (rejected.has(i) || !('city' in o) || typeof o.city !== 'number' || !effectiveProducing.has(o.city)) return;
+    if (rejected.has(i)) return;
+    if (o.type === 'BuyItem' || o.type === 'BuyTile') {
+      const finishes = o.type === 'BuyItem' && isConstructedItem(o.item) && sameItem(effectiveProducing.get(o.city) ?? null, o.item);
+      payLate(o, i, finishes ? itemSupplyKinds(view, o.item) : []);
+    }
+    if (!('city' in o) || typeof o.city !== 'number' || !effectiveProducing.has(o.city)) return;
     if (o.type === 'SetProduction') {
+      if (!switchCityBuild(o.city, o.item, i)) return;
       effectiveAutoQueued.set(o.city, null);
       effectiveQueue.set(o.city, []);
-      switchCityBuild(o.city, o.item, i);
     } else if (o.type === 'SetProductionQueue') {
+      if (!switchCityBuild(o.city, o.queue[0] ?? null, i)) return;
       effectiveAutoQueued.set(o.city, null);
-      switchCityBuild(o.city, o.queue[0] ?? null, i);
       effectiveQueue.set(o.city, o.queue.slice(1));
     } else if (o.type === 'SetCityAutomation') {
       const nextFocus = o.focus ?? null;
@@ -393,6 +401,9 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
       switchCityBuild(o.city, nextItem!, i);
     }
   });
+  orders.flatMap((order, index) => (!rejected.has(index) && order.type === 'UpgradeAircraft' ? [{ order, index }] : []))
+    .sort((a, b) => a.order.plane - b.order.plane || a.index - b.index)
+    .forEach(({ order, index }) => payLate(order, index));
 
   const gold = remaining;
   const stock = stockAfter();

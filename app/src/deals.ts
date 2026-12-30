@@ -7,7 +7,7 @@ import { STRATEGIC_RESOURCES, withThe } from './resources';
 import { COST, freeStock } from './stockpile';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
-import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
+import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind, StockpileView } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
 export const MAX_DEAL_GOLD = 999;
@@ -251,9 +251,9 @@ export function spareSupplyOf(view: Pick<PlayerView, 'diplomacy'>, playerId: Pla
 
 /** How much `resource` the viewer can still sell this turn, after open offers and queued orders (purchases spend theirs first). */
 export function freeExportableResource(view: PlayerView, orders: readonly Order[], resource: Resource): number {
-  const row = pendingSpend(view, orders).stock.find((s) => s.kind === resource);
-  const spare = Math.min(spareSupplyOf(view, view.me, resource) ?? 0, row ? freeStock(row) : Infinity);
-  return Math.max(0, spare - pendingOutgoingResources(view, resource) - promisedResources(view, orders, resource));
+  const free = (stock: readonly StockpileView[]) => { const row = stock.find((s) => s.kind === resource); return row ? freeStock(row) : 0; };
+  const used = Math.max(0, free(view.stockpiles ?? []) - free(pendingSpend(view, orders).stock));
+  return Math.max(0, (spareSupplyOf(view, view.me, resource) ?? 0) - used - pendingOutgoingResources(view, resource) - promisedResources(view, orders, resource));
 }
 
 /**

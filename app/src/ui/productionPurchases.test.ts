@@ -137,8 +137,32 @@ describe('purchase previews', () => {
     const option = view.cities[0].detail!.options.find((o) => sameItem(o.item, spearman))!;
     view.aircraft = [{ id: 900, owner: 0, kind: 'Fighter', city: 1, hp: 100, upgrade_cost: 200, upgrade_options: [{ via: 'StealthFighter', to: 'StealthFighter', cost: 200 }] }];
     view.economy.gold = option.buy_cost! + 199;
+    view.stockpiles = [stockRow('Silicon', 10)];
     const orders: Order[] = [{ type: 'UpgradeAircraft', plane: 900 }, disband];
     expect(previews(remote(), view, orders).get(itemKey(spearman))?.reason).toBe(`Costs ${option.buy_cost} Gold. You have ${option.buy_cost! - 1}.`);
+  });
+
+  it('an order the stockpiles can’t pay for spends nothing and changes no build, as in the engine', () => {
+    const { client, unit } = fixture();
+    const view = client.view(0);
+    view.economy.gold = 5000;
+    const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' };
+    const iron = (held: number, orders: Order[]) => {
+      view.stockpiles = [stockRow('Iron', held)];
+      const { stock, entries, effectiveProducing } = pendingSpend(view, orders);
+      return { held: stock[0]!.held, aside: stock[0]!.set_aside ?? 0, paid: entries.map((e) => e.index), builds: effectiveProducing };
+    };
+    const siege: Order = { type: 'UpgradeSiege', unit: unit.id };
+    const buy = (city: number): Order => ({ type: 'BuyItem', city, item: pikeman });
+    expect(iron(9, [siege])).toMatchObject({ held: 9, paid: [] });
+    // Siege pays first, whatever the order in the list; then the cities in turn.
+    expect(iron(20, [buy(1), buy(2), siege])).toMatchObject({ held: 0, paid: [2, 0] });
+    // A build that started first keeps what it set aside.
+    const start: Order = { type: 'SetProductionQueue', city: 1, queue: [pikeman] };
+    expect(iron(10, [start, buy(2)])).toMatchObject({ held: 10, aside: 10, paid: [] });
+    const late = iron(10, [buy(2), start]);
+    expect(late).toMatchObject({ held: 0, aside: 0, paid: [0] });
+    expect(late.builds.get(1)).toEqual(view.cities.find((c) => c.id === 1)!.detail!.producing ?? null);
   });
 
   it('walks a mixed queue by resolution phase, using each core view price and supply need', () => {

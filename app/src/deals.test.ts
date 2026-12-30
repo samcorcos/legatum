@@ -27,7 +27,7 @@ import { canEnter, endsOffers, sameDiplomaticAction } from './diplomacy';
 import { stockRow } from './test/stockFixture';
 import { diplomacySpends } from './ui/CostChip';
 import { formatEvents, type ReportContext } from './format';
-import type { DiplomaticAction, Event, PeaceProposal, PlayerView } from './types';
+import type { DiplomaticAction, Event, Order, PeaceProposal, PlayerView } from './types';
 
 const view = (gold: number, open: [number, number][] = [], gpt = 15) => ({
   team: 0, me: 0, economy: { gold, gold_per_turn: { total: gpt, parts: [] } }, players: [{ id: 0, team: 0 }, { id: 1, team: 1 }, { id: 2, team: 2 }],
@@ -319,9 +319,11 @@ describe('materials in a deal', () => {
   });
 
   it('takes this turn’s purchases off what can be sold', () => {
-    const v = { ...stockView(), cities: [], units: [], stockpiles: [stockRow('Iron', 24, { aside: 10 })] } as unknown as PlayerView;
+    const v = { ...stockView(), cities: [], units: [], stockpiles: [stockRow('Iron', 34, { aside: 10 })] } as unknown as PlayerView;
     v.diplomacy.spare_supply = { 0: { Iron: 24 }, 1: { Iron: 0 } };
-    expect(freeExportableResource(v, [], 'Iron')).toBe(14);
+    expect(freeExportableResource(v, [], 'Iron')).toBe(24);
+    const buy: Order = { type: 'BuyItem', city: 1, item: { kind: 'Unit', unit: 'Pikeman' } };
+    expect(freeExportableResource(v, [buy], 'Iron')).toBe(14);
   });
 
   it('subtracts open outgoing proposals and checks multi-seat team single-recipient rules', () => {
