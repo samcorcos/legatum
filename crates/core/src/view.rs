@@ -966,6 +966,9 @@ pub struct CityDetail {
     /// Net Food change from the road network, included in yields.
     #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
     pub shared_food: i32,
+    /// The Mongols' Silk Road pays here this turn (`economy::silk_road`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silk_road: bool,
     /// The owner took this city from another founder, so a Raze control is relevant.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub captured: bool,
@@ -1808,8 +1811,7 @@ pub struct PlayerView {
     pub height: i32,
     /// Row-major, same indexing as the map.
     pub tiles: SharedTileViews,
-    /// Own and teammates' units, visible enemies, plus ordinary attackers revealed through this
-    /// team's next planning turn.
+    /// Own and teammates' units, and everyone on a visible tile.
     pub units: Shared<Vec<UnitView>>,
     /// Own and teammates' cities, plus enemy cities on explored tiles.
     pub cities: Shared<Vec<CityView>>,
@@ -3132,6 +3134,7 @@ enum BuildMode {
 fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
     CityDetail {
         shared_food: 0,
+        silk_road: false,
         captured: c.founder != c.owner,
         original_capital: c.original_capital,
         former_owner: (c.founder != c.owner).then(|| crate::rules::cities::former_owner(state, c)),
@@ -3618,18 +3621,8 @@ fn build_player_view(
     let units = state
         .units
         .values()
-        .filter(|u| {
-            state.team_of(u.owner) == team
-                || is_visible(u.pos)
-                || visibility::attack_revealed_to(state, team, u)
-        })
-        .map(|u| {
-            let mut v = unit_view(state, me, u, supply.as_ref(), disband_saves, mode);
-            if state.team_of(u.owner) != team && !is_visible(u.pos) {
-                v.occupation_lock = None;
-            }
-            v
-        })
+        .filter(|u| state.team_of(u.owner) == team || is_visible(u.pos))
+        .map(|u| unit_view(state, me, u, supply.as_ref(), disband_saves, mode))
         .collect();
 
     // Territory of all cities in map order, gathered once per fixed state in `PublicView`.
@@ -5091,6 +5084,7 @@ fn city_detail(
     };
     CityDetail {
         shared_food,
+        silk_road: economy::silk_road(state, c),
         captured: c.founder != c.owner,
         original_capital: crate::rules::cities::is_original_capital(state, c),
         former_owner: (c.founder != c.owner).then(|| crate::rules::cities::former_owner(state, c)),

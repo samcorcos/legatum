@@ -2693,11 +2693,11 @@ impl Planner<'_> {
         let mut raze_on = Vec::new();
         let mut raze_off = Vec::new();
         let mut active_raze_cities = Vec::new();
+        // Occupied cities already burning: each is a conquest, a razed city of our own is not.
+        let mut burning = 0;
         for (i, city) in self.ctx.own_cities.iter().enumerate() {
             let Some(detail) = &city.detail else { continue };
-            if detail.occupied {
-                continue;
-            }
+            let occupied = detail.occupied;
             if !detail.captured || detail.raze_blocker.is_some() {
                 if city.razing {
                     raze_off.push(city.id);
@@ -2707,7 +2707,9 @@ impl Planner<'_> {
             // Hard Rome cannot train Settlers, so burning conquered cities destroys
             // irreplaceable empire capacity (audit showed Hard Rome razing >50% of captures).
             // Only allow razing if the city is forecast to fall this exact turn.
-            let want_raze = if (self.faction == Faction::Rome
+            let want_raze = if occupied {
+                !self.rome_finish_keeps(detail.former_owner) && self.raze_occupied(i, city, burning)
+            } else if (self.faction == Faction::Rome
                 && self.hard_defense()
                 && !self.defense_risk(city, None).falls)
                 || self.rome_finish_keeps(detail.former_owner)
@@ -2739,6 +2741,7 @@ impl Planner<'_> {
                 self.raze_by_value(i, city)
             };
             if want_raze {
+                burning += i32::from(occupied);
                 active_raze_cities.push((city.id, city.population <= 1));
                 if !city.razing {
                     raze_on.push(city.id);
@@ -6237,7 +6240,22 @@ impl Planner<'_> {
         } else {
             0
         };
+        // The Silk Road: Gold for each Mongol city these roads would newly join to another.
+        let silk_road = if self.faction == Faction::Mongols
+            && !off.contains(legatum_core::experiments::FactionRule::MongolsSilkRoad)
+        {
+            let me = self.view().me;
+            let own = |o: &CityView| o.owner == me && near(o.pos);
+            let unpaid = |o: &CityView| o.detail.as_ref().is_some_and(|d| !d.silk_road);
+            let cities = &self.view().cities;
+            let joined = cities.iter().filter(|o| own(o) && unpaid(o)).count() as i32;
+            let here = i32::from(unpaid(c) && cities.iter().any(own));
+            30 * data::SILK_ROAD_GOLD * (joined + here)
+        } else {
+            0
+        };
         30 + 10 * others.min(6)
+            + silk_road
             + self.knobs.military
             + warlike_value
             + tambos_bonus
@@ -8104,6 +8122,27 @@ mod bombardment_purchase_tests {
             target_owner: None,
         });
         assert!(sparta.roadworks_value(own_city) >= sparta_value + 300);
+    }
+
+    #[test]
+    fn roadworks_value_counts_the_mongol_cities_the_silk_road_does_not_pay_yet() {
+        let mut view = ViewBuilder::new(30, 20)
+            .faction(Faction::Mongols)
+            .city(1, ME, Hex::new(5, 5), 3)
+            .city(2, ME, Hex::new(11, 5), 3)
+            .city(3, ME, Hex::new(5, 11), 3)
+            .build();
+        let value = |view: &PlayerView| {
+            let knobs = Knobs::for_faction(Faction::Mongols);
+            Planner::new(view, knobs, Faction::Mongols, 1).roadworks_value(&view.cities[0])
+        };
+        let none_paid = value(&view);
+        view.cities[1].detail.as_mut().unwrap().silk_road = true;
+        assert_eq!(value(&view), none_paid - 30);
+        for city in &mut view.cities {
+            city.detail.as_mut().unwrap().silk_road = true;
+        }
+        assert_eq!(value(&view), none_paid - 90);
     }
 
     #[test]

@@ -1,17 +1,17 @@
 ---
 name: legatum-ops
-description: "This skill should be used when supervising or running Legatum's parallel work at scale (many Claude agents, Codex/Astra tasks, simulation cohorts, releases): budgeting tokens and usage limits, choosing concurrency, recovering from failures, and keeping the machine efficient. It's the operations playbook maintained by the legatum-ops-supervisor agent from real incidents."
+description: "This skill should be used when supervising or running Legatum's parallel work at scale (many Claude agents, Codex/Astra tasks, simulation cohorts, releases): budgeting tokens and usage limits, choosing concurrency, recovering from failures, and keeping the machine efficient. It's the operations playbook, built from real incidents."
 ---
 
 # Legatum operations playbook (self-updating)
 
-Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep this file to current rules, one line each with date and who; put incidents and detail in `references/`. Delete anything proven wrong.
+Any agent that learns an operations rule updates it. The [constraint loop](../../../docs/ops/loops/constraints.md) finds and fixes what slows development down (it replaced the `legatum-ops-supervisor` agent on 2026-12-30). Keep this file to current rules, one line each with date and who; put incidents and detail in `references/`. Delete anything proven wrong.
 
 **Where work happens now (updated 2026-12-25, #3161).** GitHub `samcorcos/legatum` `master` is the source of truth (branch, PR, CI via `.github/workflows/ci.yml` or `tools/ci/local-ci.sh`, peer review and merge on GitHub per `docs/ops/multi-agent.md`). Playtests are Cloudflare Pages previews. AWS `cloud-box`/`cloud-sims` and the Mac-era Codex/Astra queue & ops scripts (formerly under `tools/{cloud,astra,ops}`) are retired; see `docs/design/decisions/2026-12/26-retire-aws-mac-tooling.md`.
 
 ## Principle
 
-- Question every requirement first: question, delete, simplify, accelerate, automate. Each supervisor run names one requirement questioned and its verdict (user, 2026-10-04).
+- Question every requirement first: question, delete, simplify, accelerate, automate (user, 2026-10-04).
 - A new standing check is added whenever we find a cost nobody was measuring (user, 2026-10-06).
 - A policy change does not reach running tasks: their prompts are frozen at start. Edit pending tasks and tell the lead about running ones (2026-10-04).
 
@@ -38,9 +38,9 @@ Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep
 
 ## Compute & simulations
 
-- **AWS cloud-box and spot batches retired (2026-12-25, #3161):** we no longer use AWS for builds or simulations; the former cloud scripts under `tools/` have been deleted. Never run `terraform apply` or any cloud infrastructure write without explicit maintainer approval.
+- **AWS cloud-box and spot batches retired (2026-12-25, #3161):** the former cloud scripts under `tools/` have been deleted. The only AWS compute in use is the EC2 route managed by `legatum-run` (below). Never run `terraform apply` or any cloud infrastructure write without explicit maintainer approval.
 - **GitHub Actions AI benchmark matrix (user, 2026-12-05; updated 2026-12-29, #3919):** for all multi-game paired `legatum-sim` benchmarks (`players=6`, `random_all_factions=true`; no 8-player confirmations or pinned/fixed rosters), dispatch `.github/workflows/ai-bench.yml` (`gh workflow run ai-bench.yml`) to fan out across up to 20 free 4-vCPU `ubuntu-24.04-arm` runners (~6–8 min) instead of grinding sequentially on a 2-core agent VM; see `.claude/skills/legatum-ai-bench/SKILL.md`.
-- **Prepaid Google Colab compute (2026-12-26):** GPU training and heavy self-play sweeps run on prepaid Colab units; see `.claude/skills/legatum-colab-gpu/SKILL.md` and `docs/design/decisions/2026-12/26-colab-compute-preapproved.md`.
+- **Colab is for GPU jobs only (user, 2026-12-30):** prepaid Colab units go to jobs that need a GPU, AlphaZero research first. No Colab CPU runtimes, no CPU-only work on a Colab GPU, and no overflow to Colab when a host is busy. Builds, tests, scripts and CPU sweeps run on Hetzner, the MacBook or EC2 through the managed `~/.local/bin/legatum-run` route. See `.claude/skills/legatum-colab-gpu/SKILL.md` and `docs/design/decisions/2026-12/30-colab-is-for-gpu-jobs-only.md`.
 - **Narrow Rust harnesses:** build a narrow Rust harness for a subsystem study; never write a second rules implementation (user, 2026-10-10).
 - Gate size still matters: run the smallest cohort that answers the question.
 
@@ -57,4 +57,4 @@ Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep
 | --- | --- |
 | `references/budgets-and-decisions.md` | You need the incidents and numbers behind the budget, concurrency and 2026-10-04 audit decisions |
 | `references/mac-era-operations.md` | Historical reference for retired Mac-era operations (Codex lanes, runner, slot pool, watchdog, battery) when diagnosing old history |
-| `references/cloud-batches.md` | Historical reference for retired AWS sim batches and build box (superseded 2026-12-25 by GitHub Actions `ai-bench.yml` and prepaid Colab) |
+| `references/cloud-batches.md` | Historical reference for retired AWS sim batches and build box (superseded 2026-12-25; current routing is under Compute & simulations above) |

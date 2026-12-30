@@ -113,7 +113,7 @@ These clips and pictures are recorded from the running game.
 
 ### Build it from source
 
-You need [rustup](https://rustup.rs/) (the checked-in toolchain file installs Rust 1.98.1, rustfmt, clippy and the WebAssembly target), [`wasm-pack`](https://wasm-bindgen.github.io/wasm-pack/installer/) 0.15.0, Node.js 22 (see `.nvmrc`), npm and Python 3 (the build and test scripts use it).
+You need [rustup](https://rustup.rs/) (the checked-in toolchain file installs Rust 1.99.0, rustfmt, clippy and the WebAssembly target), [`wasm-pack`](https://wasm-bindgen.github.io/wasm-pack/installer/) 0.15.0, Node.js 22 (see `.nvmrc`), npm and Python 3 (the build and test scripts use it).
 
 ```sh
 git clone https://github.com/samcorcos/legatum && cd legatum

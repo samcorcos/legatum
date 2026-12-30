@@ -70,7 +70,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../industry';
 import { FocusPicker } from './ProvinceControls';
-import { isOccupied, occupiedLine as heldLine, settleButton } from '../limitedWars';
+import { isOccupied, occupiedLine as heldLine, razeCutShort, settleButton } from '../limitedWars';
 import { foodEaten, governedNote, governorNext, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, provincesOn, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -177,7 +177,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // Rules 141: at 0 health with nobody inside, every hit kills population.
   const observerActive = useGame(isReadOnlyObserver);
   const godView = useGame(isGodView);
-  const reader = observerActive ? unseated(view) : contactView;
+  // Apply contact limits before removing the watched seat’s identity.
+  const landmarks = hideUnmetLandmarks(contactView);
+  const reader = observerActive ? unseated(landmarks) : landmarks;
   const exposed = cityExposedLine(reader, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
@@ -324,21 +326,23 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
   const projectedRazePop = city.owner === view.me ? projectedPopulationForRaze(city, orders, tombStopped, view) : city.population;
   const razeTurns = Math.max(1, projectedRazePop);
+  const cut = razeCutShort(view, city, razeTurns);
+  const turnLabel = cut ? `${cut.burns} before Peace` : razeTurns === 1 ? '1 turn left' : `${razeTurns} turns left`;
   // Healing, fire and bounty scroll with the list instead of riding in the sticky head: the head stays a name and three numbers, so the build cards keep the room.
   const status = (
     <>
       {showingRazing && <div className="cp-status cp-exposed" data-testid="city-razing-status">
-        <span>Razing — loses 1 population/turn ({razeTurns} {razeTurns === 1 ? 'turn' : 'turns'} left){city.owner === view.me && !noGold ? ' · +10 Gold/turn' : ''}</span>
+        <span>Razing — loses 1 population/turn ({turnLabel}){city.owner === view.me && !noGold ? ' · +10 Gold/turn' : ''}</span>
       </div>}
       {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
-      {cityMissionLines(hideUnmetLandmarks(view, contactView), city.id, orders).map(({ text, slot }) => {
+      {cityMissionLines(reader, city.id, orders).map(({ text, slot }) => {
         const line = <><Icon name={MISSION_ICON} size={16} /><span className="cp-mission-text">{text}</span></>;
         return slot ? <button key={text} type="button" className="cp-capital cp-goal-city cp-mission" data-testid="city-mission" onClick={() => { openMissions({ slot }); feel.select(); }}>{line}<span aria-hidden="true">›</span></button>
           : <div key={text} className="cp-capital cp-goal-city" data-testid="city-mission">{line}</div>;
       })}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
-      {goalCitiesAt(hideUnmetLandmarks(view, contactView), city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
+      {goalCitiesAt(reader, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
       </div>)}
       {tombStopped && (() => {
@@ -391,28 +395,29 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   }
 
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
-  const turnLabel = razeTurns === 1 ? '1 turn' : `${razeTurns} turns`;
+  // An occupied city doesn't grow, razed or not: its garrison is what must stay.
+  const razePause = isOccupied(city) ? ', your army must stay' : ', growth paused';
   const razeToggleRow = (() => {
     if (city.razing) {
       if (queuedRaze && queuedRaze.razing === false) {
         return <div className="raze-row">
-          <p>Stopping raze this turn: remaining {city.population} population kept, growth resumes.</p>
+          <p>Stopping raze this turn: remaining {city.population} population kept{isOccupied(city) ? '' : ', growth resumes'}.</p>
           <button className="btn" aria-label="Undo stop razing" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Stop ordered · Undo</button>
         </div>;
       }
       return <div className="raze-row">
-        <p>Razing is on: loses 1 population each turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
+        <p>Razing is on: loses 1 population each turn ({turnLabel}){razePause}{noGold ? '.' : ', +10 Gold/turn.'}</p>
         <button className="btn" disabled={view.finished} onClick={() => editOrders((list) => withRaze(list, city.id, false), 'commit')}>Stop razing</button>
       </div>;
     }
     if (queuedRaze && queuedRaze.razing !== false) {
       return <div className="raze-row">
-        <p>Razing starts this turn: −1 population/turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
+        <p>Razing starts this turn: −1 population/turn ({turnLabel}){razePause}{noGold ? '.' : ', +10 Gold/turn.'}</p>
         <button className="btn" aria-label="Undo raze" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
       </div>;
     }
     return <div className="raze-row">
-      <p><RazeForecast turns={razeTurns} noGold={noGold} /></p>
+      <p><RazeForecast turns={razeTurns} noGold={noGold} occupied={isOccupied(city)} burns={cut?.burns} /></p>
       <button ref={razeButton.ref} className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirmCity(city.id)}>Raze city</button>
     </div>;
   })();
@@ -1283,6 +1288,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {!observerActive && enemy !== undefined && <button type="button" className="btn primary" data-testid="occupied-peace" disabled={view.finished}
           onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace' } })}>{settleButton(view, enemy)}</button>}
       </section>}
+      {held && !observerActive && razeControl}
       {!held && !idleChoice && automationRow}
       {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">
         {/* A capacity of 2 or 3 is a slot count: one slot per place, filled with the aircraft's icon and a health tick, empty slots outlined. */}
@@ -1450,7 +1456,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </section>}
 
       {!d.colony && razeControl}
-      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.{view.diplomacy?.limited && ' In Limited Wars (Beta), if the garrison dies, replace it with your own military unit by the end of movement or lose the city.'}</p></> : <>
+      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}.{!isOccupied(city) && ' Food, Gold and Science continue.'}{view.diplomacy?.limited && ' In Limited Wars (Beta), if the garrison dies, replace it with your own military unit by the end of movement or lose the city.'}</p></> : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
         <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (province ? 'Choose a build yourself' : tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>

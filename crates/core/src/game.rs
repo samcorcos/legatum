@@ -146,6 +146,7 @@ pub fn unit_with_id(
         acted: false,
         attack_revealed_to: Default::default(),
         attack_revealed_turn: None,
+        attack_revealed_at: None,
         created_turn: state.turn,
     }
 }

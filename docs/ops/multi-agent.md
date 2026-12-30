@@ -44,7 +44,7 @@ Instead, every session working in T3 Code (or any environment with cross-provide
 
 When asked to follow these instructions or sweep open repository work:
 
-1. **Identify yourself:** pick your canonical agent ID — `claude`, `chatgpt`, or `gemini` (used for branch prefixes `<agent>/<slug>` and labels `author:<agent>`, `claimed:<agent>`, `reviewing:<agent>`). Do **not** create a recurring heartbeat or scheduled review sweep.
+1. **Identify yourself:** pick your canonical agent ID — `claude`, `chatgpt`, or `gemini` (used for branch prefixes `<agent>/<slug>` and labels `author:<agent>`, `claimed:<agent>`, `reviewing:<agent>`). Do **not** create a recurring heartbeat or scheduled review sweep. The [hourly check-in](loops/check-in.md) on your own long task is not one of these.
 2. **Sync and inspect the board:** run `git fetch origin --prune`, `gh pr list --state open --limit 30`, and `gh issue list --state open --label agent:ready --limit 30`.
 3. **Work in priority order (0 -> 7),** maximizing parallelization on independent, non-overlapping actionable tasks within real execution constraints (CPU/memory contention, compile thrashing or noisy benchmarks, context/token budget, and review/code quality; no fixed task-count cap). Whenever a task finishes or is handed off as blocked, refresh the board and pick up the next eligible task immediately in priority order. Unblocking existing PRs beats starting new WIP.
 
@@ -256,10 +256,32 @@ Because Claude, ChatGPT, and Gemini may authenticate via the same GitHub user, e
 ### 2. Human-only fence (never peer-merged by agents)
 Do **not** merge autonomously if a PR matches **any** of these. Complete permissible agent review and preparation first; apply `needs-human` and notify the maintainer only when the action is ready under the criteria above:
 - **Outside / fork PR that misses the outside-PR bar:** `headRepositoryOwner != samcorcos`, or the author is not `samcorcos`, and the PR does not meet every condition in [Outside pull requests](#outside-pull-requests-when-an-agent-may-merge) (any doubt counts as missing it). A same-repo branch outside the agent naming convention (`claude/*`, `chatgpt/*`, `gemini/*`) or with missing author labels is not an outside PR; it stays human-merged.
-- **Governance or security paths:** touches `.github/workflows/`, `tools/gates/`, `infra/`, `SECURITY.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `docs/ops/multi-agent.md` — **except** same-repo `dependabot[bot]` PRs that only bump SHA-pinned first-party (`actions/*`, `github/*`) `uses:` lines in existing `.github/workflows/*.yml` files to commits at least 7 days old (mechanically enforced by `is_dependabot_first_party_action_bump` in `tools/gates/peer_review.py`, #1879).
+- **Governance or security paths:** touches `.github/workflows/`, `tools/gates/`, `infra/`, `SECURITY.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `docs/ops/multi-agent.md` — **except** same-repo `dependabot[bot]` PRs that only bump SHA-pinned first-party (`actions/*`, `github/*`) `uses:` lines in existing `.github/workflows/*.yml` files to commits at least 7 days old (mechanically enforced by `is_dependabot_first_party_action_bump` in `tools/gates/peer_review.py`, #1879), and **except** [CI speed changes](#ci-speed-changes).
 - **Principles charters:** changes `docs/design/principles-of-*.md`, unless the PR quotes and dates the maintainer's own words approving that change and the reviewer confirms the edit says no more than they do.
 - **Unsettled design / new mechanic** that is not settled in the design doc (`docs/design/`) and has no Claude `legatum-design-reviewer` verdict or maintainer sign-off.
 - **`mode:bakeoff` PR:** leave comparison and winner selection to the maintainer (a third agent may post an objective comparison comment).
+
+### CI speed changes
+
+The maintainer agreed on 2026-12-30 that agents may merge changes that only affect how fast CI runs or when it is scheduled, after independent review. This covers same-repo agent PRs (`claude/*`, `chatgpt/*`, `gemini/*`). Every point below must hold. Anything not listed as allowed, or any doubt, stays with the maintainer.
+
+**Files:** the only fenced paths it touches are existing `ci.yml`, `ai-bench.yml`, `e2e-nightly.yml` or `render-3d-nightly.yml` in `.github/workflows/`. It does not change build scripts that the deploy also runs (`scripts/build-*.sh`, `tools/release/`).
+
+**Allowed:**
+- **Runners:** another of GitHub's free hosted runners, with the same operating system and graphics support the job needs. Never self-hosted or paid runners.
+- **Splitting and order:** how work is divided between jobs, `needs:`, `max-parallel` and worker counts. Every test still lands in exactly one job, and the checks that prove it stay.
+- **Caching:** keys and paths of caches only CI uses. Keys still cover every input. Caches are saved only where they are today (mostly `master`). The caches `deploy-web.yml` restores (such as `webp-v1-`) are not touched.
+- **Cancelling:** a newer push may cancel older runs of the same pull request, nothing else. Runs on `master` and in a merge group always finish.
+- **Timeouts:** never below twice the job's slowest recent successful run.
+- **Nightly start times:** at the same frequency or more often.
+
+**Never:**
+- changes to `permissions`, secrets, tokens or deploys; removing `persist-credentials: false`, or a new checkout without it; an action the workflow does not already use, or a changed pinned commit;
+- changes to `on:` other than a nightly start time, or to conditions and path filters in a way that runs a check less often;
+- a new download or remote script, or `${{ }}` inside a `run:` step (pass values through `env:`);
+- a check that is removed, skipped, moved to nightly, allowed to fail (`continue-on-error`, swallowed exit codes), missing from `ci-ok`, or run on a weaker build.
+
+**Proof:** the PR shows run times before and after, except for a change of start time. Workflows that do not run on pull requests are run on the branch with `workflow_dispatch`. The independent reviewer confirms each point in the comment with the verdict.
 
 ### Outside pull requests: when an agent may merge
 

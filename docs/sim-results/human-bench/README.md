@@ -50,6 +50,8 @@ python3 tools/sim/human_bench.py run \
   --out /tmp/human-bench-paired
 ```
 
+For checkpoints marked `current`, each simulator uses `scenario --fixture` to apply its own rules number. Both builds must load the same recorded state and verify its hash. If either fails, the run stops. A simulator built before `--fixture` still needs the checkout’s rules number. Numeric saves keep their original number.
+
 A gene change can use one build with `--base-params` / `--cand-params`. `--mode replay`, `--mode checkpoints` or `--mode proxy` runs one part. The recorded games take about 4 minutes per arm on 4 cores.
 
 Offline reporting from saved outputs takes `--replay-base DIR --replay-cand DIR` next to the Proxy and checkpoint options:
