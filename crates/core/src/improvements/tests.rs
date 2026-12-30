@@ -595,7 +595,7 @@ fn bare_hill_mine_seamlessly_becomes_strategic_mine_on_reveal() {
         Yields::new(0, 1, 0, 0)
     );
 
-    // Reveal Iron: tile is already improved, so it seamlessly yields Deep Iron Mine (+2 Prod) and +1 supply!
+    // Reveal Iron: tile is already improved, so it seamlessly yields Deep Iron Mine (+2 Prod) and +1 Iron a turn!
     s.player_mut(P0).techs.insert(TechId::IronWorking);
     assert_eq!(
         tile_improvement_yields(
@@ -611,7 +611,7 @@ fn bare_hill_mine_seamlessly_becomes_strategic_mine_on_reveal() {
         crate::resources::SUPPLY_PER_DEPOSIT + crate::resources::SUPPLY_PER_MINE
     );
 
-    // Reveal Coal: tile is already improved, so it seamlessly yields Coal Mine (+3 Prod with IronWorking) and +1 supply!
+    // Reveal Coal: tile is already improved, so it seamlessly yields Coal Mine (+3 Prod with IronWorking) and +1 Coal a turn!
     s.player_mut(P0).techs.insert(TechId::Industrialization);
     assert_eq!(
         tile_improvement_yields(

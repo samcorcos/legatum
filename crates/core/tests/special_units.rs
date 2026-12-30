@@ -1,6 +1,5 @@
 //! The six faction special units (user, 2026-11-14).
 use legatum_core::experiments::{FactionRule, FactionRuleSet, RuleExperiments};
-use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::Map;
 use legatum_core::{combat, data, resources, *};
 

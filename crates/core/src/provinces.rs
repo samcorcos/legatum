@@ -45,7 +45,7 @@ pub enum CityDisposition {
     /// Freshly captured non-capital awaiting player's Annex / Occupy / Raze choice.
     Pending,
     /// Resource & road outpost only: zero yields, zero growth, zero city upkeep, dormant
-    /// buildings consume 0 strategic supply, supplies deposits & roads only while garrisoned.
+    /// its buildings do nothing, and its deposits and roads work only while it is garrisoned.
     Occupied,
 }
 
@@ -140,7 +140,7 @@ pub fn in_unannexed_outpost_territory(state: &GameState, player: PlayerId, pos: 
         .is_some_and(|c| c.owner == player && is_unannexed_outpost(state, c))
 }
 
-/// Whether buildings in `city` are dormant and consume 0 strategic supply.
+/// Whether buildings in `city` are dormant.
 #[inline]
 pub fn buildings_dormant(state: &GameState, city: &City) -> bool {
     is_unannexed_outpost(state, city)
@@ -615,7 +615,7 @@ pub fn apply_order(
 }
 
 /// Whether `city` can legally start `item` via provincial coordination (using paid local
-/// Production, respecting supply, Walls-under-attack, enemy-occupied tiles, and faction yields).
+/// Production, respecting the stockpiles, Walls-under-attack, enemy-occupied tiles, and faction yields).
 fn can_schedule(state: &GameState, city: &City, item: ProductionItem) -> bool {
     if economy::production_blocker(state, city, item, true).is_some() {
         return false;
