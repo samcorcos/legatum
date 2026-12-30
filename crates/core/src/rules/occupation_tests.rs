@@ -1333,7 +1333,7 @@ fn relief_waits_when_the_guard_cannot_take_its_tile() {
         // The Swiss cross Mountains; the guard cannot.
         (
             |s, h| {
-                s.players[1].faction = Faction::Switzerland;
+                s.players[2].faction = Faction::Rome;
                 s.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
             },
             true,
@@ -1379,6 +1379,146 @@ fn relief_waits_when_the_guard_cannot_take_its_tile() {
                 if *unit == relief && reason.contains("change places"))),
             "case {i}: {events:#?}"
         );
+    }
+}
+
+/// Every tile but the city's becomes Ocean, and nobody but the guard stands on the map.
+fn only_way_out(f: &mut Freeing, at: Hex, exit: Hex, terrain: Terrain) {
+    f.s.units.retain(|id, _| *id == f.friend);
+    let tiles: Vec<Hex> = f.s.map.hexes().filter(|h| *h != at).collect();
+    for h in tiles {
+        f.s.map.get_mut(h).unwrap().terrain = Terrain::Ocean;
+    }
+    f.s.map.get_mut(exit).unwrap().terrain = terrain;
+}
+
+#[test]
+fn a_guard_steps_aside_over_any_tile_it_may_move_to() {
+    // (the guard's people, whether it knows Sailing, its one way out, whether it lives)
+    let cases = [
+        (Faction::Switzerland, false, Terrain::Mountains, true),
+        (Faction::Rome, false, Terrain::Mountains, false),
+        (Faction::Rome, true, Terrain::Coast, true),
+        (Faction::Rome, false, Terrain::Coast, false),
+        (Faction::Rome, true, Terrain::Ocean, false),
+    ];
+    for (faction, sails, terrain, lives) in cases {
+        let why = format!("{faction:?} {sails} {terrain:?}");
+        let (mut f, at) = guarded(&[0, 1, 2, 3]);
+        relate(&mut f.s, 0, 2, RelationState::Peace);
+        f.s.players[2].faction = faction;
+        if sails {
+            let techs = &mut f.s.player_mut(PlayerId(2)).techs;
+            techs.insert(crate::data::EMBARK_TECH);
+        }
+        let exit = at.neighbor(1);
+        only_way_out(&mut f, at, exit, terrain);
+        let shore = at.neighbor(5);
+        f.s.map.get_mut(shore).unwrap().terrain = Terrain::Grassland;
+        let foe = unit(&mut f.s, 0, UnitKind::Archer, shore);
+        // The guard may be told to walk there exactly when it can step aside there.
+        let walk = Order::MoveUnit {
+            unit: f.friend,
+            to: exit,
+        };
+        let legal = validate_orders(&f.s, PlayerId(2), &[walk]).is_empty();
+        assert_eq!(legal, lives, "{why}");
+        let shot = Order::RangedAttack {
+            unit: foe,
+            target: at,
+        };
+        let (next, events) = resolve_tactical_turn(&f.s, &orders(0, vec![shot]));
+        let now = next.units.get(&f.friend).map(|u| u.pos);
+        assert_eq!(now, lives.then_some(exit), "{why}: {events:#?}");
+    }
+}
+
+#[test]
+fn a_guard_that_can_sail_still_leaves_for_land_as_near() {
+    let (mut f, at) = guarded(&[0, 1, 2]);
+    f.s.units.retain(|id, _| *id == f.friend);
+    f.s.player_mut(PlayerId(2))
+        .techs
+        .insert(crate::data::EMBARK_TECH);
+    for land in at.neighbors() {
+        for h in at.neighbors() {
+            f.s.map.get_mut(h).unwrap().terrain = Terrain::Coast;
+        }
+        f.s.map.get_mut(land).unwrap().terrain = Terrain::Grassland;
+        assert_eq!(crate::buy_city::nearest_outside(&f.s, f.friend), Some(land));
+    }
+}
+
+#[test]
+fn a_relief_from_the_coast_changes_places_when_the_guard_may_embark() {
+    for sails in [false, true] {
+        let (mut f, at) = guarded(&[0, 1, 2]);
+        let from = at.neighbor(5);
+        f.s.map.get_mut(from).unwrap().terrain = Terrain::Coast;
+        for p in [Some(1), sails.then_some(2)].into_iter().flatten() {
+            let techs = &mut f.s.player_mut(PlayerId(p)).techs;
+            techs.insert(crate::data::EMBARK_TECH);
+        }
+        let relief = unit(&mut f.s, 1, UnitKind::Spearman, from);
+        let march = Order::MoveUnit {
+            unit: relief,
+            to: at,
+        };
+        let said = validate_orders(&f.s, PlayerId(1), std::slice::from_ref(&march));
+        assert_eq!(said.is_empty(), sails, "{said:?}");
+        let (next, events) = resolve_turn(&f.s, &orders(1, vec![march]));
+        let now = (next.units[&relief].pos, next.units[&f.friend].pos);
+        assert_eq!(
+            now,
+            if sails { (at, from) } else { (from, at) },
+            "{events:#?}"
+        );
+    }
+}
+
+#[test]
+fn the_report_of_a_guard_leaving_never_names_a_tile_its_reader_cannot_see() {
+    for lost in [false, true] {
+        let (mut f, at) = guarded(&[0, 1, 2]);
+        // Four rings of Coast it can't cross, then land; or no land at all.
+        f.s.units.retain(|id, _| *id == f.friend);
+        let tiles: Vec<Hex> = f.s.map.hexes().filter(|h| *h != at).collect();
+        for h in tiles {
+            if lost || h.distance(at) <= 4 {
+                f.s.map.get_mut(h).unwrap().terrain = Terrain::Coast;
+            }
+        }
+        let end = Order::BreakTreaty {
+            with: f.s.team_of(PlayerId(1)),
+            agreement: crate::diplomacy::Agreement::Security,
+        };
+        assert_eq!(
+            validate_orders(&f.s, PlayerId(2), std::slice::from_ref(&end)),
+            vec![]
+        );
+        let (next, events) = resolve_turn(&f.s, &orders(2, vec![end]));
+        let away = next.units.get(&f.friend).map(|u| u.pos);
+        assert_eq!(away.is_none(), lost, "{events:#?}");
+        for reader in [PlayerId(1), PlayerId(2)] {
+            let before = crate::player_view(&f.s, reader);
+            let after = crate::player_view(&next, reader);
+            let seen = crate::event_visibility::visible_events(&events, &before, &after);
+            let told: Vec<serde_json::Value> = seen
+                .iter()
+                .map(|e| serde_json::to_value(e).unwrap())
+                .filter(|e| e["type"] == "GuardLeft")
+                .collect();
+            assert_eq!(told.len(), 1, "{seen:#?}");
+            // Both read why it left, whether it was lost, and which city; never where it went.
+            assert_eq!(told[0]["why"], "AllianceEnded");
+            assert_eq!(told[0]["at"], serde_json::to_value(at).unwrap());
+            assert_eq!(told[0]["lost"], lost);
+            assert!(told[0].get("to").is_none(), "{told:?}");
+            // The city's owner really can't see it there.
+            if let Some(h) = away.filter(|_| reader == PlayerId(1)) {
+                assert!(after.units.iter().all(|u| u.pos != h));
+            }
+        }
     }
 }
 
