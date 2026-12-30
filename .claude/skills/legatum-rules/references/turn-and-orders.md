@@ -13,6 +13,7 @@ together (`crates/core/src/rules/mod.rs::resolve_turn`). No "active player."
 the objective. A manual unit order wins for its duration. The host appends
 ordinary orders and a trusted `CampaignReport{groups}` to the recorded
 orders. Guest reports are refused. Replay reads those orders directly.
+When Peace returns or cedes a city, the parties’ campaigns for that city stop and the Army list explains the result.
 See `crates/wasm/src/campaigns.rs` and `crates/core/src/campaigns.rs`.
 
 **Order enum**, one per unit/city/research slot per turn (`crates/core/src/orders.rs`):

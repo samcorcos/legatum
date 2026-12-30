@@ -687,6 +687,17 @@ pub fn resolve_turn(
     remember_air_contacts(state, &mut s, &events);
     if s.setup.rule_experiments.campaigns {
         for event in &events {
+            if let Event::WarSettled {
+                ceded, returned, ..
+            } = event
+            {
+                crate::campaigns::settled(
+                    &mut s,
+                    ceded,
+                    "The city was ceded under the Peace terms.",
+                );
+                crate::campaigns::settled(&mut s, returned, "The city returned to its owner.");
+            }
             if let Event::CityCaptured { city, to, .. } = *event
                 && let Some(c) = s.cities.get(&city)
                 && c.owner != to

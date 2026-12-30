@@ -24,6 +24,26 @@ pub struct Campaign {
     pub recovering: Vec<UnitId>,
 }
 
+/// Settlement parties know the outcome even if their units have lost sight of the city.
+pub(crate) fn settled(
+    state: &mut crate::GameState,
+    cities: &[crate::limited_wars::SettledCity],
+    reason: &str,
+) {
+    for row in cities {
+        for player in &mut state.players {
+            if [row.legal, row.holder, row.to].contains(&player.id)
+                && let Some(group) = player
+                    .campaigns
+                    .iter_mut()
+                    .find(|g| g.city == row.city && g.stopped.is_none())
+            {
+                group.stopped = Some(reason.into());
+            }
+        }
+    }
+}
+
 pub fn eligible(me: PlayerId, u: &UnitView) -> bool {
     u.owner == me
         && u.military
