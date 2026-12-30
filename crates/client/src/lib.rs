@@ -34,6 +34,7 @@ pub mod reach;
 pub mod rel;
 pub mod report;
 pub mod route;
+pub mod stock;
 pub mod supply;
 pub mod unit_facts;
 pub mod unit_orders;

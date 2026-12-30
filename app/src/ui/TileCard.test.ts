@@ -8,6 +8,7 @@ import { TileCard } from './TileCard';
 import { terrainYields } from '../settlement';
 import { tileIndex } from '../hex';
 import { blockerText } from '../map/settleAdvice';
+import { stockRow } from '../test/stockFixture';
 
 afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 const view = (faction: string) => ({
@@ -166,7 +167,7 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   expect(card.querySelector('.tilecard-lead-name')!.textContent).toBe('Iron');
   expect(card.querySelector('.tilecard-lead-kind')!.textContent).toBe('Strategic resource');
   const benefits = [...card.querySelectorAll('.tilecard-benefits li')].map((li) => li.textContent);
-  expect(benefits).toEqual(['+2 Production with a Mine', 'Supplies 2 Iron inside your borders, 3 with a Mine', 'Used by your Classical and Medieval units, Forges and Universities']);
+  expect(benefits).toEqual(['+2 Production with a Mine', '+2 Iron a turn inside your borders, +3 with a Mine', 'Used by your Classical and Medieval units, Forges and Universities']);
   expect(card.querySelector('[data-testid="tile-improvement"]')!.textContent).toBe('Unclaimed: bring it inside your borders');
   // Order: lead, benefits, status, then the terrain name.
   const order = [...card.children].map((c) => c.className.split(' ')[0]);
@@ -309,7 +310,7 @@ it('a dormant strategic resource says its fact once and names the city that buil
   expect(text).toContain("Its Production bonus is dormant: build the Mine from Astra's production list");
   expect(text).not.toContain('already counts');
   expect(text).not.toContain('In use');
-  expect(text.match(/Supplies 2 Iron/g)).toHaveLength(1);
+  expect(text.match(/\+2 Iron a turn/g)).toHaveLength(1);
 });
 
 it('a strategic deposit in another empire’s land names its holder, and says when you lack the resource', async () => {
@@ -318,17 +319,17 @@ it('a strategic deposit in another empire’s land names its holder, and says wh
   const i = tileIndex({ q: 1, r: 1 }, v.width, v.height);
   Object.assign(v.tiles[i], { terrain: 'Plains', resource: 'Niter', owner: 1 });
   (v as unknown as { research: { known: string[] } }).research = { known: [] };
-  (v as unknown as { supply: unknown[] }).supply = [{ resource: 'Niter', revealed: true, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, spare: 0 }];
+  v.stockpiles = [stockRow('Niter', 0)];
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(createElement(TileCard, { view: v, hex: { q: 1, r: 1 } })));
   const status = host.querySelector('[data-testid="tile-improvement"]')!.textContent;
-  expect(status).toBe('The Mongols hold this deposit. You have no Niter yet: take it or find another.');
+  expect(status).toBe('The Mongols hold this deposit. You don’t have enough Niter: take it or find another.');
   await act(async () => root.unmount());
 });
 
-it('reads the supply a deposit gives the viewer, by the viewer\'s faction, not the tile owner\'s', async () => {
+it('reads what a deposit gives the viewer, by the viewer\'s faction, not the tile owner\'s', async () => {
   const run = async (viewer: string, owner: string) => {
     const v = view(viewer);
     v.players = [{ id: 0, team: 0, faction: viewer, name: 'You' }, { id: 1, team: 1, faction: owner, name: 'Them' }] as unknown as PlayerView['players'];
@@ -343,13 +344,13 @@ it('reads the supply a deposit gives the viewer, by the viewer\'s faction, not t
     await act(async () => root.unmount());
     return text;
   };
-  // A rival looking at a German deposit: the supply is the viewer's (2, 3 with a Mine), not Germany's doubled 4 and 6.
+  // A rival looking at a German deposit: the income is the viewer's (2, 3 with a Mine), not Germany's doubled 4 and 6.
   const rival = await run('Mongols', 'Germany');
-  expect(rival).toContain('Supplies 2 Iron inside your borders, 3 with a Mine');
+  expect(rival).toContain('+2 Iron a turn inside your borders, +3 with a Mine');
   expect(rival).not.toContain('Supplies 4 Iron');
   // Germany looking at a rival's deposit: its own doubled numbers.
   const german = await run('Germany', 'Mongols');
-  expect(german).toContain('Supplies 4 Iron inside your borders, 6 with a Mine');
+  expect(german).toContain('+4 Iron a turn inside your borders, +6 with a Mine');
 });
 
 it('shows terrain improvement status and bonus yields on non-resource improved tiles', async () => {

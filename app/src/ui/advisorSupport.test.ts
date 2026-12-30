@@ -24,7 +24,7 @@ async function siege() {
   await client.newGame(await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
   const v: PlayerView = client.view(0);
   v.turn = 20;
-  v.supply = [];
+  v.stockpiles = [];
   const city = v.cities.find((c) => c.owner === v.me)!;
   const r = v.players.find((p) => p.id !== v.me && p.team !== v.team)!;
   v.diplomacy.relations = [{ ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'War' as const, declarers: [r.team] }];

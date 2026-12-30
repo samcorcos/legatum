@@ -729,10 +729,12 @@ pub(crate) fn hand_over(
             t.owner = Some(to);
         }
     }
-    // Keep what the buyer can build; drop the rest (its progress stays banked).
+    // Keep what the buyer can build and has the materials for; drop the rest (its progress stays banked).
     let snapshot = state.cities[&city].clone();
     let keep_current = snapshot.producing.is_some_and(|item| {
         crate::economy::production_blocker(state, &snapshot, item, false).is_none()
+            && crate::stockpile::start_check::<crate::economy::Blocked>(state, &snapshot, item)
+                .is_none()
     });
     let queue: Vec<ProductionItem> = snapshot
         .production_queue

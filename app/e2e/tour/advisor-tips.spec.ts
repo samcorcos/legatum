@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { SIZES, shot, type GameWindow } from './helpers';
 import type { PlayerView } from '../../src/types';
+import { stockRow } from '../../src/test/stockFixture';
 import { setMapSeed } from '../mapSeed';
 
 const KNOWN = { enabled: true, seen: ['welcome', 'report', 'howToWin'], practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 } };
@@ -22,15 +23,15 @@ async function start(page: Page, known = KNOWN) {
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
 
-/** Edit the seat's view in place (turn, Gold, supply...) the way advisorTips.test.ts does. */
+/** Edit the seat's view in place (turn, Gold, stockpiles...) the way advisorTips.test.ts does. */
 async function edit(page: Page, kind: 'gold' | 'buy' | 'found' | 'army') {
-  return page.evaluate((kind) => {
+  return page.evaluate(({ kind, iron }) => {
     const g = (window as unknown as GameWindow).legatum;
     const s = g.getState();
     const v: PlayerView = structuredClone(s.views![s.seat]);
     v.turn = 30;
     v.economy = { ...v.economy, gold: kind === 'gold' ? 400 : 120 };
-    v.supply = [];
+    v.stockpiles = [];
     const city = v.cities.find((c) => c.owner === v.me)!;
     const rival = v.players.find((p) => p.id !== v.me && p.team !== v.team)!;
     const w = v.width;
@@ -42,7 +43,7 @@ async function edit(page: Page, kind: 'gold' | 'buy' | 'found' | 'army') {
       if (kind === 'buy' && buy[0]) idx = v.tiles.findIndex((_, i) => { const p = at(i); return p.q === buy[0].tile.q && p.r === buy[0].tile.r; });
       if (idx < 0) idx = v.tiles.findIndex((t, i) => t.explored && t.owner === null && dist(at(i), city.pos) === 4);
       v.tiles[idx] = { ...v.tiles[idx], resource: 'Iron' };
-      v.supply = [{ resource: 'Iron', revealed_by: 'BronzeWorking', revealed: true, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, spare: 0 } as unknown as NonNullable<PlayerView['supply']>[number]];
+      v.stockpiles = [iron];
       if (kind === 'found') city.detail = { ...city.detail!, buyable_tiles: [] };
     }
     if (kind === 'army') {
@@ -53,7 +54,8 @@ async function edit(page: Page, kind: 'gold' | 'buy' | 'found' | 'army') {
     g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
     s.select(null);
     return { city: city.id, name: city.name };
-  }, kind);
+  // gate-allow: the staged row's hint; the app shows the core's own
+  }, { kind, iron: stockRow('Iron', 0, { hint: 'Bring an Iron deposit inside your borders.', revealed_by: 'IronWorking' }) });
 }
 
 const park = (page: Page, h: number) => page.mouse.move(5, h / 2);

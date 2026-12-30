@@ -116,6 +116,15 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         {
             return Err(format!("Player {} counters are out of range", p.id.0));
         }
+        if p.reserve.values().any(|n| !(0..=MAX_STORED).contains(n)) {
+            return Err(format!(
+                "Player {} works' reserves are out of range",
+                p.id.0
+            ));
+        }
+        if p.stock.values().any(|n| !(1..=MAX_STORED).contains(n)) {
+            return Err(format!("Player {} stockpiles are out of range", p.id.0));
+        }
         if p.science_history
             .iter()
             .any(|&n| !(0..=MAX_STORED).contains(&n))
@@ -275,7 +284,7 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
 ///
 /// Team, city and unit ids are deliberately not checked here. States `resolve_turn` produces keep
 /// references to things that are gone: a razed Station or Diwan city, a captured city's old records,
-/// camp rosters pruned only at the next barbarian planning, memories, supply records, relations
+/// camp rosters pruned only at the next barbarian planning, memories, relations
 /// and chronicle entries of a team whose empires are all eliminated. Every reader looks those up
 /// (`.get`, `contains`, team-member filters) and treats a miss as "gone"; none indexes by them, so
 /// a stale or unknown one cannot panic.
@@ -439,20 +448,6 @@ fn check_references(state: &GameState) -> Result<(), String> {
                 .any(|r| bad_proposal_resources(&r.proposal))
         {
             return fail("a treaty offer has invalid strategic resource terms");
-        }
-        if d.resource_deals.iter().any(|r| {
-            !player(r.from)
-                || !player(r.to)
-                || r.from == r.to
-                || !crate::resources::is_strategic(r.resource)
-                || r.amount <= 0
-                || r.amount > crate::diplomacy::MAX_DEAL_RESOURCE
-                || r.turns_left == 0
-                || r.turns_left > crate::diplomacy::RESOURCE_DEAL_TURNS
-        }) {
-            return fail(
-                "a strategic resource lease has invalid empires, resource, amount or duration",
-            );
         }
     }
     use crate::history::Chronicle;
@@ -643,13 +638,6 @@ mod tests {
                 json!({"owner": null, "ruin": false, "city": {"id": 1, "owner": 200, "name": "X",
                     "population": 1, "hp": 100, "walls": false, "is_capital": false}}),
                 "players/0/tile_memory/0".to_string(),
-            ),
-            (
-                false,
-                "player supply",
-                json!([{"user": {"kind": "unit", "unit": 9_999_999}, "resource": "Iron",
-                    "since": 1}]),
-                "players/0/supply".to_string(),
             ),
             (true, "unit goto", off.clone(), unit("goto")),
             (true, "unit path", json!([off]), unit("path")),
@@ -968,64 +956,5 @@ mod tests {
         check_state(&valid).expect("valid gpt_deal passes check_state");
         let (next, _) = crate::resolve_turn(&valid, &BTreeMap::new());
         check_state(&next).expect("resolved state with valid gpt_deal stays valid");
-    }
-
-    #[test]
-    fn rejects_invalid_resource_deals() {
-        use crate::diplomacy::{ActiveResourceDeal, MAX_DEAL_RESOURCE, RESOURCE_DEAL_TURNS};
-        use crate::resources::Resource;
-
-        let base = crate::new_game(&GameSetup::all_ai(1));
-        let bad_cases = [
-            (
-                "same player",
-                ActiveResourceDeal {
-                    from: PlayerId(0),
-                    to: PlayerId(0),
-                    resource: Resource::Iron,
-                    amount: 1,
-                    turns_left: 5,
-                },
-            ),
-            (
-                "non-strategic resource",
-                ActiveResourceDeal {
-                    from: PlayerId(0),
-                    to: PlayerId(1),
-                    resource: Resource::Wheat,
-                    amount: 1,
-                    turns_left: 5,
-                },
-            ),
-            (
-                "amount above cap",
-                ActiveResourceDeal {
-                    from: PlayerId(0),
-                    to: PlayerId(1),
-                    resource: Resource::Iron,
-                    amount: MAX_DEAL_RESOURCE + 1,
-                    turns_left: 5,
-                },
-            ),
-            (
-                "turns_left above cap",
-                ActiveResourceDeal {
-                    from: PlayerId(0),
-                    to: PlayerId(1),
-                    resource: Resource::Iron,
-                    amount: 1,
-                    turns_left: RESOURCE_DEAL_TURNS + 1,
-                },
-            ),
-        ];
-        for (name, deal) in bad_cases {
-            let mut s = base.clone();
-            s.diplomacy.as_mut().unwrap().resource_deals.push(deal);
-            let err = check_state(&s).expect_err(name);
-            assert!(
-                err.starts_with("The save is damaged: "),
-                "{name}: unexpected error {err}"
-            );
-        }
     }
 }

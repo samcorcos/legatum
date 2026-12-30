@@ -13,7 +13,7 @@ import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { readyAndPass, requestReady } from '../turnReady';
 import type { PlayerView } from '../types';
 import { openTrade, undeliveredTrades, undeliveredWhy } from '../undelivered';
-import { actOnUrgent, openReportAt, renewLeaseDeal, urgentNews } from '../urgentNews';
+import { openReportAt, urgentNews } from '../urgentNews';
 import { Glyph } from '../ui/glyph';
 import { Kbd } from '../ui/index';
 
@@ -75,9 +75,9 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
           <span className="d-chip-art"><Glyph name="ui-alert" size={20} /></span>
           <span><small>Not arriving</small><b>{cut.goods[0]}{trades.length + cut.goods.length > 2 && ` +${trades.reduce((n, t) => n + t.goods.length, 0) - 1}`}</b></span>
         </button>}
-        {first && <span className="d-news"><button type="button" className={`d-chip${first.tone === 'bad' ? ' alarm' : ''}`} data-testid="desk-urgent-news" title={first.text} onClick={() => actOnUrgent(view, first)}>
+        {first && <span className="d-news"><button type="button" className={`d-chip${first.tone === 'bad' ? ' alarm' : ''}`} data-testid="desk-urgent-news" title={first.text} onClick={() => openReportAt(first)}>
           <span className="d-chip-art"><Glyph name="ui-alert" size={20} /></span>
-          <span><small>Last turn · {renewLeaseDeal(view, first) ? 'Renew' : 'See why'}</small><b>{first.urgent!.label}</b></span>
+          <span><small>Last turn · See why</small><b>{first.urgent!.label}</b></span>
         </button>
         {second && <button type="button" className="d-more" data-testid="desk-urgent-more" aria-label={`${news.length - 1} more from last turn: open the turn report`} onClick={() => openReportAt(second)}>{news.length - 1} more in report</button>}</span>}
         {more > 0 && <button type="button" className="d-more" aria-label={`${more} more: open the list`} onClick={onOpenList}>{more} more</button>}

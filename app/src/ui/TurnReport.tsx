@@ -17,7 +17,7 @@ import { StarDivider } from './premium';
 import { useCoarsePointer } from './useCoarsePointer';
 import { Amounts } from './Amounts';
 import { RankMark } from './RankMark';
-import { actOnUrgent, openReportAt, renewLeaseDeal, urgentNews } from '../urgentNews';
+import { openReportAt, urgentNews } from '../urgentNews';
 import './urgentNews.css';
 
 /** Never colour alone: each tone has a mark and words for screen readers. */
@@ -77,14 +77,12 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
 export function UrgentNews() {
   const report = useGame((s) => s.report);
   const seat = useGame((s) => s.seat);
-  const view = useGame((s) => s.views?.[s.seat]);
   const [first, second, ...rest] = urgentNews(report, seat);
-  if (!first || !view) return null;
-  const renew = renewLeaseDeal(view, first);
+  if (!first) return null;
   return (
     <div className={`urgent-news${first.tone === 'bad' ? ' bad' : ''}`} role="region" aria-label="Urgent news from last turn" data-testid="urgent-news">
-      <button type="button" className="urgent-first" title={first.text} onClick={() => actOnUrgent(view, first)}>
-        <span className="urgent-label">{first.urgent!.label}</span> <span className="urgent-act">{renew ? 'Renew' : 'See why'}</span>
+      <button type="button" className="urgent-first" title={first.text} onClick={() => openReportAt(first)}>
+        <span className="urgent-label">{first.urgent!.label}</span> <span className="urgent-act">See why</span>
       </button>
       {second && <button type="button" className="urgent-more" onClick={() => openReportAt(second)}>{rest.length + 1} more</button>}
     </div>
@@ -357,10 +355,6 @@ export function TurnReport() {
                     {l.findResource && seatView?.diplomacy?.deals && <button className="btn" data-testid="report-find-resource" onClick={() => set({
                       diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: l.findResource!, reportOpen: false, techOpen: false,
                     })}>Find {l.findResource}</button>}
-                    {(() => {
-                      const renew = seatView && renewLeaseDeal(seatView, l);
-                      return renew && <button className="btn" data-testid="report-renew-lease" onClick={renew}>Renew</button>;
-                    })()}
                     {l.details.length > 0 && (
                       <div id={detailsId} className="rline-details" hidden={!isOpen}>
                         {l.details.map((d, k) => (

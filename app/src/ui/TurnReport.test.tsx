@@ -273,7 +273,6 @@ it('while your fights play, Esc only skips them; the next Esc closes the report 
 describe('urgent news in This Turn (#4132)', () => {
   const at = { q: 2, r: 2 };
   const news = (events: Event[]) => act(() => useGame.setState({ report: report(3, events) }));
-  const lease = (): Event => ({ type: 'ResourceLeaseExpiring', player: 0, from: view.players.find((p) => p.team !== view.team)!.id, resource: 'Iron', amount: 2, turns_left: 5 });
   const taken: Event = { type: 'SettlerCaptured', unit: 5, from: 0, to: 1, at };
   const failed: Event = { type: 'OrderFailed', player: 0, reason: 'Hymnal can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked' };
   const click = (sel: string) => act(() => $<HTMLButtonElement>(sel)!.click());
@@ -312,7 +311,7 @@ describe('urgent news in This Turn (#4132)', () => {
   });
 
   it("leaves out another empire's news", () => {
-    render(); news([{ ...failed, player: 1 }, { ...lease(), player: 1 } as Event, { ...taken, from: 1, to: 0 }]);
+    render(); news([{ ...failed, player: 1 }, { ...taken, from: 1, to: 0 }]);
     expect($('.urgent-news')).toBeNull();
   });
 
@@ -345,14 +344,5 @@ describe('urgent news in This Turn (#4132)', () => {
     act(() => [...host.querySelectorAll<HTMLButtonElement>('.report button[aria-pressed]')].find((b) => b.textContent === 'Everyone')!.click());
     expect(scrolled, 'and not again by a later click').toHaveLength(1);
     spy.mockRestore();
-  });
-
-  it('Renew on an ending lease opens the deal, not the report', () => {
-    useGame.setState({ views: [{ ...view, diplomacy: { ...view.diplomacy, deals: true } }] });
-    render(); news([failed, lease()]);
-    expect($('.urgent-label')?.textContent).toBe('Iron lease ends in 5 turns');
-    expect($('.urgent-act')?.textContent).toBe('Renew');
-    click('.urgent-first');
-    expect(useGame.getState()).toMatchObject({ reportOpen: false, diplomacyTakeover: { mode: 'deal', kind: 'Trade', resources: [{ resource: 'Iron', amount: -2 }] } });
   });
 });

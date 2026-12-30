@@ -595,7 +595,7 @@ fn bare_hill_mine_seamlessly_becomes_strategic_mine_on_reveal() {
         Yields::new(0, 1, 0, 0)
     );
 
-    // Reveal Iron: tile is already improved, so it seamlessly yields Deep Iron Mine (+2 Prod) and +1 supply!
+    // Reveal Iron: tile is already improved, so it seamlessly yields Deep Iron Mine (+2 Prod) and +1 Iron a turn!
     s.player_mut(P0).techs.insert(TechId::IronWorking);
     assert_eq!(
         tile_improvement_yields(
@@ -607,16 +607,11 @@ fn bare_hill_mine_seamlessly_becomes_strategic_mine_on_reveal() {
         Yields::new(0, 2, 0, 0)
     );
     assert_eq!(
-        crate::resources::supply_views(&s, P0)
-            .into_iter()
-            .find(|v| v.resource == Resource::Iron)
-            .unwrap()
-            .supplied
-            .total,
+        crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Iron),
         crate::resources::SUPPLY_PER_DEPOSIT + crate::resources::SUPPLY_PER_MINE
     );
 
-    // Reveal Coal: tile is already improved, so it seamlessly yields Coal Mine (+3 Prod with IronWorking) and +1 supply!
+    // Reveal Coal: tile is already improved, so it seamlessly yields Coal Mine (+3 Prod with IronWorking) and +1 Coal a turn!
     s.player_mut(P0).techs.insert(TechId::Industrialization);
     assert_eq!(
         tile_improvement_yields(
@@ -628,12 +623,7 @@ fn bare_hill_mine_seamlessly_becomes_strategic_mine_on_reveal() {
         Yields::new(0, 3, 0, 0)
     );
     assert_eq!(
-        crate::resources::supply_views(&s, P0)
-            .into_iter()
-            .find(|v| v.resource == Resource::Coal)
-            .unwrap()
-            .supplied
-            .total,
+        crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Coal),
         crate::resources::SUPPLY_PER_DEPOSIT + crate::resources::SUPPLY_PER_MINE
     );
 }
@@ -856,12 +846,7 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
         Yields::new(1, 0, 0, 0)
     );
     assert_eq!(
-        crate::resources::supply_views(&s, P0)
-            .into_iter()
-            .find(|v| v.resource == Resource::Oil)
-            .unwrap()
-            .supplied
-            .total,
+        crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Oil),
         crate::resources::SUPPLY_PER_DEPOSIT
     );
     let c = s.cities[&id].clone();
@@ -875,12 +860,7 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
     ));
     assert_eq!(s.map.get(oil_grass).unwrap().terrain_improvement, None);
     assert_eq!(
-        crate::resources::supply_views(&s, P0)
-            .into_iter()
-            .find(|v| v.resource == Resource::Oil)
-            .unwrap()
-            .supplied
-            .total,
+        crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Oil),
         crate::resources::SUPPLY_PER_DEPOSIT + crate::resources::SUPPLY_PER_MINE
     );
 
@@ -920,12 +900,7 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
         Yields::new(0, 1, 0, 0)
     );
     assert_eq!(
-        crate::resources::supply_views(&s, P0)
-            .into_iter()
-            .find(|v| v.resource == Resource::Coal)
-            .unwrap()
-            .supplied
-            .total,
+        crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Coal),
         crate::resources::SUPPLY_PER_DEPOSIT
     );
     assert_eq!(blocker(&s, &c, ImprovementKind::Mine, coal_forest), None);
@@ -999,12 +974,7 @@ fn ownership_transfers_buy_city_and_release_then_claim_never_turn_farm_into_oil_
         Yields::new(1, 0, 0, 0)
     );
     assert_eq!(
-        crate::resources::supply_views(&s, p1)
-            .into_iter()
-            .find(|v| v.resource == Resource::Oil)
-            .unwrap()
-            .supplied
-            .total,
+        crate::rules::test_support::income(&s, p1, crate::industry::SupplyKind::Oil),
         crate::resources::SUPPLY_PER_DEPOSIT
     );
 
