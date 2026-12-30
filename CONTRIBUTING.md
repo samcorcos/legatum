@@ -125,7 +125,7 @@ change) or to CI, build scripts, dependencies, network or security code always w
 - If the change makes a line in `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `docs/README.md` or the
   in-app How to Play untrue, fix that line in the same pull request.
 - Art and audio: add the prompt or source and its licence next to the file (see `LICENSE-ART` and
-  `app/public/audio/CREDITS.md`). Third-party assets must carry a licence compatible with both source-available
+  `app/public/audio/CREDITS.md`). Third-party assets must carry a licence compatible with both non-commercial
   and commercial distribution (for example CC0 or CC BY; do not add new GPL, AGPL, CC BY-NC or unattributed assets).
 
 ## The rules that matter
@@ -161,7 +161,7 @@ change) or to CI, build scripts, dependencies, network or security code always w
 By submitting a pull request or other contribution to Legatum, you confirm that you have the right to
 contribute it and you grant Sam Corcos a perpetual, worldwide, non-exclusive, royalty-free, irrevocable
 copyright and patent licence to use, reproduce, modify, distribute, sublicense and commercialize your
-contribution as part of Legatum—both under the repository's source-available licence
+contribution as part of Legatum—both under the repository's public licence
 ([LICENSE](LICENSE), PolyForm Noncommercial License 1.0.0) and under any separate commercial or
 proprietary licences. Original artwork, media and game writing submitted for Legatum are covered under
 [LICENSE-ART](LICENSE-ART) (All Rights Reserved).
