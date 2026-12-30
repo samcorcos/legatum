@@ -813,10 +813,13 @@ mod tests {
             wall_in(&mut s, &[h(8, 5), h(7, 5), h(6, 5)]);
             s.map.get_mut(h(6, 5)).unwrap().owner = None;
             if hills {
-                s.map.get_mut(h(6, 5)).unwrap().terrain = Terrain::Hills;
+                for at in [h(7, 5), h(6, 5)] {
+                    s.map.get_mut(at).unwrap().terrain = Terrain::Hills;
+                }
             }
             spawn_unit(&mut s, PlayerId(3), UnitKind::Spearman, h(7, 5));
             let orders = orders_for(&s);
+            assert_eq!(engine_finds_a_way(&s, unit), !hills);
             if hills {
                 assert_eq!(orders, [Order::DisbandUnit { unit }]);
                 continue;
@@ -879,7 +882,7 @@ mod tests {
     #[test]
     fn no_unit_with_a_legal_way_out_is_ever_given_up() {
         let (mut given_up, mut walked) = (0, 0);
-        for seed in 0..600u64 {
+        for seed in 0..2_000u64 {
             let mut rng = legatum_core::rng::Rng::new(seed);
             let mut roll = |n: i64| rng.range(0, n - 1);
             let mut setup = GameSetup::all_ai(seed);

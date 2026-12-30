@@ -173,6 +173,7 @@ p {
 .units-inside p, .units-inside ul { margin: 0; padding: 0; list-style: none; }
 .units-inside ul { max-height: 132px; overflow-y: auto; }
 .units-inside li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+.units-inside li span { text-align: left; }
 .units-inside .link { flex: none; }
 
 /* ---------- Buttons ---------- */

@@ -96,7 +96,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
         {action?.blocked_reason && !inside && <p className="nt-blocked">{action.blocked_reason}</p>}
         {!action && <p className="nt-blocked">War is unavailable now.</p>}
         <div className="nt-acts">
-          {ok && <Act primary disabled={inside} onClick={onConfirm}>{confirmLabel}</Act>}
+          {ok && <Act primary={!inside} disabled={inside} onClick={onConfirm}>{confirmLabel}</Act>}
           <Act ref={keep} onClick={onClose}>Keep the Peace</Act>
         </div>
       </section>
