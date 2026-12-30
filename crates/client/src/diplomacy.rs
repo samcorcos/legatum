@@ -1,6 +1,6 @@
 //! Rivals, the victory race and diplomacy from the player's side: pure functions over a `PlayerView` and the
 //! seat's pending orders. Mirrors `app/src/empires.ts` (`unmetTeam`, `empireNameOf`), `app/src/vp.ts`
-//! (`buildTracks`), `app/src/score.ts` (`isScoreGame`, `teamScores`), `app/src/diplomacy.ts` (`otherTeam`,
+//! (`buildTracks`), `app/src/diplomacy.ts` (`otherTeam`,
 //! `diplomacySlot`, `queueDiplomacy`, `incomingOffers`, `offerSettledBy`, `callEnding`, `warDeclaration`),
 //! `app/src/deals.ts` (`promisedGold`, `canGiftTo`, `giftRecipient`), `app/src/quickTrade.ts`
 //! (`relationMisfit`) and the diplomacy part of `app/src/turnFlow.ts::pendingDecisions`.

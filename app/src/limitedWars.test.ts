@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
+import { treatyMoment } from './celebrate/moments';
 import { formatEvent } from './format';
-import { answerWindow, backlash, backlashText, limitedWarLines, noDealText, occupiedLine, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
+import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, limitedWarLines, noDealText, occupiedLine, ourAct, settleButton, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
 import type { ClaimView, PlayerView, WarFront } from './types';
 
 const claim = (city: number, legal: number, holder: number, points = 1): ClaimView => ({ city, name: `City ${city}`, legal, holder, points, kept: legal !== holder }) as ClaimView;
@@ -29,9 +30,9 @@ it('counts only the cities each side would gain as its conquests', () => {
 it('says when greed would unite the neighbours', () => {
   const v = world();
   expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquests: 0 → 1. Neighbours may unite against you at 3.');
-  expect(backlashText(v, backlash(v, front(v), [10, 11])[0]!)).toMatch(/^Your conquests: 0 → 3\. Neighbours may unite against you: .+\.$/);
+  expect(backlashText(v, backlash(v, front(v), [10, 11])[0]!)).toMatch(/^Your conquests: 0 → 3\. Neighbours in reach may unite against you: .+\.$/);
   const alone = world({ joiners: [] });
-  expect(backlashText(alone, backlash(alone, front(alone), [10, 11])[0]!)).toContain('none can reach you');
+  expect(backlashText(alone, backlash(alone, front(alone), [10, 11])[0]!)).toBe('Your conquests: 0 → 3. No known neighbour can join against you now.');
 });
 
 it('reads an offer as what you keep, give back and lose', () => {
@@ -121,4 +122,132 @@ it('asks a living AI for its team’s answer, never one that has fallen', () => 
   const team = (alive: boolean): PlayerView => ({ ...v, players: [me!, { ...first!, alive }, { ...second!, team: 1 }] });
   expect(settlementSpeaker(team(true), 1)?.id).toBe(1);
   expect(settlementSpeaker(team(false), 1)?.id).toBe(2);
+});
+
+it('says why a neighbour may not join yet, and whom they turn on first', () => {
+  const v = world({ joiners: [2] });
+  const text = (w: PlayerView) => backlashText(w, backlash(w, front(w), [10, 11])[0]!);
+  const relations = (state: string, guarantee_until = 0) => ({ ...v, diplomacy: { ...v.diplomacy, relations: [{ a: 0, b: 2, state, guarantee_until }] } }) as unknown as PlayerView;
+  expect(text(relations('War'))).toContain('(already at War).');
+  expect(text(relations('Peace', 57))).toContain('(truce until turn 57).');
+  expect(text(relations('Peace', 40))).not.toContain('truce');
+  const near = { ...v, diplomacy: { ...v.diplomacy, limited: { ...v.diplomacy.limited!, first_target: 1 } } } as PlayerView;
+  expect(text(near)).toMatch(/\. The Celts are near victory and take priority as a coalition target\.$/);
+  const us = { ...near, diplomacy: { ...near.diplomacy, limited: { ...near.diplomacy.limited!, first_target: 0 } } } as PlayerView;
+  expect(backlashText(us, { team: 1, before: 0, after: 3, target: 3, joiners: [2] })).toMatch(/\. You are near victory and take priority as a coalition target\.$/);
+});
+
+it('tells both sides of a War that can be imposed, and where to break out', () => {
+  const won = world({ impose: true });
+  expect(limitedWarLines(won, 1)[0]).toBe('All their cities are occupied. You can impose Peace: they can’t refuse.');
+  expect(imposeText(won, world().diplomacy.limited!.wars![0]!)).toBeNull();
+  const lost = world({ imposed_on: true });
+  lost.cities = [{ id: 12, name: 'Ostia', owner: 1, occupied_from: 0, pos: { q: 1, r: 1 } }, { id: 13, name: 'Capua', owner: 1, occupied_from: 0, pos: { q: 4, r: 1 } }, { id: 14, name: 'Roma', owner: 1, occupied_from: 0, pos: { q: 8, r: 1 } }] as never;
+  // A civilian with the garrison holds nothing, whichever comes first.
+  const at = (id: number, kind: string, hp: number, q: number) => ({ id, owner: 1, kind, hp, military: kind !== 'Settler', pos: { q, r: 1 } });
+  lost.units = [at(1, 'Settler', 100, 1), at(2, 'Spearman', 90, 1), at(3, 'Spearman', 30, 4), at(4, 'Settler', 10, 4), at(5, 'Settler', 100, 8)] as never;
+  expect(limitedWarLines(lost, 1).slice(0, 2)).toEqual([
+    expect.stringMatching(/^.+ may impose Peace this turn\. Retake one city to stop it\.$/),
+    expect.stringMatching(/^Garrisons: Capua \(.+, 30 health\), Ostia \(.+, 90 health\) and Roma \(none seen\)\.$/),
+  ]);
+});
+
+it('reports an imposed Peace from each side', () => {
+  const proposal = { id: 1, kind: 'Peace', from: 1, to: 0, proposer: 1, settlement: { cities: [], claims: [], imposed: true } };
+  const said = (teamId: number) => formatEvent({ type: 'ProposalAccepted', proposal, effective_turn: 41 } as never, { me: teamId, team: [teamId], teamId, playerName: String, empireName: (t: number) => (t === 1 ? 'Celts' : 'Rome'), teamPlayers: (t: number) => [t] } as never);
+  expect(said(0)).toMatchObject({ tone: 'bad', text: 'The Celts imposed Peace on you: all your cities were occupied, so you couldn’t refuse · turn 41' });
+  expect(said(1).text).toBe('You imposed Peace on Rome · turn 41');
+});
+
+it('offers to ask for a city only in a War with one to ask for', () => {
+  const v = world({ cities: [claim(13, 1, 1, 2)] });
+  expect(askFront(v, 1)).toBeDefined();
+  expect(askFront(world({ cities: [] }), 1)).toBeUndefined();
+  expect(askFront(v, 2)).toBeUndefined();
+});
+
+// Egypt (you) against Germany, or against Germany and the Mongols as one team.
+const rivals = (second: boolean, last: number[], impose = true): PlayerView => {
+  const v = world({ impose, last_cities: last, cities: [claim(10, 1, 0), claim(11, 1, 0), ...(second ? [claim(20, 2, 0)] : [])] });
+  v.players = [{ ...v.players[0]!, faction: 'Egypt' }, { ...v.players[1]!, faction: 'Germany' }, { ...v.players[2]!, faction: 'Mongols', team: second ? 1 : 2 }];
+  v.cities = [{ id: 1, name: 'Thebes', owner: 0 }] as never;
+  return v;
+};
+const named = (v: PlayerView, cities: number[], impose?: boolean) => {
+  const act = ourAct(v, { to: 1, cities, impose });
+  return [act, actButton(v, 1, act), actTitle(v, 1, act)];
+};
+
+it('names your terms by what they do', () => {
+  const v = rivals(false, [1]);
+  expect(named(v, [10, 11], true)).toEqual(['annex', 'Annex Germany', 'Annex Germany']);
+  expect(named(v, [10, 11])).toEqual(['surrender', 'Demand Germany’s surrender', 'Demand Germany’s surrender']);
+  expect(named(v, [10], true)).toEqual(['impose', 'Impose Peace', 'Impose Peace on Germany']);
+  expect(named(v, [], true)[0]).toBe('impose');
+  expect(named(v, [10])).toEqual(['demand', 'Send demands', 'Demand cities from Germany']);
+  expect(named(v, [])).toEqual(['offer', 'Offer Peace', 'Offer Peace to Germany']);
+  // Another army holds a city of theirs: they stay in the game.
+  expect(named(rivals(false, []), [10, 11], true)[0]).toBe('impose');
+  expect([imposeButtons(v, 1), settleButton(v, 1)]).toEqual(['Impose Peace or Annex Germany', 'Annex Germany']);
+  expect([imposeButtons(rivals(false, []), 1), settleButton(rivals(false, []), 1)]).toEqual(['Impose Peace', 'Impose Peace']);
+  expect(settleButton(rivals(false, [1], false), 1)).toBe('Settle it at Peace');
+});
+
+it('counts a team of two as out only when both are', () => {
+  const v = rivals(true, [1, 2]);
+  expect(named(v, [10, 11, 20], true)).toEqual(['annex', 'Annex Germany and the Mongols', 'Annex Germany and the Mongols']);
+  expect(named(v, [10, 11], true)[0]).toBe('impose');
+  expect(named(v, [10, 11])[0]).toBe('demand');
+  const lines = (cities: number[]) => fallenLines(v, 1, { cities, claims: v.diplomacy.limited!.wars![0]!.cities!, proposer: 0 }).map((l) => l.text);
+  expect(lines([10, 11, 20])).toEqual(['Germany loses all its cities and is out of the game.', 'The Mongols lose their last city and are out of the game.']);
+  expect(lines([20])).toEqual(['The Mongols lose their last city and are out of the game.']);
+  expect(lines([10])).toEqual([]);
+});
+
+it('names their terms the same way, and warns when you would be out', () => {
+  const v = rivals(false, [], false);
+  v.cities = [{ id: 1, name: 'Thebes', owner: 1, occupied_from: 0 }, { id: 2, name: 'Giza', owner: 1, occupied_from: 0 }] as never;
+  const offer = (cities: number[]) => ({ id: 1, kind: 'Peace', from: 1, to: 0, proposer: 1, settlement: { cities, claims: [{ city: 1, legal: 0, holder: 1 }, { city: 2, legal: 0, holder: 1 }] } }) as never;
+  expect(actHeadline(v, offer([1, 2]))).toBe('Germany demands your surrender');
+  expect(settlementTerms(v, offer([1, 2])).map((t) => t.text)).toContain('You lose all your cities and are out of the game.');
+  expect(actHeadline(v, offer([1]))).toBe('Germany demands cities');
+  expect(settlementTerms(v, offer([1])).map((t) => t.text).join()).not.toContain('out of the game');
+  expect(actHeadline(v, offer([]))).toBeNull();
+  // A free city of yours, or one you would gain, keeps you in.
+  v.cities = [...v.cities, { id: 3, name: 'Luxor', owner: 0 }] as never;
+  expect(actHeadline(v, offer([1, 2]))).toBe('Germany demands cities');
+  // Yours, as you sent it.
+  const sent = rivals(false, [1]);
+  const mine = (cities: number[]) => ({ id: 1, kind: 'Peace', from: 0, to: 1, proposer: 0, settlement: { cities, claims: sent.diplomacy.limited!.wars![0]!.cities } }) as never;
+  expect(actHeadline(sent, mine([10, 11]))).toBe('You demanded Germany’s surrender');
+  expect(actHeadline(sent, mine([10]))).toBe('You demanded cities from Germany');
+});
+
+it('reports demands, a surrender and an annexation as such', () => {
+  const said = (type: string, act: string, us: 0 | 1, imposed = false) => formatEvent({ type, effective_turn: 41, proposal: { id: 1, kind: 'Peace', from: 1, to: 0, proposer: 1, respond_by: 44, settlement: { cities: [], claims: [], imposed } } } as never,
+    { me: us, team: [us], teamId: us, playerName: String, empireName: (t: number) => (t === 1 ? 'Mongols' : 'Rome'), teamPlayers: (t: number) => [t], peaceAct: () => act } as never).text;
+  expect(said('ProposalCreated', 'surrender', 0)).toBe('The Mongols demand your surrender · answer by turn 44');
+  expect(said('ProposalCreated', 'demand', 0)).toBe('The Mongols demand cities · answer by turn 44');
+  expect(said('ProposalCreated', 'demand', 1)).toBe('You demanded cities from Rome · they answer by turn 44');
+  expect(said('ProposalCreated', 'surrender', 1)).toBe('You demanded Rome’s surrender · they answer by turn 44');
+  expect(said('ProposalCreated', 'offer', 0)).toBe('Peace offer from the Mongols · answer by turn 44');
+  expect(said('ProposalRejected', 'demand', 0)).toBe('The Mongols’ demands declined · turn 41');
+  expect(said('ProposalExpired', 'surrender', 0)).toBe('The Mongols’ demand for your surrender expired · turn 41');
+  expect(said('ProposalRejected', 'offer', 0)).toBe('Peace with the Mongols declined · turn 41');
+  expect(said('ProposalAccepted', 'surrender', 1)).toBe('Rome surrendered to you · turn 41');
+  expect(said('ProposalAccepted', 'surrender', 0)).toBe('You surrendered to the Mongols · turn 41');
+  expect(said('ProposalAccepted', 'annex', 1, true)).toBe('You annexed Rome · turn 41');
+  expect(said('ProposalAccepted', 'impose', 1, true)).toBe('You imposed Peace on Rome · turn 41');
+});
+
+it('tells the end of an empire on the turn’s card', () => {
+  const v = rivals(false, [1]);
+  const card = (cities: number[], imposed: boolean) => {
+    const e = { type: 'ProposalAccepted', effective_turn: 41, proposal: { id: 1, kind: 'Peace', from: 0, to: 1, proposer: 0, settlement: { cities, imposed, claims: v.diplomacy.limited!.wars![0]!.cities } } };
+    const m = treatyMoment([e] as never, 0, 0, v, v)!;
+    return [m.title, m.effect];
+  };
+  expect(card([10, 11], true)).toEqual(['You annexed Germany', 'Germany is out of the game.']);
+  expect(card([10, 11], false)).toEqual(['Germany surrendered', 'Germany is out of the game.']);
+  expect(card([10], true)[0]).toBe('Peace imposed on Germany');
 });

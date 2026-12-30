@@ -10,7 +10,7 @@ together (`crates/core/src/rules/mod.rs::resolve_turn`). No "active player."
 
 **Order enum**, one per unit/city/research slot per turn (`crates/core/src/orders.rs`):
 diplomacy (`DeclareWar{against,breach}`, `BreakTreaty` = leave an Alliance or Open Borders,
-`ProposeTreaty`, `ProposeSettlement{to,cities}` (Limited wars beta), `Coalition{against,join}`, `RespondToProposal`, `WithdrawProposal`, `GiveGold{to,amount}`); units (`SetAutomation`, `SetAutoFire`, `MoveUnit{to}`,
+`ProposeTreaty`, `ProposeSettlement{to,cities,impose}` (Limited wars beta), `Coalition{against,join}`, `RespondToProposal`, `WithdrawProposal`, `GiveGold{to,amount}`); units (`SetAutomation`, `SetAutoFire`, `MoveUnit{to}`,
 `MoveUnitPath{to,path,stop_on_block}`, `SleepUnit{until_healed}`, `SkipUnit`,
 `FoundCity`, `Pillage`, `DisbandUnit`, `RangedAttack`, `UpgradeUnit`, `UpgradeSiege`, `RemoveSiege`, plus free actions `PromoteUnit{unit,perk}`, `RenameUnit{unit,name}`); aircraft (`AirStrike`, `AirHeal`, `AirRecon`, `Rebase`,
 `UpgradeAircraft{plane,to}`, `DisbandUnit`; see `air.md`); city (`SetProduction`, `SetProductionQueue`, `BuyItem`, `BuyTile{city,tile}`,

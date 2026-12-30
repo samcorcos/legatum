@@ -4,7 +4,7 @@
 
 So the standard game is the only game. The engine, AI, app, simulator, tests and living docs carry no Blitz: no hidden flag, no unused code. This file is the way back.
 
-## What went (rules 201)
+## What went (rules 202)
 
 - The mode: the lobby's Game choice, `GameSetup::blitz`, `crates/core/src/blitz.rs` and the simulator's `--blitz`.
 - The empire score, which only Blitz used: `RuleExperiments::score_victory`, the score of each empire and its history, the AI's `score_race.rs` (`score_finish`), and every score display in the app. Simulator runs could also turn the score on alone, with `--rules-experiment score-victory`; that switch is gone too.

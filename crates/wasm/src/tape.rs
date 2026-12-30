@@ -354,7 +354,7 @@ mod tests {
             assert!(refused.contains("removed Blitz"), "{refused}");
 
             let mut save = json::state_to_value(&state);
-            save["save_version"] = 200.into();
+            save["save_version"] = 201.into();
             assert!(json::upgrade_from_49(&save.to_string()).is_ok());
             mark(&mut save["setup"]);
             let refused = json::upgrade_from_49(&save.to_string()).unwrap_err();
@@ -687,6 +687,7 @@ mod tests {
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
+                impose: false,
             },
         ]
     }

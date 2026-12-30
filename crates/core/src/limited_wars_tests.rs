@@ -12,6 +12,8 @@ use crate::types::*;
 use crate::{economy, player_view, resolve_turn, validate_orders};
 use std::collections::BTreeMap;
 
+mod impose;
+
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
 const C: PlayerId = PlayerId(2);
@@ -153,6 +155,7 @@ fn settle(
             Order::ProposeSettlement {
                 to: s.team_of(to),
                 cities: cities.to_vec(),
+                impose: false,
             },
         )],
     );
@@ -348,7 +351,11 @@ fn a_city_no_army_holds_may_be_demanded_and_counts_double() {
 fn an_offer_cannot_name_a_free_capital_an_unknown_city_or_the_proposers_own() {
     let mut w = world();
     let to_b = w.s.team_of(B);
-    let offer = |cities: Vec<CityId>| Order::ProposeSettlement { to: to_b, cities };
+    let offer = |cities: Vec<CityId>| Order::ProposeSettlement {
+        to: to_b,
+        cities,
+        impose: false,
+    };
     assert!(refused(&w.s, A, offer(vec![w.b[0]])).contains("capital"));
     refused(&w.s, A, offer(vec![w.a[1]]));
     refused(&w.s, A, offer(vec![w.b[1], w.b[1]]));
@@ -373,6 +380,7 @@ fn an_offer_lapses_without_a_cooldown_when_the_front_moves() {
     let order = Order::ProposeSettlement {
         to: w.s.team_of(B),
         cities: vec![held],
+        impose: false,
     };
     let (mut s, _) = turn(&w.s, &[(A, order.clone())]);
     let yes = answer(&s, true);
@@ -393,6 +401,7 @@ fn celts_demand_nothing_and_mongols_pull_the_walls_down() {
         Order::ProposeSettlement {
             to: w.s.team_of(B),
             cities: vec![w.b[1]],
+            impose: false,
         },
     );
     assert!(why.contains("sack"), "{why}");
@@ -501,6 +510,7 @@ fn an_open_offer_shortens_what_its_side_keeps_when_time_runs_out() {
     let offer = Order::ProposeSettlement {
         to: s.team_of(B),
         cities: vec![keep],
+        impose: false,
     };
     let (mut s, _) = turn(&s, &[(A, offer)]);
     let last = s.diplomacy.as_ref().unwrap().proposals[0].respond_by;
@@ -602,6 +612,7 @@ fn the_same_city_is_not_given_away_twice() {
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![town],
+                impose: false,
             },
         )
     };
@@ -844,6 +855,7 @@ fn an_offer_whose_maker_has_fallen_limits_nothing() {
     let give_all = Order::ProposeSettlement {
         to: tb,
         cities: Vec::new(),
+        impose: false,
     };
     let (mut s, _) = turn(&s, &[(A, give_all)]);
     let kept = |s: &GameState| {
@@ -899,6 +911,7 @@ fn a_named_settlement_lapses_when_the_city_is_freed_the_same_turn() {
                 Order::ProposeSettlement {
                     to,
                     cities: vec![town],
+                    impose: false,
                 },
             ),
             (
@@ -949,6 +962,7 @@ fn the_announcement_reopens_the_talks() {
             Order::ProposeSettlement {
                 to: tb,
                 cities: Vec::new(),
+                impose: false,
             },
         )],
     );
@@ -1019,6 +1033,7 @@ fn proposes(s: &GameState, to: PlayerId, cities: &[CityId]) -> Order {
     Order::ProposeSettlement {
         to: s.team_of(to),
         cities: cities.to_vec(),
+        impose: false,
     }
 }
 
@@ -1471,6 +1486,7 @@ fn a_settlement_that_changes_the_conqueror_dissolves_the_pact() {
     let offer = Order::ProposeSettlement {
         to: tb,
         cities: w.b[1..].to_vec(),
+        impose: false,
     };
     let (s, _) = turn(&w.s, &[(A, offer)]);
     let pledge = Order::Coalition {
@@ -1614,6 +1630,7 @@ fn a_fallen_empires_offer_frees_its_teams_slot_at_once() {
     let offer = |s: &GameState, to, cities: &[CityId]| Order::ProposeSettlement {
         to: s.team_of(to),
         cities: cities.to_vec(),
+        impose: false,
     };
     let (s, _) = turn(
         &w.s,
