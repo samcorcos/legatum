@@ -1,8 +1,8 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { aircraftAsUnit } from '../airWing';
 import { hexAt, hexToPixel } from '../hex';
 import type { UnitView } from '../types';
-import { buildCombatPlan, DEATH_MS, fxUnits, world, type CombatPlan } from './combatFx';
+import { buildCombatPlan, DEATH_MS, FLAT_PACE, fxUnits, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
 import type { RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
@@ -16,11 +16,19 @@ const pt = (i: number) => world(hex(i));
 const unit = (id: number, kind: string, owner: number, tile: number) =>
   ({ id, kind, owner, pos: hex(tile), hp: 100, military: true }) as unknown as UnitView;
 
+/** The paces a piece is shown at: its own, the quickest a long march gets, and that of a turn which began on the 2D map. */
+const PACES = [{ stepMs: SOLID_PACE.step, solid: true }, { stepMs: SOLID_PACE.least, solid: true }, { stepMs: FLAT_PACE.step, solid: false }];
+let pace = PACES[0]!;
+afterEach(() => { pace = PACES[0]!; });
+const atEveryPace = (name: string, test: () => void, timeout?: number) => {
+  for (const p of PACES) it(`${name} (${p.stepMs} ms a hex${p.solid ? '' : ', from 2D'})`, () => { pace = p; test(); }, timeout);
+};
+
 // Seat 0 thrusts from 33 to 34, shoots from 36 to 38 and fires a cannon from 40 to 42, which falls.
 function plan(): CombatPlan {
   const fallen = unit(6, 'Crossbowman', 1, 42);
   const shot = { hit: true, city: false, atCity: false, seed: 1 };
-  return { seat: 0, turn: 4, volley: 1500, stepMs: 280, total: 4000,
+  return { seat: 0, turn: 4, volley: 1500, ...pace, total: 4000,
     shots: [
       { ...shot, kind: 'bolts', shooter: 3, target: 4, from: pt(36), to: pt(38), launch: 0, flight: 440 },
       { ...shot, kind: 'ball', shooter: 5, target: 6, from: pt(40), to: pt(42), launch: 200, flight: 540 },
@@ -230,15 +238,16 @@ it('drops the fallen when their blow lands and removes them with the painted gho
 
 /** Seat 0's man at 33 charges 34, kills the one there and steps in, on the clock planFor gives a turn of one round. */
 function duel(rounds = 1): CombatPlan {
-  const step = { t0: 1560, t1: 1560 + 280 * 0.94, path: [pt(33), pt(34)], from: pt(33), to: pt(34) };
-  const on = { t0: 1840, t1: 1840 + 280 * 0.94, path: [pt(34), pt(35)], from: pt(34), to: pt(35) };
+  const ms = pace.stepMs, t0 = 1700 - ms / 2;
+  const step = { t0, t1: t0 + ms * 0.94, path: [pt(33), pt(34)], from: pt(33), to: pt(34) };
+  const on = { t0: t0 + ms, t1: t0 + ms * 1.94, path: [pt(34), pt(35)], from: pt(34), to: pt(35) };
   const fallen = unit(2, 'Spearman', 1, 34);
   return { ...plan(), shots: [], clashes: [{ ...plan().clashes[0]!, lunge: false }], deaths: [{ unit: fallen, t: 1700, seed: 1 }],
     ghosts: new Map([[2, fallen]]), moves: new Map([[1, rounds > 1 ? [step, on] : [step]]]) };
 }
 const killed = (tile: number) => (v: RenderInput['view']) => { v.units = v.units.filter(u => u.id !== 2); v.units[0] = unit(1, 'Spearman', 0, tile); };
 
-it('never brings a movement back, or turns anyone twice, from the first frame of an attack to the last', () => {
+atEveryPace('never brings a movement back, or turns anyone twice, from the first frame of an attack to the last', () => {
   // Every phase the refreshes can fall on, at 60 and at 120 a second.
   for (const [ms, first] of [0, 4, 8, 12, 16].flatMap(d => [[1000 / 60, d], [1000 / 120, d]] as const)) {
     const f = frame(duel(), 0, killed(34)), p = player(), seen = new Map<number, string[]>();
@@ -261,7 +270,7 @@ it('lands a whole step at the edge while a body blocks the last half hex', () =>
   }
 });
 
-it('lets the winner wait at the edge until the fallen one lies, and step in as he fades, within the same time', () => {
+atEveryPace('lets the winner wait at the edge until the fallen one lies, and step in as he fades, within the same time', () => {
   const f = frame(duel(), 0, killed(34)), p = player(), hexes = pt(34).x - pt(33).x;
   let last = pt(33).x;
   for (let t = 1500; t <= 1700 + DEATH_MS + 100; t += 1000 / 60) {
@@ -275,11 +284,11 @@ it('lets the winner wait at the edge until the fallen one lies, and step in as h
   expect(1700 + DEATH_MS).toBeLessThan(duel().total);
   // With another step to make in the next round he can't wait.
   const on = frame(duel(2), 0, killed(35));
-  expect(one(on.at(1830), 1)!.x).toBeCloseTo(pt(34).x, 3);
+  expect(one(on.at(1700 + pace.stepMs * 0.46), 1)!.x).toBeCloseTo(pt(34).x, 3);
 });
 
-it('finishes the footfall on the combat clock even if frames are skipped', () => {
-  const path = [pt(32), pt(33)], t0 = 100, span = 280 * 0.94;
+atEveryPace('finishes the footfall on the combat clock even if frames are skipped', () => {
+  const path = [pt(32), pt(33)], t0 = 100, span = pace.stepMs * 0.94;
   const step = { t0, t1: t0 + span, from: path[0]!, to: path[1]!, path };
   const f = frame({ ...plan(), clashes: [], moves: new Map([[1, [step]]]) }, 0);
   for (const fraction of [0, 0.25, 0.9, 1]) {
@@ -407,19 +416,19 @@ it('has as much room for a shove as there was where the blow landed, wherever th
 
 /** Seat 0's man at 33 attacks `to` beside a partner in his hex, in a lunge or in a step that takes the hex. `partner` is the other's number: a lower one stands on the right. */
 function attack(to: number, partner: number, charge: boolean, zoom = 1.25) {
-  const t = 1700, t0 = t - 140, step = { t0, t1: t0 + 280 * 0.94, path: [pt(33), pt(to)], from: pt(33), to: pt(to) };
+  const t = 1700, t0 = t - pace.stepMs / 2, step = { t0, t1: t0 + pace.stepMs * 0.94, path: [pt(33), pt(to)], from: pt(33), to: pt(to) };
   const p = { ...plan(), shots: [], deaths: [], ghosts: new Map(), moves: new Map(charge ? [[5, [step]]] : []),
     clashes: [{ ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(to), lunge: !charge }] } as CombatPlan;
   const f = frame(p, 0, v => { v.units = [unit(5, 'Musketman', 0, charge ? to : 33), unit(partner, 'Infantry', 0, 33)]; });
   return (time: number) => Object.assign(f.at(time), { cam: { zoom } });
 }
 
-it('lets a partner stand aside as a unit attacks out of the hex they share, and never outside that hex', () => {
+atEveryPace('lets a partner stand aside as a unit attacks out of the hex they share, and never outside that hex', () => {
   // Every side of the hex, from either of the two places.
   for (const to of [32, 34, 16, 17, 48, 49]) for (const partner of [1, 9]) for (const charge of [false, true]) for (const zoom of [0.62, 1.25, 2.4]) {
     const at = attack(to, partner, charge, zoom), p = player(), what = `to ${to} past ${partner}, ${charge ? 'charge' : 'lunge'} at ${zoom}`;
     let last: Row | undefined;
-    for (let t = 1000; t < 2900; t += 1000 / 60) {
+    for (let t = 1000; t < 3100; t += 1000 / 60) {
       const rows = p.show(at(t), 1000 / 60), a = rows.get(5)!, b = rows.get(partner)!;
       // Their stones are 21.7 across together. They may brush, but no figure goes through the other.
       expect(Math.hypot(a.x - b.x, a.y - b.y), `${what}, ${t} ms`).toBeGreaterThan(15);
@@ -436,7 +445,7 @@ it('lets a partner stand aside as a unit attacks out of the hex they share, and 
   }
 });
 
-it('leaves the board to make way before a small town, and tells a lunge from a place', () => {
+atEveryPace('leaves the board to make way before a small town, and tells a lunge from a place', () => {
   for (const to of [32, 34, 16, 17, 48, 49]) {
     const at = attack(to, 9, false, 1), p = player();
     let far = 0;
@@ -467,7 +476,7 @@ function played(p: CombatPlan, units: UnitView[], from: number, to: number, team
 const settler = (id: number, owner: number, tile: number) => Object.assign(unit(id, 'Settler', owner, tile), { military: false });
 const bare = (over: Partial<CombatPlan>): CombatPlan => ({ ...plan(), shots: [], clashes: [], deaths: [], ghosts: new Map(), ...over });
 const apart = (a: Row, b: Row) => Math.hypot(a.x - b.x, a.y - b.y);
-const glide = (tiles: number[], t0: number) => ({ t0, t1: t0 + 280 * (tiles.length - 1) - 17, path: tiles.map(pt), from: pt(tiles[0]!), to: pt(tiles.at(-1)!) });
+const glide = (tiles: number[], t0: number) => ({ t0, t1: t0 + pace.stepMs * (tiles.length - 1.06), path: tiles.map(pt), from: pt(tiles[0]!), to: pt(tiles.at(-1)!) });
 
 it('lets a teammate\'s unit stand aside like one of your own', () => {
   for (const charge of [false, true]) {
@@ -500,11 +509,11 @@ it('keeps two who share a hex in their own places while others walk through it',
   }
 });
 
-it('makes way in both places for one who attacks as he walks through', () => {
+atEveryPace('makes way in both places for one who attacks as he walks through', () => {
   for (const id of [1, 30]) for (const to of [32, 34, 16, 17, 48, 49]) {
-    const p = bare({ moves: new Map([[id, [glide([to === 34 ? 32 : 34, 33], 1500)]]]), clashes: [{ ...plan().clashes[0]!, attacker: id, defender: null, from: pt(33), to: pt(to), t: 1920, lunge: true }] });
+    const blow = 1500 + 1.5 * pace.stepMs, p = bare({ moves: new Map([[id, [glide([to === 34 ? 32 : 34, 33], 1500)]]]), clashes: [{ ...plan().clashes[0]!, attacker: id, defender: null, from: pt(33), to: pt(to), t: blow, lunge: true }] });
     // He ends his move elsewhere, but the blow is struck from between the two.
-    const seen = played(p, [unit(id, 'Musketman', 0, 33), unit(5, 'Infantry', 0, 33), settler(9, 0, 33)], 1000, 1930);
+    const seen = played(p, [unit(id, 'Musketman', 0, 33), unit(5, 'Infantry', 0, 33), settler(9, 0, 33)], 1000, blow + 10);
     let last: Map<number, Row> | undefined;
     for (const { t, rows } of seen) {
       for (const r of [5, 9]) if (last) expect(apart(rows.get(r)!, last.get(r)!), `${r}, blow to ${to} at ${t}`).toBeLessThan(5);
@@ -555,11 +564,11 @@ function pair(to: number, advance: boolean, settlers: { steps?: ReturnType<typeo
   if (settlers.struck) clashes.push({ ...plan().clashes[0]!, attacker: null, defender: 9, from: pt(settlers.struck[0]), to: pt(33), t: settlers.struck[1], lunge: true });
   const fallen = [...settlers.death ? [{ unit: other, t: settlers.death, seed: 1 }] : [], ...soldierDies ? [{ unit: soldier, t: soldierDies, seed: 2 }] : []];
   const p = bare({ clashes, deaths: fallen, ghosts: new Map(fallen.map(d => [d.unit.id, d.unit])), moves: new Map() });
-  if (advance) p.moves.set(5, [glide([33, to], at - 140)]);
+  if (advance) p.moves.set(5, [glide([33, to], at - pace.stepMs / 2)]);
   if (settlers.steps) p.moves.set(9, settlers.steps);
   const f = frame(p, 0, v => { v.units = [soldier, other].filter(u => !fallen.some(d => d.unit === u)); }), run = player(), out = { least: Infinity, when: 0, pace: 0 };
   let last: Row | undefined;
-  for (let t = lead ? 0 : 1000; t < 2700 - lead; t += 1000 / 60 * rate) {
+  for (let t = lead ? 0 : 1000; t < 3100 - lead; t += 1000 / 60 * rate) {
     const rows = run.show(Object.assign(f.at(t), { cam: { zoom } }), 1000 / 60), a = rows.get(5), b = rows.get(9);
     // A body that lies is no longer in anyone's way.
     if (a && b && !(t >= Math.min(...fallen.map(d => d.t)))) { const d = apart(a, b); if (d < out.least) { out.least = d; out.when = t; } }
@@ -569,7 +578,7 @@ function pair(to: number, advance: boolean, settlers: { steps?: ReturnType<typeo
   return out;
 }
 
-it('keeps a partner who is moving off clear of the attacker, whichever way both go', () => {
+atEveryPace('keeps a partner who is moving off clear of the attacker, whichever way both go', () => {
   // The two cases of the review: he leaves east as the other strikes west.
   for (const advance of [false, true]) expect(pair(32, advance, { steps: [glide([33, 34], 1560)], end: 34 }).least, `${advance}`).toBeGreaterThan(15);
 });
@@ -577,32 +586,32 @@ it('keeps a partner who is moving off clear of the attacker, whichever way both 
 /** Hops over 33, each told only by its two ends: straight across it, or round a corner with 33 on one side of the line. */
 const HOPS = [[32, 34], [16, 49], [17, 48], [32, 17], [32, 49], [34, 16], [34, 48], [16, 48], [17, 49]].flatMap(([a, b]) => [[a!, b!], [b!, a!]]);
 
-it('sends one who hops over a friend round him, though only the ends of the hop are told', () => {
+atEveryPace('sends one who hops over a friend round him, though only the ends of the hop are told', () => {
   for (const hop of HOPS) for (const id of [1, 30]) for (const t0 of [1380, 1500, 1640, 1700]) {
-    const seen = played(bare({ moves: new Map([[id, [glide(hop, t0)]]]) }), [settler(id, 0, hop[1]!), settler(9, 0, 33)], 1000, 2300);
+    const seen = played(bare({ moves: new Map([[id, [glide(hop, t0)]]]) }), [settler(id, 0, hop[1]!), settler(9, 0, 33)], 1000, 2600);
     for (const { t, rows } of seen) expect(apart(rows.get(id)!, rows.get(9)!), `${id} over ${hop} from ${t0}, at ${t}`).toBeGreaterThan(15);
   }
 });
 
-it('keeps a hop clear of a partner who makes way for an attack, and of the attacker', () => {
+atEveryPace('keeps a hop clear of a partner who makes way for an attack, and of the attacker', () => {
   // The case of the review.
-  const hop = { t0: 1560, t1: 1823.2, path: [pt(49), pt(16)], from: pt(49), to: pt(16) }, clash = { ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(32), t: 1700, lunge: true };
+  const hop = { t0: 1560, t1: 1560 + pace.stepMs * 0.94, path: [pt(49), pt(16)], from: pt(49), to: pt(16) }, clash = { ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(32), t: 1700, lunge: true };
   const seen = played(bare({ clashes: [clash], moves: new Map([[1, [hop]]]) }), [settler(1, 0, 16), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)], 1000, 2900);
   for (const { t, rows } of seen) for (const [a, b] of [[1, 9], [1, 5], [5, 9]] as const) expect(apart(rows.get(a)!, rows.get(b)!), `${a} and ${b} at ${t}`).toBeGreaterThan(15);
 });
 
-it('keeps the two apart whatever the partner does, at every speed', () => {
-  const worst: string[] = [];
+atEveryPace('keeps the two apart whatever the partner does, at every speed', () => {
+  const worst: string[] = [], step = pace.stepMs / FLAT_PACE.step;
   const check = (what: string, ...of: Parameters<typeof pair>) => { const r = pair(...of); if (!(r.least > 15)) worst.push(`${what}: ${r.least.toFixed(1)} at ${r.when.toFixed(0)}`); };
   for (const to of WAYS) for (const advance of [false, true]) for (const [rate, zoom] of [[1, 0.62], [1, 1.25], [1, 2.4], [3, 1.25]] as const) {
     const who = `to ${to}, ${advance ? 'advance' : 'lunge'}, x${rate}, zoom ${zoom}`, how = { rate, zoom };
     check(`${who}, still`, to, advance, {}, how);
     check(`${who}, soldier falls`, to, false, {}, { ...how, soldierDies: 1800 });
-    for (const way of WAYS) for (const t of [1420, 1560, 1640, 1700, 1780, 1960]) {
+    for (const way of WAYS) for (const t of [-280, -140, -60, 0, 80, 260].map(d => 1700 + d * step)) {
       check(`${who}, leaves to ${way} at ${t}`, to, advance, { steps: [glide([33, way], t)], end: way }, how);
       check(`${who}, comes from ${way} at ${t}`, to, advance, { steps: [glide([way, 33], t)] }, how);
     }
-    for (const hop of HOPS) if (!hop.includes(to)) for (const t of [1420, 1560, 1640, 1700, 1780]) check(`${who}, hops ${hop} at ${t}`, to, advance, { steps: [glide(hop, t)], end: hop[1] }, how);
+    for (const hop of HOPS) if (!hop.includes(to)) for (const t of [-280, -140, -60, 0, 80].map(d => 1700 + d * step)) check(`${who}, hops ${hop} at ${t}`, to, advance, { steps: [glide(hop, t)], end: hop[1] }, how);
     for (const from of WAYS) for (const t of [1500, 1600, 1700, 1800]) check(`${who}, struck from ${from} at ${t}`, to, advance, { struck: [from, t] }, how);
     for (const t of [1500, 1640, 1700, 1800]) check(`${who}, falls at ${t}`, to, advance, { death: t }, how);
     // A replay has no lead: the blow lands 140 ms into it.
@@ -611,7 +620,7 @@ it('keeps the two apart whatever the partner does, at every speed', () => {
   expect(worst, `${worst.length}`).toEqual([]);
 }, 60_000);
 
-it('never drops a partner back into his place as he falls', () => {
+atEveryPace('never drops a partner back into his place as he falls', () => {
   for (const to of WAYS) for (const advance of [false, true]) expect(pair(to, advance, { death: 1700 }).pace, `${to} ${advance}`).toBeLessThan(6);
 });
 
@@ -656,18 +665,18 @@ it('turns a shooter who has just struck elsewhere all the way round before he sh
   for (let t = 0; t < 1000; t += 1000 / 60) { const row = run.show(f.at(t), 1000 / 60).get(3)!; if (t >= 700) expect(Math.cos(row.facing - Math.PI / 2), `${t}`).toBeCloseTo(1, 6); }
 });
 
-it('sends one who only walks past his friends round them, and lets them stand', () => {
+atEveryPace('sends one who only walks past his friends round them, and lets them stand', () => {
   for (const [id, [way, out]] of [1, 30].flatMap(n => [[32, 34], [34, 32], [16, 49], [49, 16], [17, 48], [48, 17]].map(w => [n, w as [number, number]] as const))) {
     const p = bare({ moves: new Map([[id, [glide([way, 33, out], 1500)]]]) });
     // Straight on through the hex: from any side, past one or two.
     for (const others of [[unit(5, 'Infantry', 0, 33), settler(9, 0, 33)], [settler(9, 0, 33)]]) {
       const units = [unit(id, 'Musketman', 0, way), ...others];
-      for (const { t, rows } of played(p, units, 1000, 2600)) for (const o of others) expect(apart(rows.get(id)!, rows.get(o.id)!), `${id} from ${way} past ${o.id} at ${t}`).toBeGreaterThan(15);
+      for (const { t, rows } of played(p, units, 1000, 2900)) for (const o of others) expect(apart(rows.get(id)!, rows.get(o.id)!), `${id} from ${way} past ${o.id} at ${t}`).toBeGreaterThan(15);
     }
   }
 });
 
-it('keeps a passer clear of both occupants on 33, walking or hopping, with and without a clash', () => {
+atEveryPace('keeps a passer clear of both occupants on 33, walking or hopping, with and without a clash', () => {
   const dirs = [[32, 34], [34, 32], [16, 49], [49, 16], [17, 48], [48, 17]] as const;
   const times = Array.from({ length: 48 }, (_, i) => 1200 + i * 12.5);
   const clash = { ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(32), t: 1700, lunge: true };
@@ -742,7 +751,7 @@ it('leans nobody when nothing may move, and nobody who falls', () => {
 });
 
 it('leans a rider and a vehicle a little as they set off, turn and stop, and nobody on foot', () => {
-  const path = [hex(33), hex(34), hexAt(3, 2)], MS = 300, legs = path.length - 1;
+  const path = [hex(33), hex(34), hexAt(3, 2)], MS = pace.stepMs, legs = path.length - 1;
   const lean = (kind: string, dt: number, change = {}) => {
     const p = player(), out: { x: number; y: number; settling: boolean }[] = [], show = quiet(v => { v.units.find(u => u.id === 1)!.kind = kind as UnitView['kind']; });
     const input = (k: number) => Object.assign(show(k > 0 && k < 1 ? { id: 1, path, elapsed: k, share: k } : undefined), change);
@@ -814,12 +823,12 @@ it('plays the clip of a blow only when nothing takes over before it ends', () =>
 });
 
 it('gives way to a strike from its wind-up on, standing or on the move, and to one at the same moment', () => {
-  // The strike begins 350 ms before it lands, and 120 ms before when he is still walking.
+  // The strike begins 350 ms before it lands, and 0.45 of his time on the hex before when he is still walking.
   expect(clips(blows([500], { strikes: [1469] }))).toEqual([]);
   expect(clips(blows([500], { strikes: [1470] }))).toEqual([500]);
   const steps = { t0: 700, t1: 1300 };
-  expect(clips(blows([500], { strikes: [1239], steps }))).toEqual([]);
-  expect(clips(blows([500], { strikes: [1240], steps }))).toEqual([500]);
+  expect(clips(blows([500], { strikes: [1389], steps }))).toEqual([]);
+  expect(clips(blows([500], { strikes: [1390], steps }))).toEqual([500]);
   const clash = plan().clashes[0]!, give = { ...clash, lunge: false }, take = { ...give, attacker: 2, defender: 1, from: clash.to, to: clash.from };
   for (const clashes of [[give, take], [take, give]]) {
     const p = { ...plan(), shots: [], deaths: [], ghosts: new Map(), clashes } as CombatPlan, f = frame(p, 0);
@@ -873,10 +882,10 @@ it('shows the same blow at a moment however the replay got there', () => {
 });
 
 it('matches pose at contact when the attacker arrived beside a partner the round before', () => {
-  for (const stepMs of [200, 280]) {
+  for (const stepMs of [200, 280, SOLID_PACE.least, SOLID_PACE.step]) {
     const t0 = 1500, step = { t0, t1: t0 + stepMs * 0.94, path: [pt(32), pt(33)], from: pt(32), to: pt(33) };
     const clash = { ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(34), t: t0 + stepMs * 1.5, stepMs, lunge: true, guns: true };
-    const p = bare({ stepMs, clashes: [clash], moves: new Map([[5, [step]]]) });
+    const p = bare({ stepMs, solid: stepMs >= SOLID_PACE.least, clashes: [clash], moves: new Map([[5, [step]]]) });
     const f = frame(p, 0, v => { v.units = [unit(5, 'Musketman', 0, 33), settler(9, 0, 33)]; });
     const run = player();
     for (let t = 1400; t < clash.t; t += 1000 / 60) run.show(f.at(t), 1000 / 60);
@@ -916,7 +925,7 @@ it('matches pose at contact when a selected aircraft stands over the attacker\'s
 
 it('keeps two legal passers through one hex apart from each other and from the units there', () => {
   const mk = (stepMs: number, to: number, clashR: number, moves: [number, ReturnType<typeof glide>[]][]) =>
-    bare({ stepMs, clashes: [{ ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(to), t: 1500 + clashR * stepMs + stepMs * 0.5, stepMs, lunge: true }], moves: new Map(moves) });
+    bare({ stepMs, solid: stepMs >= SOLID_PACE.least, clashes: [{ ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(to), t: 1500 + clashR * stepMs + stepMs * 0.5, stepMs, lunge: true }], moves: new Map(moves) });
   const step = (tiles: number[], t0: number, stepMs: number) => ({ t0, t1: t0 + stepMs * (tiles.length - 1) - stepMs * 0.06, path: tiles.map(pt), from: pt(tiles[0]!), to: pt(tiles.at(-1)!) });
   const cases: { name: string; p: CombatPlan; units: UnitView[] }[] = [
     // Simultaneous head-on and crossing hops across 33 (legal swap / distinct landings at fast stepMs=200).
@@ -946,10 +955,24 @@ it('keeps two legal passers through one hex apart from each other and from the u
       p: mk(280, 34, 1, [[1, [step([17, 33, 49], 1500, 280)]], [30, [step([16, 33, 48], 1500 + 280, 280)]]]),
       units: [settler(1, 0, 49), settler(30, 0, 48), unit(5, 'Musketman', 0, 33)] },
   ];
+  // The same meetings at the 3D pace: on one hop's time they are as close in step as those above.
+  for (const ms of [SOLID_PACE.step, SOLID_PACE.least]) cases.push(
+    { name: `head-on hops 49<->16 at ${ms} ms`,
+      p: mk(ms, 34, 1, [[1, [step([49, 16], 1500 + ms, ms)]], [30, [step([16, 49], 1500 + ms, ms)]]]),
+      units: [unit(1, 'Horseman', 0, 16), unit(30, 'Horseman', 0, 49), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)] },
+    { name: `military + civilian hops onto shared 34 at ${ms} ms`,
+      p: mk(ms, 49, 0, [[1, [step([32, 34], 1500 + 2 * ms, ms)]], [30, [step([48, 34], 1500 + 2 * ms, ms)]]]),
+      units: [unit(1, 'Horseman', 0, 34), settler(30, 0, 34), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)] },
+    { name: `civilian walk + military hop onto shared 49 at ${ms} ms`,
+      p: mk(ms, 34, 1, [[1, [step([17, 33, 49], 1500, ms)]], [30, [step([16, 49], 1500 + 2 * ms, ms)]]]),
+      units: [settler(1, 0, 49), unit(30, 'Horseman', 0, 49), unit(5, 'Musketman', 0, 33)] },
+    { name: `staggered civilian walks through 33 at ${ms} ms`,
+      p: mk(ms, 34, 1, [[1, [step([17, 33, 49], 1500, ms)]], [30, [step([16, 33, 48], 1500 + ms, ms)]]]),
+      units: [settler(1, 0, 49), settler(30, 0, 48), unit(5, 'Musketman', 0, 33)] });
   const worst: string[] = [];
   for (const c of cases) {
     const ids = c.units.map(u => u.id);
-    for (const { t, rows } of played(c.p, c.units, 1200, 3400)) {
+    for (const { t, rows } of played(c.p, c.units, 1200, 4000)) {
       for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
         const a = ids[i]!, b = ids[j]!, d = apart(rows.get(a)!, rows.get(b)!);
         if (!(d > 15)) worst.push(`${c.name}: ${a}-${b}=${d.toFixed(2)}@${t.toFixed(0)}`);
@@ -1043,4 +1066,20 @@ it('matches continuous 60 Hz pose at contact when a selected bomber returns just
   const contactTake = contactPlace(atTakeClash, takeClash)!;
   expect(Math.hypot(contactTake.x - posedTake.x, contactTake.y - posedTake.y)).toBeLessThan(0.5);
   expect(Math.hypot(contactTake.x - noAirPlace.x, contactTake.y - noAirPlace.y)).toBeGreaterThan(2);
+});
+
+atEveryPace('has a solid attacker there from the blow through the follow-through, and home as his swing ends', () => {
+  const p = bare({ clashes: [plan().clashes[0]!] }), f = frame(p, 0), run = player(), home = pt(33).x, reach = (pt(34).x - home) * 0.4;
+  const { out, stay, back } = lungeTimes(p.stepMs, p.solid), at = new Map<number, Row>();
+  for (let t = 1000; t <= 2600; t += 10) at.set(t, run.show(f.at(t), 10).get(1)!);
+  const x = (t: number) => at.get(t)!.x - home, busy = [...at].filter(([, r]) => r.clip === STRIKE).map(([t]) => t);
+  expect(x(1700)).toBeCloseTo(reach, 3);
+  // He never leaves his place outside his strike, whatever the pace.
+  for (const [t, r] of at) if (Math.abs(r.x - home) > 0.01) expect(r.clip, `${t}`).toBe(STRIKE);
+  if (!p.solid) return;
+  // He winds up in his place, and the swing and the way back end together.
+  expect(1700 - out).toBeGreaterThanOrEqual(busy[0]! + 100);
+  expect(x(1700 + stay)).toBeCloseTo(reach, 3);
+  expect(Math.abs(1700 + stay + back - busy.at(-1)!)).toBeLessThanOrEqual(10);
+  expect(x(2500)).toBeCloseTo(0, 3);
 });

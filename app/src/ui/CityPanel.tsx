@@ -21,6 +21,8 @@ import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentenc
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
 import { healthColor, playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
+import { CityStrengthTip } from './CityStrengthTip';
+import { cityStrengthParts } from '../combat';
 import { BreakdownTable, Tip, YieldIcon, YieldSourceTable } from './index';
 import { YieldsAfter } from './bits';
 import { thousands } from '../score';
@@ -28,7 +30,7 @@ import { CityYieldHover } from './CityYieldHover';
 import { OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './DecadenceNote';
 import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
 import { CityMeter } from './CityMeter';
-import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, wallsBarLine, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
+import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, wallsBarLine, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, upkeepText } from '../format';
 import { BOMBARD_RULE, cityExposedLine } from '../bombard';
 import { Icon, ToneIcon } from './bits';
 import { PlayerBadge } from './PlayerBadge';
@@ -282,7 +284,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           <span className="cp-population" title={`${city.population} population`}>
             <span className="cp-pop">{city.population}</span> population
           </span>
-          <Tip content={cityStrengthRule(city, shownFaction, owner ? owner.era - 1 : 0)}>
+          <Tip content={<CityStrengthTip parts={cityStrengthParts(contactView, city)} />}>
             <span className="lbl">Strength</span>
             <b>{city.strength}</b>
           </Tip>
@@ -1435,7 +1437,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </section>}
 
       {!d.colony && razeControl}
-      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.</p></> : provinceManaged ? null : <>
+      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.{view.diplomacy?.limited && ' In Limited Wars (Beta), if the garrison dies, replace it with your own military unit by the end of movement or lose the city.'}</p></> : provinceManaged ? null : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
         <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>
