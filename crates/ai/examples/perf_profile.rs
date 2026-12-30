@@ -61,6 +61,8 @@ fn encode(order: &Order) -> Vec<i32> {
         } => [11, proposal.0 as i32, i32::from(accept), 0],
         Order::WithdrawProposal { proposal } => [12, proposal.0 as i32, 0, 0],
         Order::SetAutomation { .. }
+        | Order::SetCampaign { .. }
+        | Order::CampaignReport { .. }
         | Order::SetAutoFire { .. }
         | Order::SetCityAutomation { .. }
         | Order::SleepUnit { .. } => {

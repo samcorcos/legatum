@@ -857,6 +857,10 @@ impl ClientSession {
                     )
                 },
             ),
+            Order::SetCampaign { city: id, members } => {
+                city(*id, format!("Campaign with {} units", members.len()))
+            }
+            Order::CampaignReport { .. } => None,
             Order::SetCityAutomation {
                 city: id, focus, ..
             } => city(
