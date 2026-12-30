@@ -1766,11 +1766,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest."
+     "t": "**Strength:** Each city earns +1 Gold for every 2 population."
     },
     {
      "k": "p",
      "t": "**Price:** Military unit upkeep is triple: 3 Gold a turn instead of 1."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Every 100 Gold in your treasury earns +1 Gold a turn in interest."
     },
     {
      "k": "p",
@@ -1826,7 +1830,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food."
+     "t": "**Strength:** Cities can be founded 3 tiles apart, closer than anyone else."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Each of your cities gets +1 Food."
     },
     {
      "k": "p",
@@ -2154,7 +2162,11 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."
+     "t": "**Price:** You have no Production."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** A city that is building doesn't grow: switch it to Grow to grow it."
     },
     {
      "k": "p",
@@ -2202,11 +2214,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Roman units gain +50% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold."
+     "t": "**Strength:** Clearing a camp on a valid site founds a city instead of paying Gold."
     },
     {
      "k": "p",
      "t": "**Price:** Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your units get +50% strength against barbarians."
     },
     {
      "k": "p",
@@ -2302,11 +2318,19 @@
     },
     {
      "k": "p",
-     "t": "**Price:** You have no Gold. Each military unit past two costs 3 Food a turn, paid by your cities."
+     "t": "**Price:** You have no Gold."
     },
     {
      "k": "p",
-     "t": "**Strength:** Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
+     "t": "**Price:** Each military unit past two costs 3 Food a turn, paid by your cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** You start with a Warak'aq instead of a Spearman."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
     },
     {
      "k": "p",
@@ -2322,7 +2346,7 @@
     },
     {
      "k": "p",
-     "t": "Tambos compared with the Roadworks: +1 Food, costs 70 less Production, links cities within 10 tiles (14 with Railways); friendly units resting here heal +10 health faster."
+     "t": "Tambos compared with the Roadworks: +1 Food, costs 70 less Production, links cities within 10 tiles (14 with Railways); units resting here heal 10 more health."
     },
     {
      "k": "p",
