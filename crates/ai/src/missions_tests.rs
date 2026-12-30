@@ -196,8 +196,8 @@ fn projects_buildings_growth_roads_and_walls_follow_the_city_quote() {
             project: IndustryProject::Science
         })
     );
-    let v = fixture(|d| matches!(d, Deed::Build(B::Granary)));
-    assert_eq!(build(&v), Some(building(B::Granary)));
+    let v = fixture(|d| matches!(d, Deed::Build(B::Workshop)));
+    assert_eq!(build(&v), Some(building(B::Workshop)));
     let v = fixture(|d| matches!(d, Deed::Grow(_)));
     assert!(matches!(
         build(&v),

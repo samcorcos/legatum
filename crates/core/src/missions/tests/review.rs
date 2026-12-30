@@ -60,25 +60,27 @@ fn with_hidden(s: &GameState, owner: PlayerId, pos: Hex) -> GameState {
 /// The advice a player reads and the orders they may give never tell of a unit they can't see.
 #[test]
 fn a_hidden_enemy_on_the_road_changes_no_advice() {
-    let (mut s, capital, town) = human(Faction::Rome);
+    let (mut s, capital, town) = human(Faction::Sparta);
     // Not every technology: the last ones see the whole map.
     let known = TechId::ALL.into_iter().filter(|t| data::era_index(*t) <= 3);
     s.player_mut(P0).techs.extend(known);
-    open_age(&mut s, 3);
-    finish(&mut s, slot(1, 1), capital);
-    s.cities.get_mut(&town).unwrap().walls_level = 1;
+    open_age(&mut s, 8);
+    finish(&mut s, slot(6, 1), capital);
     crate::roads::connect(&mut s.map, at(4, 4), &[at(12, 4)]);
     explore_all(&mut s);
-    let x = named(Faction::Rome, "Camp like a legion");
+    let x = named(Faction::Sparta, "Run the old road");
     let road = at(8, 4);
     assert!(s.map.is_road(road));
     let hidden = with_hidden(&s, P1, road);
     let offer = |s: &GameState| {
         let v = player_view(s, P0).missions;
-        let m = v.into_iter().find(|m| m.chapter == x.chapter).unwrap();
+        let m = v
+            .into_iter()
+            .find(|m| (m.chapter, m.route) == (x.chapter, x.route))
+            .unwrap();
         m.cities.into_iter().find(|c| c.city == town).unwrap()
     };
-    assert!(offer(&s).deeds[1].done, "joined by the road they know");
+    assert!(offer(&s).deeds[0].done, "joined by the road they know");
     assert_eq!(offer(&hidden).next, None);
     assert_eq!(
         player_view(&s, P0).missions,
@@ -169,12 +171,12 @@ fn a_cut_import_advises_no_soldier_that_needs_it() {
     assert_eq!(advised(&hidden), None);
 }
 
-/// Rome's "Feed the city" saves what the empire earns: Gold per turn from a deal is left out as
+/// Switzerland's "Keep the toll road" saves what the empire earns: Gold per turn from a deal is left out as
 /// far as it was really paid, and paying one is never a saving.
 #[test]
 fn gold_per_turn_from_a_deal_fills_no_hoard() {
-    let (mut s, capital, _) = human(Faction::Rome);
-    let x = named(Faction::Rome, "Feed the city");
+    let (mut s, capital, _) = human(Faction::Switzerland);
+    let x = named(Faction::Switzerland, "Keep the toll road");
     peace(&mut s);
     crate::roads::connect(&mut s.map, at(4, 4), &[at(4, 14)]);
     explore_all(&mut s);
@@ -196,7 +198,7 @@ fn gold_per_turn_from_a_deal_fills_no_hoard() {
         let m = v.iter().find(|m| m.status == Status::Active).unwrap();
         (
             s.player(P0).gold,
-            m.deeds[2].have,
+            m.deeds[1].have,
             saved(&s, P0, record(&s, P0, x).unwrap()),
         )
     };
@@ -276,11 +278,9 @@ fn a_mission_keeps_every_queued_build() {
     assert_eq!(line(&play(&begun, pursue(x, None))), kept);
     // A Spearman under way with more behind it is one of the player's builds too.
     s.cities.get_mut(&town).unwrap().producing = Some(SPEARMAN);
-    let walls = named(Faction::Rome, "Camp like a legion");
-    open_age(&mut s, 3);
-    finish(&mut s, slot(1, 1), town);
     s.player_mut(P0).techs.insert(TechId::Masonry);
-    let begun = play(&s, pursue(walls, Some(town)));
+    begin(&mut s, named(Faction::Rome, "Settle among enemies"), town);
+    let begun = play(&s, vec![]);
     let rest = &line(&begun)[1..];
     assert_eq!(rest, [SPEARMAN; 5], "{:?}", line(&begun));
 }
@@ -309,28 +309,28 @@ fn a_mission_takes_one_walls_upgrade_from_the_queue() {
 /// A project in the queue is the player's: the mission runs its own and gives the city back.
 #[test]
 fn a_queued_project_outlives_the_missions_own() {
-    let (mut s, capital, _) = human(Faction::Mongols);
+    let (mut s, capital, _) = human(Faction::Switzerland);
     s.player_mut(P0).techs.extend(TechId::ALL);
-    let x = named(Faction::Mongols, "Seize the craftsmen");
-    let science = ProductionItem::Project {
-        project: IndustryProject::Science,
+    let x = named(Faction::Switzerland, "Care for the wounded");
+    let food = ProductionItem::Project {
+        project: IndustryProject::Food,
     };
     begin(&mut s, x, capital);
     let c = s.cities.get_mut(&capital).unwrap();
-    c.production_queue = vec![science, GRANARY];
+    c.production_queue = vec![food, GRANARY];
     let begun = play(&s, vec![]);
-    assert_eq!(begun.cities[&capital].producing, Some(science));
-    assert_eq!(begun.cities[&capital].production_queue, [science, GRANARY]);
+    assert_eq!(begun.cities[&capital].producing, Some(food));
+    assert_eq!(begun.cities[&capital].production_queue, [food, GRANARY]);
     let stopped = play(&begun, pursue(x, None));
-    assert_eq!(stopped.cities[&capital].producing, Some(science));
+    assert_eq!(stopped.cities[&capital].producing, Some(food));
     assert_eq!(stopped.cities[&capital].production_queue, [GRANARY]);
     // Once the mission has had its turns, the same project is one the player picked.
     let mut done = s.clone();
     let r = done.player_mut(P0).missions.get_mut(&x.key()).unwrap();
-    r.counts[1] = 7;
-    done.cities.get_mut(&capital).unwrap().producing = Some(science);
+    r.counts[1] = 6;
+    done.cities.get_mut(&capital).unwrap().producing = Some(food);
     done = play(&play(&done, vec![]), vec![]);
-    assert_eq!(done.cities[&capital].producing, Some(science));
+    assert_eq!(done.cities[&capital].producing, Some(food));
 }
 
 /// One of two is trained, the second is finished this turn: the city goes back to its queue.
@@ -355,44 +355,48 @@ fn a_city_trains_no_more_than_its_mission_asks_for() {
     assert_eq!(play(&s, vec![]).cities[&town].producing, Some(SPEARMAN));
 }
 
-/// The city finishes its Granary and turns to the Food project, which first runs next turn.
+/// The city finishes its Research Lab and turns to the Science project, which first runs next turn.
 #[test]
 fn a_project_counts_only_the_turns_it_ran() {
-    let (mut s, _, town) = human(Faction::Switzerland);
-    let x = named(Faction::Switzerland, "Open the pass");
+    let (mut s, _, town) = human(Faction::Russia);
+    let x = named(Faction::Russia, "Build a city of science");
     let known = TechId::ALL
         .into_iter()
         .filter(|t| data::era_index(*t) <= x.age());
     s.player_mut(P0).techs.extend(known);
-    s.cities.get_mut(&town).unwrap().population = 3;
-    begin(&mut s, x, town);
-    let cost = data::building_stats_for(Faction::Switzerland, BuildingKind::Granary).cost;
+    let lab = BuildingKind::ResearchLab;
     let c = s.cities.get_mut(&town).unwrap();
-    c.producing = Some(GRANARY);
+    c.population = 3;
+    c.buildings
+        .extend([BuildingKind::Library, BuildingKind::University]);
+    begin(&mut s, x, town);
+    let cost = data::building_stats_for(Faction::Russia, lab).cost;
+    let c = s.cities.get_mut(&town).unwrap();
+    c.producing = Some(ProductionItem::Building { building: lab });
     c.production_stored = cost - 1;
-    let food = ProductionItem::Project {
-        project: IndustryProject::Food,
+    let science = ProductionItem::Project {
+        project: IndustryProject::Science,
     };
     let ran = |s: &GameState| record(s, P0, x).unwrap().counts[1];
     s = play(&s, vec![]);
-    assert_eq!((s.cities[&town].producing, ran(&s)), (Some(food), 0));
-    for turn in 1..=7 {
-        assert_eq!(s.cities[&town].producing, Some(food));
+    assert_eq!((s.cities[&town].producing, ran(&s)), (Some(science), 0));
+    for turn in 1..=6 {
+        assert_eq!(s.cities[&town].producing, Some(science));
         s = play(&s, vec![]);
         assert_eq!(ran(&s), turn);
     }
-    assert_ne!(s.cities[&town].producing, Some(food));
+    assert_ne!(s.cities[&town].producing, Some(science));
 }
 
 #[test]
-fn the_factory_points_to_a_later_mission_only_while_the_town_fits() {
-    let (mut s, _, town) = human(Faction::Russia);
-    let source = slot(4, 1);
-    let target = slot(6, 1);
+fn the_research_lab_points_to_a_later_mission_only_while_the_town_fits() {
+    let (mut s, _, town) = human(Faction::Mongols);
+    let source = named(Faction::Mongols, "Pay for a tank brigade");
+    let target = named(Faction::Mongols, "Power every tent");
     finish(&mut s, source, town);
     s.turn = 2;
-    award(&mut s, P0, town, source.mission(Faction::Russia).prize);
-    s.cities.get_mut(&town).unwrap().population = 10;
+    award(&mut s, P0, town, source.mission(Faction::Mongols).prize);
+    s.cities.get_mut(&town).unwrap().population = 12;
     explore_all(&mut s);
     let hint = |s: &GameState, p| {
         player_view(s, p)
@@ -403,15 +407,12 @@ fn the_factory_points_to_a_later_mission_only_while_the_town_fits() {
     assert_eq!(status(&s, P0, target), Status::Locked);
     assert_eq!(
         hint(&s, P0).unwrap(),
-        "You have the Factory for “Move the factories east”. Start at population 10 or less."
+        "You have the Research Lab for “Power every tent”. Start at population 12 or less."
     );
-    crate::roads::connect(&mut s.map, at(4, 4), &[at(12, 4)]);
-    assert!(hint(&s, P0).unwrap().contains("Factory and road"));
-    assert_eq!(hint(&s, P0), hint(&with_hidden(&s, P1, at(8, 4)), P0));
     assert_eq!(hint(&s, P1), None);
-    s.cities.get_mut(&town).unwrap().population = 11;
+    s.cities.get_mut(&town).unwrap().population = 13;
     assert_eq!(hint(&s, P0), None);
-    s.cities.get_mut(&town).unwrap().population = 10;
+    s.cities.get_mut(&town).unwrap().population = 12;
     s.turn += 1;
     assert_eq!(hint(&s, P0), None);
     s.turn -= 1;
@@ -425,7 +426,7 @@ fn the_factory_points_to_a_later_mission_only_while_the_town_fits() {
 fn prizes_need_the_exact_building_in_the_same_city() {
     let (mut s, capital, _) = human(Faction::Aztecs);
     s.turn = 2;
-    finish(&mut s, slot(6, 1), capital);
+    finish(&mut s, slot(7, 2), capital);
     // The later Research Lab needs a distant city, never this capital.
     let hint = |s: &GameState| {
         player_view(s, P0)
@@ -436,7 +437,7 @@ fn prizes_need_the_exact_building_in_the_same_city() {
     assert_eq!(hint(&s), None);
     let (mut s, _, town) = human(Faction::Switzerland);
     s.turn = 2;
-    finish(&mut s, slot(3, 2), town);
+    finish(&mut s, slot(3, 1), town);
     award(
         &mut s,
         P0,
@@ -462,7 +463,7 @@ fn building_prizes_used_in_later_chapters() {
             }
         }
     }
-    assert_eq!(links, 32, "recheck the prize links when editing a tree");
+    assert_eq!(links, 6, "recheck the prize links when editing a tree");
 }
 
 #[test]

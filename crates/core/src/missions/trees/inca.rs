@@ -142,7 +142,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "There is ore behind the high pass, and mules cannot carry enough. Take a train over it.",
                 history: "Peru’s Central Railway climbs from the sea to 4,781 metres. Peruvians, Chileans and Chinese labourers were among those who built its bridges, tunnels and zigzags. For about a century no railway in the world went higher.",
                 site: &[Highland],
-                deeds: &[Link(3), Improve(Mine, 2)],
+                deeds: &[Link(3), Improve(Mine, 2), Grow(2)],
                 prize: Prize::Food { amount: 300 },
             },
             Mission {
@@ -208,7 +208,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The world’s laboratories hold your seeds. Ask for them back and plant them.",
                 history: "In 2004 six Quechua communities near Pisac signed an agreement with the International Potato Center in Lima. More than 400 native varieties went from its collection back to village fields.",
                 site: &[Highland, Distant(5)],
-                deeds: &[GreatDeed, Improve(Farm, 4)],
+                deeds: &[GreatDeed, Improve(Farm, 4), Grow(3)],
                 prize: Prize::Food { amount: 500 },
             },
             Mission {

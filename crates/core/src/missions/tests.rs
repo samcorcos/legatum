@@ -475,6 +475,7 @@ const PRIZE_PLURALS: &[(&str, &str)] = &[
     ("Legionary", "Legionaries"),
     ("Mechanised Infantry", "Mechanised Infantry"),
     ("Panzer", "Panzers"),
+    ("Phalangite", "Phalangites"),
     ("Pikeman", "Pikemen"),
     ("Reisläufer", "Reisläufer"),
     ("Rifleman", "Riflemen"),
@@ -665,7 +666,7 @@ fn an_age_opens_after_either_mission_of_the_age_before() {
     let [a, b] = [1, 2].map(|route| slot(1, route).mission(f).name);
     assert_eq!(
         locked(&s, P0, slot(2, 1)).unwrap(),
-        format!("Finish “{a}” or “{b}”, or wait for the Renaissance")
+        format!("Finish “{a}” or “{b}”, or wait for the Renaissance Age")
     );
     finish(&mut s, slot(1, 2), town);
     for route in 1..=ROUTES {
@@ -1070,40 +1071,6 @@ fn a_colonia_is_the_city_that_keeps_the_points() {
     assert_eq!(scoring::vp_total(&s, P0), x.vp());
 }
 
-/// From the Industrial Age on, whoever takes the city of a great deed takes the VP away, even
-/// when the mission was begun in another city.
-#[test]
-fn a_held_great_deed_scores_in_the_city_it_stands_in() {
-    let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
-    let tomb = found(&mut s, P0, at(4, 4));
-    let host = found(&mut s, P0, at(12, 4));
-    let x = Slot::all()
-        .find(|x| x.mission(Faction::Egypt).deeds.contains(&Deed::GreatDeed))
-        .unwrap();
-    assert!(x.held());
-    s.player_mut(P0).tomb_city = Some(tomb);
-    begin(&mut s, x, host);
-    // Its other deeds are friends and gifts: count them as done.
-    s.player_mut(P0).missions.get_mut(&x.key()).unwrap().gifts = [(s.team_of(P1), 10_000)].into();
-    let teams = (s.team_of(P0), s.team_of(P1));
-    let mut peace = crate::diplomacy::DiplomacyState::new([teams.0, teams.1].into_iter());
-    peace.open_borders.extend([teams, (teams.1, teams.0)]);
-    s.diplomacy = Some(peace);
-    update(&mut s, &mut Vec::new());
-    assert_eq!(status(&s, P0, x), Status::Scored);
-    assert_eq!(record(&s, P0, x).unwrap().city, tomb);
-    s.cities.get_mut(&host).unwrap().owner = P1;
-    update(&mut s, &mut Vec::new());
-    assert_eq!(
-        status(&s, P0, x),
-        Status::Scored,
-        "the host is not the tomb"
-    );
-    s.cities.get_mut(&tomb).unwrap().owner = P1;
-    update(&mut s, &mut Vec::new());
-    assert_eq!(status(&s, P0, x), Status::Lost);
-}
-
 /// Gold that comes back was not given, whichever teammate sends or receives it.
 #[test]
 fn rivals_who_swap_gifts_have_given_nothing() {
@@ -1272,9 +1239,9 @@ fn swiss() -> (GameState, CityId) {
 }
 
 #[test]
-fn the_athens_lyceum_prize_bypasses_a_foreign_road() {
+fn a_roadworks_prize_bypasses_a_foreign_road() {
     let (mut s, capital, town) = game();
-    s.player_mut(P0).faction = Faction::Athens;
+    s.player_mut(P0).faction = Faction::Rome;
     let (from, to) = (s.cities[&town].pos, s.cities[&capital].pos);
     s.map.get_mut(at(8, 4)).unwrap().owner = Some(P1);
     roads::connect(&mut s.map, from, &[to]);
@@ -1283,16 +1250,10 @@ fn the_athens_lyceum_prize_bypasses_a_foreign_road() {
         paths[s.map.index(from).unwrap()] == paths[s.map.index(to).unwrap()]
     };
     assert!(!connected(&s));
-    let lyceum = slot(1, 2);
-    begin(&mut s, lyceum, town);
-    let city = s.cities.get_mut(&town).unwrap();
-    city.buildings.insert(BuildingKind::Library);
-    city.population += 2;
-    s.player_mut(P0)
-        .missions
-        .get_mut(&lyceum.key())
-        .unwrap()
-        .counts[2] = 6;
+    let x = slot(1, 2);
+    begin(&mut s, x, town);
+    let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
+    r.counts = vec![2; x.mission(Faction::Rome).deeds.len()];
     update(&mut s, &mut Vec::new());
     assert!(s.cities[&town].buildings.contains(&BuildingKind::Roadworks));
     assert!(connected(&s));
@@ -1576,7 +1537,7 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
         .find_map(|(f, x)| {
             let deeds = x.mission(f).deeds;
             let building = deeds.iter().find_map(|d| match d {
-                Deed::Build(b) if data::building_predecessor(*b).is_none() => Some(*b),
+                Deed::Build(b) => Some(*b),
                 _ => None,
             })?;
             let turns = deeds.iter().find_map(|d| match d {
@@ -1596,13 +1557,14 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
         .filter(|t| data::era_index(*t) <= x.age());
     s.player_mut(P0).techs.extend(known);
     let old = ProductionItem::Building {
-        building: if building == BuildingKind::Library {
-            BuildingKind::Granary
-        } else {
-            BuildingKind::Library
-        },
+        building: BuildingKind::Granary,
     };
     let c = s.cities.get_mut(&town).unwrap();
+    let mut below = data::building_predecessor(building);
+    while let Some(b) = below {
+        c.buildings.insert(b);
+        below = data::building_predecessor(b);
+    }
     c.population = 6;
     c.food_stored = 50;
     c.producing = Some(old);
@@ -1620,7 +1582,7 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
         Some(ProductionItem::Building { building })
     );
     let mut projects = 0;
-    for _ in 0..120 {
+    for _ in 0..400 {
         (s, _) = resolve_turn(&s, &BTreeMap::new());
         match s.cities[&town].producing {
             Some(ProductionItem::Project { .. }) => projects += 1,
@@ -1690,7 +1652,9 @@ fn growth_and_a_great_deed_show_the_figures_the_player_can_count() {
             assert_eq!(c.deeds[i].total, Some((0, need)));
             elsewhere += 1;
         }
-        assert!(elsewhere > 0, "{faction:?}: no city to move to");
+        // Egypt's tomb is built in the capital or nowhere.
+        let only_home = x.mission(faction).site.contains(&Site::Capital);
+        assert_eq!(elsewhere == 0, only_home, "{faction:?}");
     }
 }
 

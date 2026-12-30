@@ -40,12 +40,16 @@ fn about_to_finish(s: &mut GameState, x: Slot, town: CityId) {
     let mission = x.mission(s.player(P0).faction);
     begin(s, x, town);
     for d in mission.deeds {
-        if let Deed::Build(b) = d {
-            crate::economy::install_building(s.cities.get_mut(&town).unwrap(), *b);
+        let c = s.cities.get_mut(&town).unwrap();
+        match d {
+            Deed::Build(b) => crate::economy::install_building(c, *b),
+            Deed::Fortify(n) => (c.walls_level, c.walls_upgrades) = (1, *n),
+            _ => {}
         }
     }
     let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
     r.counts = vec![100_000; mission.deeds.len()];
+    r.targets.iter_mut().for_each(|t| t.done = true);
 }
 
 /// The one mission that hands over `prize` to `f` at this place in its tree.
@@ -148,7 +152,7 @@ fn good(s: &GameState, unit: UnitId, material: Good) -> (bool, u32) {
 /// The Mongols' Early Tank, in an empire with no Machines and one tank already.
 fn tank_prize() -> (GameState, UnitId, CityId) {
     let (mut s, _, town) = seats(Faction::Mongols, true);
-    let x = prize_slot(Faction::Mongols, 5, 2, units(UnitKind::EarlyTank, 1));
+    let x = prize_slot(Faction::Mongols, 5, 1, units(UnitKind::EarlyTank, 1));
     about_to_finish(&mut s, x, town);
     let old = crate::game::spawn_unit(&mut s, P0, UnitKind::EarlyTank, at(4, 5));
     count_now(&mut s);
@@ -230,7 +234,7 @@ fn a_deal_that_ends_or_begins_this_turn_reports_one_shortage() {
     for i in 0..s.map.tiles.len() {
         s.players.iter_mut().for_each(|p| p.explored.set(i));
     }
-    let x = slot(5, 2);
+    let x = slot(5, 1);
     let mission = s.player_mut(P0).missions.remove(&x.key()).unwrap();
     count_now(&mut s);
     let offer = Order::ProposeTreaty {
@@ -276,7 +280,7 @@ fn a_deal_that_ends_or_begins_this_turn_reports_one_shortage() {
 fn a_standard_prize_without_supply_is_idle_at_once() {
     use BuildingKind::{Bank, StockExchange};
     let (mut s, _, town) = seats(Faction::Rome, false);
-    let x = prize_slot(Faction::Rome, 4, 2, units(UnitKind::Rifleman, 2));
+    let x = prize_slot(Faction::Rome, 4, 1, units(UnitKind::Rifleman, 2));
     about_to_finish(&mut s, x, town);
     count_now(&mut s);
     let (after, events) = end_turn(&s);
@@ -290,10 +294,10 @@ fn a_standard_prize_without_supply_is_idle_at_once() {
     assert_counted(&after, P0);
 
     for (f, x, prize, tiers) in [
-        (Faction::Switzerland, slot(3, 2), Bank, vec![Bank]),
+        (Faction::Switzerland, slot(3, 1), Bank, vec![Bank]),
         (
             Faction::Celts,
-            slot(5, 1),
+            slot(5, 2),
             StockExchange,
             vec![Bank, StockExchange],
         ),
@@ -317,7 +321,7 @@ fn a_standard_prize_without_supply_is_idle_at_once() {
 #[test]
 fn a_supplied_prize_works_at_once_and_older_users_keep_scarce_supply() {
     let (mut s, _, town) = seats(Faction::Rome, false);
-    let x = prize_slot(Faction::Rome, 4, 2, units(UnitKind::Rifleman, 2));
+    let x = prize_slot(Faction::Rome, 4, 1, units(UnitKind::Rifleman, 2));
     about_to_finish(&mut s, x, town);
     // Three Coal: enough for both Riflemen, or for one beside two older users.
     deposit(&mut s, (12, 3), Resource::Coal, true);
@@ -346,7 +350,7 @@ fn a_supplied_prize_works_at_once_and_older_users_keep_scarce_supply() {
 #[test]
 fn a_prize_building_goes_before_a_unit_trained_the_same_turn() {
     let (mut s, capital, town) = seats(Faction::Switzerland, false);
-    let x = prize_slot(Faction::Switzerland, 3, 2, building(BuildingKind::Bank));
+    let x = prize_slot(Faction::Switzerland, 3, 1, building(BuildingKind::Bank));
     about_to_finish(&mut s, x, town);
     // Two Niter, one of them in use.
     deposit(&mut s, (12, 3), Resource::Niter, false);
@@ -467,7 +471,7 @@ fn a_prize_leaves_every_other_empires_supply_alone() {
     let orders = betrayed(&mut s, P1, (4, 13), (3, 14));
     let orders = BTreeMap::from([(P1, orders)]);
     let (without, quiet) = resolve_turn(&s, &orders);
-    about_to_finish(&mut s, slot(4, 2), town);
+    about_to_finish(&mut s, slot(4, 1), town);
     let (with, events) = resolve_turn(&s, &orders);
     assert_eq!(paid(&events), Some(units(UnitKind::Rifleman, 2)));
     assert_counted(&with, P0);
@@ -489,25 +493,25 @@ fn no_room(s: &mut GameState) {
 fn only_a_real_unit_or_building_recounts_supply() {
     type Change<'a> = &'a dyn Fn(&mut GameState, CityId);
     let cases: [(&str, Faction, Slot, Change, bool); 5] = [
-        ("units", Faction::Rome, slot(4, 2), &|_, _| {}, true),
+        ("units", Faction::Rome, slot(4, 1), &|_, _| {}, true),
         (
             "Gold for units with no room",
             Faction::Rome,
-            slot(4, 2),
+            slot(4, 1),
             &|s, _| no_room(s),
             false,
         ),
         (
             "Food for the Inca",
             Faction::Inca,
-            slot(4, 2),
+            slot(4, 1),
             &|s, _| no_room(s),
             false,
         ),
         (
             "Gold for a Bank it has",
             Faction::Switzerland,
-            slot(3, 2),
+            slot(3, 1),
             &|s, town| {
                 crate::economy::install_building(
                     s.cities.get_mut(&town).unwrap(),
@@ -519,9 +523,9 @@ fn only_a_real_unit_or_building_recounts_supply() {
         (
             "a second go",
             Faction::Rome,
-            slot(4, 2),
+            slot(4, 1),
             &|s, _| {
-                let r = s.player_mut(P0).missions.get_mut(&slot(4, 2).key());
+                let r = s.player_mut(P0).missions.get_mut(&slot(4, 1).key());
                 r.unwrap().done = Some(1);
             },
             false,

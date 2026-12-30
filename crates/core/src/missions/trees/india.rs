@@ -76,7 +76,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Tax by the harvest you can prove, and make every town answer to one office.",
                 history: "In 1580 the Mughal emperor Akbar’s officials set the land tax from the average of ten years. The aim was more revenue, and historians disagree on how heavy it was. Later each province had its own finance officer, a diwan, answering to the centre.",
                 site: &[Provincial],
-                deeds: &[GreatDeed, Link(2)],
+                deeds: &[GreatDeed, Link(2), Treasury(300)],
                 prize: Prize::Building {
                     building: University,
                 },

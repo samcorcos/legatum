@@ -189,7 +189,7 @@ fn a_named_city_stays_until_it_is_taken() {
     let mut f = field();
     let (mut r, m) = began(&f, &[NEAREST]);
     // A nearer one founded later changes nothing.
-    found(&mut f.s, P1, at(14, 6));
+    found(&mut f.s, P1, at(16, 4));
     assert!(tend(&f.s, &mut r, &m, &[]).is_empty());
     assert_eq!(names(&r), [f.near]);
     // Another city taken does not count.

@@ -214,7 +214,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your people’s oldest farms still feed the city. Keep them from being abandoned.",
                 history: "The old lake farms of Mexico City are still worked, mostly for vegetables, maize and flowers. In 2019 a United Nations study counted about 20,900 of these beds, called chinampas. Only about 3,600 were still farmed.",
                 site: &[Provincial],
-                deeds: &[Improve(Farm, 5), Link(2)],
+                deeds: &[Improve(Farm, 5), Grow(3)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -234,7 +234,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "One telescope is too small. Join yours with your friends’ and see what nobody has.",
                 history: "A telescope on the Sierra Negra, a volcano in Puebla, joined others around the world in 2017 to act as one. Together they produced the first images of black holes. Their sharpness could pick out a doughnut on the Moon.",
                 site: &[Distant(5)],
-                deeds: &[Friends(2), Build(ResearchLab)],
+                deeds: &[Friends(2), Build(ResearchLab), Work(Science, 6)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -242,7 +242,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "It took centuries to drain. Feed the city from farms that leave room for the water.",
                 history: "The Spaniards began draining the lakes around Mexico City in 1607. In 2018 voters rejected a new airport, already partly built on the dry bed of Lake Texcoco. A park with wetlands and lagoons opened there in 2024.",
                 site: &[Capital],
-                deeds: &[Improve(Farm, 5), Peace(12), Grow(5)],
+                deeds: &[Work(Food, 8), Peace(12), Grow(5)],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],

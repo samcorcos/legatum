@@ -34,6 +34,7 @@ it.each([
   ['Legionary', 'Legionaries'],
   ['Mechanised Infantry', 'Mechanised Infantry'],
   ['Panzer', 'Panzers'],
+  ['Phalangite', 'Phalangites'],
   ['Pikeman', 'Pikemen'],
   ['Reisläufer', 'Reisläufer'],
   ['Rifleman', 'Riflemen'],

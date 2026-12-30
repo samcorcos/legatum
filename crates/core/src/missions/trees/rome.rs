@@ -164,7 +164,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your soldiers were promised land. Bring veterans home and see that the farms are there.",
                 history: "After the defeat at Caporetto in 1917, Italy set up a national fund for ex-soldiers, and its peasant troops were promised land. The historian Angelo Bitti says the promise of land came to little after the war.",
                 site: &[Provincial],
-                deeds: &[Veterans { level: 1, units: 2 }, Improve(Farm, 3)],
+                deeds: &[Veterans { level: 1, units: 2 }, Improve(Farm, 3), Grow(3)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -224,7 +224,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Rome once made nations kneel. Now ask them here to sign as equals and feed each other.",
                 history: "In 1957 six countries signed the Treaty of Rome on the Capitoline Hill. It began what is now the European Union and promised a common farm policy. The printing was late, so most of the pages they signed were blank.",
                 site: &[Provincial],
-                deeds: &[Friends(2), Improve(Farm, 4)],
+                deeds: &[Friends(2), Improve(Farm, 4), Peace(10)],
                 prize: Prize::Gold { amount: 1200 },
             },
         ],
