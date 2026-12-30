@@ -228,7 +228,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       { strength: 'Your military units, Scouts too, get +1 move.', price: 'Your units get no terrain defence.', strengthIcon: 'mark-move', priceIcon: 'fortify' },
       { price: 'You never build or upgrade Walls.', priceIcon: 'building-walls' },
-      { strength: 'Start with a Horseman instead of a Spearman. Horse-mounted units cost 33% less Production and Gold.', strengthDetail: 'Your starting military unit is a Horseman instead of a Spearman. Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold.', strengthIcon: 'unit-horseman' },
+      { strength: 'You start with a Horseman instead of a Spearman. Horse-mounted units cost 33% less Production and Gold.', strengthDetail: 'Your starting military unit is a Horseman instead of a Spearman. Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold.', strengthIcon: 'unit-horseman' },
       { strength: `Horsemanship unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`, price: `A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production.`, strengthIcon: 'unit-keshig', priceIcon: 'yield-production', onCard: true },
       { strength: MONGOLS_SILK_ROAD, strengthDetail: `Silk Road: ${MONGOLS_SILK_ROAD} It pays from the turn after the road is laid, and war or raiders on the road don’t stop it. A city that is resisting, burning or occupied earns nothing and doesn’t count as the other city.`, strengthIcon: 'building-roadworks' },
     ],
@@ -241,6 +241,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 5, economy: 1, complexity: 3 },
     pairs: [
       { strength: 'Your military units start at level 1, level up faster and can reach level 6.', strengthDetail: `Your military units start at level 1, gain experience 50% faster and can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit’s strength.`, strengthIcon: 'unit-spartanhoplite' },
+      { strength: 'Your melee units fight at full strength when wounded.', strengthDetail: 'Your melee units fight at full strength when wounded. Other wounded units lose 1 strength for every 10 health lost.', strengthIcon: 'unit-spearman' },
       { strength: 'Capturing a city fully heals your nearby melee units.', strengthDetail: 'Capturing a city fully heals your melee units within 2 tiles.', strengthIcon: 'mark-heal' },
       { price: 'Settlers and non-military buildings cost 50% more Production.', priceDetail: 'Settlers and non-military buildings cost 50% more Production. Walls, Walls upgrades and the Agoge cost the normal price.', priceIcon: 'unit-settler' },
     ],

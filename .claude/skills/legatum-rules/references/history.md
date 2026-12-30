@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 201 (2026-12-30).** The Mongols' Silk Road (#4237, see `factions.md`): each city joined by road to another of theirs earns +1 Gold. It replaces +2 Gold for a Market 8 or more hexes from the capital, and the `mongols-commerce-gold` experiment is gone. Save shape unchanged.
+**Rules 202 (2026-12-30).** The Mongols' Silk Road (#4237, see `factions.md`): each city joined by road to another of theirs earns +1 Gold. It replaces +2 Gold for a Market 8 or more hexes from the capital, and the `mongols-commerce-gold` experiment is gone. Save shape unchanged.
+
+**Rules 201 (2026-12-30).** Limited wars (Beta, #4124): a team may impose Peace on an enemy with no free city: see `diplomacy.md` "Limited wars". `Order::ProposeSettlement` gains `impose` and `Settlement` gains `imposed`, both omitted when false. A game without the beta plays as in 200.
 
 **Rules 200 (2026-12-30).** In Industry, starting or buying a Munitions Works or Chip Fab requires the inputs for at least one more output or batch beyond existing capacity. Delivered imports count (#4158).
 

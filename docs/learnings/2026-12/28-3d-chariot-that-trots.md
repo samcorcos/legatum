@@ -3,8 +3,9 @@
 The second pass on `tools/art/tabletop/chariot.py` (#3745, #3552, #3730). It replaces much of `27-chariot-team.md`: the pack now has 64 bones, so what that
 entry says of a rig of 19, the quiver on his back and the archer's borrowed shot no longer holds.
 
-- **A borrowed horse stands with one hoof up.** The Horseman was built in mid-step. A trot needs each hoof's place on the stone, since the renderer holds a
-  bearing foot in pose zero. So pose zero sets the raised leg down by its two joints (`PLANTED`), and every leg swings from there.
+- **A borrowed horse stands with one hoof up.** Pose zero sets the raised leg down by its two joints (`PLANTED`). Find the sole after applying
+  that pose. The mesh alone puts two hooves above the height used to find them. During the trot each supporting hoof stays level and draws back.
+- **The horses are mirror images.** Start one half a round later so that the same diagonal pair on both horses lifts together.
 - **A shadow is cast by the next coarser copy, so that copy must lie inside the finer one.** The middle copy's horse cloth was 0.23 units higher than the
   finest's. It threw grey shards on it at close zoom that looked like hide coming through. Give coarser copies the lower offset, never the higher one.
 - **An elbow needs its own direction, away from the line of the arm.** The draw arm's elbow pointed "back along the arrow". As he reached forward to the

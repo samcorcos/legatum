@@ -66,6 +66,7 @@ describe('first contact', () => {
     expect(asTheirs('Cities other than your capital send you no Gold.')).toBe('Cities other than their capital send them no Gold.');
     expect(asTheirs('You buy buildings at 175%.')).toBe('They buy buildings at 175%.');
     expect(asTheirs("A city that is building doesn't grow: switch it to Grow to grow it.")).toBe("A city that is building doesn't grow.");
+    expect(asTheirs(FACTION_SHEETS.Mongols.pairs.find((p) => p.strength?.includes('Horseman'))!.strength!)).toMatch(/^They start with a Horseman/);
     expect(asTheirs('It lets you move, and if you win it costs you 5 Gold.')).toBe('It lets them move, and if they win it costs them 5 Gold.');
     for (const sheet of Object.values(FACTION_SHEETS)) for (const p of sheet.pairs) for (const line of [p.strength, p.price]) {
       if (!line) continue;
