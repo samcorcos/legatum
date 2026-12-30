@@ -217,3 +217,14 @@ test('Undo works at once after Decline', async ({ page }) => {
   expect(await orders()).toEqual([]);
   await expect(table.getByTestId('answer-accept')).toBeVisible();
 });
+
+for (const { name, width, height } of SIZES) test(`an occupied city's button opens the Peace table on that city (${name})`, async ({ page }) => {
+  const AMYCLAE = 10;
+  await page.setViewportSize({ width, height });
+  await openGame(page, withFront(mid(), INDIA_SPARTA), { turn: 119 });
+  await page.evaluate((id) => (window as unknown as { legatum: typeof useGame }).legatum.getState().select({ kind: 'city', id }, true), AMYCLAE);
+  await page.getByTestId('occupied-peace').click();
+  const table = page.locator('dialog.nt');
+  await expect(table.getByTestId(`settle-${AMYCLAE}`)).toBeInViewport({ ratio: 1 });
+  await expect(table.getByTestId('settlement-propose')).toBeInViewport({ ratio: 1 });
+});

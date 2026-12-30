@@ -748,3 +748,16 @@ fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream()
         "non-Spartan neutral force at peace must keep rome_capital_melee_stream: {orders_egypt:?}"
     );
 }
+
+#[test]
+fn rome_founds_with_a_veteran_on_every_difficulty() {
+    let base = at_peace(rome(2).build());
+    let (a, _) = sites(&base);
+    let v = at_peace(veteran(rome(2), 1, a, 100).build());
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        let mut p = planner(&v, 7);
+        p.difficulty = difficulty;
+        p.plan_settlers();
+        assert!(founds(&p, 1), "{difficulty:?}: {:?}", p.orders);
+    }
+}

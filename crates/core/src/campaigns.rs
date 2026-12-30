@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 pub const MAX_MEMBERS: usize = 10;
 pub const RADIUS: i32 = 3;
+pub const DESTROYED: &str = "The city was destroyed.";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Campaign {
@@ -40,6 +41,20 @@ pub(crate) fn settled(
             {
                 group.stopped = Some(reason.into());
             }
+        }
+    }
+}
+
+/// Whoever destroyed, held or legally owned a city knows it is gone, even unseen.
+pub(crate) fn destroyed(state: &mut crate::GameState, city: CityId, parties: &[Option<PlayerId>]) {
+    for player in &mut state.players {
+        if parties.contains(&Some(player.id))
+            && let Some(group) = player
+                .campaigns
+                .iter_mut()
+                .find(|g| g.city == city && g.stopped.is_none())
+        {
+            group.stopped = Some(DESTROYED.into());
         }
     }
 }

@@ -591,3 +591,49 @@ describe('engagement queue', () => {
     expect(replay.shots.map((s) => s.shooter)).toEqual([21]);
   });
 });
+
+describe('Field Cannon release on the 3D table', () => {
+  const guns = view([...before.units.map(u => u.id === 7 ? { ...u, kind: 'FieldCannon' } : u),
+    { id: 11, owner: 2, kind: 'Arquebusier', pos: { q: 5, r: 3 } }]);
+  const make = (events: Event[], solid: boolean, queue = false) => buildCombatPlan(events, guns, guns, { pace: solid ? SOLID_PACE : FLAT_PACE, queue })!;
+  const impact = (p: ReturnType<typeof make>) => p.shots.map(s => s.launch + s.flight);
+
+  it('halves flight without moving a hit, damage, death or the end of the turn', () => {
+    for (const queue of [true, false]) {
+      const events = [battle({ damage_to_defender: 100 }), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at: { q: 5, r: 3 } } as Event];
+      const flat = make(events, false, queue), solid = make(events, true, queue);
+      expect(flat.shots[0]!.fieldCannon).toBeUndefined();
+      expect(solid.shots[0]!.fieldCannon).toBe(true);
+      expect(solid.shots[0]!.flight).toBeCloseTo(flat.shots[0]!.flight / 2);
+      expect(impact(solid)).toEqual(impact(flat));
+      expect(solid.cueDelay).toEqual(flat.cueDelay);
+      expect(solid.hp).toEqual(flat.hp);
+      expect(solid.deaths).toEqual(flat.deaths);
+      expect(solid.total).toBe(flat.total);
+    }
+  });
+
+  it('leaves city guns, siege bombards and unidentified shooters on their usual flight', () => {
+    const v = view(guns.units, before.cities);
+    v.players[0]!.era = 4;
+    v.players[1]!.era = 4;
+    v.units[0]!.owner = 2;
+    v.units[0]!.kind = 'Arquebusier';
+    v.units[0]!.siege = true;
+    const events = [battle({ attacker: { city: 1 } }), battle({ at: v.cities[0]!.pos, defender: { kind: 'City', city: 1, owner: 2 } }), battle({ attacker: 99 })];
+    const shots = buildCombatPlan(events, v, v, { pace: SOLID_PACE })!.shots;
+    expect(shots.map(s => s.kind)).toEqual(['ball', 'ball', 'ball']);
+    expect(shots).toEqual(buildCombatPlan(events, v, v)!.shots);
+  });
+
+  it('allows longer flights in a crowded volley and releases before the crew falls', () => {
+    const mixed = [battle({}), battle({ attacker: 11 })];
+    const p = make(mixed, true);
+    expect(p.shots[1]!.launch - p.shots[0]!.launch).toBeGreaterThanOrEqual(150);
+    expect(impact(p)).toEqual(impact(make(mixed, false)));
+    const counter = [battle({ attacker: 11, defender: { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'FieldCannon' }, damage_to_defender: 100 }),
+      { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'FieldCannon', at: { q: 3, r: 3 } } as Event, battle({})];
+    const volley = make(counter, true);
+    expect(volley.shots[1]!.launch).toBe(volley.deaths[0]!.t - 1);
+  });
+});

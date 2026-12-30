@@ -664,9 +664,10 @@ fn observe_events(
                 Event::CityRazed {
                     from,
                     by,
-                    ordered: false,
+                    ordered,
+                    occupied,
                     ..
-                } if from == player => Some(by.0),
+                } if from == player && (*occupied || !*ordered) => Some(by.0),
                 _ => None,
             });
             eliminations.push(Elimination {
@@ -1447,6 +1448,7 @@ mod tests {
             sack_gold: None,
             camp: None,
             ordered: false,
+            occupied: false,
             bombed,
         };
         let count = |events: &[Event]| {
