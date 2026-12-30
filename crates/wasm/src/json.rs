@@ -328,6 +328,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn analysis_reader_accepts_every_supported_rules_version() {
+        let state = legatum_core::new_game(&GameSetup::all_ai(2));
+        let mut save = state_to_value(&state);
+        for version in UPGRADABLE_RULES_VERSION..=legatum_core::RULES_VERSION {
+            save["save_version"] = Value::from(version);
+            upgrade_from_49(&save.to_string())
+                .unwrap_or_else(|error| panic!("rules {version}: {error}"));
+        }
+    }
+
+    #[test]
     fn old_states_upgrade_castle_and_star_fort_to_walls_levels_for_tooling() {
         let state = legatum_core::new_game(&GameSetup::all_ai(3));
         for version in 49..=57 {
