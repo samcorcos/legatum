@@ -982,6 +982,12 @@ fn weary() -> (World, CityId, CityId) {
     take(&mut w.s, x, A);
     take(&mut w.s, y, A);
     w.s.turn = 40;
+    // A Peace that keeps it gives its place to its new owner.
+    let (s, _) = settle(&w.s, A, B, &[town]);
+    assert_eq!(s.cities[&town].occupied_from, None);
+    let own = &s.player(A).provinces;
+    assert!(own.hand_run.contains(&town) || own.of(town).is_some());
+    assert!(!s.player(B).provinces.hand_run.contains(&town));
     toll(&mut w.s, A, B).since = 1;
     (w, x, y)
 }
