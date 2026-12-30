@@ -194,8 +194,10 @@ fn watching_ais_mark_the_conqueror_within_a_few_turns() {
     assert_eq!(
         first,
         BTreeMap::from([
-            (PlayerId(1), 38),
-            (PlayerId(2), 38),
+            // Constantinople falls on turn 35 and brings no towns with it (#4123), so the human is
+            // smaller and these two take longer to name them.
+            (PlayerId(1), 52),
+            (PlayerId(2), 40),
             (SPARTA, 36),
             (ATHENS, 35),
             (SWITZERLAND, 36),
