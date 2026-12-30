@@ -313,14 +313,13 @@ fn eras_newer(them: UnitKind, me: UnitKind) -> String {
 }
 
 /// TS `captureUpkeepForecast`.
-fn upkeep_line(view: &PlayerView) -> Option<String> {
+fn upkeep_line(view: &PlayerView, back: bool) -> Option<String> {
     let added = view.added_city_upkeep;
     if added <= 0 {
         return None;
     }
     let owned = |c: &&CityView| c.owner == view.me && c.occupied_from.is_none();
     let n = view.cities.iter().filter(owned).count() + 1;
-    // A city costs nothing until a Peace lets you keep it.
     let suffix = match (n % 100, n % 10) {
         (11..=13, _) => "th",
         (_, 1) => "st",
@@ -328,8 +327,10 @@ fn upkeep_line(view: &PlayerView) -> Option<String> {
         (_, 3) => "rd",
         _ => "th",
     };
+    // A rival's city costs nothing until a Peace lets you keep it; your own costs again at once.
+    let start = if back { "U" } else { "If you keep it, u" };
     Some(format!(
-        "If you keep it, upkeep rises {added} Gold a turn (your {n}{suffix} city)."
+        "{start}pkeep rises {added} Gold a turn (your {n}{suffix} city)."
     ))
 }
 
@@ -1105,9 +1106,14 @@ pub fn fight_card(
         })
     };
     if let Some(c) = city.filter(|_| !destroyed) {
-        let freed = c.occupied_from != Some(unit.owner) && returns_home(view, c);
+        let back = c.occupied_from == Some(unit.owner);
+        let freed = !back && returns_home(view, c);
         if !ranged && !freed && capture_scores(view, c) {
-            let text = format!("+1 VP if you keep {} at Peace", c.name);
+            let text = if back {
+                format!("+1 VP if you retake {}", c.name)
+            } else {
+                format!("+1 VP if you keep {} at Peace", c.name)
+            };
             note("capital-vp", text, Tone::Vp, "vp");
         }
         if let Some(text) = home_line.clone().filter(|_| !captured_now) {
@@ -1117,7 +1123,7 @@ pub fn fight_card(
             && c.owner != unit.owner
             && !sacked
             && !freed
-            && let Some(text) = upkeep_line(view)
+            && let Some(text) = upkeep_line(view, back)
         {
             note("upkeep", text, Tone::Bad, "yield-gold");
         }

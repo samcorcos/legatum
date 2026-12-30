@@ -378,7 +378,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
       {m.fortify && <div className="forecast-summary-shield forecast-fortify" data-testid="forecast-fortify">This assumes the {m.defName} stays fortified (+{m.fortify.bonus} strength).</div>}
       {m.city && m.assault && <div className={`forecast-summary-shield forecast-assault-capture ${assaultText(m, view, homecoming(m.city, unit, ranged))!.captureTone}`} data-testid="forecast-assault">{assaultText(m, view, homecoming(m.city, unit, ranged))!.capture}</div>}
       {m.city && m.home && homecomingLine(m.city, unit, ranged, capturedNow(m)) && <div className="forecast-vp" data-testid="forecast-homecoming">{homecomingLine(m.city, unit, ranged, capturedNow(m))}</div>}
-      {m.city && !m.assault?.city_destroyed && !ranged && attacksInMelee(unit.kind) && m.city.owner !== unit.owner && !m.sacked && captureUpkeepForecast(view) && <div className="forecast-summary-shield" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view)!} /></div>}
+      {m.city && !m.assault?.city_destroyed && !ranged && attacksInMelee(unit.kind) && m.city.owner !== unit.owner && !m.sacked && captureUpkeepForecast(view, m.city, unit.owner) && <div className="forecast-summary-shield" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view, m.city, unit.owner)!} /></div>}
       {!hold && warnings}
       {m.city && !m.assault && f.garrison && <div className="forecast-summary-shield">{garrisonHeadline(f, view, m.city.name, ranged, unitClass(unit.kind as UnitKind) === 'Air', m.sacked)}</div>}
       {/* The touch card has no room to spare: it names the walls only when Siege changes the fight; the numbers above already show the halving. */}

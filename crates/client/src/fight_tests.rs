@@ -255,6 +255,40 @@ fn a_city_you_free_for_another_empire_brings_no_point_and_no_upkeep() {
     assert_eq!(lines(true), [false, false]);
 }
 
+/// Retaking a city that is still yours by law brings its point and its upkeep back this turn.
+#[test]
+fn a_city_you_retake_brings_its_point_and_upkeep_back_at_once() {
+    let factions = [Faction::Switzerland, Faction::Mongols, Faction::Rome];
+    let mut s = game_with(&[0, 1, 2], &factions, RelationState::War);
+    for (col, row) in [(1, 1), (1, 4), (1, 8), (4, 1), (4, 8), (10, 1)] {
+        city(&mut s, 0, hex(col, row));
+    }
+    let to = hex(7, 5);
+    let town = city(&mut s, 1, to);
+    let c = s.cities.get_mut(&town).unwrap();
+    // The Mongols' capital, yours by an earlier Peace, in Roman hands.
+    (c.hp, c.owner, c.occupied_from) = (0, PlayerId(2), Some(PlayerId(0)));
+    let name = c.name.clone();
+    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+    let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
+    assert_eq!(
+        note(&c, "capital-vp"),
+        Some(format!("+1 VP if you retake {name}"))
+    );
+    let upkeep = note(&c, "upkeep").expect("its upkeep");
+    assert!(upkeep.starts_with("Upkeep rises "), "{upkeep}");
+    // As the game does.
+    let step = legatum_core::Order::MoveUnit { unit: soldier, to };
+    let orders = [(PlayerId(0), vec![step])].into_iter().collect();
+    let (after, _) = legatum_core::rules::resolve_turn(&s, &orders);
+    let c = &after.cities[&town];
+    assert_eq!((c.owner, c.occupied_from), (PlayerId(0), None));
+    assert_eq!(
+        legatum_core::scoring::capitals_held(&after, PlayerId(0)).len(),
+        1
+    );
+}
+
 /// The city's owner by law is who falls, whoever's army holds it, and only if it is their last.
 #[test]
 fn sacking_an_occupied_last_city_eliminates_its_rightful_owner() {

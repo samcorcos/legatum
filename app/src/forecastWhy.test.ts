@@ -93,14 +93,20 @@ describe("the forecast's lines (issue 2142)", () => {
     const teamOf = (id: number) => v.players.find((p) => p.id === id)!.team;
     const take = fight({ ranged: false, win_chance: 100, defender_hp: 0, expected_damage_to_defender: 0 });
     const capture = { attacks: 1, city_hp: 0, city_hp_after: 0, can_capture: true, capture_chance: 100 } as CityAssaultForecast;
-    const keys = (friend: boolean) => {
+    const notes = (friend: boolean) => {
       const relation = (enemy: number, state: string) => ({ a: teamOf(0), b: teamOf(enemy), state, effective_turn: 1, guarantee_until: 0, version: 0, war_id: null, declarers: [] });
       v.diplomacy = { ...v.diplomacy, legacy: false, relations: [relation(2, 'War'), relation(3, friend ? 'Peace' : 'War')] } as typeof v.diplomacy;
       const w = forecastLines(take, forecastModel(take, false, v, spear, city.pos, [], capture), v, spear, city.pos, { ranged: false });
-      return w.notes.map((n) => n.key).filter((k) => k === 'capital-vp' || k === 'upkeep');
+      return w.notes.filter((n) => n.key === 'capital-vp' || n.key === 'upkeep');
     };
+    const keys = (friend: boolean) => notes(friend).map((n) => n.key);
     expect(keys(false)).toEqual(['capital-vp', 'upkeep']);
     expect(keys(true)).toEqual([]);
+    // Still yours by an earlier Peace: the point and the upkeep come back this turn.
+    city.occupied_from = 0;
+    expect(notes(false).map((n) => n.text)).toEqual([
+      '+1 VP if you retake Geneva', 'Upkeep rises 2 Gold a turn (your 1st city).',
+    ]);
   });
 
   it('a capture says that the unit stays as its garrison, and a melee attack that it attacks once', async () => {
