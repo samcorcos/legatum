@@ -556,8 +556,8 @@ pub fn resolve_turn(
     //   same-turn War declaration or accepted Call to Arms vetoes reserved purchases, though
     //   `diplomacy::resolve_boundary` itself only runs below.
     // - Legal purchases transfer ownership and clear `city.razing`, cancelling that turn's tick.
-    // - `cities::process_razing` ticks remaining razing cities and refreshes supply on any shrink
-    //   or destruction before `scoring` evaluates final capitals, wonders, and goal holdings.
+    // - `cities::process_razing` ticks remaining razing cities before `scoring` evaluates final
+    //   capitals, wonders, and goal holdings.
     // Snapshot pre-sale state only when a city purchase is pending, so diplomacy funding gates
     // (breach cost, deal Gold/GPT/resources) are identical in both `boundary_war_pairs` and
     // `diplomacy::resolve_boundary` (a city sale can never fund a breach war or paid alliance
