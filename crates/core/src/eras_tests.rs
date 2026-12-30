@@ -1942,7 +1942,7 @@ fn ancient_sailing_invariants_and_faction_skips() {
             "Classical tech {t:?} must not require Sailing"
         );
     }
-    // Every playable faction gets benefit from Sailing (none skip it); Egypt still skips BronzeWorking & AssemblyLine.
+    // Every playable faction gets benefit from Sailing (none skip it); Egypt skips only Bronze Working without Industry.
     for faction in Faction::ALL {
         let skipped: KindSet<TechId> =
             data::skipped_techs(crate::experiments::RuleExperiments::default(), faction).collect();
@@ -1955,10 +1955,7 @@ fn ancient_sailing_invariants_and_faction_skips() {
     let egypt_skips: KindSet<TechId> = data::skipped_techs(standard, Faction::Egypt)
         .filter(|t| eras::in_tree(standard, *t))
         .collect();
-    assert_eq!(
-        egypt_skips,
-        KindSet::from([TechId::BronzeWorking, TechId::AssemblyLine])
-    );
+    assert_eq!(egypt_skips, KindSet::from([TechId::BronzeWorking]));
     // Knowing all Ancient techs except Sailing keeps current_era at Ancient (0) and blocks Medieval foundation.
     let almost_ancient: KindSet<TechId> = eras::era_techs(0)
         .filter(|&t| t != TechId::Sailing)

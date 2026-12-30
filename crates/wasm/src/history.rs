@@ -837,9 +837,8 @@ pub fn snapshot(turn: u32, state: &GameState) -> TurnTelemetry {
             .map(|p| PlayerTelemetry {
                 player: p.id.0,
                 vp: scoring::vp_total(state, p.id),
-                cities: state.cities_of(p.id).count() as u32,
-                population: state
-                    .cities_of(p.id)
+                cities: legatum_core::limited_wars::owned_cities(state, p.id).count() as u32,
+                population: legatum_core::limited_wars::owned_cities(state, p.id)
                     .fold(0i32, |acc, c| acc.saturating_add(c.population)),
                 science: p.science_history.last().copied().unwrap_or(0),
                 science_stored: p.science_stored,
@@ -921,6 +920,9 @@ mod tests {
         let other_city = found(PlayerId(1), 12);
 
         capture_city(&mut state, capital, PlayerId(0), &mut events);
+        // Kept in a Peace.
+        state.cities.get_mut(&capital).unwrap().occupied_from = None;
+        state.fought.insert(TeamId(0));
         scoring::refresh(&mut state);
 
         assert!(state.finished);
@@ -936,6 +938,7 @@ mod tests {
         setup.players.truncate(2);
         setup.turn_limit = Some(1);
         let mut state = legatum_core::new_game(&setup);
+        state.fought.insert(TeamId(0));
         scoring::refresh(&mut state);
 
         assert!(state.finished);
@@ -1301,6 +1304,7 @@ mod tests {
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
         // Guarantee seat 0 wins cleanly at the turn limit with a valid state.
         legatum_core::missions::fixture::score(&mut session.state, PlayerId(0), 1);
+        session.state.fought.insert(TeamId(0));
         session.step(&OrderMap::new());
         assert!(session.state.finished);
         assert_eq!(session.state.winner, Some(TeamId(0)));

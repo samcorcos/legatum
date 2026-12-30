@@ -249,6 +249,11 @@ pub fn city_production_failure(reason: &str) -> Option<(&str, String)> {
 
 /// How the game was won, from core's reason (which opens with seat names the line leaves out).
 pub fn victory_suffix(reason: &str) -> String {
+    // A team that never fought a rival had as much VP or more, and could not win.
+    const AMONG: &str = " among teams that fought a rival";
+    if let Some(rest) = reason.strip_suffix(AMONG) {
+        return format!("{}{AMONG}", victory_suffix(rest));
+    }
     let digits = |t: &str| number(t).is_some_and(|(_, rest)| rest.is_empty());
     if let Some((_, held)) = reason.rsplit_once(" held ")
         && let Some((vp, rest)) = held.split_once(" of ")

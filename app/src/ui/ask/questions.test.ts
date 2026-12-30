@@ -115,7 +115,7 @@ it('says a target must be held, and how far a hold has come', () => {
 it('tells the Celts and everyone else what capturing a city does', () => {
   const c = cities(), me = c.view.players.find((p) => p.id === c.view.me)!;
   me.faction = 'Rome';
-  expect(answer('capture', c).text.join(' ')).toContain('One you founded keeps them all.');
+  expect(answer('capture', c).text.join(' ')).toContain('One you founded keeps its people.');
   me.faction = 'Celts';
   expect(answer('capture', c).text.join(' ')).toContain('except original capitals and cities you founded');
 });

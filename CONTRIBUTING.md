@@ -125,8 +125,8 @@ change) or to CI, build scripts, dependencies, network or security code always w
 - If the change makes a line in `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `docs/README.md` or the
   in-app How to Play untrue, fix that line in the same pull request.
 - Art and audio: add the prompt or source and its licence next to the file (see `LICENSE-ART` and
-  `app/public/audio/CREDITS.md`). Third-party assets must carry a licence compatible with both source-available
-  and commercial distribution (for example CC0 or CC BY; do not add new GPL, AGPL, CC BY-NC or unattributed assets).
+  `app/public/audio/CREDITS.md`). The licence for each third-party asset must let us publish the file on
+  GitHub and distribute it with both free and commercial versions of the game (for example CC0 or CC BY; do not add new GPL, AGPL, CC BY-NC or unattributed assets).
 
 ## The rules that matter
 
@@ -136,9 +136,11 @@ change) or to CI, build scripts, dependencies, network or security code always w
 2. **Determinism.** Integer maths only, seeded RNG streams, no dependence on hash-map iteration order.
    The same state, orders and seed must give the same next state on every platform; tests compare state
    hashes across native and WASM.
-3. **Pinned tapes.** Recorded game tapes and their hashes live in `crates/sim/tests/` (`pins.json` and
-   `fixtures/`). A rule change that is meant to change outcomes also changes the pins: regenerate them
-   with `tools/sim/repin.sh`, review the diff, and say in the pull request why games changed.
+3. **Pinned tapes.** Recorded game tapes and their hashes live in `crates/sim/tests/fixtures/`. A rule
+   change that is meant to change their outcomes also changes the hashes: regenerate them with
+   `tools/sim/repin.sh`, review the diff, and say in the pull request why games changed. No test fails when
+   the AI plays differently, so a pull request that touches `crates/core` or `crates/ai` includes the table
+   from `tools/sim/compare_games.py --base origin/master`, and says why any listed game changed.
 4. **Saves carry a rules version.** Any change to the rules or to the serialized state bumps
    `legatum_core::RULES_VERSION` by adding one new `crates/core/rules-changes/<date>-<slug>.md` file.
    Use lowercase letters, digits and hyphens. Explain the change there. A revert adds another file.
@@ -161,7 +163,7 @@ change) or to CI, build scripts, dependencies, network or security code always w
 By submitting a pull request or other contribution to Legatum, you confirm that you have the right to
 contribute it and you grant Sam Corcos a perpetual, worldwide, non-exclusive, royalty-free, irrevocable
 copyright and patent licence to use, reproduce, modify, distribute, sublicense and commercialize your
-contribution as part of Legatum—both under the repository's source-available licence
+contribution as part of Legatum—both under the repository's public licence
 ([LICENSE](LICENSE), PolyForm Noncommercial License 1.0.0) and under any separate commercial or
 proprietary licences. Original artwork, media and game writing submitted for Legatum are covered under
 [LICENSE-ART](LICENSE-ART) (All Rights Reserved).

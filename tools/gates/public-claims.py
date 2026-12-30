@@ -8,8 +8,9 @@ The README went public saying "nine peoples" and "seven eras, 35 technologies" w
             (crates/core/src/types.rs) and names every one of them; when some have no faction goal yet
             (`GoalRule::None` in crates/core/src/goals.rs) it also states how many are finished. `FACTIONS` in
             app/src/data.ts must list the same peoples in the same order.
-  eras      the README line marked `<!-- eras-count -->` states `ERA_COUNT` eras and the number of rows in `TECHS`
-            technologies (crates/core/src/eras.rs); every other "<number> eras" in the README states `ERA_COUNT` too.
+  eras      the README line marked `<!-- eras-count -->` states `ERA_COUNT` eras and the number of technologies in the
+            Industry tree, the one new games use: the rows in `TECHS` without those in `STANDARD_ONLY`, which only the
+            older tree plays (crates/core/src/eras.rs). Every other "<number> eras" in the README states `ERA_COUNT` too.
 
 If a people is hidden from the picker without leaving `Faction::ALL`, change this check in the same branch.
 The claims a regex cannot check (player counts, difficulty levels, victory rules, platforms, what the AI may see)
@@ -64,9 +65,14 @@ def code_facts(types_rs, eras_rs, goals_rs, data_ts):
     m = re.search(r"pub const ERA_COUNT: usize = (\d+);", eras_rs)
     facts["eras"] = int(m.group(1)) if m else 0
     m = re.search(r"pub static TECHS: .*?= \{(.*?)\n\};", eras_rs, re.S)
-    facts["techs"] = len(re.findall(r"^\s*t\(\w+, \"", m.group(1), re.M)) if m else 0
-    if not facts["eras"] or not facts["techs"]:
+    rows = re.findall(r"^\s*(?:t|industry)\((\w+), \"", m.group(1), re.M) if m else []
+    m = re.search(r"const STANDARD_ONLY: \[TechId; (\d+)\] = \[(.*?)\];", eras_rs, re.S)
+    older = re.findall(r"TechId::(\w+)", m.group(2)) if m else []
+    facts["techs"] = len(set(rows) - set(older))
+    if not facts["eras"] or not rows:
         bad.append(f"{ERAS}: cannot read ERA_COUNT or TECHS (update tools/gates/public-claims.py)")
+    if not m or len(older) != int(m.group(1)) or not set(older) <= set(rows):
+        bad.append(f"{ERAS}: cannot read STANDARD_ONLY (update tools/gates/public-claims.py)")
     return facts, bad
 
 
@@ -106,7 +112,7 @@ def findings(readme, types_rs, eras_rs, goals_rs, data_ts):
         m = re.search(r"\b" + NUMBER + r" technologies\b", line, re.I)
         if not m or number(m.group(1)) != facts["techs"]:
             out.append(f"{README}:{n}: says {m.group(1) if m else 'no number of'} technologies; "
-                       f"TECHS in {ERAS} has {facts['techs']}")
+                       f"the Industry tree in {ERAS} has {facts['techs']}")
         if not re.search(r"\b" + NUMBER + r" eras\b", line, re.I):
             out.append(f"{README}:{n}: states no number of eras; ERA_COUNT in {ERAS} is {facts['eras']}")
     for i, text in enumerate(readme.splitlines()):

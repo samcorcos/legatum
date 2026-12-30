@@ -62,6 +62,9 @@ use wgpu::{
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
 type Way = (u8, [f32; 2]);
 
+/// How far from its middle a hex may colour the ground, to each side: the hexes that `grounds_at` in ground.wgsl weighs lie
+/// up to 62.4 units off, the edges wander by 13, and a stroke takes its colour from up to 8.5 units aside.
+const GROUND_REACH: f32 = 85.;
 /// The middle tone of the fog of war (`fog` in ground_shared.wgsl), past the end of its floor.
 const FOG: Color = Color {
     r: 0.85,
@@ -619,6 +622,14 @@ impl Board {
         let size = sight.size;
         let known = |s: &Sight| s.tiles.iter().map(Option::is_some).collect::<Vec<_>>();
         let before = self.land.sight.as_ref().map(known);
+        // A wood, a hill or a mountain beside new land may take another ground, and shows it as far as any other hex does.
+        let tiles = 0..sight.tiles.len() as u32;
+        let turned: Vec<u32> = match &self.land.sight {
+            Some(old) if (old.seat, old.size) == (sight.seat, size) => tiles
+                .filter(|&t| land::open_ground(old, t) != land::open_ground(&sight, t))
+                .collect(),
+            _ => vec![],
+        };
         let (changed, another) = self.land.see(sight);
         if let (false, Some(before), Some(sight)) = (another, before, &self.land.sight) {
             self.unveil.see(&before, &sight.tiles);
@@ -669,8 +680,11 @@ impl Board {
                 }
             }
         }
+        for tile in turned {
+            let part = land::around(tile, size[0], GROUND_REACH);
+            self.pages.change(part);
+        }
         for (tile, new) in changed {
-            // A wood beside it may take the new land's ground.
             let reach = if new { 100. } else { 40. };
             self.pages.change(land::around(tile, size[0], reach));
             if new {
