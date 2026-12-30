@@ -5,22 +5,22 @@ The prompts of the existing paintings are further down under their OLD ids (last
 
 | Slot | Mission | Painting | Old id |
 | --- | --- | --- | --- |
-| 1-1 | Start from the edges | none yet | |
+| 1-1 | Start from the edges | OpenAI (#4190) | |
 | 1-2 | Make peace for elephants | existing | 3-1 |
-| 2-1 | Take the court on tour | none yet | |
+| 2-1 | Take the court on tour | OpenAI (#4190) | |
 | 2-2 | Put down the sword | existing | 2-1 |
-| 3-1 | Count ten years’ crops | none yet | |
+| 3-1 | Count ten years’ crops | restored from #3458 | 1-2 |
 | 3-2 | Raid by the rules | existing | 3-2 |
-| 4-1 | Collect from the Nizam | none yet | |
+| 4-1 | Collect from the Nizam | OpenAI (#4190) | |
 | 4-2 | Fire the iron rockets | existing | 3-3 |
 | 5-1 | March to the sea | existing | |
-| 5-2 | Charge the harbour town | none yet | |
+| 5-2 | Charge the harbour town | OpenAI (#4190) | |
 | 6-1 | Dam the mountain river | existing | |
-| 6-2 | Hold the hill road | none yet | |
+| 6-2 | Hold the hill road | OpenAI (#4190) | |
 | 7-1 | Carry the vote uphill | existing | 2-4 |
-| 7-2 | End the last colonies | none yet | |
+| 7-2 | End the last colonies | OpenAI (#4190) | |
 | 8-1 | Land on the Moon | OpenAI edit | |
-| 8-2 | Bring the world to court | none yet | |
+| 8-2 | Bring the world to court | OpenAI (#4190) | |
 
 ## india-8-1.webp — art review edit for #3522
 
@@ -80,3 +80,30 @@ Maratha Deccan India 1670s. Returning soldiers stop for inspection inside a mass
 india-3-3
 Mysore southern India 1792. Wide twilight panorama from behind two small distant Mysorean rocket soldiers in dark blue long tunics and striped turbans looking up from a low earthen rampart. Three ascending fiery points trailing long elegant arcs of white smoke diagonally up into stormy violet slate sky above the distant island fortress of Srirangapatna. No modern rockets, no explosions, no casualties, no equipment in hands. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### india-1-1: Start from the edges
+A northern Indian folktale circa 320 BCE, a shaded thatched clay house by a mango tree. In the middle ground, a clothed little boy in a cotton wrap and simple tunic sits on a reed mat with a large round flat griddle cake with its centre eaten out on a leaf plate. His mother in a draped ochre cotton sari points at the untouched edge, telling him a story. A stranger in a plain undyed shawl pauses unseen at the door, back to us, listening. Small figures seen from behind. Everyday life, no crowns, no modern cookware or furniture.
+
+### india-2-1: Take the court on tour
+Northern India in the seventh century CE on the plain of the Ganges, dry season. An EMPTY temporary pavilion made of woven reeds and boughs, built on bamboo posts, deliberately being burnt after use, modest flame and smoke at left. The travelling court of Harsha already far away on the right, a procession of caparisoned Asian elephants, a simple pale round parasol and attendants in draped cotton and light head wraps moving away along a dusty winding track. Wide view, morning haze. No town, houses, destruction of homes, panic or battle.
+
+### india-4-1: Collect from the Nizam
+Bhopal, central India, December 1737. A trio of Maratha cavalry scouts, backs turned, in cream cotton angarkhas, sashes, rust-red low folded turbans and small circular dark hide shields across their backs, halted on wiry Deccani horses on a stony ridge. Beyond, a chain of tiny mounted patrols surrounds a compact settlement with earthen bastioned ramparts by a broad lake in low brown wooded hills. No modern city, grand mosques or tall minarets. Dry winter light, no battle.
+
+### india-5-2: Charge the harbour town
+Haifa, September 1918. Distant side view of Jodhpur Indian lancers in British Indian Army khaki cotton service dress and khaki wrapped turbans riding at a gallop from left to right with long plain bamboo lances levelled ahead. Close coastal strip with the blue Mediterranean bay to the right, pale stone houses with tiled roofs at the foot of the wooded ridge of Mount Carmel to the left. Historical small harbour town without modern port cranes or breakwaters. No pennants, firing, casualties or enemies.
+
+### india-6-2: Hold the hill road
+Kohima ridge, northeast India, April 1944. View from behind two Indian soldiers in dusty jungle green cotton drill, British shallow broad brimmed steel Mk II helmets and webbing, crouched inside a log-revetted trench with a bolt-action rifle, looking down over an empty winding narrow dirt road cut into a steep forested mountain. Layered blue-green Naga Hills lost in mist. Damp earth, muted grey sky, no snow, no firing, no casualties.
+
+### india-7-2: End the last colonies
+Diu, western India, December 1961. Wide coastal scene viewed from behind a few distant Indian infantrymen in olive green field uniforms and plain rounded steel helmets with wooden-stock rifles stepping ashore in shallow water from a small open military launch. Ahead across the inlet, low weathered Portuguese stone coastal fort with angular bastions and a squat rounded sentry box overlooking the Arabian Sea. Dry pale scrub, clear winter daylight. No dramatic assault, victory poses, insignia, flags, firing or casualties.
+
+### india-8-2: Bring the world to court
+India in 2023, G20 cultural delegates visiting Hampi in Karnataka. A small international party of anonymous women and men in modern business suits and colourful saris seen entirely from the back walking across a broad stone courtyard towards the iconic grey granite Stone Chariot at the Vijaya Vittala temple. Carved stone shrine on massive circular stone wheels with two small carved stone elephants at front, set among open pillared granite mandapas with a backdrop of sunlit rounded ochre boulders. Late afternoon. No leaders or faces, signage, banners, logos, lettering or flags.
