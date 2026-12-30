@@ -277,7 +277,7 @@ atEveryPace('never brings a movement back, or turns anyone twice, from the first
       if (last.at(-1) !== now) seen.set(id, [...last, now]);
     }
     const [east, west] = [-Math.PI / 2, Math.PI / 2].map(a => a.toFixed(2));
-    expect(seen.get(1)).toEqual([`${REST} `, `${STRIKE} ${east}`, `${ADVANCE} ${east}`, `${REST} `]);
+    expect(seen.get(1)).toEqual([`${REST} `, `${STRIKE} ${east}`, `${pace.solid ? ADVANCE : WALK} ${east}`, `${REST} `]);
     expect(seen.get(2)).toEqual([`${REST} `, `${HIT} ${west}`, `${FALL} ${west}`]);
   }
 });
@@ -1673,7 +1673,7 @@ it('keeps the times of a turn from the 2D map for a winner who falls later', () 
   p.clashes.push({ ...p.clashes[0]!, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + 620 });
   p.deaths.push({ unit: winner, t: 1700 + 620, seed: 2 }); p.ghosts.set(1, winner);
   const f = frame(p, 0, v => { killed(34)(v); v.units = v.units.filter(u => u.id !== 1); });
-  for (const dt of [550, 600]) expect(one(f.at(1700 + dt), 1)!.clip, `${dt}`).toBe(ADVANCE);
+  for (const dt of [550, 600]) expect(one(f.at(1700 + dt), 1)!.clip, `${dt}`).toBe(WALK);
 });
 
 /** A 3D melee winner of this kind, who goes on as `more` says. The replay ends 1860 ms after the blow, as it does in a turn with one kill. */
@@ -1750,8 +1750,10 @@ it('leaves a winner on the water his own times, as the turn is planned', () => {
     const { p, now } = won(kind, wet), blow = p.clashes[0]!.t, f = frame(p, 0, now), run = player();
     for (let dt = 0; dt <= 1700; dt += 5) {
       const row = run.show(f.at(blow + dt), 5).get(1)!, name = `${kind} on ${wet} ${dt}`;
-      if (!wet.length) { expect(row.clip, name).toBe(dt < 982 ? STRIKE : dt < 1690 ? (kind === 'Spearman' ? ADVANCE : WALK) : REST); continue; }
-      expect(row.clip, name).toBe(dt < 938 ? STRIKE : dt < 1438 ? WALK : REST);
+      // He can disembark. It is the pack on the destination hex that takes these steps.
+      const advance = kind === 'Spearman' && !wet.includes(34) ? ADVANCE : WALK;
+      if (!wet.length) { expect(row.clip, name).toBe(dt < 982 ? STRIKE : dt < 1690 ? advance : REST); continue; }
+      expect(row.clip, name).toBe(dt < 938 ? STRIKE : dt < 1438 ? advance : REST);
       if (dt >= 250 && dt < 938) expect(row.progress, name).toBeCloseTo(0.48 + 0.52 * (dt - 250) / 688, 3);
       if (dt < 1438) expect(row.turned, name).toBe(1);
     }
