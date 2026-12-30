@@ -12,7 +12,7 @@ from every incident.
 > **Retired tooling (2026-12-25, #3161):** AWS `cloud-box`, AWS spot batches, and the Mac-era
 > Codex/Astra queue and ops scripts (formerly under `tools/{cloud,astra,ops}` and `webkit-docker.sh`)
 > have been retired. CI runs on GitHub Actions (`.github/workflows/ci.yml`) and `tools/ci/local-ci.sh`,
-> large paired sims run on `.github/workflows/ai-bench.yml`, and heavy GPU/self-play sweeps run on
+> large paired sims run on `.github/workflows/ai-bench.yml`, and jobs that need a GPU run on
 > prepaid Google Colab (`.claude/skills/legatum-colab-gpu/SKILL.md`).
 
 ## Load first
@@ -58,7 +58,8 @@ Every requirement must name who needs it and what decision it informs. If no dec
    - Check `sccache --show-stats` if sccache is enabled locally.
 5. **Compute routing.**
    - Standard multi-game paired `legatum-sim` benchmarks and censuses run on GitHub Actions (`.github/workflows/ai-bench.yml`, `.claude/skills/legatum-ai-bench/SKILL.md`).
-   - GPU training and heavy self-play sweeps run on prepaid Google Colab (`.claude/skills/legatum-colab-gpu/SKILL.md`).
+   - Only jobs that need a GPU run on prepaid Google Colab, AlphaZero research first (`.claude/skills/legatum-colab-gpu/SKILL.md`). Report any Colab CPU runtime, or CPU-only work on a Colab GPU, as a fault.
+   - Builds, tests, scripts and CPU sweeps run on Hetzner, the MacBook or managed EC2 (`~/.local/bin/legatum-run`), including when a host is busy.
    - Dedicated narrow Rust harnesses (`crates/sim/examples/`) should call `legatum-core` directly and never re-implement rules.
 6. **Product performance and tech debt belong to `legatum-perf-supervisor`** (user, 2026-11-21): game and sim speed, AI turn time, app size and load, CI and test time, dead code, dependencies and `docs/status/tech-debt.md`. Don't measure them here; if you see a regression in passing, hand it to that agent's report.
 7. **Model routing and documentation currency.**

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import ast
+import contextlib
+import io
 import json
 import struct
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _THIS_DIR = Path(__file__).resolve().parent
 if str(_THIS_DIR) not in sys.path:
@@ -55,6 +58,29 @@ class TestColabNotebook(unittest.TestCase):
             self.assertIn(needle, all_source, f"Expected {needle!r} in Colab notebook")
         # Ensure we never unpack env.reset() (which returns None)
         self.assertNotIn("= env.reset(", all_source)
+
+    def _cell_source(self, cell_id: str) -> str:
+        return next("".join(c["source"]) for c in self.nb["cells"] if c["metadata"].get("id") == cell_id)
+
+    def _run_hardware_cell(self, cuda: bool) -> mock.Mock:
+        torch_stub = mock.MagicMock(__version__="stub")
+        torch_stub.cuda.is_available.return_value = cuda
+        with mock.patch.dict(sys.modules, {"torch": torch_stub}), mock.patch(
+            "subprocess.check_output", return_value="stub GPU"
+        ) as smi, contextlib.redirect_stdout(io.StringIO()):
+            exec(self._cell_source("cell-1-hardware"), {})
+        return smi
+
+    def test_hardware_cell_stops_without_cuda(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "No CUDA GPU"):
+            self._run_hardware_cell(cuda=False)
+        self._run_hardware_cell(cuda=True).assert_called_once()
+
+    def test_training_and_inference_require_cuda(self) -> None:
+        code = "\n".join("".join(c["source"]) for c in self.nb["cells"] if c["cell_type"] == "code")
+        self.assertIn('"--device", "cuda"', code)
+        self.assertIn('device = torch.device("cuda")', self._cell_source("cell-6-eval"))
+        self.assertNotIn('else "cpu"', code)
 
     def test_code_cells_are_valid_python(self) -> None:
         code_cells = [c for c in self.nb["cells"] if c.get("cell_type") == "code"]
