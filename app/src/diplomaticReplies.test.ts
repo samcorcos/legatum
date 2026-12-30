@@ -7,6 +7,8 @@ const reply = (accepted: boolean, score: number | null, ...reasons: string[]) =>
 it('gives the heaviest part of the score that points the way the AI answered', () => {
   expect(replyReason(reply(false, -31, 'No shared enemy or coalition target', 'Base score: -10', 'Security after the exit discount: +20', 'Wars we give up: -35', 'Upkeep cost: -6', 'Final score -31; accept at zero or higher')))
     .toBe('They want to stay free to attack you.');
+  expect(replyReason(reply(false, -40, 'Base score: -10', 'Left a recent Alliance early: -30', 'Final score -40; accept at zero or higher')))
+    .toBe('You left an Alliance with them soon after signing it.');
   expect(replyReason(reply(true, 21, 'Base score: -10', 'Shared enemy: +25', 'Shared threat: +20', 'Upkeep cost: -14', 'Final score 21; accept at zero or higher')))
     .toBe('You are both at War with the same empire.');
 });

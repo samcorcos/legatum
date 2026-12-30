@@ -456,7 +456,7 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<PlayerId>,
     },
-    /// Limited wars, told to both empires: a soldier guarding an ally's freed city left it without
+    /// Told to both empires: a soldier guarding an ally's freed city left it without
     /// its player's order. `at` is the city; where the soldier went is only in its `UnitMoved`, which
     /// each reader gets as far as it can see. `lost`: no tile was free, so it was disbanded.
     GuardLeft {
@@ -587,7 +587,7 @@ pub enum Event {
         seller: PlayerId,
         paid: i32,
     },
-    /// Limited wars (Beta): a War's cities found their owners, by treaty, by exhaustion (`forced`)
+    /// A War's cities found their owners, by treaty, by exhaustion (`forced`)
     /// or because their occupier had no War with their owner.
     WarSettled {
         /// Cities that changed legal owner.
@@ -599,7 +599,7 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         forced: bool,
     },
-    /// Limited wars (Beta): `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
+    /// `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
     WarWearied {
         a: TeamId,
         b: TeamId,

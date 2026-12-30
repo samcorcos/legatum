@@ -645,11 +645,10 @@ pub(crate) fn validate_unit_order(
             data::unit_name_for(state.player(player).faction, u.kind)
         ));
     }
-    // Limited wars: the soldier that freed an ally's city may stay (`occupation::make_way`).
-    let guards = is_military(u.kind) && crate::limited_wars::enabled(state);
+    // The soldier that freed an ally's city may stay (`occupation::make_way`).
     if let Some(city) = state
         .city_at(u.pos)
-        .filter(|c| state.allied(c.owner, u.owner) && !guards)
+        .filter(|c| state.allied(c.owner, u.owner) && !is_military(u.kind))
         && !matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to != u.pos)
     {
         return Err(format!(
@@ -1964,15 +1963,11 @@ pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
         if !state.players[i].alive {
             continue;
         }
-        // Limited wars: an empire lives while it owns a city by law, held or not.
-        let fallen = if crate::limited_wars::enabled(state) {
-            !state
-                .cities
-                .values()
-                .any(|c| crate::limited_wars::legal_owner(state, c) == p)
-        } else {
-            state.cities_of(p).next().is_none()
-        };
+        // An empire lives while it owns a city by law, held or not.
+        let fallen = !state
+            .cities
+            .values()
+            .any(|c| crate::limited_wars::legal_owner(state, c) == p);
         if fallen {
             crate::limited_wars::release_occupations(state, p, events);
             state.player_mut(p).alive = false;
@@ -3687,7 +3682,7 @@ mod tests {
         let mut s = game(&[0, 1]);
         s.barbarians = Some(super::super::barbarians::BarbarianState::default());
         let taken = city(&mut s, 0, hex(2, 2), 1);
-        s.cities.get_mut(&taken).unwrap().occupied_from = Some(PlayerId(1));
+        s.cities.get_mut(&taken).unwrap().founder = PlayerId(1);
         let veteran = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
         {
             let u = s.units.get_mut(&veteran).unwrap();
@@ -3725,7 +3720,7 @@ mod tests {
         let mut s = game(&[0, 1]);
         s.barbarians = Some(super::super::barbarians::BarbarianState::default());
         let taken = city(&mut s, 0, hex(2, 2), 1);
-        s.cities.get_mut(&taken).unwrap().occupied_from = Some(PlayerId(1));
+        s.cities.get_mut(&taken).unwrap().founder = PlayerId(1);
         let fresh = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
         let hurt = unit(&mut s, 1, UnitKind::Spearman, hex(6, 6));
         s.units.get_mut(&hurt).unwrap().hp = 30;

@@ -88,10 +88,9 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
     await shot(page, size, 'b0b-locked-token-zoomed-out');
   });
 
-  test('Limited Wars: an occupied city is razed one population a turn, and the cost is said first', async ({ page }) => {
+  test('an occupied city is razed one population a turn, and the cost is said first', async ({ page }) => {
     test.setTimeout(120_000);
     const { state } = captureOrdersFixture();
-    state.setup.rule_experiments = { ...state.setup.rule_experiments, limited_wars: true };
     Object.assign(state.cities.find((c) => c.name === 'Vestige')!, { isCapital: false, originalCapital: false, population: 7 });
     await loadFixture(page, coreFixture(state), 1);
     await endPlanning(page);
@@ -149,14 +148,16 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'b1-locked-unit-notice');
 
-    // The frozen city: the build list is replaced by the Occupied note, nothing to build or buy, and no "No production chosen".
+    // The frozen city: the build list is replaced by the Occupied card, nothing to build or buy, and no "No production chosen".
     await selectThing(page, 'city', held.city);
     const panel = page.locator('.city-panel');
-    await expect(panel.getByTestId('city-occupied')).toContainText('Occupied: Vestige builds and buys nothing until Peace with');
+    const card = panel.getByTestId('occupied-city-card');
+    await expect(card).toContainText('until Peace settles it, and pays nobody.');
+    await expect(card).toContainText('If the garrison dies, replace it with your own military unit by the end of movement or lose the city.');
     await expect(panel.locator('.production-choice')).toHaveCount(0);
     await expect(panel.getByRole('button', { name: /^(Build|Buy|Queue)\b/ })).toHaveCount(0);
     await expect(panel).not.toContainText('add from the list below');
-    await panel.getByTestId('city-occupied').scrollIntoViewIfNeeded();
+    await card.scrollIntoViewIfNeeded();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'c1-frozen-city-panel');
 

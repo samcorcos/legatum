@@ -1,4 +1,4 @@
-//! Limited wars (Beta): the Table Test, as a table (issue 4124). Each row is a staged War; each
+//! Limited wars: the Table Test, as a table (issue 4124). Each row is a staged War; each
 //! answer is one a good player in that seat would give, and the others would find fair.
 mod common;
 
@@ -37,7 +37,6 @@ struct World {
 fn stage(w: War) -> World {
     let mut setup = GameSetup::all_ai(11);
     (setup.width, setup.height, setup.barbarians) = (40, 24, false);
-    setup.rule_experiments.limited_wars = true;
     setup.rule_experiments.start_met = true;
     setup.players.truncate(3);
     let factions = [Faction::Rome, Faction::Germany, Faction::Athens];

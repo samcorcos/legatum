@@ -1,4 +1,4 @@
-//! Limited wars (Beta): occupation, settlements, weariness and the neighbours' answer.
+//! Limited wars: occupation, settlements, weariness and the neighbours' answer.
 
 use crate::diplomacy::{RelationState, TreatyKind, pact, pair};
 use crate::events::Event;
@@ -17,6 +17,7 @@ mod impose;
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
 const C: PlayerId = PlayerId(2);
+const D: PlayerId = PlayerId(3);
 
 struct World {
     s: GameState,
@@ -26,12 +27,11 @@ struct World {
 }
 
 /// A fourth empire plays on B's team.
-fn world_with<const N: usize>(on: bool, factions: [Faction; N]) -> World {
+fn world_with<const N: usize>(factions: [Faction; N]) -> World {
     let mut setup = GameSetup::all_ai(7);
     setup.width = 36;
     setup.height = 24;
     setup.barbarians = false;
-    setup.rule_experiments.limited_wars = on;
     setup.rule_experiments.start_met = true;
     setup.players.truncate(N);
     for (p, f) in setup.players.iter_mut().zip(factions) {
@@ -59,10 +59,7 @@ fn world_with<const N: usize>(on: bool, factions: [Faction; N]) -> World {
 }
 
 fn world() -> World {
-    world_with(
-        true,
-        [Faction::Switzerland, Faction::Germany, Faction::Athens],
-    )
+    world_with([Faction::Switzerland, Faction::Germany, Faction::Athens])
 }
 
 fn add_city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
@@ -93,8 +90,7 @@ fn war(s: &mut GameState, a: PlayerId, b: PlayerId) {
         .find(|r| (r.a, r.b) == teams)
         .unwrap()
         .state = RelationState::War;
-    if d.limited.tolls.iter().all(|t| (t.a, t.b) != teams) && s.setup.rule_experiments.limited_wars
-    {
+    if d.limited.tolls.iter().all(|t| (t.a, t.b) != teams) {
         d.limited.tolls.push(WarToll {
             a: teams.0,
             b: teams.1,
@@ -304,6 +300,29 @@ fn a_settlement_keeps_the_named_cities_and_returns_the_rest() {
     assert!(economy::city_yields(&now, &now.cities[&keep]).total.food > 0);
 }
 
+/// Treaties settle before the last turn is scored: the capital kept that turn wins the game.
+#[test]
+fn a_city_kept_on_the_last_turn_decides_the_winner() {
+    use crate::data::DEFAULT_TURN_LIMIT;
+    for (limit, last) in [(Some(20), 20), (None, DEFAULT_TURN_LIMIT)] {
+        let mut w = world();
+        w.s.setup.turn_limit = limit;
+        w.s.turn = last - 1;
+        toll(&mut w.s, A, B).since = last - 1;
+        let capital = w.b[0];
+        w.s.cities.get_mut(&capital).unwrap().original_capital = true;
+        take(&mut w.s, capital, A);
+        w.s.fought = [w.s.team_of(A), w.s.team_of(B)].into();
+        let (s, _) = settle(&w.s, A, B, &[capital]);
+        assert!(s.finished, "{limit:?}");
+        assert_eq!(s.winner, Some(s.team_of(A)), "{limit:?}");
+        // Unsigned, nobody scores the occupied capital and the game is drawn.
+        let (s, _) = turn(&w.s, &[]);
+        let (s, _) = turn(&s, &[]);
+        assert!(s.finished && s.winner.is_none(), "{limit:?}");
+    }
+}
+
 #[test]
 fn a_plain_peace_returns_everything_and_carries_no_gold() {
     let mut w = world();
@@ -357,11 +376,6 @@ fn an_offer_cannot_name_a_free_capital_an_unknown_city_or_the_proposers_own() {
     w.s.player_mut(A).explored = crate::bitset::BitSet::new(36 * 24);
     w.s.player_mut(A).tile_memory[i] = None;
     assert_eq!(refused(&w.s, A, offer(vec![hidden])), missing);
-    let off = world_with(
-        false,
-        [Faction::Switzerland, Faction::Germany, Faction::Athens],
-    );
-    refused(&off.s, A, offer(vec![off.b[1]]));
 }
 
 #[test]
@@ -386,7 +400,7 @@ fn an_offer_lapses_without_a_cooldown_when_the_front_moves() {
 
 #[test]
 fn celts_demand_nothing_and_mongols_pull_the_walls_down() {
-    let w = world_with(true, [Faction::Celts, Faction::Germany, Faction::Athens]);
+    let w = world_with([Faction::Celts, Faction::Germany, Faction::Athens]);
     let why = refused(
         &w.s,
         A,
@@ -397,7 +411,7 @@ fn celts_demand_nothing_and_mongols_pull_the_walls_down() {
         },
     );
     assert!(why.contains("sack"), "{why}");
-    let mut w = world_with(true, [Faction::Mongols, Faction::Germany, Faction::Athens]);
+    let mut w = world_with([Faction::Mongols, Faction::Germany, Faction::Athens]);
     let asked = w.b[1];
     let c = w.s.cities.get_mut(&asked).unwrap();
     c.buildings.insert(BuildingKind::Walls);
@@ -671,23 +685,7 @@ fn the_view_prices_each_city_and_names_who_could_join() {
 }
 
 #[test]
-fn off_the_beta_a_capture_is_ownership_and_nothing_is_saved() {
-    let mut w = world_with(
-        false,
-        [Faction::Switzerland, Faction::Germany, Faction::Athens],
-    );
-    take(&mut w.s, w.b[1], A);
-    let (s, _) = turn(&w.s, &[]);
-    assert!(!limited_wars::is_occupied(&s, &s.cities[&w.b[1]]));
-    assert!(s.diplomacy.as_ref().unwrap().limited.is_empty());
-    assert_eq!(limited_wars::gold_cut(&s, B, 100), 0);
-    let text = serde_json::to_string(&s).unwrap();
-    assert!(!text.contains("limited") && !text.contains("settlement"));
-    assert!(player_view(&s, A).diplomacy.limited.is_none());
-}
-
-#[test]
-fn a_beta_state_survives_a_save() {
+fn the_war_record_survives_a_save() {
     let mut w = world();
     take(&mut w.s, w.b[1], A);
     let (ta, tb) = (w.s.team_of(A), w.s.team_of(B));
@@ -986,6 +984,12 @@ fn an_occupied_city_joins_no_province_until_it_is_yours() {
     assert!(!own.hand_run.contains(&town) && own.of(town).is_none());
     // Its rightful owner keeps the place for it.
     assert!(s.player(B).provinces.hand_run.contains(&town));
+    // A Peace that keeps it gives its place to its new owner.
+    let (s, _) = settle(&w.s, A, B, &[town]);
+    assert_eq!(s.cities[&town].occupied_from, None);
+    let own = &s.player(A).provinces;
+    assert!(own.hand_run.contains(&town) || own.of(town).is_some());
+    assert!(!s.player(B).provinces.hand_run.contains(&town));
 }
 
 #[test]
@@ -1278,7 +1282,7 @@ fn aircraft_lost_with_their_city_count() {
 /// cities an empire owns: an occupied one joins them with the Peace that keeps it.
 #[test]
 fn an_occupied_city_changes_no_price_and_links_no_network() {
-    let mut w = world_with(true, [Faction::India, Faction::Germany, Faction::Athens]);
+    let mut w = world_with([Faction::India, Faction::Germany, Faction::Athens]);
     let near = add_city(&mut w.s, B, Hex::from_offset(8, 4), 6);
     let settler = ProductionItem::Unit {
         unit: UnitKind::Settler,
@@ -1326,10 +1330,7 @@ fn an_occupied_city_changes_no_price_and_links_no_network() {
 
 #[test]
 fn a_city_the_swiss_only_occupy_advertises_no_bounty() {
-    let mut w = world_with(
-        true,
-        [Faction::Germany, Faction::Athens, Faction::Switzerland],
-    );
+    let mut w = world_with([Faction::Germany, Faction::Athens, Faction::Switzerland]);
     w.s.players[2].gold = 500;
     let bounty = |s: &GameState, id: CityId| {
         let v = player_view(s, A);
@@ -1351,7 +1352,7 @@ fn destroyed(s: &GameState, victim: PlayerId, by: PlayerId) -> u32 {
 
 #[test]
 fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
-    let mut w = world_with(true, [Faction::Rome, Faction::Germany, Faction::Celts]);
+    let mut w = world_with([Faction::Rome, Faction::Germany, Faction::Celts]);
     war(&mut w.s, A, C);
     war(&mut w.s, B, C);
     let city = w.b[1];
@@ -1402,7 +1403,7 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
 
 #[test]
 fn a_celtic_ally_gives_a_city_back_instead_of_sacking_it() {
-    let mut w = world_with(true, [Faction::Rome, Faction::Germany, Faction::Celts]);
+    let mut w = world_with([Faction::Rome, Faction::Germany, Faction::Celts]);
     let team = w.s.players[1].team;
     w.s.players[2].team = team;
     let city = w.b[1];
@@ -1529,7 +1530,7 @@ fn the_celts_free_a_city_unless_at_war_with_its_owner() {
     // Whose city it is: a teammate's, an empire's at Peace, an enemy's.
     for (friend, enemy) in [(true, false), (false, false), (false, true)] {
         let factions = [Faction::Celts, Faction::Germany, Faction::Athens];
-        let mut w = world_with(true, factions);
+        let mut w = world_with(factions);
         if friend {
             let team = w.s.players[0].team;
             w.s.player_mut(C).team = team;
@@ -1610,15 +1611,12 @@ fn a_dead_empires_alliance_ends_with_it() {
 
 #[test]
 fn a_fallen_empires_offer_frees_its_teams_slot_at_once() {
-    let mut w = world_with(
-        true,
-        [
-            Faction::Switzerland,
-            Faction::Germany,
-            Faction::Athens,
-            Faction::Sparta,
-        ],
-    );
+    let mut w = world_with([
+        Faction::Switzerland,
+        Faction::Germany,
+        Faction::Athens,
+        Faction::Sparta,
+    ]);
     let d = PlayerId(3);
     add_city(&mut w.s, d, Hex::from_offset(24, 18), 4);
     for city in &w.b {
@@ -1690,7 +1688,7 @@ fn garrison(s: &GameState, city: CityId) -> &crate::state::Unit {
 
 #[test]
 fn the_inca_gain_food_while_razing_an_occupied_city() {
-    let mut w = world_with(true, [Faction::Inca, Faction::Germany, Faction::Athens]);
+    let mut w = world_with([Faction::Inca, Faction::Germany, Faction::Athens]);
     let town = w.b[1];
     take(&mut w.s, town, A);
     let (s, _) = turn(&w.s, &[]);
@@ -1889,6 +1887,45 @@ fn razing_an_empires_last_city_ends_it_and_the_war() {
     );
 }
 
+/// Only a battle counts as fighting a rival (#4191): not a raze, tick by tick or to the ground.
+#[test]
+fn razing_a_city_is_no_fight() {
+    let (w, town) = occupier();
+    let mut s = w.s;
+    s.cities.get_mut(&town).unwrap().population = 2;
+    for _ in 0..2 {
+        (s, _) = turn(&s, &[(A, raze(town, true))]);
+    }
+    assert!(!s.cities.contains_key(&town));
+    assert!(s.fought.is_empty());
+}
+
+/// Nor is freeing a city whose garrison has gone.
+#[test]
+fn walking_in_to_free_a_teammates_city_is_no_fight() {
+    let mut w = world_with([
+        Faction::Switzerland,
+        Faction::Germany,
+        Faction::Athens,
+        Faction::Sparta,
+    ]);
+    add_city(&mut w.s, D, Hex::from_offset(26, 6), 4);
+    let town = w.b[1];
+    take(&mut w.s, town, A);
+    let (guard, to) = (garrison(&w.s, town).id, w.s.cities[&town].pos);
+    w.s.units.remove(&guard);
+    w.s.cities.get_mut(&town).unwrap().hp = 0;
+    let unit = spawn_unit(&mut w.s, D, UnitKind::Spearman, to.neighbor(1));
+    let (s, events) = turn(&w.s, &[(D, Order::MoveUnit { unit, to })]);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::CityLiberated { by: Some(D), .. })),
+        "{events:?}"
+    );
+    assert!(s.fought.is_empty());
+}
+
 #[test]
 fn capitals_and_cities_of_your_own_side_are_never_razed() {
     let mut w = world();
@@ -1909,28 +1946,279 @@ fn capitals_and_cities_of_your_own_side_are_never_razed() {
     assert!(refused(&s, A, raze(mine, true)).contains("founded by you"));
 }
 
+/// Stockpiles (#4200) and occupation: a deposit pays whoever owns its city by law and holds it,
+/// from the turn that becomes true, and no stock changes hands with a city.
 #[test]
-fn off_the_beta_a_raze_counts_no_conquest() {
-    let mut w = world_with(
-        false,
-        [Faction::Switzerland, Faction::Germany, Faction::Athens],
+fn an_occupied_citys_deposit_pays_nobody_until_the_city_is_settled() {
+    use crate::industry::SupplyKind::Iron;
+    use crate::rules::test_support::stock;
+    let iron = |s: &GameState| [A, B, C].map(|p| crate::stockpile::held(s.player(p), Iron));
+    // Under the city itself, then on a tile beside it.
+    for beside in [false, true] {
+        let mut w = world();
+        let town = w.b[1];
+        let centre = w.s.cities[&town].pos;
+        let at = if beside { centre.neighbor(0) } else { centre };
+        for p in [A, B, C] {
+            w.s.player_mut(p).techs.insert(TechId::IronWorking);
+            stock(&mut w.s, p, &[(Iron, 7)]);
+        }
+        w.s.map.get_mut(at).unwrap().resource = Some(crate::resources::Resource::Iron);
+        let (free, _) = turn(&w.s, &[]);
+        // Germany's deposits pay double.
+        let pays = iron(&free)[1] - 7;
+        assert!(pays > 0 && iron(&free) == [7, 7 + pays, 7]);
+        let (to_a, to_b) = ([7 + pays / 2, 7, 7], [7, 7 + pays, 7]);
+
+        take(&mut w.s, town, A);
+        w.s.cities.get_mut(&town).unwrap().resistance = 0;
+        assert_eq!(iron(&w.s), [7, 7, 7], "a captor takes no stock");
+        let mut guarded = w.s.clone();
+        if beside {
+            spawn_unit(&mut guarded, A, UnitKind::Spearman, at);
+        }
+        let (held, _) = turn(&guarded, &[]);
+        assert!(limited_wars::is_occupied(&held, &held.cities[&town]));
+        assert_eq!(iron(&held), [7, 7, 7], "a garrison on the deposit too");
+
+        // Kept at Peace, it pays A from the turn it is signed; sent home, it pays B.
+        let (kept, _) = settle(&w.s, A, B, &[town]);
+        assert_eq!((owner_of(&kept, town), iron(&kept)), (A, to_a));
+        let (home, _) = settle(&w.s, A, B, &[]);
+        assert_eq!((owner_of(&home, town), iron(&home)), (B, to_b));
+
+        // At the deadline the same: what was held at the announcement is kept, the rest goes home.
+        for keeps in [true, false] {
+            let mut due = w.s.clone();
+            let (ta, tb) = (due.team_of(A), due.team_of(B));
+            let held = limited_wars::occupations(&due, ta, tb);
+            toll(&mut due, A, B).countdown = Some(Countdown {
+                ends_turn: due.turn,
+                tired: tb,
+                held: if keeps { held } else { Vec::new() },
+            });
+            let (over, _) = turn(&due, &[]);
+            assert!(!at_war(&over, A, B));
+            let want = if keeps { (A, to_a) } else { (B, to_b) };
+            assert_eq!((owner_of(&over, town), iron(&over)), want);
+        }
+
+        // Freed in battle, it pays its owner that turn.
+        let mut freed = w.s.clone();
+        let guard = freed.units_at(centre).next().unwrap().id;
+        freed.units.get_mut(&guard).unwrap().hp = 1;
+        freed.cities.get_mut(&town).unwrap().hp = 0;
+        let unit = spawn_unit(&mut freed, B, UnitKind::Tank, centre.neighbor(3));
+        let (freed, _) = turn(&freed, &[(B, Order::MoveUnit { unit, to: centre })]);
+        assert_eq!((owner_of(&freed, town), iron(&freed)), (B, to_b));
+
+        // Razed, its deposit is nobody's.
+        let mut razed = w.s.clone();
+        let c = razed.cities.get_mut(&town).unwrap();
+        (c.population, c.razing) = (1, true);
+        let (razed, _) = turn(&razed, &[]);
+        assert!(!razed.cities.contains_key(&town));
+        assert_eq!(iron(&razed), [7, 7, 7]);
+    }
+}
+
+fn owner_of(s: &GameState, city: CityId) -> PlayerId {
+    s.cities[&city].owner
+}
+
+/// An occupied city's works stand idle, however strong the garrison and long after resistance ends:
+/// they use nobody's materials and make nothing.
+#[test]
+fn an_occupied_citys_works_use_nothing_and_make_nothing() {
+    use crate::industry::SupplyKind::{Iron, Niter, Steel};
+    use crate::rules::test_support::stock;
+    let mut w = world();
+    w.s.setup.rule_experiments.industry = true;
+    let (forge, plant) = (w.b[1], w.b[2]);
+    for (city, buildings) in [
+        (forge, vec![BuildingKind::Forge]),
+        (
+            plant,
+            vec![BuildingKind::Factory, BuildingKind::HaberBoschPlant],
+        ),
+    ] {
+        w.s.cities
+            .get_mut(&city)
+            .unwrap()
+            .buildings
+            .extend(buildings);
+    }
+    for p in [A, B] {
+        w.s.player_mut(p).techs.extend(TechId::ALL);
+        stock(&mut w.s, p, &[(Iron, 50), (Steel, 20), (Niter, 20)]);
+    }
+    let goods = |s: &GameState| {
+        [A, B].map(|p| [Iron, Steel, Niter].map(|k| crate::stockpile::held(s.player(p), k)))
+    };
+    let start = goods(&w.s);
+    let (free, _) = turn(&w.s, &[]);
+    let [idle, [iron, steel, niter]] = goods(&free);
+    assert_eq!(idle, start[0]);
+    assert!(
+        iron < 50 && steel > 20 && niter > 20,
+        "{iron} {steel} {niter}"
     );
+    for city in [forge, plant] {
+        take(&mut w.s, city, A);
+        w.s.cities.get_mut(&city).unwrap().resistance = 0;
+        let centre = w.s.cities[&city].pos;
+        for n in 0..6 {
+            spawn_unit(&mut w.s, A, UnitKind::Tank, centre.neighbor(n));
+        }
+    }
+    let mut s = w.s.clone();
+    for _ in 0..3 {
+        s = turn(&s, &[]).0;
+        for city in [forge, plant] {
+            assert!(limited_wars::is_occupied(&s, &s.cities[&city]));
+        }
+        assert_eq!(goods(&s), start);
+    }
+}
+
+/// A captured city's build ends, so what it set aside is its owner's to spend again.
+#[test]
+fn capturing_a_city_gives_its_builds_materials_back_to_its_owner() {
+    use crate::industry::SupplyKind::Iron;
+    use crate::rules::test_support::stock;
+    use crate::stockpile::{COST, free};
+    let mut w = world();
     let town = w.b[1];
+    for p in [A, B] {
+        w.s.player_mut(p).techs.insert(TechId::IronWorking);
+    }
+    stock(&mut w.s, B, &[(Iron, COST)]);
+    let unit = UnitKind::Pikeman;
+    w.s.cities.get_mut(&town).unwrap().producing = Some(ProductionItem::Unit { unit });
+    assert_eq!(free(&w.s, B, Iron, None), 0);
     take(&mut w.s, town, A);
-    let (mut s, _) = turn(&w.s, &[]);
-    let unit = garrison(&s, town).id;
-    s.setup.rule_experiments.campaigns = true;
-    let at = s.cities[&town].pos;
-    s.player_mut(A).campaigns = vec![campaign(town, at, A)];
-    s.cities.get_mut(&town).unwrap().population = 1;
-    let (s, events) = turn(&s, &[(A, raze(town, true))]);
-    assert!(!s.cities.contains_key(&town));
-    assert!(s.diplomacy.as_ref().unwrap().limited.is_empty());
-    assert_eq!(s.units[&unit].standing_order, Some(StandingOrder::Sleep));
-    let razed = events
-        .iter()
-        .find(|e| matches!(e, Event::CityRazed { .. }))
-        .unwrap();
-    assert!(!serde_json::to_string(razed).unwrap().contains("occupied"));
-    assert_eq!(s.player(A).campaigns[0].stopped, None);
+    assert_eq!(free(&w.s, B, Iron, None), COST);
+    assert_eq!(free(&w.s, A, Iron, None), 0);
+}
+
+/// A city given up at Peace with a build under way: the new owner pays for it from its own stock or
+/// it stops, and the old owner's materials are free again. Nothing moves between the two stocks.
+#[test]
+fn a_ceded_citys_build_is_paid_by_its_new_owner_or_stops() {
+    use crate::industry::SupplyKind::Iron;
+    use crate::rules::test_support::stock;
+    use crate::stockpile::{COST, free, held};
+    let mut w = world();
+    for p in [A, B] {
+        w.s.player_mut(p).techs.extend(TechId::ALL);
+    }
+    w.s.setup.rule_experiments.industry = false;
+    stock(&mut w.s, A, &[(Iron, COST)]);
+    stock(&mut w.s, B, &[(Iron, 2 * COST)]);
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Pikeman,
+    };
+    let two = [w.b[1], w.b[2]];
+    for c in two {
+        w.s.cities.get_mut(&c).unwrap().producing = Some(item);
+    }
+    assert_eq!(free(&w.s, B, Iron, None), 0);
+    for c in two {
+        crate::buy_city::transfer_city(&mut w.s, c, A, &mut Vec::new());
+    }
+    // A can pay for one of the two.
+    let builds = two.map(|c| w.s.cities[&c].producing);
+    assert_eq!(builds, [Some(item), None]);
+    assert_eq!([A, B].map(|p| held(w.s.player(p), Iron)), [COST, 2 * COST]);
+    assert_eq!([A, B].map(|p| free(&w.s, p, Iron, None)), [0, 2 * COST]);
+}
+
+/// While a city is occupied a Peace settles cities only: it carries no material, as it carries no Gold.
+#[test]
+fn a_peace_carries_materials_only_while_no_city_is_occupied() {
+    use crate::industry::SupplyKind::Iron;
+    use crate::rules::test_support::stock;
+    let mut w = world();
+    w.s.setup.deals = true;
+    for p in [A, B] {
+        w.s.player_mut(p).techs.insert(TechId::IronWorking);
+    }
+    stock(&mut w.s, A, &[(Iron, 25)]);
+    // A trade needs a road between the two capitals.
+    for i in 0..w.s.map.tiles.len() {
+        w.s.map.tiles[i].road = 1;
+    }
+    w.s.map.roaded = true;
+    let peace = Order::ProposeTreaty {
+        to: TeamId(1),
+        kind: TreatyKind::Peace,
+        gold: 0,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: vec![crate::diplomacy::ResourceTerm {
+            resource: crate::resources::Resource::Iron,
+            amount: 10,
+        }],
+    };
+    let iron = |s: &GameState| [A, B].map(|p| crate::stockpile::held(s.player(p), Iron));
+    let (offered, _) = turn(&w.s, &[(A, peace.clone())]);
+    assert_eq!(iron(&offered), [25, 0]);
+    let accept = answer(&offered, true);
+    // Signed, the lump moves once.
+    let (mut s, _) = turn(&offered, &[(B, accept.clone())]);
+    assert!(!at_war(&s, A, B));
+    for _ in 0..3 {
+        assert_eq!(iron(&s), [15, 10]);
+        s = turn(&s, &[]).0;
+    }
+
+    // A city that falls the turn it is signed ends the offer: no material moves, the War goes on.
+    let mut late = offered.clone();
+    let town = w.b[1];
+    let centre = late.cities[&town].pos;
+    late.cities.get_mut(&town).unwrap().hp = 0;
+    let unit = spawn_unit(&mut late, A, UnitKind::Tank, centre.neighbor(3));
+    let (late, events) = turn(
+        &late,
+        &[
+            (A, Order::MoveUnit { unit, to: centre }),
+            (B, accept.clone()),
+        ],
+    );
+    assert!(limited_wars::is_occupied(&late, &late.cities[&town]));
+    assert!(at_war(&late, A, B));
+    assert_eq!(iron(&late), [25, 0]);
+    assert!(events.iter().any(|e| matches!(e,
+        Event::ProposalInvalidated { reason, .. } if reason == limited_wars::WAR_MOVED_ON)));
+
+    // Nor can one be offered, or an older one signed, once a city is occupied.
+    let mut taken = offered.clone();
+    take(&mut taken, town, A);
+    assert_eq!(refused(&taken, B, accept), limited_wars::WAR_MOVED_ON);
+    take(&mut w.s, town, A);
+    assert!(refused(&w.s, A, peace).contains("decides only who owns them"));
+}
+
+/// An imposed Peace moves cities, never materials.
+#[test]
+fn an_imposed_peace_moves_no_materials() {
+    use crate::industry::SupplyKind::{Iron, Steel};
+    use crate::rules::test_support::stock;
+    let mut w = world();
+    for c in w.b.clone() {
+        take(&mut w.s, c, A);
+    }
+    stock(&mut w.s, A, &[(Iron, 3)]);
+    stock(&mut w.s, B, &[(Iron, 40), (Steel, 12)]);
+    let order = Order::ProposeSettlement {
+        to: w.s.team_of(B),
+        cities: vec![w.b[1]],
+        impose: true,
+    };
+    let (s, _) = turn(&w.s, &[(A, order)]);
+    assert!(!at_war(&s, A, B));
+    assert_eq!((owner_of(&s, w.b[1]), owner_of(&s, w.b[2])), (A, B));
+    for p in [A, B] {
+        assert_eq!(s.player(p).stock, w.s.player(p).stock, "{p:?}");
+    }
 }

@@ -322,9 +322,8 @@ fn retiring_needs_a_veteran_of_the_retire_level_standing_in_an_agoge_city() {
             .contains("your cities with an Agoge")
     );
     assert!(retire_blocker(&s, A, scout).is_some());
-    // Limited wars: an Agoge city the army only occupies honours nobody.
+    // An Agoge city the army only occupies honours nobody.
     let mut occupied = s.clone();
-    occupied.setup.rule_experiments.limited_wars = true;
     occupied.cities.get_mut(&agoge).unwrap().occupied_from = Some(PlayerId(1));
     assert!(retire_blocker(&occupied, A, ok).is_some());
     assert!(view(&occupied, A).retire.unwrap().shrines.is_empty());

@@ -302,7 +302,7 @@ pub struct PeaceProposal {
     /// Peace only: the teams that have agreed so far, the proposer first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consents: Vec<TeamId>,
-    /// Limited wars (Beta), Peace only: which cities change owner.
+    /// Peace only: which cities change owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settlement: Option<crate::limited_wars::Settlement>,
     /// Filled in views only: the teams whose answer is still awaited (always empty in the saved
@@ -423,7 +423,7 @@ pub struct DiplomacyState {
     /// The coalition pact against the race leader, if one has formed (rules 97, `pact`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pact: Option<pact::CoalitionPact>,
-    /// Limited wars (Beta): war tolls and conquest points.
+    /// War tolls and conquest points.
     #[serde(
         default,
         skip_serializing_if = "crate::limited_wars::LimitedWars::is_empty"
@@ -1056,7 +1056,6 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             }
             check_kind_in(d, r, *kind)?;
             if *kind == TreatyKind::Peace
-                && crate::limited_wars::enabled(state)
                 && (*gold != 0
                     || *gold_per_turn != 0
                     || *food_per_turn != 0
@@ -1521,7 +1520,7 @@ pub struct DiplomacyView {
     /// The coalition pact against the race leader (rules 97): standing, or open to start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pact: Option<pact::PactView>,
-    /// Limited wars (Beta): conquest points, weariness and the cities each War could settle.
+    /// Conquest points, weariness and the cities each War could settle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limited: Option<crate::limited_wars::LimitedWarsView>,
     #[serde(default)]
@@ -3379,8 +3378,7 @@ fn resolve_boundary_pass(
                     }
                 }
                 // Only a counter-offer that stands ends theirs, and it is not a refusal: no cooldown.
-                let settlement = if kind == TreatyKind::Peace && crate::limited_wars::enabled(after)
-                {
+                let settlement = if kind == TreatyKind::Peace {
                     let cities = demanded.as_deref().unwrap_or_default();
                     let now = crate::limited_wars::terms(after, player, other, cities);
                     // Its terms were planned on the map as it stood.
