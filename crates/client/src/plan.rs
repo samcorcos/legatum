@@ -5258,7 +5258,7 @@ mod tests {
                 });
             }
             let cap = data::air_base_cap(&s.player(p0).techs);
-            let mut add_plane = |base: CityId| {
+            let mut add_plane = |at: CityId| {
                 let id = UnitId(s.next_unit_id);
                 s.next_unit_id += 1;
                 s.aircraft.push(Aircraft {
