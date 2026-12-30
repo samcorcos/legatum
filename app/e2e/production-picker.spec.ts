@@ -230,6 +230,8 @@ test.describe('build card summaries and unit class labels', () => {
             await expect(details).toContainText("Its targets can't hit back");
             await info.click();
             await expect(details).toHaveCount(0);
+            // Closed by a click, the details stay closed until the pointer leaves the row and comes back.
+            await page.mouse.move(size.width - 5, size.height / 2);
             await fighter.getByRole('button', { name: 'Build Fighter' }).hover();
             await expect(page.locator('[role="tooltip"]:not([hidden])')).toContainText("Its targets can't hit back");
           }
