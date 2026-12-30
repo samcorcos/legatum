@@ -150,6 +150,7 @@ Use a short template: broken rule, flavour-linked constraint, path to 10 VP, vis
 - Every missing Civ 6 system has a recorded reason in the rules reference (`not-in-game.md`) (user, 2026-10-18).
 
 ## Rejected ideas (don't re-propose without new evidence)
+- A single "Ask for a second front" button for AI allies (user, 2026-12-30, #4078): it needs "to be more intelligent than like a button". The direction is a chat with a small model that handles basic requests (`docs/design/decisions/2026-12/30-ask-an-ally-in-your-own-words.md`).
 - (A second version is approved behind a Beta switch: maintainer, 2026-12-30, [#4171](https://github.com/samcorcos/legatum/issues/4171).) The 2026-12-10 player campaigns implementation (removed 2026-12-28, [#3694](https://github.com/samcorcos/legatum/issues/3694)): that iteration never really worked in play. Clarified 2026-12-29 (`docs/design/decisions/2026-12/29-principles-of-empire-management.md`): do not re-ship that broken campaign design, though future military delegation remains open in principle with a stronger design and evidence.
 
 - **Automatic fertilizer from spare Niter and caps on fertilized Farms** (Sam, 2026-12-26, #3375). In Strategic Industry, gunpowder comes first. Agricultural use must tie up supply by choice. Every eligible Farm should benefit so exceptional farmland is worth capturing. State the additional yield explicitly. Leave artillery unchanged for this experiment.
