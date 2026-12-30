@@ -467,7 +467,7 @@ impl Collector {
             Event::CityCaptured { from, to, .. } => self.fought(to, from),
             Event::Battle {
                 attacker_owner,
-                defender: legatum_core::Defender::Unit { owner, .. },
+                defender: legatum_core::events::Defender::Unit { owner, .. },
                 attacker_hp_after,
                 defender_hp_after,
                 ..
