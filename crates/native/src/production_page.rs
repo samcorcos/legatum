@@ -1937,7 +1937,12 @@ mod tests {
                 assert_eq!(snap.moment.is_some(), left > 0);
             }
             // An empire that only ends its turns can lose the city, and its page with it.
-            if !s.view.cities.iter().any(|c| c.id == city && c.owner == s.view.me) {
+            if !s
+                .view
+                .cities
+                .iter()
+                .any(|c| c.id == city && c.owner == s.view.me)
+            {
                 break;
             }
             assert!(call(&mut s, open.clone()).production_page.is_some());
