@@ -29,7 +29,7 @@ import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinBut
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { thousands } from '../score';
 import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
-import { foodEaten, isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
+import { foodEaten } from '../provinces';
 import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
@@ -75,7 +75,7 @@ export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: nu
 interface Tip { key: string; kind: TipKind; title: string; why: string; detail?: string; steps: AdvisorStep[]; current?: number; keepClear?: Hex[] }
 
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
-// Province members can switch to manual builds. Colonies never can.
+// You may order a build in a province's city. A colony takes none.
 const buildCities = (v: PlayerView) => ownCities(v).filter((c) => !c.detail?.colony && !isOccupied(c));
 const rivalTeam = (v: PlayerView, owner: number) => v.players.find((p) => p.id === owner)?.team !== v.team;
 const nearest = <T extends { pos: Hex }>(items: T[], at: Hex) => [...items].sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
@@ -96,32 +96,9 @@ function openCityStep(v: PlayerView, touch: boolean, selection: { kind: string; 
 }
 const tile = (hex: Hex) => ({ kind: 'tile' as const, hex });
 
-/**
- * CityPanel hides build and buy controls for abstracted province members until the player clicks
- * "Manage city manually". Insert that step before any picker action so the active step always points to a visible control.
- */
-function cityBuildSteps(
-  v: PlayerView,
-  touch: boolean,
-  selection: { kind: string; id: number } | null,
-  orders: readonly Order[],
-  city: CityView,
-  openStep: AdvisorStep,
-  actionStep: AdvisorStep,
-): Pick<Tip, 'steps' | 'current'> {
-  const inCity = selection?.kind === 'city' && selection.id === city.id;
-  if (isProvinceManagedMember(v, city, orders)) {
-    return {
-      current: inCity ? 1 : 0,
-      steps: [
-        openStep,
-        { instruction: `${click(touch)} Manage city manually.`, target: { kind: 'control', name: 'provinceOverride' } },
-        actionStep,
-      ],
-    };
-  }
-  return { current: inCity ? 1 : 0, steps: [openStep, actionStep] };
-}
+/** Open the city, then act in it. */
+const cityBuildSteps = (selection: { kind: string; id: number } | null, city: CityView, openStep: AdvisorStep, actionStep: AdvisorStep): Pick<Tip, 'steps' | 'current'> =>
+  ({ current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0, steps: [openStep, actionStep] });
 
 function armyTip(v: PlayerView): Tip | null {
   const rival = strongerRivalClose(v);
@@ -132,7 +109,7 @@ function armyTip(v: PlayerView): Tip | null {
     steps: [{ instruction: 'Build military units, or Walls in your border cities.', target: null }] };
 }
 
-function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[], plan: readonly Order[] | null): Tip | null {
+function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null): Tip | null {
   if (armyTip(v)) return null;
   const cities = buildCities(v).filter((city) => city.occupation_lock == null);
   const alarmed = new Set(citiesUnderAttack(v, null).map((a) => a.cityId));
@@ -162,7 +139,7 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   return { key: `war:${city.id}`, kind: 'war', title: closest ? `Defend ${city.name}` : `${People} declared war`,
     why: count === 0 ? `${People} declared war on your team. Defend ${city.name}.`
       : `${People} ${pluralName(people) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
-    ...cityBuildSteps(v, touch, selection, orders, city, openCityStep(v, touch, selection, city),
+    ...cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
       { instruction: build ? `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.` : 'Build a military unit.',
         target: build || fallback ? { kind: 'control', name: 'build', value: itemKey(build ?? fallback!) } : null }) };
 }
@@ -178,7 +155,7 @@ export const EARLY_WAR_ENEMY_RANGE = 6, EARLY_WAR_OWN_RANGE = 3;
  * points at one defence: the Hard plan's defender or Walls there, else the first unit or Walls the city can start.
  * It shows only on the turn the declaration arrives, so once per declaration, and skips the tips' rationing.
  */
-function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[], plan: readonly Order[] | null): Tip | null {
+function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null): Tip | null {
   if (v.turn > EARLY_WAR_TURNS) return null;
   const declaration = events.find((e) => e.type === 'WarDeclared' && [e.relation.a, e.relation.b].includes(v.team)
     && !e.relation.declarers.includes(v.team) && e.relation.declarers.length > 0);
@@ -219,7 +196,7 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     detail: pull,
     // The card names these units and the city: it keeps them (and the city's banner) in view where it can.
     keepClear: [city.pos, ...near.map((u) => u.pos)],
-    ...cityBuildSteps(v, touch, selection, orders, city, openCityStep(v, touch, selection, city),
+    ...cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
       { instruction: build ? `Build ${itemName(build, faction)}.` : 'Build a defender or Walls.',
         target: build ? { kind: 'control', name: 'build', value: itemKey(build) } : null }) };
 }
@@ -330,7 +307,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
       return {
         key, kind: 'airDefense', title: 'Defend against air strikes',
         why,
-        ...cityBuildSteps(v, touch, selection, orders, city, openCityStep(v, touch, selection, city),
+        ...cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
           { instruction: `Build ${withArticle(label)}.`, target: { kind: 'control', name: 'build', value: itemKey(pick) } }),
       };
     }
@@ -437,7 +414,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
         steps: [{ instruction: fixClause('Iron', !!iron && suppliesAny(iron), faction), target: null }] };
     }
   }
-  const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && (isOccupied(c) || isUnannexedOutpost(c)))), outside.pos);
+  const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && isOccupied(c))), outside.pos);
   if (outside && home) {
     const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);
     return { key, kind: 'siege', title: 'Equip Siege at home',
@@ -470,7 +447,7 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
       why: city.population > 1
         ? `${city.name} loses ${2 * city.population - yields.total.food} Food a turn${!changed && detail.turns_to_starve ? ` and shrinks in ${detail.turns_to_starve} turn${detail.turns_to_starve === 1 ? '' : 's'}` : ''}.`
         : `${city.name} uses more Food than it makes.`,
-      ...cityBuildSteps(v, touch, selection, orders, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+      ...cityBuildSteps(selection, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
         { instruction: `${option.item.kind === 'Project' ? 'Choose' : 'Build'} ${name}.`, target: { kind: 'control', name: 'build', value: itemKey(option.item) } }) };
   }
   return null;
@@ -555,7 +532,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
       const name = itemName(bought, v.players.find((p) => p.id === v.me)?.faction);
       return { key: `defender:${city.id}`, kind: 'defender', title: `Buy a defender for ${city.name}`,
         why: `${enemyCount(v, enemies)} near ${city.name}, and only its garrison defends it. A melee unit bought there supports it this turn.`,
-        ...cityBuildSteps(v, touch, selection, orders, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+        ...cityBuildSteps(selection, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
           { instruction: `${click(touch)} Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(bought) } }) };
     }
     const planned = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
@@ -567,7 +544,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     const name = itemName(planned, v.players.find((p) => p.id === v.me)?.faction);
     return { key: `defender:${city.id}`, kind: 'defender', title: `Add a defender beside ${city.name}`,
       why: `${enemyCount(v, enemies)} near ${city.name}, and only its garrison defends it. A unit beside ${city.name} can support it when it is attacked.`,
-      ...cityBuildSteps(v, touch, selection, orders, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+      ...cityBuildSteps(selection, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
         { instruction: `Build ${name}. It appears beside ${city.name}.`, target: { kind: 'control', name: 'build', value: itemKey(planned) } }) };
   }
   return null;
@@ -646,7 +623,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     const name = buy.item.kind === 'Unit' || buy.item.kind === 'Building' ? withArticle(named) : named;
     return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
       why: `You have ${thousands(gold)} Gold. Buy ${name} in ${buy.city.name} instead of saving it.`,
-      ...cityBuildSteps(v, touch, selection, orders, buy.city, { instruction: `${click(touch)} ${buy.city.name}.`, target: tile(buy.city.pos) },
+      ...cityBuildSteps(selection, buy.city, { instruction: `${click(touch)} ${buy.city.name}.`, target: tile(buy.city.pos) },
         { instruction: `${click(touch)} Buy beside ${named}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(buy.item) } }) };
   }
   // Point at your first city (usually the capital); what to buy there is the player's call.
@@ -654,7 +631,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   if (!city) return null;
   return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
     why: `You have ${thousands(gold)} Gold. Spend it on a unit, building or tile instead of saving it.`,
-    ...cityBuildSteps(v, touch, selection, orders, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+    ...cityBuildSteps(selection, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: 'Buy what the city needs most.', target: null }) };
 }
 
@@ -709,7 +686,7 @@ export function missionWonderTip(v: PlayerView, touch: boolean, selection: { kin
   if (!city) return null;
   return { key: `missionWonder:${node.chapter}-${node.route}`, kind: 'missionWonder', title: `Start the wonder for “${node.text.name}”`,
     why: `Only you can start the wonder in ${city.name}.`,
-    ...cityBuildSteps(v, touch, selection, orders, city, openCityStep(v, touch, selection, city),
+    ...cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
       { instruction: 'Choose a world wonder to build.', target: { kind: 'control', name: 'wonders' } }) };
 }
 
@@ -872,8 +849,8 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
-  const early = earlyWarTip(view, touch, selection, orders, events, plan);
-  const tips = [missionTip(view, touch, orders), missionWonderTip(view, touch, selection, orders), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, orders, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const early = earlyWarTip(view, touch, selection, events, plan);
+  const tips = [missionTip(view, touch, orders), missionWonderTip(view, touch, selection, orders), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

@@ -12,7 +12,7 @@
 
 mod auto;
 pub mod fixture;
-pub(crate) use auto::fill;
+pub(crate) use auto::{fill, wants};
 pub mod grammar;
 pub mod targets;
 pub mod text;

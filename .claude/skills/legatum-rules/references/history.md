@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 203 (2026-12-30).** New mission trees, edition 3 (#4022, see `missions.md`). At least 7 of 16 missions in each tree need a fight with a rival empire. `Take` replaces `Conquer` and names real rival cities (`MissionRecord::targets`, `Player::mission_cities`). New deeds: `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour`. A pair opens to everyone an Age later. Only missions that need a fight give units. Earlier saves and tapes require their matching engine.
+**Rules 204 (2026-12-30).** New mission trees, edition 3 (#4022, see `missions.md`). At least 7 of 16 missions in each tree need a fight with a rival empire. `Take` replaces `Conquer` and names real rival cities (`MissionRecord::targets`, `Player::mission_cities`). New deeds: `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour`. A pair opens to everyone an Age later. Only missions that need a fight give units. Earlier saves and tapes require their matching engine.
+
+**Rules 203 (2026-12-30).** Provinces (Beta) replaces Provinces & Outposts (#4107, see `cities-and-production.md`). Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and drops the old beta's city fields. The analysis upgrade path reads older saves; normal play rejects them.
 
 **Rules 202 (2026-12-29).** Blitz is removed (#4223; decision `docs/design/decisions/2026-12/29-remove-blitz.md`), with the empire score only it used: `GameSetup::blitz`, `RuleExperiments::score_victory`, `PlayerPublic::score` and `EmpireHistory::score` are gone. A standard game plays exactly as before. A Blitz save or recording is refused with its reason (`wasm::json::refuse_blitz`), never replayed as a standard game.
 

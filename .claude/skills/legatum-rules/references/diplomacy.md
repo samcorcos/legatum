@@ -188,7 +188,7 @@ A commercial path uses linked road tiles. Unowned land and territory at peace wi
 
 Standalone Trade and economic terms on treaties require a route, except that Peace can carry lump Gold without one. Treaty offers without economic terms and direct `GiveGold` gifts do not require roads (`diplomacy.rs::requires_route`). Offers and acceptance use known routes, and resolution rechecks the actual map.
 
-Gold and strategic trade can use any city at either end outside resistance, razing and unannexed outposts (`roads.rs::commercial_connected`). Food must reach the actual supplying network. When the last route closes, recurring trade pauses and the term continues to run. Reconnection allows remaining deliveries. Direct war between trading partners cancels the contracts. Suspended strategic leases still reserve the supplier’s exports (`resources.rs::exportable_spare`).
+Gold and strategic trade can use any city at either end outside resistance, razing and occupied cities (`roads.rs::commercial_connected`). Food must reach the actual supplying network. When the last route closes, recurring trade pauses and the term continues to run. Reconnection allows remaining deliveries. Direct war between trading partners cancels the contracts. Suspended strategic leases still reserve the supplier’s exports (`resources.rs::exportable_spare`).
 
 You are told whether your own running deals arrive (user, 2026-12-28, #3695). The true map is read once, on the state the turn starts from (`core::deal_start::DealStart`, carried only by the copy a view or a plan works on): supply, Gold and Food forecasts drop what doesn’t arrive, `SupplyView::undelivered` lists the missing goods by seller and `DiplomacyView::blocked_partners` the partners no open road reaches. Neither says what blocks the road, whose it is or where. A plan is then judged by that result and by the roads you know, never by the true map again, so trying orders out can’t find the blocked road: a plan also sees no farther than the turn’s start does (a bought tile shows nothing new). When several of your networks could take or send the Food, the total is the true one but the cities follow the roads you know, or any road city when those don’t explain it. A Gold deal shows both sides what is really paid, the payer’s Production sent to its other cities left out. New offers (`commercial_partners`), the checks on them and other empires’ deals still use the viewer’s known roads, and turn resolution is unchanged. The offer table limits what you can send to what you have and what the roads you know allow (`spare_supply`, `exportable_food`, `offer_gpt_cap`). Accept (its action’s `blocked_reason`) checks only the roads you know, so a deal can still fall through at turn end if a shipment is missing.
 
@@ -396,16 +396,36 @@ says whether it is on.
     `ceil(ask / trade_gpt_value(1))` GPT (when bounded by `1..=MAX_DEAL_GPT` and the buyer's public economy proxy
     covers it); and multi-unit surplus is spread across distinct buyers with at most one trade offer per buyer per
     3-turn window.
-  - **Hard Layer 1 late Peace override (`crates/ai/src/search/win_plan.rs::refine_diplomacy`, updated 2026-12-29 / #3937):**
+  - **Hard Layer 1 late Peace override (`crates/ai/src/search/win_plan.rs::refine_diplomacy`, updated 2026-12-30 / #3937):**
     applies `dogpile_peace` equally across all 13 factions (removing the old hardcoded 11-faction list that omitted Athens
     and Egypt) when facing `>= 2` distinct living enemy **teams** under actual active-war military danger (threatened or
     damaged own cities/walls, or visible active-war enemy military units within 5 hexes — never `base.values[6] < 0`
     from an unrelated neutral/ally military leader). All late Peace overrides (including `byz_cap_threatened`, which retains
     Byzantium's 6-hex Constantinople-collapse check, and `ctx.my_hold`)
     require `prop.settlement.is_none()` (never silently accepting Limited Wars city-ceding settlements), refuse overriding
-    against a proposer holding victory, within 3 VP of its target, or matching `pact.target`, and refuse overriding to
-    abandon a direct living ally visibly endangered by `prop.from` unless we ourselves are collapsing (`ctx.threatened_cities > 0`,
-    `byz_cap_threatened`, or own capital damaged / enemy within 3 hexes).
+    against a proposer holding victory, within 3 VP of its target, or matching `pact.target`, refuse overriding a declined
+    Peace on a fresh war we declared or voluntarily joined (`war_age < 5` and `declarers.contains(&view.team)`) unless
+    `byz_cap_threatened`, `ctx.my_hold`, or `own_cap_collapsing` holds (victims and defensive auto-joiners keep the
+    override), and refuse overriding to abandon a direct living ally visibly endangered by `prop.from` unless we ourselves
+    are collapsing (`ctx.threatened_cities > 0`, `byz_cap_threatened`, or own capital damaged / enemy within 3 hexes).
+  - **Hard fresh-war commitment and deterministic coalition/Victory-Hold Peace guard (`crates/ai/src/{diplomacy,runaway,settlement}.rs`, 2026-12-30 / #3937):**
+    on Hard, wars we declared or voluntarily joined via Call to Arms or a launched Coalition Pact
+    (`r.declarers.contains(&v.team)`, never victims or defensive auto-joiners) carry a decaying `fresh_war_peace_penalty`
+    (`-25` at `age <= 2`, `-15` at `age 3`, `-10` at `age 4`, `0` at `age >= 5`) applied outside `plan_peace`'s `floor.max`
+    (with `mission_peace` `+60` also outside `floor.max` so an active Peace mission still clears, and calibrated so real
+    extortion tribute up to `TRIBUTE_MAX = 250` can clear). The penalty is exempt when `endangered_by`,
+    `severe_war_reversal`, `collapsing`, `city_falling_to`, `own_hold`, `rome_walled_peace`,
+    `rome_walled_no_siege_peace`, or `coalition_disengage` holds. In the same fresh chosen wars (`age < 5`),
+    `settle_pull` (`"settle to face the leader"`) is suppressed unless `collapsing`, while `"separate alliance peace"`
+    (`+15`) stays untouched. Separately, `runaway.rs::coalition_pact_or_hold_refuses_peace` deterministically refuses
+    Peace (outgoing, incoming, and across all Gold/GPT deal terms via `TreatyVeto::Private`, taking precedence over
+    `rome_walled_peace` and `rome_walled_no_siege_peace` while preserving the walled exit for ordinary wars) against a
+    launched coalition `pact.target` for `< 8` turns of war and throughout any active rival `VictoryHold`, without
+    relying on seeded `wary_draw` rolls, escaping only on `city_falling_to(other)` or `collapsing()` (or
+    `team_collapsing()` across all Limited Wars Peace paths so teammates' cities and defenders are counted
+    consistently). Under Limited Wars, `settlement.rs::settlement_vetoed` applies `coalition_pact_or_hold_active`
+    with `team_collapsing()` able to lift the launched-pact check, while its separate `rival_hold_of` check still
+    vetoes city settlements even under team collapse, and core's forced weariness Peace is preserved.
   - The proxies (`proxy_playbook/` v6–v8, sim benchmarks; deals are on except with `--proxy-start war`) still decline Open Borders, offers that ask
     them for Gold, and resource leases.
   - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `suggest_deal_gold_with_resources`, `suggest_deal_gold_with_food`,

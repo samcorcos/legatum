@@ -152,12 +152,8 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['theirs', ev({ type: 'CityFounded', city: 5, owner: 2, name: 'Far', at }), 'neutral'],
   ],
   ProvinceFormed: [
-    ['yours', ev({ type: 'ProvinceFormed', owner: 0, seat: 1, name: 'Beacon', at }), 'good'],
-    ['theirs', ev({ type: 'ProvinceFormed', owner: 2, seat: 5, name: 'Far', at }), 'neutral'],
-  ],
-  CityDispositionSet: [
-    ['yours', ev({ type: 'CityDispositionSet', owner: 0, city: 5, disposition: 'Occupy' }), 'good'],
-    ['theirs', ev({ type: 'CityDispositionSet', owner: 2, city: 1, disposition: 'Annex' }), 'neutral'],
+    ['yours', ev({ type: 'ProvinceFormed', owner: 0, city: 1, name: 'Beacon', at }), 'good'],
+    ['theirs', ev({ type: 'ProvinceFormed', owner: 2, city: 5, name: 'Far', at }), 'neutral'],
   ],
   FlowerWars: [['yours', ev({ type: 'FlowerWars', city: 1, owner: 0, population: 3 }), 'good'], ['theirs', ev({ type: 'FlowerWars', city: 1, owner: 2, population: 3 }), 'neutral']],
   CityGrew: [['yours', ev({ type: 'CityGrew', city: 1, owner: 0, population: 3 }), 'good']],
