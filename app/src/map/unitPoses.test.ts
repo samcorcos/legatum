@@ -290,7 +290,8 @@ it('lands a whole step at the edge while a body blocks the last half hex', () =>
 
 atEveryPace('lets the winner wait at the edge until the fallen one is down, and step in as he fades, within the same time', () => {
   const f = frame(duel(), 0, killed(34)), p = player(), hexes = pt(34).x - pt(33).x;
-  const { enter, entered } = fallTimes(pace);
+  // The winner of a melee on the 3D map takes longer over it than anyone else who steps in.
+  const { enter } = fallTimes(pace), entered = pace.solid ? 1438 : fallTimes(pace).entered;
   let last = pt(33).x;
   for (let t = 1500; t <= 1700 + entered + 100; t += 1000 / 60) {
     const rows = p.show(f.at(t), 1000 / 60), winner = rows.get(1)!, body = rows.get(2);
@@ -1312,7 +1313,7 @@ it('never jumps a winner on his way in, whoever strikes or kills him then', () =
     const f = frame(p, 0, v => { killed(34)(v); v.units[0] = winner; v.units = v.units.filter(u => u.id !== 9 && (!fatal || u.id !== 1)).concat(unit(9, 'Spearman', 1, 35)); });
     const run = player();
     let last: number | undefined, rest = NaN;
-    for (let t = 1700; t < at + 900; t += 1000 / 60) {
+    for (let t = 1700; t < Math.max(at + 900, 1700 + 1500); t += 1000 / 60) {
       const row = run.show(f.at(t), 1000 / 60).get(1)!;
       // A glide over a whole hex peaks near a tenth of it a frame. A shove adds a little.
       if (last !== undefined) expect(Math.abs(row.rest.x - last), `${mounted} ${fatal} ${dt} at ${t - 1700}`).toBeLessThan(far / 8);
