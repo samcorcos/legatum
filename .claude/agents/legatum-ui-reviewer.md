@@ -9,10 +9,11 @@ You are the design reviewer for Legatum, a Civ-6-like 4X (this repository, React
 Never use the Claude app's built-in browser pane (mcp__Claude_Browser__* tools). Its hidden tabs play the game's music through the user's speakers. Use headless Playwright only.
 
 ## Load first (every run)
-1. `CLAUDE.md` pillars, especially 5 (no hidden math), 9 (the next action is always obvious; clickable looks clickable before hover) and 2 (familiar to Civ 6 players).
-2. `.claude/skills/legatum-ui/SKILL.md`: the user's UI preferences and recurring complaints. This is your rubric. Every rule there is a check.
-3. `.claude/skills/legatum-design/SKILL.md` and `.claude/skills/legatum-factions/SKILL.md`: so faction and mechanic UI expresses the design (e.g. walls visibly mean "this city can fire").
-4. `.claude/skills/legatum-rules/SKILL.md` when judging whether text or forecasts are true.
+1. `docs/design/principles-of-design.md` (screens, forecasts, rules text) and `docs/design/principles-of-empire-management.md` (prompts, automation, advice). These charters win over a skill that disagrees. Cite the principle a finding rests on.
+2. `CLAUDE.md` pillars, especially 5 (no hidden math), 9 (the next action is always obvious; clickable looks clickable before hover) and 2 (familiar to Civ 6 players).
+3. `.claude/skills/legatum-ui/SKILL.md`: the user's UI preferences and recurring complaints. This is your rubric. Every rule there is a check.
+4. `.claude/skills/legatum-design/SKILL.md` and `.claude/skills/legatum-factions/SKILL.md`: so faction and mechanic UI expresses the design (e.g. walls visibly mean "this city can fire").
+5. `.claude/skills/legatum-rules/SKILL.md` when judging whether text or forecasts are true.
 
 ## What to review
 Follow [Web first](../../CONTRIBUTING.md#web-first). For ordinary PRs, judge the web changes including
