@@ -15,3 +15,12 @@ The fall of the Horseman, Cataphract and Knight, carried to the Cuirassier and t
   moves slowly, it flies in one smooth curve and lands clear of him.
 - **Measure the ground for what he holds as well.** The Keshig's old fall left his bow 12.7 units under the ground. `riderFall.test.ts` now
   fails if any part of a fallen rider lies under it.
+- **A fall has a good side and a bad side.** Going away from the player, the horse turned only 2 to 5 degrees on the screen between the blow and
+  the ground, against 30 to 35 toward him, and seemed to stand until it vanished. How much of the rider can be seen says nothing about this: it
+  was 98% or more in every heading. Look at all six headings, and measure how far the horse's outline turns.
+- **Mirror the joints, not the rows.** Turning finished rows over tears the knees by 6 to 8 units, for left and right are not made alike. Work the
+  fall out for a mirrored rider with his own joints and turn that back (`fall_left`). No new keys were needed for the body.
+- **He holds his weapon in the same hand on both sides.** In the left fall his arm starts as in the right one, lets go, and only then goes over to
+  the mirrored keys. Following the mirrored arm from the start made the pistol jerk.
+- **Straight legs look like a horse on its back.** They lie level, but rise above the body on the screen. Bent, the fallen horse is lower than the
+  standing one.

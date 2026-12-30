@@ -2627,11 +2627,11 @@ impl Board {
                     .filter(|_| key == "fall" && p.steps > 0.)
                     .or(loaded.clips.get(key))
                     .map_or(([0; 2], 0), |clip| {
-                    if let Some(idle) = loaded.idle {
-                        blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
-                    }
-                    clip.at(p.share)
-                }),
+                        if let Some(idle) = loaded.idle {
+                            blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
+                        }
+                        clip.at(p.share)
+                    }),
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
