@@ -9914,10 +9914,11 @@ mod tests {
             "recent recorded combat must count as credible_incoming_pressure"
         );
 
-        // `city_falling_to` isolated: Byzantium capital at FULL hp (`damaged_own_city == false`),
-        // with a second titled city so `byz_capital_riders > 0`, walls damaged <= 60%, and a
+        // Byzantium walls-failing capital check: full city HP with damaged walls (<= 60%) and a
         // single enemy Horseman at dist 3 (`enemy_near_home_pressure == false` since
         // pressure_5 = 25 < walled pop-4 city_power and pressure_2 = 0), no `recent_fight`.
+        // Note: damaged walls also satisfy `damaged_own_city`, so this checks `city_falling_to`
+        // and `credible_incoming_pressure` both fire under walls-failing siege pressure.
         let mut s_byz = war_state(40, false);
         s_byz.players[0].faction = Faction::Byzantium;
         let second_settler = spawn_unit(
@@ -9961,11 +9962,11 @@ mod tests {
         p_byz.difficulty = legatum_core::AiDifficulty::Hard;
         assert!(
             p_byz.city_falling_to(enemy) && !p_byz.enemy_near_home_pressure(enemy),
-            "control: Byzantium walls-failing capital isolates city_falling_to"
+            "control: Byzantium walls-failing capital triggers city_falling_to without enemy_near_home_pressure"
         );
         assert!(
             p_byz.credible_incoming_pressure(enemy),
-            "city_falling_to alone must make credible_incoming_pressure true"
+            "walls-failing Byzantium capital must trigger credible_incoming_pressure"
         );
     }
 
