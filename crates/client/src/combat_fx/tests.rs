@@ -146,10 +146,12 @@ fn shots_land_then_units_move_then_the_clash_kills() {
     // Both steps are one glide, and it ends where the unit fights from.
     let glides = &plan.moves[&spear];
     assert_eq!((glides.len(), glides[0].path.len()), (1, 3));
-    assert_eq!(glides[0].t0, plan.volley);
+    // He sets off while the Archer shoots, by the round the blow has to itself, and has arrived when it lands.
+    assert!((glides[0].t0 - (plan.volley - plan.step_ms)).abs() < 1e-6);
     assert_eq!(step_pos(glides, plan.total), world(h(5, 4)));
     let clash = &plan.clashes[0];
-    assert!(clash.lunge && clash.t > plan.volley);
+    assert!(clash.lunge && clash.t > plan.volley && clash.t > hit);
+    assert_eq!(step_pos(glides, clash.t), world(h(5, 4)));
     assert!(fx_units(&plan, clash.t).shift.contains_key(&spear));
     assert!(
         fx_units(&plan, clash.t + 30.0).shift.contains_key(&foe),

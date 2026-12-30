@@ -957,8 +957,35 @@ pub(crate) fn determinize_with(
         player.explored = explored;
         player.tile_memory = memory;
     }
+    grant_known_sight(&mut state, view);
     legatum_core::visibility::update_explored(&mut state);
     state
+}
+
+/// Keep in sight, for this turn only, each rival unit the view shows on a visible tile that nothing
+/// rebuilt here sees, such as one that attacked us from the fog. Uses the rules' own one-tile,
+/// one-turn sight (`visibility::settle_attack_reveals`), so a playout can return fire and then loses it.
+pub(crate) fn grant_known_sight(state: &mut GameState, view: &PlayerView) {
+    let team = state.team_of(view.me);
+    let Some(last_turn) = state.turn.checked_sub(1) else {
+        return;
+    };
+    let mut seen = None;
+    for u in &view.units {
+        if view.team_of(u.owner) == team || !view.tile(u.pos).is_some_and(|t| t.visible) {
+            continue;
+        }
+        let Some(pos) = state.units.get(&u.id).map(|unit| unit.pos) else {
+            continue;
+        };
+        let seen = seen.get_or_insert_with(|| legatum_core::visibility::visible_tiles(state, team));
+        if state.map.index(pos).is_some_and(|i| !seen.get(i)) {
+            let unit = state.units.get_mut(&u.id).expect("unit from the view");
+            unit.attack_revealed_to = [team].into();
+            unit.attack_revealed_turn = Some(last_turn);
+            unit.attack_revealed_at = Some(pos);
+        }
+    }
 }
 
 fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
@@ -1106,6 +1133,7 @@ pub(crate) fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
         created_turn: u.created_turn.unwrap_or(1),
         attack_revealed_to: BTreeSet::new(),
         attack_revealed_turn: None,
+        attack_revealed_at: None,
     }
 }
 
@@ -1141,6 +1169,7 @@ pub(crate) fn fresh_unit(
         created_turn: 1,
         attack_revealed_to: BTreeSet::new(),
         attack_revealed_turn: None,
+        attack_revealed_at: None,
     }
 }
 
