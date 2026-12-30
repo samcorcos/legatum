@@ -2586,6 +2586,33 @@ impl PlayerView {
         !bridged
     }
 
+    /// Movement points `u` (owned by `self.me`) will have at the start of a turn on `at`, once
+    /// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn
+    /// bonus. (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for
+    /// any unit that attacked, fired, or exhausted its moves.)
+    pub(crate) fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
+        if u.max_moves <= 0 {
+            return 0;
+        }
+        let bonus = match self.tile(at) {
+            Some(t) if t.road != 0 => {
+                if self.research.known.contains(&TechId::Railways) {
+                    crate::data::RAILWAY_MOVES
+                } else {
+                    crate::data::ROAD_MOVES
+                }
+            }
+            Some(t)
+                if t.terrain
+                    .is_some_and(|t| self.rule_experiments.embarked_on(t)) =>
+            {
+                crate::data::COAST_MOVES
+            }
+            _ => 0,
+        };
+        u.max_moves + bonus
+    }
+
     /// What `u` pays to step from `from` into explored tile `to`: `tile_move_cost_for` under
     /// its own unit rules, including unbridged river crossing cost (`+1`, waived when both sides
     /// have roads), or `None` when impassable or unexplored. Shore transitions (Coast embarkation

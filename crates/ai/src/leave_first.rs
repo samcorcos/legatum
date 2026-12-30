@@ -6,13 +6,13 @@
 //! out; the same choice next turn declares. One place covers every plan that can start a War.
 
 use crate::plan::PlanKind;
-use legatum_core::data::COAST_MOVES;
 use legatum_core::diplomacy::DiplomaticAction;
+use legatum_core::rules::movement::quickest_way;
 use legatum_core::rules::units::order_unit;
 use legatum_core::view::{PlayerView, UnitView};
-use legatum_core::{Hex, Order, TeamId, Terrain, UnitId};
+use legatum_core::{Hex, Order, TeamId, UnitId};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use std::collections::BTreeSet;
 
 /// Declaring War or answering a call to arms: the choices the planner may make early. An
 /// Alliance that would start a War stays blocked, as its other side can't wait for us.
@@ -170,7 +170,8 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         .collect();
     // The unit nearest a way out takes it first, so it never stands in another's way.
     let nobody = BTreeSet::new();
-    let steps = |u: &UnitView| way_out(view, u, &enemy_teams, &nobody).map(|w| w.path.len());
+    let steps =
+        |u: &UnitView| way_out(view, u, &enemy_teams, &nobody).map(|w| w.turns.concat().len());
     waiting.sort_by_cached_key(|u| steps(u).unwrap_or(usize::MAX));
     let army_outside = view
         .units
@@ -197,7 +198,8 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         // The only way out needs our own units to make room, or it is never free.
         let on_way = |o: &&UnitView| {
             o.owner == view.me
-                && (route.as_ref()).is_some_and(|w| w.needs_room && w.path.contains(&o.pos))
+                && (route.as_ref())
+                    .is_some_and(|w| w.needs_room && w.turns.concat().contains(&o.pos))
         };
         for o in view.units.iter().filter(on_way) {
             let moving = orders.iter().any(|order| {
@@ -213,10 +215,9 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         // would hold the War up for good, so any soldier outside is enough. One whose way out
         // others take this turn only waits.
         let sealed = route.is_none() && way_out(view, u, &enemy_teams, &nobody).is_none();
-        let late = (route.as_ref()).is_some_and(|w| {
-            deadline
-                .is_some_and(|left| w.path.len() as i32 > (left - 1).max(0) * u.max_moves.max(1))
-        });
+        // The War needs a turn of its own once the unit is out.
+        let late = (route.as_ref())
+            .is_some_and(|w| deadline.is_some_and(|left| w.turns.len() as i32 > left - 1));
         let left_to_fight = if sealed { 0 } else { army_inside };
         let give_up = (sealed || late)
             && leaving.contains(&u.id)
@@ -224,8 +225,8 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         orders.push(match route {
             _ if give_up => Order::DisbandUnit { unit: u.id },
             Some(way) => {
-                taken.insert(*way.path.last().expect("a way out has a step"));
-                way.order(u.id)
+                taken.extend(way.turns.iter().flatten().next_back());
+                way.order(view, u.id)
             }
             None => Order::SkipUnit { unit: u.id },
         });
@@ -234,169 +235,63 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
 
 /// A route out of the enemies' land.
 struct WayOut {
-    path: Vec<Hex>,
-    /// How much of `path` can be ordered now, at least one step: up to the last known tile the
-    /// unit may stop on. 0 means only the engine can route the first move, into unknown land.
-    known: usize,
+    /// The tiles it enters on each turn.
+    turns: Vec<Vec<Hex>>,
     /// It holds only if our own units standing on it move.
     needs_room: bool,
 }
 
 impl WayOut {
-    fn order(self, unit: UnitId) -> Order {
-        let mut path = self.path;
-        if self.known == 0 {
-            let to = *path.last().expect("a way out has a step");
-            return Order::MoveUnit { unit, to };
+    /// This turn's part of the route.
+    fn order(mut self, view: &PlayerView, unit: UnitId) -> Order {
+        let mut path = self.turns.swap_remove(0);
+        let to = *path.last().expect("a way out has a step");
+        // Into unexplored land: first up to its edge, to see it.
+        if view.tile(to).is_some_and(|t| t.terrain.is_none()) {
+            path.pop();
+            let taken = |h: &Hex| {
+                view.units.iter().any(|u| u.pos == *h) || view.cities.iter().any(|c| c.pos == *h)
+            };
+            if path.last().is_none_or(taken) {
+                return Order::MoveUnit { unit, to };
+            }
         }
-        path.truncate(self.known);
         Order::MoveUnitPath {
             unit,
-            to: path[self.known - 1],
+            to: path[path.len() - 1],
             path,
             stop_on_block: true,
         }
     }
 }
 
-/// The cheapest route to a free tile outside the land of `enemies`: over known tiles if there is
-/// one, else into unexplored land, which may be a way out. Our own units are asked to make room
-/// only when nothing else works.
+/// The quickest way to a free tile outside the land of `enemies`, by the movement rules
+/// (`quickest_way`): over known tiles if there is one, else into unexplored land, which may be a
+/// way out. Our own units are asked to make room only when nothing else works.
 fn way_out(
     view: &PlayerView,
     u: &UnitView,
     enemies: &BTreeSet<TeamId>,
     taken: &BTreeSet<Hex>,
 ) -> Option<WayOut> {
+    let free = |h: Hex| {
+        !taken.contains(&h) && !(view.units.iter()).any(|o| o.pos == h && o.military == u.military)
+    };
     [(false, false), (true, false), (false, true), (true, true)]
         .into_iter()
-        .find_map(|(explore, make_room)| search(view, u, enemies, taken, explore, make_room))
-}
-
-/// What the movement rules let a unit do on a tile (`rules::movement`, `RoundRouting::flags_for`).
-#[derive(Clone, Copy, PartialEq)]
-enum Footing {
-    Stop,
-    /// An allied city, or a tile of a friend of the unit's own layer: passed in one move with the
-    /// tile beyond, never stopped on (`path::hop`).
-    Cross,
-    Closed,
-}
-
-fn footing(view: &PlayerView, u: &UnitView, at: Hex, make_room: bool) -> Footing {
-    let friend = |o| view.same_team(u.owner, o) || view.allied(u.owner, o);
-    let city = view.cities.iter().find(|c| c.pos == at);
-    let mut footing = match city {
-        Some(c) if view.at_war(u.owner, c.owner) || !friend(c.owner) => return Footing::Closed,
-        Some(c) if !view.same_team(u.owner, c.owner) => Footing::Cross,
-        _ => Footing::Stop,
-    };
-    for o in view.units.iter().filter(|o| o.pos == at && o.id != u.id) {
-        if view.at_war(u.owner, o.owner) || !friend(o.owner) {
-            return Footing::Closed;
-        }
-        let moves_off = make_room && o.owner == view.me && city.is_none();
-        if o.military == u.military && !moves_off {
-            footing = Footing::Cross;
-        }
-    }
-    footing
-}
-
-/// Cheapest first over (tile, moves left to finish a crossing); a tile the unit may stop on has
-/// none left to track.
-fn search(
-    view: &PlayerView,
-    u: &UnitView,
-    enemies: &BTreeSet<TeamId>,
-    taken: &BTreeSet<Hex>,
-    explore: bool,
-    make_room: bool,
-) -> Option<WayOut> {
-    use std::cmp::Reverse;
-    let map = view.tiles.terrain_map(view.width, view.height);
-    let known = |h: Hex| view.tile(h).is_some_and(|t| t.terrain.is_some());
-    let open = |h: Hex| {
-        view.tile(h)
-            .is_some_and(|t| view.passage_allowed(u.owner, u.kind, t.owner))
-    };
-    // Closed borders only let a unit walk towards the nearest way out of them.
-    let exits = (!open(u.pos)).then(|| view.exit_distances(map, open));
-    let border_ok = |a: Hex, b: Hex| {
-        open(b)
-            || !open(a)
-                && exits.as_ref().is_some_and(|d| {
-                    (map.index(a).zip(map.index(b))).is_some_and(|(a, b)| d[b] < d[a])
-                })
-    };
-    let full_moves = |h: Hex| {
-        let coast = (view.tile(h)).is_some_and(|t| t.terrain == Some(Terrain::Coast));
-        u.max_moves + if coast { COAST_MOVES } else { 0 }
-    };
-    let out = |h: Hex| {
-        (view.tile(h)).is_some_and(|t| t.owner.is_none_or(|o| !enemies.contains(&view.team_of(o))))
-            && !taken.contains(&h)
-            && !(view.units.iter()).any(|o| o.pos == h && o.military == u.military)
-    };
-    type At = (Hex, Option<i32>);
-    let start: At = (u.pos, None);
-    let mut best: BTreeMap<At, (i32, At)> = BTreeMap::from([(start, (0, start))]);
-    let mut queue = BinaryHeap::from([Reverse((0, start))]);
-    while let Some(Reverse((cost, here))) = queue.pop() {
-        let (at, crossing) = here;
-        if cost > best[&here].0 {
-            continue;
-        }
-        if here != start && crossing.is_none() && known(at) != explore && out(at) {
-            let mut path: Vec<Hex> = std::iter::successors(Some(here), |s| Some(best[s].1))
-                .take_while(|s| *s != start)
-                .map(|s| s.0)
-                .collect();
-            path.reverse();
-            // A route may come back over a tile it crossed; one order may not.
-            let once = (0..path.len())
-                .take_while(|i| path[*i] != u.pos && !path[..*i].contains(&path[*i]))
-                .count();
-            let stops = |i: &usize| {
-                known(path[*i]) && footing(view, u, path[*i], make_room) == Footing::Stop
+        .find_map(|(explore, needs_room)| {
+            let out = |h: Hex| {
+                view.tile(h).is_some_and(|t| {
+                    t.terrain.is_none() == explore
+                        && t.owner.is_none_or(|o| !enemies.contains(&view.team_of(o)))
+                }) && free(h)
             };
-            let known = (0..once).rev().find(stops).map_or(0, |i| i + 1);
-            return Some(WayOut {
-                path,
-                known,
-                needs_room: make_room,
-            });
-        }
-        if !known(at) {
-            continue;
-        }
-        for next in at.neighbors() {
-            let price = match view.tile(next) {
-                Some(t) if t.terrain.is_none() => explore.then_some(1),
-                _ => view.unit_step_cost_from(u, at, next),
+            let moves_off = |o: &UnitView| {
+                needs_room && o.owner == view.me && !view.cities.iter().any(|c| c.pos == o.pos)
             };
-            let Some(price) = price.filter(|_| border_ok(at, next)) else {
-                continue;
-            };
-            let footing = footing(view, u, next, make_room);
-            // One step is always allowed on full moves; a crossing must be paid for in one turn.
-            let left = match (footing, crossing) {
-                (Footing::Closed, _) => continue,
-                (Footing::Stop, None) => None,
-                (_, budget) => match budget.unwrap_or_else(|| full_moves(at)) - price {
-                    ..0 => continue,
-                    _ if footing == Footing::Stop => None,
-                    left => Some(left),
-                },
-            };
-            let there = (next, left);
-            if best.get(&there).is_none_or(|b| cost + price < b.0) {
-                best.insert(there, (cost + price, here));
-                queue.push(Reverse((cost + price, there)));
-            }
-        }
-    }
-    None
+            let turns = quickest_way(view, u, out, moves_off)?;
+            Some(WayOut { turns, needs_room })
+        })
 }
 
 #[cfg(test)]
@@ -405,8 +300,10 @@ mod tests {
     use legatum_core::game::{blank_game, spawn_unit};
     use legatum_core::state::Map;
     use legatum_core::{
-        GameSetup, GameState, PlayerId, UnitKind, player_view, resolve_turn, validate_orders,
+        GameSetup, GameState, PlayerId, Terrain, UnitKind, player_view, resolve_turn,
+        validate_orders,
     };
+    use std::collections::BTreeMap;
 
     const ME: PlayerId = PlayerId(0);
     const RIVAL: PlayerId = PlayerId(1);
@@ -787,11 +684,10 @@ mod tests {
         let id = spawn_unit(&mut s, ME, UnitKind::Spearman, far);
         let mut orders = vec![declare()];
         leave_first(&player_view(&s, ME), None, &mut orders);
-        let path = orders.iter().find_map(|o| match o {
-            Order::MoveUnitPath { unit, path, .. } if *unit == id => Some(path.len()),
-            _ => None,
-        });
-        assert!(path.is_some_and(|steps| steps > 12), "{orders:?}");
+        assert!(
+            (orders.iter()).any(|o| matches!(o, Order::MoveUnitPath { unit, .. } if *unit == id)),
+            "{orders:?}"
+        );
     }
 
     fn orders_for(s: &GameState) -> Vec<Order> {
@@ -819,7 +715,7 @@ mod tests {
             }
             spawn_unit(&mut s, PlayerId(3), UnitKind::Spearman, h(7, 5));
             let orders = orders_for(&s);
-            assert_eq!(engine_finds_a_way(&s, unit), !hills);
+            assert_eq!(engine_turns_out(&s, unit, &[1, 2]).is_some(), !hills);
             if hills {
                 assert_eq!(orders, [Order::DisbandUnit { unit }]);
                 continue;
@@ -847,41 +743,132 @@ mod tests {
         assert_ne!(at, h(25, 10));
     }
 
-    /// Whether the engine can walk `unit` to a tile outside the land of `RIVAL` and empire 2 by
-    /// any row of legal orders while everyone else stands still.
-    fn engine_finds_a_way(s: &GameState, unit: UnitId) -> bool {
-        let out = |at: Hex| !matches!(s.map.get(at).unwrap().owner, Some(PlayerId(1 | 2)));
-        let mut seen = BTreeSet::from([s.units[&unit].pos]);
-        let mut next: Vec<Hex> = seen.iter().copied().collect();
-        while let Some(from) = next.pop() {
-            let mut at_from = s.clone();
-            at_from.units.get_mut(&unit).unwrap().pos = from;
-            for to in from.within(4) {
-                let order = [Order::MoveUnit { unit, to }];
-                if s.map.get(to).is_none()
-                    || seen.contains(&to)
-                    || !validate_orders(&at_from, ME, &order).is_empty()
-                {
-                    continue;
-                }
-                let moved = resolve_turn(&at_from, &BTreeMap::from([(ME, order.to_vec())])).0;
-                let at = moved.units[&unit].pos;
-                if out(at) {
-                    return true;
-                }
-                if seen.insert(at) {
-                    next.push(at);
-                }
-            }
+    /// Two Hills take a Spearman two turns, and the War needs a turn of its own after that.
+    #[test]
+    fn a_way_out_that_leaves_no_turn_for_the_war_is_not_walked() {
+        let mut s = open_land();
+        let unit = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        wall_in(&mut s, &[h(8, 5), h(7, 5), h(6, 5)]);
+        for at in [h(7, 5), h(6, 5)] {
+            s.map.get_mut(at).unwrap().terrain = Terrain::Hills;
         }
-        false
+        for (turns_needed, walks) in [(3, false), (4, true)] {
+            let mut view = player_view(&s, ME);
+            about_to_win(&mut view, turns_needed);
+            let mut orders = vec![declare()];
+            leave_first(&view, None, &mut orders);
+            let gives_up = orders == [Order::DisbandUnit { unit }];
+            assert_eq!(gives_up, !walks, "{turns_needed}: {orders:?}");
+        }
     }
 
-    /// Small random maps, with mountains, water, borders, allied, neutral and rival units in the
-    /// way: whenever the AI gives a unit up, the engine has no legal way out for it either.
+    /// A road gives a unit that starts on it one more move, so three tiles take one turn.
     #[test]
-    fn no_unit_with_a_legal_way_out_is_ever_given_up() {
-        let (mut given_up, mut walked) = (0, 0);
+    fn a_way_out_along_a_road_is_walked_in_a_hold() {
+        let mut s = open_land();
+        s.players[0].faction = legatum_core::Faction::India;
+        let unit = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        wall_in(&mut s, &[h(8, 5), h(7, 5), h(6, 5), h(5, 5)]);
+        s.map.get_mut(h(6, 5)).unwrap().owner = Some(RIVAL);
+        legatum_core::roads::connect(&mut s.map, h(8, 5), &[h(5, 5)]);
+        legatum_core::rules::units::reset_turn(&mut s);
+        let mut view = player_view(&s, ME);
+        about_to_win(&mut view, 3);
+        let mut orders = vec![declare()];
+        leave_first(&view, None, &mut orders);
+        let next = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
+        assert_eq!(next.units.get(&unit).map(|u| u.pos), Some(h(5, 5)));
+    }
+
+    /// A Settler of an empire we fight, alone on the only way out, is captured on the way; a
+    /// guarded one is an enemy army in the way.
+    #[test]
+    fn a_soldier_leaves_by_capturing_a_lone_enemy_settler() {
+        for guarded in [false, true] {
+            let (mut s, unit) = defended();
+            for r in &mut s.diplomacy.as_mut().unwrap().relations {
+                if r.between(TeamId(0), TeamId(3)) {
+                    r.state = legatum_core::diplomacy::RelationState::War;
+                }
+            }
+            wall_in(&mut s, &[h(8, 5), h(7, 5)]);
+            s.map.get_mut(h(7, 5)).unwrap().owner = None;
+            spawn_unit(&mut s, PlayerId(3), UnitKind::Settler, h(7, 5));
+            if guarded {
+                spawn_unit(&mut s, PlayerId(3), UnitKind::Spearman, h(7, 5));
+            }
+            let orders = orders_for(&s);
+            if guarded {
+                assert_eq!(orders, [Order::DisbandUnit { unit }]);
+                continue;
+            }
+            let next = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
+            assert_eq!(next.units.get(&unit).map(|u| u.pos), Some(h(7, 5)));
+        }
+    }
+
+    /// The fewest turns in which the engine can bring `unit` to a tile outside the land of
+    /// `enemies` by any row of legal orders that attacks nobody, while everyone else stands still.
+    /// Passing friendly units from a road is left out: the engine plans it without the road's
+    /// extra move, but sometimes makes it with that move when nothing else leads through.
+    fn engine_turns_out(s: &GameState, unit: UnitId, enemies: &[u8]) -> Option<usize> {
+        let mut seen = BTreeSet::from([s.units[&unit].pos]);
+        let mut next: Vec<Hex> = seen.iter().copied().collect();
+        for turn in 1.. {
+            for from in std::mem::take(&mut next) {
+                let mut at_from = s.clone();
+                // Whoever stood there was captured on the way in.
+                at_from
+                    .units
+                    .retain(|_, u| u.pos != from || u.owner == ME || !s.at_war(ME, u.owner));
+                at_from.units.get_mut(&unit).unwrap().pos = from;
+                for to in from.within(5) {
+                    let guarded = |u: &legatum_core::state::Unit| {
+                        u.pos == to
+                            && s.at_war(ME, u.owner)
+                            && legatum_core::rules::is_military(u.kind)
+                    };
+                    let order = [Order::MoveUnit { unit, to }];
+                    if s.map.get(to).is_none()
+                        || seen.contains(&to)
+                        || at_from.units.values().any(guarded)
+                        || s.city_at(to).is_some_and(|c| s.at_war(ME, c.owner))
+                        || !validate_orders(&at_from, ME, &order).is_empty()
+                    {
+                        continue;
+                    }
+                    let (moved, events) =
+                        resolve_turn(&at_from, &BTreeMap::from([(ME, order.to_vec())]));
+                    let passed_from_road = events.iter().any(|e| {
+                        matches!(e, legatum_core::Event::UnitMoved { unit: u, from, to, .. }
+                            if *u == unit && from.distance(*to) > 1 && s.map.is_road(*from))
+                    });
+                    if passed_from_road {
+                        continue;
+                    }
+                    let at = moved.units[&unit].pos;
+                    let owner = s.map.get(at).unwrap().owner;
+                    if at != from && owner.is_none_or(|o| !enemies.contains(&o.0)) {
+                        return Some(turn);
+                    }
+                    if seen.insert(at) {
+                        next.push(at);
+                    }
+                }
+            }
+            if next.is_empty() {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// Small random maps, with mountains, water, roads, borders, and allied, neutral, rival and
+    /// enemy units in the way: the turns out are the engine's own, and whenever the AI gives a
+    /// unit up, the engine has no legal way out for it either.
+    #[test]
+    fn the_way_out_is_the_engines_own() {
+        let (mut given_up, mut walked, mut timed, mut slow) = (0, 0, 0, 0);
         for seed in 0..2_000u64 {
             let mut rng = legatum_core::rng::Rng::new(seed);
             let mut roll = |n: i64| rng.range(0, n - 1);
@@ -925,6 +912,10 @@ mod tests {
                         _ => None,
                     };
                 }
+                if roll(5) == 0 && s.map.get(at).unwrap().terrain.is_land() {
+                    s.map.get_mut(at).unwrap().road = 1;
+                    s.map.roaded = true;
+                }
                 s.players[0].explored.set(i);
             }
             let teams = s.teams();
@@ -937,8 +928,10 @@ mod tests {
                 }
             }
             for r in &mut d.relations {
-                // Half the time 2 defends the target; 3 is our ally.
-                if r.between(TeamId(0), TeamId(3))
+                // Half the time 2 defends the target; 3 is our ally or our enemy.
+                if r.between(TeamId(0), TeamId(3)) && seed % 3 == 0 {
+                    r.state = legatum_core::diplomacy::RelationState::War;
+                } else if r.between(TeamId(0), TeamId(3))
                     || r.between(TeamId(1), TeamId(2)) && seed % 2 == 0
                 {
                     r.state = legatum_core::diplomacy::RelationState::Alliance;
@@ -964,12 +957,50 @@ mod tests {
             if !blocked {
                 continue;
             }
+            let enemies: &[u8] = if seed % 2 == 0 { &[1, 2] } else { &[1] };
+            if seed % 8 == 0 {
+                let view = player_view(&s, ME);
+                // Nobody can plan around a unit hidden by the fog.
+                let mut known = s.clone();
+                (known.units).retain(|id, _| view.units.iter().any(|u| u.id == *id));
+                let teams = enemies.iter().map(|e| TeamId(*e)).collect();
+                for u in view.units.iter().filter(|u| u.owner == ME) {
+                    let owner = s.map.get(u.pos).unwrap().owner;
+                    if owner.is_none_or(|o| !enemies.contains(&o.0)) {
+                        continue;
+                    }
+                    let ours = way_out(&view, u, &teams, &BTreeSet::new())
+                        .filter(|w| !w.needs_room)
+                        .map(|w| w.turns);
+                    let engine = engine_turns_out(&known, u.id, enemies);
+                    let what = format!("seed {seed}: {:?} at {:?}", u.kind, u.pos);
+                    let Some(turns) = ours else {
+                        assert_eq!(engine, None, "{what}");
+                        continue;
+                    };
+                    assert!(engine.is_none_or(|e| turns.len() <= e), "{what}");
+                    let mut walk = known.clone();
+                    for path in &turns {
+                        let order = [Order::MoveUnitPath {
+                            unit: u.id,
+                            to: path[path.len() - 1],
+                            path: path.clone(),
+                            stop_on_block: true,
+                        }];
+                        assert!(validate_orders(&walk, ME, &order).is_empty(), "{what}");
+                        walk = resolve_turn(&walk, &BTreeMap::from([(ME, order.to_vec())])).0;
+                        assert_eq!(walk.units[&u.id].pos, path[path.len() - 1], "{what}");
+                    }
+                    timed += 1;
+                    slow += usize::from(turns.len() > 1);
+                }
+            }
             for o in orders_for(&s) {
                 match o {
                     Order::DisbandUnit { unit } => {
                         given_up += 1;
                         assert!(
-                            !engine_finds_a_way(&s, unit),
+                            engine_turns_out(&s, unit, enemies).is_none(),
                             "seed {seed}: {:?} at {:?} could walk out",
                             s.units[&unit].kind,
                             s.units[&unit].pos
@@ -981,8 +1012,8 @@ mod tests {
             }
         }
         assert!(
-            given_up > 50 && walked > 200,
-            "{given_up} given up, {walked} walked"
+            given_up > 50 && walked > 200 && timed > 100 && slow > 20,
+            "{given_up} given up, {walked} walked, {timed} timed, {slow} over a turn"
         );
     }
 }

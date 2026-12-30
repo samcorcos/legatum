@@ -98,8 +98,10 @@ use crate::path;
 use crate::rng::purpose;
 use crate::state::{GameState, Unit};
 use crate::types::*;
+use crate::view::{PlayerView, UnitView};
 use crate::visibility;
-use std::collections::{BTreeMap, BTreeSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 pub(crate) enum TurnStart<'a> {
     BTree(&'a BTreeMap<UnitId, Hex>),
@@ -1432,6 +1434,70 @@ struct RoundOcc {
     civ_bits: u8,
 }
 
+const REL_SAME: u8 = 1;
+const REL_ALLIED: u8 = 2;
+const REL_HOSTILE: u8 = 4;
+
+impl RoundOcc {
+    /// What this tile is to a mover of the `military` layer, given its relation (`REL_*`) to
+    /// each owner. The one statement of who blocks a route and who may be passed.
+    #[inline(always)]
+    fn bits_for(self, military: bool, rel: impl Fn(PlayerId) -> u8) -> u8 {
+        let mut bit = 0u8;
+        if let Some(co) = self.city_owner {
+            let r = rel(co);
+            if (r & REL_HOSTILE) != 0 {
+                bit |= BIT_AVOID | BIT_HOSTILE;
+            } else if (r & REL_ALLIED) != 0 {
+                bit |= BIT_PASSABLE_CITY;
+            } else if (r & REL_SAME) == 0 {
+                bit |= BIT_AVOID;
+            }
+        }
+        if let Some(mo) = self.mil_owner {
+            let r = rel(mo);
+            if (r & REL_HOSTILE) != 0 {
+                bit |= BIT_AVOID | BIT_HOSTILE;
+            } else if (r & (REL_SAME | REL_ALLIED)) == 0 {
+                bit |= BIT_AVOID;
+            }
+        }
+        if let Some(co) = self.civ_owner {
+            let r = rel(co);
+            if (r & REL_HOSTILE) != 0 {
+                bit |= BIT_AVOID | BIT_HOSTILE;
+            } else if (r & (REL_SAME | REL_ALLIED)) == 0 {
+                bit |= BIT_AVOID;
+            }
+        }
+        let (same_layer_owner, layer_bits) = if military {
+            (self.mil_owner, self.mil_bits)
+        } else {
+            (self.civ_owner, self.civ_bits)
+        };
+        if let Some(fo) = same_layer_owner {
+            let r = rel(fo);
+            if (r & (REL_SAME | REL_ALLIED)) != 0 {
+                let same_team = (r & REL_SAME) != 0;
+                let allied = (r & REL_ALLIED) != 0;
+                let is_mover = (layer_bits & OCC_MOVER) != 0;
+                let is_staying = (layer_bits & OCC_STAYING) != 0;
+                if allied || !is_mover || is_staying {
+                    bit |= BIT_PASSABLE_FRIEND;
+                }
+                // A friend sure to clear its tile is no risk: plan it as a free tile.
+                if is_mover && !is_staying && same_team && (layer_bits & OCC_CLEARING) == 0 {
+                    bit |= BIT_LEAVING;
+                }
+                if !is_mover && (layer_bits & OCC_GOTO) != 0 && same_team {
+                    bit |= BIT_WAITING;
+                }
+            }
+        }
+        bit
+    }
+}
+
 /// Border-open bitmaps, compact L1 tile-info words (river mask + road/coast/rough + base cost),
 /// and egress distance tables cached across movement rounds within one turn. Invalidated
 /// whenever a round captures/burns a city or explores a ruin (which can claim territory).
@@ -1625,9 +1691,6 @@ impl RoundRouting {
         if let Some(pos) = self.flags.iter().position(|&(k, _)| k == key) {
             return self.flags[pos].1.as_slice();
         }
-        const REL_SAME: u8 = 1;
-        const REL_ALLIED: u8 = 2;
-        const REL_HOSTILE: u8 = 4;
         let rel_idx = match self.rels.iter().position(|&(o, _)| o == owner) {
             Some(pos) => pos,
             None => {
@@ -1667,58 +1730,7 @@ impl RoundRouting {
         flags.clear();
         flags.extend_from_slice(open);
         for &o in &self.occ {
-            let mut bit = 0u8;
-            if let Some(co) = o.city_owner {
-                let r = rel[co.0 as usize];
-                if (r & REL_HOSTILE) != 0 {
-                    bit |= BIT_AVOID | BIT_HOSTILE;
-                } else if (r & REL_ALLIED) != 0 {
-                    bit |= BIT_PASSABLE_CITY;
-                } else if (r & REL_SAME) == 0 {
-                    bit |= BIT_AVOID;
-                }
-            }
-            if let Some(mo) = o.mil_owner {
-                let r = rel[mo.0 as usize];
-                if (r & REL_HOSTILE) != 0 {
-                    bit |= BIT_AVOID | BIT_HOSTILE;
-                } else if (r & (REL_SAME | REL_ALLIED)) == 0 {
-                    bit |= BIT_AVOID;
-                }
-            }
-            if let Some(co) = o.civ_owner {
-                let r = rel[co.0 as usize];
-                if (r & REL_HOSTILE) != 0 {
-                    bit |= BIT_AVOID | BIT_HOSTILE;
-                } else if (r & (REL_SAME | REL_ALLIED)) == 0 {
-                    bit |= BIT_AVOID;
-                }
-            }
-            let (same_layer_owner, layer_bits) = if military {
-                (o.mil_owner, o.mil_bits)
-            } else {
-                (o.civ_owner, o.civ_bits)
-            };
-            if let Some(fo) = same_layer_owner {
-                let r = rel[fo.0 as usize];
-                if (r & (REL_SAME | REL_ALLIED)) != 0 {
-                    let same_team = (r & REL_SAME) != 0;
-                    let allied = (r & REL_ALLIED) != 0;
-                    let is_mover = (layer_bits & OCC_MOVER) != 0;
-                    let is_staying = (layer_bits & OCC_STAYING) != 0;
-                    if allied || !is_mover || is_staying {
-                        bit |= BIT_PASSABLE_FRIEND;
-                    }
-                    // A friend sure to clear its tile is no risk: plan it as a free tile.
-                    if is_mover && !is_staying && same_team && (layer_bits & OCC_CLEARING) == 0 {
-                        bit |= BIT_LEAVING;
-                    }
-                    if !is_mover && (layer_bits & OCC_GOTO) != 0 && same_team {
-                        bit |= BIT_WAITING;
-                    }
-                }
-            }
-            flags[o.idx] |= bit;
+            flags[o.idx] |= o.bits_for(military, |p| rel[p.0 as usize]);
         }
         self.flags.push((key, flags));
         self.flags.last().expect("pushed").1.as_slice()
@@ -2183,6 +2195,152 @@ fn next_step(
         return None;
     }
     route.map(StepRoute::Multi)
+}
+
+/// The quickest way for `u` to end a move on a tile where `goal` holds, as the tiles it enters on
+/// each turn, or None if no row of legal moves gets there. Everyone else stands still, except
+/// `gone` units, which count as moved away. It plays the rules above over what `view` knows:
+/// tiles (`RoundOcc::bits_for`), step costs, borders, crossings and each turn's starting moves.
+/// A lone hostile civilian may be captured, which ends the turn; nothing else is attacked. An
+/// unexplored tile can only be the goal, priced at one move.
+pub fn quickest_way(
+    view: &PlayerView,
+    u: &UnitView,
+    goal: impl Fn(Hex) -> bool,
+    gone: impl Fn(&UnitView) -> bool,
+) -> Option<Vec<Vec<Hex>>> {
+    let map = view.tiles.terrain_map(view.width, view.height);
+    let open = |h: Hex| {
+        view.tile(h)
+            .is_some_and(|t| view.passage_allowed(u.owner, u.kind, t.owner))
+    };
+    let exits = (!open(u.pos)).then(|| view.exit_distances_for(map, u.owner, open));
+    let rel = |p: PlayerId| {
+        let hostile = if view.at_war(u.owner, p) {
+            REL_HOSTILE
+        } else {
+            0
+        };
+        hostile
+            | if view.same_team(u.owner, p) {
+                REL_SAME
+            } else if view.allied(u.owner, p) {
+                REL_ALLIED
+            } else {
+                0
+            }
+    };
+    let mut occupied: BTreeMap<Hex, RoundOcc> = BTreeMap::new();
+    let empty = RoundOcc {
+        idx: 0,
+        city_owner: None,
+        mil_owner: None,
+        mil_bits: 0,
+        civ_owner: None,
+        civ_bits: 0,
+    };
+    for c in view.cities.iter() {
+        occupied.entry(c.pos).or_insert(empty).city_owner = Some(c.owner);
+    }
+    for o in view.units.iter().filter(|o| o.id != u.id && !gone(o)) {
+        let at = occupied.entry(o.pos).or_insert(empty);
+        if o.military {
+            at.mil_owner = Some(o.owner);
+        } else {
+            at.civ_owner = Some(o.owner);
+        }
+    }
+
+    // (tile, moves left, crossing), cheapest first by (turn, steps). `crossing` is set on a tile it
+    // may pass but not stop on: the moves a road gave, which can't pay for a crossing
+    // (`path::crossing_faults_with_bonus`) and are back once it lands.
+    type At = (Hex, i32, Option<i32>);
+    let fresh = |h: Hex| (h, view.next_turn_moves(u, h), None);
+    let road = |h: Hex| view.tile(h).is_some_and(|t| t.road != 0);
+    let start: At = fresh(u.pos);
+    let mut best: BTreeMap<At, ((i32, i32), At)> = BTreeMap::from([(start, ((0, 0), start))]);
+    let mut queue = BinaryHeap::from([Reverse(((0, 0), start))]);
+    while let Some(Reverse((cost, here))) = queue.pop() {
+        let (at, moves, crossing) = here;
+        if cost > best[&here].0 {
+            continue;
+        }
+        if at != u.pos && crossing.is_none() && goal(at) {
+            let mut row: Vec<At> =
+                std::iter::successors(Some(here), |s| (*s != start).then(|| best[s].1)).collect();
+            row.reverse();
+            let mut turns = vec![vec![]];
+            for step in row.windows(2) {
+                if step[0].0 == step[1].0 {
+                    turns.push(vec![]);
+                } else {
+                    turns.last_mut().expect("a turn").push(step[1].0);
+                }
+            }
+            return Some(turns);
+        }
+        let mut next = Vec::with_capacity(7);
+        if crossing.is_none() {
+            next.push(((cost.0 + 1, cost.1), fresh(at)));
+        }
+        for to in at.neighbors() {
+            let price = match view.tile(to) {
+                Some(t) if t.terrain.is_none() => goal(to).then_some(1),
+                _ => view.unit_step_cost_from(u, at, to),
+            };
+            let border = || path::border_step(map, at, to, open, exits.as_deref());
+            let Some(price) = price.filter(|_| border()) else {
+                continue;
+            };
+            let tile = occupied.get(&to).copied().unwrap_or(empty);
+            let bits = tile.bits_for(u.military, rel);
+            // Never from closed land, and never as the landing of a crossing.
+            let capture = u.military
+                && crossing.is_none()
+                && open(at)
+                && bits & BIT_HOSTILE != 0
+                && tile.city_owner.is_none()
+                && tile.mil_owner.is_none();
+            let pass = bits & (BIT_PASSABLE_CITY | BIT_PASSABLE_FRIEND) != 0;
+            // A civilian can't stop on the tile of another team's soldier, an ally's included.
+            let blocked = !u.military
+                && !pass
+                && (tile.mil_owner).is_some_and(|o| !view.same_team(u.owner, o));
+            if bits & BIT_AVOID != 0 && !capture || blocked {
+                continue;
+            }
+            let held = crossing.unwrap_or_else(|| match pass && road(at) {
+                true => (moves - u.max_moves).max(0),
+                false => 0,
+            });
+            let moves = if crossing.is_none() {
+                moves - held
+            } else {
+                moves
+            };
+            let pays = if pass || crossing.is_some() {
+                moves >= price
+            } else {
+                can_step(moves, u.max_moves, price)
+            };
+            if pays {
+                let left = (moves - price).max(0);
+                let there = match (capture, pass) {
+                    (true, _) => (to, 0, None),
+                    (_, true) => (to, left, Some(held)),
+                    _ => (to, left + held, None),
+                };
+                next.push(((cost.0, cost.1 + 1), there));
+            }
+        }
+        for (cost, there) in next {
+            if best.get(&there).is_none_or(|b| cost < b.0) {
+                best.insert(there, (cost, here));
+                queue.push(Reverse((cost, there)));
+            }
+        }
+    }
+    None
 }
 
 /// The relief of each city tile this round (user, 2026-10-04 and 2026-11-11): every non-ranged
