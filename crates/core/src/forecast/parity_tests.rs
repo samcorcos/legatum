@@ -1110,3 +1110,50 @@ fn recovered_walls_stop_air_overkill_and_held_shots_use_the_surviving_population
         }
     }
 }
+
+/// At the last population a hit does nothing at all: recovered Walls keep their health too, no fight is counted, and
+/// both forecasts say so (#4380).
+#[test]
+fn a_hit_at_the_last_population_leaves_recovered_walls_alone() {
+    use crate::Order;
+    use crate::rules::test_support::{resolve_units, unit};
+    for (population, walls_hit) in [(1, false), (2, true)] {
+        let (mut s, home, c) = recovered_walls(population);
+        let to = s.cities[&c].pos;
+        let bow = unit(&mut s, 0, Archer, to.neighbor(3));
+        crate::rules::air::base_new(&mut s, home, Bomber);
+        let plane = s.aircraft.last().unwrap().id;
+        visibility::update_explored(&mut s);
+        let strike = vec![Order::AirStrike { plane, target: to }];
+        assert_eq!(
+            crate::rules::validate_orders(&s, P0, &strike).is_empty(),
+            walls_hit
+        );
+        let shot = vec![Order::RangedAttack {
+            unit: bow,
+            target: to,
+        }];
+        assert!(crate::rules::validate_orders(&s, P0, &shot).is_empty());
+        let (next, events) = resolve_units(&s, &[(P0, shot)].into());
+        assert_eq!(next.cities[&c].population, 1);
+        assert_eq!(next.cities[&c].walls_hp() < 1000, walls_hit);
+        assert_eq!(next.cities[&c].last_attacked_turn.is_some(), walls_hit);
+        let dealt = events
+            .iter()
+            .find_map(|e| match e {
+                Event::Battle {
+                    damage_to_defender, ..
+                } => Some(*damage_to_defender),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(dealt > 0, walls_hit);
+        let view = player_view(&s, P0);
+        let alone = forecast_attack_mode(&view, bow, to, AttackMode::Ranged).unwrap();
+        assert_eq!(alone.expected_damage_to_defender > 0, walls_hit);
+        assert_eq!(alone.walls.is_some(), walls_hit);
+        let pooled = forecast_city_assault(&view, bow, to, AttackMode::Ranged, &[]).unwrap();
+        assert_eq!(pooled.walls_hp_after, next.cities[&c].walls_hp());
+        assert_eq!(pooled.shares[0].population > 0, walls_hit);
+    }
+}

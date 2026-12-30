@@ -255,10 +255,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         const { population } = enemyCity;
         const hit = afterOrderedHits({ bombard: { population, population_lost: population > 1 ? 1 : 0 } }, view, queuedOrders ?? [], unit.id, at).bombard;
         if (hit?.population_lost === 0) {
-          const why = population > 1 ? `Your other attacks already take ${enemyCity.name} to 1 population.` : `A shot can't kill the last population of ${enemyCity.name}.`;
-          return `${why} This shot hits only an enemy unit that moves in. A melee unit ${takes} the city by walking in.`;
+          const why = population > 1 ? `Your other attacks already take ${enemyCity.name} to 1 population` : `A shot can't kill the last population of ${enemyCity.name}`;
+          return `${why}, so it only hits an enemy who moves in. A melee unit ${takes} the city by walking in.`;
         }
-        return `This shot kills 1 population in ${enemyCity.name}. Walking in ${takes} it instead.`;
+        return `This shot kills 1 population in ${enemyCity.name}. A melee unit ${takes} it by walking in.`;
       }
       // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
       // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.
@@ -293,7 +293,8 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
     // Moving into your own undefended city at 0 health (rules 141): every hit there now kills population.
     const fallen = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, at) && cityExposed(view, c));
-    if (fallen) return `Each hit on ${fallen.name} now kills 1 population. A unit inside takes the hits first.`;
+    if (fallen) return fallen.population <= 1 ? `${fallen.name} is undefended: an enemy melee unit can capture it. A unit inside defends it.`
+      : `Each hit on ${fallen.name} now kills 1 population, down to 1. A unit inside takes the hits first.`;
     // In sight and empty: a camp only remembered may have its guard.
     if (order.type !== 'RangedAttack' && unit.military && emptyCampAt(view, at)) return 'Walking in clears the barbarian camp.';
     const home = nearestCity(view, at);

@@ -30,6 +30,14 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
       if (!f) return f;
       // Shots and strikes already ordered on an empty fallen city leave this one fewer people to hit (#4380).
       f = afterOrderedHits(f, view, accepted, unit, at);
+      // So do the people your other strikes kill once the garrison is dead: the core's pooled fight counts them.
+      if (f.spill && client.assault) {
+        const others = assaultAlongside(view, unit, at, accepted).filter((a) => a.unit !== unit && a.mode === 'Ranged');
+        const pooled = others.length === 0 ? null
+          : wars.length > 0 ? client.assault(view.me, others[0].unit, at, 'Ranged', others, pending, wars) : client.assault(view.me, others[0].unit, at, 'Ranged', others, pending);
+        const population = f.spill.population - (pooled?.shares ?? []).reduce((n, s) => n + (s.population ?? 0), 0);
+        f = { ...f, spill: population > 1 ? { ...f.spill, population } : undefined };
+      }
       if (!f.air_defence) return f;
       const teammate = teammateMayMeetDefence(view, unit, at) || undefined;
       if (airDefenceSpent(view, accepted, unit, at)) return { ...f, air_defence: undefined, air_defence_spent: true, air_defence_teammate: teammate };

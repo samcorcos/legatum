@@ -84,4 +84,18 @@ describe('a forecast for the planned turn', () => {
     const lost = (errors: { index: number }[] = []) => warForecast(client, v, orders, errors).forecast(1, at, 'Ranged')?.bombard?.population_lost;
     expect([lost(), lost([{ index: 0 }])]).toEqual([0, 1]);
   });
+
+  it('two Bombers over a dying garrison promise one population between them in a city of 2 (#4380)', () => {
+    const v = peaceView(), at = { q: 5, r: 3 };
+    v.aircraft = [7, 8].map((id) => ({ id, kind: 'Bomber' as const, owner: 0, city: 1, hp: 100 }));
+    const spill = (population: number, orders: Order[]) => {
+      const assault = vi.fn(() => ({ shares: [{ unit: 7, population: 1 }] }));
+      const client = { forecast: () => ({ ...hit(1, 100), spill: { population, population_lost: 1 } }), assault } as unknown as Parameters<typeof warForecast>[0];
+      return warForecast(client, v, orders).forecast(8, at, 'Ranged')?.spill;
+    };
+    const first: Order[] = [{ type: 'AirStrike', plane: 7, target: at }];
+    expect(spill(2, [])).toEqual({ population: 2, population_lost: 1 });
+    expect(spill(2, first)).toBeUndefined();
+    expect(spill(3, first)).toEqual({ population: 2, population_lost: 1 });
+  });
 });

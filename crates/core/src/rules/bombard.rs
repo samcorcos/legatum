@@ -1,13 +1,14 @@
 //! Ranged fire at what has no defence left. A shot or air strike on a hostile city at 0 HP with
 //! nobody in it kills one population (rules 141), but never the last one: ranged fire stops at
-//! [`POPULATION_FLOOR`], and only a ground unit can finish such a city, by taking it (#4380). A shot
+//! [`POPULATION_FLOOR`], and only a melee unit can finish such a city, by taking it (#4380). A shot
 //! or strike on a barbarian camp with no unit on it destroys the camp.
 //!
 //! The floor holds for every weapon, for any number of hits in one turn, for overkill carried past
 //! a garrison, and for capitals and occupied cities alike: all of them reach the population
 //! through [`apply`]. At the floor an air strike on the empty city is refused
 //! ([`at_floor`], `air::validate_strike`), because it lands before anyone moves and could do nothing.
-//! A ground shot stays legal: it waits for whoever slips in (`battle::HeldShot`).
+//! A ground shot stays legal: it waits for whoever slips in (`battle::HeldShot`). One that finds
+//! nobody does nothing at all, even to Walls that recovered while the city stayed at 0 HP.
 //!
 //! The hits earn no XP (`promotion::city_attack_xp` is 0 for a city already at 0 HP). A garrison
 //! still shields the population: while a military unit of the city's side stands in it, every hit

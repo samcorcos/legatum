@@ -515,7 +515,11 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
                 && let Some(f) =
                     forecast_attack_mode_quiet(view, *unit, *target, AttackMode::Ranged)
             {
-                *committed.entry(*target).or_default() += f.expected_damage_to_defender;
+                // On an empty fallen city commitments count population, as for the strikes above.
+                *committed.entry(*target).or_default() += f
+                    .bombard
+                    .as_ref()
+                    .map_or(f.expected_damage_to_defender, |b| b.population_lost);
             }
         }
     }
@@ -1315,6 +1319,34 @@ mod tests {
             .unwrap()
             .population = 1;
         assert!(air_orders(&two, true).is_empty());
+        // An Archer's shot already ordered takes a city of 2 to its last population: no Bomber follows.
+        let mut mixed = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(2, RIVAL, off(10, 8), 2)
+            .unit(1, ME, UnitKind::Archer, off(8, 8))
+            .aircraft(30, UnitKind::Bomber, 1)
+            .aircraft(31, UnitKind::Bomber, 1)
+            .build();
+        mixed
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .hp = 0;
+        let shot = [Order::RangedAttack {
+            unit: UnitId(1),
+            target: off(10, 8),
+        }];
+        let strikes = |v: &PlayerView| air_orders_with_commitments(v, true, true, &shot);
+        assert!(strikes(&mixed).is_empty());
+        mixed
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .population = 3;
+        assert_eq!(strikes(&mixed), vec![strike(30)]);
         let mut near = ViewBuilder::new(24, 16)
             .faction(Faction::India)
             .city(1, ME, off(5, 8), 3)

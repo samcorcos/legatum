@@ -666,7 +666,8 @@ fn apply_stage(
     // Fights that bombard earn no XP, even when an earlier shot of the same volley emptied the
     // city (the XP plan reads the stage-start HP).
     let mut bombarding: BTreeSet<usize> = BTreeSet::new();
-    // Of those, the hits that found only the last population: they did no damage at all (#4380).
+    // Of those, the hits that found only the last population: they did nothing at all, not even to
+    // Walls that recovered while the city stayed at 0 HP (#4380).
     let mut harmless: BTreeSet<usize> = BTreeSet::new();
     for s in shots.iter() {
         *unit_damage.entry(s.unit).or_default() += s.damage;
@@ -691,7 +692,12 @@ fn apply_stage(
                         }
                     }
                 }
-                let hit = combat::city_hit(front.0, front.1, f.damage_to_defender, f.wall_percent);
+                let damage = if harmless.contains(&index) {
+                    0
+                } else {
+                    f.damage_to_defender
+                };
+                let hit = combat::city_hit(front.0, front.1, damage, f.wall_percent);
                 front.0 -= hit.walls;
                 front.1 -= hit.hp;
                 city_hits[index] = Some(hit);
@@ -797,11 +803,8 @@ fn apply_stage(
             // A city reports what the hit took off its Walls bar, plus the rest of the hit at
             // full rate (unchanged when no Walls stood). A hit that found only the last population
             // did none, so it is no fight either (`scoring::record_fights`).
-            damage_to_defender: if harmless.contains(&index) {
-                0
-            } else {
-                city_hits[index].map_or(f.damage_to_defender, |hit| hit.walls + hit.hp + hit.past)
-            },
+            damage_to_defender: city_hits[index]
+                .map_or(f.damage_to_defender, |hit| hit.walls + hit.hp + hit.past),
             attacker_roll: f.attacker_roll,
             defender_roll: f.defender_roll,
             attacker_hp_after: a.hp.max(0),

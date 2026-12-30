@@ -95,10 +95,12 @@ impl AssaultShare {
         }
     }
 
-    fn bombard(&mut self, population: &mut i32) {
+    /// False when the hit found only the last population, so it did nothing at all.
+    fn bombard(&mut self, population: &mut i32) -> bool {
         let lost = crate::rules::bombard::population_lost(*population, 1);
         *population -= lost;
         self.population = lost as u32;
+        lost > 0
     }
 }
 
@@ -398,7 +400,9 @@ fn run(
             // at a city already empty before the stage are held until after melee.
             if ranged && city == 0 && !garrison_alive_before {
                 if city_before > 0 || h.air {
-                    shares[*i].bombard(&mut population);
+                    if !shares[*i].bombard(&mut population) {
+                        continue;
+                    }
                 } else {
                     held.push(*i);
                     continue;
@@ -582,11 +586,13 @@ fn run(
     }
     if !captured {
         for i in held {
+            if !shares[i].bombard(&mut population) {
+                continue;
+            }
             let h = &hits[i];
             let hit = combat::city_hit(walls, 0, h.city_damage(), h.percent);
             walls -= hit.walls;
             shares[i].walls = hit.walls;
-            shares[i].bombard(&mut population);
         }
     }
     Outcome {

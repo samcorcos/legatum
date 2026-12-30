@@ -3179,6 +3179,20 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
         floored.text,
         "Rome's city Tithe Station lost no population to your bombardment: ranged attacks can't kill the last one"
     );
+    // The shot's own line takes no health off a city that has none.
+    let wasted = format_events(
+        Some(&city_before),
+        &city_after,
+        &complete(vec![city_strike(bombers[0], 0)]),
+    );
+    assert!(
+        wasted[0]
+            .text
+            .ends_with(": no damage (already at 0 health)"),
+        "{}",
+        wasted[0].text
+    );
+    assert_eq!(wasted[0].tone, Tone::Neutral);
     let separate_sack = format_events(
         None,
         &city_after,

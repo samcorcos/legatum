@@ -706,7 +706,9 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     : e.damage_to_attacker;
   const cityAlloc = cityBattleAllocation(e, ctx);
   const s = cityAlloc?.strike ?? null;
-  const totalOnly = cityAlloc !== null && (!cityAlloc.splitKnown || (s!.walls === 0 && s!.hp === 0));
+  // A shot at a city already on its last population did nothing (#4380): no health to take off.
+  const harmless = d.kind === 'City' && e.ranged && e.damage_to_defender === 0 && e.defender_hp_after <= 0;
+  const totalOnly = harmless || cityAlloc !== null && (!cityAlloc.splitKnown || (s!.walls === 0 && s!.hp === 0));
   const wallsHit = !totalOnly && s !== null && s.walls > 0;
   const toDefWalls = wallsHit ? wallsLoss(s!.walls, d.owner, e.attacker_owner, mine, wallsWord) : null;
   const toDefHp = !totalOnly && !omitDefDebit && (s ? s.hp > 0 : true)
@@ -721,7 +723,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const tail = e.ranged ? ". A ranged attack, so the target couldn't hit back." : `, took ${e.damage_to_attacker}.`;
   const carryNote = s && s.past > 0 ? ` (${s.past} carried past 0 health)` : '';
   const damageDetail = totalOnly
-    ? `Dealt ${e.damage_to_defender} damage${cityAlloc!.splitKnown ? ' (city already at 0 health)' : ''}${tail}`
+    ? `Dealt ${e.damage_to_defender} damage${harmless || cityAlloc!.splitKnown ? ' (city already at 0 health)' : ''}${tail}`
     : wallsHit && s!.hp > 0
       ? `Dealt ${s!.walls} to Walls (breached) and ${s!.hp} to city health${carryNote}${tail}`
       : wallsHit
@@ -736,7 +738,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const involved = mine(e.attacker_owner) || mine(d.owner);
   const base = {
     at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner],
-    weight: involved ? 2 as const : 1 as const, tone: battleTone(e, mine), details,
+    weight: involved ? 2 as const : 1 as const, tone: harmless ? 'neutral' as const : battleTone(e, mine), details,
   };
   const both = e.attacker_hp_after > 0 && e.defender_hp_after > 0;
   // Your unit destroyed by a rival (defending, or attacking and falling): the one line for that loss, under Losses (#2097).
@@ -753,8 +755,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
       return line('combat', `${atk} bombarded ${def}${where}${from && `,${from}`}: destroyed`, base);
     }
     let rangedOutcome: string;
-    if (totalOnly && cityAlloc!.splitKnown) {
-      rangedOutcome = `${e.damage_to_defender === 0 ? 'no damage' : defLossText} (already at 0 health)`;
+    if (harmless || (totalOnly && cityAlloc!.splitKnown)) {
+      rangedOutcome = `${harmless ? 'no damage' : defLossText} (already at 0 health)`;
     } else if (e.defender_hp_after <= 0) {
       rangedOutcome = `${defLossText}, ${d.kind === 'City' ? 'the city fell to 0 health' : 'destroyed'}`;
     } else if (wallsHit && s!.hp === 0) {
@@ -1023,7 +1025,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: none ? 'neutral' : mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [over > 0
           ? (mine(e.owner) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
-          : mine(e.owner) ? 'A unit inside takes the hits first.' : none ? 'Capture the city with a melee unit.' : 'Each hit on a city at 0 health with nobody in it kills 1 population, but never its last.'],
+          : mine(e.owner) ? 'A unit inside takes the hits first.' : none ? 'Only a melee unit can capture it.' : 'Each hit on a city at 0 health with nobody in it kills 1 population, but never its last.'],
       });
     }
     case 'CityRazed': {

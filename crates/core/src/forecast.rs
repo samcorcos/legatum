@@ -952,7 +952,13 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
     let city_hp_percent = (matches!(defender, Defender::City { .. })
         && crate::data::city_hp_damage_percent(att.kind) != 100)
         .then(|| crate::data::city_hp_damage_percent(att.kind));
-    let odds = if matches!(defender, Defender::City { .. }) {
+    let bombard = match defender {
+        Defender::City { hp, population, .. } if ranged && hp <= 0 => {
+            Some(BombardForecast::city(population))
+        }
+        _ => None,
+    };
+    let mut odds = if matches!(defender, Defender::City { .. }) {
         let city_odds = primitive_odds_city(
             attacker_strength.total,
             defender_strength.total,
@@ -979,6 +985,12 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         )
     };
 
+    // A hit that finds only the last population does nothing, even to Walls that have recovered.
+    if bombard.as_ref().is_some_and(|b| b.population_lost == 0) {
+        walls = None;
+        odds.exp_to_def = 0;
+    }
+
     Some(BattleForecast {
         attacker_strength,
         defender_strength,
@@ -998,12 +1010,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         spill: None,
         liberated_to: None,
         garrison_at_risk: false,
-        bombard: match defender {
-            Defender::City { hp, population, .. } if ranged && hp <= 0 => {
-                Some(BombardForecast::city(population))
-            }
-            _ => None,
-        },
+        bombard,
     })
 }
 

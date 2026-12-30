@@ -209,7 +209,7 @@ export function ForecastCard({
   const shotAlt = shot && shotM && <div className="forecast-alt" data-testid="forecast-shot-alt">
     {/* The other order for the same target, in one line: one order a turn, so the player picks (pillar 5: nothing chosen silently). */}
     <div className="forecast-alt-head"><b>Or shoot instead</b> <span className="forecast-key">{touch ? 'Ranged Attack, then tap' : 'R, then click'}</span></div>
-    {shotHit ? <div className="forecast-alt-line"><span className="forecast-alt-title">{shotHit.title}.</span> {shotHit.detail} {shotHit.note}</div> : <div className="forecast-alt-line">
+    {shotHit ? <div className="forecast-alt-line"><span className="forecast-alt-title">{shotHit.title}.</span> {shotHit.note}</div> : <div className="forecast-alt-line">
       Strength <b className="num">{shot.attacker_strength.total}</b> vs <b className="num">{shot.defender_strength.total}</b> · <span className={`forecast-alt-title ${shotM.tone}`}>{shotM.headline.title}.</span>{' '}
       <span className={`forecast-outcome ${shotM.headline.tradeTone}`}>{tradeMark(shotM.headline.tradeTone)}{shotM.headline.detail}</span>
     </div>}
