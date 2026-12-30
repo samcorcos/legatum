@@ -1313,7 +1313,8 @@ it('never jumps a winner on his way in, whoever strikes or kills him then', () =
     const f = frame(p, 0, v => { killed(34)(v); v.units[0] = winner; v.units = v.units.filter(u => u.id !== 9 && (!fatal || u.id !== 1)).concat(unit(9, 'Spearman', 1, 35)); });
     const run = player();
     let last: number | undefined, rest = NaN;
-    for (let t = 1700; t < Math.max(at + 900, 1700 + 1500); t += 1000 / 60) {
+    // Until he has arrived and recovered, or has nearly faded away.
+    for (let t = 1700; t < (fatal ? at + 1000 : Math.max(at + 900, 1700 + 1500)); t += 1000 / 60) {
       const row = run.show(f.at(t), 1000 / 60).get(1)!;
       // A glide over a whole hex peaks near a tenth of it a frame. A shove adds a little.
       if (last !== undefined) expect(Math.abs(row.rest.x - last), `${mounted} ${fatal} ${dt} at ${t - 1700}`).toBeLessThan(far / 8);
