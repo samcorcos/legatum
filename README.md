@@ -64,7 +64,7 @@ Everything here is recorded from the running game. The close-up shots hide the l
     <source type="image/avif" srcset="docs/media/loop-siege.avif">
     <img src="docs/media/loop-siege.jpg" alt="A city under siege: its walls are breached and the attackers march in." width="100%">
   </picture>
-  <br><sub><b>Take their cities.</b> Break the walls, storm the city, and hold a rival's capital for a victory point.</sub>
+  <br><sub><b>Take their cities.</b> Break the walls, storm the city, and keep it when Peace is made. A rival's capital is worth a victory point.</sub>
 </p>
 
 <p align="center">
@@ -134,6 +134,7 @@ If you have played *Civilization*, *Old World* or *Humankind*, you already know 
 - **Nine eras and 54 technologies,** from the first archers to modern aircraft. <!-- eras-count -->
 - **An economy that feeds your army.** Turn Iron, Coal, Oil and more into Steel, Munitions, Machines and Microchips. Save them up, spend them on units, or trade them.
 - **War on land and in the air.** Infantry, cavalry, ranged and siege units, and later aircraft. Land units can cross coastal water, but there is no navy.
+- **Wars that end.** A city you capture is only occupied until a Peace decides who keeps it. War wears both sides down, and when either side reaches its limit, Peace follows two turns later.
 - **Diplomacy.** Peace, Alliances, Open Borders and trade. Allies defend each other, and a public warning names whoever is closest to winning.
 - **Solo or online.** Play against one to seven AI empires, or host a game for up to eight players. Put two seats on the same team to play together.
 - **Help when you want it.** An advisor suggests your next step, and you can type a question about your game and get an answer.
