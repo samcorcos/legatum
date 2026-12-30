@@ -115,12 +115,19 @@ fn late_resources_form_reachable_fields_across_map_sizes() {
         ("standard-2p", 48, 32, 2),
         ("standard-6p", 48, 32, 6),
         ("standard-8p", 48, 32, 8),
+        ("teammates", 48, 32, 8),
         ("large-2p", 60, 40, 2),
         ("large-8p", 60, 40, 8),
     ];
     for (name, w, h, players) in presets {
         for seed in [0u64, 1, 7, 9, 42] {
-            let setup = make_industry_setup(seed, w, h, players);
+            let mut setup = make_industry_setup(seed, w, h, players);
+            if name == "teammates" {
+                for player in &mut setup.players[..2] {
+                    player.is_human = true;
+                    player.team = TeamId(0);
+                }
+            }
             let (map, starts) = mapgen::generate(&setup);
             mapgen::validate(&map, &starts)
                 .unwrap_or_else(|e| panic!("{name} seed {seed}: validate failed: {e}"));
