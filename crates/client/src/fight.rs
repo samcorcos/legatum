@@ -624,14 +624,14 @@ fn headline(p: &Ends) -> Headline {
 }
 
 /// Rules 141: nothing left to defend it, so no strengths to compare (TS `bombardText`, a ground shot).
-/// `others`: your other hits on the city this turn, which come off what this one can kill (TS `afterOrderedHits`).
+/// `earlier`: your other hits on the city this turn, which come off what this one can kill (TS `afterOrderedHits`).
 fn bombard_card(
     b: &legatum_core::forecast::BombardForecast,
     city: Option<&CityView>,
-    others: i32,
+    earlier: i32,
 ) -> FightCard {
     let name = city.map_or("the city", |c| c.name.as_str());
-    let earlier = others.min((b.population - 1).max(0));
+    let earlier = earlier.min((b.population - 1).max(0));
     let lost = b.population_lost.min((b.population - 1 - earlier).max(0));
     let (title, detail, note) = if b.camp {
         (
@@ -745,7 +745,7 @@ pub fn later_line(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -
 /// The card for `unit`'s attack on `target`. `f` is the core's forecast of it; `assault` its pooled fight at a city,
 /// this attack's and the others `alongside` found. `f` counts a War declared this turn as made; `view` only one already
 /// queued: War is contact, so counting the one you are asked about would name an empire you have not met (#2805). `others`: your attacks on the same target that `f` and
-/// `assault` leave out; on an empty fallen city, all your other hits on it.
+/// `assault` leave out.
 pub fn fight_card(
     view: &PlayerView,
     unit: &UnitView,
@@ -759,7 +759,14 @@ pub fn fight_card(
     if let Some(b) = &f.bombard
         && assault.and_then(|a| a.sack_gold).is_none()
     {
-        return bombard_card(b, city, others as i32);
+        // The pooled fight lists your other hits on the city; a strike its Air Defence stops kills nobody.
+        let earlier = assault.map_or(others, |a| {
+            a.shares
+                .iter()
+                .filter(|s| s.unit != unit.id && s.ranged && !s.intercepted)
+                .count()
+        });
+        return bombard_card(b, city, earlier as i32);
     }
     let my_faction = faction_of(view, unit.owner);
     let label = unit_name(view, unit.owner, unit.kind);

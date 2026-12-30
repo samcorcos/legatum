@@ -1329,7 +1329,38 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
         "The shot does nothing unless an enemy unit moves in."
     );
     // Your other hits on it count first: one leaves 3 population at 1 after this shot, two leave it nothing.
-    let after = |others| {
+    // A strike the Air Defence stops, and this shot's own share, don't count.
+    let after = |others: usize| {
+        let share = |unit, intercepted| legatum_core::forecast::AssaultShare {
+            unit,
+            kind: UnitKind::Archer,
+            air: false,
+            ranged: true,
+            walls: 0,
+            city_hp: 0,
+            defenders: 0,
+            population: 0,
+            intercepted,
+        };
+        let mut shares = vec![share(u, false), share(UnitId(900), true)];
+        shares.extend((0..others).map(|i| share(UnitId(901 + i as u32), false)));
+        let pooled = CityAssaultForecast {
+            attacks: shares.len() as u32,
+            city_hp: 0,
+            city_hp_after: 0,
+            walls_hp: 0,
+            walls_hp_after: 0,
+            walls_break_chance: 0,
+            capture_chance: 0,
+            can_capture: false,
+            liberated_to: None,
+            garrison_at_risk: false,
+            sack_gold: None,
+            garrison: None,
+            supporters: Vec::new(),
+            shares,
+            reply: 0,
+        };
         let bombard = Some(BombardForecast {
             camp: false,
             population: 3,
@@ -1340,7 +1371,7 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
             bombard,
             ..sample_forecast()
         };
-        let card = fight_card(&v, unit_view(&v, u), to, &f, None, others);
+        let card = fight_card(&v, unit_view(&v, u), to, &f, Some(&pooled), 0);
         (card.title, card.why.detail.text)
     };
     assert_eq!(
