@@ -147,7 +147,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A warlord’s men hold your capital. Find a friend, and ride far to rally your people.",
                 history: "Baron Ungern, a Russian warlord, ruled from Urga, now Ulaanbaatar, and forced Mongolians into his army. When he marched north in 1921, Sükhbaatar’s cavalry broke his advance force. The Red Army helped defeat him, and in July they entered Urga together.",
                 site: &[Frontier(5)],
-                deeds: &[Friends(1), Voyage(8)],
+                deeds: &[Friends(1), Voyage(8), Grow(1)],
                 prize: Prize::Building { building: Factory },
             },
         ],

@@ -166,7 +166,11 @@ pub(super) const TREE: Tree = Tree {
                 why: "Do not give up another street. Hold it, feed it and build up its walls.",
                 history: "At Stalingrad in 1942 soldiers fought over single houses while civilians hid in the cellars. German bombing may have killed 40,000 people. In November Soviet armies met behind the Germans and trapped about 220,000 men, the last of whom surrendered in February.",
                 site: &[River],
-                deeds: &[Garrison { units: 3, turns: 4 }, Fortify(1), Grow(1)],
+                deeds: &[
+                    Garrison { units: 3, turns: 4 },
+                    Fortify(1),
+                    Improve(Farm, 2),
+                ],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
