@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 import { toggleMoveSelected, toggleRangedMode } from '../../commands';
 import { feel } from '../../feel';
-import { unsuppliedShortageName } from '../../industry';
 import { moveCount, movesSentence } from '../../moveWords';
 import { useGame } from '../../store';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
@@ -31,7 +30,7 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
   const m = useUnitCard(unit, view, true);
   const close = () => useGame.getState().select(null);
   const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
-  const strength = m.idleLoss ? m.fullStrength - m.idleLoss : m.fullStrength;
+  const strength = m.strength;
   const head = (
     <>
       {art && <img className="m-mini" src={art} alt="" width={76} height={76} draggable={false} />}
@@ -52,8 +51,8 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
           ? <MovePips moves={m.moves} max={unit.max_moves} bonus={m.moveBonus} />
           : <><Icon name="mark-move" size={14} /><b>{m.moves}</b></>}
       </Tip>
-      {unit.military && strength > 0 && <Tip className="m-st" content={`Strength ${strength} in attack and defence.${m.idleLoss ? ` No ${unsuppliedShortageName(unit) ?? 'supply'} supply, so it fights weaker (${m.fullStrength} with it).` : ''}`} summary={`Strength ${strength}`}>
-        <Icon name="fortify" size={14} /><b className={m.idleLoss ? 'm-neg' : undefined}>{strength}</b>
+      {unit.military && strength > 0 && <Tip className="m-st" content={`Strength ${strength} in attack and defence.`} summary={`Strength ${strength}`}>
+        <Icon name="fortify" size={14} /><b>{strength}</b>
       </Tip>}
       {unit.ranged > 0 && <Tip className="m-st" content={`Ranged strength ${unit.ranged}, range ${unit.range}.`} summary={`Ranged ${unit.ranged}`}>
         <Icon name="unit-archer" size={14} /><b>{unit.ranged}</b>

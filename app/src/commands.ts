@@ -168,7 +168,7 @@ function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
   const balance = pendingSpend(view, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions, balance.microchips);
+  const check = upgradeCheck(u, view, balance.gold, balance.stock);
   return check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
 }
 
@@ -499,7 +499,7 @@ export function upgradeSelected() {
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
   const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const check = upgradeCheck(u, v, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions, balance.microchips);
+  const check = upgradeCheck(u, v, balance.gold, balance.stock);
   const liveTarget = check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
   if (!upgradeSaves(v, u, liveTarget) && doomedRefusal(u)) return;
   if (!check) return;
@@ -518,12 +518,12 @@ export function siegeSelected() {
   const order: Order = { type: 'UpgradeSiege', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeSiege' && o.unit === u.id);
   const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const blocked = siegeBlocker(u, v, balance.gold, balance.supply, balance.steel, balance.machines);
+  const blocked = siegeBlocker(u, v, balance.gold, balance.stock);
   if (blocked && at < 0) { refuse(blocked); return; }
   issue(order, false);
 }
 
-/** Take Siege off the selected unit to free its Iron (core `Order::RemoveSiege`). */
+/** Take Siege off the selected unit (core `Order::RemoveSiege`). */
 export function removeSiegeSelected() {
   const u = selectedOwnUnit();
   const v = seatView();

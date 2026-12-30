@@ -6,13 +6,11 @@ import { useEffect, useRef, useState } from 'react';
 import { possessiveName } from '../../plural';
 import { ownerName } from '../../barbarians';
 import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
-import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, ignoresWounds, itemName, SIEGE_USES_IRON } from '../../data';
+import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, ignoresWounds, itemName } from '../../data';
 import { feel } from '../../feel';
 import { COLONIA_REACH, isColoniaFounder } from '../../goalCities';
 import { perkName, perkSummary } from '../../promotion';
 import { cleanUnitName, longestWord, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
-import { UNSUPPLIED_STRENGTH_PERCENT } from '../../resources';
-import { unsuppliedConverterHint, unsuppliedManufacturedGood } from '../../industry';
 import { coloniaSiteKnown } from '../../settlement';
 import { useGame } from '../../store';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
@@ -24,7 +22,7 @@ import { RecordTally } from '../../ui/TallyMarks';
 import { useUnitCard } from '../../ui/unitCardModel';
 import { OrbButton } from '../trays/UnitTray';
 import { moveOrb, splitOrbs, unitOrbs } from '../trays/unitOrbs';
-import { improvementReason, openNameField } from '../shared';
+import { openNameField } from '../shared';
 import { blockedImprovements, classWords, lowerFirst, rankLine, statTiles } from './unitFacts';
 
 export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
@@ -39,7 +37,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
 
   const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
   const name = m.veteranName ?? m.fromLabel;
-  const tiles = statTiles(unit, { moves: m.moves, moveBonus: m.moveBonus, fullStrength: m.fullStrength, idleLoss: m.idleLoss, level: m.level, mine: m.mine, ground: m.ground, woundsIgnored: ignoresWounds(m.owner?.faction, unit.kind) });
+  const tiles = statTiles(unit, { moves: m.moves, moveBonus: m.moveBonus, strength: m.strength, level: m.level, mine: m.mine, ground: m.ground, woundsIgnored: ignoresWounds(m.owner?.faction, unit.kind) });
   const { rank, next } = rankLine(unit, m.owner?.faction);
   const perks = unit.promotions ?? [];
   const move = moveOrb(m, unit);
@@ -70,10 +68,6 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     if (m.locked) { const lock = occupationNote(view, unit); if (lock) notes.push(lock); }
     if (m.onWater) notes.push('Embarked on Coast: no terrain defence or fortification bonus.');
     if (m.closed) notes.push('Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit.');
-    const mfg = unsuppliedManufacturedGood(unit);
-    if (unit.unsupplied && mfg) notes.push(`Short of ${unit.unsupplied} and ${mfg} (${unsuppliedConverterHint(mfg)}): it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`);
-    else if (unit.unsupplied) notes.push(`Short of ${unit.unsupplied}: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`);
-    else if (mfg) notes.push(`−${UNSUPPLIED_STRENGTH_PERCENT}%: no ${mfg} supply — ${unsuppliedConverterHint(mfg)}.`);
     if (m.onRoad) notes.push(`The open road: ${possessiveName(ownerName(view, m.roadOwner!))} Yam Relay Station lets every empire cross their land at Peace.`);
     const colonia = isColoniaFounder(view, unit.id), wounded = unit.hp < 100;
     if (colonia) notes.push(`Can found your Colonia Victrix${wounded ? ' once at full health' : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land` : ': the Settle lens rings the sites'}.`);
@@ -83,8 +77,8 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     // A blocked order has no orb here: its sentence says what it would do and why not now.
     const upgrade = m.doomed ? null : m.upgrade;
     notes.push(...blockedImprovements(upgrade ? itemName({ kind: 'Unit', unit: upgrade.to }, m.madeBy) : '',
-      improvementReason(upgrade?.blocker ?? null, upgrade?.need, view),
-      improvementReason(unit.siege_offer ? m.siegeBlocked : null, SIEGE_USES_IRON ? 'Iron' : null, view)));
+      upgrade?.blocker ?? null,
+      unit.siege_offer ? m.siegeBlocked : null));
     // Sparta's Retire: the core's own sentence names the Agoge ("Lucerne has no Agoge: build one to retire veterans here").
     if (m.veteran?.blocker && !m.retiring) notes.push(`${m.veteran.blocker.replace(/\.$/, '')}.`);
     // A wounded Colonia founder's line above already gives the reason.

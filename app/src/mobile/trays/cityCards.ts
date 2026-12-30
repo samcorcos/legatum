@@ -13,15 +13,16 @@ import { tombOnAfterOrders } from '../../goalCities';
 import { tileIndex } from '../../hex';
 import { improvementName, improvementShortTitle, improvementSites, improvementWhere, isTerrainImprovement } from '../../improvements';
 import { effectiveProduction, productionQueue } from '../../orders';
-import { formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../../industry';
-import { nileYields } from '../../resources';
+import { isIndustryMode } from '../../industry';
+import { costText } from '../../stockpile';
+import { itemSupplyKinds, nileYields } from '../../resources';
 import { foodEaten, isUnannexedOutpost, provinceForSeat, provinceWillScheduleBuild } from '../../provinces';
 import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { industryForecast, isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
 import { cityAfterMission, missionTag, missionThen, missionWork } from '../../missions/model';
-import { liveResourceBlocker, pendingSupply } from '../../ui/productionPurchases';
+import { liveResourceBlocker, pendingSpend } from '../../ui/productionPurchases';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
 // Buildings, improvements and wonders before units (Civ's own order); within units, one card per upgrade line.
@@ -56,7 +57,7 @@ export interface BuildCard {
   tiles: number;
   /** An older unit of an upgrade line: the key of the line's lead. Only the city page lists it, folded under that lead. */
   olderOf: string | null;
-  /** A newer unit short of supply, shown right after its line's lead ("Needs Iron"): the lead's key. */
+  /** A newer unit short of a material, shown right after its line's lead ("Needs 10 Iron"): the lead's key. */
   betterOf: string | null;
   /** Not available yet, but it can wait in the queue behind what it needs, which is queued (an upgrade's building). */
   queueable: boolean;
@@ -149,7 +150,7 @@ export function itemLabel(view: PlayerView, city: CityView, item: ProductionItem
   return itemName(item, faction);
 }
 
-/** The build cards in the tray's order: the advisor's pick, what is being made, what can start, what waits for supply,
+/** The build cards in the tray's order: the advisor's pick, what is being made, what can start, what waits for materials,
  * then what is not available yet. Built and never-available items are left out (the city page has the rest). */
 export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
   const { view, orders, errors } = ctx, city = cityAfterMission(view, ctx.city, orders);
@@ -164,9 +165,9 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
   const bought = orders.filter((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const placedSite = (o: ProductionOption) => queue.some((item) => sameItem(item, o.item)) || bought.some((b) => sameItem(b.item, o.item));
 
-  const supplyPending = pendingSupply(view, orders, errors ?? []);
+  const spend = pendingSpend(view, orders, errors ?? []);
   const liveOptions = d.options.map((o) => {
-    const blocker = liveResourceBlocker(view, city, o, supplyPending);
+    const blocker = liveResourceBlocker(view, city, o, spend);
     return blocker === (o.resource_blocker ?? null) ? o : { ...o, resource_blocker: blocker };
   });
 
@@ -179,7 +180,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
   for (const o of liveOptions) if (o.item.kind === 'Improvement' && isTerrainImprovement(o) && !terrain.has(o.item.improvement))
     terrain.set(o.item.improvement, improvementSites(city, orders, o.item.improvement));
 
-  // Units by upgrade line (legatum-ui): the best one that can start leads; a newer one short of supply follows it; the
+  // Units by upgrade line (legatum-ui): the best one that can start leads; a newer one short of a material follows it; the
   // older ones only fold under it on the city page.
   const lineRole = new Map<string, { olderOf: string | null; betterOf: string | null }>();
   for (const line of unitLines(liveOptions, faction ?? 'India')) {
@@ -226,7 +227,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       kept: !active && o.production_banked > 0 ? costInFactionYield(faction ?? 'India', o.production_stored) : 0,
       olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
       state: active ? 'active' : stopped ? 'blocked' : 'ready',
-      why: wallsUnderAttack ? 'Under attack' : blocked ? shortReason(o.resource_blocker!, o.supply_need) : null,
+      why: wallsUnderAttack ? 'Under attack' : blocked ? shortReason(o.resource_blocker!) : null,
       underAttack: wallsUnderAttack && !blocked,
       pick: false, queued: n,
       duplicate: !terrainList && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && n >= (isUpgradeWalls(o.item) ? wallsLeft : 1),
@@ -262,7 +263,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     : pick.startsWith('i:') ? c.item.kind === 'Improvement' && pick.split(':')[1] === c.item.improvement && !c.option?.improvement?.resource && !c.option?.improvement?.repair
     : pick.startsWith('w:') && c.item.kind === 'Wonder' && pick.split(':')[1] === c.item.building);
   const marked = cards.map((c) => same(c) && c.state !== 'notyet' ? { ...c, pick: true } : c);
-  // Sorting is stable: within a rank, cards keep the engine's own order. A line's newer unit short of supply sits
+  // Sorting is stable: within a rank, cards keep the engine's own order. A line's newer unit short of a material sits
   // right after its lead.
   const sorted = marked.map((c, i) => [c, i] as const).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([c]) => c);
   const better = sorted.filter((c) => c.betterOf && !c.pick && sorted.some((x) => x.key === c.betterOf));
@@ -287,7 +288,7 @@ export interface CityNow {
   status: string;
   /** What follows it, for the Now row's second line: "then Forge", "then Forge and 2 more". */
   next: string | null;
-  /** The head waits (for supply): it is not being built this turn. */
+  /** The head waits (for materials): it is not being built this turn. */
   waiting: boolean;
   /** The choice was changed this turn and starts at Ready. */
   changed: boolean;
@@ -360,7 +361,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
       : unavailPrereq && queue.slice(0, i).some((prev) => prev.kind === 'Building' && prev.building === unavailPrereq)
         ? `After ${itemName({ kind: 'Building', building: unavailPrereq }, faction)}`
         : shortWhy(u.reason);
-    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need)
+    const when = o?.resource_blocker ? shortReason(o.resource_blocker)
       : underAttack ? (attackSaid && isUpgradeWalls(q) && manyWalls ? '' : 'Under attack')
       : u ? unavailNote
       : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
@@ -409,12 +410,12 @@ export function nowNext(now: Pick<CityNow, 'rows' | 'next'>, onStrip: (item: Pro
   return fits && now.next && !onStrip(now.rows[0]!.item) ? now.next : `${now.rows.length} more queued`;
 }
 
-/** Why the head of the queue has not started, in a few words, from what the view says the core checks: supply, the
+/** Why the head of the queue has not started, in a few words, from what the view says the core checks: materials, the
  * Walls rule under attack, a missing building or population, no room for the unit; an item the city can start waits for the turn to end. */
 export function waitReason(city: CityView, item: ProductionItem): string {
   const d = city.detail!;
   const o = d.options.find((x) => sameItem(x.item, item));
-  if (o?.resource_blocker) { const w = shortReason(o.resource_blocker, o.supply_need); return w.charAt(0).toLowerCase() + w.slice(1); }
+  if (o?.resource_blocker) { const w = shortReason(o.resource_blocker); return w.charAt(0).toLowerCase() + w.slice(1); }
   if (d.walls_blocked && isWallsWork(item)) return 'under attack';
   const u = (d.unavailable ?? []).find((x) => sameItem(x.item, item));
   if (u) { const w = shortWhy(u.reason); return w.charAt(0).toLowerCase() + w.slice(1); }
@@ -424,7 +425,7 @@ export function waitReason(city: CityView, item: ProductionItem): string {
 }
 
 /** The queue after the Now row's ×: the next queued item that can start moves up (a Settler needs population 2, an item
- * short of supply waits), else the queue keeps its order and the city goes idle until one can. */
+ * short of materials waits), else the queue keeps its order and the city goes idle until one can. */
 export function queueAfterStop(city: CityView, queue: ProductionItem[]): ProductionItem[] {
   const d = city.detail;
   const rest = queue.slice(1);
@@ -469,10 +470,6 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView, o
     const stats = unitStatsFor(faction ?? 'India', item.unit);
     const cls = unitClass(item.unit);
     classLine = cls ? CLASS_NAME[cls] : stats.military ? 'Military unit' : 'Civilian';
-    const supplyNeeds = isIndustryMode(view)
-      ? formatSupplyNeeds(unitIndustrySupplyKinds(item.unit))
-      : (o?.supply_need ? `Uses 1 ${o.supply_need}` : null);
-    if (supplyNeeds) classLine = `${classLine} · ${supplyNeeds}`;
     if (stats.military && stats.strength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(stats.strength), word: 'strength', tip: `Strength ${stats.strength} ${cls === 'Air' ? 'against other aircraft' : 'in attack and defence'}.` });
     if (stats.ranged > 0) tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(stats.ranged), word: hasUnlimitedAirRange(item.unit) ? 'map range' : `range ${stats.range}`,
       tip: `Ranged strength ${stats.ranged}${hasUnlimitedAirRange(item.unit) ? '. Strikes anywhere on the map' : `, up to ${stats.range} tile${stats.range === 1 ? '' : 's'} away`}.` });
@@ -486,6 +483,8 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView, o
   } else if (item.kind === 'Wonder') {
     classLine = isGreatWork(item.building) ? 'World wonder · for your mission' : 'Built on a tile';
   } else if (item.kind === 'Project') classLine = sameItem(missionWork(view, city.id, orders)?.next, item) ? 'Project · stops by itself' : 'Project · runs until you change it';
+  const materials = costText(itemSupplyKinds(view, item));
+  if (materials) classLine = `${classLine} · ${materials}`;
   const wallsName = itemName({ kind: 'Building', building: 'Walls' }, faction);
   const industry = isIndustryMode(view);
   const effect = isUpgradeWalls(item) ? (wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1) ? `Repairs the ${wallsName} to ${city.walls_max_hp}` : `+${WALL_UPGRADE_BONUS_PERCENT}% ${wallsName} health, up to +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%`)

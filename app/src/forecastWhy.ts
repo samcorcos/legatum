@@ -156,7 +156,6 @@ export function termIcon(label: string, value: number, base: boolean, kind: Unit
   if (l === 'city' || l.includes('city') || l.includes('capital')) return 'city';
   if (l.includes('terrain') || l.includes('river') || l.includes('hills') || l.includes('forest')) return 'mark-move';
   if (l.includes('level') || l.includes('rank') || l.includes('veteran') || l.includes('promot') || l.includes('elite')) return 'effect-insight';
-  if (l.includes('supply') || l.includes('unsupplied')) return 'ui-alert';
   return value < 0 ? 'ui-trend-down' : 'ui-trend-up';
 }
 

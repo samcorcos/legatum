@@ -132,8 +132,8 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
         {relation && relationText(relation, view, { security: !(live && leaving) }).map((line) => <p key={line}>{line}</p>)}
         {!unmet && relation?.state !== 'War' && tradeRoadLines(view, team).map((line) => <p key={line} data-testid="trade-road-missing">{line}</p>)}
         {activeFoodLines(view, team).map((line, i) => <p key={`food-${i}`} data-testid="active-food-deal"><Amounts text={line} /></p>)}
-        {activeTradeLines(view, team).map(({ sending, kind, text }, i) =>
-          <p key={`${kind}-${i}`} className={sending ? 'm-neg' : 'm-pos'} data-testid={`active-${kind}-deal`}><Amounts text={text} /></p>)}
+        {activeTradeLines(view, team).map(({ sending, text }, i) =>
+          <p key={`gpt-${i}`} className={sending ? 'm-neg' : 'm-pos'} data-testid="active-gpt-deal"><Amounts text={text} /></p>)}
         {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won’t ally until turn {b.until}</p>)}
         {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <Fragment key={`${o.turn}-${o.text}`}>
           <p data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>

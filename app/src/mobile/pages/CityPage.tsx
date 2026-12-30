@@ -129,7 +129,6 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const heal = cityHealStatus(city);
   const wonders = cityWonders(view, city);
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
-  const idle = d.idle_buildings ?? [];
   const egyptBuilding = faction === 'Egypt' && !!act.producing && !isGrow(act.producing);
   // Offered only while there is surplus Food to grow on instead.
   const growOption = egyptBuilding ? d.options.find((o) => isGrow(o.item) && (!o.yields || o.yields.total.food > 2 * city.population)) : undefined;
@@ -539,10 +538,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
         </ul>
         <h3 className="m-sec">Built</h3>
         {d.buildings.length ? <ul className="m-chips m-city-buildings" data-testid="city-buildings">
-          {d.buildings.map((b) => {
-            const off = idle.find((x) => x.building === b);
-            return <li key={b}><span className={`m-chip${off ? ' off' : ''}`}>{itemName({ kind: 'Building', building: b }, faction)}{off ? ` · idle, no ${off.resource}` : ''}</span></li>;
-          })}
+          {d.buildings.map((b) => <li key={b}><span className="m-chip">{itemName({ kind: 'Building', building: b }, faction)}</span></li>)}
         </ul> : <p className="m-empty">Nothing yet</p>}
         <button type="button" className="m-link m-city-compare" data-testid="city-page-compare" onClick={() => { onClose(); useGame.getState().set({ citiesOpen: true }); feel.select(); }}>
           Cities<span aria-hidden="true"> ›</span></button>

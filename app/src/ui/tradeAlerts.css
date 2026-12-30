@@ -9,7 +9,6 @@
 .trade-alert-tip > * + * { margin-top: 10px; }
 .trade-alert-tip .btn { margin-top: 6px; }
 /* On a resource's own tip it leads, in plain type, clear of the close button. */
-.supply-tip .supply-cut-note { margin: 0 20px 8px 0; font: 700 13px/1.3 var(--sans); color: var(--bad); }
 /* The phone's pill takes the alarm's place, or the row under it. */
 .m-trade-in { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .m-alarm + .m-trade-alert { margin-top: 50px; }

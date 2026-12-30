@@ -10,7 +10,7 @@
 import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { resourceArtUrl } from '../../../icons';
-import { clampDealGold, DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS, type DealForecast } from '../../../deals';
+import { clampDealGold, DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, DEAL_RESOURCE_STEP, type DealForecast } from '../../../deals';
 import { dealName, dealSubject, kindReasons, useDealDraft, type AddableResource, type SideFood, type SideResource } from '../../../dealDraft';
 import { relationWith, treatyLabel } from '../../../diplomacy';
 import { agreeLines, goldTerm } from '../../../diplomacyTerms';
@@ -158,7 +158,7 @@ function Side({ title, faction, testId, gold, gpt, food, resources, addable, gol
       {gold > 0 && onGold && <Term label={`${title}: Gold`} unit="Gold" value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} forecast={goldForecast} onChange={onGold} />}
       {gpt > 0 && onGpt && <Term label={`${title}: Gold a turn`} unit="Gold a turn" value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} forecast={gptForecast} onChange={onGpt} />}
       {food && food.amount > 0 && <Term label={`${title}: Food a turn`} unit={`Food a turn, ${FOOD_DEAL_TURNS} turns`} value={food.amount} max={food.max} step={1} food forecast={food.forecast} onChange={food.setAmount} />}
-      {resources.map((r) => <Term key={r.resource} label={`${title}: ${r.resource}`} unit={`${r.resource}, ${RESOURCE_DEAL_TURNS} turns`} value={r.amount} max={r.max} step={1}
+      {resources.map((r) => <Term key={r.resource} label={`${title}: ${r.resource}`} unit={r.resource} value={r.amount} max={r.max} step={DEAL_RESOURCE_STEP}
         resource={r.resource} forecast={r.forecast} onChange={(n) => onResource(r.resource, n)} />)}
       {empty && !treaty && <li className="m-dl-nothing">Nothing yet.</li>}
     </ul>
@@ -167,8 +167,8 @@ function Side({ title, faction, testId, gold, gpt, food, resources, addable, gol
       {gold <= 0 && onGold && <button type="button" className="m-chip" data-testid={`${testId}-add-gold`} onClick={() => { onGold(startGold); feel.select(); }}>+ Gold</button>}
       {food && !food.amount && <button type="button" className="m-chip" data-testid={`${testId}-add-food`} onClick={() => { food.setAmount(1); feel.select(); }}>+ Food a turn{food.spare !== undefined && ` (${food.spare} spare)`}</button>}
       {gpt <= 0 && onGpt && <button type="button" className="m-chip" onClick={() => { onGpt(startGpt); feel.select(); }}>+ Gold a turn</button>}
-      {addable.map((r) => <button key={r.resource} type="button" className="m-chip" data-testid={`deal-add-${r.resource.toLowerCase()}`} onClick={() => { onResource(r.resource, 1); feel.select(); }}>
-        + {r.resource} ({r.spare} spare)
+      {addable.map((r) => <button key={r.resource} type="button" className="m-chip" data-testid={`deal-add-${r.resource.toLowerCase()}`} onClick={() => { onResource(r.resource, r.start); feel.select(); }}>
+        + {r.resource} ({r.free} free)
       </button>)}
     </div>
   </section>;

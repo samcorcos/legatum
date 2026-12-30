@@ -1295,10 +1295,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), top = badge.y - r * 0.5, box = standardBox(r, pieceRank(u, faction));
         // The era, under the base of the one unit the player looks at, clear of its rim.
         if (focused && u.military && !far) drawEraPlaque(ctx, unitEra(u.kind as UnitKind), foot.x, front.y + plaqueHeight(tw) / 2 + 4, tw, FONTS[look].display);
-        // An order it has is quiet. Red is only for one that will fail, a unit that will be lost, and one short of supply.
+        // An order it has is quiet. Red is only for one that will fail, and a unit that will be lost.
         const order = target ? null
           : mark ? { icon: MARK_ICON[mark], alarm: mark === 'invalid' || mark === 'disband' }
-          : mine && (doomed || u.unsupplied) ? { icon: 'ui-alert', alarm: true }
+          : mine && doomed ? { icon: 'ui-alert', alarm: true }
           : mine && u.standing_order ? { icon: u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep', alarm: false }
           : mine && u.goto ? { icon: 'mark-move', alarm: false }
           : (mine || focused) && u.fortify > 0 ? { icon: 'fortify', alarm: false } : null;
@@ -2845,8 +2845,6 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   if (mark) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, MARK_ICON[mark]);
   // A unit walled-city fire destroys before anyone moves wears a red alert mark so it reads on the map without opening the card (#1632 item 15).
   else if (mine && doomed) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
-  // An idle unit (short of a strategic resource) wears the alert mark until its supply returns; a pending order's badge takes the spot first.
-  else if (mine && u.unsupplied) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
   else if (mine && u.standing_order) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep');
   else if (mine && u.goto) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, 'mark-move');
 }

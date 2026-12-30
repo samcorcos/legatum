@@ -170,7 +170,7 @@ export function setProductionQueue(
   return [...rest.slice(0, index), { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
 }
 
-export function productionQueue(orders: Order[], city: CityId, current: ProductionItem | null, tail: ProductionItem[] = []): ProductionItem[] {
+export function productionQueue(orders: readonly Order[], city: CityId, current: ProductionItem | null, tail: ProductionItem[] = []): ProductionItem[] {
   const pending = orders.findLast((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
   if (pending?.type === 'SetProductionQueue') return pending.queue;
   if (pending?.type === 'SetProduction') return [pending.item];
@@ -196,7 +196,7 @@ export function queueAfterBuild(queue: ProductionItem[], producing: ProductionIt
 }
 
 /** Retained, blocked queue entries are not the active build. Pending choices override it. */
-export function effectiveProduction(orders: Order[], city: CityId, current: ProductionItem | null): ProductionItem | null {
+export function effectiveProduction(orders: readonly Order[], city: CityId, current: ProductionItem | null): ProductionItem | null {
   return productionQueue(orders, city, current)[0] ?? null;
 }
 
@@ -279,7 +279,7 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
         if (orders.length > 0) {
           spend ??= pendingSpend(view, orders, []);
           const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, orders.length);
-          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines, bal.steel, bal.munitions, bal.microchips);
+          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.stock);
           if (!upgradeSaves(view, u, liveTarget)) return false;
         } else if (!upgradeSaves(view, u)) {
           return false;

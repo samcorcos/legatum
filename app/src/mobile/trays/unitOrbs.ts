@@ -2,10 +2,11 @@
 // 320 px tray are the ones that matter now. The unit page (pages/UnitPage.tsx) asks the same list for what did not fit.
 import { cancelSelected, disbandSelected, foundCitySelected, healSelected, pillageSelected, removeSiegeSelected, siegeSelected, skipSelected, sleepSelected,
   toggleAutoExploreSelected, toggleAutoFireSelected, toggleMoveSelected, toggleRangedMode, upgradeSelected } from '../../commands';
-import { attacksInMelee, canAutoExplore, SIEGE_USES_IRON } from '../../data';
+import { attacksInMelee, canAutoExplore } from '../../data';
 import { clearRetire } from '../../goalActions';
 import { hexEq } from '../../hex';
-import { formatSupplyNeeds, isIndustryMode, upgradeIndustrySupplyNeeds } from '../../industry';
+import { costText } from '../../stockpile';
+import { siegeSupplyKinds } from '../../ui/productionPurchases';
 import { useGame } from '../../store';
 import { canRemoveSiege } from '../shared';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
@@ -74,15 +75,12 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
     if (m.lead === 'promote') orbs.push({ key: 'promote', label: 'Promote', icon: 'effect-insight', onClick: openPromotion });
     if (m.canShoot && !pending) orbs.push({ key: 'ranged', label: 'Ranged Attack', icon: 'unit-archer', onClick: toggleRangedMode });
     if (upgrade && (!upgrade.blocker || upgradeQueued)) {
-      const supplySub = isIndustryMode(view) && upgrade.to
-        ? formatSupplyNeeds(upgradeIndustrySupplyNeeds(unit.kind, upgrade.to))
-        : (upgrade.need ? `Uses 1 ${upgrade.need}` : null);
-      const subParts = [upgrade.cost ? `${upgrade.cost} Gold` : null, supplySub].filter(Boolean);
+      const subParts = [upgrade.cost ? `${upgrade.cost} Gold` : null, costText(upgrade.supplies)].filter(Boolean);
       orbs.push({ key: 'upgrade', label: 'Upgrade', icon: 'ui-trend-up', onClick: upgradeSelected, on: upgradeQueued,
         sub: subParts.length ? subParts.join(' · ') : undefined });
     }
     if (unit.siege_offer && (!m.siegeBlocked || siegeQueued)) orbs.push({ key: 'siege', label: 'Siege', icon: 'ui-siege', onClick: siegeSelected, on: siegeQueued,
-      sub: unit.siege_offer.price.total ? `${unit.siege_offer.price.total} Gold` : undefined });
+      sub: [unit.siege_offer.price.total ? `${unit.siege_offer.price.total} Gold` : null, costText(siegeSupplyKinds(view))].filter(Boolean).join(' · ') || undefined });
     if (m.healOffered) orbs.push({ key: 'heal', label: 'Heal', icon: 'mark-heal', onClick: healSelected, on: m.standing === 'Heal', disabled: !!m.healBlocked && m.standing !== 'Heal', why: m.healBlocked ? 'Not here' : null });
     const found: Orb | null = m.canFound ? { key: 'found', label: m.foundLabel, icon: 'mark-found', onClick: foundCitySelected, on: pending?.type === 'FoundCity', disabled: !!m.foundBlocked, why: m.foundBlocked?.replace(/\.$/, '') } : null;
     // A soldier that cannot found here shows it last, so it never takes the place of an order it can do now.
@@ -94,7 +92,7 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
       const firing = m.standing === 'AutoFire' || (pending?.type === 'SetAutoFire' && pending.enabled);
       orbs.push({ key: 'autoFire', label: firing ? 'Stop auto-fire' : 'Auto-fire', icon: 'mark-autofire', onClick: toggleAutoFireSelected, on: firing });
     }
-    if (canRemoveSiege(unit, view)) orbs.push({ key: 'removeSiege', label: 'Remove Siege', icon: 'ui-siege', onClick: removeSiegeSelected, on: pending?.type === 'RemoveSiege', sub: SIEGE_USES_IRON ? (isIndustryMode(view) ? 'Frees 1 Steel' : 'Frees 1 Iron') : undefined });
+    if (canRemoveSiege(unit, view)) orbs.push({ key: 'removeSiege', label: 'Remove Siege', icon: 'ui-siege', onClick: removeSiegeSelected, on: pending?.type === 'RemoveSiege' });
     // A Settler founds and never rests; a Roman melee unit can found a city and is still a soldier.
     if (!m.canFound || unit.military) orbs.push({ key: 'rest', label: m.canFortify ? 'Fortify' : 'Sleep', icon: m.canFortify ? 'fortify' : 'mark-sleep', onClick: sleepSelected, on: m.standing === 'Sleep' && !m.released, target: 'fortify' });
     orbs.push({ key: 'skip', label: 'Skip turn', icon: 'mark-skip', onClick: skipSelected, on: pending?.type === 'SkipUnit' });

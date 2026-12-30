@@ -1,7 +1,7 @@
 import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
-import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, withThe } from './resources';
+import { RESOURCE_INFO, withThe } from './resources';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { COUNTERED } from './offerStatus';
@@ -81,8 +81,6 @@ export interface ReportLine {
   openInboxTeam?: number;
   /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
   findResource?: Resource;
-  /** Opens the Deal Table pre-filled to renew an expiring strategic resource lease. */
-  renewLease?: { from: PlayerId; resource: Resource; amount: number };
   /** Your own finished technology: clicking the line shows its unlock card again. */
   reopenTech?: TechId;
   /** Your own era-up: clicking the line shows the takeover again (`era` is the 1-based `EraEntered.era`). */
@@ -182,16 +180,10 @@ export interface ReportContext {
   cityWallsUpgrades?(id: number, when: 'before' | 'after'): number | null;
   /** A known city's tile by its name, for core reasons that name the city ("Hymnal can no longer…"). */
   cityNamed?(name: string): Hex | null;
-  /** Where one of your idle buildings or units short of this resource is (the first in the supply's list), for "Show on map". */
-  idleSupplyAt?(resource: Resource): Hex | null;
   /** A unit's or aircraft's kind in the view before the turn that resolved (an upgrade's source), when known. */
   unitKindBefore?(id: number): UnitKind | null;
-  /** Names of the idle users, including aircraft in hangars, for the shortage report. */
-  idleSupplyNames?(resource: Resource): string[];
   /** What a city's new population unlocked ("Settler"), from the post-turn view's forecasts. */
   growthUnlocks?(city: number, population: number): string | null;
-  /** Whether the viewer's Machines supply in Industry is limited by Oil (gates the Find Oil action on MachinesShortage). */
-  oilLimitedForMachines?: boolean;
   /** A claimed border tile's terrain and yields as its owner works it, when the viewer knows it. */
   claimedTile?(tile: Hex, owner: PlayerId): { terrain: string; yields: string | null } | null;
 }
@@ -220,16 +212,6 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
     industry: isIndustryMode(after),
-    oilLimitedForMachines: (() => {
-      const ind = after.industry;
-      if (!ind) return undefined;
-      const oil = after.supply?.find((s) => s.resource === 'Oil');
-      const oilSupplied = oil?.revealed ? (typeof oil.supplied === 'number' ? oil.supplied : oil.supplied.total) : 0;
-      const oilSupply = ind.oil_available ?? oilSupplied;
-      const factories = ind.factory_cities?.length ?? 0;
-      const steelAvail = ind.steel_for_machines ?? ind.steel_supply;
-      return oilSupply === 0 || (factories > 0 && oilSupply < factories && oilSupply <= steelAvail);
-    })(),
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
@@ -274,14 +256,6 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
       return c ? c.walls_upgrades ?? 0 : null;
     },
     cityNamed: (name) => [...cities.values()].find((c) => c.name === name)?.pos ?? null,
-    idleSupplyAt: (resource) => {
-      const supply = after.supply?.find((x) => x.resource === resource);
-      return supply ? idleEntries(after, supply).find((x) => x.hex)?.hex ?? null : null;
-    },
-    idleSupplyNames: (resource) => {
-      const supply = after.supply?.find((x) => x.resource === resource);
-      return supply ? idleEntries(after, supply).map((x) => x.label) : [];
-    },
     growthUnlocks: (city, population) => growthUnlocks(after, city, population),
     claimedTile: (tile, owner) => claimedTile(after, tile, players.get(owner)?.faction),
   };
@@ -939,22 +913,6 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   let text = plain(l.text);
   if (e.type === 'ResourcesRevealed' && e.city === null) text = `${text.slice(0, text.indexOf(':'))}: no deposit inside ${whose} borders yet`;
   if (e.type === 'ResearchQueueAdvanced' && !e.next) text = `${whose} research queue is finished`;
-  if (e.type === 'SupplyShortage') {
-    const resource = RESOURCE_INFO[e.resource].name;
-    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${resource}: ${idleCountText(e.idle)}`
-      : e.used > 0 ? `${whose} ${resource} supply is restored` : `${whose} buildings and units no longer use ${resource}`;
-  }
-  if (e.type === 'SteelShortage' || e.type === 'MunitionsShortage' || e.type === 'MachinesShortage' || e.type === 'MicrochipsShortage') {
-    const good = e.type.replace('Shortage', '');
-    const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${good}: ${e.idle} ${unitWord} idle`
-      : e.used > 0 ? `${whose} ${good} supply is restored` : `${whose} units no longer use ${good}`;
-  }
-  if (e.type === 'ResourceLeaseExpiring') {
-    const rname = RESOURCE_INFO[e.resource].name;
-    const turnWord = e.turns_left === 1 ? 'turn' : 'turns';
-    text = `${whose} ${e.amount} ${rname} lease from ${who(ctx, e.from)} ends in ${e.turns_left} ${turnWord}`;
-  }
   return { ...l, text: capEmpire(text), details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map((d) => capEmpire(plain(d))) };
 }
 
@@ -1905,82 +1863,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           tone: toneFor(e.player),
           ...(oilCrisis && mine(e.player) ? { findResource: 'Oil' as const } : {}),
         })
-        : line('economy', `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} supply`, {
+        : line('economy', `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} a turn`, {
           players: [e.player],
           weight: mine(e.player) ? 2 : 0,
           tone: toneFor(e.player),
         });
-    }
-    case 'SupplyShortage': {
-      const name = RESOURCE_INFO[e.resource].name;
-      const idleNames = mine(e.player) ? ctx.idleSupplyNames?.(e.resource) ?? [] : [];
-      const users = idleNames.length > 0
-        ? ` Idle: ${idleNames.slice(0, 3).join(', ')}${idleNames.length > 3 ? `, and ${idleNames.length - 3} more` : ''}.`
-        : '';
-      // Idle fell to 0 because the last user was lost, not because supply came back: no restoration claim.
-      if (e.idle === 0 && e.used === 0) return line('economy', `No building or unit uses ${name} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
-      const findOil = e.idle > 0 && mine(e.player) && e.resource === 'Oil' ? { findResource: 'Oil' as const } : {};
-      if (e.idle === 0) return line('economy', `${name} supply restored`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
-      const short = `Short of ${name}: ${idleCountText(e.idle)}`;
-      const need = `${short} (${e.used} needed).${users}`;
-      let text: string;
-      switch (e.reason?.kind) {
-        case 'Undelivered': text = `${need} Your delivery did not arrive.`; break;
-        case 'LeasedOut': text = `${need} All your ${name} is leased out.`; break;
-        case 'InactiveDeposits': text = `${need} Your ${name} deposits give no supply now.`; break;
-        default:
-          text = !e.reason && e.supplied === 0
-            ? `${short}.${users} 0 ${name} available, ${e.used} needed.`
-            : `${short}.${users} You have ${e.supplied > 0 ? e.supplied : 'no'} ${name} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`;
-      }
-      return line('economy', text, {
-        at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...findOil,
-      });
-    }
-    case 'SteelShortage': {
-      if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Steel any more', { players: [e.player], weight: 0, tone: 'neutral' });
-      if (e.idle === 0) return line('economy', 'Steel supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
-      const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-      const have = e.supplied === 0 ? 'no working Forges' : e.supplied === 1 ? '1 Steel' : `${e.supplied} Steel`;
-      return line('economy', 'Short of Steel. Build or restore a Forge for +1 Steel.', {
-        players: [e.player],
-        weight: mine(e.player) ? 2 : 0,
-        tone: toneFor(e.player, false),
-        details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
-      });
-    }
-    case 'MunitionsShortage':
-    case 'MicrochipsShortage':
-    case 'MachinesShortage': {
-      const good = e.type.replace('Shortage', '');
-      if (e.idle === 0 && e.used === 0) return line('economy', `No unit uses ${good} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
-      if (e.idle === 0) return line('economy', `${good} supply restored`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
-      const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-      const have = e.supplied === 0 ? `no ${good}` : `${e.supplied} ${good}`;
-      const advice = e.type === 'MunitionsShortage' ? 'Build a Munitions Works and secure Niter and Coal.'
-        : e.type === 'MicrochipsShortage' ? 'Check your Chip Fabs, Machines, Silicon and Oil.'
-        : 'Build a working Factory and secure Steel and Oil.';
-      return line('economy', `Short of ${good}. ${advice}`, {
-        players: [e.player],
-        weight: mine(e.player) ? 2 : 0,
-        tone: toneFor(e.player, false),
-        details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
-        ...(e.type === 'MachinesShortage' && mine(e.player) && ctx.oilLimitedForMachines !== false ? { findResource: 'Oil' as const } : {}),
-      });
-    }
-    case 'ResourceLeaseExpiring': {
-      const rname = RESOURCE_INFO[e.resource].name;
-      const turnWord = e.turns_left === 1 ? 'turn' : 'turns';
-      const supplier = who(ctx, e.from);
-      const text = e.player === ctx.me
-        ? `Your ${e.amount} ${rname} lease from ${supplier} ends in ${e.turns_left} ${turnWord}. Renew it to keep your supply.`
-        : `${cap(possessive(ctx, e.player))} ${e.amount} ${rname} lease from ${supplier} ends in ${e.turns_left} ${turnWord}.`;
-      return line('economy', text, {
-        players: [e.player, e.from],
-        weight: mine(e.player) ? 2 : 0,
-        tone: toneFor(e.player, false),
-        ...(e.player === ctx.me ? { renewLease: { from: e.from, resource: e.resource, amount: e.amount } } : {}),
-      });
     }
     case 'SiegeBought':
       return line('economy', e.gold > 0
@@ -2145,7 +2032,6 @@ const POPULATION_GATE = /^(?:\w[\w ]*? needs|Requires) population (\d+) \(curren
 const plainBlocker = (reason: string) => reason
   .replace(POPULATION_GATE, 'it needs $1 population and the city has $2')
   .replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())
-  .replace(/^no .+? to spare: (?=all )/, '') // the caller's sentence already has its colon
   .replace(/\.+$/, ''); // the caller adds the full stop ("build Upgrade Walls instead.." read twice)
 
 /**

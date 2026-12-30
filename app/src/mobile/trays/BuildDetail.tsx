@@ -50,7 +50,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
     feel.commit();
     onBack();
   };
-  // + Queue: a build short of supply can wait behind other work, never at the head of an empty queue.
+  // + Queue: a build short of materials can wait behind other work, never at the head of an empty queue.
   const canQueue = !done && (card.state !== 'notyet' || card.queueable) && !card.duplicate && !act.full && !(card.state === 'blocked' && !startable && headOnly)
     && act.queue.length + card.chain.length <= QUEUE_MAX;
   // The city is making something else: queueing behind it is the safe default.

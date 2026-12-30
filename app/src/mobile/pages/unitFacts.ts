@@ -1,7 +1,6 @@
 // What the phone's unit page says about a unit, as data: its stats as icon-and-number tiles, its class in words, and its
 // rank with what the next level needs. No JSX, so it is tested on its own (unitFacts.test.ts).
 import { CLASS_NAME, eraName, unitClass } from '../../data';
-import { unsuppliedShortageName } from '../../industry';
 import { unitEra } from '../../map/unitEra';
 import { movesSentence, type MoveBonus } from '../../moveWords';
 import { STRENGTH_PERCENT, strengthBonus } from '../../promotion';
@@ -14,13 +13,11 @@ export interface StatTile { key: string; icon: string; value: string; word: stri
 
 /** Strength, ranged strength with its range, moves, health and sight, where each applies. Each tile is an icon, a figure
  * and one word; its tip is the one-line rule (law 4: tap to explain). */
-export function statTiles(unit: Pick<UnitView, 'hp' | 'max_moves' | 'military' | 'strength' | 'ranged' | 'range' | 'sight' | 'unsupplied' | 'unsupplied_manufactured' | 'unsupplied_steel'>,
-  o: { moves: number; moveBonus?: MoveBonus; fullStrength: number; idleLoss: number; level: number; mine: boolean; ground?: Terrain | null; woundsIgnored?: boolean }): StatTile[] {
+export function statTiles(unit: Pick<UnitView, 'hp' | 'max_moves' | 'military' | 'strength' | 'ranged' | 'range' | 'sight'>,
+  o: { moves: number; moveBonus?: MoveBonus; strength: number; level: number; mine: boolean; ground?: Terrain | null; woundsIgnored?: boolean }): StatTile[] {
   const tiles: StatTile[] = [];
-  const strength = o.fullStrength - o.idleLoss;
-  const short = unsuppliedShortageName(unit);
-  if (unit.military && o.fullStrength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(strength), word: 'strength', bad: o.idleLoss > 0,
-    tip: `Strength ${strength} in attack and defence${o.level ? `: +${strengthBonus(unit.strength, o.level)} from level ${o.level}` : ''}.${o.idleLoss && short ? ` Short of ${short}: ${o.fullStrength} once supplied.` : ''}` });
+  if (unit.military && o.strength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(o.strength), word: 'strength',
+    tip: `Strength ${o.strength} in attack and defence${o.level ? `: +${strengthBonus(unit.strength, o.level)} from level ${o.level}` : ''}.` });
   if (unit.ranged > 0) {
     const ranged = unit.ranged + strengthBonus(unit.ranged, o.level);
     tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(ranged), word: `range ${unit.range}`,
@@ -58,11 +55,12 @@ export function rankLine(unit: Pick<UnitView, 'level' | 'xp' | 'xp_next'>, facti
 /** A reason joined on after a colon: its first letter small, its full stop dropped. */
 export const lowerFirst = (why: string): string => `${why.charAt(0).toLowerCase()}${why.slice(1).replace(/\.$/, '')}`;
 
-/** Why the unit can't upgrade to `to`, and why it can't take Siege, each as `improvementReason` words it. The same
+/** Why the unit can't upgrade to `to`, and why it can't take Siege, in the core's words. The same
  * shortage or place blocks both: one sentence for both, as on the desktop panel. */
 export function blockedImprovements(to: string, upgradeWhy: string | null, siegeWhy: string | null): string[] {
-  const upgradeNeeds = upgradeWhy?.startsWith('Upgrade needs ') ? upgradeWhy.slice('Upgrade needs '.length) : null;
-  if (upgradeNeeds && siegeWhy === `Siege needs ${upgradeNeeds}`) return [`Siege and the upgrade to ${to} each need ${upgradeNeeds}`];
+  const needs = (why: string | null) => /^(?:Siege: )?needs (.+)$/i.exec(why ?? '')?.[1] ?? null;
+  const upgradeNeeds = needs(upgradeWhy);
+  if (upgradeNeeds && needs(siegeWhy) === upgradeNeeds) return [`Siege and the upgrade to ${to} each need ${upgradeNeeds}`];
   if (upgradeWhy && upgradeWhy === siegeWhy) return [`Siege and the upgrade to ${to}: ${lowerFirst(upgradeWhy)}.`];
   if (upgradeWhy === UPGRADE_TERRITORY && siegeWhy === SIEGE_TERRITORY) return [`Siege and the upgrade to ${to}: only in your territory.`];
   const lines: string[] = [];

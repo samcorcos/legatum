@@ -126,11 +126,11 @@ export function upgradeChain(options: readonly ProductionOption[], unavailable: 
 export function industryForecast(o: ProductionOption, city: CityId, industry?: IndustryView | null): string | null {
   if (o.fertilizer_food != null) {
     const farms = o.fertilizer_farms?.length;
-    return `+${o.fertilizer_food} Food${farms ? ` from ${farms} Farm${farms === 1 ? '' : 's'}` : ''} · +2 per working Farm · uses 1 Niter`;
+    return `+${o.fertilizer_food} Food${farms ? ` from ${farms} Farm${farms === 1 ? '' : 's'}` : ''} · +2 per working Farm`;
   }
-  if (o.plant_machines_after == null || !industry) return null;
+  if (o.item.kind !== 'Building' || o.item.building !== 'HaberBoschPlant' || !industry) return null;
   const link = industry.active_corridors?.find(c => c.from === city && !c.blocked_at);
-  return `−1 Steel permanently · +2 Niter · Machines ${industry.machines_supply} → ${o.plant_machines_after}${link ? ` · ends ${link.production} Production by road` : ''}`;
+  return `+2 Niter a turn · −1 Steel a turn${link ? ` · ends ${link.production} Production by road` : ''}`;
 }
 
 /** Faction exclusions use structured eligibility; reason wording can change independently. */
@@ -250,7 +250,7 @@ function itemBlockerAt(ctx: QueueEditContext, queue: readonly ProductionItem[], 
   const opt = ctx.options.find((o) => sameItem(o.item, item));
   if (opt) {
     if (index === 0 && !continuing && opt.resource_blocker) {
-      return { kind: 'supply', reason: lowerStart(shortReason(opt.resource_blocker, opt.supply_need)) };
+      return { kind: 'supply', reason: lowerStart(shortReason(opt.resource_blocker)) };
     }
     return null;
   }

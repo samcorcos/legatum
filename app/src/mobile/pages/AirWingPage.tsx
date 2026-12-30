@@ -12,8 +12,7 @@ import { feel } from '../../feel';
 import { airOrderPlane, clearAirOrder, pendingRenameOrder, setAirOrder } from '../../orders';
 import { perkName, perkSummary } from '../../promotion';
 import { cleanUnitName, longestWord, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
-import { UNSUPPLIED_STRENGTH_PERCENT, unitNeed, unsuppliedPenalty } from '../../resources';
-import { isIndustryMode, unitMachinesNeed, unsuppliedManufacturedGood, unsuppliedShortageName } from '../../industry';
+import { needText } from '../../resources';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { AircraftView, CityView, Order, PlayerView } from '../../types';
 import { unitCardUrl, unitThumbUrl } from '../../unitArt';
@@ -55,7 +54,6 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
   const canRename = mine && !view.finished && (plane.level ?? 0) >= 3;
   const art = unitCardUrl(plane.kind, faction);
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
-  const supply = unitNeed(plane.kind);
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
   const cap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
   const rest = airRestingHeal(plane, orders);
@@ -97,25 +95,13 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
   }));
   const rebases = over || c.state.kind === 'ordered' ? [] : c.rebases;
   const orbs: Orb[] = [...(over ? [] : pageOverflow(overflow, rebases.length > 0)), ...upgradeOrbs];
-  const industryMachines = isIndustryMode(view) && unitMachinesNeed(plane.kind);
-  const mfg = unsuppliedManufacturedGood(plane);
-  const short = unsuppliedShortageName(plane);
-  const strikeLoss = short ? unsuppliedPenalty(stats.ranged) : 0;
-  const strikeStrength = stats.ranged - strikeLoss;
   const tiles = [
     { key: 'hp', icon: 'mark-heal', word: 'Health', value: `${plane.hp}`, bad: plane.hp < 35, tip: `Health ${plane.hp} of 100.` },
     { key: 'range', icon: 'mark-move', word: 'Range', value: c.unlimited ? 'Map' : `${stats.range}`, tip: c.unlimited ? 'Strikes and scouts anywhere on the map.' : `Strikes up to ${stats.range} tiles from its city.` },
-    { key: 'str', icon: 'title-strongest-army', word: 'Strength', value: `${strikeStrength}`, bad: Boolean(short),
-      tip: c.fighter && stats.strength !== stats.ranged && !short ? `Strikes use strength ${stats.ranged}, with no city bonus. Against other aircraft, its strength is ${stats.strength}.`
-        : `Air strike strength ${strikeStrength}${short ? ` (${stats.ranged} once supplied; short of ${short})` : ''}. ${c.fighter ? 'It gets no bonus against city health.' : `It gets +${siegeBonusOf(plane.kind)} against city health.`}` },
+    { key: 'str', icon: 'title-strongest-army', word: 'Strength', value: `${stats.ranged}`,
+      tip: c.fighter && stats.strength !== stats.ranged ? `Strikes use strength ${stats.ranged}, with no city bonus. Against other aircraft, its strength is ${stats.strength}.`
+        : `Air strike strength ${stats.ranged}. ${c.fighter ? 'It gets no bonus against city health.' : `It gets +${siegeBonusOf(plane.kind)} against city health.`}` },
     { key: 'hangar', icon: 'unit-bomber', word: 'Hangar', value: `${based.length}/${cap}`, tip: `Aircraft based in ${city.name}: ${based.length} of ${cap} hangar slots used.` },
-    // Supply is a cost, so it reads as one: −1 Machines / −1 Oil / −1 Silicon.
-    ...(industryMachines
-      ? [
-          { key: 'machines', icon: 'resource-machines', word: 'Machines', value: '−1', tip: 'Uses 1 Machines supply (1 Steel and 1 Oil) while based.' },
-          ...(supply === 'Silicon' ? [{ key: 'silicon', icon: 'resource-silicon', word: 'Silicon', value: '−1', tip: 'Uses 1 Silicon supply while based.' }] : []),
-        ]
-      : supply ? [{ key: 'supply', icon: `resource-${supply.toLowerCase()}`, word: supply, value: '−1', tip: `Uses 1 ${supply} supply while based.` }] : []),
   ];
 
   return <>
@@ -149,7 +135,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
             <small>{t.word}</small>
           </Tip>)}
         </div>
-        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{quiet ? withoutAsk(c.status) : c.status}{plane.unsupplied && mfg ? ` · No ${plane.unsupplied} or ${mfg}: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : plane.unsupplied ? ` · No ${plane.unsupplied}: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : mfg ? ` · −${UNSUPPLIED_STRENGTH_PERCENT}%: no ${mfg} supply` : ''}</p>}
+        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{quiet ? withoutAsk(c.status) : c.status}</p>}
         {((plane.promotions?.length ?? 0) > 0 || (plane.record?.battles ?? 0) > 0) && <div className="m-unit-record" data-testid="air-record">
           {(plane.promotions?.length ?? 0) > 0 && <ul className="m-chips">
             {plane.promotions!.map((perk) => <li key={perk}><Tip as="span" className="m-chip" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>{perkName(perk)}</Tip></li>)}
@@ -184,7 +170,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
           </ul>
         </>}
         {upgrades.length > 1 && upgradeOrbs.length > 0 && <p className="m-air-status">Choose one: {upgrades.map((u) => u.name).join(' or ')}. The upgrade cannot be undone.</p>}
-        {upgradeOrbs.length > 0 && <p className="m-air-status">{upgrades.filter((u) => !u.blocker).map((u) => `${u.name}: ${upgradeEffect(u.to)}.${u.needs.includes('Machines') ? ` Requires ${u.needs.join(' and ')}.` : ''}`).join(' ')}</p>}
+        {upgradeOrbs.length > 0 && <p className="m-air-status">{upgrades.filter((u) => !u.blocker).map((u) => `${u.name}: ${upgradeEffect(u.to)}.${u.needs.length ? ` ${needText(u.needs)}.` : ''}`).join(' ')}</p>}
         <p className="m-unit-rules" data-testid="air-rules">{rules.join(' ')}</p>
         {orbs.length > 0 && <div className="m-orbs m-unit-orbs" data-advisor-actions data-testid="air-page-orders">
           {orbs.map((o) => <OrbButton key={o.key} o={o} finished={view.finished} />)}
@@ -193,7 +179,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
           <button type="button" className={`m-link m-danger${armed ? ' armed' : ''}`} data-testid="air-disband" onClick={disband}>
             {disbanding ? 'Disbands at turn end · Keep it' : armed ? 'Tap again to disband' : 'Disband'}
           </button>
-          {!disbanding && <span className="m-mut">{armed ? 'It is gone for good' : `Frees a hangar slot${industryMachines ? (supply === 'Silicon' ? ', 1 Machines and 1 Silicon' : ' and 1 Machines') : supply ? ` and 1 ${supply}` : ''}`}</span>}
+          {!disbanding && <span className="m-mut">{armed ? 'It is gone for good' : 'Frees a hangar slot'}</span>}
         </div>}
       </div>
     </section>

@@ -23,8 +23,6 @@ import type { AirPick, AircraftView, CityView, Hex, PlayerView } from '../../typ
 import { unitCardUrl, unitThumbUrl } from '../../unitArt';
 import { bombardText } from '../../ui/forecastWarnings';
 import { Icon } from '../../ui/index';
-import { UNSUPPLIED_STRENGTH_PERCENT } from '../../resources';
-import { unsuppliedConverterHint, unsuppliedManufacturedGood } from '../../industry';
 import { forecastWhy } from '../../forecastWhy';
 import { AirWingPage } from '../pages/AirWingPage';
 import { useConnectionOver } from '../shared';
@@ -151,11 +149,6 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
         {/* × for the tray sits on the first row: no title bar of its own. */}
         <li className="m-air-x"><button type="button" className="m-x" aria-label="Close aircraft" onClick={close}><Icon name="ui-cross" size={16} /></button></li>
       </ul>
-      {(() => {
-        const mfg = unsuppliedManufacturedGood(plane);
-        if (!plane.unsupplied && !mfg) return null;
-        return <p className="m-line warn" data-testid="air-unsupplied">{plane.unsupplied && mfg ? `No ${plane.unsupplied} or ${mfg}: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : plane.unsupplied ? `No ${plane.unsupplied}: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : `−${UNSUPPLIED_STRENGTH_PERCENT}%: no ${mfg} supply — ${unsuppliedConverterHint(mfg!)}`}</p>;
-      })()}
       <div className="m-orbs">{shownOrbs.map((o) => <OrbButton key={o.key} o={o} finished={view.finished} />)}</div>
     </section>
   </>;

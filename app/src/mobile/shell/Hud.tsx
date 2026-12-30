@@ -1,5 +1,5 @@
 // The phone's floating instruments over the map: treasury, the victory race, research and the menu across the top,
-// strategic supplies down the left edge, and one chip, red for a city under attack and amber for an army closing on it (02-spec.md, section 5).
+// strategic resources down the left edge, and one chip, red for a city under attack and amber for an army closing on it (02-spec.md, section 5).
 import { useMemo, type ReactNode } from 'react';
 import { endTurn } from '../../gameOutcome';
 import { techName } from '../../data';
@@ -20,9 +20,9 @@ import { BreakdownTable, Icon, Tip, YieldIcon } from '../../ui/index';
 import { signed } from '../../ui/bits';
 import { pendingSpend } from '../../ui/productionPurchases';
 import { TradeAlertPill } from '../shared';
-import { chipSupplies, industryChips, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
-import { isIndustryMode, showIndustryChips, showMachinesChip, showMunitionsChip, showSteelChip } from '../../industry';
+import { stockpileChips, SupplyIcon } from '../../ui/SupplyChips';
 import { techCardUnlocks } from '../../ui/techCardUnlocks';
+import { isIndustryMode } from '../../industry';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { compactNumber, tinyNumber } from '../kit/format';
 
@@ -156,43 +156,17 @@ function Research({ view }: { view: PlayerView }) {
   );
 }
 
-function SupplyRail({ view, chips, ind, extras }: { view: PlayerView; chips: ReturnType<typeof chipSupplies>; ind: ReturnType<typeof industryChips> | null; extras?: ReactNode }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
-  const errors = useGame((s) => s.errors[s.seat]) ?? [];
-  const hasCoins = chips.length > 0 || Boolean(ind);
+function SupplyRail({ chips, extras }: { chips: ReturnType<typeof stockpileChips>; extras?: ReactNode }) {
   return (
     <div className="m-rail">
       {extras && <div className="m-extras">{extras}</div>}
-      {hasCoins && <div className={`m-coins${ind ? ' has-ind' : ''}`}>
-        {chips.map((s) => {
-          const { name, short, missing, tip, summary, spare, supplied } = supplyChip(view, s, orders, errors);
-          return <Tip key={s.resource} rich content={tip} summary={summary} className={`m-fl m-coin${short || missing ? ' short' : ''}`}>
-            <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${spare} spare of ${supplied}`}>
-              <SupplyIcon resource={s.resource} size={24} />
-              <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={spare}>{spare}</i>
-            </span>
-          </Tip>;
-        })}
-        {ind && <>
-          {showSteelChip(view) && <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary} className={`m-fl m-coin${ind.steel.short ? ' short' : ''}`}>
-            <span style={{ display: 'contents' }} role="img" aria-label={`Steel: ${ind.steel.spare} spare of ${ind.steel.supply} supplied`}>
-              <SupplyIcon resource="Steel" size={24} />
-              <i className="m-badge" data-testid="supply-Steel" data-spare={ind.steel.spare}>{ind.steel.spare}/{ind.steel.supply}</i>
-            </span>
-          </Tip>}
-          {showMunitionsChip(view) && <Tip key="Munitions" rich content={ind.munitions.tip} summary={ind.munitions.summary} className={`m-fl m-coin${ind.munitions.short ? ' short' : ''}`}>
-            <span style={{ display: 'contents' }} role="img" aria-label={`Munitions: ${ind.munitions.spare} spare of ${ind.munitions.supply} supplied`}>
-              <SupplyIcon resource="Munitions" size={24} />
-              <i className="m-badge" data-testid="supply-Munitions" data-spare={ind.munitions.spare}>{ind.munitions.spare}/{ind.munitions.supply}</i>
-            </span>
-          </Tip>}
-          {showMachinesChip(view) && <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary} className={`m-fl m-coin${ind.machines.short ? ' short' : ''}`}>
-            <span style={{ display: 'contents' }} role="img" aria-label={`Machines: ${ind.machines.spare} spare of ${ind.machines.supply} supplied`}>
-              <SupplyIcon resource="Machines" size={24} />
-              <i className="m-badge" data-testid="supply-Machines" data-spare={ind.machines.spare}>{ind.machines.spare}/{ind.machines.supply}</i>
-            </span>
-          </Tip>}
-        </>}
+      {chips.length > 0 && <div className={`m-coins${chips.length > 4 ? ' many' : ''}`}>
+        {chips.map((c) => <Tip key={c.kind} rich content={c.tip} summary={c.summary} className={`m-fl m-coin${c.blocked ? ' short' : ''}`}>
+          <span style={{ display: 'contents' }} role="img" aria-label={c.label}>
+            <SupplyIcon resource={c.kind} size={24} />
+            <i className="m-badge" data-testid={`supply-${c.kind}`}>{c.free}</i>
+          </span>
+        </Tip>)}
       </div>}
     </div>
   );
@@ -219,9 +193,8 @@ export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   if (!view) return null;
-  // God view is nobody's: no one empire's Gold, Research or supplies (as on the desktop bar). Research is in the menu.
-  const chips = godView ? [] : chipSupplies(view);
-  const ind = !godView && showIndustryChips(view) ? industryChips(view, orders, errors) : null;
+  // God view is nobody's: no one empire's Gold, Research or resources (as on the desktop bar). Research is in the menu.
+  const chips = godView ? [] : stockpileChips(view, orders, errors);
   return <>
     <header className="m-top" data-overlay-slot="top-bar">
       {!godView && <Treasury view={view} />}
@@ -231,7 +204,7 @@ export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
       {!godView && <Research view={view} />}
       <span className="m-menu-slot">{menu}</span>
     </header>
-    <SupplyRail view={view} chips={chips} ind={ind} extras={extras} />
-    <span style={(chips.length || ind) ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm />{!godView && <TradeAlertPill view={view} />}</span>
+    <SupplyRail chips={chips} extras={extras} />
+    <span style={chips.length ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm />{!godView && <TradeAlertPill view={view} />}</span>
   </>;
 }

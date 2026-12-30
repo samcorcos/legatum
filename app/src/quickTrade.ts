@@ -3,7 +3,7 @@
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
-import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, renewableSpareSupplyOf, renewalExportCreditForTeam, spareSupplyOf } from './deals';
+import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
@@ -122,11 +122,10 @@ export function aiDealTargetForTerms(
   team: TeamId,
   resources: readonly ResourceTerm[] = [],
   food = 0,
-  orders: readonly Order[] = [],
 ): PlayerView['players'][number] | undefined {
   const base = aiDealTarget(view, team);
   if (!base) return undefined;
-  const eligible = eligibleTeamRecipients(view, team, resources, orders);
+  const eligible = eligibleTeamRecipients(view, team, resources);
   return eligible.find((p) => food <= 0 || foodCapacity(view, [p]) >= food) ?? base;
 }
 
@@ -383,21 +382,22 @@ export function buildQuickTradeRows(
 
 export interface SellableResource {
   resource: Resource;
-  /** Total exportable spare supply this turn (before queued orders). */
-  spare: number;
-  /** Exportable spare supply still free after queued orders. */
+  /** What you can still sell, after this turn's orders. */
   free: number;
 }
 
 export interface BuyableResource {
   resource: Resource;
-  /** Total spare units held across met living rivals. */
-  totalSpare: number;
-  /** Number of met living rivals with at least 1 spare unit. */
+  /** What the met living rivals have free between them. */
+  totalFree: number;
+  /** Number of met living rivals with any to sell. */
   sellerCount: number;
 }
 
 export type TradeItem = Resource | 'Food';
+
+/** The step of the amount to trade, and what it starts at: Food runs each turn, a material moves once. */
+export const tradeStep = (item: TradeItem): number => (item === 'Food' ? 1 : DEAL_RESOURCE_STEP);
 
 export function tradeTerms(item: TradeItem, side: TradeSide, quantity: number) {
   const amount = side === 'sell' ? quantity : -quantity;
@@ -415,11 +415,9 @@ export interface ResourceTradeRow {
   gold: number | null;
   /** Signed 30-turn Gold/turn from the player's side: negative = they pay you, positive = you pay them. */
   gpt: number | null;
-  /** Counterparty's public exportable spare supply of this resource (including atomic renewal credit on Buy). */
+  /** How much of this resource they have free to sell. */
   theirSpare: number;
-  /** Counterparty's ordinary (non-renewal) spare supply of this resource. */
-  theirOrdinarySpare: number;
-  /** Viewer's free exportable spare supply of this resource (excluding any order to this team). */
+  /** How much of it the viewer has free to sell (leaving out any order to this team). */
   ourSpare: number;
   reason: string | null;
   action: DiplomaticAction | undefined;
@@ -430,22 +428,10 @@ export interface ResourceTradeRow {
   replaces: string | null;
 }
 
-/** Strategic resources the viewer has exportable spare supply (or expiring export renewal credit) for (in canonical era order). */
+/** Strategic resources the viewer has some of to sell (in canonical era order). */
 export function sellableResources(view: PlayerView, orders: readonly Order[]): SellableResource[] {
-  const out: SellableResource[] = [];
-  for (const resource of STRATEGIC_RESOURCES) {
-    const spare = spareSupplyOf(view, view.me, resource) ?? 0;
-    const maxCredit = Object.values(view.diplomacy?.renewable_export_credit ?? {})
-      .reduce((m, byRes) => Math.max(m, byRes?.[resource] ?? 0), 0);
-    if (spare > 0 || maxCredit > 0) {
-      out.push({
-        resource,
-        spare: spare + maxCredit,
-        free: freeExportableResource(view, orders, resource) + maxCredit,
-      });
-    }
-  }
-  return out;
+  return STRATEGIC_RESOURCES.map((resource) => ({ resource, free: freeExportableResource(view, orders, resource) }))
+    .filter((r) => r.free > 0 || (spareSupplyOf(view, view.me, r.resource) ?? 0) > 0);
 }
 
 /**
@@ -458,17 +444,14 @@ function tradePartners(
   team: TeamId,
   resource: Resource,
   sign: 1 | -1,
-  orders: readonly Order[] = [],
-): { revealed: boolean; reachable: boolean; spare: number; ordinarySpare: number } {
-  const reachable = eligibleTeamRecipients(view, team, [{ resource, amount: sign }], orders);
+): { revealed: boolean; reachable: boolean; spare: number } {
+  const reachable = eligibleTeamRecipients(view, team, [{ resource, amount: sign }]);
   const knowing = view.players.filter((p) => p.team === team && p.alive && spareSupplyOf(view, p.id, resource) !== undefined);
   const holders = reachable.length ? reachable : knowing;
-  const spareOf = (id: number) => (sign < 0 ? renewableSpareSupplyOf(view, id, resource) : spareSupplyOf(view, id, resource)) ?? 0;
   return {
     revealed: knowing.length > 0,
     reachable: reachable.length > 0,
-    spare: Math.max(0, ...holders.map((p) => spareOf(p.id))),
-    ordinarySpare: Math.max(0, ...holders.map((p) => spareSupplyOf(view, p.id, resource) ?? 0)),
+    spare: Math.max(0, ...holders.map((p) => spareSupplyOf(view, p.id, resource) ?? 0)),
   };
 }
 
@@ -528,22 +511,22 @@ export function nearestTeamCityHex(view: PlayerView, team: TeamId): Hex | null {
   return best;
 }
 
-/** Strategic resources at least one met living rival has public exportable spare supply for. */
+/** Strategic resources at least one met living rival has some of to sell. */
 export function buyableResources(view: PlayerView, orders: readonly Order[], errors?: readonly { index: number }[]): BuyableResource[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
   const out: BuyableResource[] = [];
   for (const resource of STRATEGIC_RESOURCES) {
-    let totalSpare = 0;
+    let totalFree = 0;
     let sellerCount = 0;
     for (const s of metTeams) {
       const sp = tradePartners(view, s.team, resource, -1).spare;
       if (sp > 0) {
-        totalSpare += sp;
+        totalFree += sp;
         sellerCount += 1;
       }
     }
-    if (sellerCount > 0) out.push({ resource, totalSpare, sellerCount });
+    if (sellerCount > 0) out.push({ resource, totalFree, sellerCount });
   }
   return out;
 }
@@ -643,7 +626,7 @@ export function buildResourceTradeRows(
   errors?: readonly { index: number }[],
   /** Online games: the host's quotes so far. */
   hostQuote?: ResourceQuote,
-  quantity = 1,
+  quantity = tradeStep(resource),
 ): ResourceTradeRow[] {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > (resource === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE)) return [];
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
@@ -655,15 +638,15 @@ export function buildResourceTradeRows(
     const relation = relationWith(view, team);
     const rest = withoutOrdersTo(view, orders, team);
     const action = proposeAction(view, team, 'Trade');
-    const supply = resource === 'Food' ? null : tradePartners(view, team, resource, side === 'sell' ? 1 : -1, rest);
+    const supply = resource === 'Food' ? null : tradePartners(view, team, resource, side === 'sell' ? 1 : -1);
     const theirSpare = supply?.spare ?? 0;
     const ourSpare = resource === 'Food' ? foodCapacity(view, eligibleTeamRecipients(view, team))
-      : freeExportableResource(view, rest, resource) + renewalExportCreditForTeam(view, team, resource);
+      : freeExportableResource(view, rest, resource);
     const queued = orders.find((o): o is Extract<Order, { type: 'ProposeTreaty' }> =>
       o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Trade');
     const queuedAmount = queued ? queuedQuantity(queued, resource, side) : null;
     const row = {
-      team, relation, resource, side, paymentMode, theirSpare, theirOrdinarySpare: supply?.ordinarySpare ?? 0,
+      team, relation, resource, side, paymentMode, theirSpare,
       ourSpare, action, queuedOrder: queued, queuedQuantity: queuedAmount, canQuickOffer: false, canOpenDeal: false, replaces: null,
     };
     if (queued && queuedAmount === quantity) {
@@ -671,7 +654,7 @@ export function buildResourceTradeRows(
       continue;
     }
 
-    // Only strategic supply is public. A Food buyer has to ask each partner for a price.
+    // Only the amount of a strategic resource is public. A Food buyer has to ask each partner for a price.
     if (supply && side === 'buy' && theirSpare <= 0) continue;
     const unavailable = (reason: string) => rows.push({ ...row, status: 'unavailable', gold: null, gpt: null, reason });
     if (supply && !supply.revealed && relation?.state !== 'War') {
@@ -684,10 +667,10 @@ export function buildResourceTradeRows(
     }
     if (side === 'sell' && ourSpare < quantity) {
       if (resource === 'Food') unavailable(ourSpare ? `You can supply up to ${ourSpare} Food a turn.` : 'You have no Food to send them.');
-      else if (ourSpare > 0) unavailable(`You have only ${ourSpare} spare ${resource}.`);
+      else if (ourSpare > 0) unavailable(`You have only ${ourSpare} ${resource} free.`);
       else unavailable(pendingOutgoingResources(view, resource) > 0
-        ? `Your spare ${resource} is already pledged in an open offer.`
-        : `Your spare ${resource} is already promised to another offer.`);
+        ? `Your ${resource} is already promised in an open offer.`
+        : `This turn’s orders already use your ${resource}.`);
       continue;
     }
     if (supply && !supply.reachable) {
@@ -695,10 +678,10 @@ export function buildResourceTradeRows(
       continue;
     }
     if (supply && side === 'buy' && theirSpare < quantity) {
-      unavailable(`They have only ${theirSpare} spare ${resource}.`);
+      unavailable(`They have only ${theirSpare} ${resource} free.`);
       continue;
     }
-    if (supply && !eligibleTeamRecipients(view, team, resources, rest).length) {
+    if (supply && !eligibleTeamRecipients(view, team, resources).length) {
       unavailable(`No connected partner can trade ${quantity} ${resource}.`);
       continue;
     }
@@ -710,7 +693,7 @@ export function buildResourceTradeRows(
         reason: `${isNoGoldPlayer(view) ? 'You use' : 'They use'} no Gold. Customize to trade goods instead.` });
       continue;
     }
-    const aiTarget = aiDealTargetForTerms(view, team, resources, food, rest);
+    const aiTarget = aiDealTargetForTerms(view, team, resources, food);
     if (!aiTarget) {
       rows.push({ ...baseRow, status: 'human', gold: null, gpt: null, reason: 'Human empire — negotiate directly.' });
       continue;

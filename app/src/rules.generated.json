@@ -24085,6 +24085,7 @@
       "StockExchange": "Oil",
       "University": "Iron"
     },
+    "cost": 10,
     "eraResources": [
       null,
       "Iron",
@@ -24096,6 +24097,7 @@
       "Oil",
       "Silicon"
     ],
+    "kept": 10,
     "perDeposit": 2,
     "perMine": 1,
     "strategic": [
@@ -24138,8 +24140,7 @@
       "StealthFighter": "Silicon",
       "Tank": "Oil",
       "TrenchInfantry": "Oil"
-    },
-    "unsuppliedStrengthPercent": 25
+    }
   },
   "swissInterestThreshold": 100,
   "swissTollPopulation": 2,
