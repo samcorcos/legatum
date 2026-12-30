@@ -2030,6 +2030,10 @@
     },
     {
      "k": "p",
+     "t": "**Strength:** Your melee units fight at full strength when wounded. Other wounded units lose 1 strength for every 10 health lost."
+    },
+    {
+     "k": "p",
      "t": "**Strength:** Capturing a city fully heals your melee units within 2 tiles."
     },
     {
