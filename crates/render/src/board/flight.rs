@@ -429,7 +429,7 @@ impl Air {
         stand.tip = [c, s].map(|k| (roll.tan() * k * f32::from(i16::MAX)).round() as i16);
         // It turns whole (`leant` in models.wgsl).
         stand.tint[2] = 128;
-        stand.tint[3] = 128 + (127. * self.shown.clamp(0., 1.)).round() as u8;
+        stand.tint[3] = crate::board::models::shows(self.shown);
     }
 }
 

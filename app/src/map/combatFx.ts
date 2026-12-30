@@ -178,6 +178,17 @@ export const SOLID_PACE: Readonly<Pace> = { step: 500, budget: 2000, least: 400,
 export const hexMs = (hexes: number, pace: Pace): number => Math.max(pace.least, Math.min(pace.step, pace.budget / Math.max(1, hexes)));
 /** How long a fallen unit takes to go, and the longest after-effect (a capture). */
 export const DEATH_MS = 700;
+/** After its death (ms): when a fallen piece on the 3D map starts to go and is gone, and when the winner sets off onto its hex and is there.
+ *  It falls for `DEATH_MS`, lies whole, and fades. The winner leaves as his swing ends. A turn runs on for longer than this after its last death. */
+export const SOLID_FALL = { lies: 700, gone: 1050, enter: 600, entered: 1200 } as const;
+/** The same for a turn that began on the 2D map. */
+const FLAT_FALL = { lies: 462, gone: DEATH_MS, enter: 462, entered: DEATH_MS } as const;
+export const fallTimes = (plan: Pick<CombatPlan, 'solid'>) => plan.solid ? SOLID_FALL : FLAT_FALL;
+/** How much of a fallen piece is gone, `dt` after its death. */
+export function fallenAway(plan: Pick<CombatPlan, 'solid'>, dt: number): number {
+  const { lies, gone } = fallTimes(plan), k = clamp01((dt - lies) / (gone - lies));
+  return k * k * (3 - 2 * k);
+}
 export const CAPTURE_MS = 1300;
 /** How long the looted Gold takes to reach the raider. */
 export const LOOT_MS = 1500;
@@ -933,13 +944,15 @@ export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxU
   const ghosts: FxGhost[] = [];
   for (const d of plan.deaths) {
     const k = (t - d.t) / DEATH_MS;
-    if (k >= 1) continue;
+    if (t - d.t >= fallTimes(plan).gone) continue;
     const steps = plan.moves.get(d.unit.id);
     const p = steps ? stepPos(steps, Math.min(t, d.t)) : world(d.unit.pos);
     const s = shift.get(d.unit.id) ?? { x: 0, y: 0 };
     const fall = clamp01(k);
     const side = rnd(d.seed, 5) < 0.5 ? -1 : 1;
-    ghosts.push({ unit: d.unit, x: p.x + s.x, y: p.y + s.y, alpha: 1 - Math.max(0, fall - 0.35) / 0.65, sink: fall * 5, tilt: side * 1.25 * easeInOut(Math.min(1, fall * 1.6)) });
+    // A solid piece's banner is half gone as its body comes to lie, and goes with it.
+    const alpha = plan.solid ? (1 - easeInOut(clamp01((t - d.t - 150) / 350)) / 2) * (1 - fallenAway(plan, t - d.t)) : 1 - Math.max(0, fall - 0.35) / 0.65;
+    ghosts.push({ unit: d.unit, x: p.x + s.x, y: p.y + s.y, alpha, sink: fall * 5, tilt: side * 1.25 * easeInOut(Math.min(1, fall * 1.6)) });
   }
   return { pos, shift, ghosts, motion };
 }
