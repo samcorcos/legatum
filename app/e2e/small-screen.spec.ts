@@ -12,7 +12,8 @@ test('a phone-sized window shows the card over the title', async ({ page }) => {
   await expect(card).toBeVisible();
   await expect(card).toContainText('Legatum needs a bigger screen');
   expect(await card.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
-  const title = page.getByRole('button', { name: /^Single Player/ });
+  const title = page.getByRole('button', { name: /^Single Player/, includeHidden: true });
+  await expect(title).toBeHidden();
   await expect(title).toBeAttached();
   // Whatever is under the middle and the corners of the screen, the player reaches the card.
   expect(await card.evaluate((el) => [[195, 422], [1, 1], [389, 843]].every(([x, y]) => el.contains(document.elementFromPoint(x, y))))).toBe(true);
@@ -42,7 +43,7 @@ test('a game made too small hides an open dialog and plays no keys, then comes b
   await page.setViewportSize({ width: 600, height: 800 });
   await expect(page.getByTestId('small-screen')).toBeVisible();
   await expect(dialog).toBeHidden();
-  for (const key of ['Enter', 'Space', 't', 'f']) await page.keyboard.press(key);
+  for (const key of ['Enter', 'Space', 't', 'f', 'Escape']) await page.keyboard.press(key);
   expect(await played()).toBe(before);
   await page.setViewportSize({ width: 1000, height: 600 });
   await expect(page.getByTestId('small-screen')).toBeHidden();
