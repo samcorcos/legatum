@@ -137,7 +137,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
   const ownerRelation = owner && owner.id !== view.me && !unmetOwner ? relationBadgeOf(owner.id, owner.team) : null;
   const resourceStatus = !resource || !kind ? null
     : hasResourceWorks && t.improvement?.pillaged
-      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ' and no extra from its works' : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
+      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ` and no extra ${RESOURCE_INFO[resource].name}` : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? watching ? 'Unclaimed' : (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
     : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.stockpiles).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : unmetOwner ? "In an unknown empire's territory" : `In ${ownerName} territory`)

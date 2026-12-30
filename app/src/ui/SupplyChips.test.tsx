@@ -68,7 +68,7 @@ it('the tooltip lists the builds that hold the material', () => {
 it('a tip offers what works leave only for materials the working works use', () => {
   const rows = [stockRow('Iron', 30, { income: 2 }), stockRow('Niter', 30), stockRow('Steel', 30)];
   const keeps = (industry: PlayerView['industry']) => stockpileChips(view(4, rows, {}, { industry }))
-    .filter((c) => renderToStaticMarkup(c.tip).includes('Works leave 10')).map((c) => c.kind);
+    .filter((c) => renderToStaticMarkup(c.tip).includes('Your buildings leave you 10')).map((c) => c.kind);
   expect(keeps({})).toEqual([]);
   expect(keeps({ forge_cities: [1] })).toEqual(['Iron']);
   expect(keeps({ forge_cities: [1], factory_cities: [1], munitions_cities: [1] })).toEqual(['Iron', 'Niter', 'Steel']);

@@ -14,7 +14,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDiscovery';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
-import type { Order } from '../types';
+import type { Order, SupplyKind } from '../types';
 import { stockRow } from '../test/stockFixture';
 
 async function fixture() {
@@ -281,12 +281,52 @@ describe('feature discovery', () => {
     // A build the player is looking at.
     city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Iron: you have 4. How to earn Iron.' }];
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
-    ctx.selection = { kind: 'city', id: city.id };
+    ctx.selection = { kind: 'city', id: city.id }; city.detail!.producing = option.item;
     expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'stockpiles', title: 'You need more Iron', steps: [{ target: { kind: 'control', name: 'stockpile', value: 'Iron' } }] });
     expect(discoverySuggestion(ctx, [...others, 'stockpiles'], [], {})?.id).not.toBe('stockpiles');
     // An idle city's next build waits for it.
     ctx.selection = null; city.detail!.producing = null; city.detail!.production_queue = [option.item];
     expect(discoverySuggestion(ctx, others, [], {})?.id).toBe('stockpiles');
+    // With that city open, choosing its build comes first.
+    ctx.selection = { kind: 'city', id: city.id };
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
+  });
+
+  it('says what the shortage is, and offers a deal only for a raw resource', async () => {
+    const { ctx, view, city } = await fixture();
+    const others = [...seen, 'cityAutomation'];
+    const option = city.detail!.options[0]!;
+    city.detail!.producing = null; city.detail!.production_queue = [option.item];
+    const why = (kind: SupplyKind, reason: string, deals: boolean, item = option.item) => {
+      view.stockpiles = [stockRow(kind, 4)];
+      view.diplomacy.deals = deals;
+      city.detail!.production_queue = [item];
+      city.detail!.options = [{ ...option, item, resource_blocker: reason }];
+      return discoverySuggestion(ctx, others, [], {})?.why;
+    };
+    const saves = (kind: string) => `You save up ${kind} over the turns. Something that needs it costs 10, once. If you switch what the city builds, you get the 10 back.`;
+    expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', true)).toBe(`${saves('Iron')} You can also buy it from another empire in a deal.`);
+    expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', false)).toBe(saves('Iron'));
+    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe(saves('Steel'));
+    expect(why('Niter', 'Needs more Niter: you have 4 free. How to earn Niter.', false, { kind: 'Building', building: 'MunitionsWorks' }))
+      .toBe('A Munitions Works uses Niter every turn. Earn more of it before you build one.');
+  });
+
+  it('teaches raising what buildings leave when a build waits for a resource they turn into a good', async () => {
+    const { ctx, view, city } = await fixture();
+    const others = [...seen, 'cityAutomation', 'stockpiles'];
+    const option = city.detail!.options[0]!;
+    city.detail!.producing = null; city.detail!.production_queue = [option.item];
+    city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Iron: you have 4. How to earn Iron.' }];
+    view.stockpiles = [stockRow('Iron', 4, { income: 2 })];
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
+    view.stockpiles = [stockRow('Iron', 4, { income: [['Iron near Bern', 2], ['Made into Steel', -1]] })];
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'worksReserve', title: 'Save more Iron',
+      why: 'Your buildings turn Iron above 10 into Steel. Raise what they leave you to save more.',
+      steps: [{ target: { kind: 'control', name: 'stockpileKeep', value: 'Iron' } }] });
+    ctx.selection = { kind: 'city', id: city.id };
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
+    expect(discoveriesUsed([{ type: 'SetReserve', kind: 'Iron', keep: 20 }])).toEqual(['worksReserve']);
   });
 
   it('discovers projects, map yields, batch cities and available siege equipment', async () => {

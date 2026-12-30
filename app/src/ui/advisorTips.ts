@@ -24,7 +24,7 @@ import { captureForecast, citiesUnderAttack, forceText } from '../siege';
 import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
-import { freeGold } from '../deals';
+import { dealsOn, freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isIndustryMode } from '../industry';
@@ -417,7 +417,12 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const material = siegeSupplyKinds(v)[0];
   const lack = (outside && materialShortage(spend.available({ type: 'UpgradeSiege', unit: outside.id }).stock, siegeSupplyKinds(v)))
     ?? blockers.find((b) => b.includes(`${COST} ${material}:`))?.replace(/^Siege: n/, 'N');
-  if (lack) return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack, target: null }] };
+  if (lack) {
+    // With some coming in, waiting is enough. Only a raw resource is sold in deals.
+    const wait = !/\bready in\b/.test(lack) ? ''
+      : dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? `Wait, or buy ${material} in a deal. ` : `Wait for more ${material}. `;
+    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: wait + lack, target: null }] };
+  }
   const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && (isOccupied(c) || isUnannexedOutpost(c)))), outside.pos);
   if (outside && home) {
     const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);
@@ -572,7 +577,7 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   for (const r of STRATEGIC_RESOURCES) {
     const s = v.stockpiles?.find((row) => row.kind === r);
     if (!s?.revealed || s.deposits?.length || s.income.total > 0 || freeStock(s) >= COST) continue;
-    const reason = `You have too little ${r}: some units and buildings cost ${COST}.`;
+    const reason = `Some units and buildings cost ${COST} ${r}, and you don’t have enough.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
@@ -616,7 +621,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const buy = plan?.flatMap((o) => {
     if (o.type !== 'BuyItem') return [];
     const city = buildCities(v).find((c) => c.id === o.city && c.occupation_lock == null);
-    const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && canStart(x));
+    const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && canStart(x) && !x.buy_blocker);
     return city && option ? [{ city, item: o.item }] : [];
   })[0];
   if (buy) {

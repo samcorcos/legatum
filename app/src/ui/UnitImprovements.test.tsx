@@ -81,7 +81,7 @@ it('counts what an earlier upgrade spends in the requirement list', async () => 
   expect(upgradeCheck(unit, view, 100)?.blocker).toBeNull();
   const check = upgradeCheck(unit, view, 100, [stockRow('Iron', 4, { income: 2 })]);
   expect(check?.blocker).toBe('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
-  expect(check?.needs.at(-1)).toEqual({ label: '10 Iron (you have 4)', met: false });
+  expect(check?.needs.at(-1)).toEqual({ label: '10 Iron (you have 4 free)', met: false });
 });
 
 it('requires an own city for Inca Mit’a upgrades and allows them inside the city', async () => {
@@ -225,7 +225,7 @@ it('lists Gold and each material when both are short, and enables the upgrade on
     show(0, short);
     expect(container.querySelector<HTMLButtonElement>('.improve-row button.act')?.disabled).toBe(true);
     expect([...container.querySelectorAll('.act-needs .unmet')].map((el) => el.textContent?.trim())).toEqual([
-      expect.stringContaining('160 Gold'), expect.stringContaining('10 Machines (you have 4)')]);
+      expect.stringContaining('160 Gold'), expect.stringContaining('10 Machines (you have 4 free)')]);
 
     view.stockpiles = [stockRow('Machines', 10)];
     Object.assign(unit, { upgrade_supply_blocker: null, upgrade_cost: 160 });

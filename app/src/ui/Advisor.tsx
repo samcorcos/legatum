@@ -55,6 +55,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]')) ?? null;
   const action = (label: RegExp) => [...document.querySelectorAll<HTMLElement>('.unit-panel button')]
     .find((e) => label.test(e.getAttribute('aria-label') ?? e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
+  const stockpileChip = (kind: string) => first(`.topbar .supply-${kind.toLowerCase()}`, `.d-strip .supply-${kind.toLowerCase()}`);
   switch (target.name) {
     case 'menu': return first('.game .menu > .icon-btn');
     case 'ask': return first('.game .menu > .ask-top');
@@ -91,7 +92,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'heal': return action(/^Heal/i);
     case 'upgrade': return action(/^Upgrade to /i);
     case 'siege': return action(/^Siege/i);
-    case 'stockpile': return first(`.topbar .supply-${target.value!.toLowerCase()}`);
+    case 'stockpile': return stockpileChip(target.value!);
+    // The + stands in the chip's tip: the chip until that opens.
+    case 'stockpileKeep': return first(`[data-testid="stockpile-keep-${target.value}"] .gold-step:last-child`) ?? stockpileChip(target.value!);
     case 'cities': return first('[data-testid="cities-button"]');
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.

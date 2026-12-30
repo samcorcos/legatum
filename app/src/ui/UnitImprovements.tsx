@@ -235,7 +235,7 @@ export function upgradeCheck(
   const material = (kind: SupplyKind) => {
     const row = stock.find((s) => s.kind === kind);
     const met = row ? freeStock(row) >= COST : !supplyBlocker;
-    return { label: met || !row ? `${COST} ${kind}` : `${COST} ${kind} (you have ${freeStock(row)})`, met };
+    return { label: met || !row ? `${COST} ${kind}` : `${COST} ${kind} (you have ${freeStock(row)} free)`, met };
   };
   const needs = [
     ...(tech ? [{ label: techName(tech, industry), met: hasTech }] : []),
