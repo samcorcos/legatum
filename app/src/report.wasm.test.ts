@@ -153,6 +153,7 @@ class Chooser {
     return {
       id: 1, kind: this.of(['Peace', 'Peace', 'Alliance', 'OpenBorders', 'Trade'] as const), from, to, proposer: this.of(this.players), created_turn: 1,
       respond_by: this.view.turn + 2, relation_version: 1, gold: this.of([0, 40, -40]), ...(this.chance() ? { required_teams: [from, to] } : {}),
+      ...(this.chance(0.3) ? { settlement: { cities: [], claims: [], imposed: true } } : {}),
     };
   }
   call() {
