@@ -2628,12 +2628,16 @@ impl Board {
                     }
                     clip.at(phase)
                 }
-                (Some(key), _) => loaded.clips.get(key).map_or(([0; 2], 0), |clip| {
-                    if let Some(idle) = loaded.idle {
-                        blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
-                    }
-                    clip.at(p.share)
-                }),
+                // A rider has a second fall, to his left. The page says which side the player sees.
+                (Some(key), _) => (loaded.clips.get("fall-left"))
+                    .filter(|_| key == "fall" && p.steps > 0.)
+                    .or(loaded.clips.get(key))
+                    .map_or(([0; 2], 0), |clip| {
+                        if let Some(idle) = loaded.idle {
+                            blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
+                        }
+                        clip.at(p.share)
+                    }),
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
