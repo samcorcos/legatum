@@ -136,7 +136,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
         {d.blocked && <p className="nt-blocked">{d.blocked}</p>}
         {reading ? <ReplyActs id={offer.id} accept={accept} decline={decline} returned={returned} onAnswer={reply} onLater={close} /> : <div className="nt-acts">
           {fixes.map((f, i) => <Act key={f.label} ref={i ? undefined : primary} primary={!i} data-testid="settle-fix" onClick={() => { d.set(f.cities); primary.current?.focus({ preventScroll: true }); }}>{f.label}</Act>)}
-          <Act ref={fixes.length ? undefined : primary} primary={!refused} className={`btn nt-act ${refused ? 'nt-link' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>
+          <Act ref={fixes.length ? undefined : primary} primary={!refused} className={`btn nt-act ${!refused ? 'primary' : fixes.length ? 'nt-link' : ''}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>
             {!refused ? d.button : d.button === 'Offer Peace' ? 'Offer anyway' : 'Send anyway'}</Act>
           {offer && !d.impose && <Act data-testid="answer-back" onClick={back}>Back to their offer</Act>}
         </div>}
