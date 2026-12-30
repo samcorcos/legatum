@@ -27,6 +27,7 @@ import rider_kit as kit  # noqa: E402
 from riders_late import Pack as Shipped, dropped, groomed, legs_of, sleeve_paint, trot, tumbled  # noqa: E402
 
 SOURCE = "c48ef4dd781d994966224625a1587a833bff102e"
+VISIBILITY = "c599747f4ee4f65f22974e4d8126489c02209077"
 PACK = Path("assets/tabletop/unit-keshig")
 CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("extra", "u1", 4)])
 SHEET = np.array([2048, 1792])
@@ -519,8 +520,8 @@ def strike(share):
 DOCK, TAIL = np.array([0, -12.52, 24.9]), np.array([0, -15.22, 19.7])  # where the two bones of the tail hang
 REIN_HAND = np.array([-1.0, 4.4, 32.4])  # over the pommel
 REIN_ENDS = np.array([0.55, 5.2, 28.6])  # where the reins lie over the horse's neck while he has both hands on the bow
-# On the march the bow is in his left hand, low and across, the reins in his right, and the arrows in the quiver.
-CARRY = dict(REST, yaw=-6, lean=4, lift=-26, cant=34, slack=SLACK, look=-26, hold=0.0, arrow=0.0, hand=REIN_HAND)
+# Carry the undrawn bow forward and left, below shoulder height. His right hand has the reins and the arrows stay in the quiver.
+CARRY = dict(REST, yaw=5, lean=4, lift=-10, cant=-4, slack=SLACK, look=-33, hold=0.0, arrow=0.0, hand=REIN_HAND)
 
 
 def stance():
@@ -1264,7 +1265,10 @@ def main():
         for name, some in used.items():
             colours.setdefault(name, []).extend(some)
     moves, gait = poses(cavalry)
-    meshes = [join([lighten(m, moves, most), arms(k, paints)]) for k, (m, most) in enumerate(zip(meshes, THIN_TO))]
+    # Keep the original views for thinning the horse and clothes. Changing the bow carry must not remesh them.
+    views = subprocess.check_output(["git", "show", f"{VISIBILITY}:{PACK}/poses.f32"])
+    samples = np.frombuffer(views, "<f4").reshape(-1, 32, 3, 4)
+    meshes = [join([lighten(m, samples, most), arms(k, paints)]) for k, (m, most) in enumerate(zip(meshes, THIN_TO))]
     for m in meshes:
         print(len(m.f), "triangles,", len(m.v), "corners")
     within_limits(meshes)

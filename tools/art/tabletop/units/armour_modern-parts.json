@@ -74,26 +74,27 @@
     }
   },
   "autonomous-armour": {
-    "type": "Milrem Type-X, an uncrewed demonstrator of 2020 to 2022, with the uncrewed 30 mm turret it was fired with. Metres.",
+    "type": "Milrem Type-X RCV, 2024 catalogue configuration with roof sight and the optional smoke grenades. Metres.",
     "sources": {
-      "A": "https://milremrobotics.com/product/type-x-combat/ (6.00 x 2.90 x 2.20 m, and photographs)",
+      "A": "https://d3tr2q1wj7u3d5.cloudfront.net/32284/20240611_MILREM-Product-Catalogue-EN_web.pdf#page=12 (2024 catalogue, pp. 22 and 23. Type-X RCV, 6.2 x 2.9 x 2.2 m, faceted turret with raised sight and aerials. Smoke grenades listed as optional.)",
       "B": "https://en.wikipedia.org/wiki/Type-X_(unmanned_ground_vehicle)",
       "C": "https://www.edrmagazine.eu/type-x-an-unmanned-direct-fire-support-solution-and-more-by-milrem-robotics (photograph of the running gear)",
       "D": "https://en.wikipedia.org/wiki/File:TypeX_RCV.jpg (photograph with another turret on the same ring)",
-      "E": "https://en.wikipedia.org/wiki/Mk44_Bushmaster_II (its 30 mm gun: 94.88 in, 2.41 m, of barrel)"
+      "E": "https://en.wikipedia.org/wiki/Mk44_Bushmaster_II (its 30 mm gun: 94.88 in, 2.41 m, of barrel)",
+      "H": "https://mezha.ua/en/2022/06/14/type-x-robotic-combat-vehicle-unmanned-light-tank-from-the-estonian-milrem-robotics/amp/ (June 2022, RT40, 6 x 2.9 x 2.2 m)"
     },
     "sizes": {
       "hull length": {
         "real": 6.0,
-        "from": "A, B"
+        "from": "H, B. Treat the 2022 figure as hull length. Neither H nor A specifies the endpoints."
       },
       "width": {
         "real": 2.9,
-        "from": "A, B"
+        "from": "H, A, B"
       },
       "roof height": {
         "real": 2.2,
-        "from": "A, B"
+        "from": "H, A, B"
       },
       "road wheels a side": {
         "real": 7,
@@ -113,13 +114,17 @@
       },
       "turret width": {
         "real": 2.33,
-        "from": "estimate, about 0.1 m either way: A's front photograph, between the track guards, with the camera 8 to 12 m away"
+        "from": "Estimate from A, about four fifths of hull width, uncertain by 0.1 m."
       },
       "barrel": {
         "real": 2.41,
         "from": "E. How far it stands in its shield is not published"
+      },
+      "length with gun": {
+        "real": 6.2,
+        "from": "A. Use the longer catalogue figure as an estimate for gun-forward length. Both model lengths also fall within 5% of the other reference length. Height excludes aerials."
       }
     },
-    "not measured": "The turret's own length: no square side view of it is published."
+    "not measured": "The catalogue shows the roof sight, short muzzle brake and aerials. The sizes of those details, the turret length and the placement of the optional smoke launchers are estimates. The launchers are not fitted in the catalogue view."
   }
 }

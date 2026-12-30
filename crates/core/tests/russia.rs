@@ -29,7 +29,6 @@ fn test_game(factions: &[(Faction, u8)]) -> GameState {
         barbarians: false,
         ai_alliances: false,
         deals: false,
-        blitz: false,
         industry: false,
     };
     let mut s = new_game(&setup);

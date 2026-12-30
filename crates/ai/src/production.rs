@@ -1718,8 +1718,7 @@ impl Planner<'_> {
     }
 
     /// Enforce `self.allocation.reserved_production_cities` once after the last planner pass
-    /// (including `finish_for_score`) and **after** `enforce_gold_floor`, so reservations
-    /// reconcile against surviving `BuyItem` orders:
+    /// and **after** `enforce_gold_floor`, so reservations reconcile against surviving `BuyItem` orders:
     /// - If a surviving purchase makes the reserved item illegal (e.g., buying a Settler drops
     ///   population below `SETTLER_MIN_POP`, or buying the reserved building/wonder/improvement
     ///   completes it), keep any legal fallback production instead of re-emitting an invalid

@@ -5,10 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FACTIONS } from './data';
 import {
-  addSlot, buildSetup, gameLine, mapSizeLabel, newLobby, notes, problems, removeSlot, setBlitz, setDifficulty,
+  addSlot, buildSetup, mapSizeLabel, newLobby, notes, problems, removeSlot, setDifficulty,
   setMapSize, setProvinces, setSlot, activeCount, type Lobby, type MapSizeId, type Slot,
 } from './lobby';
-import { blitzCardLines } from './score';
 import { OWN_EVERYTHING, STARTERS_ONLY, STARTER_FACTIONS } from './purchases';
 import type { AiDifficulty } from './types';
 
@@ -17,7 +16,7 @@ const available = existsSync(fileURLToPath(pkg));
 let lobbyCall: (request: string) => string;
 
 type Page = {
-  lobby: Lobby; standardLine: string; blitzLine: string; blitzLines: string[]; notes: string[]; problems: string[];
+  lobby: Lobby; notes: string[]; problems: string[];
   empires: number; mapLabel: string;
 };
 type Change = Record<string, unknown> & { m: string };
@@ -45,7 +44,6 @@ function applyTs(l: Lobby, c: Change): Lobby {
     case 'remove_slot': return removeSlot(l, c.seat as number);
     case 'set_difficulty': return setDifficulty(l, c.level as AiDifficulty);
     case 'set_map_size': return setMapSize(l, c.size as MapSizeId);
-    case 'set_blitz': return setBlitz(l, c.on as boolean);
     case 'set_provinces': return setProvinces(l, c.on as boolean);
     case 'set_seed': return { ...l, seed: (c.seed as string).trim() };
     case 'teams_off': return { ...l, slots: l.slots.map((s, i) => ({ ...s, team: i })) };
@@ -62,36 +60,33 @@ function rng(seed: number) {
 function randomChange(l: Lobby, pick: (n: number) => number): Change {
   const seat = pick(l.slots.length);
   const factions = ['Random', ...FACTIONS];
-  switch (pick(12)) {
+  switch (pick(11)) {
     case 0: return { m: 'add_slot' };
     case 1: return { m: 'remove_slot', seat };
     case 2: return { m: 'set_difficulty', level: (['Easy', 'Normal', 'Hard'] as const)[pick(3)] };
     case 3: return { m: 'set_map_size', size: (['Small', 'Standard', 'Large'] as const)[pick(3)] };
-    case 4: return { m: 'set_blitz', on: pick(2) === 1 };
     case 5: return { m: 'set_slot', seat, patch: { faction: factions[pick(factions.length)] } };
     case 6: return { m: 'set_slot', seat, patch: { team: pick(8) } };
     case 7: return { m: 'set_slot', seat: 0, patch: { kind: pick(2) ? 'ai' : 'you' } };
     case 8: return { m: 'set_slot', seat, patch: { name: pick(3) ? `AI ${seat + 1}` : 'Hannibal' } };
     case 9: return { m: 'teams_off' };
-    case 10: return { m: 'set_provinces', on: pick(2) === 1 };
+    case 4: return { m: 'set_provinces', on: pick(2) === 1 };
     default: return { m: 'set_seed', seed: pick(5) ? String(pick(1_000_000)) : ' 42 ' };
   }
 }
 
 function expectSame(l: Lobby, page: Page) {
   expect(normal(page.lobby)).toEqual(normal(l));
-  expect(page.standardLine).toBe(gameLine({ ...l, blitz: false }));
-  expect(page.blitzLine).toBe(gameLine({ ...l, blitz: true }));
   expect(page.notes).toEqual(notes(l));
   expect(page.problems).toEqual(problems(l, OWN_EVERYTHING));
   expect(page.empires).toBe(activeCount(l));
   expect(page.mapLabel).toBe(mapSizeLabel(l.mapSize));
   if (problems(l, OWN_EVERYTHING).length) return;
   const ts = buildSetup(l, OWN_EVERYTHING);
-  const rust = call<{ seed: number | string; width: number; height: number; blitz?: boolean; industry?: boolean; barbarians: boolean; deals: boolean; turn_limit: null; rule_experiments?: { provinces?: boolean }; players: { name: string; faction: string; team: number; is_human: boolean; difficulty?: string }[] }>({ m: 'setup', lobby: page.lobby });
+  const rust = call<{ seed: number | string; width: number; height: number; industry?: boolean; barbarians: boolean; deals: boolean; turn_limit: null; rule_experiments?: { provinces?: boolean }; players: { name: string; faction: string; team: number; is_human: boolean; difficulty?: string }[] }>({ m: 'setup', lobby: page.lobby });
   expect(String(rust.seed)).toBe(ts.seed);
-  expect([rust.width, rust.height, !!rust.blitz, !!rust.industry, rust.barbarians, rust.deals, rust.turn_limit])
-    .toEqual([ts.width, ts.height, !!ts.blitz, !!ts.industry, ts.barbarians, ts.deals, ts.turn_limit]);
+  expect([rust.width, rust.height, !!rust.industry, rust.barbarians, rust.deals, rust.turn_limit])
+    .toEqual([ts.width, ts.height, !!ts.industry, ts.barbarians, ts.deals, ts.turn_limit]);
   expect(Boolean(rust.rule_experiments?.provinces)).toEqual(Boolean(ts.rule_experiments?.provinces));
   expect(rust.players.map((p) => ({ name: p.name, faction: p.faction, team: p.team, is_human: p.is_human, difficulty: p.difficulty ?? 'Normal' })))
     .toEqual(ts.players.map((p) => ({ name: p.name, faction: p.faction, team: p.team, is_human: p.is_human, difficulty: p.difficulty ?? 'Normal' })));
@@ -105,16 +100,15 @@ describe.skipIf(!available)('the Rust game setup agrees with the TypeScript lobb
     lobbyCall = (request) => mod.Game.lobby_call(request);
   });
 
-  it('starts the same new game, and describes Blitz the same way', () => {
+  it('starts the same new game', () => {
     for (const level of ['Easy', 'Normal', 'Hard'] as const) {
       const ts = tsNew('123456789', level);
       const page = call<Page>({ m: 'new', mode: 'solo', seed: '123456789', level });
       expectSame(ts, page);
-      expect(page.blitzLines).toEqual(blitzCardLines());
     }
   });
 
-  it('agrees on Beta toggles across Standard, map sizes, and Blitz gating', () => {
+  it('agrees on Beta toggles across map sizes', () => {
     let ts = tsNew('777', 'Hard');
     let page = call<Page>({ m: 'new', mode: 'solo', seed: '777', level: 'Hard' });
     const step = (change: Change) => {
@@ -132,17 +126,6 @@ describe.skipIf(!available)('the Rust game setup agrees with the TypeScript lobb
     step({ m: 'set_provinces', on: false });
     expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments?.provinces).toBeFalsy();
     step({ m: 'set_provinces', on: true });
-    // Switching to Blitz clears Provinces and keeps Industry.
-    step({ m: 'set_blitz', on: true });
-    expect(buildSetup(ts, OWN_EVERYTHING).industry).toBe(true);
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments?.provinces).toBeFalsy();
-    step({ m: 'set_provinces', on: true });
-    expect(buildSetup(ts, OWN_EVERYTHING).industry).toBe(true);
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments?.provinces).toBeFalsy();
-    // Switching back to Standard re-allows enabling them.
-    step({ m: 'set_blitz', on: false });
-    step({ m: 'set_provinces', on: true });
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ provinces: true });
   });
 
   it('makes the same changes on 400 random runs of 30 changes', () => {

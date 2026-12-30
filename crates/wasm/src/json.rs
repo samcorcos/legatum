@@ -34,6 +34,16 @@ fn seed_from_string(obj: &mut Value, key: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Rules 202 removed Blitz (#4223). Read as a standard game, an older Blitz recording would be a
+/// different one, so every reader of a recorded setup refuses it.
+fn refuse_blitz(setup: &Value) -> Result<(), String> {
+    let on = |path: &str| setup.pointer(path) == Some(&Value::Bool(true));
+    if on("/blitz") || on("/rule_experiments/score_victory") {
+        return Err("a Blitz game: rules 202 removed Blitz".into());
+    }
+    Ok(())
+}
+
 /// Rewrite `obj[key]` from a JSON number to a decimal string.
 fn seed_to_string(obj: &mut Value, key: &str) {
     if let Some(v) = obj.get_mut(key)
@@ -45,6 +55,7 @@ fn seed_to_string(obj: &mut Value, key: &str) {
 
 /// Parse a `GameSetup` whose `seed` is a JSON number or a decimal string.
 pub fn setup_from_value(mut v: Value) -> Result<GameSetup, String> {
+    refuse_blitz(&v)?;
     seed_from_string(&mut v, "seed")?;
     let setup: GameSetup =
         serde_json::from_value(v).map_err(|e| format!("invalid GameSetup: {e}"))?;
@@ -114,6 +125,7 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
         adopt_missions(&mut v);
     }
     if let Some(setup) = v.get_mut("setup") {
+        refuse_blitz(setup)?;
         seed_from_string(setup, "seed")?;
     }
     let mut state: GameState =
@@ -231,9 +243,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-201 saved state as a current (rules-202) one, for analysis that starts from
+/// Read a rules-49 to rules-202 saved state as a current (rules-203) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 201) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 202) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -262,9 +274,8 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
         | Some(181) | Some(182) | Some(183) | Some(184) | Some(185) | Some(186) | Some(187)
         | Some(188) | Some(189) | Some(190) | Some(191) | Some(192) | Some(193) | Some(194)
-        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) | Some(200) | Some(201) => {
-            upgrade_value_from_50(v)
-        }
+        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) | Some(200) | Some(201)
+        | Some(202) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -319,6 +330,7 @@ pub fn upgrade_value_from_49(mut v: Value) -> Result<GameState, String> {
         }
     }
     if let Some(setup) = v.get_mut("setup") {
+        refuse_blitz(setup)?;
         seed_from_string(setup, "seed")?;
     }
     let mut state: GameState =
@@ -713,8 +725,9 @@ mod tests {
         // Rules 199: New maps group late resources in fields. Save shape unchanged.
         // Rules 200: New Industry processors need spare inputs. No new required fields.
         // Rules 201: Imposed Peace (Limited wars beta, #4124): one flag, omitted when false.
-        // Rules 202: Materials pile up and are spent (#4200). An older state opens with ten turns of deposit income and what its builds need.
-        assert_eq!(legatum_core::RULES_VERSION, 202);
+        // Rules 202: Blitz and its score are removed (#4223).
+        // Rules 203: Materials pile up and are spent (#4200). An older state opens with ten turns of deposit income and what its builds need.
+        assert_eq!(legatum_core::RULES_VERSION, 203);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

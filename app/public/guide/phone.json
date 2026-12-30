@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the team with the most VP wins. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",
@@ -1305,42 +1305,6 @@
     {
      "k": "p",
      "t": "When a rival leads the next team by 3 VP or more, or is close to winning, a strip under its row says so. Joining always makes you a member of the coalition against it. If others already fight it, the button reads **Declare War and join**: it declares War on it and offers each of them an Alliance, in one confirmation. It makes no offer to an empire whose own offer to you is waiting. Each Alliance has its usual cost. If nobody fights it yet, you join next turn without declaring War, and the strip also offers to declare War alone. The leader sees the coalition against it on its own race panel."
-    },
-    {
-     "k": "h",
-     "t": "Blitz"
-    },
-    {
-     "k": "p",
-     "t": "The game ends after turn 40. The team with the highest score wins."
-    },
-    {
-     "k": "p",
-     "t": "Score: 100 per city, 50 per building, 40 per technology, 10 per population and 100 per VP."
-    },
-    {
-     "k": "p",
-     "t": "Every empire starts with 3 extra Settlers, and research costs half."
-    },
-    {
-     "k": "p",
-     "t": "If scores tie, the team with more VP wins. If that ties too, the team with more population wins."
-    },
-    {
-     "k": "p",
-     "t": "Anything you build, found or take on the last turn counts. An empire with no cities scores 0."
-    },
-    {
-     "k": "p",
-     "t": "Taking every rival capital wins at once, as in a standard game."
-    },
-    {
-     "k": "p",
-     "t": "Holding your team's VP target (10 VP solo, +10 per teammate) for 10 turns also wins at once."
-    },
-    {
-     "k": "p",
-     "t": "Every empire's score is public, met or not."
     },
     {
      "k": "h",
