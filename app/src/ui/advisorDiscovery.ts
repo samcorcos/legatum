@@ -211,9 +211,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const good = s.income.parts.map(([label]) => /^Made into (.+)$/.exec(label)?.[1]).find(Boolean);
       const wanting = waits.filter((reason) => costs(reason, s.kind)).length;
       if (!good || wanting * COST <= s.keep) continue;
-      const things = Math.max(2, wanting);
       return lesson('worksReserve', `Save more ${s.kind}`,
-        `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. To pay for ${things} things at once, raise what they leave you to ${things * COST}.`,
+        `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. ${wanting > 1 ? `To pay for ${wanting} builds at once, raise` : 'Raise'} what they leave you to ${wanting * COST}.`,
         [{ instruction: `${click} ${s.kind}, then + beside “Your buildings leave you ${s.keep}”.`, target: control('stockpileKeep', s.kind) }], 0);
     }
   }
