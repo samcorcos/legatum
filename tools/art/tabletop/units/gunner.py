@@ -200,8 +200,8 @@ def played(keys, t):
 
 # At the shot: he leans out clear of the wheel and turns his face from the vent, takes the blast, straightens, and brings the sponge down
 # towards the muzzle, ready for the next round.
-CLEAR = dict(at=(-1.7, 0.4, -1.5), hips=(2, -5, 5), chest=(10, -9, 10), head=(10, -4, 6), grip=(-14.6, -7, 19), shaft=(-0.52, -0.02, 1))
-BLAST = dict(at=(-2.3, -0.2, -1.9), hips=(1, -7, 8), chest=(14, -13, 14), head=(16, -6, 12), grip=(-15.6, -7.4, 18.1), shaft=(-0.64, -0.12, 1))
+CLEAR = dict(at=(-1.7, 0.4, -1.5), hips=(2, -5, 5), chest=(10, -9, 10), head=(10, -4, 6), grip=(-15.3, -3.3, 20.6), shaft=(-0.33, -0.35, 1), elbow_l=(-0.3, 1, -0.4))
+BLAST = dict(at=(-2.3, -0.2, -1.9), hips=(1, -7, 8), chest=(14, -13, 14), head=(16, -6, 12), grip=(-16.3, -3.8, 20.2), shaft=(-0.33, -0.38, 1), elbow_l=(-0.3, 1, -0.4))
 UP = dict(at=(-0.6, 0.8, -0.7), hips=(0, -2, 0), chest=(2, -3, 0), head=(-4, 0, -44), grip=(-9.8, -1.9, 19.9), shaft=(-0.40, 0.22, 1))
 READY = dict(at=(0.5, 1.9, -1.1), hips=(-2, 1, -8), chest=(-7, 2, -10), head=(2, 0, -44), grip=(-9.0, -0.4, 18.4), shaft=(-0.22, 0.80, 0.70))
 DRILL = [(0, {}), (0.12, dict(REST, at=(0.4, 1.3, -0.5), head=(-3, 0, -56))), (0.28, CLEAR), (0.35, CLEAR), (0.42, BLAST), (0.50, BLAST), (0.68, UP), (0.84, READY), (1, {})]
