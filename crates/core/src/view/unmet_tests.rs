@@ -72,6 +72,61 @@ fn nothing_private_to_an_unmet_empire_changes_the_view() {
     assert_eq!(ai_view(&a, ME), ai_view(&b, ME));
 }
 
+/// The view through every door a brain uses.
+fn brain_views(s: &GameState) -> [PlayerView; 2] {
+    let cached = super::player_view_cached(
+        s,
+        ME,
+        &super::public_view(s),
+        super::ViewDetail::Decisions,
+        &mut Default::default(),
+    );
+    [ai_view(s, ME), cached]
+}
+
+/// The unmet empire leads the race, so a coalition may form against it.
+#[test]
+fn a_race_led_by_an_unmet_empire_shows_no_army_alliance_or_landmark() {
+    let mut a = game(Faction::Mongols);
+    crate::missions::fixture::score(&mut a, UNMET, 4);
+    let mut b = a.clone();
+
+    // Its army.
+    let home = b.units.values().find(|u| u.owner == UNMET).unwrap().pos;
+    crate::game::spawn_unit(&mut b, UNMET, crate::UnitKind::Spearman, home);
+    // An Alliance against it, and that ally's war with it.
+    let d = b.diplomacy.as_mut().unwrap();
+    for r in &mut d.relations {
+        if r.between(TeamId(1), TeamId(3)) {
+            r.state = RelationState::Alliance;
+            r.security = Some(crate::diplomacy::SecurityTreaty {
+                id: 1,
+                started_turn: 1,
+                protected_until: 9,
+                coalition_target: Some(TeamId(2)),
+            });
+        }
+        if r.between(TeamId(2), TeamId(3)) {
+            r.state = RelationState::War;
+        }
+    }
+    // A Yam Relay Station of its own, on land we see.
+    let mine = b.units.values().find(|u| u.owner == ME).unwrap().pos;
+    b.map.get_mut(mine).unwrap().landmark = Some(crate::landmarks::Landmark {
+        building: crate::BuildingKind::YamRelayStation,
+        city: crate::CityId(99),
+        of: UNMET,
+    });
+
+    let (seen_a, seen_b) = (player_view(&a, ME), player_view(&b, ME));
+    let pact = |v: &PlayerView| v.diplomacy.pact.as_ref().unwrap().target_strength;
+    assert_ne!(pact(&seen_a), pact(&seen_b), "the army leak it guards");
+    let members = |v: &PlayerView| v.diplomacy.coalition.as_ref().map(|c| c.members.clone());
+    assert_ne!(members(&seen_a), members(&seen_b), "the Alliance leak");
+    assert_ne!(seen_a.tiles, seen_b.tiles, "the landmark leak");
+    assert_eq!(brain_views(&a), brain_views(&b));
+}
+
 #[test]
 fn contact_or_war_reveals_the_empire() {
     let mut s = game(Faction::Sparta);

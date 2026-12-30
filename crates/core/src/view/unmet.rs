@@ -8,7 +8,7 @@
 //! Each hidden number is therefore a guess any player could make: the average of the empires this seat knows,
 //! its own included. The guess is computed only from facts the seat may see.
 
-use super::{PlayerPublic, PlayerView};
+use super::{PlayerPublic, PlayerView, TileView};
 use crate::diplomacy::RelationState;
 use crate::{AiDifficulty, Faction, Order, PlayerId, TeamId};
 
@@ -87,6 +87,31 @@ pub fn hide_unmet(view: &mut PlayerView) {
         }
     }
     d.upkeep_waivers.retain(|(with, _)| !hidden(*with));
+    // It lists the coalition's Alliances and wars, and no planner reads it.
+    d.coalition = None;
+    if let Some(p) = &mut d.pact {
+        // The screens show the pact's army figures only between its first member and its launch
+        // (`app/src/rivalWin.ts::pactLine`).
+        if p.members.is_empty() || p.launched.is_some() {
+            if hidden(p.target) {
+                p.target_strength = view
+                    .players
+                    .iter()
+                    .filter(|q| q.team == p.target)
+                    .map(|q| q.army)
+                    .sum();
+            }
+            if p.members.iter().any(|m| hidden(*m)) {
+                p.strength = 0;
+            }
+        }
+    }
+    // The conqueror the neighbours may unite against is announced to everyone; other records are not.
+    let announced = d.pact.as_ref().map(|p| p.target);
+    if let Some(l) = &mut d.limited {
+        l.conquests
+            .retain(|c| !hidden(c.team) || announced == Some(c.team));
+    }
 
     // A mark or mission that names its people (the client's `hideUnmetLandmarks`), unless our team holds it.
     let ours: Vec<PlayerId> = view
@@ -104,12 +129,29 @@ pub fn hide_unmet(view: &mut PlayerView) {
     view.royal_tombs.retain(|g| !secret(g.of, g.holder));
     view.tomb_sites.retain(|g| !secret(g.of, g.holder));
     view.byzantine_capitals.retain(|b| !of_unmet(b.player));
-    // An ally's borrowed sight can show a city of an empire we have not met.
+    // Explored land and an ally's borrowed sight show cities of empires we have not met. What marks one people's
+    // work there stays hidden; Great Works anyone may build are public.
     if view.cities.iter().any(|c| of_unmet(c.owner)) {
         for c in view.cities.iter_mut().filter(|c| of_unmet(c.owner)) {
             c.capture_bounty = None;
+            c.walls_building |= c.constantinople_walls_stage > 0;
             c.constantinople_walls = false;
             c.constantinople_walls_stage = 0;
+            c.construction
+                .take_if(|site| !crate::data::is_great_work(site.building));
+        }
+    }
+    let station = |t: &TileView| {
+        t.landmark.as_ref().is_some_and(|l| {
+            !crate::data::is_great_work(l.building)
+                && of_unmet(l.of)
+                && !t.owner.is_some_and(|o| ours.contains(&o))
+        })
+    };
+    // The tiles are shared with the cache: copy them only when one changes.
+    if view.tiles.iter().any(station) {
+        for t in view.tiles.iter_mut().filter(|t| station(t)) {
+            t.landmark = None;
         }
     }
 }
