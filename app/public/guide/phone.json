@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "The game ends at turn 500, when the team with the most VP wins. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",
@@ -210,7 +210,7 @@
     },
     {
      "k": "p",
-     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later is free. Either way, leaving takes effect next turn and returns both teams to Peace. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who broke an Alliance and until when."
+     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later costs no Gold. Leaving takes effect next turn. For 10 turns from then, starting or choosing to join a war against the ally you left is a betrayal. This includes answering a call to arms or signing an Alliance that puts you into an existing war. A coalition counts if it declares War for your team during those 10 turns. Automatic defence of an existing ally is exempt. The team you left can attack you without this penalty. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who betrayed whom and when."
     },
     {
      "k": "p",
@@ -300,7 +300,7 @@
     },
     {
      "k": "p",
-     "t": "From the planning turn after capture, select a city you hold but did not found, other than an original capital (original capitals cannot be razed), and turn Raze on. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Turning Raze off stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
+     "t": "From the planning turn after capture, select a city you hold but did not found, other than an original capital (original capitals cannot be razed), and turn Raze on. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed. The Inca gain 10 Food instead in their nearest city that is not being razed. At 0 population the razed city is destroyed and releases its tiles. Turning Raze off stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and reward. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
     },
     {
      "k": "h",
@@ -416,7 +416,7 @@
     },
     {
      "k": "p",
-     "t": "Your first two military units cost no upkeep. Each extra one costs 1 Gold a turn (3 for Switzerland). Scouts and Settlers never cost upkeep and never use up a free unit. Every empire starts with 60 Gold in its treasury. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city takes a share of its owner’s treasury that matches the city’s share of that owner’s population. The share is doubled for a capital and never more than the whole treasury."
+     "t": "Your first two military units cost no upkeep. Each extra one costs 1 Gold a turn (3 for Switzerland). Scouts and Settlers never cost upkeep and never use up a free unit. Every empire starts with 60 Gold in its treasury. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city takes a share of its owner’s treasury that matches the city’s share of that owner’s population. The share is doubled for a capital and never more than the whole treasury. The Inca receive that much Food in their nearest city."
     },
     {
      "k": "p",
@@ -664,7 +664,7 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five to seven technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research opens a full-screen tree. Each card lists everything the technology gives you. Click a card to switch your research path to it; if it needs other technologies first, they are queued ahead of it. That works for a technology several eras ahead too: one click sets the path through every technology on the way, cheapest first. Lines connect prerequisites, and numbered cards show your research order. With a mouse, hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five to seven technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry. Egypt’s Markets start at 2 Gold and its Banks add 3. Guilds adds 1 Gold per Market and Assembly Line adds 1 per Bank, including upgraded buildings. A technology lists a wonder only if one of your missions can ask for it and you can build any building it needs. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research opens a full-screen tree. Each card lists everything the technology gives you. Click a card to switch your research path to it; if it needs other technologies first, they are queued ahead of it. That works for a technology several eras ahead too: one click sets the path through every technology on the way, cheapest first. Lines connect prerequisites, and numbered cards show your research order. With a mouse, hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue."
     },
     {
      "k": "p",
@@ -1316,7 +1316,7 @@
     },
     {
      "k": "p",
-     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. Unmet teams with 0 VP and the same target share one row. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
+     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. Unmet teams with 0 VP and the same target share one row, or two if only some of them have fought a rival. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
     },
     {
      "k": "p",
@@ -1344,11 +1344,23 @@
     },
     {
      "k": "p",
-     "t": "Reaching the target is not enough: a team wins by VP only after it **holds** its target at the end of 10 turns in a row. The turn the target is reached counts as the first."
+     "t": "Reaching the target is not enough: a team wins by VP only after it **holds** its target at the end of 10 turns in a row. The turn the target is reached counts as the first, if the team has fought a rival by then."
     },
     {
      "k": "p",
-     "t": "The moment any team reaches its target, every player gets an alarm and a countdown starts, shown in the Victory race. Open the Score ledger to see how many points the team must lose, which points are permanent and where to find known objectives on the map. If that team ends a turn below its target, its count goes back to zero and the turn report says so. The game also ends when only one team survives, or at turn 500."
+     "t": "The moment a team that has fought a rival is at its target, every player gets an alarm and a countdown starts, shown in the Victory race. Open the Score ledger to see how many points the team must lose, which points are permanent and where to find known objectives on the map. If that team ends a turn below its target, its count goes back to zero and the turn report says so. The game also ends when only one team survives, or at turn 500, when the most VP wins, among teams that have fought a rival."
+    },
+    {
+     "k": "h",
+     "t": "Winning · fight a rival"
+    },
+    {
+     "k": "p",
+     "t": "A team that has never fought a rival cannot win. You have fought once you deal or take damage in a battle with a rival’s unit or city, attacking or defending. Barbarians don’t count. One battle is enough, and one member’s battle counts for the whole team, even if that member falls later. Trading for a city, or walking into one without a battle, does not count."
+    },
+    {
+     "k": "p",
+     "t": "Until a team has fought, a lock marks it in the Victory race, met or not. Its count does not start at the VP target, it cannot win by holding the last capital, and it is left out when VP decides the game at turn 500. If the last team left has never fought, or no team has fought by turn 500, the game is a draw."
     },
     {
      "k": "h",
@@ -1356,7 +1368,7 @@
     },
     {
      "k": "p",
-     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
+     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team that has fought a rival wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
     },
     {
      "k": "h",
@@ -1724,7 +1736,7 @@
     },
     {
      "k": "p",
-     "t": "If several teams finish holding their target on the same turn, the higher VP wins, then the higher population. An exact tie is a draw. A team still counting down when the last turn arrives does not win early. The team with the most VP at that turn wins instead, and tied leaders draw. The last surviving team also wins."
+     "t": "If several teams finish holding their target on the same turn, the higher VP wins, then the higher population. An exact tie is a draw. A team still counting down when the last turn arrives does not win early. The most VP at that turn wins instead, among teams that have fought a rival, and tied leaders draw. The last surviving team also wins, if it has fought a rival."
     }
    ]
   },

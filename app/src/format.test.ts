@@ -283,7 +283,7 @@ describe('Alliance reports', () => {
     const onYou = formatEvent(betrayed(2, 0), allianceCtx);
     expect(onYou.text).toBe("Team 2 betrayed you: you won't ally with them until turn 72");
     expect(onYou).toMatchObject({ category: 'diplomacy', tone: 'bad', empire: 2, weight: 2 });
-    expect(onYou.details).toEqual(["Leaving an Alliance within 10 turns of signing, declaring war on an ally, or declaring war on an empire you owe Gold a turn to is a betrayal: the betrayed team won't ally with the betrayer for 20 turns."]);
+    expect(onYou.details).toEqual(["Leaving an Alliance within 10 turns of signing or declaring war on an ally is a betrayal. So is choosing war against a former ally within 10 turns of leaving, or declaring war on an empire while paying it Gold each turn. The betrayed team won't ally with the betrayer for 20 turns."]);
     const byYou = formatEvent(betrayed(0, 2), allianceCtx);
     expect(byYou.text).toBe("You betrayed Team 2: Team 2 won't ally with you until turn 72");
     expect(byYou.tone).toBe('bad');
@@ -999,6 +999,20 @@ describe('razed cities in the report', () => {
   it('reports a Celtic sack and the Gold carried off', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 175 };
     expect(formatEvent(event, ctx).text).toContain("sacked Hollow Crown's city at this tile and carried off 175 Gold");
+  });
+
+  it('reports Inca Food for each raze tick and a Swiss capture', () => {
+    const at = { q: 2, r: 2 };
+    const cases: [Event, string][] = [
+      [{ type: 'CityRazeTick', city: 1, owner: 0, from: 2, at, population_left: 2, food: 10 }, '(+10 Food)'],
+      [{ type: 'CityRazed', city: 1, from: 2, by: 0, at, ordered: true, food: 10 }, 'and gained 10 Food'],
+      [{ type: 'CityCaptured', city: 1, from: 2, to: 0, food: 80 }, 'and gained 80 Food'],
+    ];
+    for (const [event, reward] of cases) {
+      const line = formatEvent(event, ctx);
+      expect(line.text).toContain(reward);
+      expect(line.text).not.toContain('Gold');
+    }
   });
 
   it('reports an ordered raze and its private Gold without calling it a Celtic sack', () => {

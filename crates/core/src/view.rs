@@ -1680,6 +1680,10 @@ pub struct TeamStanding {
     /// Set while the team holds its VP target: it wins when `turns_held` reaches `turns_needed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub victory_hold: Option<VictoryHold>,
+    /// The team has fought a rival (`scoring::has_fought`). Until it has, it cannot win. Public for
+    /// every team, met or not; it says nothing of where, when or whom it fought.
+    #[serde(default)]
+    pub fought: bool,
 }
 
 /// A team's progress towards winning by holding its VP target (public to every player).
@@ -2957,6 +2961,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                     turns_held: *held,
                     turns_needed: crate::data::VP_HOLD_TURNS,
                 }),
+                fought: scoring::has_fought(state, t),
             }
         })
         .collect();
@@ -4026,7 +4031,7 @@ fn knows(state: &GameState, team: TeamId, other: TeamId) -> bool {
 
 /// The facts about a city that the player's view and the observer's both show, `visible` or
 /// remembered: its Great Works, who founded it, the Walls and wonder it is building, and what
-/// taking it from Switzerland pays `me`.
+/// Switzerland loses from its treasury if the city falls.
 fn add_city_facts(
     state: &GameState,
     me: PlayerId,
@@ -4080,10 +4085,6 @@ fn add_city_facts(
         && observed.freed_for.is_none()
         && !crate::limited_wars::is_occupied(state, c)
         && state.player(c.owner).faction == Faction::Switzerland
-        && !data::no_gold_rules(
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(me).faction,
-        )
     {
         observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
     }

@@ -39,4 +39,4 @@ Issue [#4022](https://github.com/samcorcos/legatum/issues/4022), pull request [#
 
 **Left out:** claims that waive conquest points (they would weaken the rule that unites neighbours against an aggressor), three-way peace talks, a league treasury, moving a capital by order, named heroes, contracts to be paid for a war, and missions that change with every nearer city.
 
-**Not decided here:** an empire can still win without fighting if every other empire's capital falls to others, or by the turn limit. That needs a rule of its own.
+**Not decided here:** an empire can still win without fighting if every other empire's capital falls to others, or by the turn limit. That needs a rule of its own: `30-every-win-needs-a-fight.md`.
