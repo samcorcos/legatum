@@ -5,22 +5,22 @@ Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Futu
 
 | Slot | Mission | Painting |
 | --- | --- | --- |
-| rome-1-1 | Walk home in triumph | none: the game shows the people’s seal |
+| rome-1-1 | Walk home in triumph | OpenAI (#4190) |
 | rome-1-2 | Give land to the poor | existing (Land for service) |
-| rome-2-1 | Ring the hill town | none: the game shows the people’s seal |
+| rome-2-1 | Ring the hill town | OpenAI (#4190) |
 | rome-2-2 | Settle among enemies | existing (Camulodunum) |
-| rome-3-1 | Ride into Bologna | none: the game shows the people’s seal |
+| rome-3-1 | Ride into Bologna | OpenAI (#4190) |
 | rome-3-2 | Raise the great dome | existing, moved from 7-1 |
-| rome-4-1 | Land with a thousand | none: the game shows the people’s seal |
-| rome-4-2 | Breach the old wall | none: the game shows the people’s seal |
-| rome-5-1 | Hold the river line | none: the game shows the people’s seal |
-| rome-5-2 | Keep faith with soldiers | none: the game shows the people’s seal |
-| rome-6-1 | Rise in the north | none: the game shows the people’s seal |
-| rome-6-2 | Drive them from the bay | none: the game shows the people’s seal |
+| rome-4-1 | Land with a thousand | OpenAI (#4190) |
+| rome-4-2 | Breach the old wall | OpenAI (#4190) |
+| rome-5-1 | Hold the river line | OpenAI (#4190) |
+| rome-5-2 | Keep faith with soldiers | OpenAI (#4190) |
+| rome-6-1 | Rise in the north | OpenAI (#4190) |
+| rome-6-2 | Free the bay yourselves | OpenAI (#4190) |
 | rome-7-1 | Drive the sun motorway | existing, moved from 7-2 |
 | rome-7-2 | Unite old enemies | existing, moved from 8-2 |
 | rome-8-1 | Dig under the old city | existing |
-| rome-8-2 | Bring the soldier home | none: the game shows the people’s seal |
+| rome-8-2 | Bring the soldier home | OpenAI (#4190) |
 
 ## OpenAI paintings for #3522
 
@@ -67,3 +67,58 @@ A sunlit spring afternoon across rolling Italian hills in Tuscany or Latium. In 
 Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
 Prompt:
 A cool, damp, misty morning over the unfortified Roman veteran colony of Camulodunum in lowland Britain. Standing boldly open on a low green ridge with strictly no city walls, no ditches, and no fortifications anywhere is the pale limestone podium and classical fluted colonnade of the newly built provincial Roman temple, surrounded by modest red-tiled plaster-and-timber Roman colonial houses and a gravel forum yard. In the lower-left foreground on a muddy country lane beside damp emerald English hedgerows and oaks, a displaced native British family in muted woollen cloaks leads a two-wheeled wooden ox-cart piled with household bundles quietly away from their former fields, while two Roman veteran colonists in dark cloaks stand watching from the unwalled edge of the town. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No city walls, lettering, inscriptions, flags, emblems, fire, violence, borders, or frames.
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### rome-1-1: Walk home in triumph
+Rome 167 BC. The quiet rear of the Roman Republican triumph after Pydna. A plain ox-drawn wooden cart piled with captured Macedonian bronze round shields, helmets and silver vessels on a stone paved street beside an early Roman terracotta roofed colonnade. Two Roman soldiers in plain mail shirts and bronze Montefortino helmets stand with backs to viewer watching it pass. No imperial arches, Colosseum, standards, parade crowds, prisoners or celebration.
+
+Edit of the 768×512 painting, without the shared suffix:
+Remove the short horizontal wooden shaft pointing into the rear leg of the white ox. The real central drawpole between the two oxen is hidden by the cart. Keep the yoke across their necks. Replace the two Roman soldiers’ long swords at their left hips with plain brown belts and no visible swords. Keep the shields and spoils and all other details. No signs, text or flags. 3:2.
+
+### rome-2-1: Ring the hill town
+Alesia, Gaul in 52 BC. A high isolated flat-topped green hill crowned by a low timber and stone rampart and small thatched buildings. In the foreground a Roman siege line of tall rough timber palisades on an earthen bank with square timber watchtowers and a ditch curves around the hill and recedes into the valley. Grey autumn cloud, no fires or victims, no medieval castle.
+
+Edit of the 768×512 painting, without the shared suffix:
+Remove all foreground people standing in the lower left in front of the wooden rampart. Replace them with grass, dirt and the continuation of wooden sharpened stakes. Keep the tiny distant sentries on the towers, the long wall, the Gallic hill settlement and the ditch exactly as shown. No foreground figures. No symbols or letters, no flags, no signature. 3:2.
+
+Edit of the 768×512 painting, without the shared suffix:
+Preserve the 3:2 oil painting of Alesia. Remove every diagonal prop and horizontal rail on the visible outer face of the foreground palisade along the entire ditch. Only smooth strictly vertical upright pointed timber stakes tightly side by side, set directly in the earth. Supports hidden on far side. Keep the watchtowers, ditch, hillside town and landscape unchanged. No text or flags.
+
+### rome-3-1: Ride into Bologna
+Bologna 10 November 1506. Pope Julius II from behind in a short scarlet velvet mozzetta and white robes with red cap on a pale horse entering between tall red brick Renaissance arcades. Small retinue in Italian early sixteenth-century steel breastplates and sallet helmets with upright spears. Dark slender Asinelli tower and shorter leaning Garisenda tower closely paired beyond red tile roofs, quiet street, diffuse November light. No triumph, fighting, crowds or heraldry.
+
+Edit of the 768×512 painting, without the shared suffix:
+Edit the attached historical painting, 3:2 landscape. Bologna 1506. Correct all four escorts, preserving the white horse, rider and towers. All wear plain smooth low steel sallets with a swept-back nape, NO crest or raised ridge, no brims. Slim plain long sleeves and simple solid russet or grey wool doublets under breastplates, smooth close-fitting plain wool hose from hip to foot. Eliminate all puffing, stripes, baggy pants and slashing. Remove the small domed lantern tower to the right of the tall tower, replace with sky. Same quiet oil paint and palette, no text or flags.
+
+Edit of the 768×512 painting, without the shared suffix:
+Edit the attached oil painting, horizontal 3:2. Remove ALL poles, spears, spearheads, walking sticks and rods entirely from this scene, including the thin dark sticks beneath every hand. All four escorts walk naturally with relaxed EMPTY hands hanging by their sides, fingers slightly curled. No weapons visible anywhere. Keep the four smooth sallets, steel armour, plain fitted hose, white horse and rider, brick arcades and two towers unchanged. No text or flags.
+
+### rome-4-1: Land with a thousand
+Marsala in western Sicily, May 1860. Garibaldi volunteers in loose red shirts and grey trousers, varied dark felt hats and caps, some with long wood stock percussion rifles slung, step from a small boat onto a low stone quay. Two distant black paddle steamers with side paddle boxes, masts and single funnels in harbour. Flat coast with pale stone warehouses and low roofs. From behind, quiet concerned mood. No banners, crowds or flags.
+
+### rome-4-2: Breach the old wall
+Outside Rome, 20 September 1870. Rear view of a handful of Italian Bersaglieri in dark navy tunics and grey trousers, black broad-brimmed hats with flowing dark cockerel feathers falling to the right, rifles slung. They walk up a slope of fallen red bricks through a wide artillery breach in a straight high weathered Roman brick wall, a square brick tower to one side, umbrella pines visible beyond. Dusty pale daylight. No fighting, explosion, crowds or victory gestures.
+
+### rome-5-1: Hold the river line
+Flooded Piave, northern Italy in June 1918. Two Italian artillery observers in grey-green wool uniforms and shallow Italian Adrian steel helmets with low combs viewed from behind at a low sandbag lookout. One uses binoculars. Wide flooded muddy river swallowing the bases of willows, broken timber pontoon bridge, hazy foothills. Restrained cold grey-blue weather. No explosions, casualties or modern equipment.
+
+### rome-5-2: Keep faith with soldiers
+Italian farmland in late 1917. A single Italian peasant conscript seen entirely from the back in grey green wool tunic, matching breeches and puttees, soft military field cap, small khaki satchel. He rests his hands on a rough wooden fence looking across neat furrows to a distant terracotta roofed farmstead and poplars in the Po valley. An old wooden plough rests nearby, muted autumn haze, mood uncertain. No weapons, banners, paper or medals.
+
+### rome-6-1: Rise in the north
+Genoa Italy April 1945. A small group of Italian resistance fighters in dark civilian work jackets, trousers and cloth caps with rifles on leather slings seen entirely from behind walking downhill on stone steps between tall pale ochre shuttered apartment buildings. Below them the harbour with 1940s dockside cranes, cargo ships and distant square stone Lanterna lighthouse. Quiet overcast daylight, no celebration, violence, emblems or flags.
+
+### rome-6-2: Free the bay yourselves
+Naples September 1943. View from behind the backs of a civilian in rolled shirt sleeves and an Italian soldier wearing a grey green uniform and smooth rounded M33 helmet taking shelter behind an improvised barricade of overturned wooden carts and cobblestones on a steep lane. Faded stucco houses, laundry overhead, bay of Naples and double peaked Mount Vesuvius beyond. A single wood stocked rifle rests against the wall. Sombre, no shooting, casualties or propaganda.
+
+Edit of the 768×512 painting, without the shared suffix:
+Correct the soldier on the right, Naples September 1943. He is Italian. Paint a distinctly Italian M33 steel helmet, simple round smooth hemispherical bowl with a shallow even rolled bottom edge tight against the head, matte olive green. Absolutely NO flared skirt, jutting rim, lugs, step or German helmet. Olive green wool tunic. Preserve everything else including the two rear views, subdued painterly treatment, barricade and coast. 3:2 horizontal. No flags, text, insignia or blood.
+
+### rome-8-2: Bring the soldier home
+Rural Italy at night, autumn 1921. A slow black steam locomotive with a single warm headlight approaching a small railway platform. Several ordinary villagers in black wool coats, brimmed hats and dark headscarves stand with backs to us beside the tracks holding small bunches of white flowers, heads bowed in silent remembrance of the Unknown Soldier. Oblique view, distant shadowed carriages, soft steam and lantern light. No visible coffin, bodies, insignia, numbers, writing, flags or celebration.
