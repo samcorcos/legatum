@@ -3126,20 +3126,135 @@ fn hard_keeps_useful_shared_war_ally_and_preserves_exits() {
         "Hard must not hold an out-of-reach ally with no pact evidence"
     );
 
-    // 4. Counted coalition pact membership supplies public evidence of reach and holds.
-    let mut s_pact = s_distant.clone();
+    // 4. Distant launched-pact member with zero observed reach is NOT held on Hard.
+    //    Use `coalition_target: None` + local `containment_target` (Team 1 at distance 6 from
+    //    Team 0, Team 3 at distance 22 >= 16 from Team 1) so `#4101` coalition-target rollover
+    //    does not mask `useful_shared_war_ally`.
+    let mut s_pact = flat_game(
+        89,
+        40,
+        24,
+        Terrain::Grassland,
+        &[
+            Faction::Athens,
+            Faction::Switzerland,
+            Faction::India,
+            Faction::Mongols,
+        ],
+    );
+    s_pact.turn = 40;
+    found_cities(
+        &mut s_pact,
+        &[
+            (PlayerId(0), h(4, 6)),
+            (PlayerId(1), h(10, 6)),
+            (PlayerId(2), h(4, 18)),
+            (PlayerId(3), h(32, 6)),
+        ],
+    );
+    spawn_unit(&mut s_pact, PlayerId(0), UnitKind::Spearman, h(5, 6));
+    spawn_unit(&mut s_pact, PlayerId(1), UnitKind::Spearman, h(11, 6));
+    spawn_unit(&mut s_pact, PlayerId(2), UnitKind::Spearman, h(5, 18));
+    spawn_unit(&mut s_pact, PlayerId(3), UnitKind::Spearman, h(31, 6));
+    for p in &mut s_pact.players {
+        p.gold = 400;
+        for i in 0..s_pact.map.tiles.len() {
+            p.explored.set(i);
+        }
+    }
+    visibility::update_explored(&mut s_pact);
+    let pact_teams = s_pact.teams();
+    s_pact.diplomacy.as_mut().unwrap().meet_all(&pact_teams);
+    {
+        let r01 = relation_mut(&mut s_pact, 0, 1);
+        r01.state = RelationState::Alliance;
+        r01.effective_turn = 10;
+        r01.security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 10,
+            protected_until: 25,
+            coalition_target: None,
+        });
+    }
+    for (a, b, dec) in [(0, 3, TeamId(0)), (1, 3, TeamId(1))] {
+        let r = relation_mut(&mut s_pact, a, b);
+        r.state = RelationState::War;
+        r.effective_turn = 35;
+        r.war_id = Some(9);
+        r.declarers = vec![dec];
+    }
     s_pact.diplomacy.as_mut().unwrap().pact = Some(diplomacy::pact::CoalitionPact {
         target: TeamId(3),
         members: [(TeamId(0), 34), (TeamId(1), 34)].into_iter().collect(),
         formed_turn: 34,
         launched: Some(35),
     });
+    let mut v_pact = player_view(&s_pact, PlayerId(0));
+    for p in &mut v_pact.players {
+        if p.team == TeamId(1) {
+            p.cities = 6;
+        }
+    }
     assert!(
-        !breaks_team_1(&player_view(&s_pact, PlayerId(0)), AiDifficulty::Hard),
-        "Hard holds an armed shared-war ally backed by public coalition pact membership"
+        breaks_team_1(&v_pact, AiDifficulty::Hard),
+        "Hard must not hold a distant launched-pact member with zero observed reach"
     );
 
-    // 5. Victory exit preserved (ally reaches ally_progress_limit or holds victory).
+    // 5. Exact 5% public army boundary (`partner_army * 20 >= enemy_army`).
+    let mut v_4pct = v_base.clone();
+    for p in &mut v_4pct.players {
+        if p.team == TeamId(1) {
+            p.army = 4;
+        } else if p.team == TeamId(3) {
+            p.army = 100;
+        }
+    }
+    assert!(
+        breaks_team_1(&v_4pct, AiDifficulty::Hard),
+        "Hard must not hold an ally below the 5% army threshold (4 vs 100)"
+    );
+    let mut v_5pct = v_4pct.clone();
+    for p in &mut v_5pct.players {
+        if p.team == TeamId(1) {
+            p.army = 5;
+        }
+    }
+    assert!(
+        !breaks_team_1(&v_5pct, AiDifficulty::Hard),
+        "Hard must hold a reachable ally at the exact 5% army boundary (5 vs 100)"
+    );
+
+    // 6. Local containment_target exit (no lapsed coalition) is suppressed while the ally is
+    //    useful in the shared war, and fires when the ally is unarmed.
+    let mut s_contain = s.clone();
+    relation_mut(&mut s_contain, 0, 1)
+        .security
+        .as_mut()
+        .unwrap()
+        .coalition_target = None;
+    relation_mut(&mut s_contain, 1, 3).declarers = vec![TeamId(1)];
+    let mut v_contain = player_view(&s_contain, PlayerId(0));
+    for p in &mut v_contain.players {
+        if p.team == TeamId(1) {
+            p.cities = 6;
+        }
+    }
+    let mut v_contain_unarmed = v_contain.clone();
+    for p in &mut v_contain_unarmed.players {
+        if p.team == TeamId(1) {
+            p.army = 0;
+        }
+    }
+    assert!(
+        breaks_team_1(&v_contain_unarmed, AiDifficulty::Hard),
+        "control: local containment_target must trigger BreakTreaty when ally is not useful"
+    );
+    assert!(
+        !breaks_team_1(&v_contain, AiDifficulty::Hard),
+        "Hard must hold a useful shared-war ally against a local containment_target break"
+    );
+
+    // 7. Victory exit preserved (ally reaches ally_progress_limit or holds victory).
     let mut v_vp = v_base.clone();
     for st in &mut v_vp.standings {
         st.target = 10;
@@ -3156,7 +3271,7 @@ fn hard_keeps_useful_shared_war_ally_and_preserves_exits() {
         "Hard must still break when the shared-war ally holds victory"
     );
 
-    // 6. Insolvency exit preserved.
+    // 8. Insolvency exit preserved.
     let mut v_bankrupt = v_base.clone();
     v_bankrupt.economy.bankruptcy = Some(legatum_core::forecast::BankruptcyForecast {
         gold: legatum_core::Breakdown::default(),
@@ -3167,7 +3282,7 @@ fn hard_keeps_useful_shared_war_ally_and_preserves_exits() {
         "Hard must still break on bankruptcy"
     );
 
-    // 7. Betrayal exit preserved.
+    // 9. Betrayal exit preserved.
     let mut s_betray = s.clone();
     s_betray
         .diplomacy

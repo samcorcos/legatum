@@ -1093,8 +1093,7 @@ impl Planner<'_> {
 
     /// Hard: whether `with` is a useful ally in an active shared war against a living
     /// third-party enemy (`with` has a non-token public army — at least 5% of that enemy's
-    /// army — and either observed reach within 16 hexes or counted coalition pact membership
-    /// against that enemy). Strictly `PlayerView`-only.
+    /// army — and observed reach within 16 hexes against that enemy). Strictly `PlayerView`-only.
     fn useful_shared_war_ally(&self, with: TeamId) -> bool {
         if self.difficulty != legatum_core::AiDifficulty::Hard {
             return false;
@@ -1114,15 +1113,7 @@ impl Planner<'_> {
                 return false;
             }
             let enemy_army = strength(v, enemy);
-            if partner_army * 20 < enemy_army {
-                return false;
-            }
-            let in_pact = v
-                .diplomacy
-                .pact
-                .as_ref()
-                .is_some_and(|p| p.target == enemy && p.members.contains(&with));
-            in_pact || self.helper_reach_percent(with, enemy) > 0
+            partner_army * 20 >= enemy_army && self.helper_reach_percent(with, enemy) > 0
         })
     }
 
@@ -6825,6 +6816,83 @@ mod multifront_tests {
         assert!(
             pledge_any_seed(&v_hold_uncounted),
             "active Hold with only non-standing (counted=false) members must still allow pledge"
+        );
+    }
+
+    #[test]
+    fn keep_useful_shared_war_ally_preserves_oath_target_exit() {
+        use legatum_core::diplomacy::Relation;
+
+        let mut v = ViewBuilder::new(24, 16)
+            .city(1, ME, off(4, 6), 4)
+            .city(2, PlayerId(2), off(10, 6), 4)
+            .city(3, PlayerId(3), off(16, 6), 4)
+            .build();
+        v.turn = 80;
+        v.diplomacy.legacy = false;
+        v.diplomacy.met = vec![TeamId(2), TeamId(3)];
+        for p in &mut v.players {
+            p.alive = true;
+            p.army = 100;
+        }
+        v.standings = [
+            (TeamId(0), PlayerId(0), 2),
+            (TeamId(2), PlayerId(2), 2),
+            (TeamId(3), PlayerId(3), 2),
+        ]
+        .map(|(team, p, vp)| legatum_core::view::TeamStanding {
+            team,
+            members: vec![p],
+            vp,
+            target: 10,
+            victory_hold: None,
+        })
+        .to_vec()
+        .into();
+        v.diplomacy.relations = vec![
+            Relation {
+                a: TeamId(0),
+                b: TeamId(2),
+                state: RelationState::Alliance,
+                effective_turn: 20,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: TeamId(0),
+                b: TeamId(3),
+                state: RelationState::War,
+                effective_turn: 70,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![TeamId(0)],
+            },
+            Relation {
+                a: TeamId(2),
+                b: TeamId(3),
+                state: RelationState::War,
+                effective_turn: 70,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![TeamId(0)],
+            },
+        ];
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 7);
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            p.keep_useful_shared_war_ally(TeamId(2), None),
+            "control: Hard Sparta keeps a reachable armed shared-war ally without an oath_target"
+        );
+        assert!(
+            !p.keep_useful_shared_war_ally(TeamId(2), Some(TeamId(2))),
+            "Hard Sparta must not hold a shared-war ally when it is Sparta's oath_target"
         );
     }
 }
