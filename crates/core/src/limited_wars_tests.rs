@@ -1460,6 +1460,7 @@ fn occupied_people_break_no_tie() {
     toll(&mut w.s, A, B).since = 49;
     // Both complete a hold this turn, level on VP: population decides, and it is level too.
     w.s.setup.rule_experiments.vp_target = Some(1);
+    w.s.fought = w.s.teams().into_iter().collect();
     for p in [A, B] {
         crate::missions::fixture::score(&mut w.s, p, 1);
         let team = w.s.team_of(p);
@@ -1685,6 +1686,25 @@ fn occupier() -> (World, CityId) {
 
 fn garrison(s: &GameState, city: CityId) -> &crate::state::Unit {
     s.units_at(s.cities[&city].pos).next().unwrap()
+}
+
+#[test]
+fn the_inca_gain_food_while_razing_an_occupied_city() {
+    let mut w = world_with(true, [Faction::Inca, Faction::Germany, Faction::Athens]);
+    let town = w.b[1];
+    take(&mut w.s, town, A);
+    let (s, _) = turn(&w.s, &[]);
+    let (next, events) = turn(&s, &[(A, raze(town, true))]);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityRazeTick {
+            owner: A,
+            gold: 0,
+            food: Some(10),
+            ..
+        }
+    )));
+    assert_eq!(next.cities[&town].occupied_from, Some(B));
 }
 
 #[test]

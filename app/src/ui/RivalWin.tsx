@@ -8,7 +8,7 @@ import { queueDiplomacy } from '../diplomacy';
 import { empireTitle, headNameIfMet, headNamesIfMet } from '../empires';
 import { counted } from '../plural';
 import { withThe } from '../resources';
-import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, pactAgainst, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { BreakdownTable, Icon } from './bits';
 import { Amounts } from './Amounts';
@@ -113,17 +113,21 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
   const given = (declared ? 1 + rival.offers.filter((o) => offered(o.team)).length : 0) + (pledge ? 1 : 0);
   const folds = !!onDetails && given > 1;
   const offers = !declared && !canDeclare && rival.offers.length > 0;
+  const idle = !given && !pledgeOffered && !canDeclare;
+  const holding = !!view.standings.find((s) => s.team === rival.team)?.victory_hold;
   const details = useRef<HTMLButtonElement>(null);
   // The queued War's Cancel takes the focus where it shows; folded away, the link does.
   useEffect(() => { if (justJoined && folds) details.current?.focus(); }, [justJoined, folds]);
   const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
-  return <div className={`rv-coalition${folds ? ' rv-coalition-folds' : ''}`} data-testid="coalition-strip" role="group" aria-label={`Against ${people}`} tabIndex={-1}>
-    <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
+  return <div className={`rv-coalition${folds ? ' rv-coalition-folds' : idle ? ' rv-coalition-idle' : ''}`} data-testid="coalition-strip" role="group" aria-label={`Against ${people}`} tabIndex={-1}>
+    <p className={`rv-coalition-line${holding ? ' rv-coalition-holding' : ''}`}><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
     {!declared && (!pactText || (others.length > 0 && pact?.launched === undefined)) && <p className="rv-coalition-line muted rv-coalition-wars">{atWar}</p>}
-    {pactText && <p className="rv-coalition-line muted" data-testid="coalition-pact">
+    {pactText && <p className="rv-coalition-line muted rv-coalition-pact" data-testid="coalition-pact">
       {pact?.parts?.length ? <Tip placement="left" className="rv-coalition-tip" content={<PactBreakdown view={view} pact={pact} />}>{pactText}</Tip> : pactText}
       {!view.finished && member && !pledge && pact?.launched === undefined && <> <button className="link" data-testid="leave-coalition" onClick={() => setPledge(false)}>Leave</button></>}
     </p>}
+    {!view.finished && pact && (pledgeOffered || pledged || member) && pact.betrayal_through !== undefined &&
+      <p className="rv-coalition-line rv-coalition-betrayal"><Icon name="ui-alert" size={13} />{pactBetrayal(view, pact)}</p>}
     {!view.finished && joinBlocked && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
     {blocked && !view.finished && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="rival-declare-blocked"><Amounts text={declareBlockedLine(people, blocked)} /></p>}
     {!view.finished && declared && <>

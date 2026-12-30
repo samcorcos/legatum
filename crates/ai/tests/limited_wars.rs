@@ -101,6 +101,8 @@ fn seats(limited: bool, teams: &[usize]) -> World {
 }
 
 fn take(s: &mut GameState, city: CityId, by: PlayerId) {
+    let teams = [s.team_of(by), s.team_of(s.cities[&city].owner)];
+    s.fought.extend(teams);
     capture_city(s, city, by, &mut Vec::new());
     let pos = s.cities[&city].pos;
     if s.units_at(pos).next().is_none() {

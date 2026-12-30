@@ -338,11 +338,14 @@
   .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rv-coalition-wars, .rv-coalition-blocked) { display: none; }
   .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition { padding-block: 3px; }
   /* With nothing to do here, the link follows the last sentence. */
-  .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition:not(:has(.rv-coalition-actions > :not(.rival-offer, .rival-waiver, .rv-coalition-details))) {
-    display: block;
-    & > .rv-coalition-line.muted:not(.rv-coalition-wars, .rv-coalition-blocked), & > .rv-coalition-actions { display: inline; }
-    & .rv-coalition-details { margin-left: 8px; }
-  }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition-idle { display: block; }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition-idle > :is(.rv-coalition-pact, .rv-coalition-actions) { display: inline; }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition-idle .rv-coalition-details { margin-left: 8px; }
+  /* A warning of your own takes the place of who is at War, and a betrayal that of the headline when the countdown above says it. */
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card:is(.race-fight ~ *, :has(.rv-coalition-betrayal)) > .rv-coalition > .rv-coalition-pact { display: none; }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-holding:has(~ .rv-coalition-betrayal) { display: none; }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-betrayal { font-weight: 500; }
+  .right-sidebar:has(.siege-alerts) .race-fight:has(~ .lr-coalition-card) { padding-block: 2px; }
   .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-actions { margin-top: 0; }
   .right-sidebar:has(.siege-alerts) .sidebar-scroll:has(> :is(.lr-coalition-card, .rv-coalition-against)) > .race-headline { padding-block: 1px; }
   .right-sidebar:has(.siege-alerts) .sidebar-scroll:has(> :is(.lr-coalition-card, .rv-coalition-against)) .vhc-hold:not(:only-child) { padding-block: 1px; }

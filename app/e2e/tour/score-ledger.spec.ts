@@ -23,6 +23,16 @@ const setUnmet = (page: Page, unmet: boolean) => page.evaluate((unmet) => {
   store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
 }, unmet);
 
+/** The player's own two warnings: close to winning, it has not fought yet, and the coalition's War would betray a recent ally (never one it is already at War with). */
+const setWarnings = (page: Page, on: boolean) => page.evaluate((on) => {
+  const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+  const own = v.standings.find((r) => r.team === v.team)!, pact = v.diplomacy!.pact;
+  own.fought = !on;
+  if (on) own.vp = own.target - 2;
+  if (pact) { if (on && !v.diplomacy!.relations.some((r) => r.state === 'War' && [r.a, r.b].includes(v.team) && [r.a, r.b].includes(pact.target))) pact.betrayal_through = v.turn + 9; else delete pact.betrayal_through; }
+  store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+}, on);
+
 async function openLedger(page: Page) {
   await page.getByTestId('leader-ribbon-ledger').click();
   const sheet = page.getByTestId('objective-sheet');
@@ -239,7 +249,11 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       // An offer and what it costs are there together, so the card shows neither.
       await expect(strip.locator('.rival-offer:visible, .rival-waiver:visible')).toHaveCount(0);
     }
-    // The card is as tall as it gets once its orders are given.
+    await setWarnings(page, true);
+    await expect(page.locator('.race-fight')).toBeVisible();
+    await wholeBesideAlert(page, `${who}, with both warnings,`);
+    await setWarnings(page, false);
+    // The card is taller again once its orders are given.
     const given = await actOnCoalition(page);
     if (!given) return;
     await wholeBesideAlert(page, `${who}, with ${given} orders given,`);
@@ -280,6 +294,8 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     // Declaring War, offering Alliances and joining leaves every one of them in reach.
     const given = await actOnCoalition(page);
     expect(given).toBeGreaterThan(1);
+    await setWarnings(page, true);
+    await expect(page.locator('.race-fight')).toBeVisible();
     await controls();
     if (await act.isVisible()) await act.click({ trial: true });
     await wholeBesideAlert(page, `${name}, with ${given} orders given,`);

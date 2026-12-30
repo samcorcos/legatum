@@ -109,6 +109,7 @@ fn destroy_city(state: &mut GameState, city: CityId, by: PlayerId, events: &mut 
         t.landmark = None;
     }
     events.push(Event::CityRazed {
+        food: None,
         city,
         from,
         by,

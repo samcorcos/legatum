@@ -1,6 +1,7 @@
 // The end of one real game: eight Hard empires, `legatum-sim --players 8 --seed 9156 --difficulty hard`, replayed to a
 // turn. Rivals hold, or nearly hold, their VP target while other empires' cities are under attack. A save has every
-// empire's view, so sitting in another seat gives another relation to the holders.
+// empire's view, so sitting in another seat gives another relation to the holders. The game was played before saves
+// recorded who has fought a rival; `fought` was added from the cities each empire had taken or lost.
 import { expect, type Page } from '@playwright/test';
 import { openSave, readSaveFile } from './autosave';
 import { objectAt, type MissionRecord } from './missionSave';

@@ -2,11 +2,13 @@ import { AskNudge } from './ask/AskLink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from './bits';
-import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
+import { coalitionTarget, NEAR_VP, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
 import { Tip, tipOpen } from './Tip';
 import { CoalitionStrip, PactBreakdown } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
 import { isReadOnlyObserver, useGame } from '../store';
+import { effectiveTurnLimit, showsTurnLimit } from '../data';
+import { FIGHT_RULE, FIGHT_TO_WIN } from '../vp';
 import { buildVpModel, type VpRow } from '../vpModel';
 import { feel } from '../feel';
 import { HoldStrips, rowRelation, type RowRelation } from './VpHoldings';
@@ -138,6 +140,9 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
     strip?.focus({ preventScroll: true });
     feel.select();
   };
+  // Close to an ending it cannot win: say so with the race panel shut too.
+  const own = !readOnly && !victoryClosed ? raceModel?.rows.find((r) => r.isMine) : undefined;
+  const mustFight = !!own && !own.fought && (own.vp >= own.target - NEAR_VP || showsTurnLimit(view.turn, effectiveTurnLimit(view.turn_limit)));
 
   const openCharts = () => {
     setRivalsOpen(false);
@@ -201,6 +206,9 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
         <div className="race-headline hud-card">
           <HoldStrips view={view} model={model!} named />
         </div>
+      )}
+      {!rivalsOpen && mustFight && (
+        <Tip as="div" hoverOnly placement="left" className="hud-card race-fight" content={FIGHT_RULE}><Icon name="mark-lock" size={12} />{FIGHT_TO_WIN}</Tip>
       )}
       {!rivalsOpen && againstYou && (
         <div className="rv-coalition rv-coalition-against hud-card" data-testid="coalition-against-you" role="status">

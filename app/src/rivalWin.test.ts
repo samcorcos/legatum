@@ -5,7 +5,7 @@ import { empireTitle, headNameIfMet } from './empires';
 import { upperFirst } from './plural';
 import { withThe } from './resources';
 import type { DiplomaticAction, PlayerView } from './types';
-import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
+import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBetrayal, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -15,7 +15,7 @@ beforeAll(async () => {
   view = meetEveryone(client.view(0));
 });
 
-const at = (team: number, vp: number): PlayerView => ({ ...view, standings: view.standings.map((s) => (s.team === team ? { ...s, vp, target: 10 } : s)) });
+const at = (team: number, vp: number, fought = true): PlayerView => ({ ...view, standings: view.standings.map((s) => (s.team === team ? { ...s, vp, target: 10, fought } : s)) });
 
 describe('rivalWin', () => {
   it('says once that War cannot be declared', () => {
@@ -39,6 +39,15 @@ describe('rivalWin', () => {
     expect(rivalLine(at(1, 10), rivalWin(at(1, 10), 1)!)).toMatch(/ have 10 VP and are holding it\.$/);
     // Past its target, the line names the VP it has, not the target.
     expect(rivalLine(at(1, 12), rivalWin(at(1, 12), 1)!)).toMatch(/ have 12 VP and are holding it\.$/);
+  });
+
+  it('never says a rival that has not fought is winning or holding', () => {
+    for (const vp of [8, 10]) {
+      const v = at(1, vp, false);
+      expect(rivalLine(v, rivalWin(v, 1)!)).toMatch(new RegExp(` have ${vp} VP\\. They can’t win yet: they have not fought a rival\\.$`));
+      const hidden = { ...v, diplomacy: { ...v.diplomacy, met: v.diplomacy.met!.filter((t) => t !== 1), relations: v.diplomacy.relations.filter((r) => r.state !== 'War') } };
+      expect(rivalLine(hidden, rivalWin(hidden, 1)!)).toBe(`An unknown empire has ${vp} VP. It can’t win yet: it has not fought a rival.`);
+    }
   });
 
   it('says which empire when another team plays the same people', () => {
@@ -150,6 +159,7 @@ describe('rivalWin', () => {
     expect(coalitionTarget(allied)).toBeNull();
     // Close to winning, the near-victory line wins over the lead line.
     const near = race({ 1: 8, 2: 7 });
+    near.standings = near.standings.map((s) => ({ ...s, fought: true }));
     expect(coalitionLine(near, coalitionTarget(near)!)).toMatch(/ are 2 VP from winning\.$/);
   });
 
@@ -224,6 +234,10 @@ describe('rivalWin', () => {
     const ranked: PlayerView = { ...view, standings: view.standings.map((x) => (x.team === two[0] ? { ...x, vp: 19, target: 20, victory_hold: null }
       : x.team === two[1] ? { ...x, vp: 10, target: 10, victory_hold: { turns_held: 1, turns_needed: 10 } } : x)) };
     expect(nearestRival(ranked)?.team).toBe(two[1]);
+    const warning = { ...pact, members: [], betrayal_through: 35 };
+    expect(pactBetrayal(v, warning)).toMatch(/^If you join and the coalition declares War on .+ by turn 35, your team commits a betrayal/);
+    expect(pactBetrayal(v, { ...warning, members: [v.team] })).toMatch(/^If the coalition declares War/);
+    expect(pactRule(v, warning)).toMatch(/^Members declare War/);
     // The Join tooltip never builds a possessive from a people's name.
     expect(pactRule(v, { ...pact, target: 2 })).not.toMatch(/s's\b/);
   });

@@ -4,11 +4,13 @@
 
 From the repository root, run `tools/sim/repin.sh`. It regenerates the three
 40-turn mixed AI tapes with `--threads 6` under the shared sim slot, rehashes
-every fixed-order JSON tape, recomputes the 80-turn mixed and 160-turn Hard
-runner digests in `crates/sim/tests/pins.json`, and runs the release pin and
-determinism tests. The runner pin tests read that file and name the command when
-a digest differs. Keep `pins.json` outside this directory: replay import and the
-WASM checker treat every JSON file here as a tape.
+every fixed-order JSON tape, and runs the determinism tests. Replay import and
+the WASM checks treat every JSON file here as a tape.
+
+An AI change does not touch these tapes: they replay recorded orders. To see the
+AI games a branch changes, run `tools/sim/compare_games.py --base origin/master`.
+The entries below that mention `pins.json` are history. That file held hashes of
+whole AI games until 2026-12-30 (#4373).
 
 ## Rules 196: mission prizes count for supply at once (2026-12-29)
 
@@ -102,10 +104,9 @@ hashes unchanged. Only the 160-turn scripted-Hard city-fire digest moved from
 `neighbour_fall` and `busy_leader_front` genes change Hard's orders in that run.
 The pin tests and all 12 determinism tests passed after regeneration.
 
-If a merge conflicts in these fixtures, `crates/sim/tests/pins.json`, or this
-README, take either side to finish the merge, then run `tools/sim/repin.sh` on
+If a merge conflicts in these fixtures or this README, take either side to finish the merge, then run `tools/sim/repin.sh` on
 the merged code.
-Review the resulting tape, hash, and pin diff for understood changes before
+Review the resulting tape and hash diff for understood changes before
 committing. A clean run is idempotent. Do not use regeneration to explain away
 an unexpected mismatch.
 

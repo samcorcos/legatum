@@ -52,10 +52,11 @@ export function allianceCosts(action: DiplomaticAction | undefined, view: Player
 /** Betraying an ally: what it costs and who stops allying with you, in red. */
 function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   const team = otherTeam(view, action.order);
-  const them = team === null ? 'They' : withThe(empireTitle(view, team));
+  const them = action.betrayed_teams?.length ? names(view, action.betrayed_teams)
+    : team === null ? 'They' : withThe(empireTitle(view, team));
   const { protectedTurns, betrayalTurns } = allianceTerms(ownedCityCount(view));
   const lines: ForYou[] = [];
-  if (action.cost > 0) lines.push({ tone: 'cost', text: `Costs ${action.cost} Gold: inside the ${protectedTurns}-turn protected window`, icon: 'yield-gold' });
+  if (action.cost > 0 && (action.order.type === 'DeclareWar' || action.order.type === 'BreakTreaty')) lines.push({ tone: 'cost', text: `Costs ${action.cost} Gold: inside the ${protectedTurns}-turn protected window`, icon: 'yield-gold' });
   if (action.betrayal) lines.push({ tone: 'cost', text: `Betrayal: ${them} won't ally with you for ${betrayalTurns} turns`, icon: 'ui-alert' });
   return lines;
 }
@@ -78,6 +79,7 @@ export function warLines(action: DiplomaticAction, view: PlayerView, withJoin = 
   const o = action.order;
   const target = o.type === 'DeclareWar' ? o.against : null;
   const lines: ForYou[] = [];
+  if (action.betrayal && o.type !== 'DeclareWar') lines.push(...betrayalLines(action, view));
   // "an ally of Rome", but "an ally of theirs" when Rome is not met yet: the title already calls it an unknown empire.
   const whose = target === null ? 'them' : unmetTeam(view, target) ? 'theirs' : withThe(empireTitle(view, target));
   const you = wars.filter((w) => w.team === view.team).map((w) => w.enemy);
@@ -128,7 +130,8 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
       if (o.agreement === 'OpenBorders') return [{ tone: 'note', text: 'No betrayal. Units inside may stay, but can’t attack, heal or fortify there.' }];
       // Leaving at no cost is said once, in the Alliance's own lines above (allianceLines).
       return [...betrayalLines(action, view),
-        { tone: 'note', text: `The Alliance ends turn ${action.effective_turn}: no more shared sight or open borders` }];
+        { tone: 'note', text: `The Alliance ends turn ${action.effective_turn}: no more shared sight or open borders` },
+        { tone: 'cost', text: `If you leave, starting or choosing to join a war against them through turn ${action.effective_turn + 9} is a betrayal` }];
     case 'DeclareWar': {
       const allied = relationWith(view, o.against)?.state === 'Alliance';
       return action.betrayal
@@ -192,6 +195,7 @@ export function callLines(call: WarCall, view: PlayerView, forecastView: PlayerV
   const defenders = (join?.new_wars ?? []).map((w) => w.team);
   const keeps: ForYou = { tone: 'gain', icon: 'ui-check', text: peaceEnds ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` };
   return [
+    ...(join?.betrayal && (!other || willJoin(forecastView, call)) ? betrayalLines(join, view) : []),
     // Another Join already brings this War: it is no cost of this one, unless this one is queued too and comes first.
     ...(other && !willJoin(forecastView, call) ? [] : [{ tone: 'cost' as const, icon: 'unit-spearman' as const, text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` }]),
     ...(defenders.length ? [{ tone: 'cost' as const, icon: 'unit-spearman', text: `${leadNames(view, defenders)}, ${defenders.length > 1 ? 'allies' : 'an ally'} of ${target}, would be at War with you too` }] : []),

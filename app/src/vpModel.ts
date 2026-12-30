@@ -96,6 +96,8 @@ export interface VpRow {
   tokens: Token[];
   /** Some member's original capital still stands in the team's hands: the team can still win by holding the last capital. */
   capitalStands: boolean;
+  /** It has fought a rival. Until then it cannot win. */
+  fought: boolean;
   /** The countdown to this team winning, while it holds its target. */
   hold: TeamHold | null;
 }
@@ -118,16 +120,17 @@ export interface VpModel {
 }
 
 /**
- * Unmet rival teams with no VP say nothing apart: two or more that share a target fold into one line where the first
+ * Unmet rival teams with no VP say nothing apart: two or more that share a target and whether they have fought fold into one line where the first
  * of them ranks (Rivals). `keep` leaves a row out of any fold (one at War with you).
  */
 export function unmetFolds(rows: VpRow[], keep: (row: VpRow) => boolean = () => false): (row: VpRow) => VpRow[] | null {
-  const groups = new Map<number, VpRow[]>();
+  const groups = new Map<string, VpRow[]>();
+  const key = (row: VpRow) => `${row.target}:${row.fought}`;
   for (const row of rows) {
     if (!row.unmet || row.vp !== 0 || row.isMine || keep(row)) continue;
-    groups.set(row.target, [...(groups.get(row.target) ?? []), row]);
+    groups.set(key(row), [...(groups.get(key(row)) ?? []), row]);
   }
-  return (row) => { const group = groups.get(row.target); return group && group.length > 1 && group.includes(row) ? group : null; };
+  return (row) => { const group = groups.get(key(row)); return group && group.length > 1 && group.includes(row) ? group : null; };
 }
 
 export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: boolean } = {}): VpModel {
@@ -192,6 +195,7 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
         team: t.team, label: t.isMine ? (t.members.length > 1 ? 'Your team' : 'You') : unmetTeam(view, t.team) ? 'Unknown' : t.label, members, unmet: unmetTeam(view, t.team), vp: t.vp, target: t.target, rank: t.rank, isMine: t.isMine,
         tokens: members.flatMap((e) => e.held.map((source): Token => ({ source, owner: e }))),
         capitalStands: members.some((e) => e.capitalStands),
+        fought: t.fought,
         hold: (() => { const st = view.standings.find((x) => x.team === t.team); return st ? teamHold(st) : null; })(),
       };
     })
