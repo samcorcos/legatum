@@ -775,15 +775,13 @@ fn refine_diplomacy(
                 .find(|r| r.between(view.team, prop.from) && r.state == RelationState::War);
             let war_age = war_rel.map_or(0, |r| view.turn.saturating_sub(r.effective_turn));
             let we_declared = war_rel.is_some_and(|r| r.declarers.contains(&view.team));
-            // Do not override a declined Peace on a fresh war we declared or voluntarily joined
-            // (`age < 5`): victims keep the multi-front override, and genuine capital or hold
-            // emergencies still escape.
-            if war_age < crate::diplomacy::FRESH_WAR_TURNS
-                && we_declared
-                && !byz_cap_threatened
-                && !ctx.my_hold
-                && !own_cap_collapsing
-            {
+            // Do not override a declined Peace on a fresh war we declared/voluntarily joined
+            // (`age < 5`) or while caller commitment is active (pending outgoing call or recently
+            // joined direct ally on the same `war_id`): victims without a recently joined ally keep
+            // the multi-front override, and genuine capital or hold emergencies still escape.
+            let fresh_commitment = (war_age < crate::diplomacy::FRESH_WAR_TURNS && we_declared)
+                || crate::diplomacy::caller_commitment_active(view, prop.from);
+            if fresh_commitment && !byz_cap_threatened && !ctx.my_hold && !own_cap_collapsing {
                 continue;
             }
             let ally_endangered_by_proposer = view.diplomacy.relations.iter().any(|r| {
@@ -3428,6 +3426,66 @@ mod tests {
         assert!(
             accepted(&dv_byz, pid_byz),
             "Byzantium declarer with threatened capital must still escape fresh-war guard"
+        );
+
+        // 6. Caller commitment on an OLD war (age == 10): direct ally joined on matching war_id
+        //    within 4 turns blocks dogpile_peace; unrelated war_id does not; collapsing capital
+        //    still escapes.
+        let (mut dv_caller, pid_caller) = make_inca_two_front(10, true);
+        let me_t = dv_caller.team;
+        let t2 = dv_caller.diplomacy.proposals[0].from;
+        let ally_t = TeamId(4);
+        let mut p4 = dv_caller.players[0].clone();
+        p4.id = PlayerId(4);
+        p4.team = ally_t;
+        p4.name = "Ally".into();
+        let mut ps = dv_caller.players.to_vec();
+        ps.push(p4);
+        dv_caller.players = ps.into();
+        dv_caller.diplomacy.relations.push(Relation {
+            a: me_t,
+            b: ally_t,
+            state: RelationState::Alliance,
+            effective_turn: dv_caller.turn - 20,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        });
+        let own_war_id = dv_caller
+            .diplomacy
+            .relations
+            .iter()
+            .find(|r| r.between(me_t, t2) && r.state == RelationState::War)
+            .unwrap()
+            .war_id;
+        dv_caller.diplomacy.relations.push(Relation {
+            a: ally_t.min(t2),
+            b: ally_t.max(t2),
+            state: RelationState::War,
+            effective_turn: dv_caller.turn - 2,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: own_war_id,
+            declarers: vec![ally_t],
+        });
+        assert!(
+            !accepted(&dv_caller, pid_caller),
+            "dogpile_peace must not override Peace when a direct ally joined matching war_id 2 turns ago"
+        );
+        let mut dv_unrelated = dv_caller.clone();
+        dv_unrelated.diplomacy.relations.last_mut().unwrap().war_id = Some(999);
+        assert!(
+            accepted(&dv_unrelated, pid_caller),
+            "unrelated ally war_id must not block dogpile_peace on old war"
+        );
+        let mut dv_caller_collapse = dv_caller.clone();
+        dv_caller_collapse.cities[0].hp = dv_caller_collapse.cities[0].max_hp / 2;
+        assert!(
+            accepted(&dv_caller_collapse, pid_caller),
+            "collapsing capital must still escape caller-commitment dogpile_peace guard"
         );
     }
 }

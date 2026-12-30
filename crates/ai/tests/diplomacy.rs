@@ -2227,3 +2227,787 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
         "active rival VictoryHold must refuse Peace even with 20 GPT"
     );
 }
+
+#[test]
+fn caller_same_boundary_non_abandonment_and_survival_escape() {
+    use legatum_ai::search::SearchConfig;
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+
+    // Replicate 2200303 T150-151 with mutation-killing baseline controls:
+    // Team 0 (Russia, caller) is at War with Team 1 (Germany, non-leader enemy, old war from
+    // T140, declarer=Russia) AND at War with Team 3 (Egypt, 5/6 VP leader). Team 2 (Sparta)
+    // is also at War with leader Egypt, so Russia BOTH wants Peace with Germany (via settle_pull
+    // to focus on Egypt) AND strongly wants to accept Sparta's Alliance.
+    // Verify:
+    // 0. Baseline control on T150 (no Sparta Alliance proposal): Russia DOES propose Peace to
+    //    Germany.
+    // 1. T150 with Sparta's Alliance proposal: Russia accepts Sparta's Alliance and does NOT
+    //    propose Peace to Germany on the same turn boundary (`accepted_alliance_call_enemies`).
+    // 2. Baseline control on T151 (Germany proposes free Peace, no Sparta Alliance/call): Russia
+    //    DOES accept Germany's Peace.
+    // 3. T151 with Sparta's Alliance active and CallToArms open (`pending_outgoing_call_in`):
+    //    Russia declines Germany's Peace while Sparta accepts the Call on the same `resolve_turn`
+    //    boundary -> BOTH Russia and Sparta are at War with Germany on T152.
+    // 4. Survival-collapse escape control: when Russia's capital is collapsing on T151, Russia
+    //    escapes and accepts Germany's Peace even with the pending call.
+    let build_state = || {
+        let mut setup = GameSetup::all_ai(77);
+        setup.width = 34;
+        setup.height = 20;
+        setup.players.truncate(4);
+        setup.players[0].faction = Faction::Russia;
+        setup.players[1].faction = Faction::Germany;
+        setup.players[2].faction = Faction::Sparta;
+        setup.players[3].faction = Faction::Egypt;
+        setup.deals = true;
+        setup.rule_experiments.vp_target = Some(6);
+        let mut s = blank_game(&setup, Map::new(34, 20, Terrain::Grassland));
+        for (p, pos) in [(0, h(4, 8)), (1, h(26, 8)), (2, h(10, 14)), (3, h(15, 4))] {
+            let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, h(5, 8));
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, h(4, 9));
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Pikeman, h(26, 8));
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Pikeman, h(25, 8));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(11, 13));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(12, 12));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(10, 13));
+        spawn_unit(&mut s, PlayerId(3), UnitKind::Pikeman, h(15, 4));
+        spawn_unit(&mut s, PlayerId(3), UnitKind::Pikeman, h(16, 4));
+        spawn_unit(&mut s, PlayerId(3), UnitKind::Pikeman, h(14, 4));
+        for p in &mut s.players {
+            p.gold = 900;
+            for i in 0..s.map.tiles.len() {
+                p.explored.set(i);
+            }
+        }
+        // Egypt (Team 3) is the 5/6 VP public leader; Germany (Team 1) is a distant non-leader.
+        legatum_core::missions::fixture::score(&mut s, PlayerId(3), 5);
+        legatum_core::missions::fixture::score(&mut s, PlayerId(0), 1);
+        legatum_core::missions::fixture::score(&mut s, PlayerId(1), 1);
+        legatum_core::missions::fixture::score(&mut s, PlayerId(2), 1);
+        visibility::update_explored(&mut s);
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        s.turn = 150;
+        {
+            let r01 = relation_mut(&mut s, 0, 1);
+            r01.state = RelationState::War;
+            r01.effective_turn = 140; // age 10 (own fresh-war penalty already expired!)
+            r01.war_id = Some(12);
+            r01.declarers = vec![TeamId(0)];
+        }
+        {
+            let r03 = relation_mut(&mut s, 0, 3);
+            r03.state = RelationState::War;
+            r03.effective_turn = 135;
+            r03.war_id = Some(13);
+            r03.declarers = vec![TeamId(3)];
+        }
+        {
+            let r23 = relation_mut(&mut s, 2, 3);
+            r23.state = RelationState::War;
+            r23.effective_turn = 135;
+            r23.war_id = Some(14);
+            r23.declarers = vec![TeamId(3)];
+        }
+        s
+    };
+
+    let make_russia = || {
+        ScriptedBrain::with_difficulty(Faction::Russia, 7, PlayerId(0), AiDifficulty::Hard)
+            .with_search(SearchConfig::fast_hard())
+    };
+
+    // 0. Baseline control on T150 (no Sparta Alliance proposal): Russia DOES propose Peace to
+    //    Germany so ignoring `accepted_alliance_call_enemies` below would fail.
+    let s150_base = build_state();
+    let v150_base = player_view(&s150_base, PlayerId(0));
+    let orders150_base = make_russia().orders(&v150_base);
+    assert!(
+        orders150_base.iter().any(|o| matches!(
+            o,
+            Order::ProposeTreaty {
+                to: TeamId(1),
+                kind: TreatyKind::Peace,
+                ..
+            }
+        )),
+        "baseline control: Russia must propose Peace to non-leader Germany without Sparta's Alliance: {orders150_base:?}"
+    );
+
+    // 1. Setup Turn 150: Sparta proposed Alliance (proposal 132) to Russia.
+    let mut s150 = s150_base.clone();
+    let ver02 = s150
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .relation(TeamId(0), TeamId(2))
+        .unwrap()
+        .version;
+    let alliance_pid = diplomacy::ProposalId(132);
+    s150.diplomacy
+        .as_mut()
+        .unwrap()
+        .proposals
+        .push(diplomacy::PeaceProposal {
+            settlement: None,
+            explanation: None,
+            id: alliance_pid,
+            kind: TreatyKind::Alliance,
+            from: TeamId(2),
+            to: TeamId(0),
+            proposer: PlayerId(2),
+            created_turn: 150,
+            respond_by: 152,
+            relation_version: ver02,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+            consents: vec![TeamId(2)],
+            needs: vec![TeamId(0)],
+            required_teams: vec![TeamId(2), TeamId(0)],
+        });
+
+    // Turn 150: Russia accepts Sparta's Alliance and MUST NOT propose Peace to Germany on T150.
+    let v150_r = player_view(&s150, PlayerId(0));
+    let orders150_r = make_russia().orders(&v150_r);
+    assert!(
+        orders150_r.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: true, .. } if *proposal == alliance_pid
+        )),
+        "Russia should accept Sparta's Alliance on T150: {orders150_r:?}"
+    );
+    assert!(
+        !orders150_r.iter().any(|o| matches!(
+            o,
+            Order::ProposeTreaty {
+                to: TeamId(1),
+                kind: TreatyKind::Peace,
+                ..
+            }
+        )),
+        "Russia must not propose Peace to Germany on the same turn it accepts Sparta's Alliance: {orders150_r:?}"
+    );
+
+    // 2. Baseline control on T151: Germany proposes Peace with NO Sparta Alliance/call -> Russia
+    //    DOES accept Germany's Peace (so returning false from `pending_outgoing_call_in` fails!).
+    let mut turn150_no_ally = common::skip_all_units(&s150_base);
+    turn150_no_ally
+        .entry(PlayerId(1))
+        .or_default()
+        .push(Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Peace,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        });
+    let (s151_no_ally, _) = resolve_turn(&s150_base, &turn150_no_ally);
+    let peace_id_no_ally = s151_no_ally
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1) && p.to == TeamId(0))
+        .expect("Germany peace proposal on T151 control")
+        .id;
+    let v151_no_ally = player_view(&s151_no_ally, PlayerId(0));
+    let orders151_no_ally = make_russia().orders(&v151_no_ally);
+    assert!(
+        orders151_no_ally.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: true, .. } if *proposal == peace_id_no_ally
+        )),
+        "baseline control: Russia must accept Germany's Peace on T151 when no ally call is open: {orders151_no_ally:?}"
+    );
+
+    // 3. Resolve T150 -> T151 with Russia accepting Sparta's Alliance AND Germany proposing Peace!
+    let mut turn150 = common::skip_all_units(&s150);
+    turn150
+        .entry(PlayerId(0))
+        .or_default()
+        .push(Order::RespondToProposal {
+            proposal: alliance_pid,
+            accept: true,
+            explanation: None,
+        });
+    turn150
+        .entry(PlayerId(1))
+        .or_default()
+        .push(Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Peace,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        });
+    let (s151, events151) = resolve_turn(&s150, &turn150);
+    assert!(
+        events151
+            .iter()
+            .any(|e| matches!(e, legatum_core::Event::CallToArms { .. })),
+        "Alliance signing must raise CallToArms for Sparta: {events151:?}"
+    );
+    let call_id = s151
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .calls
+        .iter()
+        .find(|c| c.team == TeamId(2) && c.ally == TeamId(0) && c.target == TeamId(1))
+        .expect("pending call to Sparta on T151")
+        .id;
+    let peace_id = s151
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1) && p.to == TeamId(0))
+        .expect("Germany peace proposal on T151")
+        .id;
+
+    // Turn 151: Russia sees pending outgoing Call to Sparta, so Russia declines Germany's Peace!
+    // Simultaneously Sparta accepts the CallToArms -> after resolve_turn, BOTH are at War with Germany!
+    let v151_r = player_view(&s151, PlayerId(0));
+    let orders151_r = make_russia().orders(&v151_r);
+    assert!(
+        orders151_r.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: false, .. } if *proposal == peace_id
+        )),
+        "Russia must decline Germany's Peace while CallToArms to Sparta is open on T151: {orders151_r:?}"
+    );
+    let mut turn151 = common::skip_all_units(&s151);
+    turn151.insert(PlayerId(0), orders151_r);
+    turn151
+        .entry(PlayerId(2))
+        .or_default()
+        .push(Order::RespondToProposal {
+            proposal: call_id,
+            accept: true,
+            explanation: None,
+        });
+    let (s152, _) = resolve_turn(&s151, &turn151);
+    let d152 = s152.diplomacy.as_ref().unwrap();
+    assert!(
+        d152.at_war(TeamId(0), TeamId(1)) && d152.at_war(TeamId(2), TeamId(1)),
+        "both Russia (caller) and Sparta (ally) must be at War with Germany on T152"
+    );
+
+    // 4. Survival-collapse escape control: if Russia's capital is collapsing on T151 under heavy
+    //    German siege with no defenders, Russia escapes and accepts Peace.
+    let mut s151_collapse = s151.clone();
+    s151_collapse.units.retain(|_, u| u.owner != PlayerId(0));
+    for c in s151_collapse.cities.values_mut() {
+        if c.owner == PlayerId(0) {
+            c.hp = 40;
+        }
+    }
+    spawn_unit(&mut s151_collapse, PlayerId(1), UnitKind::Knight, h(5, 8));
+    spawn_unit(&mut s151_collapse, PlayerId(1), UnitKind::Knight, h(4, 9));
+    spawn_unit(&mut s151_collapse, PlayerId(1), UnitKind::Knight, h(3, 8));
+    let v151_col = player_view(&s151_collapse, PlayerId(0));
+    let orders151_col = make_russia().orders(&v151_col);
+    assert!(
+        orders151_col.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: true, .. } if *proposal == peace_id
+        )),
+        "collapsing caller must keep survival escape and accept Peace: {orders151_col:?}"
+    );
+}
+
+#[test]
+fn outgoing_trap_alliance_guard_covers_new_wars_and_calls_while_pillar5_keeps_incoming_quotes_untouched()
+ {
+    use legatum_ai::DealSuggestion;
+    use legatum_ai::search::SearchConfig;
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+
+    // 4-team setup with mutation-killing baseline control:
+    // Team 0 (India, us) and Team 2 (Celts) are BOTH at War with Team 3 (Egypt, 5/6 VP leader),
+    // so India strongly wants to propose an Alliance to Celts (`shared_leader_war` +
+    // `leader_war_value`). When India is also in an old distant war with Team 1 (Germany) that
+    // India wants Peace on, `trap_alliance_offer` must suppress the outgoing Alliance to Celts
+    // whether Germany appears in `action.new_wars` (defensive war) or `action.calls` (offensive
+    // war), while exempting Victory Holders and `pact.target` even when an open outgoing Peace
+    // proposal to Germany already exists!
+    #[derive(Clone, Copy)]
+    enum GermanyMode {
+        AtPeace,
+        DefensiveWar,
+        OffensiveWar,
+        OffensiveWarHoldWithOpenPeace,
+        OffensiveWarPactTargetWithOpenPeace,
+    }
+
+    let make_state = |mode: GermanyMode, extra_open_peace: bool| {
+        let mut setup = GameSetup::all_ai(77);
+        setup.width = 34;
+        setup.height = 20;
+        setup.players.truncate(4);
+        setup.players[0].faction = Faction::India;
+        setup.players[1].faction = Faction::Germany;
+        setup.players[2].faction = Faction::Celts;
+        setup.players[3].faction = Faction::Egypt;
+        setup.deals = true;
+        setup.rule_experiments.vp_target = Some(6);
+        let mut s = blank_game(&setup, Map::new(34, 20, Terrain::Grassland));
+        let germany_pos = if matches!(
+            mode,
+            GermanyMode::OffensiveWarHoldWithOpenPeace
+                | GermanyMode::OffensiveWarPactTargetWithOpenPeace
+        ) {
+            // Within NO_REACH (16) of both India (4,8) and Celts (8,12) so Celts is a strong
+            // coalition-bloc partner against leader/holder Germany.
+            h(16, 8)
+        } else {
+            h(26, 8)
+        };
+        for (p, pos) in [(0, h(4, 8)), (1, germany_pos), (2, h(8, 12)), (3, h(16, 4))] {
+            let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(4, 8));
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 8));
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, germany_pos);
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(8, 12));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(9, 12));
+        spawn_unit(&mut s, PlayerId(3), UnitKind::Spearman, h(16, 4));
+        spawn_unit(&mut s, PlayerId(3), UnitKind::Spearman, h(17, 4));
+        for p in &mut s.players {
+            p.gold = 900;
+            for i in 0..s.map.tiles.len() {
+                p.explored.set(i);
+            }
+        }
+        match mode {
+            GermanyMode::OffensiveWarHoldWithOpenPeace => {
+                // Germany holds VictoryHold (turns_held=2) while Egypt holds a LONGER VictoryHold
+                // (turns_held=5), so `pact.target == Some(TeamId(3))` (NOT Germany!) while
+                // `rival_hold_of(v, TeamId(1)).is_some()` is true! That tests the `rival_hold_of`
+                // exemption independently of `pact.target`.
+                legatum_core::missions::fixture::score(&mut s, PlayerId(1), 6);
+                s.vp_holds.insert(TeamId(1), 2);
+                legatum_core::missions::fixture::score(&mut s, PlayerId(3), 6);
+                s.vp_holds.insert(TeamId(3), 5);
+                spawn_unit(&mut s, PlayerId(1), UnitKind::Knight, h(17, 8));
+                spawn_unit(&mut s, PlayerId(1), UnitKind::Knight, h(16, 9));
+            }
+            GermanyMode::OffensiveWarPactTargetWithOpenPeace => {
+                // Germany has 5/6 VP (nearest to victory -> pact_target == TeamId(1), no Hold!)
+                // with a strong army so India wants Celts as a coalition Alliance partner.
+                legatum_core::missions::fixture::score(&mut s, PlayerId(1), 5);
+                spawn_unit(&mut s, PlayerId(1), UnitKind::Knight, h(17, 8));
+                spawn_unit(&mut s, PlayerId(1), UnitKind::Knight, h(16, 9));
+            }
+            _ => {
+                legatum_core::missions::fixture::score(&mut s, PlayerId(3), 5);
+            }
+        }
+        visibility::update_explored(&mut s);
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        s.turn = 80;
+        // In non-Germany-leader modes, both India (0) and Celts (2) are at War with Egypt (3)
+        // so Celts Alliance is always strongly valued on baseline (and Egypt is not a Peace-exit
+        // trap). In Germany-Hold/pact-target modes, India & Celts are at Peace with Egypt so
+        // Germany is the only war in `action.calls`.
+        if !matches!(
+            mode,
+            GermanyMode::OffensiveWarHoldWithOpenPeace
+                | GermanyMode::OffensiveWarPactTargetWithOpenPeace
+        ) {
+            let r03 = relation_mut(&mut s, 0, 3);
+            r03.state = RelationState::War;
+            r03.effective_turn = 60;
+            r03.war_id = Some(6);
+            r03.declarers = vec![TeamId(3)];
+            let r23 = relation_mut(&mut s, 2, 3);
+            r23.state = RelationState::War;
+            r23.effective_turn = 60;
+            r23.war_id = Some(7);
+            r23.declarers = vec![TeamId(3)];
+        }
+        if !matches!(mode, GermanyMode::AtPeace) {
+            let r01 = relation_mut(&mut s, 0, 1);
+            r01.state = RelationState::War;
+            r01.effective_turn = 50; // old distant war
+            r01.war_id = Some(5);
+            r01.declarers = vec![if matches!(mode, GermanyMode::DefensiveWar) {
+                TeamId(1)
+            } else {
+                TeamId(0)
+            }];
+        }
+        let open_peace = extra_open_peace
+            || matches!(
+                mode,
+                GermanyMode::OffensiveWarHoldWithOpenPeace
+                    | GermanyMode::OffensiveWarPactTargetWithOpenPeace
+            );
+        if open_peace {
+            let ver = s
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .relation(TeamId(0), TeamId(1))
+                .unwrap()
+                .version;
+            s.diplomacy
+                .as_mut()
+                .unwrap()
+                .proposals
+                .push(diplomacy::PeaceProposal {
+                    settlement: None,
+                    explanation: None,
+                    id: diplomacy::ProposalId(91),
+                    kind: TreatyKind::Peace,
+                    from: TeamId(0),
+                    to: TeamId(1),
+                    proposer: PlayerId(0),
+                    created_turn: 79,
+                    respond_by: 82,
+                    relation_version: ver,
+                    gold: 0,
+                    gold_per_turn: 0,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                    consents: vec![TeamId(0)],
+                    needs: vec![TeamId(1)],
+                    required_teams: vec![TeamId(0), TeamId(1)],
+                });
+        }
+        s
+    };
+
+    let make_india = || {
+        ScriptedBrain::with_difficulty(Faction::India, 11, PlayerId(0), AiDifficulty::Hard)
+            .with_search(SearchConfig::fast_hard())
+    };
+    let offers_celts_alliance = |orders: &[Order]| {
+        orders.iter().any(|o| {
+            matches!(
+                o,
+                Order::ProposeTreaty {
+                    to: TeamId(2),
+                    kind: TreatyKind::Alliance,
+                    ..
+                }
+            )
+        })
+    };
+
+    // 0. Baseline positive control: with no Germany trap war, India DOES emit an outgoing
+    //    Alliance offer to Celts! (Proves skipping below is caused strictly by `trap_alliance_offer`.)
+    let s_base = make_state(GermanyMode::AtPeace, false);
+    let v_base = player_view(&s_base, PlayerId(0));
+    let orders_base = make_india().orders(&v_base);
+    assert!(
+        offers_celts_alliance(&orders_base),
+        "baseline control: India must propose Alliance to Celts when no trap war exists: {orders_base:?}"
+    );
+
+    // 1. Outgoing trap Alliance via `action.new_wars` (defensive war India wants Peace on) -> skipped!
+    let s_def = make_state(GermanyMode::DefensiveWar, false);
+    let v_def = player_view(&s_def, PlayerId(0));
+    let act_def = v_def
+        .diplomacy
+        .actions
+        .iter()
+        .find(|a| {
+            matches!(
+                a.order,
+                Order::ProposeTreaty {
+                    to: TeamId(2),
+                    kind: TreatyKind::Alliance,
+                    ..
+                }
+            )
+        })
+        .expect("alliance action");
+    assert!(
+        act_def
+            .new_wars
+            .iter()
+            .any(|w| w.team == TeamId(2) && w.enemy == TeamId(1))
+            && !act_def
+                .calls
+                .iter()
+                .any(|w| w.team == TeamId(2) && w.enemy == TeamId(1)),
+        "defensive war must appear in action.new_wars only"
+    );
+    let orders_def = make_india().orders(&v_def);
+    assert!(
+        !offers_celts_alliance(&orders_def),
+        "outgoing trap Alliance via new_wars must be skipped: {orders_def:?}"
+    );
+
+    // 2. Outgoing trap Alliance via `action.calls` (offensive war India wants Peace on) -> skipped!
+    let s_off = make_state(GermanyMode::OffensiveWar, false);
+    let v_off = player_view(&s_off, PlayerId(0));
+    let act_off = v_off
+        .diplomacy
+        .actions
+        .iter()
+        .find(|a| {
+            matches!(
+                a.order,
+                Order::ProposeTreaty {
+                    to: TeamId(2),
+                    kind: TreatyKind::Alliance,
+                    ..
+                }
+            )
+        })
+        .expect("alliance action");
+    assert!(
+        act_off
+            .calls
+            .iter()
+            .any(|w| w.team == TeamId(2) && w.enemy == TeamId(1))
+            && !act_off
+                .new_wars
+                .iter()
+                .any(|w| w.team == TeamId(2) && w.enemy == TeamId(1)),
+        "offensive war must appear in action.calls only"
+    );
+    let orders_off = make_india().orders(&v_off);
+    assert!(
+        !offers_celts_alliance(&orders_off),
+        "outgoing trap Alliance via calls must be skipped: {orders_off:?}"
+    );
+
+    // 3. Pillar 5 invariant: incoming Alliance quote (`suggest_deal_gold`) from Celts (human) is
+    //    100% UNTOUCHED even while India privately wants Peace with Germany and has an open
+    //    outgoing Peace proposal to Germany!
+    let s_open_peace = make_state(GermanyMode::OffensiveWar, true);
+    let v_open_peace = player_view(&s_open_peace, PlayerId(0));
+    let quote_with_peace =
+        make_india().suggest_deal_gold(&v_open_peace, TeamId(2), TreatyKind::Alliance, 0, 500, 500);
+    let quote_without_peace =
+        make_india().suggest_deal_gold(&v_off, TeamId(2), TreatyKind::Alliance, 0, 500, 500);
+    assert_eq!(
+        quote_with_peace, quote_without_peace,
+        "incoming human Alliance quote must not depend on private wants_peace or outgoing Peace"
+    );
+    assert!(
+        matches!(quote_with_peace, DealSuggestion::Accepted { .. }),
+        "incoming Alliance from Celts against leader Egypt must remain accepted: {quote_with_peace:?}"
+    );
+
+    // 4. VictoryHold exemption WITH an open outgoing Peace proposal to Germany: removing
+    //    `rival_hold_of` from `trap_alliance_offer` would see the open Peace proposal and block
+    //    every partner whose `action.calls` includes Germany (both Celts and Egypt); with the
+    //    exemption intact, India STILL proposes an Alliance!
+    let offers_anti_germany_alliance = |orders: &[Order]| {
+        orders.iter().any(|o| {
+            matches!(
+                o,
+                Order::ProposeTreaty {
+                    to: TeamId(2) | TeamId(3),
+                    kind: TreatyKind::Alliance,
+                    ..
+                }
+            )
+        })
+    };
+    let s_hold = make_state(GermanyMode::OffensiveWarHoldWithOpenPeace, false);
+    let v_hold = player_view(&s_hold, PlayerId(0));
+    assert!(
+        v_hold
+            .standings
+            .iter()
+            .any(|st| st.team == TeamId(1) && st.victory_hold.is_some()),
+        "Germany must have an active VictoryHold"
+    );
+    assert_ne!(
+        v_hold.diplomacy.pact.as_ref().map(|p| p.target),
+        Some(TeamId(1)),
+        "pact.target must be Egypt (longer hold), testing rival_hold_of independently of pact.target"
+    );
+    let orders_hold = make_india().orders(&v_hold);
+    assert!(
+        offers_celts_alliance(&orders_hold),
+        "Alliance against a Victory Hold holder must not be blocked even with an open Peace offer: {orders_hold:?}"
+    );
+
+    // 5. `pact.target` exemption WITH an open outgoing Peace proposal to Germany (and NO Hold):
+    //    removing `pact_target == Some(enemy)` from `trap_alliance_offer` would see the open
+    //    Peace proposal and block both Celts and Egypt; with the exemption intact, India STILL
+    //    proposes an Alliance!
+    let s_pact = make_state(GermanyMode::OffensiveWarPactTargetWithOpenPeace, false);
+    let v_pact = player_view(&s_pact, PlayerId(0));
+    assert_eq!(
+        v_pact.diplomacy.pact.as_ref().map(|p| p.target),
+        Some(TeamId(1)),
+        "Germany must be pact.target (without VictoryHold)"
+    );
+    assert!(
+        v_pact
+            .standings
+            .iter()
+            .all(|st| st.team != TeamId(1) || st.victory_hold.is_none()),
+        "Germany must not hold victory in the pact.target-only exemption test"
+    );
+    let orders_pact = make_india().orders(&v_pact);
+    assert!(
+        offers_anti_germany_alliance(&orders_pact),
+        "Alliance against pact.target must not be blocked even with an open Peace offer: {orders_pact:?}"
+    );
+}
+
+#[test]
+fn offensive_call_to_arms_declined_when_unreachable_and_accepted_with_ground_or_air_reach() {
+    use legatum_ai::search::SearchConfig;
+    use legatum_core::game::blank_game;
+    use legatum_core::state::{Aircraft, Map};
+
+    // Team 0 (India, us) is allied with Team 1 (Sparta, caller). Sparta declared war on Team 2
+    // (Germany, leader with 8 VP so call_value is strongly positive!) and sent a CallToArms to
+    // India. A mountain wall blocks all ground paths between India and Germany unless opened.
+    let make_call_state = |open_pass: bool, give_bomber: bool| {
+        let mut setup = GameSetup::all_ai(77);
+        setup.width = 24;
+        setup.height = 14;
+        setup.players.truncate(3);
+        setup.players[0].faction = Faction::India;
+        setup.players[1].faction = Faction::Sparta;
+        setup.players[2].faction = Faction::Germany;
+        setup.deals = true;
+        setup.rule_experiments.vp_target = Some(6);
+        let mut map = Map::new(24, 14, Terrain::Grassland);
+        if !open_pass {
+            for r in 0..14 {
+                if let Some(i) = map.index(h(9, r)) {
+                    map.tiles[i].terrain = Terrain::Mountains;
+                }
+            }
+        }
+        let mut s = blank_game(&setup, map);
+        for (p, pos) in [(0, h(5, 7)), (1, h(16, 11)), (2, h(12, 7))] {
+            let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        // Give India combat units and Sparta a strong army so odds are favorable (>80%).
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, h(6, 7));
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, h(6, 6));
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Pikeman, h(15, 10));
+        // Place a Spartan spotter within sight radius (2) of Germany's city h(12, 7) so shared
+        // Alliance vision gives India legal air-strike visibility on the target city.
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Pikeman, h(13, 8));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(12, 7));
+        if give_bomber {
+            let base_city = s
+                .cities
+                .values()
+                .find(|c| c.owner == PlayerId(0))
+                .unwrap()
+                .id;
+            // Dist from (5,7) to (12,7) is 7 <= Bomber range 8.
+            let aid = legatum_core::UnitId(900);
+            s.aircraft.push(Aircraft {
+                id: aid,
+                kind: UnitKind::Bomber,
+                city: base_city,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+        }
+        for p in &mut s.players {
+            p.gold = 500;
+            for i in 0..s.map.tiles.len() {
+                p.explored.set(i);
+            }
+        }
+        // Put Germany on a Victory Hold so `call_value` is strongly positive EVEN without ground
+        // reach (testing that D4c specifically gates unreachable calls on `can_strike_war_target`!).
+        legatum_core::missions::fixture::score(&mut s, PlayerId(2), 6);
+        s.vp_holds.insert(TeamId(2), 2);
+        visibility::update_explored(&mut s);
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        s.turn = 90;
+        {
+            let r01 = relation_mut(&mut s, 0, 1);
+            r01.state = RelationState::Alliance;
+            r01.effective_turn = 50;
+            r01.version = 2;
+        }
+        {
+            let r12 = relation_mut(&mut s, 1, 2);
+            r12.state = RelationState::War;
+            r12.effective_turn = 89;
+            r12.war_id = Some(4);
+            r12.declarers = vec![TeamId(1)];
+            r12.version = 2;
+        }
+        let call_id = diplomacy::ProposalId(300);
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .calls
+            .push(diplomacy::WarCall {
+                id: call_id,
+                team: TeamId(0),
+                ally: TeamId(1),
+                target: TeamId(2),
+                created_turn: 90,
+                respond_by: 91,
+                alliance_version: 2,
+                war_version: 2,
+            });
+        (s, call_id)
+    };
+
+    let answer_of = |s: &GameState, call_id: diplomacy::ProposalId| {
+        let v = player_view(s, PlayerId(0));
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::India, 13, PlayerId(0), AiDifficulty::Hard)
+                .with_search(SearchConfig::fast_hard());
+        let orders = brain.orders(&v);
+        orders
+            .into_iter()
+            .find_map(|o| match o {
+                Order::RespondToProposal {
+                    proposal, accept, ..
+                } if proposal == call_id => Some(accept),
+                _ => None,
+            })
+            .expect("must answer call to arms")
+    };
+
+    // 1. Blocked by Mountains, no air -> DECLINED!
+    let (s_blocked, cid1) = make_call_state(false, false);
+    assert!(
+        !answer_of(&s_blocked, cid1),
+        "unreachable offensive CallToArms must be declined on Hard"
+    );
+
+    // 2. Open ground path -> ACCEPTED!
+    let (s_ground, cid2) = make_call_state(true, false);
+    assert!(
+        answer_of(&s_ground, cid2),
+        "ground-reachable offensive CallToArms must be accepted on Hard"
+    );
+
+    // 3. Blocked by Mountains, Bomber in range of visible enemy city (shared alliance sight!) -> ACCEPTED!
+    let (s_air, cid3) = make_call_state(false, true);
+    assert!(
+        answer_of(&s_air, cid3),
+        "air-reachable offensive CallToArms (Bomber in range) must be accepted on Hard"
+    );
+}
