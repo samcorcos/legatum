@@ -890,7 +890,10 @@ mod tests {
                 let me = view.me;
                 let c = view.cities.iter_mut().find(|c| c.owner == me).unwrap();
                 c.id = legatum_core::CityId(900);
-                c.name = "Saint-Maurice-d'Agaune".into();
+                let mut walled = c.clone();
+                walled.id = legatum_core::CityId(901);
+                walled.name = "Saint-Maurice-d'Agaune".into();
+                view.cities.push(walled);
             },
             json!([
                 { "type": "Battle", "attacker": { "city": 900 }, "attacker_owner": 0,
@@ -898,7 +901,7 @@ mod tests {
                     "at": { "q": 1, "r": 1 }, "attacker_strength": strength, "defender_strength": strength,
                     "damage_to_attacker": 0, "damage_to_defender": 50, "attacker_roll": 100, "defender_roll": 100,
                     "attacker_hp_after": 200, "defender_hp_after": 50, "ranged": true, "meeting": false },
-                { "type": "WallsBreached", "city": 900, "owner": 0, "by": 1 },
+                { "type": "WallsBreached", "city": 901, "owner": 0, "by": 1 },
             ]),
         );
         let row = r
