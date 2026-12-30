@@ -15,13 +15,14 @@ Ptolemaic mould in the Allard Pierson Museum. Ours is 50 cm, not the 64 to 66 of
 Legionary: banded armour after the Corbridge hoard; helmet with brow and neck guard after British Museum 1950,0706.1; the shield's
 height and its deep curve after the one from Dura-Europos (Yale 1933.715: 105.5 cm high, 30 deep), a little flatter and wider.
 Barbarian Spearman: Tacitus, Germania 17 for the pelts and the cloak held by a clasp, and 6 for shield and short spear."""
-import argparse, json, sys, tempfile
+import argparse, sys, tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import footman as F  # noqa: E402
+from walk import walked  # noqa: E402
 from footman import (B, CHEST_AT, CLOAK, HEAD_AT, HEM, HIPS, MOST, ROOT, SHIELD, WEAPON, across, around, bent, bump, closed, facing, grid, hanging,  # noqa: E402
                     mix, noise, ring, share, skull, smooth, tone, trunk, tube, unit)
 
@@ -1488,33 +1489,6 @@ STEPS = {'cycles': .5, 'passes': True, 'feet': [{'bones': [12], 'lift': .5625, '
 HEEL, TOE = 1.5, 1.9  # How far his sole reaches behind his ankle, and ahead of the ball of his foot.
 # Shares of the library's walk: his reach, as wide as the stone has room for, the height of a swinging foot, and the sway and turn of his hips.
 REACH, LIFT, SWAY, TURN = .56, .22, 1.5, 2.4
-
-
-def walked(count):
-    """`Walk_Loop` of ual.npz on his axes, in `count` rows from where the left heel lands. Of each foot, how far ahead and how high it is, in legs, and how far its
-    heel is up; of the hips, their way from the middle in legs, and their tip and yaw."""
-    data, rest = np.load(ROOT / 'tools/art/tabletop/ual.npz'), json.loads((ROOT / 'tools/art/tabletop/ual.json').read_text())
-    (first, many, _), rest = rest['clips']['walk'], rest['rest']
-    names, flip, leg = list(data['names']), np.diag([1., -1, 1]), rest['thigh_l'][2] - rest['foot_l'][2]
-
-    def place(bone, p):
-        k = names.index(bone)
-        return (data['R'][first:first + many, k] @ np.array(p) + data['T'][first:first + many, k]) @ flip / leg
-
-    def turns(bone):
-        r = flip @ data['R'][first:first + many, names.index(bone)] @ flip
-        return np.degrees(np.stack([-np.arcsin(r[:, 2, 1]), np.arcsin(-r[:, 2, 0]), np.arctan2(-r[:, 0, 1], r[:, 1, 1])], 1))
-
-    def even(v):
-        at = np.arange(count) / count * (many - 1)
-        return np.stack([np.interp(at, np.arange(many), c) for c in v.T], 1)
-
-    def foot(s):
-        y, z, up = even(np.c_[place(f'foot_{s}', rest[f'foot_{s}'])[:, 1:], turns(f'foot_{s}')[:, 0]]).T
-        return np.stack([y, z, sum(w * np.roll(up, d) for d, w in ((-2, .1), (-1, .25), (0, .3), (1, .25), (2, .1)))], 1)  # It comes down flat within one row, too fast to be mixed.
-
-    hips = place('pelvis', (np.array(rest['thigh_l']) + rest['thigh_r']) / 2)
-    return {s: foot(s) for s in 'lr'}, even(np.c_[hips - hips.mean(0), turns('pelvis')[:, 1:]])
 
 
 def stride(stance, more, bones=21, count=32):
