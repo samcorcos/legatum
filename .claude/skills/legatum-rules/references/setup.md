@@ -33,9 +33,12 @@ their `initial_hash` and replay their recorded orders bit-identically, while con
 Hard save adopts the current Live Hard opponent policy for subsequent turns.
 
 On a rival’s last public VP hold turn, Fast and Live Hard reserve a melee capture if the
-visible city would cost the rival enough VP to break the hold. The unit needs a legal route
-this turn and a successful city assault forecast. A truce blocks the attack. The opening
-and tactical search leave the reserved attack in place (`hold.rs::break_final_hold`).
+visible city would cost the rival enough VP to break the hold. One available melee unit must be able to reach
+and take the city this turn without support. A truce blocks the attack. Hard keeps explicit
+assignments, a garrison facing an adjacent attacker and the garrison of a city under automatic
+defense. It can release a nearby automatic defender if the garrison is forecast to hold this
+turn, or a distant defender that cannot get back in time. The opening and tactical search
+leave the reserved attack in place (`hold.rs::break_final_hold`).
 
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build

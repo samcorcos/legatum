@@ -167,7 +167,7 @@ impl crate::scripted::Planner<'_> {
                             stop_on_block: false,
                         },
                     );
-                    // A distant automatic defender cannot help at home this turn.
+                    // The automatic defense roster can include spare attackers.
                     // Release it from that roster so defensive search cannot recall it.
                     if let Some(op) = self.campaigns.operation.as_mut()
                         && op.auto
@@ -182,17 +182,26 @@ impl crate::scripted::Planner<'_> {
         }
     }
 
-    /// Keep explicit assignments and anyone who could reach the defended city
-    /// or an adjacent attacker before the countdown expires.
+    /// An automatic defense can spare a field unit if the garrison holds without it
+    /// or the unit cannot reach home or an adjacent attacker this turn.
     fn hold_attack_reserved(&self, u: &UnitView) -> bool {
         if self.allocation.protected_units.contains(&u.id) {
             return true;
         }
         if let Some((id, _, true)) = self.active_defend_operation()
             && let Some(home) = self.ctx.own_cities.iter().find(|c| c.id == id)
-            && u.pos.distance(home.pos) > u.max_moves + 1
         {
-            return false;
+            if u.pos == home.pos {
+                return true;
+            }
+            let guarded = self
+                .ctx
+                .own_units
+                .iter()
+                .any(|g| g.military && g.pos == home.pos);
+            return u.pos.distance(home.pos) <= u.max_moves + 1
+                && (!guarded || self.defense_risk(home, None).turns_to_fall == Some(1))
+                && self.unit_protected_by_allocation(u.id);
         }
         self.unit_protected_by_allocation(u.id)
     }

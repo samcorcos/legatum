@@ -18,6 +18,10 @@ const LEADER: PlayerId = PlayerId(1);
 const ROME: PlayerId = PlayerId(2);
 
 fn last_turn(mirror: bool) -> (GameState, UnitId) {
+    last_turn_at(mirror, at(1, 1))
+}
+
+fn last_turn_at(mirror: bool, home: Hex) -> (GameState, UnitId) {
     let mut state = flat_game_with(
         7,
         16,
@@ -34,7 +38,7 @@ fn last_turn(mirror: bool) -> (GameState, UnitId) {
             setup.rule_experiments.vp_target = Some(1);
         },
     );
-    found_city_at(&mut state, US, at(1, 1));
+    found_city_at(&mut state, US, home);
     found_city_at(&mut state, LEADER, at(13, 2));
     let rome = found_city_at(&mut state, ROME, at(if mirror { 3 } else { 7 }, 5));
     let alternative = found_city_at(&mut state, ROME, at(if mirror { 7 } else { 3 }, 5));
@@ -253,4 +257,50 @@ fn the_attack_needs_a_visible_source_a_short_route_and_enough_points() {
         .unwrap()
         .vp += 1;
     assert!(!reserved(&extra));
+}
+
+#[test]
+fn the_spare_spearman_breaks_the_hold_while_the_garrison_stays_home() {
+    for guard_first in [true, false] {
+        let home = at(5, 5);
+        let (mut state, first) = last_turn_at(false, home);
+        let capital = state.cities.values().find(|c| c.owner == US).unwrap().id;
+        state.cities.get_mut(&capital).unwrap().hp = 1;
+        let second = spawn_unit(&mut state, US, UnitKind::Spearman, at(7, 7));
+        let (guard, spare) = if guard_first {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        state.units.get_mut(&guard).unwrap().pos = home;
+        state.units.get_mut(&spare).unwrap().pos = at(7, 7);
+        let horse = spawn_unit(&mut state, LEADER, UnitKind::Horseman, at(3, 6));
+        update_explored(&mut state);
+        let attack = vec![Order::MoveUnit {
+            unit: horse,
+            to: home,
+        }];
+        assert_valid(&state, LEADER, &attack);
+        let resolve = |orders| {
+            resolve_turn(
+                &state,
+                &BTreeMap::from([(US, orders), (LEADER, attack.clone())]),
+            )
+            .0
+        };
+        let wrong = vec![Order::MoveUnit {
+            unit: guard,
+            to: at(7, 5),
+        }];
+        assert_valid(&state, US, &wrong);
+        assert_eq!(resolve(wrong).winner, Some(state.player(LEADER).team));
+        for config in [SearchConfig::fast_hard(), SearchConfig::live_hard()] {
+            let orders = hard(&state, config);
+            let next = resolve(orders);
+            assert_eq!(next.cities[&capital].owner, US);
+            assert_eq!(next.units[&spare].pos, at(7, 5));
+            assert!(!next.finished);
+            assert!(!next.vp_holds.contains_key(&state.player(LEADER).team));
+        }
+    }
 }
