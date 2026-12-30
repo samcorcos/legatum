@@ -11,33 +11,37 @@ rules or the AI may differ from its base: the second form shows which games it c
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# The runner tests play the first two sets as well. They leave out Industry and deals; the last set has both, as
+# the shipped game does. Values: first seed, number of games, other flags.
 GAMES = {
-    "Normal and random seats, 80 turns": "--games 3 --seed 18446744073709551613 --turn-limit 80 --brain mixed",
-    "All Hard, 160 turns": "--games 1 --seed 3200001 --turn-limit 160 --difficulty hard",
+    "Normal and random seats, 80 turns": (2**64 - 3, 3, "--turn-limit 80 --brain mixed --no-industry --no-deals"),
+    "All Hard, 160 turns": (3_200_001, 1, "--turn-limit 160 --difficulty hard --no-industry --no-deals"),
+    "All Hard, shipped rules, 160 turns": (3_200_001, 1, "--turn-limit 160 --difficulty hard"),
 }
 
 
 def play(binary, out):
     """Tapes by (game set, file name)."""
     tapes = {}
-    for i, (name, flags) in enumerate(GAMES.items()):
+    for i, (name, (seed, games, flags)) in enumerate(GAMES.items()):
         folder = out / str(i)
-        command = [binary, *flags.split(), "--threads", os.environ.get("LEGATUM_COMPARE_THREADS", "4"),
+        command = [binary, "--seed", str(seed), "--games", str(games), *flags.split(), "--threads", os.environ.get("LEGATUM_COMPARE_THREADS", "4"),
                    "--label", "compare", "--tape-out", folder, "--out-dir", out / "reports"]
         run = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
         if run.returncode:
             sys.exit(f"{binary} failed:\n{run.stdout}{run.stderr}")
-        for path in sorted(folder.glob("*.json")):
-            tapes[name, path.stem] = json.loads(path.read_text())
-    if not tapes:
-        sys.exit(f"{binary} recorded no games")
+        expected = [f"game-{n:05}-seed-{seed + n}" for n in range(games)]
+        found = sorted(path.stem for path in folder.glob("*.json"))
+        if found != expected:
+            sys.exit(f"{binary} recorded {found}, expected {expected}")
+        for game in expected:
+            tapes[name, game] = json.loads((folder / f"{game}.json").read_text())
     return tapes
 
 
@@ -61,8 +65,6 @@ def compare(a, b):
     """[(game set, game, difference or None)]"""
     with tempfile.TemporaryDirectory(prefix="legatum-compare-") as tmp:
         first, second = play(a, Path(tmp, "a")), play(b, Path(tmp, "b"))
-    if first.keys() != second.keys():
-        sys.exit(f"the two builds played different games: {sorted(first)} and {sorted(second)}")
     return [(*key, difference(first[key], second[key])) for key in first]
 
 
@@ -70,11 +72,10 @@ def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def build(source, target, copy):
+def build(source, target):
     subprocess.run(["cargo", "build", "--release", "-p", "legatum-sim", "--bin", "legatum-sim", "--target-dir", target],
                    cwd=source, check=True)
-    shutil.copy2(target / "release" / "legatum-sim", copy)
-    return copy
+    return target / "release" / "legatum-sim"
 
 
 def against_base(ref):
@@ -85,10 +86,11 @@ def against_base(ref):
         tree = Path(tmp, "base")
         git("worktree", "add", "--detach", str(tree), base)
         try:
-            old = build(tree, target, Path(tmp, "old-sim"))
+            # Its own target folder: two worktrees that share one can leave a stale binary behind.
+            old = build(tree, Path(tmp, "target"))
         finally:
-            git("worktree", "remove", "--force", str(tree))
-        rows = compare(old, build(ROOT, target, Path(tmp, "new-sim")))
+            git("worktree", "remove", str(tree))
+        rows = compare(old, build(ROOT, target))
     dirty = " with uncommitted changes" if git("status", "--porcelain", "--untracked-files=no") else ""
     print(f"**Changed games:** {sum(d is not None for *_, d in rows)} of {len(rows)}. "
           f"`{git('rev-parse', '--short=10', 'HEAD')}`{dirty} against `{base[:10]}`.\n")

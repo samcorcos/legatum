@@ -1240,7 +1240,7 @@ pub fn first_divergence(a: &Tape, b: &Tape) -> Option<u32> {
     }
     let n = a.turns.len().max(b.turns.len());
     (0..n)
-        .find(|&i| a.turns.get(i) != b.turns.get(i))
+        .find(|&i| a.turns.get(i).map(|t| &t.hash) != b.turns.get(i).map(|t| &t.hash))
         .map(|i| i as u32 + 1)
 }
 
@@ -1359,10 +1359,7 @@ fn check_determinism(
         );
     }
     if let Some(t) = first_divergence(&first.tape, &second.tape) {
-        return fail(
-            Some(t),
-            "orders or state hashes differ between two plays".into(),
-        );
+        return fail(Some(t), "per-turn hashes differ between two plays".into());
     }
     // Save/load must keep the hash.
     let saved = legatum_wasm::json::state_to_json(&first.state);
@@ -1814,22 +1811,24 @@ mod tests {
         assert_repeats_exactly(0, 8_220_001, opts);
     }
 
-    /// Plays the game twice from scratch, then replays its tape with a save and load at every turn.
-    /// `tests/builds_agree.rs` compares whole games between two builds.
+    /// Sets the game up and plays it twice, compares the whole recordings (setup, orders and hashes),
+    /// then replays one with a save and load at every turn.
+    /// `tests/builds_agree.rs` compares the same games between two builds.
     fn assert_repeats_exactly(index: usize, first_seed: u64, mut opts: super::RunOpts) {
         opts.record = true;
-        opts.determinism = true;
-        let (record, tape) = super::run_game(index, first_seed, &opts);
-        assert_eq!(record.panic, None);
+        let play = || {
+            let (record, tape) = super::run_game(index, first_seed, &opts);
+            assert_eq!(record.panic, None);
+            (record.turns as usize, tape.unwrap())
+        };
+        let ((turns, first), (_, second)) = (play(), play());
+        assert_eq!(super::first_divergence(&first, &second), None);
+        let json = first.to_json();
         assert!(
-            record.determinism.as_ref().is_some_and(|d| d.ok),
-            "game {index}: {:?}",
-            record.determinism
+            json == second.to_json(),
+            "game {index}: setup or orders differ"
         );
-        assert_eq!(
-            super::check_tape(&tape.unwrap().to_json()),
-            Ok(record.turns as usize)
-        );
+        assert_eq!(super::check_tape(&json), Ok(turns));
     }
 
     #[test]
