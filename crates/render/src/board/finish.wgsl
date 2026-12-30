@@ -7,6 +7,11 @@
 @vertex fn whole(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
     return vec4(vec2f(f32(i32(i&1u)*4-1),f32(i32(i>>1u)*4-1)),0.,1.);
 }
+// One of the parts of the screen that change (`stir::Squares::parts`), as far off as anything can be.
+@vertex fn part(@builtin(vertex_index) i: u32, @location(0) at: vec4f) -> @builtin(position) vec4f {
+    return vec4(select(at.x,at.z,(i&1u) == 1u),select(at.y,at.w,i > 1u),1.,1.);
+}
+@fragment fn emptied() -> @location(0) vec4f { return vec4(1.); }
 fn place(at: vec2i) -> vec3f {
     let size = vec2i(textureDimensions(depth));
     let a = clamp(at,vec2(0),size-1);

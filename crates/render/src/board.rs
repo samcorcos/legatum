@@ -34,6 +34,7 @@ mod relief;
 pub mod scatter;
 mod settling;
 mod spray;
+mod stir;
 pub mod towns;
 mod unveil;
 mod walls;
@@ -51,9 +52,11 @@ use models::{Crowd, Models, Stand};
 use packets::{City, Improvement, Sight, Site, Unit};
 use scatter::Tree;
 use settling::{Came, Kind, Settling};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::FRAC_PI_3;
 use std::sync::LazyLock;
+use stir::{Body, Mark, Squares, Still, Stir, Stood};
 use wgpu::{
     BindGroup, BindingResource, BufferUsages, Color, Device, LoadOp, Operations, Queue, StoreOp,
     TextureFormat, TextureUsages, TextureView,
@@ -186,6 +189,8 @@ pub struct Board {
     deposits_tried: bool,
     shown: [ground::Shown; 2],
     crowds: [Crowd; 2],
+    /// What the last frame leaves for the next while only the clock runs on.
+    still: Still,
 }
 
 /// The solid land work on a hex.
@@ -368,7 +373,7 @@ fn snap_hex([e, s]: [f32; 2]) -> [f32; 2] {
 }
 
 /// Per-unit displacement and strike-heading state tracked by [`Board::track_lunges`].
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Lunge {
     /// Peak displacement from rest and snapped hex direction while displaced (`far > 0.01`).
     held: Option<(f32, [f32; 2])>,
@@ -511,7 +516,7 @@ impl Board {
             size: [light::SIDE, light::SIDE, 1],
             mips: 1,
             samples: 1,
-            format: gpu::DEPTH,
+            format: gpu::DARK,
             usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
         };
         let dark = picture.make(d).create_view(&Default::default());
@@ -589,6 +594,7 @@ impl Board {
             deposits_tried: false,
             shown: Default::default(),
             crowds: Default::default(),
+            still: Default::default(),
         }
     }
 
@@ -616,6 +622,7 @@ impl Board {
     /// The seat's land. Another map or seat starts the board over.
     pub fn update(&mut self, d: &Device, json: &str) -> Result<(), String> {
         let sight = Sight::read(json)?;
+        self.still.changed = true;
         let size = sight.size;
         let known = |s: &Sight| s.tiles.iter().map(Option::is_some).collect::<Vec<_>>();
         let before = self.land.sight.as_ref().map(known);
@@ -711,6 +718,7 @@ impl Board {
         place: [u32; 4],
         texels: &[u8],
     ) -> Result<(), &'static str> {
+        self.still.changed = true;
         let part = self.land.shores(size, place, texels)?;
         self.ground.write_shore(d, q, size, place, texels);
         self.shored(part);
@@ -738,6 +746,7 @@ impl Board {
     pub fn update_cities(&mut self, json: &str) -> Result<(), String> {
         let cities = packets::rows(json, self.sight()?, |c: &City| c.tile)?;
         if cities != self.cities {
+            self.still.changed = true;
             // A new age that leaves a town its pack ends no rise: its houses stay, or a few change on the way up.
             let one = |c: &City| (c.tile, c.id, c.tier, town(c));
             let look = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
@@ -1210,6 +1219,7 @@ impl Board {
     pub fn update_landmarks(&mut self, json: &str) -> Result<(), String> {
         let landmarks = landmarks::read(json, self.sight()?)?;
         if landmarks != self.landmarks {
+            self.still.changed = true;
             let moved = changed(&self.landmarks, &landmarks, |l| l.0);
             self.settling.end(Kind::Wonder, moved.iter().copied());
             for mark in &landmarks {
@@ -1236,6 +1246,7 @@ impl Board {
     pub fn update_improvements(&mut self, json: &str) -> Result<(), String> {
         let improvements = packets::rows(json, self.sight()?, |i: &Improvement| i.tile)?;
         if improvements != self.improvements {
+            self.still.changed = true;
             let one = |i: &Improvement| (i.tile, i.kind);
             let kinds = |i: &[Improvement]| i.iter().map(one).collect::<Vec<_>>();
             let other = changed(&kinds(&self.improvements), &kinds(&improvements), |i| i.0);
@@ -1281,6 +1292,7 @@ impl Board {
     pub fn update_sites(&mut self, json: &str) -> Result<(), String> {
         let sites = packets::rows(json, self.sight()?, |s: &Site| s.tile)?;
         if sites != self.sites {
+            self.still.changed = true;
             for tile in changed(&self.sites, &sites, |s| s.tile) {
                 self.replant(tile, 1);
             }
@@ -1293,12 +1305,14 @@ impl Board {
     /// The hexes in sight where the seat sees Fish, `[seat, [tile, ...]]`, in order.
     pub fn update_fish(&mut self, json: &str) -> Result<(), String> {
         let tiles = packets::rows(json, self.sight()?, |t: &u32| *t)?;
+        self.still.changed = true;
         self.fish.set(tiles);
         Ok(())
     }
 
     /// Where the seat's goods travel this turn: `[seat, [{path, load, era}, ...]]`. After the roads.
     pub fn update_caravans(&mut self, json: &str) -> Result<(), String> {
+        self.still.changed = true;
         self.caravans.set(caravans::read(
             json,
             self.land.sight.as_ref().ok_or("No land yet")?,
@@ -1314,6 +1328,7 @@ impl Board {
             return Err("Roads off the known land".into());
         }
         if edges != self.roads {
+            self.still.changed = true;
             for tile in (0..edges.len())
                 .filter(|&i| edges[i] != self.roads[i])
                 .collect::<Vec<_>>()
@@ -1337,6 +1352,7 @@ impl Board {
         if sides.len() != sight.tiles.len() || !sides.iter().enumerate().all(known) {
             return Err("Borders off the known land".into());
         }
+        self.still.changed = true;
         let old = std::mem::replace(&mut self.borders, sides.to_vec());
         for tile in (0..sides.len()).filter(|&i| sides[i] != old[i]) {
             self.replant(tile as u32, 1);
@@ -1352,6 +1368,7 @@ impl Board {
             return Err("Another seat's units".into());
         }
         self.poses.clear();
+        self.still.changed = true;
         self.units = units;
         Ok(())
     }
@@ -1360,11 +1377,13 @@ impl Board {
     /// pieces. The page draws the rest: their pack is still to come, or their land is not known.
     pub fn pose_units(&mut self, rows: &[f32]) -> Vec<u32> {
         let mut seen = BTreeSet::new();
+        let before = (std::mem::take(&mut self.poses), self.lunged.clone());
         self.poses = (rows.as_chunks().0.iter())
             .filter_map(Pose::read)
             .filter(|p| p.unit < self.units.len() && seen.insert(p.unit) && self.sees(p.home))
             .collect();
         self.track_lunges();
+        self.still.changed |= before.0 != self.poses || before.1 != self.lunged;
         let solid = |p: &&Pose| {
             let found = self.models.find(&self.piece(p).0);
             found.is_some_and(|(_, loaded)| p.air.is_none() || loaded.aloft.is_some())
@@ -1402,6 +1421,7 @@ impl Board {
         name: &str,
         copy: impl FnOnce(wgpu::TexelCopyTextureInfo),
     ) -> Result<(), &'static str> {
+        self.still.changed = true;
         self.ground.install(d, q, name, copy)?;
         self.pages.change([f32::MIN, f32::MIN, f32::MAX, f32::MAX]);
         Ok(())
@@ -1423,6 +1443,7 @@ impl Board {
         if !sound || texels.iter().any(|t| !(1..=limit).contains(t)) {
             return Err("Invalid page");
         }
+        self.still.changed = true;
         self.ground
             .mark(d, q, texels, width / texels[0] as f32, copy);
         self.marks = marks;
@@ -1504,6 +1525,7 @@ impl Board {
         files: &BTreeMap<String, Vec<u8>>,
         pictures: pack::Pictures,
     ) -> Result<(), String> {
+        self.still.changed = true;
         let pack = pack::Pack::named(name, files).map_err(|e| format!("{name}: {e}"))?;
         if name == "trees" {
             scatter::check(&pack)?;
@@ -1565,7 +1587,18 @@ impl Board {
 
     /// Leave contact shade out of the picture from now on, for a test that measures what lies under it.
     pub fn without_contact_shade(&mut self) {
+        self.still.changed = true;
         self.finish.contact = false;
+    }
+
+    /// Draw every frame whole from now on, for a test of what a still view keeps.
+    pub fn redraw_whole(&mut self) {
+        self.still.whole = true;
+    }
+
+    /// How much of the last frame was drawn, from 0 to 1. The rest is as it was in the frame before.
+    pub fn redrawn(&self) -> f32 {
+        self.still.drawn
     }
 
     /// Where the next frames are seen from. None, and nothing changed, for numbers no view can have.
@@ -1850,6 +1883,7 @@ impl Board {
 
     /// The host shows another moment of the game, not the next one: what differs in it was there before.
     pub fn look_away(&mut self) {
+        self.still.changed = true;
         self.settling.look_away();
         self.lunged.clear();
     }
@@ -1870,6 +1904,7 @@ impl Board {
     }
 
     fn lay(&mut self, d: &Device, q: &Queue, most: usize) {
+        self.still.changed |= self.unsettled || self.worn_anew || !self.land.raised();
         if !self.deposits_tried
             && self
                 .land
@@ -1912,6 +1947,7 @@ impl Board {
         self.make_way();
         // A whole new map takes many steps, and a town needs only the last.
         if self.land.raised() {
+            self.still.changed |= !self.unbuilt.is_empty();
             for tile in std::mem::take(&mut self.unbuilt) {
                 self.put_together(d, tile);
             }
@@ -1940,6 +1976,7 @@ impl Board {
         let Some(sight) = &self.land.sight else {
             return;
         };
+        self.still.changed |= self.hexes_changed || self.bridges_changed || !self.bare.is_empty();
         if std::mem::take(&mut self.hexes_changed) {
             self.caravans.stir();
             // `TOWN` and `WALLED` in ground.wgsl with the place of its yard among the towns', from 1.
@@ -2260,6 +2297,7 @@ impl Board {
             self.ground
                 .paint(d, q, &mut encoder, &self.light.blind, &list, all);
             q.submit([encoder.finish()]);
+            self.still.changed = true;
         }
         self.pages.waiting()
     }
@@ -2286,6 +2324,8 @@ impl Board {
         ];
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         self.drawn = seconds;
+        // While nothing but the clock changes, the first frame is kept, and those after it draw only what moves.
+        let mut same = self.still.begin(view, size, seconds);
         let sight = self.land.sight.as_ref();
         self.settling
             .start(seconds, sight, |kind, tile| match kind {
@@ -2299,13 +2339,36 @@ impl Board {
         let units = self.poses.iter().map(|p| p.at);
         let seen = |[x, y]: [f32; 2]| sees([x, y, 12.], 60.);
         let unveiled = (self.unveil).frame(&self.hexes, [w, h], seconds, units, seen);
+        same &= unveiled.is_none() && !self.unveil.busy() && !self.settling.busy();
         if let Some(hexes) = unveiled {
             self.ground.write_hexes(q, &hexes);
         }
         self.drive(seconds);
-        self.crowd(&view, density, &sees, &sun.sees());
-        self.crowds.iter_mut().for_each(|c| c.send(d, q));
-        if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
+        let open = self.windows.rows();
+        // What moves all the time is looked for once, in the frame that is kept.
+        let look = same && self.still.frames == 0;
+        let mut marks = vec![];
+        let moved = self.crowd(
+            &view,
+            density,
+            &sees,
+            &sun.sees(),
+            same,
+            look.then_some(&mut marks),
+        );
+        same &= self.windows.rows() == open;
+        // The fish say where they are by asking whether that is in view.
+        let schools = RefCell::new(vec![]);
+        let swims = |at: [f32; 3], radius: f32| {
+            let seen = sees(at, radius);
+            if look && seen {
+                schools
+                    .borrow_mut()
+                    .push(Mark::Look(Body::ball(at, radius)));
+            }
+            seen
+        };
+        if self.fish.swim(d, q, seconds, &swims, scale(&view, 1.)) && seconds > 0. {
             self.ambient = self.ambient.max(8);
         }
         self.afloat.send(d, q);
@@ -2324,27 +2387,49 @@ impl Board {
         }
         self.discs.send(d, q);
         self.campfires.light(d, q, &mut self.fires, &view);
+        let list = self.wanted_pages(&view, density, bounds, &sees);
+        same &= list.is_empty() && !self.pages.moved() && self.ground.groups.is_some();
+        if look {
+            marks.extend(schools.into_inner());
+            marks.extend(self.flags.waves.iter().map(|&b| Mark::Shape(b)));
+        }
+        let squares = self.stir(&view, size, density, same, moved, &marks);
+        self.crowds.iter_mut().for_each(|c| c.send(d, q));
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
         let mut encoder = d.create_command_encoder(&Default::default());
-        let list = self.wanted_pages(&view, density, bounds, &sees);
         let all = self.pages.moved().then(|| self.pages.places());
         self.ground
             .paint(d, q, &mut encoder, &self.light.blind, &list, all);
+        self.finish.mark(d, q, size, squares.as_ref());
+        self.still.drawn = squares.as_ref().map_or(1., Squares::share);
+        self.finish.resize(d, size);
+        self.models.prepare(d, &self.crowds);
         let Some(groups) = &self.ground.groups else {
             return;
         };
-        self.models.prepare(d, &self.crowds);
-        let targets = self.finish.targets(d, size);
+        let (keep, kept) = (self.still.frames > 0, squares.is_some());
+        let Some(targets) = self.finish.targets() else {
+            return;
+        };
         for sun in [true, false] {
             let color = wgpu::RenderPassColorAttachment {
                 view: &targets.color,
                 depth_slice: None,
                 resolve_target: Some(&targets.picture),
                 ops: Operations {
-                    load: LoadOp::Clear(FOG),
-                    store: StoreOp::Discard,
+                    load: if kept {
+                        LoadOp::Load
+                    } else {
+                        LoadOp::Clear(FOG)
+                    },
+                    // Every sample is gone once the picture is made of them, unless the next frame needs them.
+                    store: if keep {
+                        StoreOp::Store
+                    } else {
+                        StoreOp::Discard
+                    },
                 },
             };
             let colors = [Some(color)];
@@ -2358,13 +2443,27 @@ impl Board {
                         &targets.depth
                     },
                     depth_ops: Some(Operations {
-                        load: LoadOp::Clear(1.),
+                        load: if kept && !sun {
+                            LoadOp::Load
+                        } else {
+                            LoadOp::Clear(1.)
+                        },
                         store: StoreOp::Store,
                     }),
-                    stencil_ops: None,
+                    // Where it is 1 the picture is drawn: everywhere, or in the parts that are emptied first.
+                    stencil_ops: (!sun).then_some(Operations {
+                        load: LoadOp::Clear(u32::from(!kept)),
+                        store: StoreOp::Discard,
+                    }),
                 }),
                 ..Default::default()
             });
+            if !sun {
+                pass.set_stencil_reference(1);
+                if kept {
+                    self.finish.empty(&mut pass, FOG);
+                }
+            }
             pass.set_bind_group(
                 0,
                 if sun {
@@ -2392,8 +2491,64 @@ impl Board {
                 self.light.casters.find(&mut encoder, &self.light.blind);
             }
         }
-        self.finish.draw(&mut encoder, &self.light.lit, screen);
+        self.finish
+            .draw(&mut encoder, &self.light.lit, screen, kept);
         q.submit([encoder.finish()]);
+    }
+
+    /// Settle how much of this frame is drawn: the squares that may have changed since the last, or none for all of it.
+    fn stir(
+        &mut self,
+        view: &View,
+        size: [u32; 2],
+        density: f32,
+        same: bool,
+        moved: Option<Vec<Mark>>,
+        marks: &[Mark],
+    ) -> Option<Squares> {
+        let Some(moved) = moved.filter(|_| same) else {
+            self.still.frames = 0;
+            return None;
+        };
+        let scale = view.depth() * density;
+        let first = self.still.frames == 0;
+        self.still.frames = 2;
+        if first {
+            self.still.frames = 1;
+            // Other land may have come since the last still view.
+            let mut stir = Stir::new(&self.land, view, size, vec![]);
+            marks.iter().for_each(|m| stir.put(m));
+            self.wet(view, density, &mut stir);
+            (self.still.steady, self.still.lowest) = stir.done(scale);
+            return None;
+        }
+        let lowest = std::mem::take(&mut self.still.lowest);
+        let mut stir = Stir::new(&self.land, view, size, lowest);
+        moved.iter().for_each(|m| stir.put(m));
+        let mut squares;
+        (squares, self.still.lowest) = stir.done(scale);
+        squares.add(&self.still.steady);
+        Some(squares)
+    }
+
+    /// Mark the water in view, and the crops that wave.
+    fn wet(&self, view: &View, density: f32, stir: &mut Stir) {
+        let (sees, near) = (view.sees(), scale(view, density));
+        let tiles = self
+            .land
+            .sight
+            .iter()
+            .flat_map(|s| s.tiles.iter().enumerate());
+        for (i, &(terrain, live, _)) in tiles.filter_map(|(i, t)| Some((i, t.as_ref()?))) {
+            let width = self.land.width();
+            let [x, y] = geom::center(i as i32 % width, i as i32 / width);
+            if !live || !sees([x, y, 12.], 60.) {
+                continue;
+            }
+            let sea = matches!(terrain, Terrain::Coast | Terrain::Ocean);
+            let crops = matches!(self.fields[i], 1 | 2) && near([x, y, 0.]) > wind::CROPS;
+            stir.ground(i as u32, sea || crops);
+        }
     }
 
     fn wanted_pages(
@@ -2496,14 +2651,19 @@ impl Board {
         }
     }
 
-    /// Everything solid in sight, and everything whose shadow is.
+    /// Everything solid in sight, and everything whose shadow is. In a frame that is the `same` as the last but for the clock it
+    /// returns what has moved since, or none if that can't be told, and `marks` takes what moves in every frame.
     fn crowd(
         &mut self,
         view: &View,
         density: f32,
         sees: &impl Fn([f32; 3], f32) -> bool,
         sunlit: &impl Fn([f32; 3], f32) -> bool,
-    ) {
+        same: bool,
+        mut marks: Option<&mut Vec<Mark>>,
+    ) -> Option<Vec<Mark>> {
+        let before = std::mem::take(&mut self.still.stands);
+        let stands = RefCell::new(Vec::<Stood>::new());
         self.ambient = 0;
         self.rising = false;
         self.falls.clear();
@@ -2548,6 +2708,13 @@ impl Board {
                 let last = model.levels.len() - 1;
                 let level = copy(pixels, fine);
                 let visible = sees(middle, radius);
+                if same {
+                    stands.borrow_mut().push(Stood {
+                        stand,
+                        model: (pack, stir::key(model)),
+                        most: [model.radius * wide, 1. - wide, model.high * wide],
+                    });
+                }
                 if visible {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
@@ -2765,6 +2932,14 @@ impl Board {
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
+        if let Some(marks) = &mut marks {
+            // A propeller turns though the rest of the aircraft doesn't.
+            let turn = self.discs.list.iter();
+            marks.extend(turn.map(|d| Mark::Shape(d.bound())));
+            let laps = self.afloat.laps.iter();
+            marks.extend(laps.map(|l| Mark::Look(l.bound())));
+        }
+        let ahead = stands.borrow().len();
         if let Some((pack, loaded)) = models.find(caravans::PACK) {
             let on_view = |tile: u32| {
                 let w = land.width();
@@ -2816,6 +2991,8 @@ impl Board {
                 }
             }
         }
+        // They come and go on their way, so they are not among those that keep their place in the list.
+        let travellers = stands.borrow_mut().split_off(ahead);
         let whole = |tile| {
             models
                 .find(&built_town(tile))?
@@ -2862,6 +3039,9 @@ impl Board {
                 && sees(at, 60.)
             {
                 for &[dx, dy, z] in roofs {
+                    if let Some(marks) = &mut marks {
+                        marks.push(Mark::Smoke([x + dx, y + dy, at[2] + z]));
+                    }
                     self.fires.push(campfire::Fire::roof(
                         [x + dx, y + dy, at[2] + z],
                         city.burnt > 1,
@@ -2918,6 +3098,9 @@ impl Board {
                     if flows && live(tile) && sees(middle, radius) {
                         let pixels = near([x, y, foot]);
                         self.falls.push((wonder, [x, y, foot], pixels));
+                        if let Some(marks) = &mut marks {
+                            marks.push(Mark::Look(Body::ball(middle, radius)));
+                        }
                         if self.drawn > 0. && spray::stirs(pixels) {
                             self.ambient = self.ambient.max(8);
                         }
@@ -2953,6 +3136,9 @@ impl Board {
                 self.rising |= visible && down.is_some();
                 if visible && stirs {
                     self.ambient = self.ambient.max(landmarks::RATE);
+                    if let Some(marks) = &mut marks {
+                        marks.push(Mark::Look(Body::standing(at, model.radius, model.high)));
+                    }
                 }
             }
         }
@@ -2997,7 +3183,7 @@ impl Board {
                 let fire = (seen && work.model == "camp")
                     .then(|| campfire::Fire::new([x, y, z], work.turn, near([x, y, z]) / density))
                     .flatten();
-                let marks = [works::fires(work.model, work.pillaged), 0];
+                let burns = [works::fires(work.model, work.pillaged), 0];
                 // Nobody works in a pillaged one, and nobody knows of one that is only remembered.
                 let busy = seen && !work.pillaged && near([x, y, z]) > works::SHOWS;
                 let parts = loaded
@@ -3005,7 +3191,7 @@ impl Board {
                     .round
                     .filter(|_| busy && works::busy(work.model));
                 let body = Stand {
-                    rows: fire.map_or(marks, |f| f.rows()),
+                    rows: fire.map_or(burns, |f| f.rows()),
                     blend: parts.map_or([0; 4], |r| works::moved(r, tile, self.drawn)),
                     ..Stand::new([x, y, z], work.turn, seen)
                 };
@@ -3014,8 +3200,15 @@ impl Board {
                 if visible && body.blend != [0; 4] {
                     self.ambient = self.ambient.max(works::RATE);
                 }
-                if visible && seen && work.model == "ruin" && self.drawn > 0. {
-                    self.ambient = self.ambient.max(8);
+                if visible && seen && matches!(work.model, "ruin" | "camp") && self.drawn > 0. {
+                    if work.model == "ruin" {
+                        self.ambient = self.ambient.max(8);
+                    }
+                    if let Some(marks) = &mut marks {
+                        // A camp's fire lights the ground round it, and its flames stand higher than they seem.
+                        let (wide, high) = (model.radius.max(34.), model.high.max(14.));
+                        marks.push(Mark::Look(Body::standing([x, y, z], wide, high)));
+                    }
                 }
                 if let Some(fire) = fire.filter(|_| visible) {
                     self.fires.push(fire);
@@ -3095,6 +3288,7 @@ impl Board {
         let grow_slot = |eye: &mut Crowd,
                          sun: &mut Crowd,
                          ambient: &mut u8,
+                         marks: &mut Option<&mut Vec<Mark>>,
                          model: &pack::Model,
                          eye_slots: [usize; 3],
                          sun_slots: [usize; 3],
@@ -3118,6 +3312,15 @@ impl Board {
             }
             if sunlit(middle, radius) {
                 sun.push(sun_slots[level], plant);
+            }
+            if let Some(marks) = marks
+                && plant.blend[0] > 0
+                && (visible || sunlit(middle, radius))
+            {
+                // How far its top may bend: `blown` in models.wgsl.
+                let bends = 1.4 * f32::from(plant.blend[0]) / 64.;
+                let (wide, high) = (model.radius * plant.scale + bends, model.high * plant.scale);
+                marks.push(Mark::Sways(Body::standing(plant.at, wide, high)));
             }
             if visible && plant.blend[0] > 0 {
                 *ambient = (*ambient).max(wind::RATE);
@@ -3158,6 +3361,7 @@ impl Board {
                             &mut eye[0],
                             &mut sun[0],
                             &mut self.ambient,
+                            &mut marks,
                             model,
                             eye_slots,
                             sun_slots,
@@ -3201,6 +3405,7 @@ impl Board {
                             &mut eye[0],
                             &mut sun[0],
                             &mut self.ambient,
+                            &mut marks,
                             model,
                             eye_slots,
                             sun_slots,
@@ -3212,8 +3417,35 @@ impl Board {
                 }
             }
         }
+        let stands = stands.into_inner();
+        // The frame that is kept has none before it to tell from, and is drawn whole.
+        let kept = marks.is_some() || before.len() == stands.len();
+        let moved = (same && kept).then(|| {
+            let mut moved = vec![];
+            let parts = |s: &Stood| {
+                let loaded = &models.packs[s.model.0];
+                // Under a clip, a lean or a swell it does more than stand.
+                let stands = s.stand.tip == [0; 2] && loaded.flight.is_none();
+                let only = stands && (loaded.pack.round.is_some() || s.stand.blend == [0; 4]);
+                loaded.parts.get(&s.model.1).filter(|_| only)
+            };
+            for (was, is) in before.iter().zip(&stands).filter(|(was, is)| was != is) {
+                let (now, place) = (parts(is), |s: &Stood| (s.model, s.stand.at, s.stand.turn));
+                // In its place it moves the same parts as before.
+                if now.is_none() || parts(was).is_none() || place(was) != place(is) {
+                    was.mark(parts(was), &mut moved);
+                }
+                is.mark(now, &mut moved);
+            }
+            for t in self.still.travellers.iter().chain(&travellers) {
+                t.mark(None, &mut moved);
+            }
+            moved
+        });
+        self.still.stands = stands;
+        self.still.travellers = travellers;
         let Some((pack, loaded)) = models.find("tufts") else {
-            return;
+            return moved;
         };
         let eye_pos = glam::Vec3::from(view.eye_at());
         let depth = view.depth() * density;
@@ -3262,6 +3494,7 @@ impl Board {
                         &mut eye[0],
                         &mut sun[0],
                         &mut self.ambient,
+                        &mut marks,
                         model,
                         eye_slots,
                         sun_slots,
@@ -3272,6 +3505,7 @@ impl Board {
                 }
             }
         }
+        moved
     }
 }
 
@@ -3603,7 +3837,7 @@ mod tests {
             board.update_sites(&sites.to_string()).unwrap();
             board.settle();
             board.drawn = seconds;
-            board.crowd(&view, 1., &|_, _| eye, &|_, _| shadow);
+            board.crowd(&view, 1., &|_, _| eye, &|_, _| shadow, false, None);
             board.ambient()
         };
         assert_eq!(rate("Ruin", true, true, false, 1.), 8);
@@ -3732,7 +3966,7 @@ mod tests {
                 unit, 34., x, y, 1., 1., clip, 0.35, height, 0.4, gone, x, y, x, y, 0., 0.,
             ];
             let had = board.pose_units(&row);
-            board.crowd(&view, 1., &|_, _| true, &|_, _| true);
+            board.crowd(&view, 1., &|_, _| true, &|_, _| true, false, None);
             board.crowds.iter_mut().for_each(|c| c.send(d, q));
             let [eye, sun] = &board.crowds;
             (had, [eye.strokes(), sun.strokes()])

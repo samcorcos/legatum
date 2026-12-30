@@ -6,6 +6,7 @@
 use super::gpu::{self, Draw, Into};
 use super::models::Stand;
 use super::relief::smooth;
+use super::{land::SEA, stir::Body};
 use crate::noise::hash3;
 use std::f32::consts::TAU;
 use wgpu::{
@@ -91,6 +92,17 @@ pub struct Lap {
     pub shown: f32,
     /// How its stone tips.
     pub tip: [i16; 2],
+}
+
+impl Lap {
+    /// All that it reaches, however its stone tips.
+    pub fn bound(&self) -> Body {
+        let [x, y] = self.at;
+        Body {
+            low: -3.,
+            ..Body::standing([x, y, SEA], self.base + FOAM, 3.)
+        }
+    }
 }
 
 pub struct Afloat {

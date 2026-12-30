@@ -5,6 +5,7 @@ use super::idle::{self, Idle};
 use super::march::{self, Gait};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
 use super::plan::Place;
+use super::stir;
 use super::towns::WALLS;
 use super::walls::Walls;
 use std::collections::BTreeMap;
@@ -124,6 +125,8 @@ pub struct Loaded {
     pub aloft: Option<Model>,
     pub base: Option<Base>,
     pub gait: Option<Gait>,
+    /// What moves in each model while it only stands or is worked ([`stir::key`], [`stir::parts`]).
+    pub parts: BTreeMap<u32, Vec<stir::Part>>,
     /// How many it bends by, before `Gait::mount`.
     pub bones: u32,
     /// Whether it bends by its poses alone ([`Moves::simple`]).
@@ -244,7 +247,7 @@ pub struct Models {
     town: Option<RenderPipeline>,
     /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
     fading: Option<[RenderPipeline; 2]>,
-    packs: Vec<Loaded>,
+    pub packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
 
@@ -512,6 +515,18 @@ impl Models {
         } = moves;
         // The breath or the lean came after them.
         let rows = (pack.bend.as_ref()).map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
+        let clip = |first: u16, count: usize| usize::from(first)..usize::from(first) + count;
+        let stands = match (idle, pack.round) {
+            (Some(Idle::Breath([first, _])), _) => Some(clip(first, 2)),
+            (Some(Idle::Own(own)), _) => Some(clip(own.first, own.count.into())),
+            (None, Some((_, steps))) => Some(clip(0, usize::from(steps) + 1)),
+            _ => None,
+        };
+        let parts = stands.iter().flat_map(|rows| {
+            let models = pack.models.values();
+            models.filter_map(|m| Some((stir::key(m), stir::parts(&pack, m, rows.clone())?)))
+        });
+        let parts = parts.collect();
         let [w, h] = pack.size;
         let paint = Picture {
             label: name,
@@ -564,6 +579,7 @@ impl Models {
             clips,
             base,
             gait,
+            parts,
             bones,
             simple,
             corners: make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX),
@@ -713,6 +729,7 @@ impl Models {
             aloft: None,
             base: None,
             gait: None,
+            parts: BTreeMap::new(),
             bones: 0,
             simple: false,
             corners: buffer(

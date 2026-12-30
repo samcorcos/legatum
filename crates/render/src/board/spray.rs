@@ -174,7 +174,7 @@ impl Spray {
                 format: gpu::DEPTH,
                 depth_write_enabled: Some(false),
                 depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: Default::default(),
+                stencil: super::stir::stencil(),
                 bias: Default::default(),
             }),
             multisample: wgpu::MultisampleState {

@@ -11,6 +11,8 @@ use wgpu::{
 
 /// Texels along the sun picture's side.
 pub const SIDE: u32 = 4096;
+/// The softest edge a shadow has, in map units: as in light.wgsl.
+pub const SOFTEST: f32 = 2.2;
 /// Towards the sun: west-south-west, a third of the way up.
 pub const SUN: Vec3 = vec3(-0.730_5, 0.390_3, 0.560_4);
 
@@ -163,6 +165,11 @@ impl Casters {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_softest_edge_is_the_shaders() {
+        assert!(include_str!("light.wgsl").contains("const SOFTEST = 2.2;") && SOFTEST == 2.2);
+    }
 
     #[test]
     fn the_sun_covers_all_that_is_in_sight_at_every_lean() {

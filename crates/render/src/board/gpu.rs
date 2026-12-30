@@ -8,7 +8,9 @@ use wgpu::{
     TextureUsages, TextureView, TextureViewDescriptor, TextureViewDimension, VertexBufferLayout,
 };
 
-pub const DEPTH: TextureFormat = TextureFormat::Depth24Plus;
+/// The sun's picture. Then the depth of the picture itself, with a stencil that says where to draw (`stir::stencil`).
+pub const DARK: TextureFormat = TextureFormat::Depth24Plus;
+pub const DEPTH: TextureFormat = TextureFormat::Depth24PlusStencil8;
 /// The picture, as the screen shows it. Its values are already on the screen's curve.
 pub const PICTURE: TextureFormat = TextureFormat::Rgba8Unorm;
 
@@ -305,10 +307,13 @@ impl Draw<'_> {
             },
             depth_stencil: (!matches!(into, Into::Flat(_) | Into::Two(_))).then(|| {
                 wgpu::DepthStencilState {
-                    format: DEPTH,
+                    format: if into == Into::Sun { DARK } else { DEPTH },
                     depth_write_enabled: Some(into != Into::Over),
                     depth_compare: Some(CompareFunction::LessEqual),
-                    stencil: Default::default(),
+                    stencil: match into {
+                        Into::Sun => Default::default(),
+                        _ => super::stir::stencil(),
+                    },
                     bias: Default::default(),
                 }
             }),

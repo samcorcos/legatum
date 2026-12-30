@@ -894,6 +894,25 @@ impl Land {
         inland > 4. && river > 2.8 && rock.is_some_and(|&r| r < 20)
     }
 
+    /// Whether water lies in a part of the map, or surf runs up there: `ground_color` and `painted` in ground.wgsl.
+    pub fn wet(&self, [x0, y0, x1, y1]: Rect) -> bool {
+        if self.shores.texels.is_empty() {
+            return false;
+        }
+        // The stored paint of the water is blurred a little way past its edge.
+        let ([i0, j0], [i1, j1]) = (
+            self.shores.texel(x0 - 2., y0 - 2.),
+            self.shores.texel(x1 + 2., y1 + 2.),
+        );
+        let wet = |t: &[u8; 4]| t[0] < 128 + 8 * 4 || (t[3] > 0 && t[1] >= 128 - 16 * 4);
+        (j0 as usize..=j1 as usize + 1).any(|j| {
+            let row = j * self.shores.size[0];
+            self.shores.texels[row + i0 as usize..=row + i1 as usize + 1]
+                .iter()
+                .any(wet)
+        })
+    }
+
     /// Whether a mountain stands on this hex or runs out into it.
     pub fn mountainous(&self, tile: u32) -> bool {
         self.mountains.contains_key(&tile)

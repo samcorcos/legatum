@@ -123,6 +123,11 @@ impl Settling {
             .extend(tiles.map(|t| t.is_some_and(|(_, live, _)| live)));
     }
 
+    /// Whether anything rises, or waits to.
+    pub fn busy(&self) -> bool {
+        !(self.due.is_empty() && self.under_way.is_empty())
+    }
+
     /// How far something so high is still below its place, or none once it is at rest.
     pub fn below(&self, kind: Kind, tile: u32, now: f32, high: f32) -> Option<f32> {
         let (from, since) = self.under_way.get(&(kind, tile))?;

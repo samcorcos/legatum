@@ -10,6 +10,8 @@ use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat
 mod settling;
 #[path = "board/skyline.rs"]
 mod skyline;
+#[path = "board/still.rs"]
+mod still;
 
 struct Gpu {
     device: Device,

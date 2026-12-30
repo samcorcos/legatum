@@ -8,6 +8,7 @@ use super::pack::Corner;
 use super::packets::City;
 use super::plan::Place;
 use super::relief::smooth;
+use super::stir::Body;
 use super::walls::Walls;
 use super::windows::Windows;
 use crate::geom;
@@ -333,6 +334,8 @@ pub struct Flags {
     layout: wgpu::PipelineLayout,
     pipe: Option<RenderPipeline>,
     rows: gpu::Rows,
+    /// The room of each pennant that waves.
+    pub waves: Vec<Body>,
     /// Where the poles of each town stand, and whether on a house that rises as the town settles.
     poles: BTreeMap<u32, Vec<([f32; 3], bool)>>,
 }
@@ -348,6 +351,7 @@ impl Flags {
             layout,
             pipe: None,
             rows: Default::default(),
+            waves: vec![],
             poles: BTreeMap::new(),
         }
     }
@@ -387,7 +391,7 @@ impl Flags {
                 format: gpu::DEPTH,
                 depth_write_enabled: Some(true),
                 depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: Default::default(),
+                stencil: super::stir::stencil(),
                 bias: Default::default(),
             }),
             multisample: wgpu::MultisampleState {
@@ -429,6 +433,7 @@ impl Flags {
         windows: &Windows,
     ) -> bool {
         let mut rows = vec![];
+        self.waves.clear();
         for city in cities {
             let known = land.sight.as_ref().and_then(|s| s.tile(city.tile));
             let live = known.is_some_and(|t| t.1);
@@ -447,6 +452,17 @@ impl Flags {
                 let shown = smooth(NEAR[0], NEAR[1], near);
                 if shown > 0.02 && sees(at, MOST * (POLE + LONG)) {
                     let [r, g, b] = city.color;
+                    if live {
+                        // The cloth goes out along the wind (`cloth` in flags.wgsl), a little to its sides, and sinks as that drops.
+                        let half = size * LONG / 2.;
+                        self.waves.push(Body {
+                            at: [at[0] + WIND[0] * half, at[1] + WIND[1] * half, at[2]],
+                            half: [half + 0.8 * size, 3.2 * size],
+                            turn: WIND[1].atan2(WIND[0]),
+                            low: -3. * size,
+                            high: (POLE + 1.) * size,
+                        });
+                    }
                     rows.push(Row {
                         at,
                         shown,

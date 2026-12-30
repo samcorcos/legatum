@@ -10,7 +10,7 @@
 //! [`Idle::Own`]: super::idle::Idle
 use super::models::{Clip, Stand};
 use super::pack::{Level, Model, Pack};
-use super::{gpu, relief::smooth};
+use super::{gpu, relief::smooth, stir};
 use crate::noise::hash3;
 use glam::{Mat4, Vec3, vec3};
 use std::collections::BTreeMap;
@@ -454,6 +454,14 @@ pub struct Disc {
     tips: f32,
 }
 
+impl Disc {
+    /// All that it reaches.
+    pub fn bound(&self) -> stir::Body {
+        let long = |v: [f32; 3]| Vec3::from(v).length();
+        stir::Body::ball(self.hub, long(self.spoke).hypot(long(self.other)))
+    }
+}
+
 impl Flight {
     /// A bone of a piece that stands so, as `pose` in models.wgsl has it.
     fn bone(&self, k: usize, s: &Stand) -> Mat4 {
@@ -580,7 +588,7 @@ impl Discs {
                 format: gpu::DEPTH,
                 depth_write_enabled: Some(false),
                 depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: Default::default(),
+                stencil: super::stir::stencil(),
                 bias: Default::default(),
             }),
             multisample: wgpu::MultisampleState {

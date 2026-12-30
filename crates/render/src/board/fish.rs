@@ -207,7 +207,7 @@ impl Haunt {
 }
 
 /// How far a place, counted from a hex's middle, is out toward the hex's nearest edge.
-fn from_middle([x, y]: [f32; 2]) -> f32 {
+pub fn from_middle([x, y]: [f32; 2]) -> f32 {
     let toward = |k: i32| {
         let (s, c) = (k as f32 * FRAC_PI_3).sin_cos();
         (x * c + y * s).abs()
@@ -290,7 +290,7 @@ impl Fish {
                 format: gpu::DEPTH,
                 depth_write_enabled: Some(false),
                 depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: Default::default(),
+                stencil: super::stir::stencil(),
                 bias: Default::default(),
             }),
             multisample: wgpu::MultisampleState {
