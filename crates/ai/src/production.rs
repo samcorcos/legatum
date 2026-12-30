@@ -1498,6 +1498,9 @@ impl Planner<'_> {
         self.keep_guard_builds();
         if self.difficulty == AiDifficulty::Hard {
             self.air_orders_claim_oil_first();
+            if self.view().rule_experiments.industry {
+                self.keep_for_units(&tally);
+            }
         }
         self.drop_set_production_blocked_by_buys();
         // The reserve ledger closes the turn: troops the runway can't pay for pause in
@@ -1879,13 +1882,11 @@ impl Planner<'_> {
         })
     }
 
-    /// Whether `c` does better to bank its Production than to train `unit`: the materials for a
-    /// stronger unit of the same line come in before the bank is full.
-    fn saves_for_better(&self, ci: usize, c: &CityView, unit: UnitKind) -> bool {
+    /// What `c` saves for when it does better to bank its Production than to train `unit`: the
+    /// materials for a stronger unit of the same line come in before the bank is full.
+    fn saves_for_better(&self, ci: usize, c: &CityView, unit: UnitKind) -> Option<Vec<SupplyKind>> {
         let v = self.view();
-        let Some(d) = c.detail.as_ref().filter(|_| self.ctx.threat[ci] == 0) else {
-            return false;
-        };
+        let d = c.detail.as_ref().filter(|_| self.ctx.threat[ci] == 0)?;
         let room = (d.idle_production_cap - d.production_stored) / d.yields.total.production.max(1);
         let stock = self.stock_left();
         std::iter::successors(data::unit_stats(unit).upgrades_to, |u| {
@@ -1900,13 +1901,42 @@ impl Planner<'_> {
                     .as_ref()
                     .is_none_or(|ind| ind.factory_cities.contains(&c.id))
         })
-        .any(|better| {
-            let needs = crate::supply::item_needs(v, ProductionItem::Unit { unit: better });
-            !needs.is_empty()
-                && stock
-                    .turns_until(&needs)
-                    .is_some_and(|t| t > 0 && t <= room)
-        })
+        .map(|better| crate::supply::item_needs(v, ProductionItem::Unit { unit: better }))
+        .find(|needs| stock.turns_until(needs).is_some_and(|t| t > 0 && t <= room))
+    }
+
+    /// Have the works leave one use of a material for each city that saves for a unit with it.
+    fn keep_for_units(&mut self, tally: &Tally) {
+        let v = self.view();
+        let mut uses = std::collections::BTreeMap::new();
+        for (ci, c) in self.ctx.own_cities.iter().enumerate() {
+            let Some(d) = c.detail.as_ref() else {
+                continue;
+            };
+            if crate::supply_value::effective_city_producing(c, &self.orders)
+                .is_some_and(|item| !crate::supply::item_needs(v, item).is_empty())
+            {
+                continue;
+            }
+            let saving = d.options.iter().find_map(|opt| {
+                let ProductionItem::Unit { unit } = opt.item else {
+                    return None;
+                };
+                let needs = self.saves_for_better(ci, c, unit).filter(|_| {
+                    composition::is_combat(unit) && !self.troop_unfunded(ci, c, unit)
+                })?;
+                (self.item_value(ci, c, opt, tally) > 0).then_some(needs)
+            });
+            for kind in saving.into_iter().flatten() {
+                *uses.entry(kind).or_default() += 1;
+            }
+        }
+        for s in &v.stockpiles {
+            let keep = uses.get(&s.kind).copied().unwrap_or(1) * legatum_core::stockpile::COST;
+            if keep != s.keep {
+                self.orders.push(Order::SetReserve { kind: s.kind, keep });
+            }
+        }
     }
 
     /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
@@ -4085,7 +4115,7 @@ impl Planner<'_> {
             }
             if let ProductionItem::Unit { unit } = opt.item
                 && composition::is_combat(unit)
-                && self.saves_for_better(ci, c, unit)
+                && self.saves_for_better(ci, c, unit).is_some()
             {
                 self.record_option_gate(opt.item, "saving for a better unit");
                 continue;
@@ -12408,12 +12438,63 @@ mod coastal_fish_tests {
             v.cities[0].detail.as_mut().unwrap().production_stored = stored;
             let p = crate::fixture::planner(&v, 1);
             p.saves_for_better(0, &v.cities[0], UnitKind::Spearman)
+                .is_some()
         };
         // Six turns until Iron for a Phalangite, and room to bank fifteen turns of Production.
         assert!(saves(4, 1, 0));
         assert!(!saves(4, 1, 50), "the bank fills in two turns");
         assert!(!saves(4, 0, 0), "no Iron comes in");
         assert!(!saves(10, 1, 0), "a Phalangite can start now");
+    }
+
+    #[test]
+    fn hard_has_the_works_leave_enough_for_every_city_that_saves() {
+        use crate::fixture::{ME, ViewBuilder, off, stockpile};
+        use legatum_core::UnitKind;
+
+        // In Industry a Crossbowman, two steps up from the Archer, costs Steel.
+        let line = [
+            UnitKind::Archer,
+            UnitKind::CompositeArcher,
+            UnitKind::Crossbowman,
+        ];
+        let known: Vec<_> = line
+            .into_iter()
+            .filter_map(|u| data::unit_stats(u).requires)
+            .collect();
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Germany)
+            .known_techs(&known)
+            .city_with_detail(1, ME, off(4, 5), 4)
+            .city_with_detail(2, ME, off(12, 5), 4)
+            .city_with_detail(3, ME, off(20, 5), 4)
+            .build();
+        v.rule_experiments.industry = true;
+        let reserves = |v: &legatum_core::PlayerView| -> Vec<Order> {
+            let mut p = crate::fixture::planner(v, 1);
+            p.keep_for_units(&super::Tally {
+                army: 0,
+                rangers: 0,
+                scouts: 0,
+                settler_pipeline: 0,
+                relay_started: false,
+                sites: 0,
+            });
+            p.orders
+        };
+        // Nobody can start a Crossbowman yet, and Steel for one comes in before a bank fills.
+        v.stockpiles = vec![stockpile(SupplyKind::Steel, 4, 3)].into();
+        let kind = SupplyKind::Steel;
+        assert_eq!(reserves(&v), [Order::SetReserve { kind, keep: 30 }]);
+        v.stockpiles[0].keep = 30;
+        assert_eq!(reserves(&v), [], "the order stands until changed");
+        // Two cities have started theirs, so one still saves and the works take the rest again.
+        for c in 0..2 {
+            v.cities[c].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
+                unit: UnitKind::Crossbowman,
+            });
+        }
+        assert_eq!(reserves(&v), [Order::SetReserve { kind, keep: 10 }]);
     }
 
     #[test]
@@ -12437,8 +12518,6 @@ mod coastal_fish_tests {
         });
         v.stockpiles = vec![legatum_core::stockpile::StockpileView {
             set_aside: 10,
-            set_aside_by: Vec::new(),
-            keep: legatum_core::stockpile::KEPT,
             ..crate::fixture::stockpile(SupplyKind::Machines, 20, 0)
         }]
         .into();
@@ -12517,6 +12596,7 @@ mod coastal_fish_tests {
         v.stockpiles = vec![
             crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
             crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
+            crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 0, 1),
         ]
         .into();
 
@@ -12658,6 +12738,7 @@ mod coastal_fish_tests {
             v.stockpiles = vec![
                 crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
                 crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
+                crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 0, 1),
             ]
             .into();
             v

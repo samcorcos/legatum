@@ -755,19 +755,19 @@ fn siege_costs_zero_gold_and_ten_iron_and_the_unit_acts_next_turn() {
 }
 
 #[test]
-fn removing_siege_returns_no_iron_and_takes_the_units_turn() {
+fn removing_siege_returns_its_iron_and_takes_the_units_turn() {
     let (mut s, a, b) = siege_game();
     s.units.get_mut(&a).unwrap().siege = true;
     stock(&mut s, P0, &[(SupplyKind::Iron, 5)]);
     let remove = Order::RemoveSiege { unit: a };
-    // The Iron was spent, so taking Siege off one unit doesn't pay for another.
-    let errors = validate_orders(&s, P0, &[remove.clone(), siege(b)]);
-    assert_eq!(errors.iter().map(|e| e.index).collect::<Vec<_>>(), vec![1]);
+    // The Iron that comes back pays for another unit's Siege.
+    assert!(!validate_orders(&s, P0, &[siege(b)]).is_empty());
+    assert!(validate_orders(&s, P0, &[remove.clone(), siege(b)]).is_empty());
     let gold = s.player(P0).gold;
     let (next, events) = resolve_turn(&s, &orders(P0, vec![remove]));
     assert!(!next.units[&a].siege);
     assert_eq!(next.units[&a].moves_left, 0);
-    assert_eq!(iron(&next), 7);
+    assert_eq!(iron(&next), 5 + 10 + 2);
     assert!(
         events.iter().any(
             |e| matches!(e, Event::SiegeRemoved { unit, owner } if *unit == a && *owner == P0)
@@ -782,6 +782,7 @@ fn removing_siege_returns_no_iron_and_takes_the_units_turn() {
     );
     // It can come back on a later turn, for the full price.
     let mut later = next.clone();
+    stock(&mut later, P0, &[(SupplyKind::Iron, 9)]);
     assert!(!validate_orders(&later, P0, &[siege(a)]).is_empty());
     stock(&mut later, P0, &[(SupplyKind::Iron, 10)]);
     assert!(validate_orders(&later, P0, &[siege(a)]).is_empty());
