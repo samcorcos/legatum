@@ -6148,7 +6148,8 @@ impl Planner<'_> {
             && !off.contains(legatum_core::experiments::FactionRule::MongolsSilkRoad)
         {
             let me = self.view().me;
-            let own = |o: &CityView| o.owner == me && near(o.pos);
+            // An occupied city neither earns it nor counts as the other city (`roads::joined_to_own_city`).
+            let own = |o: &CityView| o.owner == me && o.occupied_from.is_none() && near(o.pos);
             let unpaid = |o: &CityView| o.detail.as_ref().is_some_and(|d| !d.silk_road);
             let cities = &self.view().cities;
             let joined = cities.iter().filter(|o| own(o) && unpaid(o)).count() as i32;
@@ -8034,6 +8035,13 @@ mod bombardment_purchase_tests {
         for city in &mut view.cities {
             city.detail.as_mut().unwrap().silk_road = true;
         }
+        assert_eq!(value(&view), none_paid - 90);
+        for city in &mut view.cities {
+            city.detail.as_mut().unwrap().silk_road = false;
+        }
+        view.cities[1].occupied_from = Some(ENEMY);
+        assert_eq!(value(&view), none_paid - 30);
+        view.cities[2].occupied_from = Some(ENEMY);
         assert_eq!(value(&view), none_paid - 90);
     }
 

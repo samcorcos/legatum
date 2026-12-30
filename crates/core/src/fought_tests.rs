@@ -196,8 +196,15 @@ fn the_vp_countdown_starts_only_after_the_first_fight() {
     s.cities.get_mut(&ids[1]).unwrap().hp = 0;
     let taker = unit(&mut s, 0, UnitKind::Spearman, hex(9, 1));
     goto(&mut s, taker, hex(10, 1));
-    let (next, events) = resolve_turn(&s, &no_orders());
+    let (next, _) = resolve_turn(&s, &no_orders());
     assert_eq!(next.cities[&ids[1]].owner, PlayerId(0));
+    assert_eq!(vp_total(&next, PlayerId(0)), 6, "only occupied");
+    assert!(next.fought.is_empty());
+    assert!(next.vp_holds.is_empty());
+    // A Peace makes the capital its own.
+    let mut s = next;
+    s.cities.get_mut(&ids[1]).unwrap().occupied_from = None;
+    let (next, events) = resolve_turn(&s, &no_orders());
     assert_eq!(vp_total(&next, PlayerId(0)), 7);
     assert!(next.fought.is_empty());
     assert!(next.vp_holds.is_empty());

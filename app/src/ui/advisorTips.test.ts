@@ -604,15 +604,11 @@ describe('siege tip', () => {
     v.diplomacy.deals = false;
     v.stockpiles = [stockRow('Iron', 10)];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
-    // A nearer city that you only occupy (Limited wars) refuses Siege.
-    const plain = v.diplomacy;
-    v.diplomacy = { ...plain, limited: { conquests: [], target: 3, memory: 20, wars: [] } } as unknown as typeof plain;
+    // A nearer city that you only occupy refuses Siege.
     v.cities.push({ ...city, id: 990, name: 'Sardis', occupied_from: walled.owner, pos: unit.pos });
     city.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, unit.pos) === 1)!;
     expect(strategyTip(v, {})!.steps[1].target).toEqual({ kind: 'tile', hex: city.pos });
-    // With the beta off the tip is as it was.
-    v.diplomacy = plain;
-    Object.assign(v.cities.at(-1)!, { occupied_from: undefined });
+    v.cities.at(-1)!.occupied_from = undefined;
     expect(strategyTip(v, {})!.steps[1].target).toEqual({ kind: 'tile', hex: unit.pos });
     city.pos = unit.pos;
     v.cities.pop();

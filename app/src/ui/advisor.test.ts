@@ -232,20 +232,20 @@ describe('one decision at a time', () => {
     unit.pos = city.pos;
     unit.occupation_lock = rival.id;
     city.occupation_lock = rival.id;
+    city.original_capital = true;
     const people = withThe(ownerName(view, rival.id));
     const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
       id: 'garrisonLock', title: `Your ${name} is garrisoning ${city.name}`,
-      why: `It cannot leave or shoot until Peace with ${people} or their elimination.`,
-      steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
+      why: `You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`,
+      steps: [{ instruction: `Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
       current: 0, acknowledge: true,
     });
-    // Limited wars: the first occupation says whose the city is, and points at the Peace that settles it.
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
     city.detail!.captured = true;
     city.original_capital = true;
     const occupied = advisorSuggestion(ctx(), seen, []);
-    expect(occupied?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. While it holds the city, your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
+    expect(occupied?.why).toBe(`You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
     city.original_capital = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toContain(`Or select ${city.name} and raze it: your army is free once the city is destroyed.`);
     city.detail!.raze_blocker = 'Wait until the turn after capture';
@@ -253,12 +253,26 @@ describe('one decision at a time', () => {
     delete city.detail!.raze_blocker;
     city.detail!.captured = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
-    expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);
+    // Nobody can answer an offer on a War's last turn, unless the clock waits for a victory hold.
+    view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, ends_turn: view.turn }];
+    expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Open Diplomacy to see who keeps ${city.name}. Peace comes at the end of this turn.`);
+    view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, ends_turn: view.turn, waits: true }];
+    expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
     delete view.diplomacy.limited;
     expect(advisorSuggestion(ctx(), [...seen, 'garrisonLock'], [])?.id).not.toBe('garrisonLock');
+    // War weariness: said once, when it first takes a noticeable share of the Gold.
+    const afterLock = [...seen, 'garrisonLock'];
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 14 };
+    expect(advisorSuggestion(ctx(), afterLock, [])?.id).not.toBe('warWeariness');
+    view.diplomacy.limited.gold_percent = 15;
+    const weary = advisorSuggestion(ctx(), afterLock, []);
+    expect(weary?.id).toBe('warWeariness');
+    expect(weary?.why).toContain('takes 15% of your cities’ Gold');
+    expect(advisorSuggestion(ctx(), [...afterLock, 'warWeariness'], [])?.id).not.toBe('warWeariness');
+    delete view.diplomacy.limited;
     expect(advisorSuggestion({ ...ctx(), techOpen: true }, seen, [])?.id).not.toBe('garrisonLock');
     expect(advisorSuggestion(ctx([], { kind: 'unit', id: unit.id }), seen, [])?.id).not.toBe('garrisonLock');
     expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }), seen, [])?.id).not.toBe('garrisonLock');

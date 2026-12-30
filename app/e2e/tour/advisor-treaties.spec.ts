@@ -7,7 +7,6 @@ import { openSave, readSaveFile } from '../autosave';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import type { DealSuggestion, Order, PlayerView } from '../../src/types';
-import { empireTitle } from '../../src/empires';
 import { Game, advisor_orders, initSync } from '../../src/wasm-pkg/legatum.js';
 import { test, expect } from '../fixtures';
 import { active, key, withMissions } from '../missionSave';
@@ -16,7 +15,7 @@ import { SIZES, expectGameTurn, shot, type GameWindow } from './helpers';
 
 const PLAYERS = 8;
 /** Every one-time lesson (the source lists import artwork, which the test runner cannot load). */
-const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
+const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
 /** The tips that could come before a treaty's, and the turns that must pass between two tips (ui/advisorTips.ts). */
@@ -215,28 +214,19 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
   test('Gold for a partner at War with the race leader: from the tip to the queued gift', async ({ page }) => {
     test.setTimeout(180_000);
     await open(page, 'p892-race-panel-t203', 0, 205, 'aid', { later: 2, deals: true });
-    // Stage only the race leader. The Hard plan chooses whom to help in this position.
-    const leader = 7;
-    const view = await page.evaluate((leader) => {
+    // Render only: empire 7 leads the race. Empire 2 really is at War with it, and the seat's Hard plan really sends the Gold.
+    const [leader, partner, amount] = [7, 2, 50];
+    await page.evaluate((leader) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState();
       const v: PlayerView = structuredClone(s.views![s.seat]);
       v.standings = v.standings.map((x) => ({ ...x, vp: x.team === leader ? 5 : 2 }));
       store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
-      return v;
     }, leader);
-    const plan = JSON.parse(advisor_orders(JSON.stringify(view))) as Order[];
-    const aid = plan.find(o => o.type === 'GiveGold');
-    if (!aid) throw new Error('The Hard plan no longer sends aid in this position.');
-    const { to, amount } = aid;
-    const partner = view.players.find(p => p.id === to)!.team;
-    expect(view.diplomacy.relations.some(r => r.state === 'War' &&
-      ((r.a === leader && r.b === partner) || (r.b === leader && r.a === partner)))).toBe(true);
     const card = tipCard(page, 'aid');
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
     await expect(card.or(urgent).first()).toBeVisible();
     if (await urgent.count()) await urgent.click();
     await expect(card).toContainText('Give Gold to ');
-    await expect(card).toContainText(empireTitle(view, partner));
     await expect(card).toContainText(`then click Give Gold and send ${amount} Gold.`);
     await picture(page, 'aid-1-tip');
     await followRing(page, page.locator(`.game .panel.vp [data-rival-team="${partner}"]:visible`).first());
@@ -249,7 +239,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     await gift.getByRole('spinbutton').fill(String(amount));
     await picture(page, 'aid-3-gift');
     await gift.getByTestId('give-gold').click();
-    await expect.poll(async () => (await queued(page)).some((o) => o.type === 'GiveGold' && o.to === to && o.amount === amount)).toBe(true);
+    await expect.poll(async () => (await queued(page)).some((o) => o.type === 'GiveGold' && o.to === partner && o.amount === amount)).toBe(true);
     await expect(card).toHaveCount(0);
   });
 

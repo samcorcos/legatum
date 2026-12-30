@@ -8,10 +8,11 @@ use crate::types::{CityId, StandingOrder, Terrain};
 
 const AT: (i32, i32) = (5, 5);
 
-/// Player 0 captures player 1's city; a Spearman of player 0 holds it.
+/// Player 0, with a city of its own, captures player 1's; a Spearman of player 0 holds it.
 fn occupied() -> (GameState, CityId, UnitId) {
     let mut s = game(&[0, 1]);
     let c = city(&mut s, 1, hex(AT.0, AT.1), 3);
+    city(&mut s, 0, hex(1, 1), 3);
     capture_city(&mut s, c, PlayerId(0), &mut Vec::new());
     let u = unit(&mut s, 0, UnitKind::Spearman, hex(AT.0, AT.1));
     (s, c, u)
@@ -184,14 +185,13 @@ fn a_city_the_civ_retakes_carries_no_record() {
 }
 
 #[test]
-fn a_city_captured_onward_is_keyed_to_the_civ_just_taken_from() {
+fn a_city_captured_onward_is_still_its_legal_owners() {
     let mut s = game(&[0, 1, 2]);
     let c = city(&mut s, 1, hex(AT.0, AT.1), 3);
     capture_city(&mut s, c, PlayerId(0), &mut Vec::new());
     assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(1)));
     capture_city(&mut s, c, PlayerId(2), &mut Vec::new());
-    assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(0)));
-    // Peace with the founder frees nobody: player 2's unit is locked against player 0.
+    assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(1)));
     let u = unit(&mut s, 2, UnitKind::Spearman, hex(AT.0, AT.1));
     make_peace(&mut s);
     assert!(validate_orders(&s, PlayerId(2), &step(u)).is_empty());
@@ -274,16 +274,15 @@ fn buy(c: CityId) -> Vec<Order> {
 }
 
 #[test]
-fn a_frozen_city_makes_no_progress_while_at_war_but_keeps_its_food() {
+fn an_occupied_city_builds_nothing_and_pays_nothing() {
     let (mut s, c, _) = occupied();
     building(&mut s, c);
     let food = s.cities[&c].food_stored;
     tick(&mut s);
     assert_eq!(stored(&s, c), 0);
-    assert!(s.cities[&c].food_stored > food, "Food still accrues");
+    assert_eq!(s.cities[&c].food_stored, food);
     let y = crate::economy::city_totals(&s, &s.cities[&c]);
-    assert_eq!(y.production, 0);
-    assert!(y.food > 0);
+    assert_eq!(y, crate::types::Yields::ZERO);
 }
 
 #[test]
@@ -324,14 +323,15 @@ fn a_frozen_city_still_resisting_gives_the_occupied_reason_not_the_resistance_on
 }
 
 #[test]
-fn peace_or_elimination_resumes_production_and_buying() {
+fn a_city_kept_in_a_peace_or_left_by_a_fallen_empire_builds_and_buys() {
     for release in [0, 1] {
         let (mut s, c, _) = occupied();
         building(&mut s, c);
         if release == 0 {
-            make_peace(&mut s);
+            s.cities.get_mut(&c).unwrap().occupied_from = None;
         } else {
             s.players[1].alive = false;
+            occupation::clear_released(&mut s);
         }
         tick(&mut s);
         assert!(stored(&s, c) > 0, "release {release}");
@@ -385,9 +385,7 @@ fn a_locked_garrison_is_never_a_relief_for_another_city() {
 #[test]
 fn a_locked_unit_is_held_by_the_turn_and_never_asks_for_orders() {
     let (mut s, _, spearman) = occupied();
-    // The civ it was taken from stays alive, or the elimination releases the lock.
     s.player_mut(PlayerId(0)).gold = 500;
-    city(&mut s, 1, hex(AT.0 + 8, AT.1 + 8), 3);
     let archer = unit(&mut s, 0, UnitKind::CompositeArcher, hex(AT.0, AT.1));
     let autofire_archer = unit(&mut s, 0, UnitKind::Archer, hex(AT.0, AT.1));
     s.units.get_mut(&autofire_archer).unwrap().standing_order = Some(StandingOrder::AutoFire);
@@ -423,23 +421,20 @@ fn set_war(s: &mut GameState) {
 }
 
 #[test]
-fn peace_clears_the_record_so_a_new_war_neither_locks_nor_freezes() {
+fn a_peace_that_keeps_nothing_sends_the_city_home_so_a_new_war_locks_nobody() {
     let (mut s, c, u) = occupied();
-    building(&mut s, c);
-    city(&mut s, 1, hex(12, 12), 3); // keeps the civ alive, so only Peace clears the record
     make_peace(&mut s);
     let (mut s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(s.cities[&c].occupied_from, None);
+    let home = &s.cities[&c];
+    assert_eq!((home.owner, home.occupied_from), (PlayerId(1), None));
     set_war(&mut s);
-    assert!(validate_orders(&s, PlayerId(0), &step(u)).is_empty());
+    assert!(occupation::lock(&s, &s.units[&u]).is_none());
     assert_eq!(occupation::city_freeze(&s, &s.cities[&c]), None);
-    assert!(validate_orders(&s, PlayerId(0), &buy(c)).is_empty());
 }
 
 #[test]
 fn a_record_at_war_is_kept_across_turns() {
-    let (mut s, c, _) = occupied();
-    city(&mut s, 1, hex(12, 12), 3); // keeps the civ alive
+    let (s, c, _) = occupied();
     let (s, _) = resolve_turn(&s, &BTreeMap::new());
     assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(1)));
 }
@@ -465,10 +460,9 @@ fn the_reasons_say_the_mongols() {
 }
 
 #[test]
-fn only_limited_wars_returns_the_city_after_a_ranged_kill_in_both_turn_paths() {
-    for (limited, provinces) in [(false, false), (true, false), (false, true), (true, true)] {
+fn a_ranged_kill_returns_the_city_in_both_turn_paths() {
+    for provinces in [false, true] {
         let mut s = game(&[0, 1]);
-        s.setup.rule_experiments.limited_wars = limited;
         s.setup.rule_experiments.provinces = provinces;
         let at = hex(5, 5);
         let id = city(&mut s, 1, at, 6);
@@ -490,11 +484,6 @@ fn only_limited_wars_returns_the_city_after_a_ranged_kill_in_both_turn_paths() {
         for (after, log) in [(&next, &events), (&tactical, &battle)] {
             let c = &after.cities[&id];
             assert!(!after.units.contains_key(&guard));
-            if !limited {
-                assert_eq!(c.owner, PlayerId(0));
-                assert!(!log.iter().any(|e| matches!(e, Event::CityLiberated { .. })));
-                continue;
-            }
             assert_eq!(c.owner, PlayerId(1), "{log:#?}");
             assert!(c.is_capital && !c.razing && c.occupied_from.is_none());
             assert_eq!((c.population, c.resistance), (s.cities[&id].population, 0));
@@ -506,9 +495,6 @@ fn only_limited_wars_returns_the_city_after_a_ranged_kill_in_both_turn_paths() {
                 1
             );
             assert!(!log.iter().any(|e| matches!(e, Event::CityCaptured { .. })));
-        }
-        if !limited {
-            continue;
         }
         assert!(next.player(PlayerId(1)).alive);
         assert!(!next.player(PlayerId(0)).alive);
@@ -526,7 +512,6 @@ fn only_limited_wars_returns_the_city_after_a_ranged_kill_in_both_turn_paths() {
 fn a_replacement_must_belong_to_the_occupier() {
     for relief_owner in [0, 2] {
         let mut s = game(&[0, 1, 0]);
-        s.setup.rule_experiments.limited_wars = true;
         let at = hex(5, 5);
         let id = city(&mut s, 1, at, 4);
         capture_city(&mut s, id, PlayerId(0), &mut vec![]);
@@ -568,7 +553,6 @@ fn a_replacement_must_belong_to_the_occupier() {
 #[test]
 fn only_active_occupations_with_a_combat_death_return() {
     let (mut s, id, guard) = occupied();
-    s.setup.rule_experiments.limited_wars = true;
     let mut events = vec![];
     battle::destroy_unit(&mut s, guard, &mut events);
     let mut lost = s.clone();
@@ -585,7 +569,6 @@ fn only_active_occupations_with_a_combat_death_return() {
 #[test]
 fn a_third_party_kills_the_new_captor_with_a_held_shot() {
     let mut s = game(&[0, 1, 2]);
-    s.setup.rule_experiments.limited_wars = true;
     let at = hex(5, 5);
     let id = city(&mut s, 0, at, 8);
     capture_city(&mut s, id, PlayerId(1), &mut vec![]);
@@ -637,7 +620,6 @@ fn a_third_party_kills_the_new_captor_with_a_held_shot() {
 #[test]
 fn the_hangar_is_lost_unless_the_planes_already_rebased() {
     let (mut s, id, guard) = occupied();
-    s.setup.rule_experiments.limited_wars = true;
     let at = s.cities[&id].pos;
     s.cities.get_mut(&id).unwrap().hp = 0;
     let base = city(&mut s, 0, hex(1, 1), 2);
@@ -673,7 +655,6 @@ fn the_hangar_is_lost_unless_the_planes_already_rebased() {
 #[test]
 fn returns_resolve_in_city_order_and_preserve_the_surviving_city() {
     let (mut s, id, first) = occupied();
-    s.setup.rule_experiments.limited_wars = true;
     let other = city(&mut s, 1, hex(9, 8), 4);
     capture_city(&mut s, other, PlayerId(0), &mut vec![]);
     let second = unit(&mut s, 0, UnitKind::Scout, hex(9, 8));
@@ -705,10 +686,9 @@ fn returns_resolve_in_city_order_and_preserve_the_surviving_city() {
 }
 
 #[test]
-fn only_limited_wars_forecasts_a_return_after_a_visible_garrison_dies() {
+fn the_forecast_shows_a_return_after_a_visible_garrison_dies() {
     use crate::forecast::{AttackMode, forecast_attack_mode};
     let mut s = game(&[0, 1, 2, 3]);
-    s.setup.rule_experiments.limited_wars = true;
     let at = hex(5, 5);
     let id = city(&mut s, 1, at, 4);
     capture_city(&mut s, id, PlayerId(0), &mut vec![]);
@@ -723,14 +703,6 @@ fn only_limited_wars_forecasts_a_return_after_a_visible_garrison_dies() {
     );
     let f = forecast_attack_mode(&v, archer, at, AttackMode::Ranged).unwrap();
     assert_eq!(f.liberated_to, Some(PlayerId(1)));
-    let mut standard = v.clone();
-    standard.rule_experiments.limited_wars = false;
-    assert_eq!(
-        forecast_attack_mode(&standard, archer, at, AttackMode::Ranged)
-            .unwrap()
-            .liberated_to,
-        None
-    );
     let (next, events) = resolve_tactical_turn(
         &s,
         &orders(
@@ -756,9 +728,8 @@ fn only_limited_wars_forecasts_a_return_after_a_visible_garrison_dies() {
 }
 
 #[test]
-fn returning_a_city_does_not_reset_the_limited_war_first_storm() {
+fn returning_a_city_does_not_reset_the_first_storm() {
     let mut s = game(&[0, 1]);
-    s.setup.rule_experiments.limited_wars = true;
     let at = hex(5, 5);
     let id = city(&mut s, 1, at, 8);
     capture_city(&mut s, id, PlayerId(0), &mut vec![]);
@@ -773,7 +744,7 @@ fn returning_a_city_does_not_reset_the_limited_war_first_storm() {
 }
 
 #[test]
-fn capture_risk_depends_only_on_visible_shooters_and_a_live_lock() {
+fn capture_risk_depends_only_on_visible_shooters() {
     use crate::forecast::{AttackMode, forecast_attack_mode};
     let mut s = game(&[0, 1]);
     let at = hex(5, 5);
@@ -787,10 +758,6 @@ fn capture_risk_depends_only_on_visible_shooters_and_a_live_lock() {
             .unwrap()
             .garrison_at_risk
     };
-    assert!(!risk(&crate::player_view(&s, PlayerId(0))));
-    city(&mut s, 1, hex(10, 8), 3);
-    assert!(!risk(&crate::player_view(&s, PlayerId(0))));
-    s.setup.rule_experiments.limited_wars = true;
     let mut v = crate::player_view(&s, PlayerId(0));
     assert!(risk(&v));
     v.units.retain(|u| u.id != shooter);
@@ -818,7 +785,6 @@ struct Freeing {
 
 fn held(teams: &[u8]) -> Freeing {
     let mut s = game(teams);
-    s.setup.rule_experiments.limited_wars = true;
     if s.team_of(PlayerId(1)) != s.team_of(PlayerId(2)) {
         relate(&mut s, 1, 2, RelationState::Alliance);
     }
@@ -1039,47 +1005,6 @@ fn a_shot_followed_by_a_friends_entry_returns_the_city_once() {
     assert_eq!(next.cities[&f.city].population, 4);
     assert_eq!(liberations(&events).len(), 1, "{events:#?}");
     assert_eq!(captures(&events), 0);
-}
-
-/// #4135 changes nothing outside Limited wars (Sam, 2026-12-29).
-#[test]
-fn a_standard_game_captures_a_friends_city_as_before() {
-    for teams in [&[0u8, 1, 2][..], &[0, 1, 1]] {
-        let mut f = held(teams);
-        f.s.setup.rule_experiments.limited_wars = false;
-        let at = f.s.cities[&f.city].pos;
-        let v = crate::player_view(&f.s, PlayerId(2));
-        let c = v.cities.iter().find(|c| c.id == f.city).unwrap();
-        assert_eq!(c.freed_for, None);
-        let told = crate::forecast::forecast_attack_mode(
-            &v,
-            f.friend,
-            at,
-            crate::forecast::AttackMode::Melee,
-        )
-        .unwrap();
-        assert_eq!(told.liberated_to, None);
-        let (next, events) = resolve_tactical_turn(&f.s, &walk_in(&f));
-        let c = &next.cities[&f.city];
-        assert_eq!((c.owner, c.population), (PlayerId(2), 2), "{events:#?}");
-        assert_eq!((liberations(&events).len(), captures(&events)), (0, 1));
-    }
-    // A unit in an ally's city must still move out, and nothing moves it for the player.
-    let mut f = held(&[0, 1, 2]);
-    f.s.setup.rule_experiments.limited_wars = false;
-    let at = f.s.cities[&f.city].pos;
-    f.s.units.retain(|_, u| u.id == f.friend);
-    f.s.cities.get_mut(&f.city).unwrap().owner = PlayerId(1);
-    f.s.units.get_mut(&f.friend).unwrap().pos = at;
-    let hold = Order::SkipUnit { unit: f.friend };
-    let said = validate_orders(&f.s, PlayerId(2), &[hold]);
-    assert!(
-        said[0].message.contains("must move out this turn"),
-        "{said:?}"
-    );
-    relate(&mut f.s, 0, 2, RelationState::Peace);
-    let (next, _) = resolve_turn(&f.s, &no_orders());
-    assert_eq!(next.units[&f.friend].pos, at);
 }
 
 #[test]
@@ -1304,6 +1229,34 @@ fn a_guard_at_peace_with_the_attacker_steps_aside_and_the_city_can_fall() {
             }
         }
     }
+}
+
+/// The attacker's War is with the city's owner. The guard's empire, its ally until lately, steps
+/// aside, so attacking the city betrays nobody; only declaring War on that empire does.
+#[test]
+fn attacking_a_city_a_former_ally_guards_betrays_nobody() {
+    let (mut f, at) = guarded(&[0, 1, 2, 3]);
+    relate(&mut f.s, 0, 2, RelationState::Peace);
+    f.s.fought.clear();
+    let (leaver, former) = (TeamId(0), TeamId(2));
+    let mut d = serde_json::to_value(f.s.diplomacy.as_ref().unwrap()).unwrap();
+    d["recent_exits"] =
+        serde_json::json!([{ "leaver": leaver, "former": former, "until": f.s.turn + 10 }]);
+    f.s.diplomacy = Some(serde_json::from_value(d).unwrap());
+    let foe = unit(&mut f.s, 0, UnitKind::Horseman, at.neighbor(5));
+    let attack = Order::MoveUnit { unit: foe, to: at };
+    let (next, _) = resolve_turn(&f.s, &orders(0, vec![attack.clone()]));
+    assert_ne!(next.units[&f.friend].pos, at, "it stepped aside");
+    assert_eq!(next.fought, [TeamId(0), TeamId(1)].into());
+    assert!(next.diplomacy.as_ref().unwrap().betrayals.is_empty());
+    let declare = Order::DeclareWar {
+        against: former,
+        breach: false,
+    };
+    let (next, _) = resolve_turn(&f.s, &orders(0, vec![declare, attack]));
+    let b = &next.diplomacy.as_ref().unwrap().betrayals;
+    assert_eq!(b.len(), 1);
+    assert_eq!((b[0].by, b[0].against), (leaver, former));
 }
 
 #[test]

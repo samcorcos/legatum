@@ -1,8 +1,6 @@
 //! Peace imposed on an enemy with no free city (issue 4124).
 use super::*;
 
-const D: PlayerId = PlayerId(3);
-
 fn impose(s: &GameState, to: PlayerId, cities: &[CityId]) -> Order {
     Order::ProposeSettlement {
         to: s.team_of(to),
@@ -145,7 +143,7 @@ fn a_teammates_free_city_protects_both() {
         Faction::Athens,
         Faction::Sparta,
     ];
-    let mut w = world_with(true, factions);
+    let mut w = world_with(factions);
     let haven = add_city(&mut w.s, D, Hex::from_offset(26, 6), 4);
     for c in w.b.clone() {
         take(&mut w.s, c, A);
@@ -415,13 +413,10 @@ fn the_table_says_whose_last_cities_are_on_it() {
 }
 
 #[test]
-fn it_is_refused_at_peace_and_outside_the_beta() {
+fn it_is_refused_at_peace() {
     let w = beaten();
     let (s, _) = turn(&w.s, &[(A, impose(&w.s, B, &[]))]);
     refused(&s, A, impose(&s, B, &[]));
-    let factions = [Faction::Switzerland, Faction::Germany, Faction::Athens];
-    let w = world_with(false, factions);
-    assert!(refused(&w.s, A, impose(&w.s, B, &[])).contains("off in this game"));
 }
 
 #[test]
@@ -519,4 +514,50 @@ fn an_allys_guns_can_still_destroy_it() {
     let (s, _) = turn(&w.s, &[(C, shot)]);
     assert!(!s.cities.contains_key(&city));
     assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 1);
+}
+
+/// Two empires left, A in every city of B, each with an original capital.
+fn duel(fought: bool) -> World {
+    let mut w = beaten();
+    w.s.cities.retain(|_, c| c.founder != C);
+    w.s.player_mut(C).alive = false;
+    for c in [w.a[0], w.b[0]] {
+        w.s.cities.get_mut(&c).unwrap().original_capital = true;
+    }
+    if fought {
+        w.s.fought = [w.s.team_of(A), w.s.team_of(B)].into();
+    }
+    w
+}
+
+/// Occupying every city wins nothing. The Peace that keeps them ends the game that turn: a win for
+/// an empire that has fought, a draw for one that never did (#4191).
+#[test]
+fn occupation_ends_nothing_and_the_imposed_peace_that_ends_the_last_rival_needs_a_fight() {
+    for fought in [false, true] {
+        let w = duel(fought);
+        let team = w.s.team_of(A);
+        let (s, _) = turn(&w.s, &[]);
+        assert!(!s.finished && s.player(B).alive, "{fought}");
+        assert_eq!(crate::scoring::team_vp(&s, team), 0, "{fought}");
+        let (s, _) = turn(&s, &[(A, impose(&s, B, &w.b))]);
+        assert!(!s.player(B).alive && s.finished, "{fought}");
+        assert_eq!(s.winner, fought.then_some(team));
+        assert_eq!(s.fought.is_empty(), !fought, "a Peace is no fight");
+    }
+}
+
+/// The rival lives on without its capital: that is a victory by capitals, for a team that fought.
+#[test]
+fn a_capital_kept_in_an_imposed_peace_wins_only_for_a_team_that_fought() {
+    for fought in [false, true] {
+        let w = duel(fought);
+        let (s, _) = turn(&w.s, &[(A, impose(&w.s, B, &w.b[..1]))]);
+        assert_eq!(owner(&s, w.b[0]), (A, None));
+        assert!(s.player(B).alive);
+        assert_eq!(
+            (s.finished, s.winner),
+            (fought, fought.then_some(s.team_of(A)))
+        );
+    }
 }

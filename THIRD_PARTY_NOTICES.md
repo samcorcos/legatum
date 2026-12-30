@@ -1,6 +1,6 @@
 # Third-party notices
 
-Legatum's own code is source-available under the PolyForm Noncommercial License 1.0.0 (`LICENSE`), and its
+Legatum's own code is public on GitHub under the PolyForm Noncommercial License 1.0.0 (`LICENSE`), and its
 original artwork, cinematics, game writing and brand are All Rights Reserved (`LICENSE-ART`). It builds on
 the open-source components and third-party media below, each under its own licence. Last audited 2026-12-05
 against `Cargo.lock` (212 external Rust crates), `app/package-lock.json` (186 npm packages) and

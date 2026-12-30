@@ -477,8 +477,8 @@ fn update_vp_holds(
 }
 
 /// Whether `member`'s original capital still counts for the capitals victory: it stands and a
-/// member of the same team owns it (a capital owned by another team, an occupation lock included,
-/// or no longer on the map has fallen; retaking it restores it). Hand-built scenarios and
+/// member of the same team owns it by law (one an army only occupies still stands; one a Peace gave
+/// to another team, or no longer on the map, has fallen; retaking it restores it). Hand-built scenarios and
 /// `blank_game` may leave an empire without any founding record: they do not hand another team a
 /// capitals victory before that empire has had a capital.
 pub fn capital_stands(state: &GameState, member: PlayerId) -> bool {
@@ -725,9 +725,10 @@ mod capitals_victory_tests {
         let b = capital(&mut s, 1, 8);
         found_in_chronicle(&mut s, 1);
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
-        let mut events = Vec::new();
-        crate::rules::battle::capture_city(&mut s, b, PlayerId(0), &mut events);
+        crate::rules::battle::capture_city(&mut s, b, PlayerId(0), &mut Vec::new());
         assert_eq!(s.cities.get(&b).map(|c| c.owner), Some(PlayerId(0)));
+        assert_eq!(won_by(&mut s).0, None, "only occupied so far");
+        s.cities.get_mut(&b).unwrap().occupied_from = None;
         assert_eq!(won_by(&mut s).0, Some(TeamId(0)));
     }
 
@@ -790,14 +791,14 @@ mod capitals_victory_tests {
     }
 
     #[test]
-    fn an_occupation_locked_capital_counts_as_fallen() {
+    fn an_occupied_capital_still_stands() {
         let mut s = game(&[0, 1]);
         capital(&mut s, 0, 2);
         let b = capital(&mut s, 1, 8);
         let c = s.cities.get_mut(&b).unwrap();
         c.owner = PlayerId(0);
         c.occupied_from = Some(PlayerId(1));
-        assert_eq!(won_by(&mut s).0, Some(TeamId(0)));
+        assert_eq!(won_by(&mut s).0, None);
     }
 
     #[test]

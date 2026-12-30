@@ -924,6 +924,7 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
         let base = add_city(0, hex(2, 8));
         let dest = add_city(1, hex(8, 2));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         s.cities.get_mut(&base).unwrap().population = 4;
         {
@@ -1491,6 +1492,7 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
             let base = add_city(p_egypt, hex(2, 8));
             let dest = add_city(p_other, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p_egypt, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             s.cities.get_mut(&base).unwrap().population = 4;
             {
@@ -2057,6 +2059,7 @@ fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
         let dest = add_city(p1, hex(8, 2));
         let recip = add_city(p0, hex(8, 12));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         // Free Steel for one road corridor.
         s.player_mut(p0).stock.insert(SupplyKind::Steel, 10);
