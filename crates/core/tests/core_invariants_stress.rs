@@ -780,7 +780,7 @@ fn make_rich_midgame(seed: u64, faction_offset: usize) -> GameState {
             faction: Faction::ALL[(faction_offset + usize::from(i)) % Faction::ALL.len()],
             team: TeamId(if i < 2 { 0 } else { i - 1 }),
             is_human: i < 2,
-            difficulty: AiDifficulty::Normal,
+            difficulty: AiDifficulty::Hard,
             search: false,
             experimental: false,
         });
@@ -2734,7 +2734,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
             faction,
             team: TeamId(if i < 2 { 0 } else { (i - 1) as u8 }),
             is_human: i < 2,
-            difficulty: AiDifficulty::Normal,
+            difficulty: AiDifficulty::Hard,
             search: false,
             experimental: false,
         })

@@ -165,7 +165,7 @@ impl ViewBuilder {
                 faction: Faction::Switzerland,
                 team: TeamId(team),
                 is_human: false,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Hard,
                 search: false,
                 alive: true,
                 vp: 0,
