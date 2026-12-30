@@ -258,7 +258,9 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
         | Some(181) | Some(182) | Some(183) | Some(184) | Some(185) | Some(186) | Some(187)
         | Some(188) | Some(189) | Some(190) | Some(191) | Some(192) | Some(193) | Some(194)
-        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) => upgrade_value_from_50(v),
+        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) | Some(200) => {
+            upgrade_value_from_50(v)
+        }
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
