@@ -38,11 +38,14 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             failed_city_sites: Default::default(),
             ruins_explored: 0,
             settlers_trained: 0,
+            campaigns: Vec::new(),
             military_purchases: 0,
             science_history: Vec::new(),
             power_history: Vec::new(),
+            provinces: Default::default(),
             decadence_percent: 0,
             missions: Default::default(),
+            mission_cities: Default::default(),
             great_work_completed: None,
             great_work_holder: None,
             faction_goal_done: false,
@@ -191,7 +194,7 @@ pub fn starts_at_population_2(
 
 /// Construct a game from an untrusted setup without panicking on impossible maps.
 pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
-    let setup = &crate::industry::apply(&crate::blitz::apply(setup));
+    let setup = &crate::industry::apply(setup);
     let ((map, starts), _) =
         mapgen::try_generate_counted_with_options(setup, mapgen::StartOptions::default())?;
     let mut state = blank_game(setup, map);

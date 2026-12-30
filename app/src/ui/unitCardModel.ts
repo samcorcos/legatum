@@ -139,7 +139,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)
     : exploring ? unit.hp < 100 ? 'Auto-exploring: healing first' : 'Auto-exploring' : unit.goto
-      ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'the marked tile'}`
+      ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'its destination'}`
       : released ? `${releasedFrom} is secure${quiet ? '' : ', needs orders'}`
       : standing === 'Sleep' || standing === 'Heal' ? sleepOrderText(unit, standing === 'Heal')
       : standing === 'AutoFire' ? 'Auto-fire: holding this city and shooting visible enemies in range'

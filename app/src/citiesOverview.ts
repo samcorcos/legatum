@@ -9,11 +9,11 @@ import { cityStrengthParts } from './combat';
 import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
 import { cityAutomationFocus } from './automation';
 import { foodTakenBy, tombOnAfterOrders } from './goalCities';
-import { foodEaten, isProvinceManagedMember, isUnannexedOutpost, pendingDispositionOrder, provinceWillScheduleBuild } from './provinces';
+import { foodEaten, provinceOf, provincesOn, runsItself } from './provinces';
 import { razeStep } from './razeOrders';
 import { isOccupied } from './limitedWars';
 import { cityAfterOrders } from './tombForecast';
-import type { Breakdown, CityBuildFocus, CityDisposition, CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
+import type { Breakdown, CityBuildFocus, CityView, Faction, Order, PlayerView, ProductionItem, Province, Yields } from './types';
 
 export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold' | 'science' | 'defence' | 'build';
 type SortDir = 'asc' | 'desc';
@@ -65,13 +65,14 @@ export interface CityRow {
   strengthParts: Breakdown;
   build: CityBuild | null;
   focus?: CityBuildFocus | null;
-  disposition?: CityDisposition;
-  /** Limited wars: an army holds it until Peace, so it is nobody’s outpost. */
+  /** Held in a limited war, not yours: it builds nothing. */
   occupied?: boolean;
-  pendingDisposition?: CityDispositionChoice | null;
-  provinceManaged?: boolean;
+  /** A governor or a colony picks its builds, so an empty city never waits for you. */
+  runsItself?: boolean;
   colony?: boolean;
-  /** False for Pending/Occupied outposts, which cannot build or run city automation (defaults to true). */
+  /** The governor picked what it builds now. */
+  governed?: boolean;
+  /** False where Automate does nothing: occupied cities and colonies (defaults to true). */
   automatable?: boolean;
   /** Nothing chosen: the same test as the "Choose production" decision. */
   idle: boolean;
@@ -125,12 +126,8 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
   return view.cities.filter((c) => c.owner === view.me && c.detail).map((standing) => {
     const { producing, changed, option, planned, surplus, growth, taken, razing, turns, city } = plannedGrowth(view, standing, orders);
     const d = city.detail!;
-    const unannexed = isUnannexedOutpost(city);
-    const disposition = d.disposition ?? 'Annexed';
-    const pendingDisposition = pendingDispositionOrder(orders, city.id)?.disposition ?? null;
-    const provinceMember = !unannexed && isProvinceManagedMember(view, city, orders);
-    const provinceManaged = !unannexed && provinceWillScheduleBuild(view, city, orders);
-    const focus = unannexed || provinceMember ? null : cityAutomationFocus(city.id, view, orders);
+    const occupied = isOccupied(city), self = !occupied && runsItself(view, city);
+    const focus = cityAutomationFocus(city.id, view, orders);
     const faction = view.players.find((p) => p.id === city.owner)?.faction;
     const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
     const yields: Yields = planned.total;
@@ -138,7 +135,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
       ? improvementShortTitle(item, city.pos, view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource)
       : itemName(item, faction);
     let build: CityBuild | null = null;
-    if (!unannexed && producing) {
+    if (!occupied && producing) {
       const active = !!d.producing || changed;
       const head = queue[0] ?? producing;
       build = {
@@ -154,18 +151,18 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
       }
     }
     return {
-      id: city.id, name: city.name, isCapital: city.is_capital, population: city.population, occupied: isOccupied(city),
-      growth: unannexed ? null : growth,
-      growthText: unannexed ? (isOccupied(city) ? 'Occupied' : disposition === 'Pending' ? 'Decide' : 'Outpost') : razing ? 'Paused' : growthText(growth, taken?.word),
-      growthBad: unannexed ? false : (growth?.state === 'starving' || growth?.state === 'shortage'),
-      foodNet: unannexed ? 0 : surplus,
-      food: unannexed ? 0 : yields.food,
-      production: unannexed ? 0 : yields.production,
-      gold: unannexed ? 0 : yields.gold,
-      science: unannexed ? 0 : yields.science,
+      id: city.id, name: city.name, isCapital: city.is_capital, population: city.population,
+      growth: occupied ? null : growth,
+      growthText: occupied ? 'Occupied' : razing ? 'Paused' : growthText(growth, taken?.word),
+      growthBad: occupied ? false : (growth?.state === 'starving' || growth?.state === 'shortage'),
+      foodNet: occupied ? 0 : surplus,
+      food: occupied ? 0 : yields.food,
+      production: occupied ? 0 : yields.production,
+      gold: occupied ? 0 : yields.gold,
+      science: occupied ? 0 : yields.science,
       strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthParts: cityStrengthParts(view, city),
-      build, focus, disposition, pendingDisposition, provinceManaged, colony: d.colony, automatable: !unannexed && !provinceMember,
-      idle: !unannexed && !producing && !focus && !provinceManaged && d.resistance === 0 && city.occupation_lock == null,
+      build, focus, occupied, runsItself: self, colony: d.colony, governed: !!d.governed && !changed, automatable: !occupied && !self,
+      idle: !occupied && !producing && !focus && !self && d.resistance === 0 && city.occupation_lock == null,
     };
   });
 }
@@ -194,3 +191,23 @@ export function sortRows(rows: CityRow[], sort: CitySort): CityRow[] {
 export function nextSort(current: CitySort, key: CitySortKey): CitySort {
   return current.key === key ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDirection(key) };
 }
+
+/** The Cities screen's groups in a game with provinces: the cities you run, then each province; one group without a heading otherwise. */
+export interface CityGroup { key: string; title: string | null; province: Province | null; rows: CityRow[] }
+export function cityGroups(view: PlayerView, rows: CityRow[]): CityGroup[] {
+  const provinces = view.provinces?.provinces ?? [];
+  if (!provincesOn(view) || !provinces.length) return [{ key: 'all', title: null, province: null, rows }];
+  const placed = (row: CityRow) => !!provinceOf(view, row.id);
+  const hand = view.provinces!.hand_run;
+  const other = rows.filter((r) => !placed(r) && !hand.includes(r.id));
+  return [
+    { key: 'hand', title: 'Run by you', province: null, rows: rows.filter((r) => hand.includes(r.id)) },
+    ...provinces.map((p) => ({ key: `p${p.id}`, title: p.name, province: p, rows: rows.filter((r) => p.cities.includes(r.id)) })),
+    // Colonies choose for themselves, and an occupied city is not yours yet.
+    { key: 'other', title: 'Colonies and occupied cities', province: null, rows: other },
+  ].filter((g) => g.rows.length);
+}
+
+/** The province cities that may take an empty hand-run place, in the core's order: largest first. */
+export const replacementRows = (view: PlayerView, rows: CityRow[]): CityRow[] =>
+  (view.provinces?.replacements ?? []).flatMap((id) => rows.find((r) => r.id === id) ?? []);

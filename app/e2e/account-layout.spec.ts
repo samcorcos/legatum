@@ -1,5 +1,7 @@
 import { expect, test } from './devServer';
 
+// The title decides whether to mount its account button on first render.
+test.use({ accountsURL: 'https://account.invalid' });
 for (const width of [1000, 1024, 1440]) {
   test.describe(`Account at ${width}px`, () => {
     test.use({ viewport: { width, height: width === 1440 ? 900 : 600 }, hasTouch: width === 1024 });
@@ -18,7 +20,6 @@ for (const width of [1000, 1024, 1440]) {
         const platform = '/src/platform/';
         const accounts = await import(platform + 'accounts.ts');
         const { writeAutosave } = await import(platform + 'autosaveStore.ts');
-        accounts.setAccountsUrlForTest('https://account.invalid');
         await writeAutosave({ campaign: 'local', turn: 7, savedAt: '2026-12-13T12:00:00Z', label: 'Player', faction: 'Rome', text: '{}' });
         localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'test', email: 'player@example.com' } }));
         accounts.resetAccountStateForTest();

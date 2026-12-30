@@ -76,6 +76,7 @@ import { GoalActionDialog, useGoalActionKey } from '../ui/GoalActions';
 import { FreeTechPicker, FreeTechsPrompt } from '../ui/FreeTechs';
 import { PromotionModal } from '../ui/PromotionModal';
 import { DecisionNotice } from '../ui/DecisionNotice';
+import { ProvincePrompts } from '../ui/ProvincePrompts';
 import { SaveNotice } from '../ui/SaveNotice';
 import { TurnFailureDialog } from '../ui/TurnFailureDialog';
 import { EraNotice } from '../ui/EraNotice';
@@ -121,6 +122,7 @@ const MemoDeclareWarPrompt = memo(DeclareWarPrompt);
 const MemoGoalActionDialog = memo(GoalActionDialog);
 const MemoFreeTechPicker = memo(FreeTechPicker);
 const MemoDecisionNotice = memo(DecisionNotice);
+const MemoProvincePrompts = memo(ProvincePrompts);
 const MemoSaveNotice = memo(SaveNotice);
 const MemoTurnFailureDialog = memo(TurnFailureDialog);
 const MemoEraNotice = memo(EraNotice);
@@ -299,6 +301,7 @@ export function GameScreen() {
       {!observerActive && <MemoGoalActionDialog />}
       {!observerActive && <MemoFreeTechPicker />}
       {!observerActive && <MemoDecisionNotice />}
+      {!observerActive && <MemoProvincePrompts />}
       <MemoSaveNotice />
       <MemoTurnFailureDialog />
       <MemoEraNotice />

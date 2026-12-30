@@ -707,6 +707,22 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prize: Option<crate::missions::Prize>,
     },
+    /// A mission names a rival city to take: `city` of `owner`, in place of `old`. Without a city
+    /// there is none to name now. Told to the empire's team and to the named owner's.
+    MissionTarget {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        city: Option<CityId>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        owner: Option<PlayerId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        old: Option<String>,
+        why: crate::missions::Retarget,
+    },
     /// The city `name` of a mission was lost: with `vp` 0 the unfinished work ends (own team
     /// only); otherwise its VP is gone until the city is retaken (public).
     MissionLost {
@@ -990,18 +1006,12 @@ pub enum Event {
         team: TeamId,
         reason: String,
     },
-    /// Provinces (#3333): a city became a provincial Seat coordinating nearby Annexed cities.
+    /// Provinces: a city out of reach of its owner's provinces began a new one.
     ProvinceFormed {
         owner: PlayerId,
-        seat: CityId,
+        city: CityId,
         name: String,
         at: Hex,
-    },
-    /// Provinces (#3333): a player set the conquest disposition (`Annex`, `Occupy`, or `Raze`).
-    CityDispositionSet {
-        owner: PlayerId,
-        city: CityId,
-        disposition: crate::provinces::CityDispositionChoice,
     },
     /// The game ended with no winner (exact tie).
     GameDrawn {

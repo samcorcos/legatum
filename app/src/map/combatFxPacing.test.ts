@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Event, Hex, PlayerView } from '../types';
-import { buildCombatPlan, FLIGHT_MS, SOLID_PACE } from './combatFx';
+import { buildCombatPlan, FLIGHT_MS, SOLID_FALL, SOLID_PACE } from './combatFx';
 
 type Case = { shots: number; clashes: number; movers: number; rounds: number; deaths: number; captures: number };
 const hex = (q: number, r: number): Hex => ({ q, r });
@@ -96,5 +96,9 @@ describe('combat playback pacing budget', () => {
     expect(solid.total - flat.total).toBeGreaterThanOrEqual(0);
     expect(solid.total - flat.total).toBeLessThanOrEqual(more);
     if (spec.rounds) expect(solid.stepMs).toBeGreaterThanOrEqual(SOLID_PACE.least);
+    // The fallen fade and the winners arrive while the turn still plays: they never make it longer.
+    for (const d of solid.deaths) expect(d.t + Math.max(SOLID_FALL.gone, SOLID_FALL.entered)).toBeLessThan(solid.total);
+    // So has the smoke of a lost machine cleared (`blaze` in combatFxTable.ts).
+    for (const d of solid.deaths) expect(d.t + 1260).toBeLessThanOrEqual(solid.total);
   });
 });

@@ -241,7 +241,7 @@ it('after the protected window, leaving is free and says so plainly', () => {
   expect(labelled('Leave the Alliance')!.querySelector('.cost-chip')).toBeNull();
   expect(detail.textContent).not.toContain('Betrayal');
   // Said once: "free" or "no cost" appears in one line only.
-  expect(detail.textContent).toContain('You can leave now at no cost.');
+  expect(detail.textContent).toContain('You can leave now at no cost, but declaring War is a betrayal.');
   expect(detail.textContent!.match(/\bfree\b|no cost/gi) ?? []).toHaveLength(1);
 });
 
@@ -466,14 +466,14 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   useGame.setState({ views: [activeBefore], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
   expect(container.textContent).toContain('leaving is unavailable until then');
-  expect(container.textContent).toContain('Declaring war on an ally is a betrayal');
+  expect(container.textContent).toContain('and declaring War is a betrayal');
   expect(container.textContent).not.toContain('Each of you pays');
 
   const activeAfter = structuredClone(activeBefore);
   activeAfter.turn = activeBefore.turn + 10;
   useGame.setState({ views: [activeAfter], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
-  expect(container.textContent).toContain('You can leave now at no cost.');
+  expect(container.textContent).toContain('You can leave now at no cost, but declaring War is a betrayal.');
 
   // 2. Gold-using viewer with an all-Inca ally/proposer sees "You pay", not "Each of you pays" or "Each empire pays".
   const goldView = structuredClone(useGame.getState().views![0]);
@@ -501,7 +501,7 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   // At War with an empire close to winning, the upkeep is waived, and the line says so.
   useGame.setState({ views: [{ ...goldView, diplomacy: { ...goldView.diplomacy, upkeep_waivers: [[1, 2]] } }] });
   act(() => root.render(<DiplomacyPanel />));
-  expect(container.textContent).toMatch(/mutual defence\. No upkeep for now: one of you is at War with .+?\./);
+  expect(container.textContent).toMatch(/mutual defence \(no upkeep for now: one of you is at War with .+?\)\./);
   // An Alliance you agreed to (they proposed it) says so too while it waits for the others.
   const agreed = { ...incomingAlliance, respond_by: goldView.turn + 2, needs: [2], consents: [0, 1] };
   useGame.setState({ views: [{ ...goldView, diplomacy: { ...goldView.diplomacy, relations: [], actions: [], proposals: [agreed], upkeep_waivers: [[1, 2]] } }], diplomacyTeam: null });
