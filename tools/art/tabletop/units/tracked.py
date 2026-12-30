@@ -254,7 +254,8 @@ def wreck(t, middle, ring, seat, hinge, scale, side):
     turn = bake.turned(2, -side * 52 * drop)
     spin = np.column_stack([turn, centre - turn @ centre])
     shift = np.array([side * 0.32 * drop, -0.07 * drop, 0.53 * jump + 0.085 * bounce - 0.11 * drop]) * scale
-    crown = then(tilt(3 * jump, -side * (11 * drop + 4 * bounce), ring, shift), spin)
+    # Both land on the same edge. The Panzer turns the other way so its gun clears the raised skirt.
+    crown = then(tilt(3 * jump, -11 * drop - 4 * bounce, ring, shift), spin)
     return body, crown, tilt(-13 * drop, at=seat), tilt(112 * ease(t / 0.3), at=hinge)
 
 

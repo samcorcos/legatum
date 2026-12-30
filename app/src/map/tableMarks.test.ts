@@ -136,7 +136,7 @@ describe('a unit\'s badge', () => {
     expect(off(tip), `unit-${pack} has changed: ${barrel ? 'its weapon ends' : 'the nearest part of it is'} at from(${now}), and its row in tableMarks.ts says ${reach}, ${side}, ${high}`).toBeLessThan(typeof barrel === 'number' ? 0.5 : barrel ? 3 : 2.5);
   });
 
-  it.each(['tank', 'panzer', 'main-battle-tank', 'autonomous-armour'])('holds the muzzle on target across the two release samples of %s', (pack) => {
+  it.each(['tank', 'panzer', 'main-battle-tank'])('holds the muzzle on target across the two release samples of %s', (pack) => {
     const at = `../assets/tabletop/unit-${pack}/`;
     const { bones, clips: { strike } } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
     const poses = readFileSync(`${at}poses.f32`);

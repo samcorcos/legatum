@@ -74,41 +74,38 @@
     }
   },
   "autonomous-armour": {
-    "type": "Milrem Type-X with the Kongsberg PROTECTOR RT40 and 30 mm cannon, June 2022 firing trial. Metres.",
+    "type": "Milrem Type-X, an uncrewed demonstrator of 2020 to 2022, with the uncrewed 30 mm turret it was fired with. Metres.",
     "sources": {
-      "A": "https://d3tr2q1wj7u3d5.cloudfront.net/32284/20240611_MILREM-Product-Catalogue-EN_web.pdf#page=12 (2024 catalogue, Type-X RCV, 6.2 x 2.9 x 2.2 m. Different turret, used only to cross-check dimensions.)",
+      "A": "https://milremrobotics.com/product/type-x-combat/ (6.00 x 2.90 x 2.20 m, and photographs)",
       "B": "https://en.wikipedia.org/wiki/Type-X_(unmanned_ground_vehicle)",
       "C": "https://www.edrmagazine.eu/type-x-an-unmanned-direct-fire-support-solution-and-more-by-milrem-robotics (photograph of the running gear)",
       "D": "https://en.wikipedia.org/wiki/File:TypeX_RCV.jpg (photograph with another turret on the same ring)",
-      "E": "https://en.wikipedia.org/wiki/Mk44_Bushmaster_II (its 30 mm gun: 94.88 in, 2.41 m, of barrel)",
-      "F": "https://milremrobotics.com/kongsberg-and-milrem-robotics-perform-first-live-firing-from-the-type-x-robotic-combat-vehicle/ (the turret and gun, and bare cheeks without smoke dischargers)",
-      "G": "https://newatlas.com/military/milrem-kongsberg-rcv-robotic-tank-successful-live-fire-test/ (same trial, front view: bare roof with aerials, no second optic, sight recessed to the right of the gun)",
-      "H": "https://mezha.ua/en/2022/06/14/type-x-robotic-combat-vehicle-unmanned-light-tank-from-the-estonian-milrem-robotics/amp/ (June 2022, RT40, 6 x 2.9 x 2.2 m)"
+      "E": "https://en.wikipedia.org/wiki/Mk44_Bushmaster_II (its 30 mm gun: 94.88 in, 2.41 m, of barrel)"
     },
     "sizes": {
       "hull length": {
         "real": 6.0,
-        "from": "H, B. Treat the 2022 figure as hull length. Neither H nor A specifies the endpoints."
+        "from": "A, B"
       },
       "width": {
         "real": 2.9,
-        "from": "H, A, B"
+        "from": "A, B"
       },
       "roof height": {
         "real": 2.2,
-        "from": "H, A, B"
+        "from": "A, B"
       },
       "road wheels a side": {
         "real": 7,
-        "from": "counted on F's and C's photographs"
+        "from": "counted on A's and C's photographs"
       },
       "road wheel radius": {
         "real": 0.27,
-        "from": "measured on F's and C's photographs, at the length above"
+        "from": "measured on A's and C's photographs, at the length above"
       },
       "wheels touching the ground, first to last": {
         "real": 3.72,
-        "from": "measured on F's and C's photographs, at the length above"
+        "from": "measured on A's and C's photographs, at the length above"
       },
       "turret's middle, from the tail": {
         "real": 2.85,
@@ -116,17 +113,13 @@
       },
       "turret width": {
         "real": 2.33,
-        "from": "Estimate from F and G, about four fifths of hull width in front view."
+        "from": "estimate, about 0.1 m either way: A's front photograph, between the track guards, with the camera 8 to 12 m away"
       },
       "barrel": {
         "real": 2.41,
         "from": "E. How far it stands in its shield is not published"
-      },
-      "length with gun": {
-        "real": 6.2,
-        "from": "A. Use the longer catalogue figure as an estimate for gun-forward length. Both model lengths also fall within 5% of the other reference length. Height excludes aerials."
       }
     },
-    "not measured": "The trial views F and G show the stepped muzzle, recessed sight, lifting eyes, access panels and aerial bases. Their sizes and the turret length are estimates. Neither view is square to the side."
+    "not measured": "The turret's own length: no square side view of it is published."
   }
 }
