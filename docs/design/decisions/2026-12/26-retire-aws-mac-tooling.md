@@ -1,5 +1,7 @@
 # Retire AWS cloud-sim/build-box tooling, Mac-era Astra/ops scripts, and superseded sim harnesses (2026-12-26)
 
+> **Partly replaced on 2026-12-30:** Colab is now for GPU jobs only, and ordinary CPU work may use EC2 through the managed `legatum-run` route. The tooling retired below stays retired; see [30-colab-is-for-gpu-jobs-only.md](30-colab-is-for-gpu-jobs-only.md).
+
 **Decision:** Retire and delete the AWS EC2/spot build-box and batch tooling (formerly `tools/{cloud}/`, `infra/cloud-{box,sims}/`, and the `cloud.env` template), the Mac-era Codex/Astra queue and ops scripts (formerly `tools/{astra,ops}/` and `webkit-docker.sh`), and the superseded local/cloud AI benchmark harnesses (`hard_vs_human`, `war_suite`, `war_trace`, `war_script`, `scenario_gate`, crates/ai/src/designer.rs, `card_loop`, `quality_gate.py`, `nightly.sh`, `decision_audit`, `seat_run`, tools/decision-audit/). Keep `audit_states.rs` (needed to maintain `tools/sim/human_bench.py`), `combat_lab.rs`, `hill_suite.rs`, `rush_ladder.rs`, `scenario_cut.rs`, and `scenario_check.rs`.
 
 Current compute and gating workflow:
