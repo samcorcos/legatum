@@ -23,13 +23,15 @@ const siteUrl = (process.env.LEGATUM_SITE_URL || pkg.homepage).replace(/\/+$/, '
 // The site keeps every build's scripts for days (tools/release/keep-builds.mjs), and a change to one script renames nearly
 // all of them, because they name each other by hash. So a build ships a few files, each holding what a screen needs, not one
 // per lazy import: the live site has a limit on files (issue 4405). A new lazy screen belongs in one of these lists. What two
-// groups both use goes in `shared`; otherwise one group loads the whole of the other.
+// groups both use goes in `shared`; otherwise one group loads the whole of the other. So does `artWarm`, which the title
+// screen fetches; `render` is apart because the menus warm up the 3D map, which needs it but not the game.
 const files = (...names: string[]) => new RegExp(`[\\\\/]src[\\\\/](.*[\\\\/])?(${names.join('|')})\\.tsx?$`);
 const groups = [
   { name: 'index', tags: ['$initial' as const], priority: 5 },
-  { name: 'shared', priority: 4, test: files('terrain', 'HexBackdrop', 'JoinCodeField', 'HostSeatButtons', 'ReclaimSeatButton', 'openingFilm', 'momentFilms', 'cityTerritoryText', 'RivalsTable') },
+  { name: 'shared', priority: 4, test: files('terrain', 'HexBackdrop', 'JoinCodeField', 'HostSeatButtons', 'ReclaimSeatButton', 'openingFilm', 'momentFilms', 'cityTerritoryText', 'RivalsTable', 'artWarm') },
+  { name: 'render', priority: 3, test: files('render') },
   { name: 'guide', priority: 3, test: files('GuideDialog', 'guideIndex') },
-  { name: 'game', priority: 2, test: files('GameScreen', 'PerfOverlay', 'Training', 'TechPanel', 'CitiesOverview', 'DiplomacyPanel', 'ObjectiveSheet', 'GameOver', 'PeaceTalks', 'AlarmScreen', 'DeskShell', 'artWarm') },
+  { name: 'game', priority: 2, test: files('GameScreen', 'PerfOverlay', 'Training', 'TechPanel', 'CitiesOverview', 'DiplomacyPanel', 'ObjectiveSheet', 'GameOver', 'PeaceTalks', 'AlarmScreen', 'DeskShell') },
   { name: 'menus', priority: 1, test: files('LobbyScreen', 'JoinScreen', 'OnlineLobbyScreen', 'StagingScreen') },
 ];
 
