@@ -6,6 +6,11 @@
 - **The old rule is deleted.** Before this, a captured city was its captor's at once, with a garrison that could not leave until Peace.
 - **What a capture no longer does by itself:** give the captor the city's yields, count for a mission or a great deed, score the VP of an original capital, or eliminate its owner. A Peace does that.
 
+**Known effects he accepted (Sam, 2026-12-30, after the measurements on #4166):**
+
+- **The capitals victory stays as it is.** It is rarer, because a capital counts only once a Peace hands it over. Hard still values storming the last capital as if it won at once. No fix is needed.
+- **Normal's many repeat wars are not worked on here.** Separate work replaces Normal with a weaker version of Hard.
+
 **Supersedes:** "off by default" in `29-limited-wars.md`, and "Limited Wars (Beta) only" in `29-occupied-city-garrison-loss.md`. The rules themselves stay as decided there.
 
 Issue: #4166.
