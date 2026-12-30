@@ -290,6 +290,20 @@ it('starts each shaft along the held aim and lands the first on the hit clock', 
   }
 });
 
+it('flashes at the drone’s last position on a unit and leaves the debris on the ground', () => {
+  const p = plan({ shots: [shot('drone')] });
+  const centre = ({ args: [, x, y, w, h] }: ReturnType<typeof calls>[number]) => [x! + w! / 2, y! + h! / 2];
+  const tip = centre(calls(p, 1699.999).findLast(c => c.name === 'drawImage')!);
+  const flash = (p: CombatPlan) => centre(calls(p, 1700).find(c => keys.get(c.args[0])?.startsWith('table-glow'))!);
+  const ground = plan({ shots: [shot('drone', { hit: false })] });
+  for (const i of [0, 1]) expect(flash(p)[i]).toBeCloseTo(tip[i]!, 2);
+  expect(flash(ground)).toEqual([260, expect.closeTo(154 - 45 * 0.12, 6)]);
+  expect(flash(plan({ shots: [shot('drone', { atCity: true })] }))).toEqual(flash(ground));
+  const debris = (p: CombatPlan) => calls(p, 1770).filter(c => c.name === 'drawImage' && !/fire|glow/.test(keys.get(c.args[0])!));
+  expect(debris(p).length).toBeGreaterThan(10);
+  expect(debris(p)).toEqual(debris(ground));
+});
+
 /** Both ends of the first arrow, its feathers and its point, and the way it points. */
 function ends(t: number, hexPx: number, tail: boolean, to = 260) {
   const all = calls(plan({ shots: [shot('arrows', { to: { x: to, y: 200 } })] }), t, { hexPx, muzzle: { x: 120, y: 110, tail } });

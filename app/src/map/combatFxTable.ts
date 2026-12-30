@@ -344,7 +344,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     air(v.ground(at), seed, t0, 420, x, y, 2, 0.04, 0.12, 0.05, 0.12, 0.8);
   };
   /** A heavy thing comes down at the ground point (x, y): what lies there goes up beside the piece and rolls out low over the ground. Powder burns first, and its `fumes` drift `away` from the piece and its banner. */
-  const burst = (seed: number, t0: number, on: Ground, x: number, y: number, size: number, powder: boolean, thick: number, along: Pt, away = 1, fumes: Air = 'soot', fieldCannon = false) => {
+  const burst = (seed: number, t0: number, on: Ground, x: number, y: number, size: number, powder: boolean, thick: number, along: Pt, away = 1, fumes: Air = 'soot', fieldCannon = false, flash?: Pt) => {
     if (t < t0 || t > t0 + 1700) return;
     // Keep all the pieces. Reserve one of the Field Cannon's 31 stamps for the held ball.
     const wet = on === 'water', pieces = Math.round(13 * size), puffs = fieldCannon ? 30 - pieces : 21;
@@ -354,8 +354,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     thrown(on, seed, t0, x, y, 0.85 * size, pieces);
     if (!powder) return;
     if (!wet) air(fumes, seed + 3, t0 + 90, 1350, x, y - mark * 0.16, 11, 0.13 * size, 0.34 * size, 0.2 * size, 0.8 * size, 0.72 * thick, { x: away * 0.5, y: -0.05 });
-    air('fire', seed + 4, t0, 260, x, y - mark * 0.12, 5, 0.1 * size, 0.22 * size, 0.17 * size, 0.26 * size, 1);
-    glow(t0, x, y - hp * 0.12, hp * 0.52 * Math.min(1, size), 120);
+    air('fire', seed + 4, t0, 260, flash?.x ?? x, flash?.y ?? y - mark * 0.12, 5, 0.1 * size, 0.22 * size, 0.17 * size, 0.26 * size, 1);
+    glow(t0, flash?.x ?? x, flash?.y ?? y - hp * 0.12, hp * 0.52 * Math.min(1, size), 120);
   };
   /** Bodies or small shot meet at (x, y), `rise` over the ground: a jolt of dust, and earth from under their feet. */
   const jolt = (seed: number, t0: number, on: Ground, x: number, y: number, rise: number, size: number, thick: number, along: Pt, away?: number, flash = false) => {
@@ -393,6 +393,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     v.figures?.forEach(mask);
   }
 
+  const droneBob = (k: number) => Math.sin(k * 18) * hp * 0.03;
   function shot(s: FxShot) {
     const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
     const plane = s.kind === 'bombs' ? v.plane?.(s, 'striker', t) : undefined, solid = !!plane?.solid;
@@ -439,7 +440,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     // Keep the original thickness. The painted part spans 93 of the sprite's 96 pixels.
     const length = !volley ? 0 : shaft * (rear ? volley.ink * 96 / (93 * 60.5) : volley.long);
     const scale = rear ? dist / (Math.hypot(mouth.x - rear.x, mouth.y - rear.y) || 1) : 0;
-    if (rear) underLabels(a, b);
+    const droneHit = s.kind === 'drone' && s.hit && !s.atCity && t >= s.launch + s.flight;
+    if (rear || droneHit) underLabels(a, b);
     // In water they are gone at once, and among the roofs of a town nearly so.
     const stands = on === 'water' ? 320 : s.atCity ? 220 : STANDS;
     for (let j = 0; j < n; j++) {
@@ -483,6 +485,11 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       };
       const end = ground(1, 0, upA, upB);
       if (s.kind === 'rocket') trail(path, lj, fj);
+      if (s.kind === 'drone' && t >= lj + fj) {
+        // Only the flash meets the drone at shield height. Earth and fragments still rise at the feet.
+        const tip = path(1), flash = droneHit ? { x: tip.x, y: tip.y + droneBob(1) } : undefined;
+        burst(s.seed, lj + fj, on, b.x, b.y, 0.7, true, thick, STILL, 1, 'soot', false, flash);
+      }
       if (heavy && t >= lj + fj) {
         if (contact && target) {
           // A fan of the local earth or spray, with a few chips driven back towards the gun.
@@ -537,7 +544,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       } else if (s.kind === 'drone') {
         const img = airPlanImage('drone');
         if (!img) continue;
-        const bob = Math.sin(k * 18) * hp * 0.03, w = hp * 0.5, h = w * img.naturalHeight / img.naturalWidth;
+        const bob = droneBob(k), w = hp * 0.5, h = w * img.naturalHeight / img.naturalWidth;
         stamp(softShadow(), under.x, under.y, w * 0.4, w * 0.16, 0.4);
         ctx.globalAlpha = 1;
         ctx.drawImage(img, p.x - w / 2, p.y + bob - h / 2, w, h);
@@ -555,15 +562,14 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         }
       }
     }
-    if (rear) ctx.restore();
+    if (rear || droneHit) ctx.restore();
     if (s.kind === 'bombs' && !solid) drawAircraft(ctx, s, t, b, hp, airShade, plane?.share);
     if (volley) {
       // Nothing burns where an arrow strikes: a jolt of dust off the piece itself, or chips off a wall.
       const t0 = s.launch + s.flight;
       if (s.hit) air(s.atCity ? 'stone' : 'earth', s.seed + 3, t0, 420, b.x - sx * hp * 0.05, b.y - hp * (s.atCity ? 0.2 : 0.36), 4, 0.03, 0.12, 0.12, 0.08, 0.8 * thick, { x: sx * 0.12, y: 0 });
       if (s.atCity) thrown('stone', s.seed, t0, b.x, b.y, 0.34, 8);
-    } else if (s.kind === 'drone') burst(s.seed, s.launch + s.flight, on, b.x, b.y, 0.7, true, thick, STILL);
-    else if (s.kind === 'shot') jolt(s.seed, s.launch + s.flight, on, b.x, b.y, hp * 0.36, 0.8, thick, { x: sx * 0.12, y: 0 });
+    } else if (s.kind === 'shot') jolt(s.seed, s.launch + s.flight, on, b.x, b.y, hp * 0.36, 0.8, thick, { x: sx * 0.12, y: 0 });
   }
 
   /** A long thing pointing along `angle`, its lit side kept up. */
