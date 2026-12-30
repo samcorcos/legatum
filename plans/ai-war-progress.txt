@@ -529,4 +529,4 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-30 (ChatGPT, #4125 / PR #4248): Applied the existing Peace price and score allowances on arrival. Kept live quotes exact and preserved nearby threats across visible retreats. Added resolve_turn regressions for both sides of the deal.
 
-2026-12-30 (Claude, #4273): Sparta prices its great deed by missing experience and retires veterans one at a time. 64 Hard games: mission begun 33 to 16, veterans retired 7 to 15, deed finished 2 to 3. Training soldiers for it made things worse and was dropped. Balance unmeasured.
+2026-12-30 (Claude, #4273): Sparta prices its great deed by missing experience and retires veterans one at a time. 64 Hard games of an earlier variant that also sorted archers differently: mission begun 33 to 16, veterans retired 7 to 15, deed finished 2 to 3. Training soldiers for it made things worse and was dropped. Balance unmeasured.

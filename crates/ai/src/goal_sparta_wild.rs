@@ -45,41 +45,48 @@ pub(crate) fn students(v: &PlayerView, skip: impl Fn(UnitId) -> bool) -> Vec<&Un
     out
 }
 
+/// Turns until Sparta can have retired the veterans it owes.
+pub(crate) fn retire_turns(v: &PlayerView, skip: impl Fn(UnitId) -> bool) -> Option<i32> {
+    let r = v.actions.retire.as_ref()?;
+    let owed = usize::from(r.target.saturating_sub(r.retired));
+    let level_xp = |level: u8| data::PROMOTION_XP[usize::from(level) - 1];
+    let (goal, start) = (level_xp(r.level), level_xp(r.level - 1));
+    let at_war = v
+        .players
+        .iter()
+        .any(|p| p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
+    let train = |xp: i32| {
+        let missing = (goal - xp).max(0);
+        if at_war {
+            missing / STUDENT_XP_AT_WAR
+        } else {
+            missing * 10 / STUDENT_XP_AT_PEACE_PER_TEN_TURNS
+        }
+    };
+    let build = if r.shrines.is_empty() {
+        AGOGE_BUILD_TURNS
+    } else {
+        0
+    };
+    // They train side by side, so the last of them sets the time. One still to be recruited
+    // starts at the Agoge's level, once there is an Agoge.
+    let class = students(v, skip);
+    let recruit = if class.len() < owed {
+        build + train(start)
+    } else {
+        0
+    };
+    let last = class
+        .iter()
+        .filter(|u| u.level < r.level)
+        .map(|u| train(u.xp.map_or(start, |xp| xp as i32)))
+        .max()
+        .unwrap_or(0);
+    Some(RETIRE_WALK_TURNS + last.max(build).max(recruit))
+}
+
 impl Planner<'_> {
     // ---------- Sparta: Honour the Veterans ----------
-
-    /// Turns until Sparta can have retired the veterans it owes.
-    pub(crate) fn retire_turns(&self) -> Option<i32> {
-        let v = self.view();
-        let r = v.actions.retire.as_ref()?;
-        let owed = i32::from(r.target.saturating_sub(r.retired));
-        let level_xp = |level: u8| data::PROMOTION_XP[usize::from(level) - 1];
-        let (goal, start) = (level_xp(r.level), level_xp(r.level - 1));
-        let class = students(v, |id| self.unit_protected_by_allocation(id));
-        // They train side by side, so the last of them sets the time. One still to be trained
-        // starts at the Agoge's level.
-        let last = if (class.len() as i32) < owed {
-            start
-        } else {
-            class
-                .iter()
-                .map(|u| u.xp.map_or(start, |xp| xp as i32))
-                .min()
-                .unwrap_or(goal)
-        };
-        let missing = (goal - last).max(0);
-        let train = if self.active_war_teams().is_empty() {
-            missing * 10 / STUDENT_XP_AT_PEACE_PER_TEN_TURNS
-        } else {
-            missing / STUDENT_XP_AT_WAR
-        };
-        let build = if self.agoge_cities().is_empty() {
-            AGOGE_BUILD_TURNS
-        } else {
-            0
-        };
-        Some(RETIRE_WALK_TURNS + train.max(build))
-    }
 
     fn city_has_agoge(c: &CityView) -> bool {
         c.detail
@@ -199,9 +206,9 @@ impl Planner<'_> {
             })
             .collect();
         let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
-        let class = students(self.view(), |id| self.unit_protected_by_allocation(id));
+        let skip = |id| self.unit_protected_by_allocation(id);
         if need == 0
-            || !goal_actions::enough_to_retire(self.view(), veterans.len(), class.len(), need)
+            || !goal_actions::enough_to_retire(self.view(), veterans.len(), need, skip)
             || !goal_actions::retire_window(self.view(), hard)
         {
             return;

@@ -123,18 +123,24 @@ pub(crate) fn retire_window(view: &PlayerView, hard: bool) -> bool {
 }
 
 /// Whether veterans may start to retire: enough exist to finish, or the mission that asks for
-/// them is under way and the rest are in training. The count lasts as long as the mission.
+/// them is under way, the rest are in training and there is time for them. The count lasts as
+/// long as the mission.
 pub(crate) fn enough_to_retire(
     view: &PlayerView,
     veterans: usize,
-    students: usize,
     need: usize,
+    skip: impl Fn(UnitId) -> bool,
 ) -> bool {
-    veterans >= need || (crate::missions::wants_great_deed(view) && students >= need)
+    use crate::goal_sparta_wild::{retire_turns, students};
+    veterans >= need
+        || (crate::missions::wants_great_deed(view)
+            && students(view, &skip).len() >= need
+            && retire_turns(view, &skip)
+                .is_some_and(|t| view.turn.saturating_add(t as u32) <= last_turn(view)))
 }
 
 /// Veterans to retire this turn (weakest first, never emptying a threatened city before 95%
-/// unless Hard Sparta's retirement immediately reaches the victory target). Units in
+/// unless Hard Sparta's retirement finishes a mission that reaches the victory target). Units in
 /// `protected_units` are never retired.
 fn retire_units(view: &PlayerView, hard: bool, protected_units: &BTreeSet<UnitId>) -> Vec<UnitId> {
     let Some(r) = &view.actions.retire else {
@@ -158,8 +164,8 @@ fn retire_units(view: &PlayerView, hard: bool, protected_units: &BTreeSet<UnitId
         return Vec::new();
     };
     // One veteran per Agoge city: retire as they arrive.
-    let class = crate::goal_sparta_wild::students(view, |id| protected_units.contains(&id)).len();
-    if need == 0 || ready.is_empty() || !enough_to_retire(view, eligible_total, class, need) {
+    let skip = |id| protected_units.contains(&id);
+    if need == 0 || ready.is_empty() || !enough_to_retire(view, eligible_total, need, skip) {
         return Vec::new();
     }
     ready.sort();
@@ -181,7 +187,11 @@ fn retire_units(view: &PlayerView, hard: bool, protected_units: &BTreeSet<UnitId
             })
         })
     });
-    if empties_a_city && city_under_threat(view) && !(hard && net >= target) && !is_late(view, 95) {
+    let wins = hard
+        && chosen.len() == need
+        && crate::missions::great_deed_finishes(view)
+        && vp + crate::missions::great_deed_points(view) >= target;
+    if empties_a_city && city_under_threat(view) && !wins && !is_late(view, 95) {
         return Vec::new();
     }
     chosen
