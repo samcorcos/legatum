@@ -760,6 +760,10 @@ describe('occupation lock experiment', () => {
     // A rival's unit held against you (#2104): the tile card names you in lower case.
     const theirs = { ...held, owner: rival.id, occupation_lock: view.me };
     expect(occupationTileLine(view, theirs)).toBe(`Garrison of ${city.name} · held here until Peace with you`);
+    // Razing the city frees the unit too.
+    const burning = { ...view, cities: view.cities.map((c) => (c.id === city.id ? { ...c, razing: true } : c)) };
+    expect(occupationRefusal(burning, held)).toBe(`${heldName} is garrisoning ${city.name} and cannot leave until Peace with the Mongols, or until ${city.name} is destroyed`);
+    expect(occupationLead(burning, held)).toBe(`Garrisoning ${city.name} until Peace with the Mongols, or until ${city.name} is destroyed.`);
     // Taken from an empire you haven't met (#2805): the tile card doesn't name it.
     const strangers = { ...view, diplomacy: { ...view.diplomacy, met: [], relations: [] } };
     expect(occupationTileLine(strangers, held)).toBe(`Garrison of ${city.name} · held here until Peace with an unknown empire`);

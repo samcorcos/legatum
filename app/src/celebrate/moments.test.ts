@@ -414,6 +414,7 @@ it('an ordered raze is named as razing, not a fresh loss for the former owner', 
   const after = structuredClone(view);
   after.cities = after.cities.filter((c) => c.id !== city.id);
   expect(momentsForTurn([event], former.id, view, after)[0]).toMatchObject({ kicker: 'A former city razed', loss: false });
+  expect(momentsForTurn([{ ...event, occupied: true }], former.id, view, after)[0]).toMatchObject({ kicker: 'A city is lost', loss: true });
   after.team = holder.team;
   expect(momentsForTurn([event], holder.id, view, after)[0]).toMatchObject({ kicker: 'A city razed', effect: 'Razed by order', details: ['Gold gained: 30.'] });
 });

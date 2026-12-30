@@ -2041,6 +2041,8 @@ pub(crate) struct Planner<'a> {
     pub gpt_committed: i32,
     /// Limited wars: the cities our treaties signed or offered this turn move, by enemy.
     pub(crate) settled: BTreeMap<legatum_core::TeamId, crate::settlement::Titles>,
+    /// The enemies we signed Peace with this turn.
+    pub(crate) signed: BTreeSet<legatum_core::TeamId>,
     /// Per-turn grain commitments from proposals answered in this pass.
     pub(crate) food_sold: i32,
     pub(crate) food_bought: i32,
@@ -2384,6 +2386,7 @@ impl<'a> Planner<'a> {
             gold_left: view.economy.gold,
             gpt_committed: 0,
             settled: BTreeMap::new(),
+            signed: BTreeSet::new(),
             resource_committed: BTreeMap::new(),
             food_sold: 0,
             food_bought: 0,

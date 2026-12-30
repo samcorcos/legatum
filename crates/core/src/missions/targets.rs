@@ -153,7 +153,9 @@ fn fits(state: &GameState, p: PlayerId, c: &City, aim: Aim, largest: Option<Play
 pub(super) fn elsewhere(state: &GameState, p: PlayerId, mission: &Mission) -> Vec<CityId> {
     let player = state.player(p);
     Slot::all()
-        .filter(|s| !std::ptr::eq(s.mission(player.faction), mission))
+        // By name: a `const` tree has no fixed address, so comparing pointers gave another answer
+        // in an optimized build (#4317).
+        .filter(|s| s.mission(player.faction).name != mission.name)
         .filter_map(|s| player.missions.get(&s.key()))
         .filter(|r| r.active)
         .flat_map(|r| r.targets.iter().map(|t| t.city))

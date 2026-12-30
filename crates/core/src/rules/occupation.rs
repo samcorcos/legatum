@@ -389,6 +389,20 @@ pub fn hold_locked_units(state: &mut GameState) {
     }
 }
 
+/// The army that burned down the city it occupied at `at` is free again, and asks for orders.
+pub(super) fn release_garrison(state: &mut GameState, at: crate::Hex, owner: PlayerId) {
+    for u in state.units.values_mut() {
+        if u.pos == at
+            && u.owner == owner
+            && super::is_military(u.kind)
+            && u.standing_order == Some(StandingOrder::Sleep)
+        {
+            u.standing_order = None;
+            u.needs_orders = true;
+        }
+    }
+}
+
 /// The civ whose war freezes `city`'s Production, purchases and hires.
 pub fn city_freeze(state: &GameState, city: &City) -> Option<PlayerId> {
     let from = city.occupied_from?;
@@ -404,6 +418,16 @@ pub fn until_peace(state: &GameState, from: PlayerId) -> String {
         ""
     };
     format!("until Peace with {the}{name}")
+}
+
+/// How long the unit in `city` is held: razing the city frees it too.
+fn held_until(state: &GameState, city: &City, from: PlayerId) -> String {
+    let peace = until_peace(state, from);
+    if city.razing {
+        format!("{peace}, or until {} is destroyed", city.name)
+    } else {
+        peace
+    }
 }
 
 /// The refusal for a purchase or hire in a frozen city.
@@ -424,7 +448,7 @@ pub fn refusal(state: &GameState, unit: &Unit) -> Option<String> {
             "{} is garrisoning {} and cannot leave {}",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
-            until_peace(state, from)
+            held_until(state, city, from)
         )
     })
 }
@@ -436,7 +460,7 @@ pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
             "{} is garrisoning {}: no shooting {}",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
-            until_peace(state, from)
+            held_until(state, city, from)
         )
     })
 }

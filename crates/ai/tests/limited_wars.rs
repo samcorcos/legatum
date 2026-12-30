@@ -1091,6 +1091,139 @@ fn an_occupied_town_about_to_fall_is_no_reason_to_settle_with_a_runaway() {
     }
 }
 
+fn burned(s: &GameState, who: PlayerId, level: AiDifficulty) -> Vec<CityId> {
+    brain(s, who, level)
+        .orders(&player_view(s, who))
+        .into_iter()
+        .filter_map(|o| match o {
+            Order::Raze { city, razing: true } => Some(city),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A holds B's three towns from last turn on; C, stronger than A, may join a coalition unless it
+/// already fights A.
+fn three_taken(points: i32, c_fights: bool) -> World {
+    let World { mut s, b } = world(true);
+    for id in &b[1..] {
+        take(&mut s, *id, A);
+        let c = s.cities.get_mut(id).unwrap();
+        c.resistance = 0;
+    }
+    let turn = s.turn;
+    let d = s.diplomacy.as_mut().unwrap();
+    if points > 0 {
+        let team = TeamId(0);
+        d.limited.conquests.push(Conquest { team, points, turn });
+    }
+    if c_fights {
+        for r in &mut d.relations {
+            r.state = RelationState::War;
+        }
+    } else {
+        for y in 13..17 {
+            spawn_unit(&mut s, C, UnitKind::Horseman, at(25, y));
+        }
+    }
+    World { s, b }
+}
+
+#[test]
+fn an_ai_keeps_the_cities_its_peace_would_keep() {
+    let World { mut s, b } = world(true);
+    take(&mut s, b[1], A);
+    s.cities.get_mut(&b[1]).unwrap().resistance = 0;
+    for level in LEVELS {
+        assert_eq!(burned(&s, A, level), [], "{level:?}");
+    }
+}
+
+#[test]
+fn an_ai_burns_nothing_that_would_unite_a_neighbour_against_it() {
+    // Two conquests already: a third, kept or burned, brings the coalition.
+    let World { s, .. } = three_taken(2, false);
+    for level in LEVELS {
+        assert_eq!(burned(&s, A, level), [], "{level:?}");
+    }
+}
+
+#[test]
+fn an_ai_burns_only_what_it_would_hand_back_when_nobody_is_left_to_object() {
+    // No neighbour is left to join a coalition, so its Peace would keep all three.
+    let World { s, b } = three_taken(2, true);
+    assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
+    // Its own open offer hands them back.
+    let (s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
+    let burning = burned(&s, A, AiDifficulty::Hard);
+    assert!(!burning.is_empty());
+    assert!(burning.iter().all(|c| b[1..].contains(c)));
+}
+
+#[test]
+fn an_ai_never_voids_its_own_peace_by_burning_a_city() {
+    // Two conquests already: it signs a Peace that returns them all.
+    let World { s, b } = three_taken(2, false);
+    let (mut s, offer) = limited_wars::draft_offer(&s, B, TeamId(0), &[]).unwrap();
+    for id in &b[1..] {
+        s.cities.get_mut(id).unwrap().population = 1;
+    }
+    for burning in [false, true] {
+        for id in &b[1..] {
+            s.cities.get_mut(id).unwrap().razing = burning;
+        }
+        let orders = brain(&s, A, AiDifficulty::Hard).orders(&player_view(&s, A));
+        assert!(orders.iter().any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == offer.id)));
+        assert!(!(orders.iter()).any(|o| matches!(o, Order::Raze { razing: true, .. })));
+        let stops = orders.iter().filter(|o| matches!(o, Order::Raze { .. }));
+        assert_eq!(stops.count(), if burning { 3 } else { 0 });
+    }
+    // Its own open offer holds only the tick that would destroy a city and void it.
+    let World { s, .. } = three_taken(2, true);
+    let (mut s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
+    assert!(!burned(&s, A, AiDifficulty::Hard).is_empty());
+    for id in &b[1..] {
+        s.cities.get_mut(id).unwrap().population = 1;
+    }
+    assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
+}
+
+#[test]
+fn an_ai_counts_the_conquests_still_remembered_when_the_city_is_gone() {
+    // Cities of 4 are gone in four turns. Two older conquests forgotten by then unite nobody.
+    let World { mut s, b } = three_taken(2, false);
+    for id in &b[1..] {
+        s.cities.get_mut(id).unwrap().population = 4;
+    }
+    for (forgotten_in, burns) in [(3, true), (4, true), (5, false)] {
+        let turn = s.turn + forgotten_in - limited_wars::CONQUEST_TURNS;
+        s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
+        let burning = burned(&s, A, AiDifficulty::Hard);
+        assert_eq!(!burning.is_empty(), burns, "{forgotten_in}");
+    }
+}
+
+#[test]
+fn an_ai_burns_nothing_the_turn_it_or_its_teammate_imposes_peace() {
+    // Every city B owns is held: A imposes Peace now, for its teammate C too.
+    for (teams, holder) in [(&[2], A), (&[0], C)] {
+        let World { mut s, b } = seats(true, teams);
+        for id in &b {
+            take(&mut s, *id, holder);
+            let c = s.cities.get_mut(id).unwrap();
+            (c.resistance, c.population, c.razing) = (0, 1, !c.original_capital);
+        }
+        let orders = brain(&s, A, AiDifficulty::Hard).orders(&player_view(&s, A));
+        let imposes = |o: &Order| matches!(o, Order::ProposeSettlement { impose: true, .. });
+        assert!(orders.iter().any(imposes), "{holder:?}: {orders:?}");
+        let orders = brain(&s, holder, AiDifficulty::Hard).orders(&player_view(&s, holder));
+        let raze =
+            |on: bool| move |o: &&Order| matches!(o, Order::Raze { razing, .. } if *razing == on);
+        assert_eq!(orders.iter().filter(raze(true)).count(), 0, "{holder:?}");
+        assert_eq!(orders.iter().filter(raze(false)).count(), 3, "{holder:?}");
+    }
+}
+
 #[test]
 fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw_and_keeps_forced_peace() {
     use legatum_core::diplomacy::pact::CoalitionPact;

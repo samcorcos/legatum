@@ -1437,6 +1437,7 @@ mod tests {
             sack_gold: None,
             camp: None,
             ordered: false,
+            occupied: false,
             bombed,
             legal: None,
         };
@@ -1479,6 +1480,7 @@ mod tests {
             sack_gold: None,
             camp: Some(Hex::new(0, 0)),
             ordered: false,
+            occupied: false,
             bombed: false,
             legal: None,
         };

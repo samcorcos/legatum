@@ -6,6 +6,7 @@ import type { CityId, CityView, DeedProgress, MissionCity, MissionStatus, Missio
 import { productionQueue } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
+import { isUnseated } from '../capitalMark';
 import { withThe } from '../resources';
 import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
@@ -347,10 +348,17 @@ export function namedBy(view: PlayerView, city: CityId): { player: PlayerId; tex
 /** A city panel's lines: the mission it hosts, and each one that scores while it is held. `slot` is yours to open. */
 export function cityMissionLines(view: PlayerView, city: CityId, orders: readonly Order[] = []): { text: string; slot: Slot | null }[] {
   const at = missionAt(view, city, orders), deeds = at?.view?.deeds;
+  const watching = isUnseated(view);
+  const host = watching && at?.view ? `Mission of ${withThe(empireOf(view, at.view.player))}`
+    : at?.view?.player === view.me ? 'Mission' : 'A rival mission';
   return [
     ...namedBy(missionsLaid(view, orders), city).map((m) => ({ text: m.player === view.me ? `Your mission names this city: ${m.text.name}` : `A mission of ${withThe(empireOf(view, m.player))} names this city: ${m.text.name}`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
-    ...(at ? [{ text: `${at.view?.player === view.me ? 'Mission' : 'A rival mission'}: ${at.text.name}${deeds?.length ? `, ${at.done} of ${deeds.length} done` : ''}`, slot: at.view?.player === view.me ? { chapter: at.chapter, route: at.route } : null }] : []),
-    ...missionsHeldBy(view, city).map((m) => ({ text: `${m.text.name}: ${m.text.vp} VP while ${m.player === view.me ? 'you hold' : 'its empire holds'} this city`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
+    ...(at ? [{ text: `${host}: ${at.text.name}${deeds?.length ? `, ${at.done} of ${deeds.length} done` : ''}`, slot: at.view?.player === view.me ? { chapter: at.chapter, route: at.route } : null }] : []),
+    ...missionsHeldBy(view, city).map((m) => ({
+      text: watching ? `Mission of ${withThe(empireOf(view, m.player))}: ${m.text.name}, ${m.text.vp} VP for holding this city`
+        : `${m.text.name}: ${m.text.vp} VP while ${m.player === view.me ? 'you hold' : 'its empire holds'} this city`,
+      slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null,
+    })),
   ];
 }
 
