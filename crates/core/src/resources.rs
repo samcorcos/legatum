@@ -369,7 +369,7 @@ pub struct Deposit {
     pub pillaged: bool,
     /// An enemy military unit (or Barbarian camp) sits on this deposit, cutting its supply to 0.
     pub blocked: bool,
-    /// This deposit belongs to an ungarrisoned `Occupied` or `Pending` outpost, cutting its supply to 0.
+    /// This deposit belongs to an occupied city (Limited wars), cutting its supply to 0.
     pub unguarded_outpost: bool,
 }
 
@@ -466,8 +466,7 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
                         .and_then(|c| state.cities.get(&c))
                         .is_some_and(|c| c.pos == at);
                     let blocked = !centre && tile_occupied_by_enemy(state, p, at);
-                    let unguarded_outpost =
-                        crate::provinces::deposit_suppressed_by_occupation(state, t.city);
+                    let unguarded_outpost = crate::limited_wars::deposit_suppressed(state, t.city);
                     let res_imp = crate::improvements::has_resource_improvement(t, r);
                     Deposit {
                         resource: r,
@@ -601,7 +600,7 @@ fn resource_transfers_with_visible_min_turns(
             .and_then(|c| state.cities.get(&c))
             .is_some_and(|c| c.pos == at);
         if (!centre && tile_occupied_by_enemy(state, owner, at))
-            || crate::provinces::deposit_suppressed_by_occupation(state, t.city)
+            || crate::limited_wars::deposit_suppressed(state, t.city)
         {
             continue;
         }
@@ -945,7 +944,7 @@ pub(crate) fn exportable_spare_all(
             .and_then(|c| state.cities.get(&c))
             .is_some_and(|c| c.pos == at);
         if (!centre && tile_occupied_by_enemy(state, owner, at))
-            || crate::provinces::deposit_suppressed_by_occupation(state, t.city)
+            || crate::limited_wars::deposit_suppressed(state, t.city)
         {
             continue;
         }
@@ -978,7 +977,7 @@ pub(crate) fn exportable_spare_all(
             continue;
         }
         let p = &state.players[idx];
-        if !crate::provinces::buildings_dormant(state, c) {
+        if !crate::limited_wars::is_occupied(state, c) {
             for tier in SUPPLY_TIERS {
                 if c.buildings.has_building(tier)
                     && let Some(r) = building_need_in(rules, p, tier)
@@ -1109,7 +1108,7 @@ pub(crate) fn supply_for(
 /// see this turn's Iron assignments, not the previous turn's idle flags.
 fn forge_online(state: &GameState, c: &City, records: &[SupplyRecord]) -> bool {
     c.resistance == 0
-        && !crate::provinces::buildings_dormant(state, c)
+        && !crate::limited_wars::is_occupied(state, c)
         && c.buildings.has_building(BuildingKind::Forge)
         && {
             let target = SupplyUser::Building {
@@ -1175,7 +1174,7 @@ fn deposits_only(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
             .and_then(|c| state.cities.get(&c))
             .is_some_and(|c| c.pos == at);
         if (!centre && tile_occupied_by_enemy(state, p, at))
-            || crate::provinces::deposit_suppressed_by_occupation(state, t.city)
+            || crate::limited_wars::deposit_suppressed(state, t.city)
         {
             return total;
         }
@@ -1449,7 +1448,7 @@ pub fn current_users(state: &GameState, p: PlayerId) -> Vec<(SupplyUser, Resourc
     let rules = state.setup.rule_experiments;
     let mut out = Vec::new();
     for c in state.cities_of(p) {
-        if crate::provinces::buildings_dormant(state, c) {
+        if crate::limited_wars::is_occupied(state, c) {
             continue;
         }
         for tier in SUPPLY_TIERS {
@@ -1585,7 +1584,7 @@ pub fn in_use(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
     let rules = state.setup.rule_experiments;
     let buildings: i32 = state
         .cities_of(p)
-        .filter(|c| !crate::provinces::buildings_dormant(state, c))
+        .filter(|c| !crate::limited_wars::is_occupied(state, c))
         .map(|c| {
             SUPPLY_TIERS
                 .into_iter()
@@ -1746,8 +1745,7 @@ impl ViewSupply {
                 .and_then(|c| state.cities.get(&c))
                 .is_some_and(|c| c.pos == at);
             let blocked = !centre && tile_occupied_by_enemy(state, player, at);
-            let unguarded_outpost =
-                crate::provinces::deposit_suppressed_by_occupation(state, t.city);
+            let unguarded_outpost = crate::limited_wars::deposit_suppressed(state, t.city);
             let res_imp = crate::improvements::has_resource_improvement(t, resource);
             let mined = (res_imp && !t.pillaged) || centre;
             deposits_list.push(Deposit {
@@ -1781,7 +1779,7 @@ impl ViewSupply {
         // Single pass over cities for building in_use and producing reservations.
         let rules = state.setup.rule_experiments;
         for city in state.cities_of(player) {
-            if !crate::provinces::buildings_dormant(state, city) {
+            if !crate::limited_wars::is_occupied(state, city) {
                 for tier in SUPPLY_TIERS {
                     if city.buildings.has_building(tier)
                         && let Some(r) = building_need_in(rules, p, tier)
@@ -1962,7 +1960,7 @@ pub fn idle_tiers_in(
 /// Single canonical check shared by `industry` and supply accounting.
 pub fn building_is_working(state: &GameState, city: &City, building: BuildingKind) -> bool {
     city.resistance == 0
-        && !crate::provinces::buildings_dormant(state, city)
+        && !crate::limited_wars::is_occupied(state, city)
         && city.buildings.has_building(building)
         && idle_tier_in(
             state.setup.rule_experiments,
@@ -3317,7 +3315,7 @@ pub struct DepositView {
     /// An enemy military unit (or Barbarian camp) occupies this deposit, cutting its supply to 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,
-    /// The deposit's owning city is an ungarrisoned `Occupied` or `Pending` outpost, cutting its supply to 0.
+    /// The deposit's owning city is an occupied city (Limited wars), cutting its supply to 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unguarded_outpost: bool,
     pub supply: i32,
@@ -3424,10 +3422,7 @@ pub(crate) fn supply_views_detail(
                     ));
                 } else if d.unguarded_outpost {
                     supplied.parts.push((
-                        format!(
-                            "{r} near {} (outpost needs garrison)",
-                            city_name(state, d.city)
-                        ),
+                        format!("{r} near {} (occupied city)", city_name(state, d.city)),
                         0,
                     ));
                 } else {

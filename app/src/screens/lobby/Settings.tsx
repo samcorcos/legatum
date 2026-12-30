@@ -109,7 +109,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
             {lobby.provinces && (
               <div className="lobby-mode-row on">
                 <div className="lobby-mode-copy">
-                  <span className="seg-label"><b>Provinces &amp; Outposts</b><span className="seg-tag" data-testid="beta-tag-provinces">Beta</span></span>
+                  <span className="seg-label"><b>Provinces</b><span className="seg-tag" data-testid="beta-tag-provinces">Beta</span></span>
                   <span className="lobby-mode-desc">{PROVINCES_DESCRIPTION}</span>
                 </div>
               </div>
@@ -143,7 +143,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
               />
               <span className="lobby-mode-copy">
                 <span className="seg-label">
-                  <b>Provinces &amp; Outposts</b>
+                  <b>Provinces</b>
                   <span className="seg-tag" data-testid="beta-tag-provinces">Beta</span>
                 </span>
                 <span className="lobby-mode-desc">
