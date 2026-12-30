@@ -57,13 +57,13 @@ pub const MUNITIONS_PER_WORKS: i32 = 2;
 /// Machines output capacity per working Factory once Combustion is known.
 pub const MACHINES_PER_FACTORY: i32 = 1;
 
-/// A Fab draws a whole batch even for a single user.
+/// Microchips one Chip Fab makes from one set of inputs.
 pub const MICROCHIPS_PER_FAB: i32 = 2;
 
-/// Ammonia from one specialized Factory, measured in domestic Niter supply.
+/// Ammonia from one specialized Factory, in Niter a turn.
 pub const NITER_PER_PLANT: i32 = 2;
 
-/// Extra Iron supply per improved Iron deposit once `SteamPower` is known in Industry mode.
+/// Extra Iron a turn per improved Iron deposit once `SteamPower` is known in Industry mode.
 pub const STEAM_POWER_IRON_MINE_BONUS: i32 = 2;
 
 pub const PLANT: ProductionItem = ProductionItem::Building {
@@ -97,7 +97,7 @@ impl ManufacturedGood {
     }
 }
 
-/// Unified direct strategic supply kind shown on build, unit, upgrade, and aircraft cards.
+/// What is stockpiled: a raw strategic resource or a good made from them. Shown on build, unit, upgrade, and aircraft cards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum SupplyKind {
     Iron,
@@ -199,7 +199,7 @@ pub fn apply(setup: &GameSetup) -> GameSetup {
     setup
 }
 
-/// Units that directly require `1 Steel` supply under `industry` mode.
+/// Units that cost Steel under `industry` mode.
 pub fn unit_steel_need(unit: UnitKind) -> bool {
     matches!(
         unit,
@@ -212,8 +212,7 @@ pub fn item_steel_need(item: ProductionItem) -> bool {
     matches!(item, ProductionItem::Unit { unit } if unit_steel_need(unit))
 }
 
-/// Units that require `1 Munitions` supply (`1 Niter + 1 Coal` at a Munitions Works) under
-/// `industry` mode.
+/// Units that cost Munitions under `industry` mode.
 pub fn unit_munitions_need(unit: UnitKind) -> bool {
     matches!(
         unit,
@@ -237,8 +236,7 @@ pub fn item_munitions_need(item: ProductionItem) -> bool {
     matches!(item, ProductionItem::Unit { unit } if unit_munitions_need(unit))
 }
 
-/// Units that require `1 Machines` supply (`1 Steel + 1 Oil` at a Factory) and a local working
-/// `Factory` to train or buy under `industry` mode: tanks through Main Battle Tank, propeller aircraft, Mechanised Infantry and
+/// Units that cost Machines and need a working `Factory` in the city to train or buy under `industry` mode: tanks through Main Battle Tank, propeller aircraft, Mechanised Infantry and
 /// Hunter-Killers.
 pub fn unit_machines_need(unit: UnitKind) -> bool {
     matches!(
@@ -277,7 +275,7 @@ pub fn item_machines_need(item: ProductionItem) -> bool {
     matches!(item, ProductionItem::Unit { unit } if unit_machines_need(unit))
 }
 
-/// Direct manufactured supplies, in the order shown on unit cards and checked for upgrades.
+/// The goods a unit costs, in the order shown on unit cards and checked for upgrades.
 pub fn unit_manufactured_needs(unit: UnitKind) -> impl Iterator<Item = ManufacturedGood> {
     [
         unit_steel_need(unit).then_some(ManufacturedGood::Steel),
@@ -294,7 +292,7 @@ pub fn unit_manufactured_need(unit: UnitKind) -> Option<ManufacturedGood> {
     unit_manufactured_needs(unit).next()
 }
 
-/// All direct strategic supply kinds consumed by `unit` under `rules`.
+/// Every material `unit` costs under `rules`.
 pub fn unit_supply_kinds(rules: RuleExperiments, unit: UnitKind) -> Vec<SupplyKind> {
     if !rules.industry {
         return resources::unit_need(unit)
@@ -307,7 +305,7 @@ pub fn unit_supply_kinds(rules: RuleExperiments, unit: UnitKind) -> Vec<SupplyKi
         .collect()
 }
 
-/// All direct strategic supply kinds consumed by `item` under `rules` given known `techs`.
+/// Every material `item` costs under `rules` given known `techs`.
 pub fn item_supply_kinds(
     rules: RuleExperiments,
     techs: &KindSet<TechId>,
@@ -325,7 +323,7 @@ pub fn item_supply_kinds(
     }
 }
 
-/// Direct strategic supply kinds newly required when upgrading from `from` to `to`.
+/// The materials newly needed when upgrading from `from` to `to`.
 pub fn upgrade_supply_needs(
     rules: RuleExperiments,
     from: UnitKind,
@@ -338,7 +336,7 @@ pub fn upgrade_supply_needs(
         .collect()
 }
 
-/// Direct strategic supply kind required by optional pre-Industrial Siege under `rules`.
+/// The material that pays for optional pre-Industrial Siege under `rules`.
 pub fn siege_supply_kind(rules: RuleExperiments) -> Option<SupplyKind> {
     if !crate::data::SIEGE_USES_IRON {
         return None;

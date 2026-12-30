@@ -472,21 +472,6 @@ pub(crate) fn commercial_connected_inner(
     commercial_connected_with_sight(state, a, b, &CommercialSight::new(state, viewer))
 }
 
-pub(crate) fn commercial_connected_with_visible(
-    state: &GameState,
-    a: PlayerId,
-    b: PlayerId,
-    viewer: PlayerId,
-    visible: &crate::bitset::BitSet,
-) -> bool {
-    commercial_connected_with_sight(
-        state,
-        a,
-        b,
-        &CommercialSight::with_visible(state, viewer, visible.clone()),
-    )
-}
-
 pub(crate) fn commercial_connected_with_sight(
     state: &GameState,
     a: PlayerId,
@@ -1016,7 +1001,7 @@ mod tests {
             if teammate {
                 s.players[P1.0 as usize].team = s.team_of(P2);
             }
-            let gold = |s: &GameState| crate::player_view(s, P1).economy.gold_per_turn;
+            let gold = |s: &GameState| crate::player_view(s, P1).economy.gold_per_turn.clone();
             let before = gold(&s);
             assert_eq!(crate::economy::effective_gpt_transfers(&s, |_| 100), [4]);
             let mid = (0..s.map.len())

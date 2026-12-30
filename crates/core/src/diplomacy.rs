@@ -1550,7 +1550,7 @@ pub struct DiplomacyView {
     /// Signed deliveries involving this empire, positive for imports.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effective_food_transfers: Vec<(PlayerId, i32)>,
-    /// Public spare strategic resource supply per met living empire (mutually revealed resources
+    /// What each met living empire could sell of its strategic resources (mutually revealed resources
     /// only, populated when `GameSetup::deals` is on).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub spare_supply: BTreeMap<PlayerId, BTreeMap<crate::resources::Resource, i32>>,

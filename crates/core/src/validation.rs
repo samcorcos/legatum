@@ -256,7 +256,7 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
 ///
 /// Team, city and unit ids are deliberately not checked here. States `resolve_turn` produces keep
 /// references to things that are gone: a razed Station or Diwan city, a captured city's old records,
-/// camp rosters pruned only at the next barbarian planning, memories, supply records, relations
+/// camp rosters pruned only at the next barbarian planning, memories, relations
 /// and chronicle entries of a team whose empires are all eliminated. Every reader looks those up
 /// (`.get`, `contains`, team-member filters) and treats a miss as "gone"; none indexes by them, so
 /// a stale or unknown one cannot panic.
@@ -603,13 +603,6 @@ mod tests {
                 json!({"owner": null, "ruin": false, "city": {"id": 1, "owner": 200, "name": "X",
                     "population": 1, "hp": 100, "walls": false, "is_capital": false}}),
                 "players/0/tile_memory/0".to_string(),
-            ),
-            (
-                false,
-                "player supply",
-                json!([{"user": {"kind": "unit", "unit": 9_999_999}, "resource": "Iron",
-                    "since": 1}]),
-                "players/0/supply".to_string(),
             ),
             (true, "unit goto", off.clone(), unit("goto")),
             (true, "unit path", json!([off]), unit("path")),

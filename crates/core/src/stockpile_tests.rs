@@ -133,7 +133,7 @@ fn a_building_bought_while_it_is_built_is_paid_once() {
     c.producing = Some(forge);
     stock(&mut s, P0, &[(Iron, 10)]);
     assert_eq!(stockpile::free(&s, P0, Iron, None), 0);
-    assert_eq!(refused(&s, &[buy(a, forge)]), []);
+    assert!(refused(&s, &[buy(a, forge)]).is_empty());
     let (next, _) = play(&s, &[buy(a, forge)]);
     assert!(next.cities[&a].buildings.has_building(BuildingKind::Forge));
     assert_eq!(iron(&next), 0);
@@ -166,7 +166,10 @@ fn orders_in_one_list_share_one_stockpile() {
     ];
     for pair in pairs {
         for order in &pair {
-            assert_eq!(refused(&s, std::slice::from_ref(order)), [], "{order:?}");
+            assert!(
+                refused(&s, std::slice::from_ref(order)).is_empty(),
+                "{order:?}"
+            );
         }
         assert_eq!(refused(&s, &pair), [1], "{pair:?}");
         // Sent anyway, the turn refuses the same order and spends no more than there is.
@@ -179,7 +182,7 @@ fn orders_in_one_list_share_one_stockpile() {
     s.cities.get_mut(&a).unwrap().producing = Some(PIKEMAN);
     assert_eq!(refused(&s, &[start(b, PIKEMAN)]), [0]);
     let swap = [start(a, WALLS), start(b, PIKEMAN)];
-    assert_eq!(refused(&s, &swap), []);
+    assert!(refused(&s, &swap).is_empty());
     let (next, _) = play(&s, &swap);
     assert_eq!(
         (iron(&next), next.cities[&b].producing),

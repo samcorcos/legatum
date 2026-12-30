@@ -256,7 +256,7 @@ fn step_price_for(
 }
 
 /// The newest researched form and every paid step to reach it, by the default line. A unit's
-/// upgrade may stop earlier for want of strategic supply (`supplied_upgrade_plan`).
+/// upgrade may stop earlier for want of materials (`supplied_upgrade_plan`).
 pub fn upgrade_plan(
     state: &GameState,
     player: PlayerId,
@@ -381,7 +381,7 @@ pub(crate) fn has_materials(
         .is_none()
 }
 
-/// The next form up and its price. A refusal for want of supply names this one, not the newest
+/// The next form up and its price. A refusal for want of materials names this one, not the newest
 /// form the plan falls back to: a Cuirassier without Coal is told about the Cavalry and Coal, not
 /// about the Tank and Machines.
 pub(crate) fn next_upgrade_step(
