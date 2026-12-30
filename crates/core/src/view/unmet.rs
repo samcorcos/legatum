@@ -48,6 +48,8 @@ pub fn hide_unmet(view: &mut PlayerView) {
 
     let guess = Guess::from_known(view.players.iter().filter(|p| p.alive && !hidden(p.team)));
     let mut unmet: Vec<PlayerId> = Vec::new();
+    // Only the Mongols build a landmark that isn't a Great Work, so other games skip the search for one.
+    let mongols = (view.players.iter()).any(|p| hidden(p.team) && p.faction == Faction::Mongols);
     let cities = &view.cities;
     for p in view.players.iter_mut().filter(|p| hidden(p.team)) {
         unmet.push(p.id);
@@ -149,7 +151,7 @@ pub fn hide_unmet(view: &mut PlayerView) {
         })
     };
     // The tiles are shared with the cache: copy them only when one changes.
-    if view.tiles.iter().any(station) {
+    if mongols && view.tiles.iter().any(station) {
         for t in view.tiles.iter_mut().filter(|t| station(t)) {
             t.landmark = None;
         }

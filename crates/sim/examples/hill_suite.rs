@@ -84,7 +84,8 @@ use legatum_core::orders::Action;
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::{
     AiDifficulty, BuildingKind, Event, Faction, GameState, Hex, Order, PlayerId, PlayerView,
-    ProductionItem, TechId, UnitId, UnitKind, data, player_view, resolve_turn, validate_orders,
+    ProductionItem, TechId, UnitId, UnitKind, ai_view, data, player_view, resolve_turn,
+    validate_orders,
 };
 use legatum_wasm::tape::Tape;
 use rayon::prelude::*;
@@ -541,7 +542,7 @@ fn warm(tape: &Tape, args: &Args) -> Snapshot {
             let _ = brains
                 .get_mut(&p.id)
                 .unwrap()
-                .orders(&player_view(&state, p.id));
+                .orders(&ai_view(&state, p.id));
         }
         state = read(&t.hash);
     }
@@ -1985,7 +1986,7 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             if !state.player(*id).alive {
                 continue;
             }
-            let view = player_view(&state, *id);
+            let view = ai_view(&state, *id);
             let mut o = b.orders(&view);
             if science_observer == Some(*id) {
                 let memory = b.opponent_memory().expect("scripted brain memory");
