@@ -1289,8 +1289,12 @@ mod tests {
             crate::rules::battle::check_visible(&next, P0, shooter, &mut None).is_ok(),
             "it may be shot back at"
         );
-        // Range and line of sight still apply: the forest stops an Archer, not a Howitzer.
+        // Range and line of sight still apply: a forest stops an Archer, not a Howitzer with Steel.
         let mut answer = next.clone();
+        for h in shooter.neighbors() {
+            answer.map.get_mut(h).unwrap().terrain = Terrain::Forest;
+        }
+        answer.player_mut(P0).techs.insert(crate::Tech::Steel);
         let gun = spawn_unit(&mut answer, P0, UnitKind::Howitzer, Hex::new(20, 13));
         let bow = spawn_unit(&mut answer, P0, UnitKind::Archer, Hex::new(20, 12));
         let shot = |state: &GameState, unit| {
