@@ -2,10 +2,11 @@
 // joined to where it stands, with this turn's order laid over it. Pure. The rules are the engine's: what is locked,
 // which cities fit and why not, and how far each deed is all come in the view.
 import { isGreatWork, sameItem } from '../data';
-import type { CityId, CityView, DeedProgress, MissionCity, MissionStatus, MissionTarget, MissionView, Order, PlayerId, PlayerView, ProductionItem } from '../types';
+import type { CityId, CityView, DeedProgress, MissionCity, MissionStatus, MissionTarget, MissionView, Order, PlayerId, PlayerView, ProductionItem, TeamId } from '../types';
 import { productionQueue } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
+import { withThe } from '../resources';
 import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
@@ -304,10 +305,17 @@ export function targetSeal(view: Pick<PlayerView, 'missions' | 'me' | 'team' | '
   return m ? { of: m.player } : null;
 }
 
+/** Whether Gold for `team` counts for a subsidy (core `fights_for_us`): it is at War with a rival, and you with neither. `wars`: those you join this turn. */
+export function subsidyCounts(view: Pick<PlayerView, 'diplomacy' | 'players' | 'team'>, team: TeamId, wars: ReadonlySet<TeamId> = new Set()): boolean {
+  const war = (a: TeamId, b: TeamId) => view.diplomacy.relations.some((r) => r.state === 'War' && ((r.a === a && r.b === b) || (r.a === b && r.b === a)));
+  const mine = (t: TeamId) => t === view.team || wars.has(t) || war(view.team, t);
+  return !mine(team) && view.players.some((p) => p.alive && p.team !== team && !mine(p.team) && war(team, p.team));
+}
+
 /** What a named city still needs, in a few words. */
 export function targetWords(t: MissionTarget, terms: MissionText['terms'], turn: number): string {
   if (t.done) return 'Done';
-  if (t.taken === undefined) return t.own ? 'Your city. Drive their army out' : t.stand_in ? 'To take. The nearest, as none fits better' : 'To take';
+  if (t.taken === undefined) return t.own ? 'Your city. Drive their army out' : t.ringed ? 'Surrounded. Now take it' : t.stand_in ? 'To take. The nearest, as none fits better' : 'To take';
   switch (terms?.kind) {
     // The turn it falls counts as the first.
     case 'hold': return `Held for ${turn - t.taken} of ${terms.turns} turns`;
@@ -340,7 +348,7 @@ export function namedBy(view: PlayerView, city: CityId): { player: PlayerId; tex
 export function cityMissionLines(view: PlayerView, city: CityId, orders: readonly Order[] = []): { text: string; slot: Slot | null }[] {
   const at = missionAt(view, city, orders), deeds = at?.view?.deeds;
   return [
-    ...namedBy(view, city).map((m) => ({ text: m.player === view.me ? `Your mission names this city: ${m.text.name}` : `A mission of ${empireOf(view, m.player)} names this city: ${m.text.name}`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
+    ...namedBy(missionsLaid(view, orders), city).map((m) => ({ text: m.player === view.me ? `Your mission names this city: ${m.text.name}` : `A mission of ${withThe(empireOf(view, m.player))} names this city: ${m.text.name}`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
     ...(at ? [{ text: `${at.view?.player === view.me ? 'Mission' : 'A rival mission'}: ${at.text.name}${deeds?.length ? `, ${at.done} of ${deeds.length} done` : ''}`, slot: at.view?.player === view.me ? { chapter: at.chapter, route: at.route } : null }] : []),
     ...missionsHeldBy(view, city).map((m) => ({ text: `${m.text.name}: ${m.text.vp} VP while ${m.player === view.me ? 'you hold' : 'its empire holds'} this city`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
   ];

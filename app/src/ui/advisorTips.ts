@@ -696,11 +696,11 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[])
   const node = missionSummary(v, orders).active.find((n) => n.view?.deeds?.length && !allDone(n.view.deeds) && !n.view.next && !n.order && wonderToChoose(v, n, orders) !== 'now');
   const left = node && deedsLeft(node, true), city = node && cityOf(v, node.view);
   if (!left || !city) return null;
-  // A city already taken comes first: its Peace, its hold or its deadline is the next thing to do.
+  // A city already taken comes first: its Peace or its hold is the next thing to do.
   const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.taken !== undefined) ?? open[0];
   return { key: `missionRest:${node.chapter}-${node.route}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,
     why: `${city} has nothing to build for it now. Still to do: ${left}.`,
-    detail: named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}. Its card shows the city on the map.` : 'You can move or stop the mission from its card.',
+    detail: named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.` : 'You can move or stop the mission from its card.',
     steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 

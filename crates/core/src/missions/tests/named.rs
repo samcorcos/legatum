@@ -95,7 +95,7 @@ fn began(f: &Field, deeds: &[Deed]) -> (MissionRecord, Mission) {
 }
 
 fn tend(s: &GameState, r: &mut MissionRecord, m: &Mission, events: &[Event]) -> Vec<targets::News> {
-    targets::tend(s, P0, r, m, true, events)
+    targets::tend(s, P0, r, m, events)
 }
 
 #[test]
@@ -297,6 +297,57 @@ fn holding_giving_back_and_keeping_follow_the_war() {
         }
         tend(&s, &mut r, &m, &[]);
         assert!(r.targets[0].done, "given back, {limited}");
+    }
+}
+
+/// Military units on every land side of `city`.
+fn surround(s: &mut GameState, city: CityId) -> Vec<UnitId> {
+    let sides = s.cities[&city].pos.neighbors();
+    let mut out = Vec::new();
+    for h in sides {
+        if s.map.get(h).is_some() {
+            out.push(crate::game::spawn_unit(s, P0, UnitKind::Spearman, h));
+        }
+    }
+    out
+}
+
+/// A ring belongs to the city it closed around: it never pays for another named city, and it
+/// outlives a change to one.
+#[test]
+fn a_ring_belongs_to_one_city() {
+    let deeds = [Deed::Ring(3), NEAREST];
+    let ringed = |r: &MissionRecord| -> Vec<CityId> {
+        r.targets
+            .iter()
+            .filter(|t| t.ringed)
+            .map(|t| t.city)
+            .collect()
+    };
+    let mut f = field();
+    let (mut r, m) = began(&f, &deeds);
+    let army = surround(&mut f.s, f.near);
+    tend(&f.s, &mut r, &m, &[]);
+    assert_eq!(ringed(&r), [f.near]);
+    assert!(progress(&f.s, P0, &r, 0, deeds[0], None).done);
+    // The army marches away: the ring has been closed.
+    for u in army {
+        f.s.units.remove(&u);
+    }
+    // The other named city falls with no ring round it: that earns nothing.
+    let (mut s, mut other) = (f.s.clone(), r.clone());
+    let taken = seize(&mut s, f.far);
+    tend(&s, &mut other, &m, &[taken]);
+    assert!(other.targets.iter().all(|t| t.taken.is_none() && !t.done));
+    assert!(!progress(&s, P0, &other, 1, deeds[1], None).done);
+    // The other named city is destroyed: the first ring stands, and its city still counts.
+    f.s.cities.remove(&f.far);
+    tend(&f.s, &mut r, &m, &[]);
+    assert_eq!(ringed(&r), [f.near]);
+    let taken = seize(&mut f.s, f.near);
+    tend(&f.s, &mut r, &m, &[taken]);
+    for (i, d) in deeds.iter().enumerate() {
+        assert!(progress(&f.s, P0, &r, i, *d, None).done);
     }
 }
 

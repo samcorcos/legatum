@@ -90,8 +90,8 @@ pub(crate) fn wants_great_deed(v: &PlayerView) -> bool {
 }
 
 /// Whether any living member of `team` currently has an active mission containing a `Deed::Gift`
-/// deed (`PlayerView::missions` publishes every rival's active mission slot). Sending an ordinary
-/// coalition gift to such a team subtracts from its net `Deed::Gift` progress.
+/// or `Deed::Subsidy` deed (`PlayerView::missions` publishes every rival's active mission slot). Sending an ordinary
+/// coalition gift to such a team subtracts from its net progress.
 pub(crate) fn team_has_active_gift_mission(v: &PlayerView, team: legatum_core::TeamId) -> bool {
     v.missions.iter().any(|m| {
         m.status == Status::Active
@@ -104,7 +104,7 @@ pub(crate) fn team_has_active_gift_mission(v: &PlayerView, team: legatum_core::T
                     s.mission(faction)
                         .deeds
                         .iter()
-                        .any(|d| matches!(d, Deed::Gift(_)))
+                        .any(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_)))
                 })
     })
 }
@@ -1907,6 +1907,8 @@ impl Planner<'_> {
     pub(crate) fn mission_conquest(&self, c: &CityView) -> i32 {
         named(self.view())
             .filter(|(_, t, _)| t.city == c.id && t.taken.is_none())
+            // Once a ring closed around one city, only that one counts.
+            .filter(|(m, t, _)| t.ringed || !m.targets.iter().any(|o| o.ringed))
             .map(|(m, _, _)| slot(m).vp() as i32)
             .sum()
     }

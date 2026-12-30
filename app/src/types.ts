@@ -1337,6 +1337,8 @@ export interface MissionTarget {
   taken?: number;
   /** The unit to bring home. */
   captor?: UnitId;
+  /** Your army closed the ring the mission asks for around it. */
+  ringed?: boolean;
   done?: boolean;
 }
 

@@ -18,11 +18,14 @@ export function MissionTargets({ view, node }: { view: PlayerView; node: Mission
     s.jumpTo(city.pos, true, true);
     feel.select();
   };
-  return <ul className="ms-targets" data-testid="mission-targets">{targets.map((t) => <li key={t.city} className={t.done ? 'done' : ''}>
-    <button type="button" onClick={() => show(t.city)} aria-label={`Show ${t.name} on the map`} data-testid={`mission-target-${t.city}`}>
+  return <ul className="ms-targets" data-testid="mission-targets">{targets.map((t) => {
+    const row = <>
       <Icon name={t.done ? 'ui-check' : TARGET_ICON} size={18} />
       <span><b>{t.name}</b><small>{empireOf(view, t.owner)}{mine ? ` · ${targetWords(t, node.text.terms, view.turn)}` : ''}</small></span>
-      <i aria-hidden="true">Show</i>
-    </button>
-  </li>)}</ul>;
+    </>;
+    // A city you sacked is off the map: there is nothing to show.
+    return <li key={t.city} className={t.done ? 'done' : ''}>{view.cities.some((c) => c.id === t.city)
+      ? <button type="button" onClick={() => show(t.city)} aria-label={`Show ${t.name} on the map`} data-testid={`mission-target-${t.city}`}>{row}<i aria-hidden="true">Show</i></button>
+      : <div data-testid={`mission-target-${t.city}`}>{row}</div>}</li>;
+  })}</ul>;
 }

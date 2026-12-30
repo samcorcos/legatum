@@ -489,6 +489,9 @@ pub struct MissionText {
     /// Which deed counts Gold given to other teams.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gift: Option<usize>,
+    /// Only Gold for an empire at War with a rival counts for it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub subsidy: bool,
     /// Which of `deeds` is the city's growth, if one is: its count is the city's population.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grow: Option<usize>,
@@ -548,6 +551,7 @@ pub fn tree(faction: Faction) -> TreeText {
                         .deeds
                         .iter()
                         .position(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_))),
+                    subsidy: m.deeds.iter().any(|d| matches!(d, Deed::Subsidy(_))),
                     grow: m.deeds.iter().position(|d| matches!(d, Deed::Grow(_))),
                     take: m.deeds.iter().position(|d| matches!(d, Deed::Take { .. })),
                     terms: m.deeds.iter().find_map(|d| match d {

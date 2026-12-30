@@ -77,11 +77,11 @@ function MissionGuide() {
   // The Ages are the engine's; every people's tree has the same ones.
   const all = useMissionTree('Rome')?.missions ?? [];
   if (!all.length) return null;
-  const first = ageName(all[0]!.age_name), last = ageName(all.at(-1)!.age_name), held = ageName(all.find((m) => m.held)!.age_name);
+  const first = ageName(all[0]!.age_name), last = ageName(all.at(-1)!.age_name), held = ageName(all.find((m) => m.held)!.age_name), before = ageName(all.at(-3)!.age_name);
   return <section data-testid="guide-missions">
     <h3>Missions · <Amount n={1} unit="VP" /> each</h3>
     <p>Your people have two missions for each Age, from the {first} to the {last}. The Missions page shows them once the {first} begins.</p>
-    <p><b>Opening.</b> An Age’s two missions open when the Age begins, if you have finished either mission of the Age before. If you have finished neither, they open one Age later. The last two need one of the {held} missions first. You can still do a mission you skipped, and you can score both.</p>
+    <p><b>Opening.</b> An Age’s two missions open when the Age begins, if you have finished either mission of the Age before. If you have finished neither, they open one Age later. The last two need one of the {before} missions first. You can still do a mission you skipped, and you can score both.</p>
     <p><b>Fighting.</b> At least seven missions in every tree need a War: you take a rival city or destroy rival units. Without a War you can score nine at most, so no empire wins in peace.</p>
     <p><b>Named cities.</b> A mission to take a city names up to three when you begin it: the nearest rival cities to the mission’s city that fit the card. Take any one of them. A mission for two cities names up to four. You must have explored them and met their owners. They are never a teammate’s or an ally’s. If no city fits, it names the nearest of any kind. Each wears the mission’s mark on the map, and its owner is told. If one is destroyed or becomes another empire’s, the mission names the next and tells you. Cities you have already taken for it still count. One capture never counts for two missions, and your own army must take the city.</p>
     <p><b>After the capture.</b> To <i>hold</i> a city, keep your army in charge of it for those turns in a row. To <i>keep</i> it, still own it once the War is over. To <i>give it back</i>, make a Peace that returns it. To bring a unit <i>home</i>, make Peace, then march the unit that held it to your capital.</p>

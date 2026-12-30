@@ -28,6 +28,9 @@ pub struct Target {
     /// The unit that held it, for `Terms::Triumph`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captor: Option<UnitId>,
+    /// A `Deed::Ring` closed around it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ringed: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub done: bool,
 }
@@ -215,6 +218,7 @@ pub fn choose(
             own: crate::limited_wars::legal_owner(state, c) == p,
             taken: None,
             captor: None,
+            ringed: false,
             done: false,
         });
     }
@@ -275,6 +279,11 @@ pub(super) fn ring_now(state: &GameState, p: PlayerId, r: &MissionRecord, n: i32
         .unwrap_or((0, n))
 }
 
+fn ring_closed(state: &GameState, p: PlayerId, t: &Target, ring: Option<i32>) -> bool {
+    ring.zip(state.cities.get(&t.city))
+        .is_some_and(|(n, c)| sides_held(state, p, c) >= ring_need(state, p, c, n))
+}
+
 /// What the end of a turn changed for one named city.
 enum Turn {
     Keep(Target),
@@ -288,12 +297,15 @@ fn judge(
     p: PlayerId,
     mut t: Target,
     terms: Terms,
-    ringed: bool,
     ring: Option<i32>,
     home: Option<Hex>,
     begun_now: bool,
     events: &[Event],
 ) -> Turn {
+    // Judged when the turn ends, so the ring may also close as the city falls.
+    if t.taken.is_none() && !t.ringed {
+        t.ringed = ring_closed(state, p, &t, ring);
+    }
     // The Celts sack the cities they take, and that is a capture. A raze or a bombardment is not.
     let sacked = events.iter().any(|e| {
         matches!(e, Event::CityRazed { city, by, ordered: false, bombed: false, .. }
@@ -304,11 +316,11 @@ fn judge(
             |e| matches!(e, Event::CityCaptured { city, to, .. } if *city == t.city && *to == p),
         );
     let Some(c) = state.cities.get(&t.city) else {
-        if sacked && terms == Terms::Taken && ringed {
+        if sacked && terms == Terms::Taken && (ring.is_none() || t.ringed) {
             t.done = true;
             return Turn::Keep(t);
         }
-        let why = if sacked && !ringed {
+        let why = if sacked && ring.is_some() && !t.ringed {
             Retarget::Missed
         } else {
             Retarget::Gone
@@ -341,10 +353,7 @@ fn judge(
         return Turn::Replace(t, Retarget::Missed);
     }
     if captured {
-        // The ring may also stand as the city falls.
-        let closed =
-            ring.is_none_or(|n| ringed || sides_held(state, p, c) >= ring_need(state, p, c, n));
-        if !closed {
+        if ring.is_some() && !t.ringed {
             return Turn::Replace(t, Retarget::Missed);
         }
         t.taken = Some(state.turn);
@@ -425,13 +434,12 @@ pub(super) struct News {
 }
 
 /// End of turn: judge every named city, replace those that are gone, and name a city where none
-/// was known. `ringed` is whether the ring had closed before this turn's end.
+/// was known.
 pub(super) fn tend(
     state: &GameState,
     p: PlayerId,
     r: &mut MissionRecord,
     mission: &Mission,
-    ringed: bool,
     events: &[Event],
 ) -> Vec<News> {
     let Some((_, aim, n, terms)) = take(mission) else {
@@ -457,7 +465,6 @@ pub(super) fn tend(
             p,
             t,
             terms,
-            ringed || ring.is_none(),
             ring,
             home,
             r.started == state.turn,
@@ -531,6 +538,9 @@ pub struct TargetView {
     /// The unit to bring home, for a triumph.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captor: Option<UnitId>,
+    /// Your army closed the ring the mission asks for around it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ringed: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub done: bool,
 }
@@ -573,6 +583,7 @@ pub(super) fn views(
                     .is_some_and(|c| !fits(state, of, c, aim, None)),
             taken: t.taken.filter(|_| ours),
             captor: t.captor.filter(|_| ours),
+            ringed: ours && t.ringed,
             done: ours && t.done,
         })
         .collect()

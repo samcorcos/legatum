@@ -96,6 +96,7 @@ fn naming(terms: fn(Terms) -> bool, taken: Option<u32>) -> PlayerView {
         stand_in: false,
         taken,
         captor: None,
+        ringed: false,
         done: false,
     }];
     v

@@ -840,31 +840,13 @@ fn progress(
         Deed::Peace(turns) => of(counted, turns as i32),
         Deed::Friends(n) => of(friends(state, p), n.min(rival_teams(state, p)).max(1)),
         Deed::Found(n) | Deed::Work(_, n) | Deed::Buy(n) => of(counted, n as i32),
-        Deed::Take { cities, terms, .. } => {
-            let taken = |t: &&Target| t.taken.is_some() || t.done;
-            DeedProgress {
-                now: match terms {
-                    Terms::Hold(n) => r
-                        .targets
-                        .iter()
-                        .filter(|t| !t.done)
-                        .filter_map(|t| t.taken)
-                        .min()
-                        .map(|at| ((state.turn - at) as i32, n as i32)),
-                    Terms::Taken => None,
-                    _ => {
-                        let held = r.targets.iter().filter(taken).count() as i32;
-                        Some((held.min(cities.into()), cities.into()))
-                    }
-                },
-                ..of(
-                    (r.targets.iter().filter(|t| t.done).count() as i32).min(cities.into()),
-                    cities.into(),
-                )
-            }
-        }
+        // How far each city is stands beside its name (`MissionView::targets`).
+        Deed::Take { cities, .. } => of(
+            (r.targets.iter().filter(|t| t.done).count() as i32).min(cities.into()),
+            cities.into(),
+        ),
         Deed::Ring(n) => {
-            let closed = counted > 0;
+            let closed = r.targets.iter().any(|t| t.ringed);
             let (have, need) = targets::ring_now(state, p, r, n);
             DeedProgress {
                 done: closed,
@@ -1209,14 +1191,6 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     continue;
                 }
                 let mission = slot.mission(faction);
-                let ring = mission
-                    .deeds
-                    .iter()
-                    .position(|d| matches!(d, Deed::Ring(_)));
-                let closed = |r: &MissionRecord| {
-                    ring.is_none_or(|i| r.counts.get(i).is_some_and(|n| *n > 0))
-                };
-                let ringed = closed(&r);
                 let own_kills: Vec<Event> = events
                     .iter()
                     .filter(|e| {
@@ -1237,7 +1211,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     .filter(|t| t.done)
                     .map(|t| t.city)
                     .collect();
-                let changes = targets::tend(state, p, &mut r, mission, ringed, events);
+                let changes = targets::tend(state, p, &mut r, mission, events);
                 // Written down at once, so moving the mission cannot name the same city again.
                 for t in &r.targets {
                     if t.done && !before.contains(&t.city) {
@@ -1246,10 +1220,6 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     }
                 }
                 for change in changes {
-                    // A ring stands around one city.
-                    if let Some(i) = ring.filter(|_| change.old.is_some()) {
-                        r.counts[i] = 0;
-                    }
                     let (old, why) = change
                         .old
                         .map_or((None, Retarget::Found), |(name, why)| (Some(name), why));
@@ -1668,11 +1638,6 @@ fn count(
             Deed::Abroad { units, turns } => run(turns, units_abroad(state, p) >= units),
             Deed::Rout { by, place, .. } => {
                 n + seen(&|e| routed(state, events, p, c, e, by, place).is_some())
-            }
-            // Any one ring closes it; `targets::tend` opens it again for a new city.
-            Deed::Ring(sides) => {
-                let (have, need) = targets::ring_now(state, p, r, sides);
-                n.max(u32::from(have >= need))
             }
             Deed::Encamp { units, turns } => run(turns, units_encamped(state, p) >= units),
             Deed::Voyage(tiles) => {

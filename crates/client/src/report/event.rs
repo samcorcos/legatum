@@ -3031,12 +3031,12 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         .map_or("a mission", |(p, slot)| slot.mission(p.faction).name);
     let at = city.and_then(|c| ctx.city_pos(c));
     let players: Vec<_> = std::iter::once(*player).chain(*owner).collect();
-    if !ctx.mine(*player) {
-        let who = ctx.who(*player);
+    if !ctx.mine(*player) && !ctx.watching {
+        let who = ctx.whom(*player);
         return Some(
             line(
                 Category::Victory,
-                format!("{who} began a mission that names your city {name}: {title}"),
+                format!("A mission of {who} names your city {name}: {title}"),
             )
             .at(at)
             .players(players)
@@ -3044,6 +3044,11 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             .tone(Tone::Bad),
         );
     }
+    let named = if ctx.watching {
+        format!("{} mission “{title}”", cap(&ctx.possessive(*player)))
+    } else {
+        format!("“{title}”")
+    };
     let gone = old.as_ref().map(|old| {
         let what = match why {
             Retarget::Changed => "belongs to another empire now",
@@ -3059,10 +3064,10 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         format!(": {} {what}", if renamed { old.as_str() } else { "it" })
     });
     let text = if city.is_some() {
-        format!("“{title}” {now}names {name}{whose}{gone_words}")
+        format!("{named} {now}names {name}{whose}{gone_words}")
     } else {
         let name = old.as_deref().unwrap_or("a city");
-        format!("“{title}” no longer names {name}{gone_words}")
+        format!("{named} no longer names {name}{gone_words}")
     };
     let out = line(Category::Victory, text).at(at).players(players);
     Some(if old.is_some() { out.weight(2) } else { out })

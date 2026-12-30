@@ -29,6 +29,8 @@ export interface MissionText {
   treasury?: number;
   /** Index of the deed that counts gifts to other teams. */
   gift?: number;
+  /** Only Gold for an empire at War with a rival counts for it. */
+  subsidy?: boolean;
   /** Which of `deeds` is the city's growth; absent when none is. */
   grow?: number;
   /** Which of `deeds` names rival cities to take; absent when none does. */
