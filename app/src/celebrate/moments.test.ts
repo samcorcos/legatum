@@ -771,3 +771,18 @@ it('names a returned city in playback and the Losses card and keeps the capital 
   expect(fightLabel(back, 0, view, view)).not.toContain('Lost');
   expect(map([death, ...back])[0].losses).toHaveLength(1);
 });
+
+it('keeps the previous occupier’s loss when a third empire receives the city', () => {
+  const city = view.cities.find((c) => c.owner === 0)!;
+  const [captor, legal] = view.players.filter((p) => p.team !== view.team);
+  const changes: Event[] = [
+    { type: 'CityCaptured', city: city.id, from: 0, to: captor.id },
+    { type: 'CityLiberated', city: city.id, from: captor.id, to: legal.id, at: city.pos },
+  ];
+  expect(fightLabel(changes, 0, view, view)).toBe(`Lost ${city.name}`);
+  expect(map([...changes, { type: 'CapitalLost', player: 0, capital: city.id, name: city.name }]))
+    .toMatchObject([{ title: city.name, vpLost: 1, loss: true, effect: `−1 VP · Returned to ${withThe(empireOfPlayer(view, legal.id))}` }]);
+  const asCaptor = { ...view, me: captor.id, team: captor.team };
+  expect(momentsForTurn(changes, captor.id, asCaptor, asCaptor))
+    .toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/) }]);
+});

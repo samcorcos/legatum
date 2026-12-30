@@ -640,6 +640,20 @@ describe('Limited Wars garrison losses', () => {
     expect(alarmsForTurn([returned, mission, { type: 'CityCaptured', city: 88, from: 1, to: 3 }], v, v)[0]?.vpLost).toBeUndefined();
   });
 
+  it('reports the prior occupier’s loss when a third empire gets the city', () => {
+    const v = cityView();
+    v.cities.find((c) => c.id === 77)!.owner = v.me;
+    const events: Event[] = [
+      { type: 'CityCaptured', city: 77, from: v.me, to: 2 },
+      { type: 'CityLiberated', city: 77, from: 2, to: 3, at },
+      { type: 'CapitalLost', player: v.me, capital: 77, name: 'Brasslock' },
+    ];
+    expect(alarmsForTurn(events, v, v)).toMatchObject([{ kind: 'cityLost', line: { text: expect.stringContaining('Brasslock returned to'), details: [] }, city: { name: 'Brasslock' }, vpLost: expect.stringContaining('You lose 1 VP') }]);
+    expect(feedbackForTurn(events, v, v).filter((x) => x.startsWith('city'))).toEqual(['cityLost']);
+    const captor = { ...v, me: 2, team: 1 };
+    expect(feedbackForTurn(events, captor, captor).filter((x) => x.startsWith('city'))).toEqual(['cityLost']);
+  });
+
   it('does not warn the original holder or a team that keeps the city', () => {
     const v = cityView();
     const capture: Event = { type: 'CityCaptured', city: 77, from: 0, to: 2 };
