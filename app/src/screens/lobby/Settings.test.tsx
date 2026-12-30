@@ -80,7 +80,7 @@ it('offers Provinces in Advanced settings', () => {
   expect(buildSetup(lobby).rule_experiments).toBeUndefined();
 });
 
-it('keeps Campaigns opt-in', () => {
+it('keeps Campaigns opt-in and independent of Provinces', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();
@@ -88,7 +88,11 @@ it('keeps Campaigns opt-in', () => {
   expect(input.checked).toBe(false);
   expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
   act(() => { input.click(); });
-  expect(buildSetup(lobby).rule_experiments?.campaigns).toBe(true);
+  const provinces = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!;
+  act(() => { provinces.click(); });
+  expect(buildSetup(lobby).rule_experiments).toMatchObject({ campaigns: true, provinces: true });
+  expect(configFromLobby(lobby)).toMatchObject({ campaigns: true, provinces: true });
   act(() => { input.click(); });
   expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
+  expect(buildSetup(lobby).rule_experiments?.provinces).toBe(true);
 });
