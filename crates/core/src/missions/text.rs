@@ -144,7 +144,7 @@ fn prize_text(faction: Faction, p: Prize) -> PrizeText {
         prize: p,
         name: prize(faction, p),
         rule: match p {
-            Prize::Gold { .. } | Prize::Food { .. } => "Paid when you finish.".into(),
+            Prize::Gold { .. } | Prize::Food { .. } => "Paid when the mission is done.".into(),
             Prize::Units { count: 1, .. } => "Appears in or near the mission’s city.".into(),
             Prize::Units { .. } => "They appear in or near the mission’s city.".into(),
             Prize::Building { .. } => {
@@ -281,7 +281,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
         ),
         Deed::Take { aim, cities, terms } => take(whose, faction, aim, cities, terms),
         Deed::Ring(n) => format!(
-            "Surround it before it falls: units on {n} land tiles next to it, or on all if fewer"
+            "Before it falls, have units on {n} land tiles beside it, or on all if fewer"
         ),
         Deed::Rout { units, by, place } => {
             let n = count(units as i32, "rival military unit", "rival military units");
@@ -311,7 +311,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             whose.pick("you", "them")
         ),
         Deed::Subsidy(n) => format!(
-            "Use Give Gold to send {n} Gold to empires at War with a rival, while {} at Peace with both",
+            "Give {n} Gold to empires at War with a rival, while {} at Peace with both",
             whose.pick("you are", "they are")
         ),
         Deed::Buy(n) => format!("Buy {}", count(n as i32, "rival city", "rival cities")),
