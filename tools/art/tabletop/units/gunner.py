@@ -18,10 +18,10 @@ from guns import T, ease, stone
 sys.path.insert(0, str(G.HERE.parent))
 import idle  # noqa: E402
 
-SHEET = (1792, 1664)
-KIT = (0, 1024)  # where the gun's own part of the sheet starts
+SHEET = (1024, 1024)
+KIT = (0, 384)  # where the gun's own part of the sheet starts
 # The gunner's parts of the old sheet, one for each copy, and where they lie on this one: left, top, side.
-MOVED = (((1024, 0, 1024), (0, 0)), ((0, 1024, 768), (1024, 0)), ((1536, 1024, 256), (1024, 768)))
+MOVED = (((1024, 0, 1024), (0, 0), 384), ((0, 1024, 768), (384, 0), 384), ((1536, 1024, 256), (768, 0), 256))
 SMALL = 0.79
 FROM, STANDS = np.array([-8.4, -8.0, G.STONE]), np.array([-9.6, -7.6, G.STONE])
 LONGER = 1.12  # the rammer reaches down the whole bore
@@ -323,8 +323,7 @@ def whole(m):
     return np.concatenate([m, np.tile([[[0, 0, 0, 1.0]]], (len(m), 1, 1))], 1)
 
 
-def level(fig, k, g, rest, old):
-    """One copy: the stone, the gunner in his new stance, and the gun."""
+def soldier(fig, k, rest, old):
     (a, n), (b, m) = fig.levels[k]["corners"], fig.levels[k]["indices"]
     v, hold, f = fig.v[a:a + n].copy(), fig.hold[a:a + n].copy(), fig.f[b:b + m].reshape(-1, 3).astype(int)
     f = f[(hold["b"][f, 0] >= 3).all(1)]
@@ -337,12 +336,29 @@ def level(fig, k, g, rest, old):
         v, hold, f = epaulettes(fig, v, hold, f, k == 0, plain_red(old, MOVED[k][0]))
     skinned(rest, v, hold)
     v["p"] = (v["p"] - FROM) * SMALL + STANDS
-    (x, y, side), to = MOVED[k]
+    (x, y, side), to, size = MOVED[k]
     was = v["uv"] / 65535 * (2048, 1792)
     assert ((was > np.array([x, y]) - 1) & (was < np.array([x, y]) + side + 1)).all()
-    v["uv"] = np.round((was - (x, y) + to) / SHEET * 65535)
-    # His stone comes with the gun's part of the sheet.
-    bottom, faces = stone(fig.listed, "gun", k)
+    v["uv"] = np.round(((was - (x, y)) * size / side + to) / SHEET * 65535)
+    # The uniform, boots and trousers are separate shells. Keep each whole, including the corners shared by two bones.
+    part = pieces(v["p"], f)
+    detail = np.isin(hold["b"][:, 0], [7, 8, 9, 10, 11, 15, 16, 17, SHAFT])
+    keep = np.isin(part[f[:, 0]], part[detail])
+    return v, hold, f, keep
+
+
+def level(fig, k, g, men):
+    """Keep the face, arms, hands and rammer. Borrow the uniform and legs from the next copy down."""
+    vs, hs, fs = [], [], []
+    for copy, detail in ((k, True), (min(k + 1, 2), False)):
+        v, hold, f, keep = men[copy]
+        faces = f[keep == detail]
+        used = np.unique(faces)
+        fs.append(np.searchsorted(used, faces) + sum(map(len, vs)))
+        vs.append(v[used])
+        hs.append(hold[used])
+    v, hold, f = map(np.concatenate, (vs, hs, fs))
+    bottom, faces = stone(fig.listed, "gun", min(k + 1, 2))
     bottom["uv"] = np.round((bottom["uv"] / 65535 * (2048, 1792) - (1280, 1280) + (768, KIT[1])) / SHEET * 65535)
     base, order = np.concatenate([bottom, v]), np.concatenate([faces, f + len(bottom)])
     out, tris, held = G.level(base, order, g, SHEET, KIT)
@@ -358,7 +374,7 @@ def moved(rows, back):
     return (small @ whole(rows) @ back @ big)[:, :3]
 
 
-MARCH, STRIKE, FALL, IDLE = 48, 64, 45, 24
+MARCH, STRIKE, FALL, IDLE = 24, 41, 45, 16
 SHIFT = 0.27  # metres the gun runs back
 
 
@@ -373,18 +389,18 @@ def runs(t):
 
 def cannon():
     fig = Figure()
-    guns = [G.cannon(k) for k in (2, 1, 0)]
-    near = guns[0]
+    near, small = G.cannon(True), G.cannon(False)
     near.measure()
     rest = fig.pose(REST)
     back = np.linalg.inv(whole(rest))
     back[[0, 1, 2, 22, 23]] = np.eye(4)
     old = Image.open(BytesIO(G.source("gun", "paint.webp"))).convert("RGB")
-    parts = [level(fig, k, g, rest, old) for k, g in enumerate(guns)]
+    men = [soldier(fig, k, rest, old) for k in range(3)]
+    parts = [level(fig, k, g, men) for k, g in enumerate((near, small, small))]
     ground = np.asarray(old.crop((1280, 1280, 1536, 1536)), float)
     sheet = Image.new("RGB", SHEET, (124, 116, 100))
-    for (x, y, side), to in MOVED:
-        sheet.paste(old.crop((x, y, x + side, y + side)), to)
+    for (x, y, side), to, size in MOVED:
+        sheet.paste(old.crop((x, y, x + side, y + side)).resize((size, size), Image.Resampling.LANCZOS), to)
     sheet.paste(Image.fromarray((G.paint("gun", ground, near, None) + 0.5).astype("u1")), KIT)
     out = BytesIO()
     sheet.save(out, "WEBP", quality=G.QUALITY["gun"], method=6)
