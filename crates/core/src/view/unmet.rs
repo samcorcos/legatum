@@ -10,7 +10,7 @@
 
 use super::{PlayerPublic, PlayerView};
 use crate::diplomacy::RelationState;
-use crate::{AiDifficulty, Faction, PlayerId, TeamId};
+use crate::{AiDifficulty, Faction, Order, PlayerId, TeamId};
 
 /// Stands for the people of an unmet empire (`PlayerPublic::unmet`). It says nothing about who plays: it is the
 /// people barbarians count as (`PlayerView::faction_of`), whose units have the ordinary numbers.
@@ -73,6 +73,20 @@ pub fn hide_unmet(view: &mut PlayerView) {
     d.alliances = crate::diplomacy::alliance_sides(&d.relations);
     d.open_borders.retain(|(a, b)| !secret(*a, *b));
     d.betrayals.retain(|b| !secret(b.by, b.against));
+    // What a treaty or war with an empire we have not met would bring names the wars it is in.
+    for a in &mut d.actions {
+        let (Order::ProposeTreaty { to: with, .. } | Order::DeclareWar { against: with, .. }) =
+            a.order
+        else {
+            continue;
+        };
+        if hidden(with) {
+            a.new_wars.clear();
+            a.calls.clear();
+            a.also_agree.clear();
+        }
+    }
+    d.upkeep_waivers.retain(|(with, _)| !hidden(*with));
 
     // A mark or mission that names its people (the client's `hideUnmetLandmarks`), unless our team holds it.
     let ours: Vec<PlayerId> = view

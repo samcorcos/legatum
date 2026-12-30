@@ -1170,7 +1170,9 @@ mod tests {
         session.state = legatum_core::resolve_turn(&session.state, &OrderMap::new()).0;
         let mut full = legatum_core::player_view(&session.state, me);
         assert!(full.history.take().is_some());
-        // Only the record is gone: a brain reads everything else as before.
+        // The record is gone, and so is what the seat could not know about empires it has not
+        // met (`view::unmet`). A brain reads everything else as before.
+        legatum_core::hide_unmet(&mut full);
         assert_eq!(legatum_core::ai_view(&session.state, me), full);
 
         // An AI seat's turn, a deal it prices for a player, and an absent player's stand-in.
@@ -1471,6 +1473,10 @@ mod tests {
         }
         game::spawn_unit(&mut state, PlayerId(0), UnitKind::Scout, Hex::new(5, 5));
         game::spawn_unit(&mut state, PlayerId(1), UnitKind::Spearman, Hex::new(6, 5));
+        // A hand-built state records contact only when a turn resolves; these two already see each other.
+        if let Some(d) = &mut state.diplomacy {
+            d.meet(legatum_core::TeamId(0), legatum_core::TeamId(1));
+        }
         let mut session = Session::from_state(state, |_| BrainKind::Scripted);
         // Hand-built state has no generated-map archive; this tests the actual session save path.
         session.history = None;

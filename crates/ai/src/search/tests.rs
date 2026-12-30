@@ -565,7 +565,7 @@ fn unseen_wartime_army_is_sampled_on_the_approach() {
 fn rollouts_replay_exactly_and_score_the_seat() {
     let state = game_at(3_600_003, 20);
     let me = PlayerId(1);
-    let view = player_view(&state, me);
+    let view = legatum_core::ai_view(&state, me);
     let det = determinize(&view, &prior_map(&view, 0), 8);
     let brain =
         || ScriptedBrain::with_difficulty(state.player(me).faction, 4, me, AiDifficulty::Hard);

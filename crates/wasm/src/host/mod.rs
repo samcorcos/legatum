@@ -4917,7 +4917,9 @@ mod tests {
                 0 => while preplan_host.plan_ahead() > 0 {},
                 1 => {
                     let left = preplan_host.plan_ahead();
-                    assert_eq!(left, ai_ids.len() - 1);
+                    let state = &preplan_host.game.as_ref().unwrap().session.state;
+                    let living = ai_ids.iter().filter(|id| state.player(**id).alive);
+                    assert_eq!(left, living.count() - 1);
                 }
                 _ => {}
             }

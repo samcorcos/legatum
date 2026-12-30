@@ -565,7 +565,7 @@ fn forced_strategies_reach_orders_tapes_classification_and_both_report_views() {
         .collect();
     for turn in &tape.turns {
         for p in state.players.iter().filter(|p| p.alive) {
-            let view = legatum_core::player_view(&state, p.id);
+            let view = legatum_core::ai_view(&state, p.id);
             assert_eq!(turn.orders[&p.id], brains[p.id.0 as usize].orders(&view));
         }
         state = resolve_turn(&state, &turn.orders).0;
