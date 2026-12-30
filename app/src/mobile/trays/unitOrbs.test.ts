@@ -55,7 +55,7 @@ describe('unitOrbs', () => {
 
   it('ranks the idle orders above the situational ones, so a busy tray keeps Fortify and Skip turn', () => {
     const all = unitOrbs(card(), unit, view);
-    expect(all.find((o) => o.key === 'siege')?.sub).toBe('40 Gold');
+    expect(all.find((o) => o.key === 'siege')?.sub).toBe('40 Gold · 10 Iron');
     const { shown, rest } = splitOrbs(all);
     expect(shown.map((o) => o.key)).toEqual(['siege', 'heal', 'rest', 'skip']);
     expect(rest.map((o) => o.key)).toEqual(['pillage', 'explore']);
@@ -64,7 +64,7 @@ describe('unitOrbs', () => {
   it('offers Remove Siege in your own territory only', () => {
     const sieged = { ...unit, owner: 0, pillage: null, siege: true, siege_offer: null } as unknown as UnitView;
     const on = (owner: number | null) => ({ ...view, width: 1, height: 1, tiles: [{ owner }] }) as unknown as PlayerView;
-    expect(unitOrbs(card(), sieged, on(0)).find((o) => o.key === 'removeSiege')).toMatchObject({ label: 'Remove Siege', sub: 'Frees 1 Iron' });
+    expect(unitOrbs(card(), sieged, on(0)).find((o) => o.key === 'removeSiege')).toMatchObject({ label: 'Remove Siege' });
     expect(unitOrbs(card(), sieged, on(null)).some((o) => o.key === 'removeSiege')).toBe(false);
   });
 

@@ -36,7 +36,7 @@ const farm = (q: number) => ({ kind: 'Improvement', improvement: 'Farm', tile: {
 describe('city tray cards', () => {
   const options = [
     opt(spearman, 40, 10),
-    opt(swordsman, 70, 18, { resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' }),
+    opt(swordsman, 70, 18, { resource_blocker: 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.', supply_need: 'Iron' }),
     opt(granary, 60, 15),
     opt(farm(2), 30, 8, { improvement: { gain: {}, resource: null, repair: false } as never }),
     opt(farm(1), 30, 8, { improvement: { gain: {}, resource: null, repair: false } as never }),
@@ -49,7 +49,7 @@ describe('city tray cards', () => {
     const cards = buildCards({ view: viewWith(city), city, orders: [] }, 'b:Granary');
     expect(cards.map((c) => c.key)).toEqual(['b:Granary', 'i:Farm:1,0', 'u:Spearman', 'p:Gold', 'u:Knight', 'u:Settler']);
     expect(cards[0]).toMatchObject({ pick: true, state: 'ready', cost: 60, turns: 15, costUnit: 'Production' });
-    expect(cards.find((c) => c.key === 'u:Knight')).toMatchObject({ state: 'blocked', why: 'Needs Iron' });
+    expect(cards.find((c) => c.key === 'u:Knight')).toMatchObject({ state: 'blocked', why: 'Needs 10 Iron' });
     expect(cards.find((c) => c.key === 'u:Settler')).toMatchObject({ state: 'notyet', why: 'Needs 4 population', cost: 80 });
     expect(cards.find((c) => c.key === 'p:Gold')).toMatchObject({ cost: null, turns: null });
   });
@@ -80,7 +80,7 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
   it('shows one card per unit line: the lead, a newer unit short of supply right after it, older ones folded under it', () => {
     const city = cityWith({ options: [
       opt({ kind: 'Unit', unit: 'Archer' }, 50, 5), opt({ kind: 'Unit', unit: 'Crossbowman' }, 80, 8),
-      opt({ kind: 'Unit', unit: 'Musketman' }, 120, 12, { resource_blocker: 'Needs 1 Niter to start', supply_need: 'Niter' }),
+      opt({ kind: 'Unit', unit: 'Musketman' }, 120, 12, { resource_blocker: 'Needs 10 Niter: you have 0. Bring a Niter deposit inside your borders.', supply_need: 'Niter' }),
       opt(granary, 60, 15),
     ] });
     const cards = buildCards({ view: viewWith(city), city, orders: [] }, null);
@@ -91,19 +91,18 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
     expect(cards.filter((c) => !c.olderOf).map((c) => c.key).slice(0, 2)).toEqual(['b:Granary', 'u:Crossbowman']);
   });
 
-  it('a build that cannot start gives its reason and no turns; an idle Forge is named, not the build’s own resource (#2650)', () => {
+  it('a build that cannot start gives its reason and no turns', () => {
     const factory = { kind: 'Building', building: 'Factory' } as const;
     const show = (resource_blocker: string, queue: ProductionOption['item'][] = []) => {
       const city = cityWith({ options: [opt(spearman, 40, 10), opt(factory, 400, 36, { resource_blocker, supply_need: 'Oil' })], producing: queue.length ? spearman : null, production_queue: queue, production_cost: 40, turns_to_complete: 8 });
       return { card: buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => c.key === 'b:Factory')!, now: cityNow({ view: viewWith(city), city, orders: [] }), city };
     };
-    const short = show('Needs 1 Oil: you have none yet.');
-    expect(short.card).toMatchObject({ state: 'blocked', why: 'Needs Oil', turns: null });
+    const short = show('Needs 10 Oil: you have 0. Bring an Oil deposit inside your borders.');
+    expect(short.card).toMatchObject({ state: 'blocked', why: 'Needs 10 Oil', turns: null });
     expect(detailFacts(short.card, viewWith(short.city), short.city).tiles.map((t) => t.key)).not.toContain('turns');
-    const idle = show("This city's Forge is idle (no Iron). A Factory needs a working Forge", [factory]);
-    expect(idle.card.why).toBe('Its Forge is idle (no Iron)');
-    expect(idle.now.rows[0]!.note).toBe('Its Forge is idle (no Iron)');
-    expect(waitReason(idle.city, factory)).toBe('its Forge is idle (no Iron)');
+    const queued = show('Needs 10 Oil: you have 0. Bring an Oil deposit inside your borders.', [factory]);
+    expect(queued.now.rows[0]!.note).toBe('Needs 10 Oil');
+    expect(waitReason(queued.city, factory)).toBe('needs 10 Oil');
   });
 
   it('Walls work under attack gives no turns, on its card or in the queue, and nothing after it counts from it (#2650)', () => {
@@ -226,9 +225,9 @@ describe('the Now row and the queue', () => {
   });
 
   it('says why the head of the queue waits', () => {
-    const city = cityWith({ options: [opt({ kind: 'Unit', unit: 'Knight' }, 70, 18, { resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' }), opt(granary, 60, 15)],
+    const city = cityWith({ options: [opt({ kind: 'Unit', unit: 'Knight' }, 70, 18, { resource_blocker: 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.', supply_need: 'Iron' }), opt(granary, 60, 15)],
       unavailable: [notYet({ kind: 'Building', building: 'Mill' }, 'Requires Granary')], production_queue: [{ kind: 'Unit', unit: 'Knight' }] });
-    expect(cityNow({ view: viewWith(city), city, orders: [] }).status).toBe('Waiting: needs Iron');
+    expect(cityNow({ view: viewWith(city), city, orders: [] }).status).toBe('Waiting: needs 10 Iron');
     expect(waitReason(city, granary)).toBe('starts at turn end');
     expect(waitReason(city, { kind: 'Building', building: 'Mill' })).toBe('needs Granary');
     expect(waitReason(city, { kind: 'Building', building: 'Bank' })).toBe("can't be built here");
@@ -247,7 +246,7 @@ describe('the Now row and the queue', () => {
     expect(waits(bomber)).toBe('Waiting: starts at turn end');
     expect(waits(bomber, { no_room: true })).toBe('Waiting: hangar full');
     // Supply comes first: room can't help until the Iron is there.
-    expect(waits(spearman, { no_room: true, resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' })).toBe('Waiting: needs Iron');
+    expect(waits(spearman, { no_room: true, resource_blocker: 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.', supply_need: 'Iron' })).toBe('Waiting: needs 10 Iron');
   });
 
   it('a build changed this turn reads from its own option', () => {

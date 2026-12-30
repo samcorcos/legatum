@@ -118,7 +118,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     const detail = parseUpgradeDetail(label);
     if (detail && unitRow(detail.unit)) continue;
     // "Stealth aircraft cost 10 Silicon instead of Oil": the cost is on each Stealth unit's row.
-    const supply = /^(\w+) .+? use (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
+    const supply = /^(\w+) .+? cost \d+ (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
     const users = supply ? items.filter((item) => item.unlock?.item.kind === 'Unit' && (unitSupplyKinds(item.unlock.item.unit, false) as readonly string[]).includes(supply[2]) && item.label.startsWith(`${supply[1]} `)) : [];
     if (supply && users.length) {
       // The unlock celebration also reads this note. Don't repeat it on the research row.

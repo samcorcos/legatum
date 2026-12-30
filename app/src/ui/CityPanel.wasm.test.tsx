@@ -333,7 +333,7 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     });
     const clientIdle = makeClient();
     clientIdle.load(coreFixture(fIdle));
-    // Run one turn so the engine's supply pass marks the unsupplied Forge and Factory idle.
+    // Run one turn, then read the queue from the engine's own view.
     clientIdle.endTurn({});
     const viewIdle = clientIdle.view(0);
     const cityIdle = viewIdle.cities.find((c) => c.id === setupIdle.own)!;
@@ -345,7 +345,7 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     useGame.setState({ client: clientIdle, humans: [0], views: [viewIdle], seat: 0, orders: [[]], errors: [[]], ready: [false] });
     act(() => root.render(<CityPanel city={cityIdle} view={viewIdle} />));
 
-    // Moving Tank up explains the idle Factory accurately rather than claiming the city lacks a Factory.
+    // Moving Tank up explains the missing working Factory rather than claiming the city lacks a Factory.
     const moveUp = button('Move Tank up');
     expect(moveUp.getAttribute('aria-disabled')).toBe('true');
     act(() => moveUp.click());

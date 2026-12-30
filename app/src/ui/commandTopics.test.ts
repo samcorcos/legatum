@@ -51,10 +51,10 @@ it('lists only the technologies of this game’s own tree', () => {
   expect(listed()).toBe(treeTechs(true).length);
 });
 
-it('explains Steel: the technology, and with Industry the supply first', () => {
+it('explains Steel: the technology, and with Industry the material first', () => {
   expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: expect.stringContaining('Technology') });
   load(true);
-  expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: 'Industry supply' });
+  expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: 'Industry material' });
   expect(find('steel')[0]!.text!.join(' ')).toContain('Factory');
 });
 
@@ -83,7 +83,7 @@ it('answers a name typed as a question, and a word from the start only', () => {
 it('answers what a supply is for, however it is asked', () => {
   load(true);
   for (const query of ['what are munitions for', 'What are munitions used for?', 'what do munitions do', 'why do I need munitions', 'how do I get munitions', 'what is munitions good for ?']) {
-    expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry supply' });
+    expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry material' });
     expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1\.$/);
   }
   const works = find('what are munitions works for')[0]!;

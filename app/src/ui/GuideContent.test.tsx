@@ -155,13 +155,13 @@ it('explains map resources, reveals and stockpiles (G11)', () => {
   const text = (html: string) => html.replace(/<[^>]*>/g, '').trim();
   const rows = [...cities.matchAll(/<tr>(.*?)<\/tr>/g)].filter((m) => m[1].startsWith('<td')).map((m) => [...m[1].matchAll(/<td(?: [^>]*)?>(.*?)<\/td>/g)].map((c) => text(c[1])));
   expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'World War Oil', 'Modern Silicon', `Future ${eraResource(8)}`]);
-  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers use Munitions made from Niter and Coal. Cuirassiers use Steel', 'Gunpowder']);
+  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers cost Munitions, made from Niter and Coal. Cuirassiers cost Steel', 'Gunpowder']);
   expect(rows[4][3]).toBe('Machinery');
   expect(rows[0][3]).toBe('—');
   expect(rows[1][3]).toBe('Iron Working');
   expect(rows[5][2]).toContain('Biplanes');
-  expect(rows[6][2]).toContain('Tanks and Fighters use Machines. Infantry and Artillery use Munitions. Bombers use both');
-  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Jets use 1 Microchip each. Every bomber also needs 1 Munitions.');
+  expect(rows[6][2]).toContain('Tanks and Fighters cost Machines. Infantry and Artillery cost Munitions. Bombers cost both');
+  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Jets and stealth aircraft cost 10 Microchips each. Every bomber also costs 10 Munitions.');
   expect(cities).toContain('Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks');
   expect(cities).toContain('It also costs 10 of each resource the new unit needs and the old one didn’t.');
   expect(cities).toContain('gives 2 of its resource every turn, whether or not you work it. Improved, it gives 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine)');

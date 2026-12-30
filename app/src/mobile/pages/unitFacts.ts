@@ -7,6 +7,7 @@ import { STRENGTH_PERCENT, strengthBonus } from '../../promotion';
 import { isTopRank } from '../../rankInsignia';
 import { sightSentence } from '../../unitNotes';
 import { SIEGE_TERRITORY, UPGRADE_TERRITORY } from '../shared';
+import { shortKind } from '../../stockpile';
 import type { Faction, Terrain, UnitKind, UnitView } from '../../types';
 
 export interface StatTile { key: string; icon: string; value: string; word: string; tip: string; bad?: boolean }
@@ -68,7 +69,7 @@ export function blockedImprovements(to: string, upgradeWhy: string | null, siege
   if (upgradeWhy) lines.push(upgradeNeeds ? `The upgrade to ${to} needs ${sentence(upgradeNeeds)}` : `Upgrades to ${to}: ${lowerFirst(upgradeWhy)}.`);
   if (siegeWhy) {
     const why = siegeWhy.replace(/^Siege: /, '');
-    lines.push(why.startsWith('Siege ') ? sentence(why) : `Siege: ${sentence(lowerFirst(why))}`);
+    lines.push(why.startsWith('Siege ') ? sentence(why) : shortKind(why) ? `Siege ${sentence(lowerFirst(why))}` : `Siege: ${sentence(lowerFirst(why))}`);
   }
   return lines;
 }

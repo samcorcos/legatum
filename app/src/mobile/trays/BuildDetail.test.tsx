@@ -52,7 +52,7 @@ it('Walls work under attack can be built or queued, and says it cannot finish ye
   expect([button('build-now').textContent, ...why()]).toEqual(['Building', true, true]);
   d.producing = null;
 
-  option.resource_blocker = 'Needs 1 Iron: you have none yet.';
+  option.resource_blocker = 'Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.';
   show();
   expect([button('build-now').disabled, button('build-queue').disabled]).toEqual([true, true]);
 });

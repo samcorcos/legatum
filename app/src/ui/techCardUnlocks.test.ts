@@ -175,8 +175,8 @@ describe('a tech card states a unit once', () => {
     const ranged = (unit: UnitKind) => `${unitStatsFor('India', unit).ranged} ranged`;
     expect(card.map((u) => u.label)).toEqual(['Stealth Bomber', 'Stealth Fighter', 'Hangars hold 3 aircraft']);
     const row = (name: string) => card.find((u) => u.label === name)!;
-    expect([row('Stealth Fighter').strength, ...row('Stealth Fighter').notes]).toEqual([ranged('StealthFighter'), 'strikes 7 tiles, guards 7', 'uses Silicon']);
-    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes and scouts anywhere on the map; only Stealth Fighters stop it', 'uses Silicon']);
+    expect([row('Stealth Fighter').strength, ...row('Stealth Fighter').notes]).toEqual([ranged('StealthFighter'), 'strikes 7 tiles, guards 7', 'costs 10 Silicon']);
+    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes and scouts anywhere on the map; only Stealth Fighters stop it', 'costs 10 Silicon']);
     expect([row('Stealth Fighter').upgradeFrom, row('Stealth Bomber').upgradeFrom]).toEqual(['Jet Fighter', 'Jet Bomber']);
     expect(card.some((u) => /can upgrade/.test(u.label))).toBe(false);
   });

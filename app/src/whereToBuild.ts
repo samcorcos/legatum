@@ -193,16 +193,14 @@ export function showsWhereToBuild(w: WhereToBuild): boolean {
 }
 
 /**
- * A city's reason, said for every city, for those without the building when some city has it (`some`), or for the
+ * A city's reason, said for every city, for those without the building, or for the
  * only one without it (`one`). A row's reason has no subject ("Needs a Bank first"); after "No city can build it now:"
  * it gets one.
  */
-function sharedReason(reason: string, some: boolean, one: boolean, supply: boolean): string {
+function sharedReason(reason: string, one: boolean, supply: boolean): string {
   // Supply and the count of a building are the empire's, not a city's.
   if (/\(you have \d+\)$/.test(reason) || (supply && reason.startsWith('Needs '))) return reason.replace(/^Needs /, 'you need ');
   if (one) return reason.replace(/^Needs /, 'it needs ').replace(/^[A-Z]/, (c) => c.toLowerCase());
-  // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
-  if (reason.startsWith('Its ')) return reason.replace(/^Its /, some ? 'their ' : 'every ');
   if (reason.startsWith('Needs ')) return reason.replace(/^Needs /, 'they need ').replace(/\(has (\d+)\)$/, '(each has $1)');
   return `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
 }
@@ -250,7 +248,7 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
     const reasons = [...new Set(without.map((s) => s.reason))];
     const shared = reasons.length === 1 ? reasons[0] : null;
     if (!shared) return { kind: 'none', text: none };
-    return { kind: 'none', text: `${none}: ${sharedReason(shared, some, !!only, without.every((s) => s.short))}`, reason: shared };
+    return { kind: 'none', text: `${none}: ${sharedReason(shared, !!only, without.every((s) => s.short))}`, reason: shared };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;

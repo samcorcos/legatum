@@ -413,7 +413,7 @@ it('renders standalone Trade offers without Peace or truce fallbacks in pending 
 
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   open();
-  expect(card().textContent).toContain('You get 1 Iron for 30 turns');
+  expect(card().textContent).toContain('You get 1 Iron.');
   expect(card().textContent).toMatch(/You pay 30/);
   expect(card().textContent).not.toMatch(/Peace|truce/);
 });

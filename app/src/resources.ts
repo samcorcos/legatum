@@ -3,12 +3,11 @@
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, resourceRevealedBy } from './data';
 import { INDUSTRY_INPUTS, isIndustryMode, unitIndustrySupplyKinds } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
-import { empireIfMet, PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
+import { PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
 import { possessiveName } from './plural';
 import { COST, costText, freeStock, KEPT } from './stockpile';
-import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
-import type { BuildingKind, Faction, Hex, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
+import type { BuildingKind, Faction, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
 
 export interface ResourceInfo {
   name: string;
@@ -267,40 +266,6 @@ export function nileYields(faction: Faction | string | undefined, y: Yields): Yi
   if (faction === 'Egypt') return { ...y, food: Math.floor((y.food * RULES.egyptNileFoodPercent) / 100), production: 0 };
   if (faction === 'Inca') return { ...y, production: y.production + Math.floor((y.production * RULES.incaMitaProductionPercent) / 100), gold: 0 };
   return y;
-}
-
-/** What the viewer has seen of a resource's deposits that it could still take: held by another empire, or nobody's. */
-export interface DepositSurvey {
-  /** The other empires holding one, by name, in seat order. */
-  empires: string[];
-  /** How many deposits those empires hold. */
-  held: number;
-  unclaimed: number;
-  /** The nearest unclaimed deposit to your nearest city (else unit), with the nearest of either kind for "Show on map". */
-  nearestUnclaimed: Hex | null;
-  nearest: Hex | null;
-}
-
-/** Where the deposits of a resource the viewer has seen lie. Your own team's deposits are not counted: they already pay you. */
-export function depositHolders(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width' | 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'cities' | 'units'>>, resource: Resource): DepositSurvey {
-  const team = view.players.find((p) => p.id === view.me)?.team;
-  const origins: Hex[] = [...(view.cities ?? []).filter((c) => c.owner === view.me).map((c) => c.pos), ...(view.cities?.some((c) => c.owner === view.me) ? [] : (view.units ?? []).filter((u) => u.owner === view.me).map((u) => u.pos))];
-  const away = (h: Hex) => (origins.length ? Math.min(...origins.map((o) => distance(o, h))) : 0);
-  const holders = new Set<number>();
-  let held = 0, unclaimed = 0;
-  let nearest: Hex | null = null, nearestUnclaimed: Hex | null = null;
-  view.tiles.forEach((t, i) => {
-    if (t.resource !== resource || !t.explored) return;
-    const hex = hexAt(i, view.width);
-    if (t.owner === null) {
-      unclaimed++;
-      if (!nearestUnclaimed || away(hex) < away(nearestUnclaimed)) nearestUnclaimed = hex;
-    } else if (t.owner !== view.me && view.players.find((p) => p.id === t.owner)?.team !== team) {
-      held++; holders.add(t.owner);
-    } else return;
-    if (!nearest || away(hex) < away(nearest)) nearest = hex;
-  });
-  return { empires: [...holders].sort((a, b) => a - b).map((id) => empireIfMet(view, id)), held, unclaimed, nearestUnclaimed, nearest };
 }
 
 const PEOPLES = new Set(Object.values(PEOPLE_NAME));

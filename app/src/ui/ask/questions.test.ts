@@ -135,11 +135,12 @@ it('says why an occupied city or one being razed has no builds to suggest', () =
 
 it('says how much Iron is left after this turn’s orders', () => {
   const c = withIron();
+  c.view.stockpiles = [stockRow('Iron', 14)];
   c.view.units = [soldier(c, { id: 901 }), soldier(c, { id: 902 })];
   const orders = [{ type: 'UpgradeSiege' as const, unit: 901 }];
-  expect(answer('iron', c).text[0]).toContain('have 1 to spare');
-  expect(answer('iron', { ...c, orders }).text[0]).toContain('have 0 to spare');
-  expect(answer('iron', { ...c, orders, errors: [{ index: 0, message: 'no' } as never] }).text[0]).toContain('have 1 to spare');
+  expect(answer('iron', c).text[0]).toContain('You have 14 Iron free');
+  expect(answer('iron', { ...c, orders }).text[0]).toContain('You have 4 Iron free');
+  expect(answer('iron', { ...c, orders, errors: [{ index: 0, message: 'no' } as never] }).text[0]).toContain('You have 14 Iron free');
 });
 
 it('never points at a unit whose card has no such button', () => {
@@ -336,7 +337,7 @@ it('with no soldier to equip, says to train one, where, and what Siege then take
   const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
   const { c, city } = oneCity(spearman);
   c.view.units = [soldier(c, { id: 901, kind: 'Scout', siege_offer: null })];
-  expect(answer('siege', c).text.join(' ')).toContain(`Train a Spearman in ${city.name}. Then select it in your territory and choose Siege. That uses 1 spare Iron.`);
+  expect(answer('siege', c).text.join(' ')).toContain(`Train a Spearman in ${city.name}. Then select it in your territory and choose Siege. That costs 10 Iron.`);
   expect(answer('siege', c).show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
   expect(answer('siege', c).next[0]).toBe('iron');
   // Already in training: no card to ring.

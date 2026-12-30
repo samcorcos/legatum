@@ -360,7 +360,7 @@ const GOALS: Type[] = ['MissionCompleted', 'MissionLost', 'CityCaptured', 'CityR
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-/** Views a fixture seldom has: nobody met, a teammate, twin factions, an ally, idle supply. */
+/** Views a fixture seldom has: nobody met, a teammate, twin factions, an ally. */
 function variants(before: PlayerView, after: PlayerView): { name: string; before: PlayerView | null; after: PlayerView }[] {
   const edit = (name: string, change: (v: PlayerView) => void) => {
     const views = { name, before: copy(before), after: copy(after) };

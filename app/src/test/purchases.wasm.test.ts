@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BUILDING_NAME, BUILDING_STATS, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS, greatWorkRequirement, unitStatsFor } from '../data';
-import { fromOffset, hexEq, neighbors, within } from '../hex';
+import { fromOffset, hexEq, within } from '../hex';
 import type { Breakdown, BuildingKind, Event, Order, ProductionItem, TechId, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { FixtureClient, beginWonder } from './fixtureEngine';

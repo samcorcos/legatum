@@ -73,7 +73,7 @@ export function improvementShortTitle(item: Extract<ProductionItem, { kind: 'Imp
 /**
  * Dormant: a resource you own that is known and not yet improved with its resource works. The one check behind the picker's
  * count, the map's faded medallion and dashed ring, and the tile card (legatum-ui: a status word
- * comes from one shared check). Strategic deposits count too: their supply works as soon as they are inside the borders, but the
+ * comes from one shared check). Strategic deposits count too: they pay each turn as soon as they are inside the borders, but the
  * tile's own yield waits for the Mine.
  */
 export const isDormant = (tile: Pick<TileView, 'resource' | 'owner' | 'improvement'>, me: number, faction?: string, known: readonly TechId[] = []): boolean =>
