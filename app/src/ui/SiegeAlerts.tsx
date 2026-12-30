@@ -128,9 +128,8 @@ function LastCityCard() {
   const view = useGame((s) => s.views?.[s.seat]);
   const select = useGame((s) => s.select);
   const held = view && !view.finished ? lastCitiesOccupied(view) : [];
-  const [city] = held;
-  if (!view || !city) return null;
-  const { title, danger, hope } = lastCityWarning(view, held);
+  if (!view || !held.length) return null;
+  const { title, danger, hope, city } = lastCityWarning(view, held);
   return <div className="siege-alerts" role="region" aria-label={title} data-testid="last-city-alert">
     <section className="siege-card last-city" data-city={city.id}>
       <header className="siege-head">

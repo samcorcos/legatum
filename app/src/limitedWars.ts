@@ -327,8 +327,8 @@ export function lastCitiesOccupied(view: PlayerView): CityView[] {
   if (view.players.find((p) => p.id === view.me)?.alive === false || view.cities.some((c) => c.owner === view.me && !isOccupied(c))) return [];
   return view.cities.filter((c) => c.occupied_from === view.me).sort((a, b) => Number(!!b.original_capital) - Number(!!a.original_capital) || a.id - b.id);
 }
-/** What the warning in This Turn says about them: what can end your game, and what can save it. */
-export function lastCityWarning(view: PlayerView, held: readonly CityView[]): { title: string; danger: string; hope: string } {
+/** What the warning in This Turn says about them: what can end your game, what can save it, and the city its button goes to. */
+export function lastCityWarning(view: PlayerView, held: readonly CityView[]): { title: string; danger: string; hope: string; city: CityView } {
   const one = held.length === 1, what = one ? held[0].name : 'your cities';
   const taker = held.find((c) => warFront(view, teamOf(view, c.owner) ?? -1)?.imposed_on) ?? held[0];
   const team = teamOf(view, taker.owner) ?? -1, who = upperFirst(headNameIfMet(view, team));
@@ -339,7 +339,8 @@ export function lastCityWarning(view: PlayerView, held: readonly CityView[]): { 
     title: one ? 'Your last city is occupied' : 'All your cities are occupied',
     danger: now ? `${who} may impose Peace this turn and keep ${all ? what : list(theirs.map((c) => c.name))}. ${all ? 'You would be out of the game.' : 'You are out of the game once Peace takes your last city.'}` : `If Peace takes ${what}, you are out of the game.`,
     hope: now ? `To stop that this turn, retake ${one ? 'it' : 'one'}, have an ally retake ${one ? 'it' : 'one'}, or found a city.`
-      : `Retake ${one ? 'it' : 'one'}, have an ally retake ${one ? 'it' : 'one'}, or sign a Peace that gives ${one ? 'it' : 'one'} back.`,
+      : `You stay in if you found a city or get ${one ? 'it' : 'one'} back before or at Peace.`,
+    city: taker,
   };
 }
 

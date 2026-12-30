@@ -47,6 +47,18 @@ it('opens a loaded save on the occupied last city, and says what can save it', a
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: 90 });
 });
 
+it('goes to the city its warning names, not to a capital another empire holds', () => {
+  const base = fallen(client.view(0)), [agra] = base.cities;
+  const team = base.players.find((p) => p.id === 1)!.team;
+  const limited = { target: 3, memory: 20, gold_percent: 20, conquests: [], wars: [{ enemy: team, imposed_on: true }] };
+  const capital = { ...agra!, id: 80, name: 'Delhi', owner: 2, original_capital: true };
+  const view = { ...base, cities: [capital, agra!], diplomacy: { ...base.diplomacy, limited } } as unknown as PlayerView;
+  act(() => { useGame.setState({ views: [view], seat: 0 }); root.render(<SiegeAlerts />); });
+  expect(alert()?.textContent).toContain('keep Agra.');
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Go to Agra"]')!.click());
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: 90 });
+});
+
 it('opens a joined online game there, and a new turn shows the warning without moving the map', () => {
   const sockets: FakeSocket[] = [];
   vi.stubGlobal('WebSocket', class extends FakeSocket { constructor(url: string) { super(url); sockets.push(this); } });
