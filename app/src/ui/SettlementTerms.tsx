@@ -1,5 +1,5 @@
-// Limited wars (Beta): the cities a Peace settles, as the peace table's body. One component for the desktop plate
-// (celebrate/SettlementTable.tsx) and the phone page (mobile/pages/race/SettlementPage.tsx), which frame it.
+// Limited wars (Beta): the cities a Peace settles, as the peace table's body. Framed by the
+// plate in celebrate/SettlementTable.tsx.
 import { useState } from 'react';
 import { backlashText, noDealText, wearinessParts } from '../limitedWars';
 import type { SettlementDraft } from '../settlementDraft';

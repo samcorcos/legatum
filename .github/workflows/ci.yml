@@ -5,7 +5,7 @@ name: CI
 #   the 9-crate `platform` group, 5m+ `wasm-opt`, serial `map-3d` (10.5m + macOS queue), uncached
 #   WebP builds, slow scrub, and full-history `changes` checkouts still left PR CI at 27-43m.
 # - Now: blobless `changes` checkout, `ubuntu-24.04-arm` + `mold` + `ci-test` (`opt-level = 1`, 128 CGU)
-#   across 8 balanced Rust groups (`native-lib`/`native-tests` split), parallel `wasm-engine` + `wasm-map`
+#   across 8 balanced Rust groups, parallel `wasm-engine` + `wasm-map`
 #   jobs (`wasm-ci`, `lto = "off"`, no `wasm-opt`, master-saved pruned exact-input WASM cache, plus
 #   pre-generated `THIRD_PARTY_LICENSES.txt` in `wasm-map` so downstream browser jobs skip `rustup` and
 #   crates.io downloads; production `deploy-web.yml` still ships full `wasm-release` + `wasm-opt`),

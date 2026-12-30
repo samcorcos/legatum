@@ -71,7 +71,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
         const unit = document.querySelector('.unit-panel')!.getBoundingClientRect();
         const turn = document.querySelector('.seatbar')!.getBoundingClientRect();
         if (intersects(unit, turn)) issues.push('unit actions covered by This Turn');
-        for (const el of document.querySelectorAll('.settle-persistent-legend, .map-touch-card, .settlement-card')) {
+        for (const el of document.querySelectorAll('.map-touch-card, .settlement-card')) {
           if (!visible(el)) continue;
           const b = el.getBoundingClientRect();
           if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) issues.push(`${el.className} offscreen`);

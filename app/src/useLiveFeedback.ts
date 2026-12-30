@@ -92,8 +92,8 @@ export function liveFeedbackView(snap: LiveFeedbackSnapshot, last: LiveFeedbackE
 }
 
 /**
- * Shared controller lifecycle for desktop `LiveFeedbackPill` and phone `LiveFeedbackChip`.
- * Starts synchronously inside `startWithGesture()` so mobile/desktop browsers preserve the
+ * Controller lifecycle for `LiveFeedbackPill`.
+ * Starts synchronously inside `startWithGesture()` so browsers preserve the
  * user-gesture requirement for microphone prompts (#1920).
  */
 export function useLiveFeedback() {

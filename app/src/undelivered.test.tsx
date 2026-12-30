@@ -2,7 +2,7 @@
 // Trade that doesn't arrive (#3695): its card, its pill and its words, and nothing about what blocks the road.
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it } from 'vitest';
-import { TradeAlertPill, TradeAlerts } from './ui/TradeAlerts';
+import { TradeAlerts } from './ui/TradeAlerts';
 import { useGame } from './store';
 import type { PlayerView } from './types';
 import { activeFoodLines } from './deals';
@@ -39,7 +39,7 @@ it('counts Gold and Food a cut road stops, and ends with the deal', () => {
 
 it('shows nothing while trade flows', () => {
   const v = view({ ...food, blocked_partners: undefined });
-  const { container } = render(<><TradeAlerts view={v} /><TradeAlertPill view={v} /></>);
+  const { container } = render(<TradeAlerts view={v} />);
   expect(container.innerHTML).toBe('');
 });
 

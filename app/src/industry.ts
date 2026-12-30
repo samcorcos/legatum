@@ -36,9 +36,6 @@ export const CORRIDOR_BUILDINGS: readonly BuildingKind[] = ['Workshop', 'Forge',
 
 const CORRIDOR_BUILDING_SET = new Set<BuildingKind>(CORRIDOR_BUILDINGS);
 
-/** Plain-language summary for Egypt's 0-Production Workshop/Forge/Factory cards in Industry (Beta). */
-export const EGYPT_INDUSTRY_NOTE = '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
-
 /** The strategic resources behind each good, through every step (core `stockpile::recipe`). */
 export const INDUSTRY_INPUTS: Partial<Record<SupplyKind, readonly Resource[]>> = {
   Steel: ['Iron'],
@@ -46,8 +43,6 @@ export const INDUSTRY_INPUTS: Partial<Record<SupplyKind, readonly Resource[]>> =
   Machines: ['Iron', 'Oil'],
   Microchips: ['Iron', 'Oil', 'Silicon'],
 };
-
-export const GOODS: readonly ManufacturedGood[] = ['Steel', 'Munitions', 'Machines', 'Microchips'];
 
 export const isCorridorBuilding = (building: BuildingKind): boolean => CORRIDOR_BUILDING_SET.has(building);
 

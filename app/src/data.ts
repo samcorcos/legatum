@@ -909,7 +909,7 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
 }
 
 /** Show the payoff before the player can build any of the units. */
-export function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
+function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
   if (good === 'Microchips') return `Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost ${COST} Microchips.`;
   const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank' } as const;
   const tech = unitRequires(first[good], true);

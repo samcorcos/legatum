@@ -7,7 +7,6 @@ vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_FEEDBACK_URL', 'https://feedback.exa
 import { parse } from '../../../infra/feedback/src/issue';
 import type { GameClient } from '../client';
 import { factionName } from '../data';
-import { FeedbackPage } from '../mobile/pages/FeedbackPage';
 import { feedbackDetails, feedbackForm } from '../sendFeedback';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
@@ -31,8 +30,8 @@ const box = () => screen.getByRole('textbox') as HTMLTextAreaElement;
 const post = () => screen.getByRole('button', { name: 'Post publicly' });
 const facts = () => Object.fromEntries(feedbackDetails(useGame.getState()).map(([key, , value]) => [key, value]));
 
-it.each([['the dialog', FeedbackDialog], ['the phone page', FeedbackPage]])('%s says it is public, shows all it sends, and links to the issue in a new tab', async (_name, Form) => {
-  const { container } = render(<Form onClose={vi.fn()} />);
+it('says it is public, shows all it sends, and links to the issue in a new tab', async () => {
+  const { container } = render(<FeedbackDialog onClose={vi.fn()} />);
   expect(container.textContent).toContain('This will be public.');
   expect((post() as HTMLButtonElement).disabled).toBe(true);
   await userEvent.type(box(), 'More maps please');
@@ -63,14 +62,12 @@ it('keeps the words when sending fails, also after closing', async () => {
   expect(box().value).toBe('Lost?');
 });
 
-const FORMS = [['the dialog', FeedbackDialog, 'Close (Esc)'], ['the phone page', FeedbackPage, 'Keep playing']] as const;
-it.each(FORMS)('%s closed while posting comes back to the same post, then its link, once', async (_name, Form, back) => {
+it('closed while posting comes back to the same post, then its link, once', async () => {
   let answer!: (r: Response) => void;
   fetched.mockImplementation(() => new Promise((done) => { answer = done; }));
-  const open = () => { const onClose = vi.fn(() => shown.unmount()); const shown = render(<Form onClose={onClose} />); return onClose; };
+  const open = () => { const onClose = vi.fn(() => shown.unmount()); const shown = render(<FeedbackDialog onClose={onClose} />); return onClose; };
   const leave = async (onClose: ReturnType<typeof open>) => {
-    const button = screen.queryByTitle(back) ?? screen.getByRole('button', { name: back });
-    await userEvent.click(button);
+    await userEvent.click(screen.getByTitle('Close (Esc)'));
     expect(onClose).toHaveBeenCalledOnce();
   };
   let closed = open();
@@ -91,16 +88,16 @@ it.each(FORMS)('%s closed while posting comes back to the same post, then its li
   expect(fetched).toHaveBeenCalledOnce();
 });
 
-it.each(FORMS)('%s shows a failure that came while it was closed', async (_name, Form) => {
+it('shows a failure that came while it was closed', async () => {
   let answer!: (r: Response) => void;
   fetched.mockImplementation(() => new Promise((done) => { answer = done; }));
-  const { unmount } = render(<Form onClose={vi.fn()} />);
+  const { unmount } = render(<FeedbackDialog onClose={vi.fn()} />);
   await userEvent.type(box(), 'Still here');
   await userEvent.click(post());
   unmount();
   answer(Response.json({ error: 'today' }, { status: 429 }));
   await waitFor(() => expect(feedbackForm.getState().trouble).toBeTruthy());
-  render(<Form onClose={vi.fn()} />);
+  render(<FeedbackDialog onClose={vi.fn()} />);
   expect(screen.getByRole('alert').textContent).toContain('try again tomorrow');
   expect(box().value).toBe('Still here');
 });
@@ -115,18 +112,15 @@ it.each([
   ['an unsure server', async () => Response.json({ error: 'unsure' }, { status: 502 }), true],
   ['a refusal', async () => Response.json({ error: 'failed' }, { status: 502 }), false],
 ] as const)('after %s, says whether it may have been posted', async (_name, answer, check) => {
-  for (const Form of [FeedbackDialog, FeedbackPage]) {
-    fetched.mockImplementation(answer);
-    const { unmount } = render(<Form onClose={vi.fn()} />);
-    feedbackForm.setState({ ...feedbackForm.getInitialState(), text: 'Hello?' });
-    await waitFor(() => expect((post() as HTMLButtonElement).disabled).toBe(false));
-    await userEvent.click(post());
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain(check ? 'Check GitHub before posting again' : 'could not be sent');
-    expect(alert.querySelector('a')?.target).toBe(check ? '_blank' : undefined);
-    expect(box().value).toBe('Hello?');
-    unmount();
-  }
+  fetched.mockImplementation(answer);
+  render(<FeedbackDialog onClose={vi.fn()} />);
+  feedbackForm.setState({ ...feedbackForm.getInitialState(), text: 'Hello?' });
+  await waitFor(() => expect((post() as HTMLButtonElement).disabled).toBe(false));
+  await userEvent.click(post());
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain(check ? 'Check GitHub before posting again' : 'could not be sent');
+  expect(alert.querySelector('a')?.target).toBe(check ? '_blank' : undefined);
+  expect(box().value).toBe('Hello?');
 });
 
 it('the server takes the details of every people, map and kind of game', () => {

@@ -486,7 +486,7 @@ fn setup(seed: u64) -> GameSetup {
 }
 
 #[test]
-fn mapgen_places_fair_guarantees_and_borderland_era_resources() {
+fn mapgen_places_fair_guarantees_and_late_resource_fields() {
     for seed in 1..=60 {
         let s = setup(seed);
         let (map, starts) = mapgen::generate(&s);
@@ -509,10 +509,10 @@ fn mapgen_places_fair_guarantees_and_borderland_era_resources() {
         );
         assert!(count(Resource::Iron) >= starts.len(), "seed {seed}");
         assert!(count(Resource::Copper) >= starts.len(), "seed {seed}");
-        for r in placement::BORDERLAND {
+        for r in placement::FIELD_RESOURCES {
             assert_eq!(
                 count(r),
-                placement::border_target(land, starts.len()),
+                placement::field_target(land, starts.len(), r),
                 "seed {seed}: {r:?}"
             );
         }

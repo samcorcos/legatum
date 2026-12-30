@@ -7,8 +7,6 @@ import { clearBand, MIN_CARD_BAND } from './clearBand';
 import { HEX_SIZE } from './grid';
 
 export interface SettleInspectorPlace {
-  /** A phone shows the card at the foot instead: nothing to place. */
-  phone: boolean;
   /** The inspected tile (the touch card's), and whether its site card is open. */
   hex: Hex | null;
   open: boolean;
@@ -20,14 +18,14 @@ export interface SettleInspectorPlace {
 }
 
 /** Places the card while it is open. Returns a ref holding the placing function: call it when the camera moves. */
-export function useSettleInspector({ phone, hex, open, inspectorRef, wrapRef, toScreen, zoom }: SettleInspectorPlace): MutableRefObject<(() => void) | null> {
+export function useSettleInspector({ hex, open, inspectorRef, wrapRef, toScreen, zoom }: SettleInspectorPlace): MutableRefObject<(() => void) | null> {
   const placeInspector = useRef<(() => void) | null>(null);
   const live = useRef({ toScreen, zoom });
   live.current = { toScreen, zoom };
   useLayoutEffect(() => {
     const inspector = inspectorRef.current, wrap = wrapRef.current;
     placeInspector.current = null;
-    if (phone || !hex || !open || !inspector || !wrap) return;
+    if (!hex || !open || !inspector || !wrap) return;
     // Desktop: beside the inspected hex (over it or its units only as a last resort), in a band clear of the
     // story above and the command dock below. Only when neither side fits (a cramped iPad
     // layout), fall back to the centred slot between the story and the dock, or, when that is too
@@ -109,6 +107,6 @@ export function useSettleInspector({ phone, hex, open, inspectorRef, wrapRef, to
     };
     follow();
     return () => { cancelAnimationFrame(frame); resize.disconnect(); placeInspector.current = null; };
-  }, [phone, hex?.q, hex?.r, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hex?.q, hex?.r, open]); // eslint-disable-line react-hooks/exhaustive-deps
   return placeInspector;
 }

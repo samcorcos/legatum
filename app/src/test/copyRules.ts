@@ -205,7 +205,7 @@ export const MAX_SENTENCE_WORDS = 30;
 
 /**
  * A refusal says what failed, then what to do, in about 12 words (#2131: a 24-word wild camp refusal ran five lines
- * on a 320 px phone). The source check counts a `{}` placeholder as one word, so a long empire name still fits.
+ * in a narrow window). The source check counts a `{}` placeholder as one word, so a long empire name still fits.
  */
 export const MAX_REFUSAL_WORDS = 16;
 

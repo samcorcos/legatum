@@ -138,47 +138,6 @@ for (const touch of [false, true]) test(`${touch ? 'touch' : 'mouse'}: a long re
   await context.close();
 });
 
-for (const [width, height] of [[390, 664], [320, 568]]) test(`phone ${width}: a watcher picks whose view to see, and no line says "your"`, async ({ browser, baseURL, watchErrors }) => {
-  const context = await browser.newContext({ baseURL, viewport: { width: width!, height: height! }, hasTouch: true, isMobile: true });
-  watchErrors(context);
-  await context.addInitScript(skipPeopleIntro);
-  const page = await context.newPage();
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /Single Player|Solo|New game/i }).first().tap();
-  await page.getByTestId('setup-more').tap();
-  await page.getByRole('radio', { name: 'Watch' }).tap();
-  await page.getByText(/^Watch AI vs AI/).tap();
-  await expect(page.getByTestId('playback-perspective')).toBeVisible({ timeout: 60_000 });
-  // God view is nobody's: the menu's head names no empire and shows no portrait.
-  await page.getByTestId('menu-medallion').tap();
-  const menu = page.getByTestId('menu-sheet');
-  await expect(menu.getByRole('heading')).toHaveText('God view');
-  await expect(menu.locator('.m-menu-portrait')).toHaveCount(0);
-  await menu.getByRole('button', { name: 'Close menu' }).tap();
-  // Nor do the top row and the rail show one empire's Gold, Research or supplies.
-  await expect(page.locator('.m-treasury, .m-research, .m-coin')).toHaveCount(0);
-  await page.getByTestId('playback-perspective').tap();
-  // The sheet stands on the screen, not inside the playback bar: its rows can be read and tapped.
-  const sheet = page.getByTestId('perspective-sheet');
-  await expect(sheet.getByRole('radio', { name: /God view/ })).toBeInViewport({ ratio: 1 });
-  await sheet.getByRole('radio').nth(1).tap();
-  await expect(sheet).toHaveCount(0);
-  // Through one empire's eyes its Gold and Research are back, and the menu's Cities row is that empire's, not "yours".
-  await expect(page.locator('.m-top .m-treasury')).toBeVisible();
-  await expect(page.locator('.m-top .m-research')).toBeVisible();
-  await page.getByTestId('menu-medallion').tap();
-  await expect(menu.getByTestId('menu-cities')).toContainText('Cities and army');
-  await expect(menu.getByTestId('menu-cities')).not.toContainText(/your/i);
-  await menu.getByRole('button', { name: 'Close menu' }).tap();
-  await page.evaluate(() => {
-    const s = (window as unknown as GameWindow).legatum.getState();
-    s.select({ kind: 'city', id: s.views![s.seat]!.cities[0]!.id });
-  });
-  await expect(page.getByTestId('city-look')).toBeVisible();
-  await expect(page.getByTestId('city-look')).not.toContainText(/your|teammate/i);
-  await context.close();
-});
-
 test('touch tablet: the city numbers, turn buttons, research and unit orders keep their labels inside', async ({ browser, baseURL, watchErrors }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
   watchErrors(context);

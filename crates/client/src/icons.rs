@@ -1,5 +1,5 @@
 //! The web's names of its engraved icons (`app/src/data.ts`): `unitIconName`, `buildingIconName` and `itemIcon`. The map
-//! and the native screens draw them from `icons/<name>.svg`.
+//! draws them from `icons/<name>.svg`.
 
 use legatum_core::types::ImprovementKind;
 use legatum_core::{BuildingKind, Faction, IndustryProject, ProductionItem, UnitKind};

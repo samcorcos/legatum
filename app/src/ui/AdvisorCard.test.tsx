@@ -1,16 +1,14 @@
 // @vitest-environment happy-dom
-import { tableStandIn } from '../map/tableStandIn';
-import { Board } from '../map/view';
 import { act } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
-import { itemKey, TECH_NAME } from '../data';
+import { itemKey } from '../data';
 import { useMissionsUi } from '../missions/state';
 import { useGame } from '../store';
-import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
+import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
+import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardCovers, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
 import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { neighbors } from '../hex';
 import { setTouchInfo } from '../map/mapTouch';
@@ -20,11 +18,6 @@ import { NORMAL, setStance, useStance } from '../map/stance';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
-import { UnitTray } from '../mobile/trays/UnitTray';
-import { PromotionTray } from '../mobile/trays/PromotionTray';
-import { CitySurface } from '../mobile/trays/CityTray';
-import { UnitPage } from '../mobile/pages/UnitPage';
-import { ResearchPage } from '../mobile/pages/research/ResearchPage';
 import { TechTree } from './TechTree';
 
 let view: PlayerView;
@@ -169,45 +162,6 @@ it('keeps the usual gap around the Build ring', () => {
   expect(ring.classList.contains('advisor-ring--inset')).toBe(false);
 });
 
-it('leaves the scroll to the player once a phone\'s build has had its ring (issue 2131)', () => {
-  vi.useFakeTimers();
-  try {
-    render(<div className="game mobile-game"><div className="city-panel"><div className="production-choice" data-item="b:Granary"><button className="prod">Build Granary</button></div></div></div>);
-    const button = screen.getByText('Build Granary');
-    const scroll = button.scrollIntoView = vi.fn();
-    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 406, 366, 60));
-    // Not in view yet: it is brought there.
-    const hit = vi.spyOn(document, 'elementFromPoint').mockReturnValue(null);
-    render(<AdvisorRing target={{ kind: 'control', name: 'build', value: 'b:Granary' }} still />);
-    act(() => { vi.advanceTimersByTime(1500); });
-    expect(scroll).toHaveBeenCalled();
-    hit.mockReturnValue(button);
-    act(() => { vi.advanceTimersByTime(100); });
-    expect(screen.getByTestId('advisor-ring')).toBeTruthy();
-    // The player opens Raze further down, and the build leaves the view.
-    scroll.mockClear();
-    hit.mockReturnValue(null);
-    act(() => { vi.advanceTimersByTime(4000); });
-    expect(screen.queryByTestId('advisor-ring')).toBeNull();
-    expect(scroll).not.toHaveBeenCalled();
-  } finally { vi.useRealTimers(); }
-});
-
-it('opens the phone sheet that holds a control, also when the sheet comes after the first tries', () => {
-  vi.useFakeTimers();
-  try {
-    render(<div className="game mobile-game" />);
-    render(<AdvisorRing target={{ kind: 'control', name: 'automate' }} still />);
-    act(() => { vi.advanceTimersByTime(700); });
-    const host = document.createElement('div'), open = vi.fn();
-    host.setAttribute('data-advisor-expand', '');
-    host.addEventListener('advisor-expand', open);
-    document.querySelector('.mobile-game')!.append(host);
-    act(() => { vi.advanceTimersByTime(1000); });
-    expect(open).toHaveBeenCalledTimes(1);
-  } finally { vi.useRealTimers(); }
-});
-
 it('draws the ring on an Improve button\'s edge, so it stays off the heading above (issue 2522)', () => {
   render(<div className="unit-panel"><div className="improve-row"><button className="act">Upgrade to Stealth Fighter</button></div></div>);
   const button = screen.getByText('Upgrade to Stealth Fighter');
@@ -300,11 +254,6 @@ it('rings the city panel\'s Buy a tile button', () => {
   expect(targetElement({ kind: 'control', name: 'buyTile' })?.textContent).toBe('Buy a tile · from 50 Gold');
 });
 
-it('rings the phone aim tray\'s filled button once a tile is previewed', () => {
-  render(<section data-testid="city-placement"><button data-testid="city-placement-cancel">Cancel</button><button data-testid="aim-confirm">Buy</button></section>);
-  expect(targetElement({ kind: 'control', name: 'buyConfirm' })?.textContent).toBe('Buy');
-});
-
 it('rings the Buy button of a city purchase', () => {
   render(<div className="city-panel"><button data-testid="buy-city-offer">Buy Pylos (400 Gold)</button></div>);
   expect(targetElement({ kind: 'control', name: 'buyCity' })?.textContent).toBe('Buy Pylos (400 Gold)');
@@ -320,27 +269,22 @@ it('rings the Buy button of the build the tip names, opening a folded unit line 
 it('follows the visible disclosure and then the requested production action', () => {
   const { container } = render(<div className="city-panel">
     <details className="unit-line"><summary>Also: Spearman</summary>
-      <details className="prod-picker-row"><summary className="prod-disclosure">Spearman</summary>
-        <div className="production-choice" data-item="u:Spearman">
-          <button className="prod">Build</button><button className="queue-add">Queue</button><button className="btn-buy">Buy</button>
-        </div>
-      </details>
+      <div className="production-choice" data-item="u:Spearman">
+        <button className="prod">Build</button><button className="queue-add">Queue</button><button className="btn-buy">Buy</button>
+      </div>
     </details>
   </div>);
-  const [line, row] = container.querySelectorAll('details');
+  const line = container.querySelector('details')!;
   const build = { kind: 'control', name: 'build', value: 'u:Spearman' } as const;
   expect(targetElement(build)?.textContent).toBe('Also: Spearman');
+  expect(stepInstruction({ instruction: 'Tap Build.', target: build }, targetElement(build))).toContain('Open the highlighted row');
   line.open = true;
-  expect(targetElement(build)?.textContent).toBe('Spearman');
-  row.open = true;
   expect(targetElement(build)?.textContent).toBe('Build');
   expect(targetElement({ ...build, name: 'queueBuild' })?.textContent).toBe('Queue');
   expect(targetElement({ ...build, name: 'buyItem' })?.textContent).toBe('Buy');
-  row.open = false;
-  expect(stepInstruction({ instruction: 'Tap Build.', target: build }, targetElement(build))).toContain('Open the highlighted row');
 });
 
-it("targets desktop Diplomacy and the shell's race pill", () => {
+it('targets Diplomacy in the rivals footer, or the toggle that opens it, and shows the garrison lesson', () => {
   const desktop = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);
   expect(targetElement({ kind: 'control', name: 'diplomacy' })?.textContent).toBe('Diplomacy');
   desktop.unmount();
@@ -352,14 +296,11 @@ it("targets desktop Diplomacy and the shell's race pill", () => {
   city.occupation_lock = rival.id;
   view.turn = 5;
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], turnSkipped: EMPTY_TURN_SCOPE });
-  const phone = render(<><button className="m-race" data-advisor-target="race">Victory race</button><Advisor /></>);
+  const lesson = render(<Advisor />);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('garrisonLock');
   expect(card.textContent).toContain('It cannot leave or shoot until Peace');
-  expect(targetElement({ kind: 'control', name: 'race' })?.className).toBe('m-race');
-  expect(targetElement({ kind: 'control', name: 'diplomacy' })?.className).toBe('m-race');
-  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.className).toBe('m-race');
-  phone.unmount();
+  lesson.unmount();
 
   // At 1000x600 Rivals is collapsed behind the small toggle: the instruction names opening Rivals first (#2805).
   const collapsed = render(<div className="game"><section className="panel vp"><button data-testid="leader-ribbon-toggle">▼</button></section></div>);
@@ -602,49 +543,13 @@ it('hides discovery lessons during unrelated wonder placement', () => {
   expect(screen.queryByTestId('advisor')).toBeNull();
 });
 
-it('skips the welcome card on phone, marks welcome seen, and carries the pan/zoom line on the first live step', () => {
-  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px') || q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
+it('skips the welcome card on a touch screen, marks welcome seen, and carries the pan/zoom line on the first live step', () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
   render(<div className="game"><Advisor /></div>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).not.toBe('welcome');
   expect(card.textContent).toContain('Drag to move the map. Pinch to zoom.');
   expect(useAdvisor.getState().seen).toContain('welcome');
-});
-
-it('brings a marked tile into view with the selected unit when a phone can show both', () => {
-  // Four tiles apart on one row at zoom 0.9 is 224 px: a 390 px phone shows both whole.
-  const map = { x: 900, y: 400, zoom: 0.9, w: 390, h: 664 };
-  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, map, 390, 664)).toEqual({ q: 32, r: 8 });
-  // Too far apart for the screen, or no unit in hand: the tile itself.
-  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, map, 320, 568)).toEqual({ q: 34, r: 8 });
-  expect(tileJump({ q: 30, r: 14 }, { q: 30, r: 8 }, map, 390, 664)).toEqual({ q: 30, r: 14 });
-  expect(tileJump({ q: 34, r: 8 }, null, map, 390, 664)).toEqual({ q: 34, r: 8 });
-  // Turned a quarter round, the row runs up the leaned 3D table and the same two tiles are too far apart that way.
-  const table = (turn: number, lean = 50) => ({ ...map, x: 2050, y: 432, table: { lean, turn, board: new Board(tableStandIn(60, 40, 0)) } });
-  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, table(0), 390, 664)).toEqual({ q: 32, r: 8 });
-  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, table(90, 90), 390, 664)).toEqual({ q: 34, r: 8 });
-});
-
-it("on the phone shell's unit tray the ring finds the orb, and what has no orb is found behind More", () => {
-  const tray = document.body.appendChild(document.createElement('div'));
-  tray.setAttribute('data-advisor-actions', '');
-  for (const [key, label] of [['explore', 'Explore'], ['upgrade', 'Upgrade'], ['siege', 'Siege'], ['heal', 'Heal'], ['more', 'More']]) {
-    const b = tray.appendChild(document.createElement('button'));
-    b.dataset.advisorAction = key;
-    b.textContent = label;
-  }
-  const control = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
-  const says = (name: string, instruction: string) => stepInstruction({ instruction, target: control(name) }, targetElement(control(name)));
-  for (const name of ['explore', 'upgrade', 'siege', 'heal']) expect(targetElement(control(name))?.dataset.advisorAction).toBe(name);
-  expect(says('explore', 'Tap Auto-explore.')).toBe('Tap Explore.');
-  expect(says('upgrade', 'Tap Upgrade to Swordsman.')).toBe('Tap Upgrade.');
-  expect(says('siege', 'Tap Siege.')).toBe('Tap Siege.');
-  expect(says('heal', 'Tap Heal.')).toBe('Tap Heal.');
-  for (const name of ['autoFire', 'pillage']) expect(targetElement(control(name))?.dataset.advisorAction).toBe('more');
-  expect(says('autoFire', 'Tap Auto-fire from city.')).toBe('Tap More, then Auto-fire from city.');
-  tray.remove();
-  // Without a tray (desktop, the old phone layout) nothing changes: no button, no ring.
-  expect(targetElement(control('autoFire'))).toBeNull();
 });
 
 it("on the desktop frame the ring lands on the strip's faces, and a control inside the Victory race is one click further", () => {
@@ -660,170 +565,6 @@ it("on the desktop frame the ring lands on the strip's faces, and a control insi
   expect(says('rivalRow', 'Click Rome in the leader ribbon to open Diplomacy.', '1')).toBe('Click the faces at the top right. Click Rome in the leader ribbon to open Diplomacy.');
   expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Tap the faces at the top right. Open the Victory race, then tap Join the coalition.');
   faces.remove();
-});
-
-it("in the phone shell a rival's row and the coalition are on the Victory race page: the pill opens it, then the row itself", () => {
-  const pill = document.body.appendChild(document.createElement('button'));
-  pill.className = 'm-fl m-plq m-race';
-  pill.setAttribute('data-advisor-target', 'race');
-  const control = (name: string, value?: string) => ({ kind: 'control', name, value } as Parameters<typeof targetElement>[0]);
-  const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: control(name, value) }, targetElement(control(name, value)));
-  const peace = 'Open the Victory race and tap Diplomacy on Rome, then tap Make a deal and pick Peace.';
-  // Closed: the ring is on the race pill, and the empire's row has no Diplomacy button.
-  expect(targetElement(control('rivalRow', '1'))).toBe(pill);
-  expect(says('rivalRow', peace, '1')).toBe('Open the Victory race and tap Rome, then tap Make a deal and pick Peace.');
-  expect(says('rivalRow', 'Tap the Victory race, then Diplomacy on Rome.', '1')).toBe('Tap the Victory race, then Rome.');
-  expect(says('diplomacy', 'Tap the Victory race, Diplomacy on any empire, then Quick deals.')).toBe('Tap the Victory race, then Quick deals.');
-  expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Open the Victory race, then tap Join the coalition.');
-  // Open: the ring is on Rome's row and on the dock's button, one tap each.
-  const page = document.body.appendChild(document.createElement('section'));
-  page.className = 'm-rpage';
-  const row = page.appendChild(document.createElement('button'));
-  row.className = 'm-vr-row';
-  row.dataset.rivalTeam = '1';
-  const join = page.appendChild(document.createElement('button'));
-  join.setAttribute('data-advisor-target', 'coalition');
-  expect(targetElement(control('rivalRow', '1'))).toBe(row);
-  expect(says('rivalRow', peace, '1')).toBe('Tap Rome, then tap Make a deal and pick Peace.');
-  expect(says('rivalRow', 'Tap the Victory race, Diplomacy on Rome, then Make a deal.', '1')).toBe('Tap Rome, then Make a deal.');
-  const deals = page.appendChild(document.createElement('button'));
-  deals.setAttribute('data-advisor-target', 'quick-deals');
-  expect(targetElement(control('diplomacy'))).toBe(deals);
-  expect(says('diplomacy', 'Tap the Victory race, Diplomacy on any empire, then Quick deals.')).toBe('Tap Quick deals.');
-  expect(targetElement(control('coalition'))).toBe(join);
-  expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Tap Join the coalition.');
-  page.remove();
-  pill.remove();
-});
-
-it("in the phone shell a diplomacy tip's second step rings the empire page's own Make a deal or Give Gold, never a row under it", () => {
-  const pill = document.body.appendChild(document.createElement('button'));
-  pill.className = 'm-fl m-plq m-race';
-  pill.setAttribute('data-advisor-target', 'race');
-  const control = (name: string, value?: string) => ({ kind: 'control', name, value } as Parameters<typeof targetElement>[0]);
-  const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: control(name, value) }, targetElement(control(name, value)));
-  const race = document.body.appendChild(document.createElement('section'));
-  race.className = 'm-rpage';
-  const row = race.appendChild(document.createElement('button'));
-  row.className = 'm-vr-row';
-  row.dataset.rivalTeam = '1';
-  const join = race.appendChild(document.createElement('button'));
-  join.setAttribute('data-advisor-target', 'coalition');
-  // Rome's page over the race: its dock's buttons are the targets; the row and the coalition below are not.
-  const empire = document.body.appendChild(document.createElement('section'));
-  empire.className = 'm-rpage m-empire';
-  empire.dataset.team = '1';
-  const back = empire.appendChild(document.createElement('button'));
-  back.className = 'm-ep-back';
-  const deal = empire.appendChild(document.createElement('button'));
-  deal.setAttribute('data-advisor-target', 'make-deal');
-  const gift = empire.appendChild(document.createElement('button'));
-  gift.setAttribute('data-advisor-target', 'give-gold');
-  expect(targetElement(control('makeDeal', '1'))).toBe(deal);
-  expect(says('makeDeal', 'Tap Make a deal and pick Peace.', '1')).toBe('Tap Make a deal and pick Peace.');
-  expect(says('makeDeal', 'Tap Make a deal and pick Peace.', '1')).not.toMatch(/Rome/);
-  expect(targetElement(control('giveGold', '1'))).toBe(gift);
-  expect(targetElement(control('coalition'))).not.toBe(join);
-  // Another empire's page on top: the step to Rome's row goes through its back control first.
-  empire.dataset.team = '2';
-  expect(targetElement(control('makeDeal', '1'))).toBe(back);
-  expect(targetElement(control('rivalRow', '1'))).toBe(back);
-  expect(says('rivalRow', 'Peace with Rome: tap the Victory race.', '1')).toBe('Tap back, then tap Rome.');
-  // A narrow window with a mouse gets the shell too: the step keeps the mouse's verb.
-  expect(says('rivalRow', 'Peace with Rome: click the Victory race.', '1')).toBe('Click back, then click Rome.');
-  // Back on the race: the row again, then "Tap Rome."
-  empire.remove();
-  expect(targetElement(control('makeDeal', '1'))).toBe(row);
-  expect(says('rivalRow', 'Peace with Rome: tap the Victory race.', '1')).toBe('Tap Rome to make Peace.');
-  race.remove();
-  pill.remove();
-});
-
-it("names the phone shell's own orbs for an idle unit, and sends what the tray lacks through More", () => {
-  const unit = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
-  act(() => useGame.getState().select({ kind: 'unit', id: unit.id }));
-  render(<UnitTray unit={unit} view={view} onMore={() => {}} />);
-  const labels = [...document.querySelectorAll('[data-advisor-actions] button[data-advisor-action]')].map((b) => b.childNodes[b.childNodes.length - 1]?.textContent);
-  expect(labels).toContain('Fortify');
-  expect(labels).toContain('Skip turn');
-  const target = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
-  const says = (name: string, instruction: string) => stepInstruction({ instruction, target: target(name) }, targetElement(target(name)));
-  // The idle step's two orders are both orbs, by the names on them.
-  expect(targetElement(target('fortify'))?.dataset.advisorAction).toBe('fortify');
-  expect(says('fortify', 'Tap Fortify, or move it, or tap Skip this turn.')).toBe('Tap Fortify, or move it, or tap Skip turn.');
-  // No enemy in range, so no Ranged Attack orb; naming a unit and Move are only on the unit page, behind More.
-  for (const name of ['ranged', 'renameVeteran', 'move']) expect(targetElement(target(name))?.dataset.advisorAction).toBe('more');
-  expect(says('renameVeteran', 'Tap Name unit.')).toBe('Tap More, then Name unit.');
-  // A step onto a tile that holds your own unit: Move first (behind More), then only the tile once the map is aiming.
-  const onto = { instruction: 'Tap Move or attack, then tap Athens.', target: { kind: 'tile' as const, hex: { q: 1, r: 1 } } };
-  const first = shellMoveStep(onto, false);
-  expect(first.target).toEqual({ kind: 'control', name: 'move' });
-  expect(stepInstruction(first, targetElement(target('move')))).toBe('Tap More, then Move or attack, then tap Athens.');
-  expect(shellMoveStep(onto, true)).toEqual({ instruction: 'Tap Athens.', target: onto.target });
-  const plain = { instruction: 'Tap the marked tile, then tap it again.', target: onto.target };
-  expect(shellMoveStep(plain, false)).toBe(plain);
-});
-
-it("finds what lives on the phone's unit page, behind More: the name, the city row and its orbs, Move among them", () => {
-  const city = view.cities.find((c) => c.owner === view.me)!;
-  const original = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
-  const unit: UnitView = { ...original, pos: city.pos, level: 3, name: null, promotion_choices: null };
-  const page = { ...view, units: view.units.map((u) => (u.id === unit.id ? unit : u)) };
-  act(() => { useGame.setState({ views: [page] }); useGame.getState().select({ kind: 'unit', id: unit.id }); });
-  render(<UnitPage unit={unit} view={page} onClose={() => {}} />);
-  // It asks no decision, so the advisor keeps teaching over it (its card and ring hide behind a decision only).
-  expect(document.querySelector('[data-game-overlay]:not([data-dismissible])')).toBeNull();
-  const target = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
-  expect(targetElement(target('renameVeteran'))?.textContent).toBe('Name unit');
-  expect(targetElement(target('openCity'))?.closest('[data-testid="unit-open-city"]')).not.toBeNull();
-  const move = targetElement(target('move'));
-  expect(move?.closest('[data-testid="unit-more-orders"]')).not.toBeNull();
-  expect(move?.dataset.advisorAction).toBe('move');
-  expect(move?.textContent).toBe('Move or attack');
-  // The step onto a tile that holds your own unit: on the page Move is an orb of its own, so the line drops "More".
-  const onto = { instruction: 'Tap Move or attack, then tap Athens.', target: { kind: 'tile' as const, hex: { q: 1, r: 1 } } };
-  expect(stepInstruction(shellMoveStep(onto, false), move)).toBe('Tap Move or attack, then tap Athens.');
-  // Move is the page's only: the tray never carries it.
-  cleanup();
-  render(<UnitTray unit={unit} view={page} onMore={() => {}} />);
-  expect(document.querySelector('[data-advisor-action="move"]')).toBeNull();
-});
-
-it("on the phone's promotion tray the ring names the perk's card, then moves to Choose", () => {
-  const original = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
-  const unit: UnitView = { ...original, level: 1, promotion_choices: ['Bulwark', 'Shock'] as [VeteranPerk, VeteranPerk] };
-  const v = { ...view, units: view.units.map((u) => (u.id === unit.id ? unit : u)) };
-  act(() => { useGame.setState({ views: [v] }); useGame.getState().select({ kind: 'unit', id: unit.id }); });
-  render(<PromotionTray unit={unit} view={v} />);
-  const promote = (value?: string) => ({ kind: 'control', name: 'promote', value } as Parameters<typeof targetElement>[0]);
-  const says = (instruction: string, value?: string) => stepInstruction({ instruction, target: promote(value) }, targetElement(promote(value)));
-  expect(targetElement(promote('Shock'))?.dataset.testid).toBe('promo-choice-Shock');
-  expect(says('Tap Shock in the promotion picker.', 'Shock')).toBe('Tap Shock, then tap Choose.');
-  expect(targetElement(promote())?.matches('.m-perks')).toBe(true);
-  expect(says('Tap a perk in the promotion picker.')).toBe('Tap a perk, then tap Choose.');
-  // Another perk picked: the ring stays on the one the step names; a step that names none moves on to Choose.
-  fireEvent.click(screen.getByTestId('promo-choice-Bulwark'));
-  expect(targetElement(promote('Shock'))?.dataset.testid).toBe('promo-choice-Shock');
-  expect(says('Tap a perk in the promotion picker.')).toBe('Tap Choose.');
-  fireEvent.click(screen.getByTestId('promo-choice-Shock'));
-  expect(targetElement(promote('Shock'))?.dataset.testid).toBe('promo-choose');
-  expect(says('Tap Shock in the promotion picker.', 'Shock')).toBe('Tap Choose.');
-});
-
-it("calls the tray's ranged orb Ranged Attack (one word per action), Recon without its dots, and its picker's orb Promote", () => {
-  const tray = document.body.appendChild(document.createElement('div'));
-  tray.setAttribute('data-advisor-actions', '');
-  for (const [key, label] of [['ranged', 'Ranged Attack'], ['recon', 'Recon'], ['promote', 'Promote'], ['more', 'More']]) {
-    const b = tray.appendChild(document.createElement('button'));
-    b.dataset.advisorAction = key;
-    b.textContent = label;
-  }
-  const target = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
-  const says = (name: string, instruction: string) => stepInstruction({ instruction, target: target(name) }, targetElement(target(name)));
-  expect(says('ranged', 'Tap Ranged Attack.')).toBe('Tap Ranged Attack.');
-  expect(says('airRecon', 'Tap Recon… to choose a tile to scout.')).toBe('Tap Recon to choose a tile to scout.');
-  expect(says('promote', 'Tap Drill in the promotion picker.')).toBe('Tap Promote, then Drill in the promotion picker.');
-  tray.remove();
 });
 
 it('stands down while your fights play one at a time, and returns after Skip or once they are over (#2097)', async () => {
@@ -853,127 +594,6 @@ it('stands down while your fights play one at a time, and returns after Skip or 
   act(() => useGame.setState({ anim: { ...useGame.getState().anim!, start: performance.now() - plan.queue!.end - 10 } }));
   await act(() => new Promise((r) => setTimeout(r, 20)));
   expect(screen.getByTestId('advisor')).toBeTruthy();
-});
-
-it("rings the forecast strip's one button for the strip's step", () => {
-  const strip = document.body.appendChild(document.createElement('section'));
-  const order = strip.appendChild(document.createElement('button'));
-  order.dataset.testid = 'strip-order';
-  order.textContent = 'Ranged Attack';
-  expect(targetElement({ kind: 'control', name: 'stripOrder' })).toBe(order);
-  strip.remove();
-});
-
-it('on the phone Research page, rings a technology’s card, then its Research or + Queue once it opens, then Done', () => {
-  act(() => useGame.setState({ techOpen: true }));
-  render(<ResearchPage />);
-  const [first, second] = view.research.available;
-  const step = (name: 'tech' | 'queueTech', tech: string, instruction: string) => {
-    const el = targetElement({ kind: 'control', name, value: tech });
-    return { el, says: stepInstruction({ instruction, target: { kind: 'control', name, value: tech } }, el) };
-  };
-  const pick = step('tech', first.tech, `Tap ${TECH_NAME[first.tech]}.`);
-  expect(pick.el?.classList.contains('m-tc-hd')).toBe(true);
-  expect(pick.says).toBe(`Tap ${TECH_NAME[first.tech]}.`);
-  fireEvent.click(pick.el!);
-  const research = step('tech', first.tech, `Tap ${TECH_NAME[first.tech]}.`);
-  expect(research.el?.textContent).toBe('Research');
-  expect(research.says).toBe('Tap Research to start it.');
-  fireEvent.click(research.el!);
-  expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetResearchQueue', techs: [first.tech] });
-  const later = step('queueTech', second.tech, `Tap + on ${TECH_NAME[second.tech]} to queue it next.`);
-  expect(later.says).toBe(`Tap ${TECH_NAME[second.tech]}, then + Queue.`);
-  fireEvent.click(later.el!);
-  const queue = step('queueTech', second.tech, `Tap + on ${TECH_NAME[second.tech]} to queue it next.`);
-  expect(queue.says).toBe('Tap + Queue.');
-  fireEvent.click(queue.el!);
-  expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetResearchQueue', techs: [first.tech, second.tech] });
-  expect(targetElement({ kind: 'control', name: 'closeResearch' })?.dataset.testid).toBe('research-done');
-});
-
-it('on the phone Research page, a technology queued second rings its Research first once its card is open', () => {
-  const [first, second] = view.research.available;
-  act(() => useGame.setState({ techOpen: true, orders: [[{ type: 'SetResearchQueue', techs: [first.tech, second.tech] }]] }));
-  render(<ResearchPage />);
-  const target = { kind: 'control', name: 'tech', value: second.tech } as const;
-  fireEvent.click(targetElement(target)!);
-  const button = document.querySelector<HTMLElement>(`.m-rp .m-tc[data-tech="${second.tech}"] [data-research-first]`);
-  expect(button).not.toBeNull();
-  expect(targetElement(target)).toBe(button);
-  expect(stepInstruction({ instruction: `Tap ${TECH_NAME[second.tech]}.`, target }, targetElement(target))).toBe('Tap Research first.');
-});
-
-// The phone shell's city surface (mobile/trays): the strip's card, the build's detail, the city page's rows.
-function shellCity(v = view) {
-  const city = v.cities.find((c) => c.owner === v.me && c.detail)!;
-  act(() => useGame.getState().select({ kind: 'city', id: city.id }));
-  render(<div className="m-shell"><CitySurface city={city} view={v} /></div>);
-  return city;
-}
-const shellStep = (name: 'build' | 'queueBuild' | 'buyItem', card: HTMLElement) =>
-  ({ instruction: `Build ${card.dataset.name}.`, target: { kind: 'control', name, value: card.dataset.item } as const });
-
-it('the shell city: the step\'s card, then its detail\'s button; a detail open on another build rings the back arrow', () => {
-  shellCity();
-  const [first, second] = [...document.querySelectorAll<HTMLElement>('[data-testid="build-card"]')].filter((c) => !c.dataset.unavailable);
-  expect(first && second).toBeTruthy();
-  const build = shellStep('build', first!);
-  expect(targetElement(build.target)).toBe(first);
-  expect(stepInstruction(build, targetElement(build.target))).toBe(`Tap ${first!.dataset.name} to see it.`);
-  fireEvent.click(first!);
-  const now = targetElement(build.target);
-  expect(now?.dataset.testid).toBe('build-now');
-  expect(stepInstruction(build, now)).toBe(`Tap ${now!.textContent}.`);
-  const queue = shellStep('queueBuild', first!);
-  expect(targetElement(queue.target)?.dataset.testid).toBe('build-queue');
-  expect(stepInstruction({ ...queue, instruction: `Tap + Queue beside ${first!.dataset.name}.` }, targetElement(queue.target))).toBe('Tap + Queue.');
-  // A sentence after the first still holds once the detail is open.
-  expect(stepInstruction({ ...build, instruction: `Build ${first!.dataset.name}. It appears beside Bern.` }, now)).toBe(`Tap ${now!.textContent}. It appears beside Bern.`);
-  const other = shellStep('build', second!);
-  const back = targetElement(other.target);
-  expect(back?.dataset.testid).toBe('build-detail-back');
-  expect(stepInstruction(other, back)).toBe('Tap the back arrow, then the highlighted card.');
-  fireEvent.click(back!);
-  expect(targetElement(other.target)).toBe(document.querySelector(`[data-testid="build-card"][data-item="${second!.dataset.item}"]`));
-});
-
-it('the shell city page: the advisor opens it (advisor-expand) and rings Automate, Buy a tile and a folded build through its All row', () => {
-  shellCity();
-  expect(targetElement({ kind: 'control', name: 'automate' })).toBeNull();
-  let release: (() => void) | undefined;
-  act(() => { release = expandForAdvisor(); });
-  expect(release).toBeTypeOf('function');
-  expect(document.querySelector('[data-testid="city-page"]')).not.toBeNull();
-  expect(targetElement({ kind: 'control', name: 'automate' })?.closest('[data-testid="city-automate"]')).not.toBeNull();
-  const tile = targetElement({ kind: 'control', name: 'buyTile' });
-  expect(tile?.dataset.advisorTarget).toBe('buyTile');
-  // A build past the fold: the All row first, then the row itself.
-  const hidden = document.querySelector<HTMLElement>('li[hidden] [data-advisor-build]');
-  expect(hidden).not.toBeNull();
-  {
-    const step = shellStep('build', hidden!);
-    const all = targetElement(step.target);
-    expect(all?.matches('[data-advisor-unfold]')).toBe(true);
-    expect(stepInstruction(step, all)).toBe(`Open the highlighted list, then tap ${hidden!.dataset.name}.`);
-    act(() => { fireEvent.click(all!); });
-    const row = targetElement(step.target);
-    expect(row?.dataset.item).toBe(hidden!.dataset.item);
-    expect(stepInstruction(step, row)).toBe(`Tap ${hidden!.dataset.name} to see it.`);
-  }
-  act(() => release!());
-  expect(document.querySelector('[data-testid="city-page"]')).toBeNull();
-});
-
-it('the shell city page rings Egypt\'s Grow instead while the city builds something', async () => {
-  const egypt = new FixtureClient();
-  await egypt.newGame(await egypt.standardSetup('4545', 'Egypt', 'India', 'Ada', 'Bo'));
-  const v = egypt.view(0);
-  const city = v.cities.find((c) => c.owner === v.me && c.detail)!;
-  const item = city.detail!.options.find((o) => o.item.kind === 'Building')!.item;
-  act(() => useGame.setState({ client: egypt, views: [v], orders: [[{ type: 'SetProduction', city: city.id, item }]] }));
-  shellCity(v);
-  act(() => { expandForAdvisor(); });
-  expect(targetElement({ kind: 'control', name: 'egyptGrow' })?.dataset.advisorTarget).toBe('egyptGrow');
 });
 
 it('rings a tile only where the map itself is on top, not a card standing in the Rust map\'s wrapper', () => {
@@ -1049,14 +669,12 @@ it('lays the ring along the tile on the 3D table, and leaves it upright in 2D', 
 });
 
 it('models floating card placement explicitly and clears dialogRect when leaving in-dialog', async () => {
-  expect(derivePlacementMode({ hidden: true, hasSuggestion: true, hasModal: true, inPlacement: false, shell: false })).toBe('hidden');
-  expect(derivePlacementMode({ hidden: false, hasSuggestion: false, hasModal: true, inPlacement: false, shell: false })).toBe('hidden');
-  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: true, inPlacement: true, shell: true })).toBe('in-dialog');
-  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: true, shell: false })).toBe('in-placement');
-  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: false, shell: true })).toBe('phone-slot');
-  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: false, shell: false })).toBe('desktop');
+  expect(derivePlacementMode({ hidden: true, hasSuggestion: true, hasModal: true, inPlacement: false })).toBe('hidden');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: false, hasModal: true, inPlacement: false })).toBe('hidden');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: true, inPlacement: true })).toBe('in-dialog');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: true })).toBe('in-placement');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: false })).toBe('desktop');
   expect(placementStyle(initialPlacement('hidden'), 600)).toBeUndefined();
-  expect(placementStyle(initialPlacement('phone-slot'), 600)).toBeUndefined();
   expect(placementStyle({ kind: 'in-dialog', rect: { left: 100, bottom: 520, width: 800 } }, 600)).toEqual({ left: 100, bottom: 80, width: 800 });
   expect(placementStyle({ kind: 'in-placement', rect: { left: 40, top: 180, width: 320 } }, 600)).toEqual({ left: 40, top: 180, bottom: 'auto', width: 320 });
   expect(placementStyle({ kind: 'desktop', top: 210, left: 400 }, 600)).toEqual({ top: 210, bottom: 'auto', left: 400, transform: 'translateX(-50%)' });
@@ -1122,12 +740,12 @@ it('stays at the free edge when the centre would dodge a city into a panel (#389
   } finally { setMapProjector(null); }
 });
 
-it('dodges on desktop without restarting the RAF loop, and runs no RAF loop in phone-slot mode', () => {
+it('dodges on desktop without restarting the RAF loop', () => {
   vi.stubGlobal('innerWidth', 1000);
   vi.stubGlobal('innerHeight', 600);
   const rafCallbacks: FrameRequestCallback[] = [];
   let nextId = 1;
-  const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
     rafCallbacks.push(cb);
     return nextId++;
   });
@@ -1147,7 +765,7 @@ it('dodges on desktop without restarting the RAF loop, and runs no RAF loop in p
       useAdvisor.setState({ enabled: true, seen: ['welcome'], turnSkipped: EMPTY_TURN_SCOPE });
       useGame.setState({ selection: { kind: 'unit', id: unit.id } });
     });
-    const mounted = render(<div className="game"><Advisor /></div>);
+    render(<div className="game"><Advisor /></div>);
     const cancelsBeforeDodge = caf.mock.calls.length;
     // Card dodges the selected unit tile on desktop: top changes, but the placement effect does NOT tear down/restart RAF.
     expect(screen.getByTestId('advisor').style.top).not.toBe('');
@@ -1157,16 +775,6 @@ it('dodges on desktop without restarting the RAF loop, and runs no RAF loop in p
       for (const cb of batch) cb(performance.now());
     });
     expect(caf.mock.calls.length).toBe(cancelsBeforeDodge);
-    mounted.unmount();
-
-    // In phone-slot mode, placement does not schedule a RAF loop at all (AdvisorRing may schedule only when a target exists).
-    raf.mockClear();
-    act(() => useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE }));
-    const phone = render(<div className="game mobile-game"><Advisor shell /></div>);
-    // Welcome is skipped on phone; hide via guide/paused or check placement style is untouched.
-    expect(screen.getByTestId('advisor').style.top).toBe('');
-    expect(screen.getByTestId('advisor').style.left).toBe('');
-    phone.unmount();
   } finally {
     setMapProjector(null);
   }

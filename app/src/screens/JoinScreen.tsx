@@ -76,7 +76,7 @@ export function JoinScreen() {
   const noneOpen = seats.every(isShut);
   // The host can open only a seat nobody is playing.
   const hostCanOpen = seats.some((s) => !isHost(s) && !s.connected);
-  // This device's own seat first, then the open ones: on a phone they could be two screens down. A seat someone takes
+  // This device's own seat first, then the open ones: in a small window they could be two screens down. A seat someone takes
   // keeps its place while others are open, so the cards a guest can press don't move.
   const key = `${own?.seat}|${noneOpen}|${seats.length}`;
   if (placed.current.key !== key) {

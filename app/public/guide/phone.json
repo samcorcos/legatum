@@ -20,27 +20,23 @@
     },
     {
      "k": "p",
-     "t": "You against AI empires. The default is a free-for-all against five AI rivals on a Standard map; change seats and teams in setup (New game on a phone)."
+     "t": "You against AI empires. The default is a free-for-all against five AI rivals on a Standard map; change seats and teams in setup."
     },
     {
      "k": "h4",
-     "t": "Multiplayer"
+     "t": "Multiplayer · Host Game"
     },
     {
      "k": "p",
-     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat."
+     "t": "Your browser tab runs the game and lists it so other players can find it. Because the host's tab runs the game, play online only with people you know. Anyone with the same version can join. Keep that tab open while you play: closing it ends the game for everyone. Your game gets a name in the game list, such as Golden Harbour 42. Tell your friends that name, or send them the invite link from the game room. Give your game a private code to lock it: players type it once to take a seat. Remove takes a player out of a seat and keeps it closed until you open it."
+    },
+    {
+     "k": "h4",
+     "t": "Multiplayer · Join Game"
     },
     {
      "k": "p",
-     "t": "In the game the turn button reads Ready, and the turn ends when every human seat is Ready. In an online game, Classic screens is only on the title."
-    },
-    {
-     "k": "p",
-     "t": "To carry on a saved game, choose Host a saved game, then Host this save. You get the first seat, and friends take their former seats from the list."
-    },
-    {
-     "k": "p",
-     "t": "If your empire falls, choose Watch the rest of the game. You give no more orders. Once your whole team is out, the button at the bottom left chooses whose view you see: God view (the whole map) or one empire’s. When every human empire has fallen, the host moves the game on (in the app, with Next turn or Play). A host who is watching finds Save to file in the menu at the top right."
+     "t": "See hosted games by name, including full games and games under way. Choose the game your host named that has an open seat, or open their invite link. If this computer remembers your seat in a game under way, choose Rejoin beside the game, even if it is full. You need no private code to take back that seat. To take a new seat in a Locked game, ask the host for the private code. Choose your faction in your own row, then press Ready. If another player is not connected, the game tells you: the turn can end without them. A Hard AI plays their empire until they rejoin, unless the host has removed them. It builds, researches, moves and defends, but never declares war or makes or answers a treaty offer for them."
     },
     {
      "k": "h",
@@ -48,7 +44,7 @@
     },
     {
      "k": "p",
-     "t": "Set factions, teams and how many empires play; on a computer, also names and human or AI seats. The same team means shared vision, shared victory and no friendly attacks. Other teams start at Peace, with closed borders. Tap a rival in the Victory race to negotiate or declare War."
+     "t": "Set factions, teams, names, human or AI seats, and how many empires play. The same team means shared vision, shared victory and no friendly attacks. Other teams start at Peace, with closed borders. Open Diplomacy from the Victory race to negotiate or declare War."
     },
     {
      "k": "p",
@@ -56,11 +52,19 @@
     },
     {
      "k": "p",
-     "t": "Pick a map size; Map seed, under Map, sets the map. Every empire’s first city gets the same Food and Production from its start tile and the tiles next to it: 8 of each. What lies farther out differs, so scout for your next resources. Most games end between turn 140 and 220, when an empire reaches the VP target. Movement, combat and yields follow the rules described below."
+     "t": "Pick a map size; Advanced settings hold the map seed. Every empire’s first city gets the same Food and Production from its start tile and the tiles next to it: 8 of each. What lies farther out differs, so scout for your next resources. Most games end between turn 140 and 220, when an empire reaches the VP target. Movement, combat and yields follow the rules described below."
     },
     {
      "k": "p",
-     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. New games always have barbarians. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+    },
+    {
+     "k": "p",
+     "t": "When you join a waiting room, you get an open seat. If the game is locked, type its private code and take a seat. Choose your name and faction, then press Ready. The host starts once everyone is ready. If the host has already started, choose a seat in the running game."
+    },
+    {
+     "k": "p",
+     "t": "Lockdown Mode on iPad and Mac stops the game from starting. If you turn it off only for Legatum, the game starts, but each turn can take 30 seconds. For normal speed, turn Lockdown Mode off. If your browser cannot run the game for another reason, use a current version of Chrome, Safari, Edge or Firefox."
     }
    ]
   },
@@ -82,15 +86,15 @@
     },
     {
      "k": "p",
-     "t": "Tap a unit, then tap a destination to see its path and battle forecast. Tap it again, or tap Move or Attack, to give the order. Drag to move the map and pinch to zoom. Long routes carry on across turns. After you give a move, tap Add a stop in its tray, then tap each tile; Done ends the route."
+     "t": "Select a unit, then right-click a destination or drag from the unit to it. On touch screens, tap a destination to preview its path and battle forecast, then tap it again or Confirm. Hold a tile for context actions. One finger pans and a pinch zooms. Double-tap a selected unit or an inspection tile to zoom. Long routes carry on across turns. Hold Shift and right-click more tiles to add stops. The unit keeps to exactly that route, and if something blocks it, it waits rather than going round. A route that already ends in an attack takes no more stops; right-click without Shift to start a new route."
     },
     {
      "k": "p",
-     "t": "Fortify, Sleep and Skip turn are always in the tray; Heal is in the tray or, when it is full, on the unit’s page (More); see Rest and make space. Explore sends a Scout or any land military unit to explore on its own, until nothing is left to explore. Auto-fire keeps a ranged unit in your city firing at the best visible enemy in range every turn. More opens the unit’s page: its strength, moves, health and sight, with what makes each up, its level and promotions, its upgrade and price, and the orders the tray has no room for. Disband, on that page, removes the unit when the turn ends."
+     "t": "Fortify (F) keeps a military unit where it is, healing and strengthening its defences. Sleep (F) keeps civilians, Scouts and units at sea in place, healing and resting. Either order lasts until you give another order or an enemy military unit comes into sight within its movement range. This counts whether the enemy arrives there or walks closer. Choosing the order again ignores enemies already that close, until another one arrives. A waiting ranged unit does not fire. Heal (H) rests a damaged unit the same way until it is back to full health, then returns it to your orders with a notice, so you cannot forget it. Space skips just this turn: the unit asks for orders again next turn. Auto-fire (V, for volley) keeps a ranged unit in your city, shooting the best visible enemy in range every turn. Its map badge is a crosshair. Auto-explore (E) sends a Scout or any land military unit to explore on its own. It avoids known armies and foreign borders closed to it, and steps back from known armies that come near. It rests when hurt, and asks for orders only when nothing is left to explore."
     },
     {
      "k": "p",
-     "t": "The button at the bottom right names the next decision and takes you to it. On turn 1 it starts with your capital's build (Choose production), then your units, then research (Choose research). When every decision is made, it reads End turn. Tap your city to open its page and change what it builds (tap again if a unit stands in it)."
+     "t": "On turn 1, Return starts with your capital's build, then steps through units and research. Later it steps through units and aircraft, then idle cities, then research. In each group it goes to the nearest one next, starting from the west, so you work your way across the map. When every decision is made, Return ends the turn. Choosing Build by mouse, touch or keyboard advances to the next decision. Reopen the city from Cities to inspect it or edit its plan. Shift+click (on a touch screen, + Queue) keeps the panel open."
     },
     {
      "k": "h",
@@ -98,7 +102,7 @@
     },
     {
      "k": "p",
-     "t": "Tap your capital and choose a unit or building, then tap the round research button at the top, open a technology and tap Research. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
+     "t": "Select your capital and choose a unit or building, then open Research (T) and pick an available technology. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
     },
     {
      "k": "h",
@@ -106,11 +110,15 @@
     },
     {
      "k": "p",
-     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap the turn number at the bottom left to open This turn. It lists what still needs you and every order you gave. Tap End turn anyway, then tap it again. In an online game, these buttons read Ready and Ready anyway."
+     "t": "The This Turn panel helps you find missing orders. In solo play, End turn plays out the turn once you confirm any pending decisions. In multiplayer, Ready locks in your plan, and the turn ends when every human seat is ready or the host’s turn timer runs out. Shift+Return, End Turn and Ready anyway list your unfinished decisions so you can confirm them. Return steps through pending decisions, including the selected unit or city. Once every unit has orders, every city is building something and research is chosen, Return ends the turn or readies your seat."
     },
     {
      "k": "p",
-     "t": "A game hosted on the website can have a time limit per turn; the time left shows at the top. When time runs out, your queued orders are used, even if you have unfinished decisions."
+     "t": "The host can choose Unlimited or a time limit in multiplayer setup. When time runs out, your queued orders are used, even if you have unfinished decisions."
+    },
+    {
+     "k": "p",
+     "t": "You can pause an online game: choose Pause the game in the menu. The timer stops and the turn can’t end until someone chooses Resume. You can still give orders while the game is paused."
     },
     {
      "k": "h",
@@ -118,7 +126,15 @@
     },
     {
      "k": "p",
-     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses and discoveries, then plan again. Big news opens a page over the map. Warnings are a War on you or your ally, a broken treaty, an Alliance ending, a lost city or captured wonder, or a team reaching its victory target. Your own news is a VP scored, a new era, a new Age, a new technology, your first unit of a kind, a natural wonder found, a wonder won or lost and meeting an empire. Your empire’s fall and the end of the game open one too. The turn report also lists your battles and losses."
+     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, discoveries and failed orders, then plan again."
+    },
+    {
+     "k": "p",
+     "t": "After the moves, your team’s fights play one at a time, your losses first; press Esc, click the map or Skip to see the rest at once. Click a loss on the Losses card or in the turn report to watch its fight again."
+    },
+    {
+     "k": "p",
+     "t": "When a rival destroys your units, a Losses card lists them and any city lost with them, and says who did it when that is clear. A rival you haven’t met is “an unknown empire”. The turn report lists every loss."
     },
     {
      "k": "p",
@@ -150,15 +166,15 @@
     },
     {
      "k": "p",
-     "t": "Trade needs a road between the two empires. Trading does not change your diplomatic relations. You can still sign treaties without payments or goods, and Gold paid up front for Peace needs no road. If the last route closes, Food and Gold a turn pause. The 30 turns keep counting down. Reopen a route before the deal expires to resume trade."
+     "t": "Trade needs a road between the two empires. Trading does not change your diplomatic relations. You can still sign treaties without payments or goods, and Gold paid up front for Peace needs no road. If the last route closes, Food and Gold a turn pause, and the game tells you what isn’t arriving, even if you can’t see what blocks the road. The 30 turns keep counting down. Reopen a route before the deal expires to resume trade."
     },
     {
      "k": "p",
-     "t": "Tap a rival you have met in the Victory race to open its page, then tap **Make a deal**. Pick the agreement and put Gold, Gold a turn, Food a turn or strategic resources on either side. The page says at once whether an AI rival would accept now. When it wants more, **What would it take?** fills in its lowest price. **Offer deal** sends it. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer."
+     "t": "**Make a deal** opens the deal table. Pick the agreement and put Gold, Gold a turn, Food a turn or strategic resources on either side. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. A strategic resource arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
     },
     {
      "k": "p",
-     "t": "You can also give Gold to any empire you have met and are not at War with, from its page in the Victory race. Both empires must use Gold (the Inca use no Gold). It arrives next turn, after this turn’s purchases."
+     "t": "You can also give Gold to any empire you have met and are not at War with, from its row in Diplomacy. Both empires must use Gold (the Inca use no Gold). It arrives next turn, after this turn’s purchases."
     },
     {
      "k": "p",
@@ -166,7 +182,7 @@
     },
     {
      "k": "p",
-     "t": "For other diplomacy, you can queue one order per empire each turn. A new offer, declaration or reply to an offer replaces the previous order for that empire. While your offer to an empire waits for an answer, you can’t send it another. If an empire has made you an offer, you can send a counter-offer. Any new offer you send them ends theirs."
+     "t": "For other diplomacy, you can queue one order per empire each turn. A new offer, declaration or reply to an offer replaces the previous order for that empire. While your offer to an empire waits for an answer, you can’t send it another. If an empire has made you an offer, you can send a counter-offer. Any new offer you send them ends theirs. Diplomacy shows an offer they turned down or left unanswered on their row for 5 turns. Empires you haven’t met stay hidden there until you meet them."
     },
     {
      "k": "p",
@@ -174,7 +190,7 @@
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Attacking an empire you are at Peace with asks first: Declare War, or Keep the Peace. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. To give Gold to a teammate, tap them under Your team in the Victory race. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
@@ -182,11 +198,11 @@
     },
     {
      "k": "p",
-     "t": "An Alliance gives shared sight and open borders. Each side’s units may enter the other’s land and pass through allied units of the same class, but cannot end on their tiles. Allied cities are also transit-only. It also changes how wars work (see below). Each empire pays 1 Gold per owned city each turn, and never less than 1 Gold in all."
+     "t": "An Alliance gives shared sight and open borders. Each side’s units may enter the other’s land and pass through allied units of the same class, but cannot end on their tiles. Allied cities are also transit-only. It also changes how wars work (see below). Each empire pays 1 Gold per owned city each turn, and never less than 1 Gold in all. Its Gold breakdown lists the total as Treaty upkeep."
     },
     {
      "k": "p",
-     "t": "No Alliance upkeep while either ally is at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target."
+     "t": "No Alliance upkeep while either ally is at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target. The Gold breakdown shows the upkeep and the waiver as two lines."
     },
     {
      "k": "p",
@@ -194,7 +210,7 @@
     },
     {
      "k": "p",
-     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later is free. Either way, leaving takes effect next turn and returns both teams to Peace. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns."
+     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later is free. Either way, leaving takes effect next turn and returns both teams to Peace. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who broke an Alliance and until when."
     },
     {
      "k": "p",
@@ -206,11 +222,19 @@
     },
     {
      "k": "p",
-     "t": "A Peace offer is between two teams. Both must agree. It ends only the war between them. Wars with their allies go on, and both Alliances stay. Making Peace on your own is not a betrayal. An offer to you waits on that empire’s page in the Victory race until you answer it."
+     "t": "A Peace offer is between two teams. Both must agree. It ends only the war between them. Wars with their allies go on, and both Alliances stay. Making Peace on your own is not a betrayal. An incoming Peace offer opens full-screen peace talks once; choose Decide later to leave it under Empires in Diplomacy, where Answer brings it back. At War, Make a deal opens the deal table with Peace chosen. Declaring War opens a full-screen declaration that names who joins and who is asked to join."
+    },
+    {
+     "k": "p",
+     "t": "With a human teammate you can ping. Press Ping at the foot of the right-hand panel, then click a tile. A ring marks it on their map until the turn ends. Your next ping replaces your last. Your teammate gets a Go to ping button that jumps to it. On a touch screen, use Ping this tile on the tile card. Pings are not saved with the game."
     },
     {
      "k": "p",
      "t": "Before you commit, every diplomatic action shows its Gold cost, its upkeep, when it takes effect and whether it is a betrayal."
+    },
+    {
+     "k": "p",
+     "t": "The Relations tab in Diplomacy shows every met empire’s Peace, Alliance and War relationships in one table."
     },
     {
      "k": "h",
@@ -254,7 +278,7 @@
     },
     {
      "k": "li",
-     "t": "**Clear a camp:** beat the guard, then move any military unit onto the camp for 50 Gold (the Inca get 50 Food in their nearest city). Settlers held there are freed. Sending an Archer or other ranged unit to an empty camp moves it in; it doesn't shoot. An air strike can also destroy an empty camp, but that pays nothing. Borders that grow over a camp disperse it with no reward."
+     "t": "**Clear a camp:** beat the guard, then move any military unit onto the camp for 50 Gold (the Inca get 50 Food in their nearest city). Settlers held there are freed. Sending an Archer or other ranged unit to an empty camp moves it in; it doesn't shoot. A Ranged Attack or an air strike can also destroy an empty camp, but that pays nothing. Borders that grow over a camp disperse it with no reward."
     },
     {
      "k": "li",
@@ -276,7 +300,7 @@
     },
     {
      "k": "p",
-     "t": "From the planning turn after capture, open a city you hold but did not found, other than an original capital (original capitals cannot be razed), and tap Raze this city. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Stop razing stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
+     "t": "From the planning turn after capture, select a city you hold but did not found, other than an original capital (original capitals cannot be razed), and turn Raze on. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Turning Raze off stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
     },
     {
      "k": "h",
@@ -292,15 +316,15 @@
     },
     {
      "k": "p",
-     "t": "Population is territory. A city works every tile it owns within 3 tiles, so you never assign workers. Each population above 1 claims one more tile. What the city is building steers which tile it claims next. Military units (the spear, archer and horse lines) and world wonders favour Production tiles. A Settler in a city below population 2 favours Food. Everything else favours a balance, including idle cities, Scouts and their faction replacements. Egyptian cities always pick tiles mostly for Food. Each point of population eats 2 Food a turn, and any surplus grows the city. Starvation cannot reduce a city below 1 population."
+     "t": "Population is territory. A city works every tile it owns within 3 tiles, so you never assign workers. Each population above 1 claims one more tile. What the city is building steers which tile it claims next. Military units (the spear, archer and horse lines) and world wonders favour Production tiles. A Settler in a city below population 2 favours Food. Everything else favours a balance, including idle cities, Scouts and their faction replacements. Egyptian cities always pick tiles mostly for Food. The yield and growth breakdowns say what the city picks tiles for. Each point of population eats 2 Food a turn, and any surplus grows the city. Starvation cannot reduce a city below 1 population."
     },
     {
      "k": "p",
-     "t": "In a city’s page, its Food, Production, Gold and Science per turn are at the top; tap one to see where it comes from. The Growth bar shows stored Food against the Food needed and the turns until the city grows. When the city is starving, the line turns red and says when it loses a population. Each growth claims one more tile."
+     "t": "Progress bars show everything that builds up over time. In the city panel, Food, Production, Gold and Science per turn are always shown under the city’s population and strength; select a yield for its source breakdown. Compare cities (C) opens the table of your cities. The Growth bar shows stored Food against the Food needed. It also shows the turns to the next population and what that unlocks (a Settler needs population 2). It turns red when the city is starving, with the turns until it loses a population. The same bar is the territory bar. Its label names the tile the next growth claims; “Next tile” under the bar gives that tile’s yield, separate from the city’s per-turn totals. It says “blocks rivals” when that tile lies beyond 3 tiles, because you can’t work it."
     },
     {
      "k": "p",
-     "t": "Production shows the Production so far against the cost, and the turns left. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. When a city grows, the turn report says so."
+     "t": "The city panel’s Tiles details count the tiles worked and owned. Now producing shows the Production so far, Production per turn and turns until completion. Production and world wonders show the Production so far against the Production needed. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. Hover one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields."
     },
     {
      "k": "p",
@@ -312,19 +336,35 @@
     },
     {
      "k": "dt",
+     "t": "Blue stripes"
+    },
+    {
+     "k": "dd",
+     "t": "Yours, beyond a city’s 3-tile working range: it blocks rivals but yields nothing."
+    },
+    {
+     "k": "dt",
+     "t": "Dashed borders"
+    },
+    {
+     "k": "dd",
+     "t": "A grey dashed border and a “?” on its cities mark an empire you haven’t met. A dashed outline marks the selected city’s territory."
+    },
+    {
+     "k": "dt",
      "t": "Red ring"
     },
     {
      "k": "dd",
-     "t": "This city is under attack. The ring shows on the map and the World map."
+     "t": "This city is under attack. Its alarm in This Turn says how long it holds. If enemy units close by but not yet beside it would take it sooner, the alarm also says how soon: they are counted as striking from the turn after next."
     },
     {
      "k": "dt",
-     "t": "Amber dashed ring"
+     "t": "Amber ring"
     },
     {
      "k": "dd",
-     "t": "On the World map, an enemy army closing on a city of your team."
+     "t": "On the minimap: an army is closing on this city. Two or more military units of one enemy, not counting Scouts, are within 3 tiles of it."
     },
     {
      "k": "dt",
@@ -352,15 +392,15 @@
     },
     {
      "k": "p",
-     "t": "A city keeps each item’s progress. When you switch an active unit to a newer form, its progress adds to any progress kept for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its kept progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Kept progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears all its kept progress."
+     "t": "A city keeps each item’s progress. When you switch an active unit to a newer form, its progress adds to any progress kept for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its kept progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Each card in the production list shows its own progress (for example 38/75 kept). The city panel lists all kept progress, and choosing a different build tells you what is kept or carries over. Kept progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears all its kept progress."
     },
     {
      "k": "p",
-     "t": "Tap an item to open it. Build starts it. While the city is making something, + Queue adds the item to the end of the queue, after any building it needs, and Build now puts it first. In the list, the arrow moves a queued item up and × removes it. The queue holds up to 50 items."
+     "t": "Shift+click Build adds an item to the end of the city’s queue; on a touch screen, use + Queue. The card says “In the queue” if the item is already queued, and “Queue full” once the queue holds 50 items. Queue all appears when a card has more than one thing to add. For a Farm, Mine or other tile improvement it adds every free tile, nearest first. For Walls it adds Walls and all their upgrades. It stops when the queue holds 50 items."
     },
     {
      "k": "p",
-     "t": "Items you have researched but this city can’t build yet stay in the list, greyed out. Each one says why and how to fix it. A Settler at population 1 says how many turns until the city reaches population 2, and a building that needs a lower tier says which one. You can’t build or buy these items yet. If one only needs lower tiers, + Queue adds them too."
+     "t": "Items you have researched but this city can’t build yet stay in the list, greyed out. Each one says why and how to fix it. A Settler at population 1 says how many turns until the city reaches population 2, and a building that needs a lower tier says which one. You can’t choose, queue or buy these items. Clicking one only shows why."
     },
     {
      "k": "p",
@@ -372,7 +412,7 @@
     },
     {
      "k": "p",
-     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. If your people pay more or less to build something, buying it costs more or less too. On a city’s page, Buy beside the build buys what it is making, and shows the price or why not. A purchase completes when the turn ends. It does not spend stored Production or replace a different build. Buying a unit leaves its kept progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
+     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. If your people pay more or less to build something, buying it costs more or less too. A purchase completes after Ready. It does not spend stored Production or replace a different build. Buying a unit leaves its kept progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
     },
     {
      "k": "p",
@@ -384,7 +424,7 @@
     },
     {
      "k": "p",
-     "t": "**City upkeep.** Up to 5 cities cost no upkeep. With more, every city you own costs 1 Gold a turn for each city past 5, up to a maximum of 5 Gold per city (at 10 or more cities). At 6 cities, each costs 1 Gold (6 in all). At 7, each costs 2 (14 in all). From 10 cities on, each city costs 5 Gold (50 at 10 cities, +5 for each city after). An Indian city with a Revenue Office pays no city upkeep, but still counts toward the city total. Code of Laws makes one more city free."
+     "t": "**City upkeep.** Up to 5 cities cost no upkeep. With more, every city you own costs 1 Gold a turn for each city past 5, up to a maximum of 5 Gold per city (at 10 or more cities). At 6 cities, each costs 1 Gold (6 in all). At 7, each costs 2 (14 in all). From 10 cities on, each city costs 5 Gold (50 at 10 cities, +5 for each city after). An Indian city with a Revenue Office pays no city upkeep, but still counts toward the city total. The Settler build card, Found City action and city attack forecast show what another city would add each turn; the Revenue Office card shows what building one would save. Code of Laws makes one more city free."
     },
     {
      "k": "h",
@@ -396,7 +436,7 @@
     },
     {
      "k": "p",
-     "t": "You can also buy a tile with Gold. Open a city; under Buy a tile, tap a tile to buy it. Each shows its Gold price. It is bought when the turn ends, and a second tap cancels it. A city can buy any explored, unowned tile next to its border within 3 tiles, in any order, so you can reach a deposit or get around a neighbour. Farther tiles only come from growth."
+     "t": "You can also buy a tile with Gold. Select a city, choose Buy a tile, then click a highlighted tile on the map; each shows its Gold price. A city can buy any explored, unowned tile next to its border within 3 tiles, in any order, so you can reach a deposit or get around a neighbour. Farther tiles only come from growth."
     },
     {
      "k": "p",
@@ -404,7 +444,7 @@
     },
     {
      "k": "p",
-     "t": "If two empires buy the same tile on the same turn, the city closer to it gets it. If both are just as close, the larger city gets it, then the older city, then the one paying more. Only an exact tie on all of these is a random draw. The other empire keeps its Gold."
+     "t": "If two empires buy the same tile on the same turn, the city closer to it gets it. If both are just as close, the larger city gets it, then the older city, then the one paying more. Only an exact tie on all of these is a random draw. The other empire keeps its Gold and is told why."
     },
     {
      "k": "p",
@@ -416,11 +456,11 @@
     },
     {
      "k": "p",
-     "t": "Byzantium can buy a rival’s city with Gold. Tap the city on the map to see its price and buy it. The city must touch Byzantine land, and Byzantium must be at Peace or in an Alliance with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. Byzantium can buy one city per turn."
+     "t": "Byzantium can buy a rival’s city with Gold. Select the city and click Buy. The city must touch Byzantine land, and Byzantium must be at Peace or in an Alliance with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. Byzantium can buy one city per turn."
     },
     {
      "k": "p",
-     "t": "The price is 75 Gold, plus 25 Gold per population and 20% of the Gold price of its buildings. Each Walls level adds 25%. Each military unit of the owner’s team in the city or next to it adds 20%. A city that holds VP costs double. Each city Byzantium has already bought raises future prices by 50%. Its page lists every part of the price."
+     "t": "The price is 75 Gold, plus 25 Gold per population and 20% of the Gold price of its buildings. Each Walls level adds 25%. Each military unit of the owner’s team in the city or next to it adds 20%. A city that holds VP costs double. Each city Byzantium has already bought raises future prices by 50%. Click the price on the city panel to see every part of it."
     },
     {
      "k": "p",
@@ -428,7 +468,7 @@
     },
     {
      "k": "p",
-     "t": "**The fall of Constantinople.** Whoever captures Byzantium’s capital also captures every other Byzantine city at the same moment, each one as an ordinary capture."
+     "t": "**The fall of Constantinople.** Whoever captures Byzantium’s capital also captures every other Byzantine city at the same moment, each one as an ordinary capture. The capital’s tile card and banner say so."
     },
     {
      "k": "h",
@@ -452,7 +492,7 @@
     },
     {
      "k": "row",
-     "t": "Ancient · None · No resource requirements; Markets and Workshops need nothing"
+     "t": "Ancient · None · No resource requirements; Markets and Workshops need nothing · —"
     },
     {
      "k": "row",
@@ -500,19 +540,19 @@
     },
     {
      "k": "p",
-     "t": "If you have too little, the build list says how much you have and when you will have enough. You can still queue the item behind other work. It starts by itself as soon as you can pay."
+     "t": "If you have too little, the production list says how much you have and when you will have enough. You can still queue the item behind other work. It starts by itself as soon as you can pay."
     },
     {
      "k": "p",
-     "t": "Each revealed strategic resource has a coin under the top bar with what you can spend now. Tap it to see where it comes from. A red mark means something you chose is waiting for it."
+     "t": "The top bar shows a chip for each resource: what you can spend now, and what the next turn adds. Click it to see where it comes from. An alert on it means something you chose is waiting for it. The Research screen shows which technology reveals your era’s resource."
     },
     {
      "k": "p",
-     "t": "Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon lie in the borderlands between empires, so the later eras are won by expanding toward them or taking them."
+     "t": "Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon each occur in a few rich fields. Your region may lack one entirely. Scout for a field, settle near it, trade for the resource or capture a city that controls it."
     },
     {
      "k": "p",
-     "t": "Known deposits have resource icons on the map. Borders grow toward known strategic deposits, and the Settle lens (Lens, on the right edge above the turn button) shades each site by how good it is and rings the top three. It adds 12 for each known strategic deposit within 3 tiles that no rival owns. Selecting a Settler turns it on."
+     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources (+12 for each known strategic deposit within 3 tiles that no rival owns). Pins (N) marks tiles for your next cities. Click a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left are spots that still fit. A pin turns red if a city can no longer go there, and goes away once a city stands there. Only you see your pins."
     },
     {
      "k": "h",
@@ -520,7 +560,7 @@
     },
     {
      "k": "p",
-     "t": "Some buildings turn resources into goods at the end of every turn, by themselves. They always leave you 10 of each resource they use, and any you have offered in a deal, so you can still build with it or sell it. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
+     "t": "Some buildings turn resources into goods at the end of every turn, by themselves. They always leave you 10 of each resource they use, and any you have offered in a deal, so you can still build with it or sell it. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
     },
     {
      "k": "p",
@@ -584,11 +624,11 @@
     },
     {
      "k": "p",
-     "t": "There are no Builders. A city builds an **improvement** as a production item, aimed at one tile it owns and works (within 3 tiles), such as a Mine on “Hills (Iron), 2 tiles NE”. Wheat takes a Farm, Cattle a Pasture, Stone a Quarry, and Fish takes Fishing Boats. Copper, Iron and Coal take a Mine, Niter a Saltpetre Works, Oil an Oil Well and Silicon a Quartz Mine. Silicon deposits are scarce. Your unimproved resources show faded, with a dashed ring (dormant). Improvements cost 30 to 40 Production and can be bought like any item. Egypt pays in Food, and has no Production, so it is not offered Quarries or Lumber Mills, or Mines on bare Hills. Mines on Copper, Iron and Coal are still offered."
+     "t": "There are no Builders. A city builds an **improvement** as a production item, aimed at one tile it owns and works (within 3 tiles), such as “Mine, Iron · 2 tiles NE”. Wheat takes a Farm, Cattle a Pasture, Stone a Quarry, and Fish takes Fishing Boats. Copper, Iron and Coal take a Mine, Niter a Saltpetre Works, Oil an Oil Well and Silicon a Quartz Mine. Silicon deposits are scarce. Your unimproved resources show faded, with a dashed ring (dormant). Improvements cost 30 to 40 Production and can be bought like any item. Egypt pays in Food, and has no Production, so it is not offered Quarries or Lumber Mills, or Mines on bare Hills. Mines on Copper, Iron and Coal are still offered."
     },
     {
      "k": "p",
-     "t": "Worked tiles without a resource can also be improved once you research their technology. Irrigation unlocks Farms on Grassland and Plains (+1 Food). Bronze Working unlocks Mines on bare Hills (+1 Production). Machinery unlocks Lumber Mills on Forest (+1 Production). Green Revolution unlocks Aquaculture on Coast (+1 Food). Farms, Mines and Lumber Mills on tiles without a resource give +1 and never upgrade. Choose a terrain improvement from the city’s build list. The row names the tile it goes on; open it to choose another. If a bare-Hill Mine later reveals Iron or Coal, it becomes that resource’s Mine automatically. Other newly revealed resources keep your existing terrain improvement’s yield until you build their works over it."
+     "t": "Worked tiles without a resource can also be improved once you research their technology. Irrigation unlocks Farms on Grassland and Plains (+1 Food). Bronze Working unlocks Mines on bare Hills (+1 Production). Machinery unlocks Lumber Mills on Forest (+1 Production). Green Revolution unlocks Aquaculture on Coast (+1 Food). Farms, Mines and Lumber Mills on tiles without a resource give +1 and never upgrade. Pick a terrain improvement in the city panel to build, queue or buy it in one click. The city picks the nearest eligible tile (inner ring first), and hovering previews it on the map. If a bare-Hill Mine later reveals Iron or Coal, it becomes that resource’s Mine automatically. Other newly revealed resources keep your existing terrain improvement’s yield until you build their works over it."
     },
     {
      "k": "p",
@@ -596,7 +636,7 @@
     },
     {
      "k": "p",
-     "t": "**Pillaging and occupying tiles:** While an enemy military unit or barbarian sits on one of your non-city tiles, that tile gives no yields and no strategic resource. A land military unit (not a Scout or locked garrison) on an at-War rival’s improved land tile can **Pillage**. Coastal Fishing Boats and Aquaculture cannot be pillaged. Pillaging uses the unit’s turn, clears resting defence, and happens after combat if the unit survives. Pillaging a Farm or Pasture restores 50 health (up to 100). Pillaging a Quarry, Mine, Lumber Mill, Saltpetre Works, Oil Well or Quartz Mine pays instant Gold scaled by your era (25 × era). The Inca get that much Food in their nearest city instead. A pillaged tile loses what its improvement adds until the owning city repairs it at half cost."
+     "t": "**Pillaging and occupying tiles:** While an enemy military unit or barbarian sits on one of your non-city tiles, that tile gives no yields and no strategic resource. A land military unit (not a Scout or locked garrison) on an at-War rival’s improved land tile can **Pillage** (Shift+P). Coastal Fishing Boats and Aquaculture cannot be pillaged. Pillaging uses the unit’s turn, clears resting defence, and happens after combat if the unit survives. Pillaging a Farm or Pasture restores 50 health (up to 100). Pillaging a Quarry, Mine, Lumber Mill, Saltpetre Works, Oil Well or Quartz Mine pays instant Gold scaled by your era (25 × era). The Inca get that much Food in their nearest city instead. A pillaged tile loses what its improvement adds until the owning city repairs it at half cost."
     },
     {
      "k": "h",
@@ -612,11 +652,11 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five to seven technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn. Everyone’s turn report names the first empire into each era. Research lists the technologies by era. Tap one to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research, and what you queued waits behind it. + Queue adds it to the end. If it needs other technologies first, they are queued ahead of it, cheapest first. A research goal queues everything it needs."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five to seven technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research opens a full-screen tree. Each card lists everything the technology gives you. Click a card to switch your research path to it; if it needs other technologies first, they are queued ahead of it. That works for a technology several eras ahead too: one click sets the path through every technology on the way, cheapest first. Lines connect prerequisites, and numbered cards show your research order. With a mouse, hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue."
     },
     {
      "k": "p",
-     "t": "The queue can span eras. Research moves the open technology to the front of your queue, after anything it needs. The rest of your queue stays behind it; + Queue adds it (and anything it needs) to the end. On a queued technology, Remove drops it. Research first moves it to the front; it shows only when nothing else has to come first. Removing a technology also removes any queued technology that needs it. The first in your queue is at the top, and the rest follow under Next; tap Done when you are finished. The queue carries on as technologies finish."
+     "t": "The queue can span eras. Clicking a new technology switches your research path to it; Shift+click or the card’s + button adds it (and anything it needs) to the end of your queue instead. Click a queued technology, then choose Research now to move it to the front, or Remove from queue to drop it. Hide details puts the side panel away so more of the tree fits. The queue carries on as technologies finish."
     },
     {
      "k": "p",
@@ -624,7 +664,7 @@
     },
     {
      "k": "p",
-     "t": "A technology costs its listed Science, less tech diffusion. Each other empire that already knows it takes 10% off its cost, up to 50%. Once you know Education, a technology another empire knows costs a further 5% less."
+     "t": "A technology costs its listed Science, less tech diffusion. Each other empire that already knows it takes 10% off its cost, up to 50%, and the cost breakdown lists the discount. Once you know Education, a technology another empire knows costs a further 5% less. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
     },
     {
      "k": "dt",
@@ -672,7 +712,7 @@
     },
     {
      "k": "p",
-     "t": "After you have researched every technology, choose whether Science yields Gold, Food or Production at 50%. Gold goes to the treasury from the empire’s total Science. Food or Production goes to each city from its own Science. You can change the choice every turn. The research page forecasts all three, and the yield breakdown names the conversion."
+     "t": "After you have researched every technology, choose whether Science yields Gold, Food or Production at 50%. Gold goes to the treasury from the empire’s total Science. Food or Production goes to each city from its own Science. You can change the choice every turn. The research panel forecasts all three, and the yield breakdown names the conversion."
     },
     {
      "k": "h",
@@ -684,7 +724,7 @@
     },
     {
      "k": "p",
-     "t": "The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP. The Settle lens counts an unclaimed wonder near a site."
+     "t": "The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP. Hover one to see who holds it and what is still on offer. The Settle lens counts an unclaimed wonder near a site."
     },
     {
      "k": "dt",
@@ -834,23 +874,11 @@
     },
     {
      "k": "p",
-     "t": "Archers and every other ranged unit fire from up to two tiles away, and the target can't hit back. Tap an enemy in range, then tap Ranged Attack. They cannot fire and move in the same turn. A ranged unit in one of your cities can turn on Auto-fire from its tray or its page (More). It stays there and fires at the best visible enemy in range each turn, or holds when no shot is legal. It never declares War or spends Gold. Moving it or tapping Stop auto-fire returns it to your orders."
+     "t": "Archers and every other ranged unit fire from up to two tiles away, and the target can't hit back. Right-click an enemy in range to shoot it, or choose Ranged attack (R), then click the target. They cannot shoot and move in the same turn. A ranged unit in one of your cities can turn on Auto-fire from its unit card. It stays there and shoots the best visible enemy in range each turn, or holds when no shot is legal. It never declares War or spends Gold. Moving it or turning Auto-fire off returns it to manual control. A manual shot chooses its target for that turn. While auto-firing, it does not appear in the Return queue."
     },
     {
      "k": "p",
-     "t": "Tap an enemy to see the forecast: who is destroyed, and each side’s health before and after. Tap Why? to see where every number comes from."
-    },
-    {
-     "k": "p",
-     "t": "With one of your units selected, a tag over an enemy shows what an attack would do. −31 is the health it would lose. ✕ means it would be destroyed. ▼ means you would lose your unit. Walls −28 means the hit stays on the Walls. Tap the target for the full forecast."
-    },
-    {
-     "k": "p",
-     "t": "In online games there are no tags. Instead, a red ▲ with a number means the enemy is that much stronger in that fight. A green ▼ means it is weaker. Zoomed out, you see only the ▲ or ▼."
-    },
-    {
-     "k": "p",
-     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. Tap an enemy to charge it: it rides onto it, and a charge can take a city. To shoot, tap Ranged Attack, pick a target, then tap Ranged Attack again. It fires at a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
+     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. To charge, right-click an enemy: it rides onto it, and a charge can take a city. To shoot, press R and click a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. When it could do either, the forecast is the charge, with the shot on one line under its head. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
     },
     {
      "k": "h",
@@ -858,7 +886,7 @@
     },
     {
      "k": "p",
-     "t": "Every empire fields one special unit that replaces a plain unit for its people only. Each is a plain unit with one edge."
+     "t": "Every empire fields one special unit that replaces a plain unit for its people only. Each is a plain unit with one edge, and every number shows in the unit’s strength breakdown."
     },
     {
      "k": "li",
@@ -938,11 +966,11 @@
     },
     {
      "k": "p",
-     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge."
+     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The forecast lists it as its own line. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge."
     },
     {
      "k": "p",
-     "t": "A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+     "t": "A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses, as its own forecast line; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
     },
     {
      "k": "p",
@@ -966,11 +994,15 @@
     },
     {
      "k": "p",
+     "t": "Select one of your military units, and every enemy it could attack this turn shows a chip. A red rising triangle with a number means the enemy is that much stronger in that fight. A green falling triangle means it is weaker. The chip counts the class bonus but not terrain or fortification. Zoomed out, you see only the triangle. The attack forecast gives the full numbers and warns you first when a newer unit outclasses yours."
+    },
+    {
+     "k": "p",
      "t": "No army wins by one class alone. Spearmen hold off horse but die to arrows, archers behind a spear screen are hard to reach on foot, and horse catch archers that stand alone. Watch what your rivals field and change your mix to answer it."
     },
     {
      "k": "p",
-     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 10 of a resource the new unit needs and the old one didn’t. The Inca upgrade only in their own cities, and pay no Gold. Select the unit: Upgrade, in its tray or on its page (More), shows the price, or why it cannot upgrade. The page adds up the price step by step."
+     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 10 of a resource the new unit needs and the old one didn’t. The Inca upgrade only in their own cities, and pay no Gold. The unit panel shows the price and how it adds up."
     },
     {
      "k": "h",
@@ -978,15 +1010,15 @@
     },
     {
      "k": "p",
-     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Biplanes, Fighters and Bombers cost 10 Machines each. Jets and stealth aircraft cost 10 Microchips each. Every bomber also costs 10 Munitions. You build aircraft like units, but they live in a city's hangar (2 per city). A city’s page lists its aircraft; tap one to open its air wing page. Under Strike it lists the targets in reach with what each strike would do, then Scout, Move to another city and Upgrade. Pick one, then tap the button at the bottom right. Choose on the map shows its range: tap a target for the forecast, then tap it again to strike. Any aircraft with a target in reach is a decision for the turn button. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you move them to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city."
+     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Biplanes, Fighters and Bombers cost 10 Machines each. Jets and stealth aircraft cost 10 Microchips each. Every bomber also costs 10 Munitions. You build aircraft like units, but they live in a city's hangar (2 per city). Select one from the city's Hangar line or the unit rotation to see its side card and its art on the city. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you queue a Rebase to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city. The map rings what they cover while the aircraft or city is selected. When one is built, a card says what it does."
     },
     {
      "k": "p",
-     "t": "**Healing.** An aircraft that takes no order recovers 20 health at the end of the turn in its hangar, 10 more with Mass Mobilisation. A turn it strikes, scouts, moves, upgrades or intercepts, it recovers nothing. Tap Heal to stand a damaged aircraft down until it reaches full health. Resume returns a Fighter to Air Superiority. A Fighter on Heal cannot escort or intercept."
+     "t": "**Healing.** An aircraft that takes no order recovers 20 health at the end of the turn in its hangar, 10 more with Mass Mobilisation. A turn it strikes, scouts, rebases, upgrades or intercepts, it recovers nothing. Heal (H) keeps it resting until its health is full, even with targets in range, then asks you for orders again. A Fighter on Heal cannot escort or intercept. A Bomber that is resting does not strike. Any new order you give replaces the rest."
     },
     {
      "k": "p",
-     "t": "**Disband.** Open the aircraft from its city’s page and tap Disband, then Disband again to confirm. If it already has an order this turn, tap Cancel order first. To keep it after all, tap Cancel order before you end the turn. The aircraft leaves when the turn ends. You can buy or move another aircraft into its slot that turn."
+     "t": "**Disband.** Select your aircraft in the city’s Hangar or the unit rotation, then choose Disband. You can cancel before ending the turn. The aircraft leaves when the turn ends. You can buy or rebase another aircraft into its slot that turn."
     },
     {
      "k": "p",
@@ -994,7 +1026,7 @@
     },
     {
      "k": "p",
-     "t": "**Bomber.** Each turn you may order it to strike a visible enemy unit or city within 8 tiles of its city. Its target can't hit back, and it gets +28 against city health. Terrain never blocks a strike: it needs only a target in range that you can see. You must be at War, or declare War the same turn. War on an ally starts next turn, so you can strike them only then."
+     "t": "**Bomber.** Each turn you may order it to strike a visible enemy unit or city within 8 tiles of its city. Its target can't hit back, and it gets +28 against city health. The forecast shows the numbers. An idle Bomber is in your Return queue like any unit. Pick the target on the map or in the Air wing, or choose Wait for target, Rebase or Skip this turn. Any order you give a Bomber answers it, and the queue moves on. Terrain never blocks a strike: it needs only a target in range that you can see. You must be at War, or declare War the same turn. War on an ally starts next turn, so you can strike them only then."
     },
     {
      "k": "p",
@@ -1002,7 +1034,7 @@
     },
     {
      "k": "p",
-     "t": "**Fighter.** Every Fighter covers its strike range. You can instead strike a visible enemy unit or city within 5 tiles, with no city bonus. A Fighter that strikes gives up its patrol for the turn and can itself be intercepted. Tap Air Superiority to keep patrolling until the Fighter takes damage or receives another order."
+     "t": "**Fighter.** Every Fighter covers its strike range. You can instead strike a visible enemy unit or city within 5 tiles, with no city bonus. A Fighter that strikes gives up its patrol for the turn and can itself be intercepted. Choose Air superiority (F) to keep patrolling until the Fighter takes damage or receives another order. After damage, choose Heal or send it back into action. The Air lens shows where your Fighters can respond."
     },
     {
      "k": "p",
@@ -1010,15 +1042,15 @@
     },
     {
      "k": "p",
-     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft takes damage from the equivalent of a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. If several aircraft strike that city, it stops the one built first, whoever owns it. The strike forecast says when Air Defence will stop your strike, counting your own strikes. If a teammate’s aircraft built before yours can reach that city, it says Air Defence may stop your strike."
+     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft takes damage from the equivalent of a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. If several aircraft strike that city, it stops the one built first, whoever owns it. The strike forecast says when Air Defence will stop your strike, counting your own strikes. If a teammate’s aircraft built before yours can reach that city, it says Air Defence may stop your strike. Even then, if you’ve already ordered a strike there by an aircraft built earlier, the forecast says Air Defence stops another strike, not this one. A Stealth Bomber’s strike doesn’t count."
     },
     {
      "k": "p",
-     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Neither upgrade costs materials. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn."
+     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Neither upgrade costs materials. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn. The turn report says when a Fighter met a strike."
     },
     {
      "k": "p",
-     "t": "**Sight and Scout.** Every aircraft lets your team see every tile within 4 tiles of its city, terrain or not, so a strike at that range needs no scout on the ground. To strike farther out, scout first: on its air wing page, under Scout, pick a place, or tap Choose on the map and tap any tile within its range. You see the 2 tiles around it next turn only. Then order the strike. Scouting uses the aircraft’s order, so it cannot strike that turn, and a Fighter that scouts still guards. A strike scouts the same way: you see the 2 tiles around its target next turn, so you can strike there again without scouting."
+     "t": "**Sight and Recon.** Every aircraft lets your team see every tile within 4 tiles of its city, terrain or not, so a strike at that range needs no scout on the ground. To strike farther out, order a Recon first. Pick any tile within the aircraft's range, and you see the 2 tiles around it next turn only. Then order the strike. A Recon uses the aircraft's order, so it cannot strike that turn, and a Fighter that scouts still guards. Press A with an aircraft selected, click a highlighted tile, and Esc cancels. A strike scouts the same way. You see the 2 tiles around its target next turn, so you can strike there again without a Recon."
     },
     {
      "k": "h",
@@ -1026,7 +1058,7 @@
     },
     {
      "k": "p",
-     "t": "Units see two tiles, cities three (four once you know Flight), and any aircraft 4 around its city. Standing on Hills adds one, and on a Mountain two. Forest and Hills hide the tiles beyond them from low ground, but a hilltop or a Mountain sees over both. Mountains block sight for everyone. You can see the blocking tile itself. Units and cities always see the tiles next to them. Archers and Crossbowmen need a clear line to shoot two tiles, though a shot at a unit next to them always works. Field Cannons need a clear line like other ranged units. A unit that needs a clear line can see over Forest and Hills from a Mountain, but can’t shoot over them. From Indirect Fire, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend. Aircraft shoot over terrain, and so does a walled city: its City fire and the ranged units inside it. Their team must still see the target. A ranged unit in an unwalled city needs a clear line. Where the line is blocked, the target can’t be picked: move to a hill or a closer tile, or build Walls in your city."
+     "t": "Units see two tiles, cities three (four once you know Flight), and any aircraft 4 around its city. Standing on Hills adds one, and on a Mountain two. Forest and Hills hide the tiles beyond them from low ground, but a hilltop or a Mountain sees over both. Mountains block sight for everyone. You can see the blocking tile itself. Units and cities always see the tiles next to them. Archers and Crossbowmen need a clear line to shoot two tiles, though a shot at a unit next to them always works. Field Cannons need a clear line like other ranged units. A unit that needs a clear line can see over Forest and Hills from a Mountain, but can’t shoot over them. From Indirect Fire, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend. Aircraft shoot over terrain, and so does a walled city: its City fire and the ranged units inside it. Their team must still see the target. A ranged unit in an unwalled city needs a clear line. When you pick a ranged target, red marks available targets and grey marks blocked ones. Inspect a grey target to see what blocks it, then move to a hill or a closer tile, or build Walls in your city."
     },
     {
      "k": "h",
@@ -1082,11 +1114,11 @@
     },
     {
      "k": "p",
-     "t": "**Barbarians don't attack the Celts.** No barbarian camp, scout or raider attacks, shoots or captures a Celtic unit, city or Settler, and a barbarian scout never sends a raid at a Celtic city. This covers every camp, including those the Celts raise. It protects only the Celts, not their teammates or allies. Barbarians never wake a fortified or sleeping Celtic unit. In return, Celtic walled cities never shoot barbarians. The Celts can still attack barbarians and clear camps by giving the order, and a camp's tile still yields nothing to whoever works it."
+     "t": "**Barbarians don't attack the Celts.** No barbarian camp, scout or raider attacks, shoots or captures a Celtic unit, city or Settler, and a barbarian scout never sends a raid at a Celtic city. This covers every camp, including those the Celts raise. It protects only the Celts, not their teammates or allies. Barbarians never wake a fortified or sleeping Celtic unit, and never set off an alarm for the Celts. In return, Celtic walled cities and Auto-fire never shoot barbarians. The Celts can still attack barbarians and clear camps by giving the order, and a camp's tile still yields nothing to whoever works it."
     },
     {
      "k": "p",
-     "t": "**Feeding the warbands.** Each turn the Celts pay 6 Gold for every barbarian camp within 3 tiles of their cities, including the camps they raise. A camp near two Celtic cities is paid for once. Clearing a camp ends its cost."
+     "t": "**Feeding the warbands.** Each turn the Celts pay 6 Gold for every barbarian camp within 3 tiles of their cities, including the camps they raise. A camp near two Celtic cities is paid for once. Clearing a camp ends its cost. The Gold breakdown lists it as Feeding the warbands."
     },
     {
      "k": "p",
@@ -1098,11 +1130,15 @@
     },
     {
      "k": "p",
-     "t": "The forecast strip opens with what happens: who is destroyed, or that both survive. It shows each side’s health before and after, and warns when a walled city will fire back. Combat has no luck."
+     "t": "The battle forecast opens with what happens, in words: who is destroyed, or that both units survive, and who takes more damage. Below that it shows the damage to each side and where each side’s strength comes from. Combat has no luck: the same fight always deals the same damage."
     },
     {
      "k": "p",
-     "t": "The forecast describes the visible matchup, so enemy orders and other attacks can change the result. A ranged unit that fires loses its fortification. When you plot a move, the route avoids steps that known enemies can strike, if a route of the same length exists. If none does, it warns you."
+     "t": "The forecast describes the visible matchup, so enemy orders and other attacks can change the result. The forecast assumes a fortified defender stays fortified, and the card says so. A ranged unit that fires loses its fortification."
+    },
+    {
+     "k": "p",
+     "t": "A melee winner moves onto the defender’s tile. So an attack that can win also lists what waits there next turn: walled cities and visible enemy units that can reach the tile. Each comes with its damage and a risk word (Safe, Exposed, Likely lost). Units you cannot see are not counted. When you plot a move, the route avoids steps that known enemies can strike, if a route of the same length exists. If none does, it warns you."
     },
     {
      "k": "h",
@@ -1110,15 +1146,15 @@
     },
     {
      "k": "p",
-     "t": "Military units that survive a fight earn experience. They earn more for melee than for ranged fire, more for attacking, and more against stronger enemies. A kill earns extra experience. Fighting barbarians earns full experience until the first promotion, at 16 experience, and half experience after that. A unit gains promotion levels automatically at 16, 46, 90, 150, 226 experience, up to level 5, healing up to 20 health on each level-up before the next turn starts. Each level adds 10% of its starting strength to its melee and ranged strength. At levels 1, 2 and 3, land military units also unlock a permanent veteran promotion. Choose one of two perks as a free action: the unit still acts this turn. It replaces the unit’s tray. Golden enlisted insignia show the level: one, two, then three chevrons at levels 1–3; levels 4 and 5 add one and two rockers below them. Spartan military units start at level 1, earn experience 50% faster, and are the only ones to reach level 6, Spartan Veteran, with three rockers and a gilt Λ. Upgrades keep promotions and perks. Every land and sea military unit keeps a battle record: battles fought, enemies destroyed and cities taken. Its page (More) shows the record and its promotions. The third perk names the unit from its record. To rename it, tap Rename on its page, type the name and tap Save. A unit you have already named keeps its name. The name stays with the unit through upgrades."
+     "t": "Military units that survive a fight earn experience. They earn more for melee than for ranged fire, more for attacking, and more against stronger enemies. A kill earns extra experience. Fighting barbarians earns full experience until the first promotion, at 16 experience, and half experience after that. A unit gains promotion levels automatically at 16, 46, 90, 150, 226 experience, up to level 5, healing up to 20 health on each level-up before the next turn starts. Each level adds 10% of its starting strength to its melee and ranged strength. At levels 1, 2 and 3, land military units also unlock a permanent veteran promotion. Choose one of two perks as a free action: the unit still acts this turn. It opens as a card. Golden enlisted insignia show the level: one, two, then three chevrons at levels 1–3; levels 4 and 5 add one and two rockers below them. Spartan military units start at level 1, earn experience 50% faster, and are the only ones to reach level 6, Spartan Veteran, with three rockers and a gilt Λ. Upgrades keep promotions and perks. Every land and sea military unit keeps a battle record: battles fought, enemies destroyed and cities taken. Its unit card shows the record as marks: a sword per battle, a snapped spear per enemy destroyed, a tower per city taken. The third perk earns the unit a name from that record, such as Bronze Shields of Amyclae. The title says what it did best: took a city, destroyed three or more enemies, or held its ground. The place is the city you know that lies nearest to where it did it. The next turn opens on the naming. Keep the name or rename it there, or any time from its unit card. A unit you have already named keeps its name. The name stays with the unit through upgrades. When you zoom in, a named veteran shows its name on a ribbon under it on the map; where units stand close together, select it to see the name. Forecasts list every promotion and perk on both sides."
     },
     {
      "k": "p",
-     "t": "A fight with a unit gives experience for how strong the enemy is compared with yours, doubled if you destroy it. Add 2 for melee or 1 for a ranged shot, and 1 for attacking. Once you know Ballistics, a ranged land unit earns 1 more experience for each shot at a unit. The total is at most 8. Spartan units then get half as much again. Each hit on a city with health left gives 3. When attacks that land together bring a city to 0 health, each of those attackers that survives gets 10 instead. A city already at 0 health gives none, and neither does bombarding it. Aircraft earn experience from strikes and interceptions, and keep it when they move to another city."
+     "t": "A fight with a unit gives experience for how strong the enemy is compared with yours, doubled if you destroy it. Add 2 for melee or 1 for a ranged shot, and 1 for attacking. Once you know Ballistics, a ranged land unit earns 1 more experience for each shot at a unit. The total is at most 8. Spartan units then get half as much again. Each hit on a city with health left gives 3. When attacks that land together bring a city to 0 health, each of those attackers that survives gets 10 instead. A city already at 0 health gives none, and neither does bombarding it. Aircraft earn experience from strikes and interceptions, and keep it when they rebase."
     },
     {
      "k": "p",
-     "t": "**Air promotions.** At levels 1, 2 and 3, an aircraft also picks one of two air perks, as a free action. The pairs are Dogfighter or Dive Bomber, then Precision Bombing or Ground Crew, then Ace or Pathfinder. Dogfighter and Ace make it stronger in interceptions, when a Fighter or an Air Defence meets a strike. Dive Bomber, Precision Bombing and Pathfinder make its strikes stronger. Ground Crew repairs it faster in its hangar. Every aircraft keeps a battle record. Its third perk gives it a name from its people's own history, as if painted on its nose. A Biplane, Fighter or Bomber gets a propeller name; later aircraft get a jet name. Open the aircraft’s page, tap a perk, then tap Choose. A veteran aircraft can be named there too. The perks and the name stay through upgrades."
+     "t": "**Air promotions.** At levels 1, 2 and 3, an aircraft also picks one of two air perks, as a free action. The pairs are Dogfighter or Dive Bomber, then Precision Bombing or Ground Crew, then Ace or Pathfinder. Dogfighter and Ace make it stronger in interceptions, when a Fighter or an Air Defence meets a strike. Dive Bomber, Precision Bombing and Pathfinder make its strikes stronger. Ground Crew repairs it faster in its hangar. Every aircraft keeps a battle record. Its third perk gives it a name from its people's own history, as if painted on its nose. A Biplane, Fighter or Bomber gets a propeller name; later aircraft get a jet name. Rename it from its card. The perks and the name stay through upgrades."
     },
     {
      "k": "p",
@@ -1142,7 +1178,7 @@
     },
     {
      "k": "p",
-     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more."
+     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once."
     },
     {
      "k": "p",
@@ -1166,11 +1202,11 @@
     },
     {
      "k": "p",
-     "t": "Equip it before the army leaves your land: the army marches as one, so the units you want covered need it first."
+     "t": "A unit with Siege shows its siege gear beside it on the map: an engine for archers, ladders or a tower for the melee line. Industrial and later units wear none. Rivals see it too. Equip it before the army leaves your land: the army marches as one, so the units you want covered need it first."
     },
     {
      "k": "p",
-     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. The Walls are drawn around the city on the map. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
+     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. The Walls are drawn around the city on the map, and the city panel says whether it can fire. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
     },
     {
      "k": "p",
@@ -1182,7 +1218,7 @@
     },
     {
      "k": "p",
-     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Damage carried over from a ranged attack can kill a garrison, but never captures the city. A garrison that steps out of its city that round is not reached. An air strike stopped by Air Defence deals nothing."
+     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Damage carried over from a ranged attack can kill a garrison, but never captures the city. A garrison that steps out of its city that round is not reached. When several of your attacks hit a city in the same turn, the forecast lists each one’s share. It shows how much each takes off the Walls, off the city’s health, and off the garrison behind them. An air strike stopped by Air Defence deals nothing."
     },
     {
      "k": "p",
@@ -1198,7 +1234,7 @@
     },
     {
      "k": "p",
-     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. A unit inside takes the hits first, so move one in to protect the people. If the Walls bar is empty, an air strike that kills that unit with damage left over also kills 1 population, as does each later air strike that turn. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
+     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. Its banner shows the population left as small marks in the empty health bar. A unit inside takes the hits first, so move one in to protect the people. If the Walls bar is empty, an air strike that kills that unit with damage left over also kills 1 population, as does each later air strike that turn. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
     },
     {
      "k": "p",
@@ -1210,7 +1246,7 @@
     },
     {
      "k": "p",
-     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
+     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The tile card and the attack forecast warn you before a unit enters or captures such a city. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
     },
     {
      "k": "p",
@@ -1226,7 +1262,7 @@
     },
     {
      "k": "p",
-     "t": "Skip turn lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify. Scouts, units at sea and civilians other than Settlers can Sleep. Heal is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the turns to full. The turn the unit is at full health the order ends, the turn report says so and the unit asks for orders. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where the button is off. If Peace or expanding borders close the land under a healing unit, the order ends and it asks for orders again. An enemy military unit wakes either order once when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put and return next turn."
+     "t": "Skip (Space) lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify (F). Civilians, Scouts and units at sea can Sleep (F). Heal (H) is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the rate and the turns to full. The turn the unit is at full health the order ends, a notice says so and the unit asks for orders. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where the button is off. If Peace or expanding borders close the land under a healing unit, the order ends with a notice and it asks for orders again. An enemy military unit wakes either order once, with a notice, when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put and return next turn."
     },
     {
      "k": "p",
@@ -1260,11 +1296,11 @@
     },
     {
      "k": "p",
-     "t": "Open the Victory race from the top bar to see teams ranked by how much of its VP target each has. Tap an empire you have met to see its Gold, army points, cities and Science per turn, and to make a deal, give Gold or declare War. Tap your own row for the Score ledger: every way each empire scores."
+     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. Unmet teams with 0 VP and the same target share one row. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
     },
     {
      "k": "p",
-     "t": "When a rival leads the next team by 3 VP or more, or is close to winning, the Victory race shows a Coalition section. Its button joins the coalition against it: **Join the coalition**, or **Declare War and join** if others already fight it, which declares War on it and offers each of them an Alliance. It makes no offer to an empire whose own offer to you is waiting. Each Alliance has its usual cost. If nobody fights it yet, you join next turn without declaring War."
+     "t": "When a rival leads the next team by 3 VP or more, or is close to winning, a strip under its row says so. Joining always makes you a member of the coalition against it. If others already fight it, the button reads **Declare War and join**: it declares War on it and offers each of them an Alliance, in one confirmation. It makes no offer to an empire whose own offer to you is waiting. Each Alliance has its usual cost. If nobody fights it yet, you join next turn without declaring War, and the strip also offers to declare War alone. The leader sees the coalition against it on its own race panel."
     },
     {
      "k": "h",
@@ -1308,15 +1344,15 @@
     },
     {
      "k": "p",
-     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The Victory race lists the coalition’s members and their army points together near the leader. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
+     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and their army points near the leader; hover the figure to see each member’s share. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
     },
     {
      "k": "p",
-     "t": "Every member declares War on the leader in the same turn, before any movement, when one of three things happens. Two or more members who can declare War have as many army points near the leader as the leader has. The leader starts holding its victory target. Or the leader declares War on a member. An empire that joins after the War has started declares War at the start of its next turn. Members may still sign Peace on their own; a member that is not at War with the leader after that turn leaves the coalition. The coalition breaks up when the leader no longer leads by 3 VP and is not close to winning."
+     "t": "Every member declares War on the leader in the same turn, before any movement, when one of three things happens. Two or more members who can declare War have as many army points near the leader as the leader has. The leader starts holding its victory target. Or the leader declares War on a member; the leader's Declare War screen warns of this. An empire that joins after the War has started declares War at the start of its next turn. Until then the strip lists it under Declaring War next turn, and its button, Declare War now, starts that War this turn. Members may still sign Peace on their own; a member that is not at War with the leader after that turn leaves the coalition. The coalition breaks up when the leader no longer leads by 3 VP and is not close to winning."
     },
     {
      "k": "p",
-     "t": "Scores are checked after every turn. Teammates combine their points."
+     "t": "Scores are checked after every turn. Teammates combine their points. Open the score ledger from the Victory race’s “Score ledger” link. Its columns show teams and empires in rank order, with your column in gilt and the team’s VP over its first member. Every way to score has a row; open a row for its rule and progress. The ledger shows the actual target and standings for your game. An empire you have not met shows as Unknown, with only its points."
     },
     {
      "k": "h",
@@ -1328,7 +1364,7 @@
     },
     {
      "k": "p",
-     "t": "The moment any team reaches its target, a page over the map tells every player, and the Victory race shows how many turns it has held it. If that team ends a turn below its target, its count goes back to zero. The game also ends when only one team survives, or at turn 500."
+     "t": "The moment any team reaches its target, every player gets an alarm and a countdown starts, shown in the Victory race. Open the Score ledger to see how many points the team must lose, which points are permanent and where to find known objectives on the map. If that team ends a turn below its target, its count goes back to zero and the turn report says so. The game also ends when only one team survives, or at turn 500."
     },
     {
      "k": "h",
@@ -1336,7 +1372,7 @@
     },
     {
      "k": "p",
-     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on."
+     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
     },
     {
      "k": "h",
@@ -1392,7 +1428,7 @@
     },
     {
      "k": "p",
-     "t": "The first city an empire founds is its original capital. Hold a rival’s first capital: 1 VP while you hold it. The point moves with the city. Original capitals cannot be razed, even by the Celts. If anyone takes the city from you, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it again and the point comes back. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing."
+     "t": "The first city an empire founds is its original capital. Hold a rival’s first capital: 1 VP while you hold it. The point moves with the city. Original capitals cannot be razed, even by the Celts. If anyone takes the city from you, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it again and the point comes back. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule."
     },
     {
      "k": "h",
@@ -1648,11 +1684,11 @@
     },
     {
      "k": "p",
-     "t": "**Colonia Victrix (Rome):** found a city with a level 2 melee veteran within 2 tiles of land a rival owns. A teammate’s land does not count. The site is judged from the borders on the turn the city is founded. Only one stands at a time. The Settle lens rings each site that counts in gold. If no site you know counts yet, explore within 2 tiles of a rival’s land."
+     "t": "**Colonia Victrix (Rome):** found a city with a level 2 melee veteran within 2 tiles of land a rival owns. A teammate’s land does not count. The site is judged from the borders on the turn the city is founded. Only one stands at a time. Select the veteran and the Settle lens rings each site that counts in gilt. If no site you know counts yet, explore within 2 tiles of a rival’s land."
     },
     {
      "k": "p",
-     "t": "**The Royal Tomb (Egypt):** 15 turns of work. Build it from its row over the turn button. While the work is on, your cities make no progress on builds, and a city grows only if it already has enough Food stored. A build that already has all the progress it needs still finishes. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves. You may pause at any time and carry on later. If the city with the tomb is razed or sacked, the tomb is gone and you may build another from the start."
+     "t": "**The Royal Tomb (Egypt):** 15 turns of work. Build it from the Victory race (G). While the work is on, your cities make no progress on builds, and a city grows only if it already has enough Food stored. A build that already has all the progress it needs still finishes. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves. You may pause at any time and carry on later. If the city with the tomb is razed or sacked, the tomb is gone and you may build another from the start."
     },
     {
      "k": "p",
@@ -1660,7 +1696,7 @@
     },
     {
      "k": "p",
-     "t": "**Honour the Veterans (Sparta):** build an Agoge and retire 3 veterans of level 3 or higher there. When a veteran stands in a city with an Agoge, the row over the turn button offers “Retire a veteran”. Each one leaves your army for good."
+     "t": "**Honour the Veterans (Sparta):** build an Agoge and retire 3 veterans of level 3 or higher there. A veteran standing in a city with an Agoge is offered “Retire this veteran”, and the map marks the cities where he can. Each one leaves your army for good."
     },
     {
      "k": "p",
@@ -2292,43 +2328,51 @@
    "blocks": [
     {
      "k": "dt",
-     "t": "Research"
+     "t": "Click"
     },
     {
      "k": "dd",
-     "t": "Tap the round research button at the top: its ring fills as Science comes in, and its number is the turns left. Tap a technology to open it. Research makes it your next research, with anything it needs queued ahead of it; + Queue adds it to the end. Done, or Back to the map, closes Research."
+     "t": "Select a unit or city. Click the same tile again to switch between the units and the city there. City banners do not intercept clicks; select the city on its tile."
     },
     {
      "k": "dt",
-     "t": "Cities"
+     "t": "Right-click / drag from unit"
     },
     {
      "k": "dd",
-     "t": "Tap one of your cities on the map to open its page: its yields, growth, what it builds and the tiles it can buy. Cities and Army, in the Menu, list your cities and your units, those that need you first; tap a row to go to it."
+     "t": "Give the selected unit a destination or melee target."
     },
     {
      "k": "dt",
-     "t": "The turn button"
+     "t": "Shift+right-click"
     },
     {
      "k": "dd",
-     "t": "The button at the bottom right names the next decision left this turn and takes you to it. Once none are left it reads End turn. To end early, tap the turn number at the bottom left to open This turn. Tap End turn anyway, then tap it again. This turn also lists every order you gave; tap × to cancel one."
+     "t": "Add a stop to the selected unit's route. The unit keeps to exactly that route and waits if it is blocked. On a trackpad, hold Shift and click with two fingers."
     },
     {
      "k": "dt",
-     "t": "Lens"
+     "t": "Drag map / WASD / arrows"
     },
     {
      "k": "dd",
-     "t": "Tap Lens on the right edge and choose Default or Settle. Settle shades where to found cities and lists the top three; tap one to go there."
+     "t": "Pan the map. Scroll or pinch to zoom; a trackpad pinch never zooms the page."
     },
     {
      "k": "dt",
-     "t": "World map"
+     "t": "Ctrl+plus / Ctrl+minus"
     },
     {
      "k": "dd",
-     "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot on it means a city of your team is under attack; an amber dot, that an army is closing on one. The World map’s key names each ring."
+     "t": "Zoom the whole page for larger text (Cmd on a Mac)."
+    },
+    {
+     "k": "dt",
+     "t": "Space"
+    },
+    {
+     "k": "dd",
+     "t": "Skip the selected unit or aircraft for this turn. Aircraft return to the order cycle next turn; a Fighter still intercepts while on guard. In AI vs AI observer mode, Space plays or pauses."
     },
     {
      "k": "dt",
@@ -2336,7 +2380,211 @@
     },
     {
      "k": "dd",
-     "t": "Open More options on New game and set First empire to Watch. With the bar at the bottom you can step back or forward, change the speed, pick whose view you see (one empire’s, or God view), and play or pause. A watched game is not saved."
+     "t": "In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press Space to play or pause. Press F to fit the whole map, H to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list, and press L for the Turn report. The advisor stays off because spectators give no orders."
+    },
+    {
+     "k": "dt",
+     "t": "Ask, ⌘K or Ctrl+K"
+    },
+    {
+     "k": "dd",
+     "t": "Open the command bar. Ask a question about your game, such as “How do I heal my units?”, or type what you want to do, such as end turn, save or fortify. Or type any name: a screen, a city, a setting, a technology, a unit, a resource or a rule. What it is shows under the list. Use the arrow keys to move, Enter to go there or do it, or Escape to close."
+    },
+    {
+     "k": "dt",
+     "t": "Tab / Shift+Tab"
+    },
+    {
+     "k": "dd",
+     "t": "Move between controls. Use “Cities seen” in This Turn to select any known city, including foreign ones."
+    },
+    {
+     "k": "dt",
+     "t": "Research"
+    },
+    {
+     "k": "dd",
+     "t": "Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue. Its details open beside the tree."
+    },
+    {
+     "k": "dt",
+     "t": "E"
+    },
+    {
+     "k": "dd",
+     "t": "Toggle Auto-explore for a Scout or any land military unit. The A badge marks an exploring unit; manual orders take control."
+    },
+    {
+     "k": "dt",
+     "t": "I"
+    },
+    {
+     "k": "dd",
+     "t": "Toggle Automate for the selected city. It chooses economic buildings and tile improvements, favoring Gold, then Science and Production. Growth comes first when it helps the city develop. Your queue goes first, and automation never spends Gold. Select several cities in Cities to automate them together."
+    },
+    {
+     "k": "dt",
+     "t": "H"
+    },
+    {
+     "k": "dd",
+     "t": "Heal the selected damaged unit or aircraft: it rests until its health is full, then comes back to your orders. A ground unit also wakes early if closed borders stop healing or a new enemy arrives."
+    },
+    {
+     "k": "dt",
+     "t": "B / F / R / U"
+    },
+    {
+     "k": "dd",
+     "t": "For units: Found city / Fortify or Sleep / Ranged attack / Upgrade. F keeps the unit in place until another order or until an enemy military unit comes within its movement range. With an aircraft selected, S opens Strike, A opens Recon, R opens Rebase and H rests a damaged aircraft until full health. F keeps a Fighter on air superiority duty until damaged or a Bomber waiting until a target appears. Space skips this turn."
+    },
+    {
+     "k": "dt",
+     "t": "G"
+    },
+    {
+     "k": "dd",
+     "t": "Use your people’s one-time action when it is available."
+    },
+    {
+     "k": "dt",
+     "t": "V"
+    },
+    {
+     "k": "dd",
+     "t": "Turn Auto-fire on or off for a ranged unit in your city."
+    },
+    {
+     "k": "dt",
+     "t": "T"
+    },
+    {
+     "k": "dd",
+     "t": "Open Research."
+    },
+    {
+     "k": "dt",
+     "t": "Y"
+    },
+    {
+     "k": "dd",
+     "t": "Turn the Yields overlay on or off. It stays on over either map lens, Default or Settle, and is remembered on this computer. City tiles are not marked."
+    },
+    {
+     "k": "dt",
+     "t": "C"
+    },
+    {
+     "k": "dd",
+     "t": "Open the Cities overview: every city of yours with its population, Food, Production, Gold, Science, defence and what it is building. Click a heading to sort, click a city to go to it. World wonders and costly buildings say which city builds them fastest, wherever you choose them."
+    },
+    {
+     "k": "dt",
+     "t": "L"
+    },
+    {
+     "k": "dd",
+     "t": "Open or close the Turn report (also Turn report in This Turn). While it is open, \\[ and \\] (or its ◀ ▶) step through the last 20 turns. Lines are marked ▲ good or ▼ bad for you. Click a combat line to centre the map on it, with an arrow from the attacker when you saw where it came from."
+    },
+    {
+     "k": "dt",
+     "t": "Return"
+    },
+    {
+     "k": "dd",
+     "t": "First closes whatever covers the map (Turn report, Diplomacy, Research, How to Play). Then cycles pending decisions: units and aircraft, then idle cities, then research. In each group it goes to the nearest one next. When none remain, end the turn or Ready. Choosing Build advances to the next decision, with mouse, touch or keyboard. To reopen the city, use the Cities overview (C). Shift+click (on a touch screen, + Queue) keeps the panel open. Escape from a focused control returns to the map."
+    },
+    {
+     "k": "dt",
+     "t": "Shift+Return"
+    },
+    {
+     "k": "dd",
+     "t": "End turn or Ready. If decisions remain, review the list and confirm once or go to the first decision. The End Turn button and Ready anyway use the same review."
+    },
+    {
+     "k": "dt",
+     "t": "Backspace / Delete"
+    },
+    {
+     "k": "dd",
+     "t": "Cancel the selected unit’s pending order."
+    },
+    {
+     "k": "dt",
+     "t": "N"
+    },
+    {
+     "k": "dd",
+     "t": "Pins: mark tiles for your next cities. Click a green tile to pin it, or a pin to remove it. Press N or Escape when you are done."
+    },
+    {
+     "k": "dt",
+     "t": "P"
+    },
+    {
+     "k": "dd",
+     "t": "Ping: mark a tile for your teammate. Press P, then click the tile. Escape cancels. Works only when you have a human teammate."
+    },
+    {
+     "k": "dt",
+     "t": "Shift+P"
+    },
+    {
+     "k": "dd",
+     "t": "Pillage the enemy improvement under the selected military unit."
+    },
+    {
+     "k": "dt",
+     "t": "Shift + X"
+    },
+    {
+     "k": "dd",
+     "t": "Disband the selected unit."
+    },
+    {
+     "k": "dt",
+     "t": "Escape"
+    },
+    {
+     "k": "dd",
+     "t": "Close a panel, cancel targeting, or deselect."
+    },
+    {
+     "k": "dt",
+     "t": "A / C / D"
+    },
+    {
+     "k": "dd",
+     "t": "On an open offer: accept, make a counter-offer or decline. On a call to arms, A joins the war and D declines."
+    },
+    {
+     "k": "dt",
+     "t": "Z"
+    },
+    {
+     "k": "dd",
+     "t": "Undo the answer you just gave, while its notice shows (Ctrl+Z or ⌘Z too). Afterwards, cancel it from its ready line in Diplomacy, or in This Turn, until you end the turn."
+    },
+    {
+     "k": "dt",
+     "t": "D (Declare War?)"
+    },
+    {
+     "k": "dd",
+     "t": "Keep the Peace on the full-screen declaration, like Escape or Return. To declare, press its button."
+    },
+    {
+     "k": "dt",
+     "t": "?"
+    },
+    {
+     "k": "dd",
+     "t": "Open How to Play. Escape or ? returns to play."
+    },
+    {
+     "k": "p",
+     "t": "Gameplay shortcuts work from the map or page background. Enter and Space activate the control that has keyboard focus, and Escape returns focus to the map. Panning also works from plain buttons. Dialogs and menus pause gameplay shortcuts. The turn report does not, though the first Return or Escape closes it. While your fights play, that first Escape only skips them. Numbered roundels identify players 1–8 on units and cities. The separate city square or diamond shows population."
     },
     {
      "k": "h",
@@ -2344,23 +2592,31 @@
     },
     {
      "k": "p",
-     "t": "Games autosave after every turn. Continue on the title carries on your last game, with the orders you gave this turn. If you are signed in and played a synced game on another device since you last played here, Continue offers that game."
+     "t": "Local games autosave after every turn, and your browser keeps the last 10 turns. AI vs AI games that you watch are not saved automatically, so your saved game stays as it is."
     },
     {
      "k": "p",
-     "t": "Menu → Save to file keeps a copy of your game as a file. Open a saved file on the title opens one and replaces your last game."
+     "t": "Continue on the main menu loads your newest turn. If it will not open, Continue offers the turn before it. Orders you have entered this turn are kept too, and come back when you Continue. If you are signed in and played a synced game on another device since you last played here, Continue offers that game."
     },
     {
      "k": "p",
-     "t": "A saved game with other players must be hosted online. Tap Host online on the title or Host turn N on Account, or pick the file with Open a saved file. When Multiplayer opens, tap Host this save."
+     "t": "While a game is open, Resume returns to it. Starting a new game or opening a saved file asks before replacing your saved game."
     },
     {
      "k": "p",
-     "t": "To undo a mistake, choose Menu → Load an earlier turn and pick a turn. The game opens at the start of that turn, and you lose the turns after it. Online games cannot go back."
+     "t": "If the game keeps crashing on the same turn, the crash screen offers Reload on the previous turn, so Continue opens the turn before. If this browser cannot keep your saves, the game says so once. Use Menu → Save to file to keep a copy of your game as a file, and Load Game to open one."
     },
     {
      "k": "p",
-     "t": "In an online game, the host’s phone keeps the game, and it stops if the app closes. To carry on later, the host chooses Save to file in the menu, then Host a saved game on Multiplayer. Players join the newly hosted game from the game list and take their former seats."
+     "t": "To undo a mistake, choose Menu → Load an earlier turn and pick a turn. The game opens at the start of that turn, and you lose the turns after it. Online games and AI vs AI games that you watch cannot load an earlier turn."
+    },
+    {
+     "k": "p",
+     "t": "To stop and play on later, choose Menu → Exit to title. To finish for good, choose Menu → End game, and you see the game report. If someone had already won, that win stands. Online, only the host can end the game, and every player sees the report."
+    },
+    {
+     "k": "p",
+     "t": "In an online game, the host’s tab keeps the game: a reload carries on, and closing the tab ends it unless the host saved it. To carry on later, the host chooses Save to file in the menu, then Host a saved game on the Multiplayer screen. Players join the newly hosted game from the game list and take their former seats. How to Play keeps your screen and pending plans in place, but other players can still finish the turn while you read."
     },
     {
      "k": "h",
@@ -2368,11 +2624,31 @@
     },
     {
      "k": "p",
-     "t": "Open How to Play from the title or Menu. The advisor is on by default. It is off in online games. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan."
+     "t": "Open How to Play from the main menu, Menu in a game, or ?. The advisor is on by default. It explains one recommended action at a time and shows where to click. It never gives orders for you: you make each move yourself. Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map."
     },
     {
      "k": "p",
-     "t": "Tap × to put the advisor away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Settings turns the advisor off and has Show every step again."
+     "t": "Not now moves the advisor to its next decision. You can turn the advisor off in Settings. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
+    },
+    {
+     "k": "p",
+     "t": "When you enter a new era, the advisor shows one choice to consider. The new-era advice shows once for each era. Now and then the advisor also gives advice with a reason. It may warn you about war, a wounded unit near enemies or a city losing Food. It may suggest more military units when a neighbour's army is stronger, a way to claim a resource you lack, or a use for saved Gold. It explains a conquered city's garrison and may suggest Peace when your units are stuck there."
+    },
+    {
+     "k": "p",
+     "t": "When enemies can attack a city of yours, the advisor may ask a unit beside the city to support it, or suggest buying or building a second defender there. Support advice comes back every turn the city is in danger, because support lasts one turn. Switzerland never gets the Gold advice, because its Gold earns interest. If the problem is still there, the same advice can come back later, with a longer wait each time. Got it or Not now puts a piece of advice away."
+    },
+    {
+     "k": "p",
+     "t": "When an empire declares War on you in the first 50 turns, the advisor shows one card that turn. It names your city closest to the enemy army. It says how long that city would hold if all of that army within 6 tiles attacked it, the same forecast a city under attack shows. It counts your military units within 3 tiles, suggests where to move them, and suggests a defender or Walls to build there."
+    },
+    {
+     "k": "h",
+     "t": "Fill the screen"
+    },
+    {
+     "k": "p",
+     "t": "Settings has Full screen. It also has Install Legatum, which gives the game its own window without browser tabs. Each shows only if your browser supports it."
     }
    ]
   },

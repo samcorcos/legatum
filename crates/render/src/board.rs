@@ -4299,16 +4299,22 @@ mod tests {
                 1. - (-2. * t + 2.).powi(2) / 2.
             }
         };
-        let lunge_amt = |dt: f32, mounted: bool| {
-            let (out, back, reach) = (280. * 0.42, 280. * 0.9, if mounted { 0.5 } else { 0.4 });
-            if dt < -out || dt > back {
+        // `lungeTimes` in combatFx.ts: at the pace of this map, at its quickest, and for a turn that began on the 2D map.
+        let lunge_amt = |dt: f32, mounted: bool, [out, stay, back]: [f32; 3]| {
+            let reach = if mounted { 0.5 } else { 0.4 };
+            if dt < -out || dt > stay + back {
                 0.
             } else if dt < 0. {
                 reach * (1. + dt / out).powi(2)
             } else {
-                reach * (1. - ease(dt / back))
+                reach * (1. - ease((dt - stay) / back))
             }
         };
+        const PACES: [[f32; 3]; 3] = [
+            [210., 100., 550.],
+            [168., 100., 550.],
+            [280. * 0.42, 0., 280. * 0.9],
+        ];
         let flinch = |dt: f32| {
             if !(0. ..=260.).contains(&dt) {
                 return 0.;
@@ -4369,7 +4375,8 @@ mod tests {
                    blow_amt: f32,
                    mounted: bool,
                    partner_hit: bool,
-                   step_ms: i32| {
+                   step_ms: i32,
+                   pace: [f32; 3]| {
             board.pose_units(&[]);
             let (as_, ac) = (att_side as f32 * FRAC_PI_3).sin_cos();
             let (bs, bc) = (blow_side as f32 * FRAC_PI_3).sin_cos();
@@ -4385,7 +4392,7 @@ mod tests {
             let mut turn_prog = 0.0_f32;
             let dt = step_ms as f32;
             for t in (1340..=2420).step_by(step_ms as usize) {
-                let k = lunge_amt((t - 1700) as f32, mounted) * geom::HEX_W;
+                let k = lunge_amt((t - 1700) as f32, mounted, pace) * geom::HEX_W;
                 let hit = flinch((t - blow_t) as f32) + shove((t - blow_t) as f32, blow_amt);
                 let att_off = [ac * k + bc * hit, as_ * k + bs * hit];
                 let part_off = if partner_hit {
@@ -4467,16 +4474,18 @@ mod tests {
         // for both foot and mounted attackers and both slots.
         board.set_view([x, y], 1.25, 50., 60., [1440., 900.]);
         board.prepare(d, q);
-        for (slot, mounted) in [(1., false), (1., true), (-1., false)] {
-            let (step, at_t) = run(&mut board, slot, 5, 3, 1700, 5., mounted, false, 1);
-            assert!(
-                step < 1.0,
-                "exact #3674 case (slot={slot}, mounted={mounted}): partner shifted {step:.2} units in 1 ms at t={at_t} ms"
-            );
+        for pace in PACES {
+            for (slot, mounted) in [(1., false), (1., true), (-1., false)] {
+                let (step, at_t) = run(&mut board, slot, 5, 3, 1700, 5., mounted, false, 1, pace);
+                assert!(
+                    step < 1.0,
+                    "exact #3674 case (slot={slot}, mounted={mounted}, pace={pace:?}): partner shifted {step:.2} units in 1 ms at t={at_t} ms"
+                );
+            }
         }
 
         // Sweep all 24 camera turns, 6 attack sides, 6 blow sides, and multiple timings/strengths.
-        for turn in 0..24 {
+        for (turn, pace) in (0..24).flat_map(|turn| PACES.map(|pace| (turn, pace))) {
             board.set_view([x, y], 1.25, 50., 15. * turn as f32, [1440., 900.]);
             board.prepare(d, q);
             for att_side in 0..6 {
@@ -4488,11 +4497,11 @@ mod tests {
                         (1700, 5., true),
                     ] {
                         let (step, at_t) = run(
-                            &mut board, 1., att_side, blow_side, blow_t, amt, false, p_hit, 4,
+                            &mut board, 1., att_side, blow_side, blow_t, amt, false, p_hit, 4, pace,
                         );
                         assert!(
                             step < 4.5,
-                            "turn={} att={att_side} blow={blow_side} blow_t={blow_t} amt={amt} p_hit={p_hit}: partner shifted {step:.2} in 4 ms at t={at_t}",
+                            "turn={} att={att_side} blow={blow_side} blow_t={blow_t} amt={amt} p_hit={p_hit} pace={pace:?}: partner shifted {step:.2} in 4 ms at t={at_t}",
                             15 * turn
                         );
                     }
@@ -4542,14 +4551,19 @@ mod tests {
             let att_head = heading([ac, as_]);
             let att_rest_final = PAIR.map(|v| v * att_slot);
             let part_rest = PAIR.map(|v| -v * att_slot);
+            // `lungeTimes` in combatFx.ts. A round this long is one at the pace of this map, a shorter one began on the 2D map.
+            let (out, stay, back) = if step_ms >= 400. {
+                (step_ms * 0.42, 100., 550.)
+            } else {
+                (step_ms * 0.42, 0., step_ms * 0.9)
+            };
             let lunge_step = |dt: f32| {
-                let (out, back, reach) = (step_ms * 0.42, step_ms * 0.9, 0.4);
-                if dt < -out || dt > back {
+                if dt < -out || dt > stay + back {
                     0.
                 } else if dt < 0. {
-                    reach * (1. + dt / out).powi(2)
+                    0.4 * (1. + dt / out).powi(2)
                 } else {
-                    reach * (1. - ease(dt / back))
+                    0.4 * (1. - ease((dt - stay) / back))
                 }
             };
             let flinch = |dt: f32| {
@@ -4575,8 +4589,8 @@ mod tests {
             let t1 = t0 + step_ms * 0.94;
             let contact = t0 + step_ms * 1.5;
             let (beat_from, beat_to) = (contact - 350., contact + 650.);
-            let strike_start = t1.min((contact - 120.).max(beat_from));
-            let t_end = contact + step_ms * 0.9 + if blow.is_some() { 350. } else { 20. };
+            let strike_start = t1.min((contact - 0.43 * step_ms).max(beat_from));
+            let t_end = contact + stay + back + if blow.is_some() { 350. } else { 20. };
             let mut facing = 0.0_f32;
             let mut turn = 0.0_f32;
             let mut slip = [0.0_f32; 2];
@@ -4753,20 +4767,28 @@ mod tests {
                         for delta in [0, 1, 2, 3, 4, 5] {
                             let att_side = (walk_side + delta) % 6;
                             let pause = tier == 0 && turn == 0 && slot == 1. && walk_side == 0;
-                            let (step, at_t) = replay(
-                                &mut board, slot, walk_side, att_side, 280., None, 2., 1., pause,
-                            );
-                            assert!(
-                                step < 1.2,
-                                "tier={tier} turn={} slot={slot} walk={walk_side} att={att_side} delta={}: partner jumped {step:.2} in 2 ms at t={at_t}",
-                                15 * turn,
-                                delta * 60
-                            );
+                            for step_ms in [500., 400., 280.] {
+                                let (step, at_t) = replay(
+                                    &mut board, slot, walk_side, att_side, step_ms, None, 2., 1.,
+                                    pause,
+                                );
+                                assert!(
+                                    step < 1.2,
+                                    "tier={tier} turn={} slot={slot} walk={walk_side} att={att_side} delta={} step_ms={step_ms}: partner jumped {step:.2} in 2 ms at t={at_t}",
+                                    15 * turn,
+                                    delta * 60
+                                );
+                            }
                         }
                     }
-                    // Also check 60 fps (1x & 2x), shorter round (`stepMs = 140`, so CHARGE_MS cuts in during the walk),
+                    // Also check 60 fps (1x & 2x), shorter round (`stepMs = 140`),
                     // and a mid-lunge blow at or after contact.
                     for &(delta, step_ms, blow, dt_ms, speed, limit) in &[
+                        (2, 500., None, 1000. / 60., 1., 9.0),
+                        (3, 500., None, 1000. / 60., 1., 9.0),
+                        (2, 400., None, 1000. / 60., 2., 14.0),
+                        (3, 500., Some((2170., 1)), 2., 1., 2.0),
+                        (2, 400., Some((2130., 4)), 2., 1., 2.0),
                         (2, 280., None, 1000. / 60., 1., 9.0),
                         (3, 280., None, 1000. / 60., 1., 9.0),
                         (2, 280., None, 1000. / 60., 2., 14.0),

@@ -2,7 +2,7 @@
 // (2026-11-06 UI review).
 import { expect, it } from 'vitest';
 import { itemDescription, itemSummary, techCardEffectsFor } from './data';
-import { resourceUsers, resourceUsersThisEra } from './resources';
+import { resourceUsers } from './resources';
 import { techCardUnlocks } from './ui/techCardUnlocks';
 
 it('the Factory card says it upgrades the Ruhr Foundry, and what stays standing', () => {
@@ -17,9 +17,6 @@ it('the Factory card says it upgrades the Ruhr Foundry, and what stays standing'
 it('what a resource is for names the viewer\'s Forge-slot building', () => {
   expect(resourceUsers('Iron', 'Germany')).toBe('your Classical and Medieval units, Ruhr Foundries and Universities');
   expect(resourceUsers('Iron', 'India')).toBe('your Classical and Medieval units, Forges and Universities');
-  expect(resourceUsersThisEra('Iron', 2, 'Germany')).toBe('Pikemen, Crossbowmen, Knights, Universities, Ruhr Foundries and Siege');
-  expect(resourceUsersThisEra('Iron', 3, 'Germany')).toBe('Ruhr Foundries, Universities, Siege and Iron units from earlier eras');
-  expect(resourceUsersThisEra('Iron', 3)).toBe('Forges, Universities, Siege and Iron units from earlier eras');
 });
 
 it('the Guilds rule uses the viewer\'s own name', () => {

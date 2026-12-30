@@ -64,7 +64,7 @@ export function StockpileTip({ s }: { s: StockpileView }) {
   </div>;
 }
 
-/** Every chip as the top bar and the phone's coins show it, after the orders queued this turn. */
+/** Every chip as the top bar shows it, after the orders queued this turn. */
 export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
   const blocked = blockingKinds(view, errors);
   return chipStockpiles(view, pendingSpend(view, orders, errors).stock).map((s) => {

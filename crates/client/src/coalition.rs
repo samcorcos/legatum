@@ -1,21 +1,19 @@
 //! Standing against a runaway leader (rules 97, the coalition pact): which rival the race asks you to stop, the one
-//! line that says why, and the one move it offers (join the coalition, declare War with Alliance offers to its
-//! enemies, or why you can't now), with the orders that move queues. Pure functions over a `PlayerView` and the
+//! line that says why, and the words of the button that joins against it. Pure functions over a `PlayerView` and the
 //! seat's pending orders. Mirrors `app/src/rivalWin.ts` (`rivalWin`, `nearestRival`, `coalitionTarget`,
 //! `coalitionLine`, `rivalLine`, `pactAgainst`, `pactLine`, `joinButtonLabel`, `allyWarLabel`, `pledgesWithWar`),
-//! `app/src/warPrompt.ts` (`useCoalitionAllies`, `coalitionMove`), `app/src/empires.ts` (`PEOPLE_NAME`,
-//! `empireHeadName`, `headNameIfMet`) and the orders `app/src/commands.ts::declareWarAndAttack` queues for it.
+//! `app/src/warPrompt.ts` (`useCoalitionAllies`) and `app/src/empires.ts` (`PEOPLE_NAME`, `empireHeadName`,
+//! `headNameIfMet`).
 //!
-//! The parity test `app/src/client.wasm.test.ts` checks the target, the line and the move against the TS.
+//! The parity test `app/src/client.wasm.test.ts` checks the target, the line and the button against the TS.
 
 use crate::diplomacy::{
-    Slot, diplomacy_slot, queue_diplomacy, relation_with, twin_seat, unmet_team, war_declaration,
+    Slot, diplomacy_slot, relation_with, twin_seat, unmet_team, war_declaration,
 };
 use legatum_core::diplomacy::pact::PactView;
 use legatum_core::diplomacy::{DiplomaticAction, RelationState, TreatyKind};
 use legatum_core::view::PlayerView;
 use legatum_core::{Faction, Order, TeamId};
-use serde::Serialize;
 
 /// A team this many VP short of its target is "close" (TS `NEAR_VP`).
 pub const NEAR_VP: u32 = 2;
@@ -92,20 +90,6 @@ pub fn head_names_if_met(view: &PlayerView, teams: &[TeamId]) -> Vec<String> {
         n => names.push(format!("{n} unknown empires")),
     }
     names
-}
-
-/// "none for now: one of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or none
-/// (TS `upkeepWaiver`).
-pub fn upkeep_waiver(view: &PlayerView, team: TeamId) -> Option<String> {
-    let (_, winner) = view
-        .diplomacy
-        .upkeep_waivers
-        .iter()
-        .find(|(partner, _)| *partner == team)?;
-    Some(format!(
-        "none for now: one of you is at War with {}",
-        head_name_if_met(view, *winner)
-    ))
 }
 
 /// "the Swiss" to start a sentence: "The Swiss". "an unknown empire": "An unknown empire".
@@ -389,160 +373,6 @@ pub fn join_button_label(
         return DECLARE_AND_JOIN.into();
     }
     ally_war_label(view, team, allies.len()).into()
-}
-
-/// A queued order of the move, with the request that cancels it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct QueuedPart {
-    /// In the present tense until the turn ends (legatum-ui): "Declaring War on Sparta", "Offering an Alliance to
-    /// the Celts", "Joining the coalition". The web's desktop words are past ("Alliance offered to the Celts").
-    pub name: String,
-    /// "starts this turn", "they answer next turn".
-    pub when: String,
-    /// What cancelling drops: "war", "alliance" (with `team`), or "pledge".
-    pub cancel: &'static str,
-    pub team: TeamId,
-}
-
-/// The one move against the rival (TS `CoalitionMove`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub enum Move {
-    Queued { lines: Vec<QueuedPart> },
-    Pledge { label: String },
-    Declare { label: String },
-    Blocked { why: String },
-}
-
-/// The move against `rival` (TS `coalitionMove`).
-pub fn coalition_move(
-    view: &PlayerView,
-    rival: &RivalWin,
-    allies: &[TeamId],
-    orders: &[Order],
-) -> Option<Move> {
-    let people = head_name_if_met(view, rival.team);
-    let declared = orders
-        .iter()
-        .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == rival.team));
-    let pledge = orders.iter().find_map(|o| match o {
-        Order::Coalition { against, join } if *against == rival.team => Some(*join),
-        _ => None,
-    });
-    if declared || pledge.is_some() {
-        let mut lines = Vec::new();
-        if declared {
-            let war_turn = match &rival.declare {
-                Some(Declare::Action(a)) => Some(a.effective_turn),
-                _ => None,
-            };
-            lines.push(QueuedPart {
-                name: format!("Declaring War on {people}"),
-                when: match war_turn {
-                    Some(t) if t != view.turn => format!("starts turn {t}"),
-                    _ => "starts when you end the turn".into(),
-                },
-                cancel: "war",
-                team: rival.team,
-            });
-        }
-        for o in orders {
-            if let Order::ProposeTreaty {
-                to,
-                kind: TreatyKind::Alliance,
-                ..
-            } = o
-                && rival.offers.contains(to)
-            {
-                lines.push(QueuedPart {
-                    name: format!("Offering an Alliance to {}", head_name_if_met(view, *to)),
-                    when: "they answer next turn".into(),
-                    cancel: "alliance",
-                    team: *to,
-                });
-            }
-        }
-        if let Some(join) = pledge {
-            lines.push(QueuedPart {
-                name: if join {
-                    "Joining the coalition".into()
-                } else {
-                    "Leaving the coalition".into()
-                },
-                when: "starts next turn".into(),
-                cancel: "pledge",
-                team: rival.team,
-            });
-        }
-        return Some(Move::Queued { lines });
-    }
-    let pact = pact_against(view, rival.team);
-    let member = pact.is_some_and(|p| p.members.contains(&view.team));
-    if let Some(p) = pact
-        && !member
-        && p.join_blocked.is_none()
-        && allies.is_empty()
-    {
-        return Some(Move::Pledge {
-            label: "Join the coalition".into(),
-        });
-    }
-    match &rival.declare {
-        Some(Declare::Action(_)) => Some(Move::Declare {
-            label: join_button_label(view, rival.team, allies, orders),
-        }),
-        Some(Declare::Blocked(why)) => Some(Move::Blocked {
-            why: format!("You cannot declare War on {people} now: {why}"),
-        }),
-        None => None,
-    }
-}
-
-/// The orders joining the coalition by War queues (TS `declareWarAndAttack` with allies, no attack): the
-/// declaration, an Alliance offer to each ally you have no order toward, and the pledge when it is open to you.
-pub fn join_orders(
-    view: &PlayerView,
-    orders: &[Order],
-    rival: &RivalWin,
-    allies: &[TeamId],
-) -> Option<Vec<Order>> {
-    let Some(Declare::Action(war)) = &rival.declare else {
-        return None;
-    };
-    let mut out = queue_diplomacy(view, orders, war.order.clone());
-    for t in allies {
-        let fresh = !out
-            .iter()
-            .any(|o| diplomacy_slot(view, o) == Some(Slot::Team(*t)));
-        let offer = view.diplomacy.actions.iter().find(|a| {
-            a.blocked_reason.is_none()
-                && matches!(a.order, Order::ProposeTreaty { to, kind: TreatyKind::Alliance, .. } if to == *t)
-        });
-        if fresh && let Some(a) = offer {
-            out = queue_diplomacy(view, &out, a.order.clone());
-        }
-    }
-    if pledges_with_war(view, rival.team, allies, &out) {
-        out.push(Order::Coalition {
-            against: rival.team,
-            join: true,
-        });
-    }
-    Some(out)
-}
-
-/// The pledge alone: one Coalition order a turn (TS `coalitionMove`'s `pledge`).
-pub fn pledge_orders(orders: &[Order], team: TeamId) -> Vec<Order> {
-    let mut out: Vec<Order> = orders
-        .iter()
-        .filter(|o| !matches!(o, Order::Coalition { .. }))
-        .cloned()
-        .collect();
-    out.push(Order::Coalition {
-        against: team,
-        join: true,
-    });
-    out
 }
 
 /// "410 of 1,160": the pact's army points near the target against the launch line (TS `pactFigure`).

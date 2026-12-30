@@ -5,7 +5,7 @@ import { INDUSTRY_INPUTS, isIndustryMode, unitIndustrySupplyKinds } from './indu
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
 import { possessiveName } from './plural';
-import { COST, costText, freeStock, KEPT } from './stockpile';
+import { COST, costText, freeStock } from './stockpile';
 import { terrainYields } from './settlement';
 import type { BuildingKind, Faction, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
 
@@ -29,7 +29,6 @@ export const STEEL_RULE = `Each working Forge turns 1 Iron into 1 Steel each tur
 export const MUNITIONS_RULE = `Each Munitions Works turns 1 Niter and 1 Coal into 1 Munitions, up to ${RULES.industry.munitionsPerWorks} times each turn.`;
 export const MICROCHIPS_RULE = `Each Chip Fab turns 1 Machines and 1 Silicon into ${RULES.industry.microchipsPerFab} Microchips each turn. Until Nuclear Fission it also takes 1 Oil.`;
 export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 1 Machines each turn.';
-export const KEPT_RULE = `These buildings always leave you ${KEPT} of each material they use.`;
 
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
 /** Deposits a technology makes visible on the map. Bonus resources are already visible. */
@@ -60,34 +59,6 @@ const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
 /** Who needs a resource, in the viewer's faction's building names (rule-aware for Industry mode). */
 export const resourceUsers = (resource: Resource, faction?: Faction | string, industry = false): string | undefined =>
   (industry ? INDUSTRY_RESOURCE_USERS[resource] : RESOURCE_USERS[resource])?.replace(/\bForges\b/, forgesName(faction as Faction | undefined));
-
-/** Plain language for the units and key building newly using this resource in the current era (rule-aware for Industry mode). */
-export function resourceUsersThisEra(resource: Resource, era: number, faction?: Faction | string, industry = false): string {
-  const forges = forgesName(faction as Faction | undefined);
-  if (industry) {
-    if (resource === 'Iron') return `${forges} (1 Iron → 1 Steel)`;
-    if (resource === 'Niter') return era === 3 ? 'Munitions Works (1 Niter + 1 Coal → 1 Munitions)' : 'Fertilizer Works and Munitions Works';
-    if (resource === 'Coal') return 'Munitions Works (1 Niter + 1 Coal → 1 Munitions)';
-    if (resource === 'Oil') return era === 5 ? 'Early Tanks and Biplanes (via Machines)'
-      : era === 6 ? 'Tanks, Fighters and Bombers (via Machines)'
-      : era === 7 ? 'Mechanised Infantry and Main Battle Tanks (via Machines), jets and Rocket Artillery (via Microchips)'
-      : era === 8 ? 'Hunter-Killers (via Machines), drones, Autonomous Armour and Stealth aircraft (via Microchips)'
-      : 'Factories (1 Steel + 1 Oil → 1 Machines)';
-    if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Chip Fabs for jets, Rocket Artillery, Combat Drones, Autonomous Armour and stealth aircraft';
-    return 'bonus Gold on a worked Copper tile';
-  }
-  if (resource === 'Iron') return era === 1
-    ? `Phalangites, Composite Archers, Cataphracts, ${forges} and Siege`
-    : era === 2 ? `Pikemen, Crossbowmen, Knights, Universities, ${forges} and Siege`
-      : `${forges}, Universities, Siege and Iron units from earlier eras`;
-  if (resource === 'Niter') return era === 3 ? 'Musketmen, Arquebusiers, Cuirassiers and Banks' : 'Banks and gunpowder units from earlier eras';
-  if (resource === 'Coal') return era === 4 ? 'Riflemen, Field Cannons, Cavalry and Factories' : 'Factories and Industrial units from earlier eras';
-  if (resource === 'Oil') return era === 5 ? 'Trench Infantry, Howitzers, Early Tanks, Biplanes and Stock Exchanges'
-    : era === 6 ? 'Infantry, Artillery, Tanks, Fighters, Bombers, Stock Exchanges and Research Labs'
-      : era === 7 ? 'Mechanised Infantry, Rocket Artillery, Main Battle Tanks, Jet Fighters, Jet Bombers, Stock Exchanges and Research Labs' : 'Stock Exchanges, Research Labs and Oil units from earlier eras';
-  if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Hunter-Killers, Combat Drones, Autonomous Armour and Stealth aircraft';
-  return 'bonus Gold on a worked Copper tile';
-}
 
 export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 'Strategic';
 
@@ -164,19 +135,9 @@ export const aWorks = (r: Resource): string => {
   return name.endsWith('s') ? name : withArticle(name);
 };
 
-/**
- * How to get more, said the same way everywhere (core `fix_clause`): "Bring another Iron deposit
- * inside your borders, or build a Mine on one for +1 Iron" (an Oil Well for Oil). `any` says "another" (you already have one);
- * with none yet only the deposit is named, because a Mine gives more only on one.
- */
+/** What a deposit inside the borders gives a turn, and what its improvement adds. Twice as much for Germany. */
 export const supplyPerDeposit = (faction?: string): number => SUPPLY_PER_DEPOSIT * (faction === 'Germany' ? 2 : 1);
 export const supplyPerMine = (faction?: string): number => SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1);
-
-export function fixClause(r: Resource, any: boolean, faction?: string): string {
-  const name = RESOURCE_INFO[r].name;
-  if (!any) return `Bring ${withArticle(name)} deposit inside your borders.`;
-  return `Bring another ${name} deposit inside your borders, or build ${aWorks(r)} on one for +${supplyPerMine(faction)} ${name}.`;
-}
 
 /** The yield a resource's improvement adds, named: "Production" for Iron. */
 export const bonusYieldName = (r: Resource): string => YIELD_WORD.filter(([k]) => RESOURCE_INFO[r].bonus[k]).map(([, w]) => w).join(' and ');

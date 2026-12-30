@@ -13,8 +13,8 @@ Loop 6 keeps Legatum fast to load, smooth to render, and quick between turns. It
 
 Active optimization stops when all of the following budgets pass on `origin/master`:
 - **Dense 3D late-game board:** `p95 <= 17 ms`, `p99 <= 20 ms` at `2880 × 1800` (warmed 60 s trials on target hardware; see [graphics-perf-ratchet.md](graphics-perf-ratchet.md)).
-- **Title screen load:** desktop `p90 <= 5 s` (phone `p90 <= 8 s`).
-- **Game start to first map draw (`firstDrawMs`):** desktop `p90 <= 5 s` (phone `p90 <= 10 s`).
+- **Title screen load:** desktop `p90 <= 5 s`.
+- **Game start to first map draw (`firstDrawMs`):** desktop `p90 <= 5 s`.
 - **Early-game End Turn (`T1–50`):** `p50 <= 2 s`.
 - **Dropped frames:** `p50 < 10%`.
 - **Native lobby AI turn:** `p95 <= 1 s`.

@@ -1,7 +1,7 @@
 // The era table the UI reads from the core's rules (strategic resources start in the Classical era).
 import { expect, it } from 'vitest';
 import { RULES } from './data';
-import { RESOURCES, RESOURCE_INFO, STRATEGIC_RESOURCES, eraResource, isStrategic, unitSupplyKinds, resourceBenefitLines, supplyRuleText, supplyPerMine, fixClause } from './resources';
+import { RESOURCES, RESOURCE_INFO, STRATEGIC_RESOURCES, eraResource, isStrategic, unitSupplyKinds, resourceBenefitLines, supplyRuleText, supplyPerMine } from './resources';
 
 it('the ten resources split into five bonus ones and five strategic ones in era order', () => {
   expect(RESOURCES).toHaveLength(10);
@@ -34,6 +34,5 @@ it('German deposit, tile, and improvement copy says twice as much', () => {
   expect(resourceBenefitLines('Niter', ['Gunpowder'], 'Germany')).toContain('Used by your gunpowder units and Banks');
   for (const r of STRATEGIC_RESOURCES) expect(resourceBenefitLines(r, [], 'Rome').some((l) => l.startsWith('Used by your ')), r).toBe(true);
   expect(supplyPerMine('Germany')).toBe(2);
-  expect(fixClause('Iron', true, 'Germany')).toContain('+2 Iron');
   expect(supplyRuleText('Iron', 'India')).toContain('gives 2 Iron a turn, 3 with a Mine');
 });

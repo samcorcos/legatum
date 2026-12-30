@@ -37,7 +37,6 @@ import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
 import { VpPips } from './vpParts';
 
-/** Moved to `diplomacyTerms.ts` (shared with the phone's diplomacy pages); re-exported for the older callers. */
 export { actionLines, goldTerm, offerForecast, offerHeadline, peaceBorders, respondToOffer, warLines, type ForYou };
 
 /**

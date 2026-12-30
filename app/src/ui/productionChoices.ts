@@ -99,29 +99,6 @@ export function missingForQueue(path: ProductionItem[], buildings: readonly stri
     && (isUpgradeWalls(item) ? queue.filter(isUpgradeWalls).length < wallsLeft : !queue.some((q) => sameItem(q, item))));
 }
 
-/**
- * An upgrade not available yet because its building is missing here: the building it follows and the builds "+ Queue
- * after <building>" adds, walking the same line the build list nests (`nestBuildingUpgrades`). Null when it does not
- * follow another building of the line.
- */
-export function upgradeChain(options: readonly ProductionOption[], unavailable: readonly UnavailableOption[], faction: Faction | undefined,
-  buildings: readonly string[], queue: readonly ProductionItem[], item: ProductionItem, wallsLeft: number, industry = false): { parent: ProductionItem; missing: ProductionItem[] } | null {
-  const rows = withUnavailable(options.filter((o) => o.item.kind === 'Building'), (o) => o.item,
-    unavailable.filter((u) => u.item.kind === 'Building' && !isPermanentlyUnavailable(u, faction, industry)));
-  const node = (building: string | null | undefined) => building ? rows.find((r) => { const it = r.row ? r.row.item : r.unavailable!.item; return it.kind === 'Building' && it.building === building; }) : undefined;
-  const start = rows.find((r) => r.unavailable && sameItem(r.unavailable.item, item))?.unavailable;
-  const parentNode = node(start?.prerequisite_building);
-  if (!start || !parentNode) return null;
-  const path: ProductionItem[] = [item];
-  for (let at: typeof parentNode | undefined = parentNode; at; ) {
-    const here: ProductionItem = at.row ? at.row.item : at.unavailable!.item;
-    if (path.some((p) => sameItem(p, here))) break;
-    path.unshift(here);
-    at = at.unavailable ? node(at.unavailable.prerequisite_building) : undefined;
-  }
-  return { parent: path[path.length - 2]!, missing: missingForQueue(path, buildings, queue, wallsLeft) };
-}
-
 /** Show the engine's local forecast alongside the permanent commitment on both pickers. */
 export function industryForecast(o: ProductionOption, city: CityId, industry?: IndustryView | null): string | null {
   if (o.fertilizer_food != null) {

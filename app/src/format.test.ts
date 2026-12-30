@@ -5,7 +5,6 @@ import type { Event, Faction, PlayerView, ProductionItem, UnitKind } from './typ
 import { BUILDING_KINDS, itemName, TECHS, UNIT_KINDS } from './data';
 import {
   keepTurns,
-  cityStrengthRule,
   contextFromViews,
   filterLines,
   formatBreakdown,
@@ -1022,14 +1021,6 @@ describe('razed cities in the report', () => {
     const bare: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 } };
     expect(formatEvent(bare, ctx).text).toBe("You sacked Hollow Crown's city at this tile");
   });
-});
-
-it('city strength counts City, Population and Walls only: Walls upgrades add to the Walls bar, not strength (core city_defense_covered_rules, rules 62)', () => {
-  const wallsIII = { walls: true, walls_level: 3 };
-  const rule = cityStrengthRule(wallsIII, 'Rome');
-  expect(rule).toMatch(/^City strength: 10 \+ 2 × population \+ 10 Castrum, less damage\. These numbers grow with its owner's era\.$/);
-  expect(rule).not.toMatch(/upgrade|Walls/);
-  expect(cityStrengthRule(wallsIII, 'Athens')).toMatch(/^City strength: 10 \+ 2 × population \+ 10 Walls, less damage\./);
 });
 
 it('isolates a fallen veteran unit name as a literal segment so Names like "1 Gold" are not rewritten by Amounts', () => {

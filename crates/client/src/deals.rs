@@ -4,7 +4,7 @@
 //! Mirrors `app/src/deals.ts` (`promisedGpt`, `freeGpt`, `offerGoldForecast`, `offerGptForecast`,
 //! `freeExportableResource`, `theirExportableResource`, `mutuallyRevealedResources`, `offerResourcesForecast`,
 //! `withDealTerms`), `app/src/quickTrade.ts` (`DEAL_KINDS`, `proposeAction`, `firstDealKind`, `unavailableReason`,
-//! `aiDealTargetForTerms`, `joinWarText`), `app/src/offerStatus.ts` (`pendingOfferReason`) and
+//! `aiDealTargetForTerms`), `app/src/offerStatus.ts` (`pendingOfferReason`) and
 //! `app/src/dealDraft.ts` (`dealVerdict`, the draft's answer and price).
 //!
 //! The parity test `app/src/client.wasm.test.ts` checks the forecasts, the chips and the verdicts against the TS.
@@ -25,10 +25,6 @@ use legatum_core::view::{PlayerPublic, PlayerView};
 use legatum_core::{Order, PlayerId, TeamId};
 use serde::{Deserialize, Serialize};
 
-/// The stepper's step for lump-sum Gold (TS `DEAL_GOLD_STEP`).
-pub const DEAL_GOLD_STEP: i32 = 10;
-/// The stepper's step for Gold a turn (TS `DEAL_GPT_STEP`).
-pub const DEAL_GPT_STEP: i32 = 5;
 /// Gold a turn lasts this many turns.
 pub const GPT_DEAL_TURNS: u32 = legatum_core::data::GPT_DEAL_TURNS;
 
@@ -106,58 +102,7 @@ pub fn gpt_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
     }
 }
 
-/// Positive means the current player receives the food.
-pub fn food_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
-    if p.from == view.team {
-        -p.food_per_turn
-    } else {
-        p.food_per_turn
-    }
-}
-
-/// Core supplies each route’s export capacity after signed and pending deals.
-/// The draft replaces the queued offer for this team. Other buyers may use
-/// separate harvests, so core checks competing orders against the road graph.
-pub fn free_food(view: &PlayerView, team: TeamId, resources: &[ResourceTerm]) -> i32 {
-    eligible_team_recipients(view, team, resources)
-        .iter()
-        .filter_map(|p| {
-            view.diplomacy
-                .exportable_food
-                .iter()
-                .find(|(id, _)| *id == p.id)
-                .map(|(_, n)| *n)
-        })
-        .max()
-        .unwrap_or(0)
-        .clamp(0, MAX_DEAL_FOOD)
-}
-
-pub fn offer_food_forecast(
-    view: &PlayerView,
-    team: TeamId,
-    food: i32,
-    resources: &[ResourceTerm],
-) -> Option<Forecast> {
-    let amount = clamp_food(food);
-    if amount == 0 {
-        return None;
-    }
-    let turns = legatum_core::diplomacy::FOOD_DEAL_TURNS;
-    let cap = free_food(view, team, resources);
-    let verb = if amount > 0 { "supply" } else { "get" };
-    Some(Forecast {
-        tone: if amount > 0 { "cost" } else { "gain" },
-        text: format!("You {verb} {} Food a turn for {turns} turns.", amount.abs()),
-        error: if !trade_connected(view, team) {
-            Some(TRADE_ROAD_REQUIRED.to_string())
-        } else {
-            (amount > cap).then(|| format!("You can supply up to {cap} Food a turn."))
-        },
-    })
-}
-
-/// An offer's resources from the viewer's side: positive the viewer receives (TS `resourcesForViewer`).
+/// An offer's leases from the viewer's side: positive the viewer receives (TS `resourcesForViewer`).
 pub fn resources_for_viewer(view: &PlayerView, p: &PeaceProposal) -> Vec<ResourceTerm> {
     let sign = if p.from == view.team { -1 } else { 1 };
     p.resources
@@ -596,7 +541,7 @@ pub fn propose_action(
     })
 }
 
-/// Why `kind` can't be offered to `team` now, the relation's misfit first (TS `unavailableReason`, phone).
+/// Why `kind` can't be offered to `team` now, the relation's misfit first (TS `unavailableReason`).
 pub fn unavailable_reason(
     view: &PlayerView,
     team: TeamId,
@@ -674,33 +619,6 @@ pub fn ai_deal_target_for_terms(
     )
 }
 
-/// "Joins you to the war against Rome" for an Alliance that brings its wars (TS `joinWarText`).
-pub fn join_war_text(view: &PlayerView, action: Option<&DiplomaticAction>) -> Option<String> {
-    let a = action?;
-    if !matches!(
-        a.order,
-        Order::ProposeTreaty {
-            kind: TreatyKind::Alliance,
-            ..
-        }
-    ) {
-        return None;
-    }
-    let mut you: Vec<TeamId> = Vec::new();
-    for w in a.new_wars.iter().filter(|w| w.team == view.team) {
-        if !you.contains(&w.enemy) {
-            you.push(w.enemy);
-        }
-    }
-    if you.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "Joins you to the war against {}",
-        crate::coalition::head_names_if_met(view, &you).join(" and ")
-    ))
-}
-
 /// An AI's answer to an offer (`Game::suggest_trade_gold_json`): the Gold at which it accepts (positive: you pay).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DealQuote {
@@ -721,14 +639,13 @@ pub fn accepts_at(q: &DealQuote, gold: i32) -> bool {
     q.acceptable && !q.no_answer && !q.unavailable && gold >= q.gold
 }
 
-/// Their price, as the native screens can know it: asked of the engine at once, or none to ask (a human empire).
+/// Their price as the engine gives it, or none to ask (a human empire).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QuoteState {
     Done(DealQuote),
     /// A human empire: they answer for themselves.
     Human,
-    /// No price can be asked (no AI answers, the game is over, or the engine has no price for it).
-    NoQuotes,
+    /// The engine has no price for it.
     Unsupported,
 }
 
@@ -742,7 +659,7 @@ pub struct Verdict {
     pub text: String,
 }
 
-/// Their answer at these terms (TS `dealVerdict`, less the online states the native screens never have).
+/// Their answer at these terms (TS `dealVerdict`, less its online states).
 pub fn deal_verdict(
     view: &PlayerView,
     team: TeamId,
@@ -775,7 +692,6 @@ pub fn deal_verdict(
                 "Live price quotes aren\u{2019}t available for {name} in this mode."
             )));
         }
-        QuoteState::NoQuotes => return None,
         QuoteState::Done(q) => q,
     };
     let treaty = treaty_name(kind);
@@ -829,24 +745,4 @@ pub fn deal_verdict(
             text: format!("They accept if {price}{with_terms}."),
         }
     })
-}
-
-/// The quote state for an answer from the engine (TS `useDealQuote`'s local branch).
-pub fn quote_state(
-    view: &PlayerView,
-    target: Option<PlayerId>,
-    kind: Option<TreatyKind>,
-    answer: Option<DealQuote>,
-) -> QuoteState {
-    if target.is_none() {
-        return QuoteState::Human;
-    }
-    if kind.is_none() || view.finished {
-        return QuoteState::NoQuotes;
-    }
-    match answer {
-        Some(q) if q.unavailable => QuoteState::Unsupported,
-        Some(q) => QuoteState::Done(q),
-        None => QuoteState::NoQuotes,
-    }
 }

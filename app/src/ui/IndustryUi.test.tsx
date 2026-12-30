@@ -10,19 +10,16 @@ import { liveResourceBlocker, pendingSpend, purchasePreviews } from './productio
 import { unlockHover } from './unlockCardModel';
 import { techCardUnlocks } from './techCardUnlocks';
 import { artilleryRule, siegeRule } from '../data';
-import { GuideContent } from './GuideContent';
 import { CityPanel } from './CityPanel';
 import { AirWing } from './AirWing';
-import { AirWingPage } from '../mobile/pages/AirWingPage';
-import { buildCards, cityNow, detailFacts, waitReason } from '../mobile/trays/cityCards';
 import { shortReason } from '../whereToBuild';
 import { shortKind } from '../stockpile';
-import { resourceUsersThisEra, upgradeSupplyKinds } from '../resources';
+import { upgradeSupplyKinds } from '../resources';
 import { TileCard } from './TileCard';
 import { Settings } from '../screens/lobby/Settings';
 import { drawCorridorCutMarkers, visibleCorridors } from '../map/corridorOverlay';
 import { itemSummary, availableToPlayer } from '../data';
-import { EGYPT_INDUSTRY_NOTE, MUNITIONS_UNITS, STEEL_UNITS, unitIndustrySupplyKinds } from '../industry';
+import { MUNITIONS_UNITS, STEEL_UNITS, unitIndustrySupplyKinds } from '../industry';
 import type { Lobby } from '../lobby';
 
 function makeView(over: Partial<PlayerView> = {}): PlayerView {
@@ -282,7 +279,7 @@ describe('Industry (Beta) Web UI', () => {
     expect(tileHtml).toContain('interrupted at this pass');
   });
 
-  it('preserves Factory and Machines blockers across desktop, queue, and phone whatever raw materials are held', () => {
+  it('preserves Factory and Machines blockers in the build list and the queue whatever raw materials are held', () => {
     const view = makeView({ stockpiles: [stockRow('Iron', 60), stockRow('Coal', 40), stockRow('Oil', 40), stockRow('Silicon', 40), stockRow('Machines', 4, { income: 1 })] });
     const munich = view.cities[1]!;
     const futureBlocker = 'Needs 10 Machines: you have 4. +1 a turn, ready in 6 turns.';
@@ -331,103 +328,11 @@ describe('Industry (Beta) Web UI', () => {
     expect(panelHtml).not.toContain('Open Silicon stockpile');
     expect(panelHtml).toContain('Open Machines stockpile');
     expect(panelHtml).toContain('after Factory');
-
-    const cards = buildCards({ view: v2, city: munichWithQueue, orders: [] }, null);
-    expect(cards.find((c) => c.key === 'u:EarlyTank')?.why).toBe('Needs a working Factory');
-    expect(cards.find((c) => c.key === 'u:AutonomousArmour')?.why).toBe('Needs 10 Machines');
-    const nowBehindFactory = cityNow({ view: v2, city: munichWithQueue, orders: [] });
-    expect(nowBehindFactory.rows[0]?.note).toBe('After Factory');
-    expect(nowBehindFactory.rows[0]?.note).not.toContain('Needs Oil');
-    expect(nowBehindFactory.rows[1]?.note).toContain('Needs 10 Machines');
-    expect(nowBehindFactory.rows[1]?.note).not.toContain('Needs Silicon');
-
-    // When EarlyTank is queued without Factory ahead of it, phone queue preserves "Needs a working Factory".
-    const munichNoFactory: CityView = {
-      ...munichWithQueue,
-      detail: {
-        ...munichWithQueue.detail!,
-        producing: { kind: 'Building', building: 'Granary' },
-        production_queue: [{ kind: 'Unit', unit: 'EarlyTank' }],
-      },
-    };
-    const nowNoFactory = cityNow({ view: { ...v2, cities: [view.cities[0]!, munichNoFactory] }, city: munichNoFactory, orders: [] });
-    expect(nowNoFactory.rows[0]?.note).toBe('Needs a working Factory');
-    expect(waitReason(munichWithQueue, { kind: 'Unit', unit: 'AutonomousArmour' })).toBe('needs 10 Machines');
-
-    // The phone Guide teaches production directly.
-    const phoneGuideHtml = renderToStaticMarkup(<GuideContent section="cities" phone />);
-    expect(phoneGuideHtml).toContain('1 Iron into 1 Steel');
-    expect(phoneGuideHtml).not.toContain('Turn on Industry');
-    expect(phoneGuideHtml).not.toContain('Advanced settings');
   });
 
   it('an aircraft in its hangar shows no materials: it paid when it was built', () => {
     const view = makeView({ aircraft: [{ id: 21, owner: 0, kind: 'Bomber', city: 1, hp: 100 }] });
-    const plane = view.aircraft![0]!, city = view.cities[0]!;
-    for (const html of [renderToStaticMarkup(<AirWing city={city} view={view} planeId={21} />), renderToStaticMarkup(<AirWingPage plane={plane} city={city} view={view} rest={[]} onClose={() => {}} />)]) {
-      expect(html).not.toMatch(/Machines|Munitions/);
-    }
-  });
-
-  it('applies Industry Egypt eligibility, upgrade chain, and 0-Production summary in phone cityCards', () => {
-    const base = makeView();
-    const thebes: CityView = {
-      ...base.cities[0]!,
-      name: 'Thebes',
-      detail: {
-        ...base.cities[0]!.detail!,
-        producing: null,
-        buildings: [],
-        options: [
-          {
-            item: { kind: 'Building', building: 'Workshop' },
-            cost: 60,
-            production_stored: 0,
-            production_banked: 0,
-            buy_cost: 120,
-            buy_blocker: null,
-            yields: base.cities[0]!.detail!.yields,
-            turns: 5,
-            supply_need: null,
-            resource_blocker: null,
-          },
-        ],
-        unavailable: [
-          { item: { kind: 'Building', building: 'Forge' }, cost: 90, reason: 'Build in a city with Workshop', prerequisite_building: 'Workshop', production_banked: 0 },
-          { item: { kind: 'Building', building: 'Factory' }, cost: 160, reason: 'Build in a city with Forge', prerequisite_building: 'Forge', production_banked: 0 },
-        ],
-      },
-    };
-    const egyptView: PlayerView = {
-      ...base,
-      players: [
-        { ...base.players[0]!, faction: 'Egypt' },
-        base.players[1]!,
-      ],
-      cities: [thebes],
-    };
-    const cards = buildCards({ view: egyptView, city: thebes, orders: [] }, null);
-    const workshop = cards.find((c) => c.key === 'b:Workshop')!;
-    const forge = cards.find((c) => c.key === 'b:Forge')!;
-    const factory = cards.find((c) => c.key === 'b:Factory')!;
-    expect(workshop).toBeDefined();
-    expect(forge).toBeDefined();
-    expect(factory).toBeDefined();
-    expect(forge.queueable).toBe(true);
-    expect(forge.after).toBe('Workshop');
-    expect(forge.chain.map((i) => i.kind === 'Building' && i.building)).toEqual(['Workshop', 'Forge']);
-    expect(factory.chain.map((i) => i.kind === 'Building' && i.building)).toEqual(['Workshop', 'Forge', 'Factory']);
-    expect(detailFacts(workshop, egyptView, thebes).effect).toBe(EGYPT_INDUSTRY_NOTE);
-    expect(detailFacts(workshop, egyptView, thebes).effect).not.toContain('+2 Production');
-  });
-
-  it('names what Oil is for in Industry', () => {
-    const oilEra5 = resourceUsersThisEra('Oil', 5, 'Germany', true);
-    expect(oilEra5).toContain('Early Tanks and Biplanes');
-    expect(oilEra5).not.toContain('Trench Infantry');
-    expect(oilEra5).not.toContain('Howitzers');
-    expect(oilEra5).not.toContain('Stock Exchanges');
-
+    expect(renderToStaticMarkup(<AirWing city={view.cities[0]!} view={view} planeId={21} />)).not.toMatch(/Machines|Munitions/);
   });
 
   it('scopes Factory status to own cities, and prefers the selected blocked pass', () => {

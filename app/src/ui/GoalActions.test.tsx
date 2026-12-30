@@ -284,3 +284,19 @@ it('the Royal Tomb confirm names the build a city was given this turn, and opens
   act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [] }]] }));
   expect(rowText()).toBe('No growth');
 });
+
+it('a city you only occupy is not one that stops for the Tomb or lacks a camp tile', () => {
+  for (const [dialog, state] of [['Tomb', tombState()], ['CallTheWild', wildState()]] as const) {
+    seat(state);
+    const view = useGame.getState().views![0], own = view.cities.find((c) => c.owner === view.me)!;
+    render(<GoalActionDialog />);
+    const text = (cities: PlayerView['cities']) => {
+      act(() => useGame.setState({ views: [{ ...view, cities }], goalDialog: dialog }));
+      return host.textContent!;
+    };
+    const more = (occupied_from: number | null) => [...view.cities, { ...own, id: 990, name: 'Sardis', occupied_from }] as PlayerView['cities'];
+    expect(text(more(null)), dialog).toContain('Sardis');
+    expect(text(more(1)), dialog).toBe(text(view.cities));
+    act(() => useGame.setState({ goalDialog: null }));
+  }
+});

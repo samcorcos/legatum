@@ -10,10 +10,6 @@ import { declareWarAndAttack } from './commands';
 import { withDeclaredWars } from './empires';
 import { captureBounty } from './foreignCity';
 import { blockerText } from './map/settleAdvice';
-import { RaceLayer } from './mobile/pages/race/RaceLayer';
-import { RacePage } from './mobile/pages/race/RacePage';
-import { seatLine } from './mobile/sheets/TurnExtras';
-import { CityLookTray } from './mobile/trays/CityLookTray';
 import { undoNotice } from './notice';
 import { seatRows } from './onlineSeats';
 import { foundCityBlocker, registerLiveView } from './settlement';
@@ -34,7 +30,7 @@ const view = (met: number[], over: Partial<PlayerView> = {}) => ({
   me: 0, team: 0, turn: 9, width: 4, height: 4,
   tiles: Array.from({ length: 16 }, () => ({ explored: true, visible: false, terrain: 'Hills', ruin: false, owner: 1 })),
   units: [], cities: [], research: { known: [], available: [] }, stockpiles: [],
-  players: [{ id: 0, team: 0, faction: 'India', name: 'You', alive: true }, { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', alive: true }],
+  players: [{ id: 0, team: 0, faction: 'India', name: 'You', era: 1, alive: true }, { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', era: 1, alive: true }],
   diplomacy: { met, relations: [], actions: [], proposals: [] },
   ...over,
 }) as unknown as PlayerView;
@@ -96,19 +92,15 @@ it('the tile card keeps a resource, a wonder and an ally-spotted unit unnamed', 
   }
 });
 
-it('the city card, desktop and phone, names the owner only once you have met it', async () => {
-  for (const card of [
-    (v: PlayerView) => <CityLookTray city={city} view={v} />,
-    (v: PlayerView) => <ForeignCityActions city={city} view={v} />,
-  ]) {
-    const unmet = await shown(card(view([])));
-    expect(unmet).toMatch(/Unknown empire|You haven't met this empire yet/);
-    expect(unmet).not.toMatch(NAMES);
-    expect(unmet).not.toMatch(/Peace|Diplomacy/);
-    const met = await shown(card(view([1])));
-    expect(met).toMatch(NAMES);
-    expect(met).toMatch(/Diplomacy/);
-  }
+it('the city card names the owner only once you have met it', async () => {
+  const card = (v: PlayerView) => <ForeignCityActions city={city} view={v} />;
+  const unmet = await shown(card(view([])));
+  expect(unmet).toContain("You haven't met this empire yet");
+  expect(unmet).not.toMatch(NAMES);
+  expect(unmet).not.toMatch(/Peace|Diplomacy/);
+  const met = await shown(card(view([1])));
+  expect(met).toMatch(NAMES);
+  expect(met).toMatch(/Diplomacy/);
 });
 
 it('the cards say nothing of the Walls of Constantinople, the Colonia or the tomb until you meet their empire (#2805)', async () => {
@@ -116,7 +108,7 @@ it('the cards say nothing of the Walls of Constantinople, the Colonia or the tom
   const goal = [{ of: 1, holder: 1, city: 5, at: hex, name: 'Thun' }];
   const cards = async (met: number[]) => {
     const v = view(met, { cities: [breached], colonias: goal, tomb_sites: goal });
-    return `${await shown(<TileCard view={v} hex={hex} />)} ${await shown(<CityLookTray city={breached} view={v} />)} ${await shown(<CityPanel city={breached} view={v} />)}`;
+    return `${await shown(<TileCard view={v} hex={hex} />)} ${await shown(<CityPanel city={breached} view={v} />)}`;
   };
   // Playing, then watching through this empire's eyes: a watcher sees no more than it does.
   for (const active of [false, true]) {
@@ -132,7 +124,7 @@ it('a city an ally shows you hides the rules only its people have', async () => 
   const texts = async (met: number[], faction: string, c: CityView) => {
     const v = view(met, { cities: [c] });
     v.players = v.players.map((p) => (p.id === 1 ? { ...p, faction } : p)) as PlayerView['players'];
-    return `${await shown(<TileCard view={v} hex={hex} />)} ${await shown(<CityLookTray city={c} view={v} />)} bounty ${captureBounty(v, c)}`;
+    return `${await shown(<TileCard view={v} hex={hex} />)} ${await shown(<CityPanel city={c} view={v} />)} bounty ${captureBounty(v, c)}`;
   };
   const swiss = await texts([], 'Switzerland', seen);
   expect(swiss).toContain('Walls: fires at units within 2 tiles');
@@ -155,10 +147,10 @@ it('a refused city site and an original capital leave the empire unnamed', () =>
     const v = view(met);
     const engine = { player_site_blockers: () => JSON.stringify(Array(16).fill({ Foreign: 1 })) };
     registerLiveView(v, 0, engine as unknown as Parameters<typeof registerLiveView>[2], () => true);
-    return foundCityBlocker(v, hex, true);
+    return foundCityBlocker(v, hex);
   };
-  expect(refusal([])).toBe('This tile belongs to an unknown empire');
-  expect(refusal([1])).toBe('This tile belongs to Switzerland');
+  expect(refusal([])).toMatch(/^This tile belongs to an unknown empire: /);
+  expect(refusal([1])).toMatch(/^This tile belongs to Switzerland: /);
   const mark = { founder: 1, own: false, teammate: false, scored: null } as unknown as CapitalMark;
   expect(capitalLine(view([]), mark)).toBe("An unknown empire's original capital. Hold it to score 1 VP.");
   expect(capitalLine(view([1]), mark)).toBe("Switzerland's original capital. Hold it to score 1 VP.");
@@ -173,9 +165,7 @@ it('the online seat lists show the player but not the people they lead', () => {
   } as unknown as NetState;
   const row = (met: number[]) => seatRows(net, view(met), false, 0)[1]!;
   expect(row([])).toMatchObject({ name: 'Alice', faction: null });
-  expect(seatLine(row([]), view([]))).toBe('Unknown empire · not connected · 2 orders');
   expect(row([1]).faction).toBe('Switzerland');
-  expect(seatLine(row([1]), view([1]))).toBe('Switzerland · not connected · 2 orders');
 
   const away = (met: number[]) => awayLine(awayPlayers({ client: { kind: 'remote' }, net, views: [view(met)], seat: 0 } as unknown as State), 'until');
   expect(away([])).toBe("Alice is not connected, so a Hard AI plays Alice's empire until they rejoin.");
@@ -200,7 +190,7 @@ function warFixture(extra: Partial<PlayerView> = {}) {
   });
 }
 
-it('once War on a stranger is queued, cards, race page and notice all name them (#2805)', async () => {
+it('once War on a stranger is queued, cards and notice all name them (#2805)', async () => {
   const base = warFixture();
   const declare: Order[] = [{ type: 'DeclareWar', against: 1 }];
 
@@ -208,14 +198,12 @@ it('once War on a stranger is queued, cards, race page and notice all name them 
   expect(withDeclaredWars(base, declare, [{ index: 0 }])).toBe(base);
   expect(withDeclaredWars(base, declare, [{ index: -1 }])).toBe(base);
 
-  // Queued declaration names them across city panel, foreign actions, phone city tray, tile card, and phone race page.
+  // Queued declaration names them across city panel, foreign actions and tile card.
   useGame.setState({ seat: 0, views: [base], orders: [declare], errors: [[]] });
   for (const el of [
     <CityPanel city={city} view={base} />,
     <ForeignCityActions city={city} view={base} />,
-    <CityLookTray city={city} view={base} />,
     <TileCard view={base} hex={hex} />,
-    <RacePage view={base} tab="race" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />,
   ]) {
     const text = await shown(el);
     expect(text).toContain('Switzerland');
@@ -255,7 +243,7 @@ it('once War on a stranger is queued, cards, race page and notice all name them 
   expect(useGame.getState().notice?.text).toBe('War declared on Switzerland; it starts this turn');
 });
 
-it('refused DeclareWar hides empire identity and War declared across desktop and phone cards', async () => {
+it('refused DeclareWar hides empire identity and War declared across the cards', async () => {
   const base = warFixture();
   const declare: Order[] = [{ type: 'DeclareWar', against: 1 }];
   const refused: OrderError[] = [{ index: 0, message: 'Cannot declare war right now' }];
@@ -263,11 +251,9 @@ it('refused DeclareWar hides empire identity and War declared across desktop and
   useGame.setState({ seat: 0, views: [base], orders: [declare], errors: [refused] });
   const panelText = await shown(<CityPanel city={city} view={base} />);
   const actionsText = await shown(<ForeignCityActions city={city} view={base} />);
-  const trayText = await shown(<CityLookTray city={city} view={base} />);
   const tileText = await shown(<TileCard view={base} hex={hex} />);
-  const raceText = await shown(<RacePage view={base} tab="race" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />);
 
-  for (const text of [panelText, actionsText, trayText, tileText, raceText]) {
+  for (const text of [panelText, actionsText, tileText]) {
     expect(text).not.toMatch(NAMES);
     expect(text).not.toContain('War declared');
     expect(text).not.toContain('Diplomacy');
@@ -275,8 +261,6 @@ it('refused DeclareWar hides empire identity and War declared across desktop and
   expect(panelText).toContain('City of an unknown empire');
   expect(actionsText).toContain("You haven't met this empire yet.");
   expect(actionsText).toContain('Declare War…');
-  expect(trayText).toContain('Unknown empire');
-  expect(trayText).toContain('Declare War…');
   expect(tileText).toContain('Unknown empire');
   expect(tileText).toContain('Thun · Walls');
 });
@@ -294,7 +278,6 @@ it('refused DeclareWar suppresses local confirmation notice and clears async hos
   expect(useGame.getState().notice).toBeNull();
   expect(useGame.getState().error).toBe('War is blocked');
   expect(await shown(<ForeignCityActions city={city} view={base} />)).not.toMatch(NAMES);
-  expect(await shown(<CityLookTray city={city} view={base} />)).not.toContain('War declared');
 
   // 2. Unrelated failed attack (at index 1 alongside valid DeclareWar at index 0, or pre-existing at index 0) keeps the confirmation notice.
   (localClient!.validate as ReturnType<typeof vi.fn>).mockReturnValue([{ index: 1, message: 'Attack cannot reach' }]);
@@ -330,7 +313,6 @@ it('refused DeclareWar suppresses local confirmation notice and clears async hos
   expect(useGame.getState().notice).toBeNull();
   expect(useGame.getState().error).toBe('Host refused War');
   expect(await shown(<ForeignCityActions city={city} view={base} />)).not.toMatch(NAMES);
-  expect(await shown(<CityLookTray city={city} view={base} />)).not.toContain('War declared');
 
   // Separate failed attack on matching host validation keeps valid declaration notice intact.
   useGame.getState().editOrders(() => []);
@@ -370,10 +352,8 @@ it('throwing validator (whole-plan index -1 error) grants zero contact and keeps
   const tileText = await shown(<TileCard view={base} hex={hex} />);
   const panelText = await shown(<CityPanel city={city} view={base} />);
   const actionsText = await shown(<ForeignCityActions city={city} view={base} />);
-  const trayText = await shown(<CityLookTray city={city} view={base} />);
-  const raceText = await shown(<RacePage view={base} tab="race" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />);
 
-  for (const text of [tileText, panelText, actionsText, trayText, raceText]) {
+  for (const text of [tileText, panelText, actionsText]) {
     expect(text).not.toMatch(NAMES);
     expect(text).not.toContain('War declared');
   }
@@ -397,13 +377,13 @@ function connectFakeOnline(base: PlayerView): FakeSocket {
   return socket;
 }
 
-it('already-open desktop DiplomacyPanel and phone RaceLayer hide an unmet empire on async host rejection (index 0 and -1), while unrelated errors keep access', async () => {
+it('an already-open DiplomacyPanel hides an unmet empire on async host rejection (index 0 and -1), while unrelated errors keep access', async () => {
   const base = warFixture();
   for (const rejection of [
     [{ index: 0, message: 'Host refused War' }],
     [{ index: -1, message: 'Whole plan refused' }],
   ]) {
-    // Desktop DiplomacyPanel already open before host validation returns.
+    // DiplomacyPanel already open before host validation returns.
     const dSocket = connectFakeOnline(base);
     declareWarAndAttack(null, city.pos, 1);
     useGame.setState({ diplomacyOpen: true, diplomacyTeam: 1 });
@@ -417,40 +397,16 @@ it('already-open desktop DiplomacyPanel and phone RaceLayer hide an unmet empire
     expect(host.textContent).toContain('No empires met yet');
     await act(async () => dRoot.unmount());
     useGame.getState().leaveOnline();
-
-    // Phone RaceLayer / EmpirePage already open before host validation returns.
-    const pSocket = connectFakeOnline(base);
-    declareWarAndAttack(null, city.pos, 1);
-    useGame.setState({ diplomacyOpen: true, diplomacyTeam: 1 });
-    const pRoot = createRoot(host);
-    await act(async () => pRoot.render(<RaceLayer view={base} />));
-    expect(host.querySelector('[data-testid="empire-page"]')).not.toBeNull();
-    expect(host.textContent).toContain('Switzerland');
-    expect(host.textContent).toContain('250');
-    expect(host.textContent).toContain('120');
-    expect(host.textContent).toContain('War on Switzerland');
-
-    await act(async () => pSocket.push({ type: 'validation', errors: rejection }));
-    expect(host.querySelector('[data-testid="empire-page"]')).toBeNull();
-    expect(host.textContent).not.toMatch(NAMES);
-    expect(host.textContent).not.toContain('War on Switzerland');
-    expect(host.textContent).not.toContain('250');
-    expect(host.textContent).not.toContain('120');
-    expect(host.textContent).toContain('Unknown empire');
-    await act(async () => pRoot.unmount());
-    useGame.getState().leaveOnline();
   }
 
-  // Mixed-error case: unrelated order fails at index 1 while DeclareWar at index 0 is valid -> stays open on both.
+  // Mixed-error case: unrelated order fails at index 1 while DeclareWar at index 0 is valid -> stays open.
   const mSocket = connectFakeOnline(base);
   declareWarAndAttack(42, city.pos, 1);
   useGame.setState({ diplomacyOpen: true, diplomacyTeam: 1 });
   const mRoot = createRoot(host);
-  await act(async () => mRoot.render(<><DiplomacyPanel /><RaceLayer view={base} /></>));
+  await act(async () => mRoot.render(<DiplomacyPanel />));
   await act(async () => mSocket.push({ type: 'validation', errors: [{ index: 1, message: 'Attack cannot reach' }] }));
   expect(host.querySelector('[data-testid="diplomacy-takeover"]')?.textContent).toContain('Switzerland');
-  expect(host.querySelector('[data-testid="empire-page"]')?.textContent).toContain('Switzerland');
-  expect(host.querySelector('[data-testid="empire-page"]')?.textContent).toContain('War on Switzerland');
   await act(async () => mRoot.unmount());
 });
 

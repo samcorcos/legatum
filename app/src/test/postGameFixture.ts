@@ -11,7 +11,6 @@ export type PostGameFixture = 'swiss-win' | 'rival-win';
 
 export function postGameSave(f: PostGameFixture): { game: string; turn: number } {
   const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
-  // The Swiss win is a save file, so the iPhone app's screenshot tour can open it too.
   const game = f === 'swiss-win'
     ? (JSON.parse(read('../../../crates/wasm/tests/fixtures/saves/postgame-swiss-win-t203.current.legatum')) as { game: string }).game
     : read('./fixtures/postgame-rival-win.current.json');

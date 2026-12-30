@@ -33,33 +33,6 @@ test('Esc restores an inset ink frame on the supply chip', async ({ page }) => {
   await expect(chip).toHaveCSS('outline-offset', '-2px');
 });
 
-test('phone Back keeps the keyboard outline within the viewport', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^(Single Player|New game)/ }).click();
-  await page.keyboard.press('Tab');
-  const back = page.getByTestId('page-back');
-  await back.focus();
-  await expect(back).toHaveCSS('outline-color', ink);
-  await expect(back).toHaveCSS('outline-style', 'solid');
-  await expect(back).toHaveCSS('outline-offset', '0px');
-  await page.emulateMedia({ forcedColors: 'active' });
-  await expect(back).toHaveCSS('outline-style', 'solid');
-});
-
-for (const size of [{ width: 320, height: 568 }, { width: 390, height: 664 }]) {
-  test(`the title's main button shows the keyboard outline at ${size.width}×${size.height}`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await page.goto('/?client=wasm');
-    const main = page.locator('.title-main .btn.big.primary');
-    await expect(main).toHaveCSS('outline-style', 'none');
-    await page.keyboard.press('Tab');
-    await main.focus();
-    await expect(main).toHaveCSS('outline-color', ink);
-    await expect(main).toHaveCSS('outline-style', 'solid');
-  });
-}
-
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   for (const desk of [false, true]) {
     const controls = desk ? ['.d-turn', '.d-anyway'] : ['.topbar .research-chip'];

@@ -29,13 +29,6 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${shots}/${name}.png`, animations: 'disabled' });
 }
 
-const inWindow = async (page: Page, testId: string) => {
-  const box = (await page.getByTestId(testId).boundingBox())!, size = page.viewportSize()!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(size.width);
-  expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-};
-
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop ${width}x${height}: a card says what isn't arriving`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
@@ -59,25 +52,4 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop
   await shot(page, `desk-${width}`);
   await chip.click();
   await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
-});
-
-for (const [width, height] of [[320, 568], [390, 664], [390, 844]] as const) test.describe(`phone ${width}x${height}`, () => {
-  test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
-  test('a pill says what is not arriving, and a tap says why', async ({ page }) => {
-    await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
-    await cutTrade(page);
-    const pill = page.getByTestId('mobile-trade-alert');
-    await expect(pill).toContainText('not arriving');
-    await inWindow(page, 'mobile-trade-alert');
-    await shot(page, `phone-${width}x${height}`);
-    await page.locator('.m-trade-alert').tap();
-    await expect(page.locator('.trade-alert-tip')).toContainText('is blocked');
-    await shot(page, `phone-${width}x${height}-tip`);
-    // The deal opens, and nothing of the tip is left over it.
-    await page.locator('.trade-alert-tip').getByRole('button', { name: 'See the deal' }).first().tap();
-    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
-    await expect(page.locator('.trade-alert-tip')).toHaveCount(0);
-    await expect(page.getByTestId('trade-road-missing')).toContainText('is blocked. Deliveries and payments pause');
-    await shot(page, `phone-${width}x${height}-deal`);
-  });
 });

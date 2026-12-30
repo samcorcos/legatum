@@ -12,7 +12,7 @@ import { distance, hexEq } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
-import { counted, pluralPeople } from '../plural';
+import { counted } from '../plural';
 import { listEmpires, withThe } from '../resources';
 
 type AlarmKind = 'war' | 'warByYou' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
@@ -249,31 +249,23 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** "10 VP", "8 of 10" and "· AI 2" never break across lines. */
 export const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0VP').replace(/(\d+) of (\d+)/g, '$1\u00a0of\u00a0$2').replace(/ · AI (\d+)/g, '\u00a0·\u00a0AI\u00a0$1');
 
-/**
- * How a headline names an empire. The desktop names peoples ("the Swiss", always a plural verb); the phone names an
- * empire by the race's label, one name per empire on its plates: "Switzerland · AI 2 has", but "The Mongols · AI 2 have".
- */
-export interface AlarmNames { name(view: PlayerView, team: TeamId): string; plural(view: PlayerView, team: TeamId): boolean }
-const PEOPLES: AlarmNames = { name: empireHeadName, plural: () => true };
-export const RACE_LABELS: AlarmNames = { name: (view, team) => withThe(empireTitle(view, team)), plural: (view, team) => empireMembers(view, team).length > 1 || pluralPeople(empireTitle(view, team)) };
-
-/** "The Swiss are 2 VP from victory: 8 of 10", by the race's label on a phone: "Switzerland · AI 2 is ...". */
-function nearHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
+/** "The Swiss are 2 VP from victory: 8 of 10". A headline names peoples, always with a plural verb. */
+function nearHeadline(view: PlayerView, a: Alarm): string {
   const n = a.near!;
-  // Your own team's line and an unmet empire's name nobody, so the report's line already fits every surface.
+  // Your own team's line and an unmet empire's name nobody, so the report's line already fits.
   if (n.stance === 'self' || unmetTeam(view, a.team)) return a.line.text;
-  return `${cap(names.name(view, a.team))} ${names.plural(view, a.team) ? 'are' : 'is'} ${n.target - n.vp} VP from victory: ${n.vp} of ${n.target}`;
+  return `${cap(empireHeadName(view, a.team))} are ${n.target - n.vp} VP from victory: ${n.vp} of ${n.target}`;
 }
 
 /** "You have 10 VP", "Your team has 20 VP", "The Swiss have 10 VP"; "reached" once the hold has ended, for the VP are no longer there. */
-function holdHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
+function holdHeadline(view: PlayerView, a: Alarm): string {
   const h = a.hold!;
   const verb = (plural: boolean) => (h.held === 0 ? 'reached' : plural ? 'have' : 'has');
   if (h.stance === 'self') return empireMembers(view, a.team).length > 1 ? `Your team ${verb(false)} ${h.target} VP` : `You ${verb(true)} ${h.target} VP`;
   if (unmetTeam(view, a.team)) return `An unknown empire ${verb(false)} ${h.target} VP`;
-  const who = cap(names.name(view, a.team));
-  const have = verb(names.plural(view, a.team));
-  return h.stance === 'ally' ? `${who}, your ${names.plural(view, a.team) ? 'allies' : 'ally'}, ${have} ${h.target} VP` : `${who} ${have} ${h.target} VP`;
+  const who = cap(empireHeadName(view, a.team));
+  const have = verb(true);
+  return h.stance === 'ally' ? `${who}, your allies, ${have} ${h.target} VP` : `${who} ${have} ${h.target} VP`;
 }
 
 /** The sentence under the headline: what must now happen, worded from the viewer's side. Null once the hold has ended. */
@@ -287,35 +279,31 @@ export function holdSubline(a: Alarm): string | null {
 }
 
 /** The screen's one headline for everything it lists. */
-export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[], names: AlarmNames = PEOPLES): string {
-  const head = (team: TeamId) => names.name(view, team);
-  // The verb for these empires: plural for a people, a team or several empires.
-  const verb = (teams: readonly TeamId[], plural: string, single: string) => (teams.length > 1 || teams.some((t) => names.plural(view, t)) ? plural : single);
+export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): string {
+  const head = (team: TeamId) => empireHeadName(view, team);
   const holds = alarms.filter((a) => a.kind === 'victoryHold');
-  if (alarms[0]?.kind === 'victoryNear') return nearHeadline(view, alarms[0], names);
+  if (alarms[0]?.kind === 'victoryNear') return nearHeadline(view, alarms[0]);
   const firstHold = holds[0];
   if (alarms[0]?.kind === 'victoryHold' && firstHold) {
     if (holds.length > 1) return `${holds.length} empires have reached their VP target`;
-    return holdHeadline(view, firstHold, names);
+    return holdHeadline(view, firstHold);
   }
   const wars = alarms[0]?.kind === 'war' ? alarms.filter((a) => a.kind === 'war') : [];
   const firstWar = wars[0];
   const coalition = firstWar?.coalition;
   if (firstWar && coalition) return `The coalition declares War on you: ${andList([firstWar, ...coalition].map((a) => head(a.team)))}`;
-  // Peoples take a plural verb ("The Spartans declare war"); one empire by its label a singular one, unless the label is a plural people.
+  // Peoples take a plural verb ("The Spartans declare war").
   const declared = wars.filter((a) => !a.joined), joined = wars.filter((a) => a.joined);
   if (wars.length > 2) return `${wars.length} empires ${joined.length ? 'are at War with you' : 'declare war on you'}`;
   const named = (list: readonly Alarm[]) => list.map((a) => head(a.team)).join(' and ');
-  const teams = (list: readonly Alarm[]) => list.map((a) => a.team);
-  if (declared.length && joined.length) return `${cap(named(declared))} ${verb(teams(declared), 'declare', 'declares')} war on you, and ${named(joined)} ${verb(teams(joined), 'join', 'joins')} them`;
-  if (declared.length) return `${cap(named(declared))} ${verb(teams(declared), 'declare', 'declares')} war on you`;
+  if (declared.length && joined.length) return `${cap(named(declared))} declare war on you, and ${named(joined)} join them`;
+  if (declared.length) return `${cap(named(declared))} declare war on you`;
   const firstJoined = joined[0];
   if (joined.length === 1 && firstJoined && firstJoined.line.text.includes(' allied with ')) return firstJoined.line.text.replace(/ · started turn \d+$/, '');
-  if (joined.length) return `${cap(named(joined))} ${verb(teams(joined), 'join', 'joins')} the war against you`;
+  if (joined.length) return `${cap(named(joined))} join the war against you`;
   const top = alarms[0];
   if (!top) return '';
   const who = cap(head(top.team));
-  const one = [top.team];
   switch (top.kind) {
     case 'warByYou': return `You declare war on ${head(top.team)}`;
     case 'peace': return `Peace with ${head(top.team)}`;
@@ -323,12 +311,12 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[], names:
     case 'peaceExpired': return `${who} did not answer your Peace offer`;
     case 'alliance': return `Alliance formed with ${head(top.team)}`;
     case 'allianceEnded': return `Alliance ended with ${head(top.team)}`;
-    case 'callJoined': return top.actorYou ? `You answer the call to arms` : `${who} ${verb(one, 'answer', 'answers')} your call to arms`;
-    case 'callDeclined': return top.actorYou ? `You decline the call to arms` : `${who} ${verb(one, 'decline', 'declines')} your call to arms`;
-    case 'breach': return top.allianceBreach ? `${who} ${verb(one, 'break their', 'breaks its')} Alliance with you` : `${who} betrayed you`;
+    case 'callJoined': return top.actorYou ? `You answer the call to arms` : `${who} answer your call to arms`;
+    case 'callDeclined': return top.actorYou ? `You decline the call to arms` : `${who} decline your call to arms`;
+    case 'breach': return top.allianceBreach ? `${who} break their Alliance with you` : `${who} betrayed you`;
     case 'cityLost': return top.city!.returned ? `You lost ${top.city!.name}` : `${top.city!.name} has fallen`;
-    // Empires by name on every surface ("Sparta attacked your ally Rome"): who fights whom is the news.
-    case 'allyWar': return `${cap(RACE_LABELS.name(view, top.enemy!))} attacked your ${empireMembers(view, top.team).length > 1 ? 'allies' : 'ally'} ${RACE_LABELS.name(view, top.team)}`;
+    // Empires by name ("Sparta attacked your ally Rome"): who fights whom is the news.
+    case 'allyWar': return `${cap(withThe(empireTitle(view, top.enemy!)))} attacked your ${empireMembers(view, top.team).length > 1 ? 'allies' : 'ally'} ${withThe(empireTitle(view, top.team))}`;
     default: return '';
   }
 }
@@ -436,13 +424,9 @@ export function closestCities(view: PlayerView, attacker: TeamId, ally: TeamId):
 }
 
 export type AlarmTone = 'good' | 'bad' | 'neutral';
-/**
- * One line of what an alarm means now: good, bad or plain for the viewer, the lead one strong. The leader screen lists
- * every line; a phone plate (`phoneAlarmFacts`) leaves out a general `rule` (the Guide and the report keep it), a line
- * that only `restates` the headline, and a combined assault's per-battle `detail`, and keeps what to `act` on.
- */
+/** One line of what an alarm means now: good, bad or plain for the viewer, the lead one strong. */
 export interface AlarmFact {
-  tone: AlarmTone; text: string; strong?: boolean; rule?: boolean; restates?: boolean; detail?: boolean; act?: boolean;
+  tone: AlarmTone; text: string; strong?: boolean;
   /** The place it names: the leader screen puts Show on map beside it. */
   at?: Hex;
 }
@@ -454,21 +438,10 @@ export function holdFacts(a: Alarm): AlarmFact[] {
   const facts: AlarmFact[] = [];
   // The count's rules are left out: nothing is counting. A holder still at the target was eliminated.
   if (h.held === 0) return [{ tone: 'neutral', strong: true, text: h.vp >= h.target ? 'This hold has ended.' : `${h.stance === 'self' ? 'Your' : 'Their'} VP fell below ${h.target}.` }];
-  // The win line says again what the plate's subline says; the count's mechanics are rules.
-  facts.push({ tone: h.stance === 'rival' ? 'bad' : 'good', strong: true, restates: true, text: `${who} win the game when the count reaches ${turnsWord(h.needed)}.` });
-  facts.push({ tone: 'neutral', rule: true, text: `Each turn end at or above ${h.target} VP adds one turn to the count. The turn the target was reached is the first.` });
-  facts.push({ tone: 'neutral', rule: true, text: `Below ${h.target} VP at any turn end, the count goes back to zero.` });
+  facts.push({ tone: h.stance === 'rival' ? 'bad' : 'good', strong: true, text: `${who} win the game when the count reaches ${turnsWord(h.needed)}.` });
+  facts.push({ tone: 'neutral', text: `Each turn end at or above ${h.target} VP adds one turn to the count. The turn the target was reached is the first.` });
+  facts.push({ tone: 'neutral', text: `Below ${h.target} VP at any turn end, the count goes back to zero.` });
   return facts;
-}
-
-/** What to do about a hold, in one line: the phone plate's own, in place of the count's rules. */
-export function holdAct(a: Alarm): AlarmFact | null {
-  const h = a.hold!;
-  if (h.held === 0) return null;
-  const text = h.stance === 'self' ? `Stay at ${h.target} VP or more: below it, the count restarts.`
-    : h.stance === 'ally' ? `If they drop below ${h.target} VP, the count restarts.`
-    : `Push their VP below ${h.target} and the count restarts.`;
-  return { tone: 'neutral', act: true, text };
 }
 
 /** What the near-victory card says: what scored this turn, where the team stands, and what stops it, from rules that exist. */
@@ -486,7 +459,7 @@ export function nearFacts(a: Alarm, view: PlayerView): AlarmFact[] {
     const text = [...kinds].filter(([, vp]) => vp > 0).map(([k, vp]) => `${vp} from ${names[k] ?? k}`).join(', ');
     if (text) facts.push({ tone: 'neutral', text: `${own ? 'Your' : 'Their'} VP: ${text}.` });
   }
-  facts.push({ tone: 'neutral', act: true, text: nearRule(n.stance) });
+  facts.push({ tone: 'neutral', text: nearRule(n.stance) });
   return facts;
 }
 
@@ -503,17 +476,16 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
   const facts: AlarmFact[] = [];
   if ((a.kind === 'war' || a.kind === 'warByYou') && shared) {
     if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
-    if (theirAllies.length) facts.push({ tone: 'neutral', act: true, text: `Allied with ${listEmpires(theirAllies.map(name))}, who may be called to join their war.` });
+    if (theirAllies.length) facts.push({ tone: 'neutral', text: `Allied with ${listEmpires(theirAllies.map(name))}, who may be called to join their war.` });
   } else if (a.kind === 'war' || a.kind === 'warByYou') {
     facts.push({ tone: 'bad', strong: true, text: a.surprise ? 'War is in effect now.' : `War is in effect from turn ${a.effectiveTurn}, the turn you are planning.` });
-    // The report's line when it says more than that (who they attacked, where); "War: X and Y · begins turn N" only
-    // says the war again.
-    if (!a.line.text.endsWith('declared war on you')) facts.push({ tone: 'bad', text: a.line.text, ...(a.line.text.startsWith('War: ') ? { restates: true } : {}) });
+    // The report's line when it says more than that (who they attacked, where).
+    if (!a.line.text.endsWith('declared war on you')) facts.push({ tone: 'bad', text: a.line.text });
     // The report's details for a war are how it started: a surprise war, a turn played out at Peace, allies defending.
-    for (const d of a.line.details.filter((d) => !d.startsWith('Declared by'))) facts.push({ tone: 'neutral', rule: true, text: d });
-    facts.push({ tone: 'neutral', rule: true, text: 'At War, both sides can attack and enter each other’s territory.' });
+    for (const d of a.line.details.filter((d) => !d.startsWith('Declared by'))) facts.push({ tone: 'neutral', text: d });
+    facts.push({ tone: 'neutral', text: 'At War, both sides can attack and enter each other’s territory.' });
     if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
-    if (theirAllies.length) facts.push({ tone: 'neutral', act: true, text: `Allied with ${listEmpires(theirAllies.map(name))}, who may be called to join their war.` });
+    if (theirAllies.length) facts.push({ tone: 'neutral', text: `Allied with ${listEmpires(theirAllies.map(name))}, who may be called to join their war.` });
   } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {
     facts.push(...peaceOfferFacts(view, a));
   } else if (a.kind === 'allyWar') {
@@ -521,50 +493,22 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     if (a.citiesSafe) facts.push({ tone: 'good', text: 'None of your cities was attacked.' });
     const where = closestCities(view, a.enemy!, a.team);
     if (where) facts.push({ tone: 'neutral', ...where });
-    for (const d of a.line.details) facts.push({ tone: 'neutral', rule: true, text: d });
+    for (const d of a.line.details) facts.push({ tone: 'neutral', text: d });
   } else {
-    // A combined assault's capture line (its battles in the details) says again that the city fell, as the headline does.
-    const assault = a.kind === 'cityLost' && a.line.details.length > 1;
-    facts.push({ tone: a.line.tone, strong: true, text: a.kind === 'allianceEnded' ? `Both teams return to Peace from turn ${a.effectiveTurn}, unless a separate War began.` : a.line.text,
-      ...(assault ? { restates: true } : {}) });
+    facts.push({ tone: a.line.tone, strong: true, text: a.kind === 'allianceEnded' ? `Both teams return to Peace from turn ${a.effectiveTurn}, unless a separate War began.` : a.line.text });
     // A capture's details are a combined assault's battles, then the capture rule (always last).
-    a.line.details.forEach((d, i, all) => facts.push({ tone: a.kind === 'alliance' && d.startsWith('Each empire') ? 'bad' : 'neutral', text: d,
-      ...(a.kind === 'cityLost' ? i === all.length - 1 ? { rule: true } : { detail: true } : {}) }));
+    for (const d of a.line.details) facts.push({ tone: a.kind === 'alliance' && d.startsWith('Each empire') ? 'bad' : 'neutral', text: d });
     if (a.kind === 'peace') {
       const continuing = peaceScope(view, { from: view.team, to: a.team }).reason;
       if (continuing) facts.push({ tone: 'neutral', text: continuing });
     }
     if (a.kind === 'cityLost' && a.vpLost) facts.push({ tone: 'bad', strong: true, text: a.vpLost });
     // "Retake" is said once: the VP line already says to retake the city.
-    if (a.kind === 'cityLost' && !a.vpLost) facts.push({ tone: 'neutral', act: true, text: 'Retake it to win back its territory and yields.' });
+    if (a.kind === 'cityLost' && !a.vpLost) facts.push({ tone: 'neutral', text: 'Retake it to win back its territory and yields.' });
     if (a.kind === 'allianceEnded' && !a.line.details.length) facts.push({ tone: 'neutral', text: 'Shared sight and border passage stop unless a separate treaty grants them.' });
     if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${withThe(name(a.enemy!))}.` });
   }
   return facts;
-}
-
-/** Which of a fact's kinds it is, in the order a capped list keeps them: the lead, the bad news, what to do, the rest. */
-const factRank = (f: AlarmFact) => (f.strong ? 0 : f.tone === 'bad' ? 1 : f.act ? 2 : 3);
-
-/**
- * What a phone plate lists for the alarm on top, at most `cap` rows so it fits a 320 px phone whole. Rules, lines
- * that restate the headline and a combined assault's battles are left out (the Turn report and the Guide keep them).
- * The rest is ranked before the cut: each empire of a coalition keeps its best line, then the top line of each kind
- * (the lead, the bad news, what to do), then the next best; they show in their own order.
- */
-export function phoneAlarmFacts(view: PlayerView, top: Alarm, cap = 3): AlarmFact[] {
-  const groups: AlarmFact[][] = top.kind === 'victoryHold' ? [[...holdFacts(top), ...[holdAct(top)].filter((f): f is AlarmFact => !!f)]]
-    : top.kind === 'victoryNear' ? [nearFacts(top, view)]
-    : [top, ...(top.coalition ?? [])].map((a, i) => alarmFacts(view, a, i > 0));
-  const shown = groups.map((g) => g.filter((f) => !f.rule && !f.restates && !f.detail));
-  const all = shown.flatMap((g, gi) => g.map((f, fi) => ({ f, gi, fi })));
-  const picked = new Set<(typeof all)[number]>();
-  const take = (x: (typeof all)[number] | undefined) => { if (x && picked.size < cap) picked.add(x); };
-  const ranked = [...all].sort((a, b) => factRank(a.f) - factRank(b.f) || a.gi - b.gi || a.fi - b.fi);
-  for (let gi = 0; gi < shown.length; gi++) take(ranked.find((x) => x.gi === gi));
-  for (const rank of [0, 1, 2]) if (![...picked].some((x) => factRank(x.f) === rank)) take(ranked.find((x) => factRank(x.f) === rank && !picked.has(x)));
-  for (const x of ranked) if (!picked.has(x)) take(x);
-  return all.filter((x) => picked.has(x)).map((x) => x.f);
 }
 
 /** An alarm's kicker: what happened, in a few words ("Declaration of war", "A rival reached the VP target"). */

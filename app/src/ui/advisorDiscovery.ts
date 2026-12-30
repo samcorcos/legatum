@@ -20,7 +20,6 @@ import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
-import { aimSteps } from './advisorAim';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
@@ -227,22 +226,19 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       ctx.selection?.kind === 'city' && ctx.selection.id === egyptCity.id ? 1 : 0);
   }
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
-  // On desktop, CityPanel hides the build picker for abstracted province members until the player clicks Manage city manually,
-  // so optional picker lessons wait until the picker is visible (phone's CityTray always shows build cards directly).
-  const desktopPickerHidden = !ctx.shell && !ctx.phone && !!city && isProvinceManagedMember(v, city, ctx.orders);
-  if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !desktopPickerHidden && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
+  // CityPanel hides the build picker for abstracted province members until the player clicks Manage city manually,
+  // so optional picker lessons wait until the picker is visible.
+  const pickerHidden = !!city && isProvinceManagedMember(v, city, ctx.orders);
+  if (ctx.placingBuild) return null;
+  if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !pickerHidden && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
-    // On the phone a terrain improvement with several free tiles opens the tile aim: the lesson then walks the tile too.
-    const aim = improvement ? aimSteps(ctx, city, improvement.item, ctx.orders) : null;
-    if (available('tileImprovements') && !d.producing && improvement && improvement.item.kind === 'Improvement' && (!ctx.placingBuild || aim?.placing)) {
+    if (available('tileImprovements') && !d.producing && improvement) {
       const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
       return lesson('tileImprovements', 'Improve your tiles',
         'Improving a tile adds +1 to its yields. A bonus resource gives more.',
-        [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }, ...aim!.steps],
-        aim!.previewed ? 2 : aim!.placing ? 1 : 0);
+        [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }], 0);
     }
-    if (ctx.placingBuild) return null;
     const goldProject = d.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Gold');
     const economicBuild = d.options.some((o) => (o.item.kind === 'Building' || o.item.kind === 'Wonder' || o.item.kind === 'Improvement') && !o.resource_blocker && o.turns >= 0);
     if (available('projects') && !d.producing && !economicBuild && goldProject) return lesson('projects', 'Keep an idle city earning',
@@ -254,7 +250,6 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       'Queue a build to start it automatically after the current one finishes.',
       [{ instruction: ctx.touch ? `Tap + Queue beside ${itemName(next.item, faction)}.` : ctx.touchQueue ? `Click + Queue beside ${itemName(next.item, faction)}.` : `Hold Shift and click Build on ${itemName(next.item, faction)} to add it to the queue.`, target: control('queueBuild', itemKey(next.item)) }], 0);
   }
-  if (ctx.placingBuild) return null;
   if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && v.turn >= 12 && available('mapYields') && safe(city.pos)) return lesson('mapYields', 'See what each tile yields',
     'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
     [{ instruction: `${click} Lens, then turn on Yields.`, target: control('mapYields') }], 0);
@@ -283,11 +278,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
           ? 'Open Diplomacy to check relations, offer Peace, Open Borders or an Alliance, or declare War.'
           : 'Open Diplomacy to check relations, offer Peace or an Alliance, trade Gold or Open Borders, or declare War.')
       : 'Open Diplomacy to check relations, offer Peace or an Alliance, or declare War.';
-    const instruction = ctx.phone
-      ? `Tap the Victory race, then ${rivalName}.`
-      : ctx.touch
-        ? `Tap ${rivalName} in the leader ribbon to open Diplomacy.`
-        : `Click ${rivalName} in the leader ribbon to open Diplomacy.`;
+    const instruction = ctx.touch
+      ? `Tap ${rivalName} in the leader ribbon to open Diplomacy.`
+      : `Click ${rivalName} in the leader ribbon to open Diplomacy.`;
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
   }
   if (!ctx.selection && dealsOn(v) && !available('diplomacy') && (available('deals') || available('foodTrade'))) {
@@ -312,11 +305,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
       const noGold = isNoGoldPlayer(v) || teamHasNoGold(dealRival);
-      const instruction = ctx.phone
-        ? `Tap the Victory race, ${rivalName}, then Make a deal.`
-        : ctx.touch
-          ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
-          : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
+      const instruction = ctx.touch
+        ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
+        : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
       const steps = [{ instruction, target: control('rivalRow', String(dealRival)) }];
       if (foodRival != null) return lesson('foodTrade', `Trade Food with ${rivalName}`,
         `Choose Trade, then + Food a turn to offer surplus Food for ${FOOD_DEAL_TURNS} turns. Deliveries pause if the road is cut.`, steps, 0);
@@ -342,18 +333,13 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
     if (aiDealRivals.length >= 2) {
-      // The phone's race page calls the tab Deals.
-      const name = ctx.phone ? 'Deals' : 'Quick deals';
-      const instruction = ctx.phone
-        ? `Tap the Victory race, then ${name}.`
-        : ctx.touch
-          ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
-          : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
+      const instruction = ctx.touch
+        ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
+        : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
       return lesson(
         'quickTrade',
-        `Compare prices in ${name}`,
-        ctx.phone ? `${name} shows available prices for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`
-          : `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a strategic resource to compare offers.`,
+        'Compare prices in Quick deals',
+        `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a strategic resource to compare offers.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );

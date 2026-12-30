@@ -4,7 +4,6 @@
 //! all new setup/save/view fields are omitted when off).
 //!
 //! Core mechanics when `industry` is enabled:
-//! - Uneven contested borderland Coal & Oil fields (`resources::placement`).
 //! - `University`, `Bank`, `StockExchange`, `ResearchLab` and `Factory` need no resource; `Forge`
 //!   costs Iron and `FertilizerWorks` Niter.
 //! - Four works turn materials into goods every turn (recipes and rates in `stockpile`):

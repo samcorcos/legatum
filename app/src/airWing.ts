@@ -18,7 +18,7 @@ import { upgradeSupplyKinds, withThe } from './resources';
 import { materialShortage } from './stockpile';
 import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 
-export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
+export { isFighter, strikeRange, guardRange, readyNotice };
 
 /** Effective strike reach for target filtering (`Infinity` for unlimited-range aircraft). */
 /** How far its strikes reach, for choosing targets: everywhere for a Stealth Bomber. */
@@ -159,7 +159,7 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   if (state.kind === 'ordered' && state.order.type === 'AirHeal') return 'Healing in the hangar';
   if (state.kind === 'ordered' && state.order.type === 'DisbandUnit') return 'Disbands at turn end';
   if (state.kind === 'ordered' && state.order.type === 'AirStrike') {
-    // What the Air Defence does matters more than the guard it gives up, and a phone's hangar row has no room for both.
+    // What the Air Defence does matters more than the guard it gives up.
     const defence = view ? ORDERED_STRIKE[orderedStrikeDefence(view, orders, plane, state.order.target) ?? 'none'] : '';
     return defence || !isFighter(plane.kind) ? `Striking this turn${defence}` : 'Striking this turn, so it will not intercept';
   }
@@ -183,7 +183,7 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
 }
 
 /** Who is in range but not at War with you, each once. Empires not met go last and are counted: "the Mongols", "2 unknown empires".
- *  Three or more are only counted ("3 empires"): the target list names them, and the names don't fit a phone's row (#2805). */
+ *  Three or more are only counted ("3 empires"): the target list names them (#2805). */
 function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string[] {
   if (!view) return ['an empire'];
   const owners = [...new Set(peaceful.map((s) => s.owner))], met = owners.filter((o) => !unmetPlayer(view, o)), hidden = owners.length - met.length;
@@ -384,11 +384,10 @@ export function peaceStrikeText(view: PlayerView, team: number, orders: Order[])
 }
 
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
-export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
+type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
 
 /** Everything this aircraft could hit now, one row per tile (`spotsIn`), best first and those an Air Defence stops
- * last (their forecast still says what a landed strike would do), with the forecast (core `forecast_air_strike`), then the Peace targets that need a War declaration first. Shared by the desktop air card's
- * list and the phone's target list sheet. */
+ * last (their forecast still says what a landed strike would do), with the forecast (core `forecast_air_strike`), then the Peace targets that need a War declaration first. */
 export function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: Hex) => BattleForecast | null): StrikeTarget[] {
   const seen: StrikeTarget[] = [];
   for (const s of hostile) {
@@ -406,8 +405,7 @@ export function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: 
 /** An aircraft's status without its "needs orders", for a card that can send none (an online connection that is over). */
 export const withoutAsk = (status: string): string => status.replace(/^Needs orders · (.)/, (_, c: string) => c.toUpperCase()).replace(/ · needs orders$/, '');
 
-/** What one hangar aircraft can be told this turn, and which answer leads: the same rules for the desktop air card
- * (ui/AirWing.tsx) and the phone's air tray (mobile/trays/AirTray.tsx). `shown`: the picker open on it now. */
+/** What one hangar aircraft can be told this turn, and which answer leads. `shown`: the picker open on it now. */
 export function airChoices(view: PlayerView, city: CityView, plane: AircraftView, orders: Order[], errors: { index: number; message?: string }[], held: Hold | undefined, shown: AirPick | null = null, observer = false) {
   const accepted = orders.filter((_, index) => !errors.some((error) => error.index === index));
   const state = airState(view, city, plane, accepted, held);
@@ -458,10 +456,10 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : headline;
   // The Fighter button always toggles a standing patrol, even with targets in range.
   const holdSleeps = fighter || asleep || (unanswered && !ready);
-  return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, canStrike, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
+  return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
 }
 
-/** What an aircraft upgrade gives, in a few words (the desktop card's Improve row and the phone's air wing page). */
+/** What an aircraft upgrade gives, in a few words (the air card's Improve row). */
 export function upgradeEffect(to: UnitKind): string {
   switch (to) {
     // One distance for both: a fighter guards as far as it strikes (airWing.test.ts holds it).
