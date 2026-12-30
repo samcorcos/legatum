@@ -94,12 +94,12 @@ Current rules only, one line each with the date and who. Detail, the user's full
 
 | Work | Model |
 | --- | --- |
-| Design, rules and faction decisions, merge decisions, talking with the user, novel architecture, hard debugging, the ops supervisor | Claude Opus 5.5 |
+| Design, rules and faction decisions, merge decisions, talking with the user, novel architecture, hard debugging, the ops supervisor | Claude Opus 5.6 |
 | Default agent implementation: well-specified features, landing, UI work with Playwright, code review | Claude Sonnet 5.5 |
 | Sweeps, file moves, scripted checks, summarising sim reports, simple copy with a clear spec, docs | Claude Haiku 5.5, Codex Luna, or a script |
 | Implementation, AI changes, analysis with a clear spec | Codex Sol (or Luna for mechanical work) when the Mac lanes run; otherwise Sonnet |
-| Diagnosis, valuation audits, trace reading, design research | Fable (allowed, user 2026-11-11; he may bring the ban back) |
-| Peer review of the #2309 simulation-performance work (the data-oriented core, `crates/rl` encoder and env, GPU training) | Fable (user, 2026-12-20: "have fable review them if they're related to this big GPU rewrite"). Other PR reviews stay on the default model |
+| Diagnosis, valuation audits, trace reading, design research, design reviews, blind judging | Claude Opus 5.6, not Fable (user, 2026-12-30: "opus 5.6 is arguably better and way cheaper for just about all tasks"). Fable only when he asks for it by name |
+| Peer review of the #2309 simulation-performance work (the data-oriented core, `crates/rl` encoder and env, GPU training) | Claude Opus 5.6 (Fable from 2026-12-20 to 2026-12-30). Other PR reviews stay on the default model |
 | Playtesting a build (playing games through, touring screens) | Not Fable: too expensive (user, 2026-12-15, PR 2017). Open the PR and hand the playtest to another model family through GitHub (`status:handoff`, a comment saying what to play and report), Gemini first |
 | Max-intelligence reviews and audits on Codex | `astra` (gpt-6-astra) (user, 2026-10-24; supersedes "never gpt-6-astra", 2026-10-04) |
 
