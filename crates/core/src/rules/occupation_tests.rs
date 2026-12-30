@@ -1003,10 +1003,10 @@ fn the_peace_table_lists_a_guarded_city_as_its_owners_own() {
     // (who holds it, whose it is) in `me`'s War with `enemy`.
     let listed = |s: &GameState, me: u8, enemy: u8| {
         let view = crate::player_view(s, PlayerId(me));
-        let limited = view.diplomacy.limited.unwrap();
+        let limited = view.diplomacy.limited.as_ref().unwrap();
         let enemy = s.team_of(PlayerId(enemy));
-        let front = limited.wars.into_iter().find(|w| w.enemy == enemy).unwrap();
-        let claim = front.cities.into_iter().find(|c| c.city == f.city);
+        let front = limited.wars.iter().find(|w| w.enemy == enemy).unwrap();
+        let claim = front.cities.iter().find(|c| c.city == f.city);
         claim.map(|c| (c.holder, c.legal))
     };
     let (home, foe) = (PlayerId(1), PlayerId(0));
@@ -1567,6 +1567,15 @@ fn the_report_of_a_guard_leaving_never_names_a_tile_its_reader_cannot_see() {
                 f.s.map.get_mut(h).unwrap().terrain = Terrain::Coast;
             }
         }
+        let pair = crate::diplomacy::pair(f.s.team_of(PlayerId(1)), f.s.team_of(PlayerId(2)));
+        let relations = &mut f.s.diplomacy.as_mut().unwrap().relations;
+        let r = relations.iter_mut().find(|r| (r.a, r.b) == pair).unwrap();
+        r.security = Some(crate::diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 0,
+            protected_until: 0,
+            coalition_target: None,
+        });
         let end = Order::BreakTreaty {
             with: f.s.team_of(PlayerId(1)),
             agreement: crate::diplomacy::Agreement::Security,
