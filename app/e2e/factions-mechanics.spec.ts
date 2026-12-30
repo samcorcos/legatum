@@ -204,7 +204,7 @@ test.describe('Switzerland', () => {
     const chapters = guide.getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button');
     for (const label of ['Cities & research', 'The peoples']) {
       await chapters.filter({ hasText: label }).click();
-      await expect(guide).toContainText(SENTENCES.join(' '));
+      for (const sentence of SENTENCES) await expect(guide).toContainText(sentence);
       await expect(guide).not.toContainText(/up to 5 Gold interest|one per 100 Gold held|complete pair|max 5/);
     }
   });

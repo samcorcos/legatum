@@ -602,7 +602,7 @@
     gap: 6px;
     padding: 6px 16px;
   }
-  /* Four strengths (Switzerland, the Inca): closer rows, so the sheet still fits whole. */
+  /* Four strengths (Switzerland): closer rows, so the sheet still fits whole. */
   .fs-col:has(> .fs-trait:nth-child(5)) {
     gap: 1px;
   }

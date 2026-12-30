@@ -115,7 +115,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 2, economy: 5, complexity: 5 },
     pairs: [
       { strength: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food, and surplus Food builds what the city is working on.`, strengthDetail: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${EGYPT_NILE_BUILD_PERCENT === 100 ? '' : `: ${EGYPT_NILE_BUILD_PERCENT} progress for every 100 Food`}.`, price: 'You have no Production.', strengthIcon: 'yield-food', priceIcon: 'yield-production' },
-      { price: 'A city that builds stops growing.', priceDetail: "A city that is building doesn't grow: switch it to Grow to grow it.", priceIcon: 'milestone-twenty-population' },
+      { price: 'A city that builds stops growing.', priceDetail: "A city that is building doesn't grow: switch it to Grow to grow it.", priceIcon: 'city' },
       { strength: 'Royal Granary replaces the Granary and gives +3 Food total.', strengthIcon: 'building-royalgranary', onCard: true },
       specialRow('Egypt', 'unit-chariot-archer'),
     ],
@@ -144,7 +144,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       { strength: 'Unit upgrades are free, and your units, cities and Alliances cost no Gold.', strengthDetail: `Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: 'You have no Gold.', strengthIcon: 'yield-production', priceIcon: 'yield-gold' },
       { price: `Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn.`, priceDetail: `Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn, paid by your cities.`, priceIcon: 'yield-food' },
-      { strength: `Start with a Warak'aq instead of a Spearman.`, strengthIcon: 'faction-inca' },
+      { strength: `You start with a Warak'aq instead of a Spearman.`, strengthIcon: 'faction-inca' },
       { strength: 'Your units cross Hills and Forest for 1 move.', strengthDetail: `All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1).`, strengthIcon: 'mark-move' },
       { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
       specialRow('Inca', 'unit-archer'),

@@ -78,7 +78,7 @@ describe('faction sheets', () => {
     const lines = (f: Faction, side: 'strength' | 'price') => FACTION_SHEETS[f].pairs.flatMap((p) => (!p.onCard && p[side] ? [p[side]] : []));
     expect(lines('Egypt', 'price')).toEqual(['You have no Production.', 'A city that builds stops growing.']);
     expect(lines('Inca', 'price')).toEqual(['You have no Gold.', 'Each military unit past two costs 3 Food a turn.']);
-    expect(lines('Inca', 'strength').slice(1)).toEqual(["Start with a Warak'aq instead of a Spearman.", 'Your units cross Hills and Forest for 1 move.']);
+    expect(lines('Inca', 'strength').slice(1)).toEqual(["You start with a Warak'aq instead of a Spearman.", 'Your units cross Hills and Forest for 1 move.']);
     expect(lines('India', 'strength').slice(1)).toEqual(['Your cities can be just 3 tiles apart.', 'Each of your cities gets +1 Food.']);
   });
 
