@@ -1033,7 +1033,7 @@ impl Planner<'_> {
                 {
                     budget.commit();
                 }
-                // Gold, GPT, and strategic supply we agreed to pay are not spent or re-committed this turn.
+                // Gold, GPT, and materials we agreed to pay are not spent or re-committed this turn.
                 if matches!(order, Order::RespondToProposal { accept: true, .. }) {
                     let pays_us = if p.from == other { p.gold } else { -p.gold };
                     self.gold_left -= (-pays_us).max(0);

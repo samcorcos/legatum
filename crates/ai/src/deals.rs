@@ -884,6 +884,43 @@ impl Planner<'_> {
         !self.resource_sell_refused(other)
     }
 
+    /// What `other` still owes this AI from signed deals, at the price of recurring payments in a
+    /// `Trade`. A War cancels it.
+    fn owed_by(&self, other: TeamId) -> i32 {
+        let v = self.view();
+        let owes = |from, to| to == v.me && v.team_of(from) == other;
+        let gold: i32 = v
+            .diplomacy
+            .gpt_deals
+            .iter()
+            .filter(|d| owes(d.from, d.to))
+            .map(|d| d.gold_per_turn * d.turns_left as i32)
+            .sum();
+        let food: i32 = v
+            .diplomacy
+            .food_deals
+            .iter()
+            .filter(|d| owes(d.from, d.to))
+            .map(|d| d.food_per_turn * GRAIN_PRICE_GPT * d.turns_left as i32)
+            .sum();
+        trade_gpt_value(gold + food) / legatum_core::diplomacy::GPT_DEAL_TURNS as i32
+    }
+
+    /// Whether handing `other` goods worth `unpaid` Gold more than it pays now leaves it owing more
+    /// than one use of `sold` costs: it could take the goods, declare War and never pay.
+    fn credit_too_large(
+        &self,
+        other: TeamId,
+        unpaid: i32,
+        sold: impl Iterator<Item = Resource>,
+    ) -> bool {
+        unpaid > 0
+            && sold
+                .map(|resource| self.resource_ask_gold(other, resource, COST))
+                .max()
+                .is_some_and(|one_use| unpaid + self.owed_by(other) > one_use)
+    }
+
     /// The most of `resource` a living member of `other` could sell (or `known_seller`, when
     /// evaluating a real incoming proposal).
     fn for_sale_of(
@@ -1193,6 +1230,16 @@ impl Planner<'_> {
             };
             val
         };
+        let sold = p
+            .resources
+            .iter()
+            .filter(|t| (t.amount < 0) == (p.from == other))
+            .map(|t| t.resource);
+        if (gpt_pays_us > 0 || grain > 0)
+            && self.credit_too_large(other, -(lump_pays_us + goods_net), sold)
+        {
+            return Ok(-100);
+        }
         let gives_credit = lump_pays_us + goods_net >= 0 || self.loan_allowed(other);
         let goods_on_credit = if gives_credit { goods_net.min(0) } else { 0 };
         if p.kind == TreatyKind::Trade {
@@ -1572,6 +1619,9 @@ impl Planner<'_> {
                         let lump = bid.min(self.trade_lump_cap()).min(self.deal_gold());
                         let (pay_gold, pay_gpt) = if lump >= RESOURCE_ASK_FLOOR_GOLD * qty / COST {
                             (lump, 0)
+                        } else if qty > COST {
+                            // Sellers give credit for one use at a time.
+                            continue;
                         } else {
                             let gpt = (bid / 30).clamp(1, MAX_DEAL_GPT);
                             if gpt <= self.trade_gpt_cap() {
@@ -1672,7 +1722,9 @@ impl Planner<'_> {
                     let (gold, gold_per_turn) = if affordable.is_some() {
                         (-ask, 0)
                     } else {
-                        if !self.loan_allowed(other) {
+                        if !self.loan_allowed(other)
+                            || self.credit_too_large(other, ask, std::iter::once(resource))
+                        {
                             continue;
                         }
                         let ask_gpt = (ask + gpt_unit - 1) / gpt_unit;
@@ -4176,6 +4228,60 @@ mod tests {
                 affordable: true
             }
         );
+    }
+
+    /// A buyer that pays per turn can declare War and stop paying, so it may owe for one use only.
+    #[test]
+    fn a_human_buyer_owes_for_at_most_one_use_at_a_time() {
+        let mut s = peaceful_deals_game(3);
+        let (seller, human) = (PlayerId(0), PlayerId(1));
+        s.players[1].is_human = true;
+        s.players[1].gold = 1_000;
+        hold(&mut s, seller, SupplyKind::Iron, PLENTY);
+        visibility::update_explored(&mut s);
+        // Whether the seller accepts the human's offer, and the game after both have answered.
+        let offer = |s: &GameState, amount: i32, gold: i32, gold_per_turn: i32| {
+            let propose = Order::ProposeTreaty {
+                to: TeamId(0),
+                kind: TreatyKind::Trade,
+                gold,
+                gold_per_turn,
+                food_per_turn: 0,
+                resources: vec![ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: -amount,
+                }],
+            };
+            let asked = rules::resolve_turn(s, &[(human, vec![propose])].into()).0;
+            let v = player_view(&asked, seller);
+            let mut p = planner(&v);
+            p.plan_diplomacy();
+            let accepted = p
+                .orders
+                .iter()
+                .find_map(|o| match o {
+                    Order::RespondToProposal { accept, .. } => Some(*accept),
+                    _ => None,
+                })
+                .expect("the seller answers");
+            let signed = rules::resolve_turn(&asked, &[(seller, p.orders)].into()).0;
+            (accepted, signed)
+        };
+        let v = player_view(&s, seller);
+        let ask = |amount| planner(&v).resource_ask_gold(TeamId(1), Resource::Iron, amount);
+        let per_turn = |amount| ask(amount) / trade_gpt_value(1) + 1;
+
+        assert!(
+            offer(&s, 3 * COST, ask(3 * COST), 0).0,
+            "Gold now has no limit"
+        );
+        assert!(!offer(&s, 3 * COST, 0, per_turn(3 * COST)).0);
+        assert!(!offer(&s, 2 * COST, 0, per_turn(2 * COST)).0);
+        let (accepted, owing) = offer(&s, COST, 0, per_turn(COST));
+        assert!(accepted, "one use on credit");
+        assert_eq!(owing.diplomacy.as_ref().unwrap().gpt_deals.len(), 1);
+        assert!(!offer(&owing, COST, 0, per_turn(COST)).0, "it still owes");
+        assert!(offer(&owing, COST, ask(COST), 0).0, "it can still pay now");
     }
 
     #[test]
