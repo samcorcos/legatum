@@ -248,6 +248,34 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetCityDisposition', city: city.id, disposition: 'Annex' }]);
   });
 
+  it('says what razing an occupied city costs before the click, and lets it be stopped', async () => {
+    const { view, city } = await setupView();
+    view.rule_experiments = { ...view.rule_experiments, limited_wars: true };
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [] } as never;
+    Object.assign(city, { is_capital: false, original_capital: false, founder: 1, population: 3, occupied_from: 1, occupation_lock: 1 });
+    Object.assign(city.detail!, { captured: true, disposition: 'Occupied', producing: null, raze_blocker: undefined });
+    const render = () => act(() => root.render(<CityPanel city={city} view={view} />));
+    render();
+    const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
+    expect(container.querySelector('[data-testid="occupied-city-card"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('counts as 1 conquest');
+    expect(container.textContent).not.toContain('Food, Gold and Science continue');
+    act(() => { button('Raze city').click(); });
+    const confirm = container.querySelector('[data-testid="raze-confirm"]')!.textContent!;
+    for (const said of ['destroyed in 3 turns', 'Your army must hold it', 'sign Peace first', 'no land and no VP', 'Neighbours count it as a conquest', 'Your conquests: 0 → 1']) {
+      expect(confirm).toContain(said);
+    }
+    expect(confirm).not.toContain('Growth stops');
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="raze-confirm-go"]')!.click(); });
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: true }]);
+    city.razing = true;
+    useGame.setState({ orders: [[]] });
+    render();
+    expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('your army must stay');
+    act(() => { button('Stop razing').click(); });
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: false }]);
+  });
+
   it('requires inline Raze loss confirmation with Keep it focus, Escape cancel, and Undo on both Pending and Occupied cards', async () => {
     const { view, city } = await setupView();
     city.is_capital = false;
