@@ -576,18 +576,33 @@ it('fans a compact burst from the hit and protects nearby badges', () => {
   const dust = (badges: TableView['badges']) => calls(p, 1705, { defender: { x: 260, y: 200 }, badges })
     .filter(c => keys.get(c.args[0])?.startsWith('table-air') && c.args[1] > 200);
   const clouds = dust([]);
-  expect(clouds).toHaveLength(15);
-  for (const { args: a } of clouds.slice(0, 13)) {
+  expect(clouds).toHaveLength(22);
+  for (const { args: a } of clouds.slice(0, 18)) {
     expect(a[1] + a[3] / 2).toBeLessThan(252.5);
     expect(Math.abs(a[2] + a[4] / 2 - 141.2)).toBeLessThan(2);
   }
-  expect(dust([{ rect: { x: 229, y: 128, w: 42, h: 40 } }])).toHaveLength(0);
+  const badges = [{ rect: { x: 229, y: 128, w: 42, h: 40 } }];
+  expect(dust(badges)).toHaveLength(0);
+  expect(sprites(p, 1705, 1705, { defender: { x: 260, y: 200 }, badges })).not.toContain('lump-earth');
 });
 
-it('keeps the normal ground burst when there is no visible defender to hit', () => {
+it('throws four chips back at the gun or breaks stone off the struck wall within the stamp budget', () => {
+  for (const atCity of [false, true]) {
+    const p = plan({ shots: [shot('ball', { fieldCannon: true, atCity })] });
+    const burst = calls(p, 1720, { defender: { x: 260, y: 200 } }).filter(c => c.name === 'drawImage' && c.args[1] > 170);
+    expect(burst.length).toBeLessThanOrEqual(31);
+    expect(keys.get(burst.at(-1)!.args[0])).toBe('table-ball');
+    const chips = burst.filter(c => keys.get(c.args[0])?.startsWith(atCity ? 'table-lump-stone' : 'table-lump-earth'));
+    expect(chips).toHaveLength(atCity ? 13 : 4);
+    if (!atCity) for (const { args: a } of chips) expect(a[1] + a[3] / 2).toBeLessThan(252.5);
+  }
+});
+
+it('matches ground and spray to the terrain with or without a visible defender', () => {
   const p = plan({ shots: [shot('ball', { fieldCannon: true })] });
-  for (const ground of ['water', 'snow'] as const) {
-    const marks = sprites(p, 1750, 1850, { ground: () => ground });
+  for (const ground of ['water', 'snow'] as const) for (const defender of [undefined, { x: 260, y: 200 }]) {
+    const marks = sprites(p, 1750, 1850, { ground: () => ground, defender });
+    expect(marks).toContain('lump-' + ground);
     expect(marks).toContain('air-' + ground);
     expect(marks).not.toContain('air-earth');
     expect(marks).not.toContain('air-sunlit');

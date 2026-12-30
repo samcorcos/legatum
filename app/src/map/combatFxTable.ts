@@ -224,6 +224,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     return k;
   };
   const veil = (x: number, y: number, r: number) => clearOf(v.plates, x, y, r);
+  const overBadge = (px: number, py: number, r: number) => v.badges?.some(({ rect: b }) => px + r > b.x && px - r < b.x + b.w && py + r > b.y && py - r < b.y + b.h);
   // All round an explosion, or in a fan away from the attacker for a melee blow.
   const scatter = (share: number, away?: number) => away == null ? share * Math.PI * 2 : away + (share - 0.5) * 2.4;
   /** Puffs that set out from one place: each goes its own way out and up, quickly and then slower, swelling and thinning. Sizes in hexes. */
@@ -235,7 +236,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       if (k >= 1) continue;
       const a = scatter((i + rnd(seed, i * 5 + 2)) / n, away), e = 1 - (1 - k) ** 3, d = out * (0.5 + 0.5 * rnd(seed, i * 5 + 3)) * e * mark, h = up * (0.35 + 0.65 * rnd(seed, i * 5 + 4)) * (0.75 * e + 0.25 * k) * mark;
       const px = x + Math.cos(a) * d + lean.x * k * mark, py = y + Math.sin(a) * d * 0.55 - h + lean.y * k * mark, r = (small + (big - small) * easeOut(k)) * mark;
-      if (guardBadges && v.badges?.some(({ rect: b }) => px + r > b.x && px - r < b.x + b.w && py + r > b.y && py - r < b.y + b.h)) continue;
+      if (guardBadges && overBadge(px, py, r)) continue;
       const opacity = alpha * Math.min(1, dt / 40) * (1 - k) ** 1.2 * veil(px, py, r);
       const fleck = flash && tone !== 'water' && i === 0 && dt < 100;
       stamp(fleck ? glowSprite(seed % 3) : billow(tone, (seed + i) % 3), px, py, r, r, opacity);
@@ -318,16 +319,20 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     if (k >= 0 && k < 1) stamp(glintSprite(), x, y, hp * 0.17, hp * 0.17, glintAlpha(k, x, y));
   };
   /** Lumps thrown up out of the ground at (x, y), falling back and lying there a moment. `low` ones are only kicked aside, and gone sooner. */
-  const thrown = (kind: Thrown, seed: number, t0: number, x: number, y: number, reach: number, n: number, low = false, away?: number) => {
+  const thrown = (kind: Thrown, seed: number, t0: number, x: number, y: number, reach: number, n: number, low = false, away?: number, chips = false) => {
     const dt = t - t0, lies = low ? 200 : 400, life = low ? 320 : 700;
     if (dt < 0 || dt > life) return;
     for (let i = 0; i < n; i++) {
       const own = (280 + rnd(seed, i + 610) * 200) * (low ? 0.6 : 1), k = Math.min(1, dt / own);
       // Water falls back into the water.
       if (kind === 'water' && k === 1) continue;
-      const a = scatter(rnd(seed, i + 620), away), d = reach * (0.3 + 0.7 * rnd(seed, i + 630)) * mark, high = reach * (0.45 + 0.75 * rnd(seed, i + 640)) * mark * (low ? 0.3 : 1);
-      const px = x + Math.cos(a) * d * k, py = y + Math.sin(a) * d * 0.6 * k, r = Math.max(1, mark * (0.026 + 0.075 * rnd(seed, i + 650) ** 2));
+      // Space the four chips across a narrower fan so they clear the dust and stay on the gun side.
+      const angle = rnd(seed, i + 620), travel = rnd(seed, i + 630);
+      const a = scatter(chips ? 0.25 + (i + angle) / (2 * n) : angle, away);
+      const d = reach * (chips ? 0.6 + 0.4 * travel : 0.3 + 0.7 * travel) * mark, high = reach * (0.45 + 0.75 * rnd(seed, i + 640)) * mark * (low ? 0.3 : 1);
+      const px = x + Math.cos(a) * d * k, py = y + Math.sin(a) * d * 0.6 * k, r = Math.max(1, mark * (chips ? 0.036 + 0.03 * rnd(seed, i + 650) : 0.026 + 0.075 * rnd(seed, i + 650) ** 2));
       const ly = py - 4 * high * k * (1 - k), show = (dt < lies ? 1 : (life - dt) / (life - lies)) * veil(px, ly, r);
+      if (chips && overBadge(px, ly, r)) continue;
       if (kind === 'water') turned(lump(kind, 0), px, ly, r * 1.25, Math.atan2(Math.sin(a) * d * 0.6 - 4 * high * (1 - 2 * k), Math.cos(a) * d), false, show);
       else if (kind === 'wood' || kind === 'metal') turned(lump(kind, i % 3), px, ly, mark * (kind === 'wood' ? 0.09 : 0.075 + 0.055 * rnd(seed, i + 650)), a + k * (kind === 'wood' ? 2 : 5), false, show);
       else stamp(lump(kind, i % 3), px, ly, r, r, show);
@@ -339,13 +344,14 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     air(v.ground(at), seed, t0, 420, x, y, 2, 0.04, 0.12, 0.05, 0.12, 0.8);
   };
   /** A heavy thing comes down at the ground point (x, y): what lies there goes up beside the piece and rolls out low over the ground. Powder burns first, and its `fumes` drift `away` from the piece and its banner. */
-  const burst = (seed: number, t0: number, on: Ground, x: number, y: number, size: number, powder: boolean, thick: number, along: Pt, away = 1, fumes: Air = 'soot') => {
+  const burst = (seed: number, t0: number, on: Ground, x: number, y: number, size: number, powder: boolean, thick: number, along: Pt, away = 1, fumes: Air = 'soot', fieldCannon = false) => {
     if (t < t0 || t > t0 + 1700) return;
-    const wet = on === 'water';
-    air(on, seed + 1, t0, wet ? 640 : 950, x, y + mark * 0.03, 11, 0.1 * size, 0.3 * size, 0.66 * size, 0.07, thick);
+    // Keep all the pieces. Reserve one of the Field Cannon's 31 stamps for the held ball.
+    const wet = on === 'water', pieces = Math.round(13 * size), puffs = fieldCannon ? 30 - pieces : 21;
+    air(on, seed + 1, t0, wet ? 640 : 950, x, y + mark * 0.03, Math.ceil(puffs / 2), 0.1 * size, 0.3 * size, 0.66 * size, 0.07, thick);
     // What it dug out goes up in a sheaf, widest at the top, and drops back.
-    air(on, seed + 2, t0, wet ? 600 : 780, x, y - mark * 0.05, 10, 0.1 * size, 0.23 * size, 0.24 * size, 1.05 * size, thick, along);
-    thrown(on, seed, t0, x, y, 0.85 * size, Math.round(13 * size));
+    air(on, seed + 2, t0, wet ? 600 : 780, x, y - mark * 0.05, Math.floor(puffs / 2), 0.1 * size, 0.23 * size, 0.24 * size, 1.05 * size, thick, along);
+    thrown(on, seed, t0, x, y, 0.85 * size, pieces);
     if (!powder) return;
     if (!wet) air(fumes, seed + 3, t0 + 90, 1350, x, y - mark * 0.16, 11, 0.13 * size, 0.34 * size, 0.2 * size, 0.8 * size, 0.72 * thick, { x: away * 0.5, y: -0.05 });
     air('fire', seed + 4, t0, 260, x, y - mark * 0.12, 5, 0.1 * size, 0.22 * size, 0.17 * size, 0.26 * size, 1);
@@ -438,22 +444,23 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       const path = (q: number) => { const p = ground(q, high(q), upA, upB), out = bow * 4 * q * (1 - q); return { x: p.x + slip.x * (1 - q) - sy * out, y: p.y + slip.y * (1 - q) + sx * out }; };
       const end = ground(1, 0, upA, upB);
       if (s.kind === 'rocket') trail(path, lj, fj);
-      if (s.fieldCannon && holdBall(s)) {
-        const p = path(1);
-        stamp(round(false), p.x, p.y, mark * 0.063, mark * 0.063, veil(p.x, p.y, mark * 0.063));
-      }
       if (heavy && t >= lj + fj) {
-        if (contact || s.fieldCannon && s.hit && s.atCity) {
-          const p = path(1), back = Math.atan2(-sy, -sx);
-          air(s.atCity ? 'stone' : 'earth', s.seed + 2, lj + fj, 520, p.x, p.y, 8, 0.08, 0.21, 0.4, 0.22, thick, STILL, back, false, true);
-          air('sunlit', s.seed + 1, lj + fj, 340, p.x, p.y, 5, 0.06, 0.16, 0.32, 0.17, thick, STILL, back, false, true);
-          if (target) {
-            const base = v.toScreen(target);
-            air(on, s.seed + 5, lj + fj, 360, base.x - sx * hp / 3, base.y - sy * hp / 3, 2, 0.032, 0.092, 0.1, 0.045, 0.58 * thick, STILL, back, false, true);
-          }
+        if (contact && target) {
+          // A fan of the local earth or spray, with a few chips driven back towards the gun.
+          const back = Math.atan2(-sy, -sx), base = v.toScreen(target);
+          air(on, s.seed + 2, lj + fj, 620, contact.x, contact.y, 10, 0.1, 0.25, 0.46, 0.17, thick, STILL, back, false, true);
+          air(on, s.seed + 1, lj + fj, 510, contact.x, contact.y, 8, 0.07, 0.18, 0.42, 0.42, thick, STILL, back, false, true);
+          air(on, s.seed + 5, lj + fj, 480, base.x - sx * hp / 3, base.y - sy * hp / 3, 4, 0.06, 0.14, 0.2, 0.08, 0.76 * thick, STILL, back, false, true);
+          thrown(on, s.seed, lj + fj, contact.x, contact.y, 0.65, 4, true, back, true);
         } else {
+          const wallHit = !!s.fieldCannon && s.hit && s.atCity, at = wallHit ? path(1) : end;
           const powder = BURSTS.has(s.kind);
-          burst(s.seed + j * 17, lj + fj, on, end.x, end.y, (s.kind === 'bombs' ? 0.85 : powder ? 1 : 0.8) * (s.atCity ? 1.25 : 1), powder, thick, { x: sx * (powder ? 0.08 : 0.3), y: 0 }, end.x < b.x ? -1 : 1);
+          burst(s.seed + j * 17, lj + fj, on, at.x, at.y, (s.kind === 'bombs' ? 0.85 : powder ? 1 : 0.8) * (s.atCity ? 1.25 : 1), powder, thick, { x: sx * (powder ? 0.08 : 0.3), y: 0 }, at.x < b.x ? -1 : 1, 'soot', s.fieldCannon);
+        }
+        // Keep the contact frame legible as the first fragments come off.
+        if (s.fieldCannon && holdBall(s)) {
+          const p = path(1);
+          stamp(round(false), p.x, p.y, mark * 0.063, mark * 0.063, veil(p.x, p.y, mark * 0.063));
         }
         continue;
       }
@@ -555,7 +562,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       let i = 0;
       for (; i <= 6; i++) {
         const px = x - length * i / 6 * ux, py = y - length * i / 6 * uy;
-        if (veil(px, py, r) < 1 || v.badges?.some(({ rect: b }) => px + r > b.x && px - r < b.x + b.w && py + r > b.y && py - r < b.y + b.h)) break;
+        if (veil(px, py, r) < 1 || overBadge(px, py, r)) break;
       }
       if (i < 4) continue;
       if (k >= 1) return;
