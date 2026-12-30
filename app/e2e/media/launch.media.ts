@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import { FACTIONS, FACTION_INFO, eraTechs } from '../../src/data';
 import { setMapSeed } from '../mapSeed';
 import { skipEraFilm } from '../turnActions';
-import { Film, apart, atWar, centre, cityOf, clearField, load, move, muster, newGame, over, overAll, pagePoint, park, pause, rehearse, resolveTurn, save, state, test, until, wanted, war, type Cam, type Game, type Hex, type Save, type W } from './stage';
+import { Film, apart, atWar, centre, cityOf, clearField, load, move, muster, newGame, over, overAll, pagePoint, park, pause, rehearse, resolveTurn, save, state, test, until, wanted, war, watched, type Cam, type Game, type Hex, type Save, type W } from './stage';
 
 const SAVES = 'app/e2e/saves/', WON = 'crates/wasm/tests/fixtures/saves/';
 const EARLY = `${SAVES}p892-alliance-loop-t20.current.legatum.gz`;  // turn 20, eight empires with a town or two each
@@ -39,9 +39,9 @@ async function flight(page: Page, name: string, s: Save, a: Cam, b: Cam, frames:
   await film.stop();
 }
 
-/** The living world: low over farms and woods to a river town by the sea. */
-clip('land', (page) => flight(page, 'land', save(LATE),
-  over({ q: 10, r: 25 }, { zoom: 1.9, lean: 30, turn: -14 }, -1, 1.2), over({ q: 8, r: 23 }, { zoom: 2.15, lean: 27, turn: 10 }, 0, -0.4), 600, 0.8));
+/** The living world, turn 142 of a game between AI empires: low over the woods and the river mouth to the walled town of Alesia and its farms. The borders are left out. */
+clip('land', (page) => watched(page, 'land', { save: `${SAVES}media-alesia-t142.current.legatum.gz`, at: { q: 13, r: 27 }, plain: true, frames: 600, ends: 0.8,
+  from: { zoom: 4.3, lean: 22, turn: -64, dx: 1.6, dy: 0.2 }, to: { zoom: 3.7, lean: 26, turn: -46, dx: -0.9, dy: -0.6 } }));
 
 /** From one city out to the whole map of eight empires. */
 clip('world', (page) => flight(page, 'world', save(LATE),
@@ -84,12 +84,9 @@ async function fight(page: Page, name: string, s: Save, at: Hex, reach: number, 
   await film.stop();
 }
 
-/** Turn 203, Sparta against India on the plains between Berlin and Ajmer: the real front, with more of both armies brought up. */
-clip('battle', (page) => fight(page, 'battle', save(LATE, { seat: 7, patch: (g) => {
-  const at = { q: 17, r: 18 };
-  muster(g, 2, at, ['Musketman', 'Pikeman', 'Musketman', 'Crossbowman', 'Pikeman'], { from: 1, side: -90 });
-  muster(g, 7, at, ['Musketman', 'FieldCannon', 'Musketman', 'Cuirassier', 'FieldCannon', 'Musketman'], { from: 1, side: 90 });
-} }), { q: 17, r: 18 }, 4, { from: { zoom: 1.75, lean: 36, turn: -8 }, to: { zoom: 2.15, lean: 31, turn: 4 } }, 480));
+/** Turn 178 of a game between AI empires: cavalry overruns the howitzers before a town. Two turns, as the engine fought them, with the borders left out. */
+clip('battle', (page) => watched(page, 'battle', { save: `${SAVES}media-front-t178.current.legatum.gz`, at: { q: 13, r: 19 }, turns: 2, plain: true, frames: 460, ends: 0.8,
+  from: { zoom: 3, lean: 27, turn: 44, dx: -1.3, dy: -0.6 }, to: { zoom: 3.6, lean: 24, turn: 58, dx: -1.8, dy: -0.6 } }));
 
 /** Cannon at the walls of Ajmer, already breached and nearly beaten, then the assault that takes it. */
 clip('siege', (page) => fight(page, 'siege', save(LATE, { seat: 7, patch: (g) => {

@@ -19,7 +19,7 @@ export type Hex = { q: number; r: number };
 /** Where the camera looks (world px), how close, and how the 3D table stands: `lean` 90 is straight down, `turn` 0 is north up. */
 export type Cam = { x: number; y: number; zoom: number; lean: number; turn: number };
 interface Film3d {
-  freeze(): void; thaw(): void; step(ms: number, cam?: Cam | null): Promise<void>; record(bare: boolean): void; send(url: string): Promise<void>;
+  freeze(): void; thaw(): void; step(ms: number, cam?: Cam | null): Promise<void>; record(bare: boolean): void; send(url: string): Promise<[number, number]>; noBorders(): void;
   nap(ms: number): Promise<void>; freezeAtPlayback(): void; freezeAt(selector: string, without?: string): void; readonly frozen: boolean;
 }
 export type W = Window & { legatum: { getState(): any; setState(s: any): void }; legatumMap: { camera: Cam; toScreen(h: Hex): { x: number; y: number } }; film: Film3d };
@@ -30,6 +30,8 @@ export const wanted = (name: string) => !process.env.MEDIA_ONLY || process.env.M
 /** The page is 1280x720 at two device pixels each: text large enough to read in a small player, on a 2560x1440 frame. */
 export const VIEW = { width: 1280, height: 720 }, SCALE = 2, WIDE = VIEW.width * SCALE, HIGH = VIEW.height * SCALE;
 const FRAME_MS = 1000 / 60;
+/** MEDIA_DRAFT=6 films every sixth frame, to judge a camera or a fight in seconds. A draft is never a master. */
+const DRAFT = Math.max(1, Number(process.env.MEDIA_DRAFT ?? 1));
 const GPU_ARGS = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : [...LINUX_HARDWARE_GPU_ARGS];
 
 /** An arrow like a player's own, so that a viewer sees what is pointed at and pressed. The real one is never in a recording. */
@@ -215,27 +217,47 @@ export const move = (a: Cam, b: Cam, n: number, ends = 0.35) => (i: number): Cam
   return { x: mix('x'), y: mix('y'), lean: mix('lean'), turn: mix('turn'), zoom: a.zoom * (b.zoom / a.zoom) ** e };
 };
 
+/** Waits, with the clock stopped, until the page has loaded all it asked for. */
+async function settle(page: Page): Promise<void> {
+  let loading = 0;
+  const begin = () => { loading++; }, end = () => { loading--; };
+  page.on('request', begin); page.on('requestfinished', end); page.on('requestfailed', end);
+  for (let still = 0; still < 8; still = loading > 0 ? 0 : still + 1) { await page.evaluate(() => (window as unknown as W).film.step(0)); await pause(60); }
+  page.off('request', begin); page.off('requestfinished', end); page.off('requestfailed', end);
+}
+
 /**
  * Freezes the clock and walks the whole camera path once without filming, so that every model, ground and texture on it is
  * loaded and nothing arrives in the picture later. Leaves the camera at the start.
  */
 export async function rehearse(page: Page, path: (i: number) => Cam, n: number, bare: boolean): Promise<void> {
   await page.evaluate((bare) => { const { film } = window as unknown as W; if (!film.frozen) film.freeze(); film.record(bare); }, bare);
-  let loading = 0;
-  const begin = () => { loading++; }, end = () => { loading--; };
-  page.on('request', begin); page.on('requestfinished', end); page.on('requestfailed', end);
-  const quiet = async () => { for (let still = 0; still < 8; still = loading > 0 ? 0 : still + 1) { await page.evaluate(() => (window as unknown as W).film.step(0)); await pause(60); } };
   for (const share of [0, 0.2, 0.4, 0.6, 0.8, 1, 0]) {
     await page.evaluate((cam) => (window as unknown as W).film.step(50, cam), path(Math.round(share * (n - 1))));
-    await quiet();
+    await settle(page);
   }
-  page.off('request', begin); page.off('requestfinished', end); page.off('requestfailed', end);
 }
 
 /** Rests the pointer off every panel and hides it until the next glide. */
 export async function park(page: Page): Promise<void> {
   await page.evaluate(() => { document.documentElement.dataset.parked = '1'; });
   await page.mouse.move(VIEW.width - 3, VIEW.height - 3);
+}
+
+/**
+ * Resolves the next turn of a watched game while the clock stands still, so that a film runs on from one turn into the next
+ * without a jump. Returns how long its fights play (ms).
+ */
+export async function nextTurn(page: Page): Promise<number> {
+  const turn = await page.evaluate(() => { const g = (window as unknown as W).legatum.getState(), now = g.views[0].turn; g.observerStepForward(); return now as number; });
+  await until(page, `the end of turn ${turn}`, () => page.evaluate(async (turn) => {
+    const { film, legatum } = window as unknown as W;
+    await film.step(0);
+    const g = legatum.getState();
+    return g.views[0].turn === turn + 1 && !g.anim?.hold;
+  }, turn));
+  await settle(page);
+  return state(page, (s) => Math.round(s.anim?.plan?.total ?? 0));
 }
 
 /** Ends the turn and returns with the clock stopped where the turn's fights begin to play. The clock must be running. */
@@ -306,7 +328,8 @@ export class Film {
       if (!film.frozen) film.freeze();
       if (document.querySelector('canvas.map-canvas')) film.record(bare);
     }, bare);
-    const input = bare ? ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${WIDE}x${HIGH}`, '-framerate', '60', '-i', '-'] : ['-f', 'image2pipe', '-c:v', 'png', '-framerate', '60', '-i', '-'];
+    // `pipe:0`, not `-`: on a Mac ffmpeg takes the bytes waiting in `-` for the size of the file, and cuts a frame there.
+    const input = bare ? ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${WIDE}x${HIGH}`, '-framerate', String(60 / DRAFT), '-i', 'pipe:0'] : ['-f', 'image2pipe', '-c:v', 'png', '-framerate', String(60 / DRAFT), '-i', 'pipe:0'];
     const out = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...input,
       '-vf', `scale=${WIDE}:${HIGH}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p`, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
       '-c:v', 'libx264', '-crf', '9', '-preset', 'veryfast', '-movflags', '+faststart', join(OUT, `${name}.mp4`)], { stdio: ['pipe', 'ignore', 'pipe'] });
@@ -325,7 +348,7 @@ export class Film {
   }
   private async write(frame: Buffer): Promise<void> {
     if (this.failed) return;
-    if (!this.out.stdin!.write(frame)) await new Promise<void>((done) => { this.out.stdin!.once('drain', done); this.out.once('close', () => done()); });
+    if (!this.out.stdin!.write(frame)) await new Promise<void>((done) => { const go = () => { this.out.stdin!.off('drain', go); this.out.off('close', go); done(); }; this.out.stdin!.once('drain', go); this.out.once('close', go); });
   }
   private async shot(): Promise<Buffer> {
     const take = async () => Buffer.from((await this.cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, clip: { x: 0, y: 0, ...VIEW, scale: this.scale } })).data, 'base64');
@@ -337,15 +360,29 @@ export class Film {
   /** Films `n` frames, each 1/60 s after the last. `cam` places the camera (without it the game has it); `each` runs before a frame. */
   async frames(n: number, cam?: ((i: number) => Cam) | null, each?: (i: number) => Promise<void>): Promise<void> {
     const began = Date.now();
-    for (let i = 0; i < n; i++) {
+    let drawing = 0, reading = 0, sending = 0;
+    for (let i = 0; i < n; i += DRAFT) {
       if (each) await each(i);
-      await this.page.evaluate(({ ms, cam }) => (window as unknown as W).film.step(ms, cam), { ms: FRAME_MS, cam: cam ? cam(i) : cam });
-      if (this.bare) await this.page.evaluate((url) => (window as unknown as W).film.send(url), this.url);
+      const from = Date.now();
+      await this.page.evaluate(({ ms, cam }) => (window as unknown as W).film.step(ms, cam), { ms: FRAME_MS * DRAFT, cam: cam ? cam(i) : cam });
+      drawing += Date.now() - from;
+      if (this.bare) { const [read, sent] = await this.page.evaluate((url) => (window as unknown as W).film.send(url), this.url); reading += read; sending += sent; }
       else await this.write(await this.shot());
       if (this.failed) throw new Error(`ffmpeg failed for ${this.name}: ${this.failed}`);
       this.n++;
     }
-    if (n >= 30) console.log(`${this.name}: ${n} frames, ${Math.round((Date.now() - began) / n)} ms each`);
+    if (n >= 30) console.log(`${this.name}: ${n} frames, ${Math.round((Date.now() - began) * DRAFT / n)} ms each (${[drawing, reading, sending].map((ms) => Math.round(ms * DRAFT / n)).join(' + ')}: draw, read, send)`);
+  }
+  /** Films `n` frames of a watched game in which `turns` turns are fought one after the other, the first after `calm` frames. */
+  async turns(turns: number, n: number, cam: (i: number) => Cam, calm = 50, gap = 6): Promise<void> {
+    let next = calm;
+    await this.frames(n, cam, async (i) => {
+      if (!turns || i < next) return;
+      turns--;
+      const ms = await nextTurn(this.page);
+      next = i + Math.ceil(ms / FRAME_MS) + gap;
+      console.log(`${this.name}: a turn from frame ${i} to ${next - gap}`);
+    });
   }
   /** Moves the pointer over `n` frames, as a hand would: it sets off, runs, and settles. */
   async glide(to: { x: number; y: number }, n = 36, cam?: ((i: number) => Cam) | null): Promise<void> {
@@ -369,6 +406,30 @@ export class Film {
     console.log('clip', this.name, this.n, 'frames', (this.n / 60).toFixed(1), 's');
   }
 }
+export type Look = Omit<Cam, 'x' | 'y'> & { dx?: number; dy?: number };
+export interface Watched {
+  save: string; at: Hex; from: Look; to: Look; frames: number;
+  /** The share of full speed the camera has at both ends. */
+  ends?: number;
+  /** How many turns of fighting to play one after the other, and after how many quiet frames. */
+  turns?: number; calm?: number;
+  /** Hides the border lines. Never hide a unit, a town or an effect: these clips show the running game. */
+  plain?: boolean;
+}
+/**
+ * Films a game between AI empires, which the page opens as a spectator: the whole map is in sight, and the engine and the
+ * AI play every turn themselves.
+ */
+export async function watched(page: Page, name: string, w: Watched): Promise<void> {
+  await load(page, save(w.save));
+  if (w.plain) await page.evaluate(() => (window as unknown as W).film.noBorders());
+  const cam = ({ dx = 0, dy = 0, ...look }: Look) => over(w.at, look, dx, dy), path = move(cam(w.from), cam(w.to), w.frames, w.ends);
+  await rehearse(page, path, w.frames, true);
+  const film = await Film.start(page, name, true);
+  await film.turns(w.turns ?? 0, w.frames, path, w.calm);
+  await film.stop();
+}
+
 /** The middle of an element, for the pointer. */
 export async function centre(loc: ReturnType<Page['locator']>): Promise<{ x: number; y: number }> {
   await expect(loc).toBeVisible();
