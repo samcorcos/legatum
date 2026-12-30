@@ -3684,22 +3684,4 @@ fn interception_report_lines_and_helper_formatters() {
     assert_eq!(plural_unit("Galley"), "Galleys");
     assert_eq!(with_the("Celts"), "the Celts");
     assert_eq!(with_the("Mongols & Rome"), "the Mongols and Rome");
-
-    // `ReportLine::short` keeps a long line's first sentence and opens the rest under it.
-    let long = format_one(
-        &v,
-        Event::OrderFailed {
-            player: PlayerId(0),
-            reason: "Bern can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked".into(),
-        },
-    );
-    let (head, tail) = long.short();
-    assert_eq!(
-        head,
-        "Bern can no longer build Settler: it needs 2 population and the city has 1."
-    );
-    assert_eq!(
-        tail,
-        Some("Its 38 Production is kept for the Settler. Choose a new build.")
-    );
 }

@@ -43,6 +43,6 @@ export function firstScienceForecast(view: PlayerView, watching = false): string
 }
 
 /** The Research page's title: someone only watching (`isReadOnlyObserver`) is told whose research it is.
- *  A seat's number stays with its name ("AI 2") when the phone's title wraps. */
+ *  A seat's number stays with its name ("AI 2") when the title wraps. */
 export const researchTitle = (view: PlayerView, watching: boolean): string =>
   watching ? `${possessiveOf(empireOfPlayer(view, view.me)).replace(/ (?=\d)/g, '\u00a0')} research` : 'Research';

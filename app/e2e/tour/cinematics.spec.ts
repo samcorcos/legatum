@@ -67,7 +67,6 @@ async function expectFilmFraming(film: Locator, viewport: { width: number; heigh
   await title.evaluate((el, t) => { el.textContent = t; }, original);
 }
 
-// A phone's end and introduction are the shell's plates (phone-moments); its film framing is checked at 320×568 below.
 for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test.describe(`cinematics ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
@@ -149,8 +148,8 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
   });
 }
 
-// Edge shapes for the caption: a short landscape window, a near-square upright one and the smallest phone.
-for (const viewport of [{ width: 600, height: 500 }, { width: 600, height: 700 }, { width: 320, height: 568 }]) {
+// Edge shapes for the caption: a short landscape window, a near-square upright one and an upright tablet.
+for (const viewport of [{ width: 720, height: 500 }, { width: 720, height: 800 }, { width: 768, height: 1024 }]) {
   test.describe(`film framing ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
     test('victory film keeps its frame, title and Skip on screen', async ({ page }, info) => {

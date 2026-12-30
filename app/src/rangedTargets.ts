@@ -48,7 +48,7 @@ export function hasRangedShot(view: PlayerView, unit: UnitView, camps = true): b
 }
 
 /** The tile is in range, in sight (core `battle::check_visible`) and has a clear line, whatever stands on it. */
-export function clearShot(view: PlayerView, unit: UnitView, h: Hex): boolean {
+function clearShot(view: PlayerView, unit: UnitView, h: Hex): boolean {
   const d = distance(unit.pos, h);
   return d >= 1 && d <= unit.range && !!view.tiles[tileIndex(h, view.width, view.height)]?.visible
     && !shotBlockReason(view, unit.pos, h, unit.kind);

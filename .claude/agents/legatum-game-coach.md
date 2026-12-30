@@ -93,7 +93,7 @@ Cut a position from a reviewed game only when it isolates a current AI gap. Use 
   - plain words;
   - a short "coach's verdict" paragraph first;
   - then the sections above;
-  - one portrait PNG chart (VP race over time) next to it, readable on a phone.
+  - one portrait PNG chart (VP race over time) next to it.
 - **Update the playbook** (`.claude/skills/legatum-coach/SKILL.md`):
   - add new recurring patterns, or strengthen existing ones with this game as evidence (evidence in `references/patterns.md`, one status line in SKILL.md);
   - add a row to the verdicts table (`references/verdicts.md`);

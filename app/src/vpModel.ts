@@ -119,7 +119,7 @@ export interface VpModel {
 
 /**
  * Unmet rival teams with no VP say nothing apart: two or more that share a target fold into one line where the first
- * of them ranks (Rivals, the phone's score ledger). `keep` leaves a row out of any fold (one at War with you).
+ * of them ranks (Rivals). `keep` leaves a row out of any fold (one at War with you).
  */
 export function unmetFolds(rows: VpRow[], keep: (row: VpRow) => boolean = () => false): (row: VpRow) => VpRow[] | null {
   const groups = new Map<number, VpRow[]>();

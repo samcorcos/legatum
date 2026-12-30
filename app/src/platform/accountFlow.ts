@@ -1,5 +1,5 @@
-// Signing in and the account's synced games: the steps both the desktop dialog (ui/AccountDialog.tsx) and the phone
-// page (mobile/pages/AccountPage.tsx) take. No markup here: each side draws the same state its own way.
+// Signing in and the account's synced games: the steps the account dialog (ui/AccountDialog.tsx) takes. No
+// markup here.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FACTION_INFO, factionName } from '../data';
 import type { SaveFile } from '../store';
@@ -37,22 +37,6 @@ export function cloudPeoplesLabel(save: Pick<CloudSaveSummary, 'faction' | 'labe
   return save.label || 'Saved game';
 }
 
-/** A synced game's first people, for its leader's portrait (null when it names none). */
-export function cloudSaveFaction(save: Pick<CloudSaveSummary, 'faction'>): Faction | null {
-  return (save.faction ?? '').split(' & ').find((f): f is Faction => f in FACTION_INFO) ?? null;
-}
-
-/** The day a game was saved: "Today", "Yesterday", "16 Dec", or "16 Dec 2025" in another year. */
-export function savedDay(iso: string, now: Date = new Date()): string {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return '';
-  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((day(now) - day(at)) / 86_400_000);
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  return at.toLocaleDateString('en-GB', at.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
 /** What a label says about syncing. "Offline" would be false once the server has answered: then 'refused' when it did
  *  not give the list of games, or 'unsent' when it did not take a game. */
 export type ShownSync = SyncState | 'refused' | 'unsent';
@@ -69,12 +53,6 @@ export function syncStatusLabel(sync: ShownSync, waiting = false, checking = fal
   // Idle is the moment before the first answer: nothing is known to be synced yet.
   if (checking || sync !== 'synced') return 'Syncing…';
   return waiting ? '1 game not synced' : 'Synced';
-}
-
-/** The same on Settings' Account row, where a game that is kept says so in words. */
-export function settingsSyncLine(sync: ShownSync, waiting: boolean, checking = false): string {
-  const status = syncStatusLabel(sync === 'idle' ? 'synced' : sync, waiting, checking);
-  return status === 'Synced' ? 'Your games are kept across devices' : status;
 }
 
 /** The same on the Account page itself, which also says when the list there could not be refreshed. */
@@ -123,7 +101,7 @@ export const REMOVE_FAILED = 'Could not remove this synced game. Try again in a 
 export const SYNC_FAILED = 'Could not sync this game right now. Try again in a moment.';
 
 /** The game on this device that the signed-in account does not have, for the Account page to offer and Settings to count. */
-export function useUnsyncedGame() {
+function useUnsyncedGame() {
   const { session, syncState, loadingSaves, cloudSaves } = useAccount();
   // Check on entry and after successful syncs. A failed Sync must keep the offer and its retry button.
   const list = syncState === 'synced' && !loadingSaves ? cloudSaves : null;
@@ -512,8 +490,6 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   const step: 'email' | 'code' = phase.kind === 'signedOutCode' || phase.kind === 'verifyingCode' ? 'code' : 'email';
   const devCode = phase.kind === 'signedOutCode' || phase.kind === 'verifyingCode' ? phase.devCode : null;
   const busy = isFlowBusy(phase);
-  const resumingId = phase.kind === 'resumingSave' ? phase.campaignId : null;
-  const importing = phase.kind === 'importingSave';
   const error = 'error' in phase ? phase.error : null;
 
   return {
@@ -527,10 +503,8 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     setCode,
     devCode,
     busy,
-    resumingId,
     checkingLocal,
     importable: session ? importable : null,
-    importing,
     error,
     sendCode,
     submitCode,
