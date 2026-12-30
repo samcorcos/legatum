@@ -829,8 +829,7 @@ pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &m
             Some(p) => {
                 held.insert(byz, (capital, p));
             }
-            // The Celts sack what they take. A friend's sack leaves no city to give back and no
-            // enemy in it, as a bombardment does, so nobody falls.
+            // The Celts sack what they take. A friend frees it instead (`occupation::freed_for`).
             None => {
                 let sacker = events.iter().rev().find_map(|e| match e {
                     Event::CityRazed {
@@ -842,7 +841,7 @@ pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &m
                     } if *city == capital => Some(*by),
                     _ => None,
                 });
-                if let Some(by) = sacker.filter(|p| !rescues(state, *p, byz)) {
+                if let Some(by) = sacker {
                     held.insert(byz, (capital, by));
                 }
             }
@@ -894,8 +893,7 @@ fn rescues(state: &GameState, holder: PlayerId, byz: PlayerId) -> bool {
     state.same_team(holder, byz) || state.allied(holder, byz)
 }
 
-/// `byz` stands and gets its capital back from the army that holds it. A capital that was sacked
-/// has nothing to give back.
+/// `byz` stands and gets its capital back from the army that holds it.
 fn return_capital(state: &mut GameState, byz: PlayerId, capital: CityId, events: &mut Vec<Event>) {
     let Some(c) = state.cities.get_mut(&capital) else {
         return;
