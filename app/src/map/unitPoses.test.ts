@@ -1028,6 +1028,25 @@ it('is turned back in time however many frames were skipped, and however fast it
   }
 });
 
+it('has a winner who walked in turned back in time however many frames were skipped, unless he still has some way to go', () => {
+  for (const to of AROUND) for (const rate of [1, 2, 4]) {
+    const fallen = unit(2, 'Spearman', 1, to), won = duel(), total = 3560;
+    const f = drive('Tank', to, [won.moves.get(1)![0]!.t0, won.moves.get(1)![0]!.t1], total,
+      { clashes: [{ ...won.clashes[0]!, from: pt(37), to: pt(to) }], deaths: [{ ...won.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]) });
+    const after = quiet(v => { v.units = [unit(1, 'Tank', 0, to)]; });
+    for (let from = 2700; from < total; from += 30) {
+      const run = player(), who = `to ${to} from ${from} at ${rate}x`;
+      for (let t = 1400; t <= from; t += 10) run.show(f.at(t), 10 / rate);
+      let row = run.show(after(), (total - from) / rate).get(1)!;
+      const way = Math.hypot(row.x - pt(to).x, row.y - pt(to).y);
+      if (from >= 3050) expect(way, who).toBeLessThan(1);
+      if (way < HEX_SIZE * 0.1 - 0.01) expect(drawnWay(row), who).toBeCloseTo(RESTS, 6);
+      for (let ms = 0; ms < 430; ms += 10) row = run.show(after(), 10).get(1)!;
+      expect(drawnWay(row), who).toBeCloseTo(RESTS, 6);
+    }
+  }
+});
+
 it('takes a new order in the middle of its turn without a jump, whichever way it goes', () => {
   // Every first and second direction, so that some cross the angle opposite to how it rests.
   for (const first of AROUND) for (const second of [-17, -16, -1, 1, 16, 17].map(d => first + d)) for (const after of [20, 200, 500]) {

@@ -810,7 +810,9 @@ export function unitPoser() {
         const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
         // A second attack may begin exactly as the winner arrives.
         const fighting = beat && (!wait || t < wait.until || (wait.strike && t === wait.end && beat !== wait.strike));
-        const water = isWaterTerrain(view.tiles[home]?.terrain), spent = Math.max(dt, went, leg || broken && (m.slip.x || m.slip.y) ? 0 : unseen);
+        const water = isWaterTerrain(view.tiles[home]?.terrain),
+          // A winner cut off with some way still to go turns as he goes it, or he would slide in sideways.
+          comes = broken && Math.hypot(m.slip.x, m.slip.y) > HEX_SIZE * 0.1, spent = Math.max(dt, went, leg || comes ? 0 : unseen);
         const rolls = !water && !input.reducedMotion && DIPS[u.kind as UnitKind] !== undefined, rests = restsAt(u.kind as UnitKind);
         // Going aboard or ashore, it goes on the way it was drawn.
         if (!rolls) {
