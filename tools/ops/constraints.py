@@ -20,7 +20,7 @@ STAGES = {
     "draft": "Being built: not marked ready for the first time yet",
     "after_fail": "Ready, then a review failed: until the next push",
     "merge_master": "Ready, until a push that brings in master",
-    "revising": "Ready, until any other push (more work, CI fixes)",
+    "other_push": "Ready, until any other push (more work, CI fixes)",
     "checks_and_review": "Final commit pushed, and neither CI nor review has passed yet",
     "ci_only": "Approved, waiting only for CI",
     "review_only": "CI is green, waiting only for review",
@@ -60,7 +60,7 @@ def actions(path):
 
 def before_final_push(opened, pushed, pr):
     """Cut opened -> final push by what each later push answered. The parts always add up."""
-    out = dict.fromkeys(("draft", "after_fail", "merge_master", "revising"), 0.0)
+    out = dict.fromkeys(("draft", "after_fail", "merge_master", "other_push"), 0.0)
     marked = pr["timelineItems"]["nodes"]
     ready = min(max(when(marked[0]["createdAt"]), opened), pushed) if marked else opened
     out["draft"] = hours(opened, ready)
@@ -74,11 +74,11 @@ def before_final_push(opened, pushed, pr):
             continue  # pushed together with a later commit
         end = pushed if final else min(when(checks[0]["createdAt"]), pushed)
         if end > start:
-            why = "after_fail" if any(start <= f < end for f in fails) else "merge_master" if merged_master else "revising"
+            why = "after_fail" if any(start <= f < end for f in fails) else "merge_master" if merged_master else "other_push"
             out[why] += hours(start, end)
             start = end
         merged_master = False
-    out["revising"] += hours(start, pushed)
+    out["other_push"] += hours(start, pushed)
     return out
 
 
