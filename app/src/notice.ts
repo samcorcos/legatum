@@ -28,7 +28,9 @@ export function answerDecision(
   const after = next.orders[s.seat];
   if (after === before) return false;
   if (declaredWarTeam !== undefined && !declaredWarTeams(after, next.errors[s.seat]).includes(declaredWarTeam)) return false;
-  const message = typeof text === 'function' ? text() : text;
+  // The answer may have left a queued market purchase less Gold (`store.ts::editOrders`).
+  const also = next.notice?.after === after ? ` ${next.notice.text}` : '';
+  const message = `${typeof text === 'function' ? text() : text}${also}`;
   next.set({ notice: { id: ++seq, text: message, seat: s.seat, before, after, reopenOffer, ...(declaredWarTeam !== undefined ? { declaredWarTeam } : {}) } });
   return true;
 }

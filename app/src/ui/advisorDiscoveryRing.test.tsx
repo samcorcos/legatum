@@ -96,6 +96,17 @@ it.each(['topbar', 'd-strip'])('rings the real chip of a stockpile in the .%s ba
   expect(keep()?.getAttribute('aria-label')).toBe('10 Iron more');
 });
 
+it('rings the way to the world market in a stockpile’s open tip', () => {
+  view.stockpiles = [stockRow('Iron', 60)];
+  view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 60 }];
+  render(<div className="topbar"><SupplyChips view={view} /></div>);
+  const link = () => targetElement({ kind: 'control', name: 'marketOpen', value: 'Iron' });
+  const chip = link();
+  expect(chip?.className).toContain('supply-iron');
+  act(() => chip!.click());
+  expect(link()?.textContent).toBe('Buy or sell Iron');
+});
+
 it('rings the Pillage action button on UnitPanel when pillage is available', () => {
   const original = view.units.find((u) => u.owner === view.me)!;
   const unit: UnitView = {

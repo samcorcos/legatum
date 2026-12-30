@@ -4,6 +4,9 @@ import { connectionOver, noConnectionReason } from '../connectionWords';
 import { useGame } from '../store';
 import { pendingDecisions, queueOrder, reviewDecision, WONDER_CHOICE, type PendingDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
+import { shortReason } from '../market';
+import { openMarket, shortPurchases } from '../marketAlerts';
+import { Amounts } from './Amounts';
 import { Icon } from './bits';
 import { useModalDialog } from './useModalDialog';
 import './EndTurnConfirmation.css';
@@ -65,20 +68,24 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const first = reviewDecision(listed, selection, review.view);
   const who = namesList(away.map((a) => a.name));
   // Name the decision the primary button opens (pillar 9), not just "the first one".
-  const go = endTurnPrimaryLabel(first, away);
+  // A market order that will be cut short is no decision, but it is said once more before the turn ends.
+  const short = shortPurchases(review.view, review.orders, errors[review.seat]);
+  const go = !first && short[0] ? `See the ${short[0].order.kind} order` : endTurnPrimaryLabel(first, away);
   return <dialog {...dialogProps} className="modal end-turn-confirmation" aria-labelledby={title} aria-describedby={description}>
     <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title="Keep planning (Esc)"><Icon name="ui-cross" size={14} /></button>
-    <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : `End the turn without ${who}?`}</h2>
+    <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : short.length ? 'End the turn with a market order cut short?' : `End the turn without ${who}?`}</h2>
     <p id={description}>
       {away.length > 0 && <>{awayLine(away, 'turn')}{pending.length ? ' ' : ''}</>}
       {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units without orders stay put and come back next turn.</>}
     </p>
     {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{keepTurns(d.label)}</li>)}</ul>}
+    {short.length > 0 && <ul data-testid="end-turn-market">{short.map((f) => <li key={f.order.kind}><Amounts text={shortReason(f)} /></li>)}</ul>}
     {offline && <p className="act-reason" role="status">{noConnectionReason(net)}</p>}
     <div className="end-turn-actions">
       <button ref={firstButton} className="btn primary" disabled={blocked} onClick={() => {
         close();
         if (first) useGame.getState().openDecision(first);
+        else if (short[0]) openMarket(short[0].order.kind);
       }}>{go}</button>
       <button className="btn" disabled={blocked} onClick={onConfirm}>End turn anyway</button>
     </div>

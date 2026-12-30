@@ -307,6 +307,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ResourcesRevealed: [['yours', ev({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }), 'good']],
   MarketBought: [
     ['filled', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 10, filled: 10, gold: 50, max_gold: 60 }), 'neutral'],
+    ['yours, the last ones went to others', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 4, filled: 3, gold: 14, max_gold: 60, short: 'Shared' }), 'bad'],
     ['yours, short', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 10, filled: 8, gold: 50, max_gold: 60, short: 'Limit' }), 'bad'],
   ],
   MarketSold: [

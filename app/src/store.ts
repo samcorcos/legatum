@@ -45,6 +45,7 @@ import { warmAirArt } from './unitArt';
 import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
 import { playedBoard, type PlayedBoard } from './map/playedBoard';
 import { occupationSelectionNotice } from './ui/forecastWarnings';
+import { shrunkPurchase } from './market';
 import { buildTracks } from './vp';
 import {
   RemoteClient,
@@ -564,6 +565,8 @@ export interface State {
 }
 
 let focusSeq = 0;
+/** Below zero, apart from `notice.ts`'s own ids. */
+let marketNotice = 0;
 
 function readViews(client: GameClient, humans: number[], firstView?: PlayerView): PlayerView[] {
   return humans.map((p) => p === firstView?.me ? firstView : client.view(p));
@@ -3099,7 +3102,10 @@ export const useGame = create<State>((set, get) => {
         seatErrors.some((err) => changed.includes(err.index)),
         next.length < curOrders.length,
       );
-      set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
+      // Another order can leave a queued market purchase less Gold: say so at once.
+      const shrunk = shrunkPurchase(view, { orders: curOrders, errors: prevSeatErrors }, { orders: next, errors: seatErrors });
+      set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null,
+        notice: shrunk ? { id: --marketNotice, text: shrunk, seat, before: curOrders, after: next } : null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
           pendingPurchase = { orders: JSON.stringify(next), changed };

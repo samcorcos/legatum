@@ -1,5 +1,5 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
-import { canTrade, whereToBuy } from '../market';
+import { canTrade, howToGet, sellable } from '../market';
 import { cityAutomationFocus, isExploring } from '../automation';
 import { missionAt } from '../missions/model';
 import { canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
@@ -26,7 +26,9 @@ import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'worksReserve'] as const;
+export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'worksReserve', 'market'] as const;
+/** How much of a resource or good lies unused before the advisor says it can be sold. */
+const SPARE = 3 * COST;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -40,6 +42,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
     if (order.type === 'UpgradeSiege') used.add('siege');
     if (order.type === 'SetReserve') used.add('worksReserve');
+    if (order.type === 'MarketSell' || order.type === 'SetSellAbove') used.add('market');
     if (order.type === 'SetProduction' && order.item.kind === 'Project' && !isGrow(order.item)) used.add('projects');
     if ((order.type === 'SetProduction' && isGrow(order.item))
       || (order.type === 'SetProductionQueue' && order.queue.some((item) => isGrow(item)))) used.add('egyptGrow');
@@ -197,12 +200,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const builds = short.filter((o) => shortKind(o.resource_blocker!) === chip.kind);
-      const buy = whereToBuy(v, chip.kind);
+      const trade = canTrade(v, chip.kind);
       return lesson('stockpiles', `You need more ${chip.kind}`,
         builds.some((o) => costs(o.resource_blocker!, chip.kind))
-          ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${buy ? `or buy ${chip.kind} ${buy}` : 'then build'}.`
-          : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${buy ? `, or buy it ${buy}` : ''}.`,
-        [{ instruction: `${click} ${chip.kind} to see where it comes from${canTrade(v, chip.kind) ? ', and to buy more' : ''}.`, target: control('stockpile', chip.kind) }], 0);
+          ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${howToGet(v, chip.kind) ? `or ${howToGet(v, chip.kind)}` : 'then build'}.`
+          : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${howToGet(v, chip.kind) ? `, or ${howToGet(v, chip.kind, 'it')}` : ''}.`,
+        [{ instruction: `${click} ${chip.kind} to see where it comes from${trade ? ', and to buy more' : ''}.`, target: control('stockpile', chip.kind) },
+          ...(trade ? [{ instruction: `${click} Buy or sell ${chip.kind}.`, target: control('marketOpen', chip.kind) }] : [])],
+        trade && ctx.openChip === chip.kind ? 1 : 0);
     }
   }
   // More builds wait for a material at once than your own buildings leave you: they turn the rest into a good.
@@ -216,6 +221,18 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. ${wanting > 1 ? `To pay for ${wanting} builds at once, let` : 'Let'} them use only ${s.kind} above ${wanting * COST}.`,
         [{ instruction: `${click} ${s.kind}, then + beside “Your buildings only use ${s.kind} above”.`, target: control('stockpileKeep', s.kind) }], 0);
     }
+  }
+  // A pile nothing waits for, beyond what your buildings keep: the world market pays Gold for it.
+  if (!ctx.placingBuild && !ctx.selection && available('market')) {
+    const waits = waitingBuilds(v).flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
+    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && m.sell_price >= 100 && !waits.includes(m.kind))
+      .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - (v.stockpiles?.find((s) => s.kind === m.kind)?.keep ?? 0) }))
+      .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
+    if (spare) return lesson('market', `Sell ${spare.kind} you don’t need`,
+      `You have ${spare.n} ${spare.kind} to spare. You can sell it for Gold at the world market.`,
+      [{ instruction: `${click} ${spare.kind}.`, target: control('stockpile', spare.kind) },
+        { instruction: `${click} Buy or sell ${spare.kind}.`, target: control('marketOpen', spare.kind) }],
+      ctx.openChip === spare.kind ? 1 : 0);
   }
   // After the opening, offer delegation when city management becomes repetitive. A large,
   // mature empire reaches this sooner; a late-era small empire can benefit too.

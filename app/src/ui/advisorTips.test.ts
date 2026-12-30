@@ -601,6 +601,16 @@ describe('siege tip', () => {
     expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns. Wait for more Iron.' }] });
     v.diplomacy.deals = true;
     expect(strategyTip(v, {})?.steps[0].instruction).toBe('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns. Wait, or buy Iron in a deal.');
+    expect(strategyTip(v, {})?.steps[0].target).toEqual({ kind: 'control', name: 'stockpile', value: 'Iron' });
+    v.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 4 }];
+    expect(strategyTip(v, {})?.steps[0].instruction).toContain('Wait, or buy Iron at the world market.');
+    v.stockpiles = [stockRow('Iron', 4)];
+    expect(strategyTip(v, {})?.steps[0].instruction).toMatch(/you have 4\. .*Or buy Iron at the world market\.$/);
+    const me = v.players.find((p) => p.id === v.me)!, faction = me.faction;
+    me.faction = 'Inca';
+    expect(strategyTip(v, {})?.steps[0].instruction).toMatch(/Or trade for Iron in a deal\.$/);
+    me.faction = faction;
+    delete v.market;
     v.diplomacy.deals = false;
     v.stockpiles = [stockRow('Iron', 10)];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });

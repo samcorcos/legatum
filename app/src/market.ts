@@ -1,7 +1,7 @@
 // The world market (#4202, core `market.rs`): what the screen asks before an order. Prices come from the engine
 // (`crates/client/src/market.rs`), in hundredths of Gold, and hold if no other empire trades this turn.
 import { isNoGoldPlayer } from './data';
-import { dealsOn, freeGold, promisedResources } from './deals';
+import { dealsOn, freeGold, promisedGold, promisedResources } from './deals';
 import { thousands } from './score';
 import { freeStock } from './stockpile';
 import type { MarketView, Order, OrderError, PlayerView, Resource, SupplyKind } from './types';
@@ -36,6 +36,74 @@ export const setHandOrder = (orders: readonly Order[], order: HandOrder): Order[
 /** The Gold a purchase of `kind` could spend, beside this turn's other orders. */
 export const goldFor = (view: PlayerView, orders: readonly Order[], kind: SupplyKind): number =>
   Math.max(0, freeGold(view, withoutHandOrder(orders, kind)));
+
+export type BuyOrder = Extract<Order, { type: 'MarketBuy' }>;
+export interface BuyForecast {
+  order: BuyOrder;
+  /** How many arrive if no other empire trades. */
+  filled: number;
+  /** The Gold for all of it; null when nobody could pay it. */
+  cost: number | null;
+  /** The price of one after buying `filled`, in hundredths of Gold. */
+  priceAfter: number;
+  /** The Gold left for it now, and once this turn's income and upkeep are in. */
+  free: number;
+  budget: number;
+  /** What sets the most it can spend. */
+  cause: 'limit' | 'upkeep' | 'gold';
+}
+export const isShort = (f: BuyForecast): boolean => f.filled < f.order.amount;
+
+/**
+ * What each queued purchase buys, as core `market.rs::settle` pays for them: at the end of the turn, from the Gold left
+ * after everything else the turn spends and after upkeep, one material after another in `view.market`'s order. An order
+ * with too little Gold is cut short, never refused. Empty until the engine has loaded.
+ */
+export function buyForecasts(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[] = []): BuyForecast[] {
+  const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
+  if (!valid.some((o) => o.type === 'MarketBuy')) return [];
+  // An offer pays nothing until the other side accepts it.
+  const promised = promisedGold(view, valid.filter((o) => o.type !== 'MarketBuy' && o.type !== 'ProposeTreaty'));
+  let left = view.economy.gold - pendingSpend(view, valid, []).entries.reduce((n, entry) => n + entry.gold, 0) - promised;
+  const net = view.economy.gold_per_turn.total;
+  const out: BuyForecast[] = [];
+  for (const row of view.market ?? []) {
+    const order = valid.find((o): o is BuyOrder => o.type === 'MarketBuy' && o.kind === row.kind);
+    if (!order) continue;
+    const free = Math.max(0, left), budget = Math.max(0, left + net);
+    const quote = tradeQuote(row, order.amount, Math.min(order.max_gold, budget));
+    if (!quote) return [];
+    const filled = quote.within_limit;
+    out.push({ order, filled, cost: quote.cost, free, budget,
+      priceAfter: filled < order.amount ? tradeQuote(row, filled)?.price_after_buying ?? row.buy_price : quote.price_after_buying,
+      cause: budget < order.max_gold ? (budget < free ? 'upkeep' : 'gold') : order.max_gold < free ? 'limit' : 'gold' });
+    left -= quote.within_cost;
+  }
+  return out;
+}
+
+/** "about 55 of 100", or null when it gets all of it. */
+export const shortAmount = (f: BuyForecast | undefined): string | null =>
+  !f || !isShort(f) ? null : `${f.filled ? `about ${thousands(f.filled)}` : 'none'} of ${thousands(f.order.amount)}`;
+
+/** What a short purchase gets, and why. */
+export function shortReason(f: BuyForecast): string {
+  const { amount, kind, max_gold } = f.order, n = thousands(amount);
+  const why = f.cause === 'limit' ? `your limit is ${thousands(max_gold)} Gold`
+    : f.cause === 'upkeep' ? `you will have about ${thousands(f.budget)} Gold after this turn’s upkeep`
+      : `you have ${thousands(f.free)} Gold free`;
+  return `You will get ${f.filled ? `only about ${thousands(f.filled)}` : 'none'} of the ${n} ${kind}. ${f.cost === null ? 'No empire has the Gold for all of them.'
+    : `${amount === 1 ? '1 costs' : `All ${n} cost`} about ${thousands(f.cost)} Gold, and ${why}.`}`;
+}
+
+/** Said at once when a new order leaves a queued purchase, itself unchanged, less Gold than it had; null when none does. */
+export function shrunkPurchase(view: PlayerView, before: { orders: readonly Order[]; errors: readonly OrderError[] }, after: { orders: readonly Order[]; errors: readonly OrderError[] }): string | null {
+  const had = buyForecasts(view, before.orders, before.errors);
+  if (!had.length) return null;
+  const cut = buyForecasts(view, after.orders, after.errors).filter((f) => isShort(f) && had.some((h) =>
+    h.order.kind === f.order.kind && h.order.amount === f.order.amount && h.order.max_gold === f.order.max_gold && h.filled > f.filled));
+  return cut.length ? cut.map((f) => `Your order for ${thousands(f.order.amount)} ${f.order.kind} will now get ${f.filled ? `only about ${thousands(f.filled)}` : 'none'}, because less Gold is left.`).join(' ') : null;
+}
 
 /** How much of `row` is left to sell by hand: free stock, less what this turn's other orders use or promise. */
 export function sellable(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], row: MarketView): number {
@@ -87,6 +155,6 @@ export function marketPrice(view: PlayerView, kind: SupplyKind, amount: number):
   return quote ? { buy: quote.cost, sell: quote.receipt } : null;
 }
 
-/** Where to buy `kind`, for advice: "at the world market", else "in a deal", or null. */
-export const whereToBuy = (view: PlayerView, kind: SupplyKind): string | null =>
-  canTrade(view, kind) ? 'at the world market' : dealsOn(view) ? 'in a deal' : null;
+/** How to get more of `kind`, for advice: "buy Iron at the world market", "buy Iron in a deal", or for the Inca, who use no Gold, "trade for Iron in a deal". Null when there is no way. */
+export const howToGet = (view: PlayerView, kind: SupplyKind, name: string = kind): string | null =>
+  canTrade(view, kind) ? `buy ${name} at the world market` : !dealsOn(view) ? null : `${isNoGoldPlayer(view) ? 'trade for' : 'buy'} ${name} in a deal`;

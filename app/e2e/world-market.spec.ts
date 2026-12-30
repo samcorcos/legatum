@@ -34,10 +34,10 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await panel.getByRole('button', { name: 'Get all 100' }).click();
     await shot(page, 'buy-get-all');
     await panel.getByRole('spinbutton', { name: 'Most Gold you’ll pay' }).fill('1500');
-    await expect(panel.getByTestId('market-forecast')).toContainText('Machines, not 100');
+    await expect(panel.getByTestId('market-forecast')).toContainText('of the 100 Machines');
     await shot(page, 'buy-short');
-    await panel.getByRole('button', { name: 'Buy up to 100 Machines' }).click();
-    await expect(panel.getByTestId('market-ordered')).toContainText('Ordered: 100 Machines');
+    await panel.getByRole('button', { name: /^Buy about \d+ Machines$/ }).click();
+    await expect(panel.getByTestId('market-ordered')).toContainText(/Ordered: about\s+\d+ of\s+100/);
     await shot(page, 'ordered');
 
     // A sale and the standing rule on another material.
@@ -55,7 +55,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     const more = page.getByTestId('report-buy-more');
     await expect(more).toBeVisible({ timeout: 60_000 });
     await more.scrollIntoViewIfNeeded();
-    await expect(more.locator('..')).toContainText(/You got\s+\d+\s+of\s+100/);
+    await expect(more.locator('..')).toContainText(/You got only\s+\d+\s+of\s+100/);
     await shot(page, 'report');
     const left = /\d+/.exec(await more.innerText())![0];
     await more.click();
@@ -87,6 +87,6 @@ test('the Inca have no world market', async ({ page }) => {
   await expect(page.getByTestId('stockpile-tip-Iron')).toBeVisible();
   await expect(page.getByTestId('stockpile-market-Iron')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set({ diplomacyOpen: true, diplomacyTab: 'market' }));
-  await expect(page.getByText('The Inca use no Gold, so they can’t use the world market.')).toBeVisible();
+  await expect(page.getByText('You use no Gold, so you can’t use the world market.')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/inca-1000x600.png`, animations: 'disabled' });
 });

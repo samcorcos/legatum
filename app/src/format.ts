@@ -901,7 +901,7 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   const plain = (text: string) => plainFor(text)
     .replace(/\.? Needs orders\.?$/, '').replace(/ and needs orders(?=:|$)/, '')
     .replace('your own rite', 'its own rite').replace('another of your units', 'another of its units').replace('enemy unit you can see', 'enemy unit in sight')
-    .replace(/\bYou got\b/, `${cap(name)} got`).replace(/\byour\b/g, whose);
+    .replace(/\bYou got\b/, `${cap(name)} got`).replace(/\byou ran out\b/, `${name} ran out`).replace(/\byour\b/g, whose);
   let text = plain(l.text);
   if (e.type === 'ResourcesRevealed' && e.city === null) text = `${text.slice(0, text.indexOf(':'))}: no deposit inside ${whose} borders yet`;
   if (e.type === 'ResearchQueueAdvanced' && !e.next) text = `${whose} research queue is finished`;
@@ -1608,25 +1608,25 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const you = e.player === ctx.me;
       const opts = { players: [e.player] };
       if (!e.short) return line('economy', `${who(ctx, e.player)} bought ${e.asked} ${e.kind} for ${e.gold} Gold`, opts);
-      const got = e.filled > 0 ? `${e.filled} of ${e.asked} ${e.kind} for ${e.gold} Gold` : `none of the ${e.asked} ${e.kind}`;
+      const got = e.filled > 0 ? `only ${e.filled} of ${e.asked} ${e.kind} for ${e.gold} Gold` : e.asked === 1 ? `no ${e.kind}` : `none of the ${e.asked} ${e.kind}`;
       const met = (e.rivals ?? []).filter((p) => (ctx.empireOf?.(p) ?? ctx.playerName(p)) !== UNKNOWN_EMPIRE);
       const rivals = met.map((p) => whom(ctx, p));
       if (e.unmet_rivals || met.length < (e.rivals ?? []).length) rivals.push(rivals.length ? 'others' : 'other empires');
-      const why = e.short === 'Limit' ? `${e.asked} would have cost more than ${you ? 'your' : 'the'} limit of ${e.max_gold} Gold`
-        : you ? 'you had too little Gold left for the rest' : 'too little Gold was left for the rest';
-      const left = e.asked - e.filled;
-      return line('economy', `${who(ctx, e.player)} got ${got}. ${cap(rivals.length ? `${andList(rivals)} bought too, and ${why}` : why)}.${you ? ` Buy ${left} more.` : ''}`, {
-        ...opts, weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...(you ? { buyMore: { kind: e.kind, amount: left } } : {}),
+      const limit = e.short === 'Limit', shared = e.short === 'Shared';
+      const why = limit ? `${e.asked === 1 ? '1' : `all ${e.asked}`} cost more than ${you ? 'your' : 'the'} limit of ${e.max_gold} Gold`
+        : `${whom(ctx, e.player)} ran out of Gold`;
+      return line('economy', `${who(ctx, e.player)} got ${got}: ${shared ? 'other empires bought too, and the last ones went to them' : rivals.length ? `${andList(rivals)} bought too, ${limit ? 'so' : 'and'} ${why}` : why}.`, {
+        ...opts, weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...(you ? { buyMore: { kind: e.kind, amount: e.asked - e.filled } } : {}),
       });
     }
     case 'MarketSold': {
       const standing = e.standing ?? 0;
       const sold = e.filled === 0 ? `none of the ${e.asked} ${e.kind}`
         : `${e.short ? `${e.filled} of ${e.asked}` : e.filled} ${e.kind} for ${e.gold} Gold`;
-      const seller = standing > 0 && standing === e.filled ? `${possessive(ctx, e.player)} standing sale` : who(ctx, e.player);
-      const text = `${seller} sold ${sold}${standing > 0 && standing < e.filled ? `, ${standing} of them by standing sale` : ''}`;
+      const seller = standing > 0 && standing === e.filled ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
+      const text = `${seller} sold ${sold}${standing > 0 && standing < e.filled ? `, ${standing} of them by ${e.player === ctx.me ? 'your' : possessive(ctx, e.player)} every-turn sale` : ''}`;
       return e.short === 'Stock'
-        ? line('economy', `${text}. The rest was not free.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false) })
+        ? line('economy', `${text}. ${who(ctx, e.player)} had ${e.filled ? `only ${e.filled}` : 'none'} free to sell.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false) })
         : line('economy', e.short ? `${text}. The rest would have sold for less than 1 Gold each.` : text, { players: [e.player] });
     }
     case 'ItemBought':
@@ -2402,10 +2402,12 @@ export function filterLines(lines: ReportLine[], filter: ReportFilter, ctx: Repo
 }
 
 export function groupLines(lines: ReportLine[]): { category: EventCategory; lines: ReportLine[] }[] {
+  // Your own market order that was cut short leads the report: the plan it was for may have just lost a turn (#4202).
+  const cut = (l: ReportLine) => (l.buyMore ? 1 : 0);
   return CATEGORY_ORDER.map((category) => ({
     category,
-    lines: lines.filter((l) => l.category === category).sort((a, b) => b.weight - a.weight),
-  })).filter((g) => g.lines.length);
+    lines: lines.filter((l) => l.category === category).sort((a, b) => cut(b) - cut(a) || b.weight - a.weight),
+  })).filter((g) => g.lines.length).sort((a, b) => cut(b.lines[0]!) - cut(a.lines[0]!));
 }
 
 /** Unit paths per unit from UnitMoved events, in order, for the slide animation. */

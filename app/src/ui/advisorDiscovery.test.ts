@@ -326,6 +326,14 @@ describe('feature discovery', () => {
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', false)).toBe(saves('Steel'));
     view.market = [{ kind: 'Steel', q: 0, buy_price: 720, sell_price: 480, can_sell: 0 }];
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe('Something that needs Steel costs 10 Steel, once. Save up, or buy Steel at the world market.');
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ current: 0, steps: [{ instruction: 'Click Steel to see where it comes from, and to buy more.' }, { instruction: 'Click Buy or sell Steel.', target: { name: 'marketOpen', value: 'Steel' } }] });
+    expect(discoverySuggestion({ ...ctx, openChip: 'Steel' }, others, [], {})?.current).toBe(1);
+    // The Inca use no Gold: no market, and a deal is a trade.
+    const me = view.players.find((p) => p.id === view.me)!, faction = me.faction;
+    me.faction = 'Inca';
+    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe('Something that needs Steel costs 10 Steel, once. Save up, or trade for Steel in a deal.');
+    expect(discoverySuggestion(ctx, others, [], {})?.steps).toMatchObject([{ instruction: 'Click Steel to see where it comes from.' }]);
+    me.faction = faction;
     delete view.market;
     for (const reason of ['Needs more than 10 Niter: you have 4 free. How to earn Niter.', 'Needs more Niter: your other buildings take 2 a turn. How to earn Niter.'])
       expect(why('Niter', reason, false, { kind: 'Building', building: 'MunitionsWorks' }))
@@ -357,6 +365,32 @@ describe('feature discovery', () => {
     ctx.selection = { kind: 'city', id: city.id };
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
     expect(discoveriesUsed([{ type: 'SetReserve', kind: 'Iron', keep: 20 }])).toEqual(['worksReserve']);
+  });
+
+  it('teaches selling what lies unused, once, and never what a build waits for', async () => {
+    const { ctx, view, city } = await fixture();
+    const others = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'market')];
+    view.stockpiles = [stockRow('Iron', 50)];
+    view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 50 }];
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'market', why: 'You have 40 Iron to spare. You can sell it for Gold at the world market.', current: 0,
+      steps: [{ instruction: 'Click Iron.', target: { name: 'stockpile', value: 'Iron' } }, { instruction: 'Click Buy or sell Iron.', target: { name: 'marketOpen', value: 'Iron' } }] });
+    expect(discoverySuggestion({ ...ctx, openChip: 'Iron' }, others, [], {})?.current).toBe(1);
+    expect(discoverySuggestion({ ...ctx, selection: { kind: 'city', id: city.id } }, others, [], {})?.id).not.toBe('market');
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketSell', kind: 'Iron', amount: 15 }] }, others, [], {})).toBeNull();
+    expect(discoveriesUsed([{ type: 'MarketSell', kind: 'Iron', amount: 15 }])).toEqual(['market']);
+    expect(discoveriesUsed([{ type: 'SetSellAbove', kind: 'Iron', above: 50 }])).toEqual(['market']);
+    view.market[0]!.can_sell = 39;
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
+    view.market[0]!.can_sell = 50;
+    view.players.find((p) => p.id === view.me)!.faction = 'Inca';
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
+  });
+
+  it('never makes a market order of the Hard plan a step', async () => {
+    const { ctx } = await fixture();
+    const learned = [...seen, ...DISCOVERY_IDS];
+    const with_ = (plan: Order[]) => advisorSuggestion({ ...ctx, plan }, learned, []);
+    expect(with_([{ type: 'MarketBuy', kind: 'Iron', amount: 10, max_gold: 60 }, { type: 'MarketSell', kind: 'Steel', amount: 10 }, { type: 'SetSellAbove', kind: 'Oil', above: 50 }])).toEqual(with_([]));
   });
 
   it('discovers projects, map yields, batch cities and available siege equipment', async () => {

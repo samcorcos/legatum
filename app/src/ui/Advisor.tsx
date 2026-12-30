@@ -95,6 +95,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'stockpile': return stockpileChip(target.value!);
     // The + stands in the chip's tip: the chip until that opens.
     case 'stockpileKeep': return first(`[data-testid="stockpile-keep-${target.value}"] .gold-step:last-child`) ?? stockpileChip(target.value!);
+    // The way to the world market, in the chip's tip too.
+    case 'marketOpen': return first(`[data-testid="stockpile-market-${target.value}"]`) ?? stockpileChip(target.value!);
     case 'cities': return first('[data-testid="cities-button"]');
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.
@@ -531,8 +533,12 @@ export function Advisor() {
   const paused = useGame((s) => s.pinMode || !!s.busy || !!s.endTurnConfirmation || (s.reportOpen && !(s.techOpen && hasHeldReportRequest(s))) || s.diplomacyOpen || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
+  const [openChip, setOpenChip] = useState<string | null>(null);
   useEffect(() => {
-    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
+    const check = () => {
+      setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
+      setOpenChip(document.querySelector<HTMLElement>('[data-testid^="stockpile-market-"]')?.dataset.testid?.slice('stockpile-market-'.length) ?? null);
+    };
     check();
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-game-overlay', 'data-dismissible'] });
@@ -577,7 +583,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

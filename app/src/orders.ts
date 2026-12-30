@@ -543,7 +543,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     case 'SetResearchGoal': return o.tech ? `Research goal: ${techName(o.tech, isIndustryMode(view))}` : 'Clear the research goal';
     case 'SetScienceConversion': return `Convert Science to ${o.to}`;
     case 'SetReserve': return `Your buildings only use ${o.kind} above ${o.keep}`;
-    case 'MarketBuy': return `Buy ${thousands(o.amount)} ${o.kind} for at most ${thousands(o.max_gold)} Gold · arrives next turn`;
+    case 'MarketBuy': return `Buy ${o.amount > 1 ? 'up to ' : ''}${thousands(o.amount)} ${o.kind} for at most ${thousands(o.max_gold)} Gold · arrives next turn`;
     case 'MarketSell': return `Sell ${thousands(o.amount)} ${o.kind} at the world market`;
     case 'SetSellAbove': return o.above === null ? `Stop selling ${o.kind} every turn` : `Sell all ${o.kind} above ${thousands(o.above)} every turn`;
     case 'Coalition': return `${o.join ? 'Join' : 'Leave'} the coalition against ${headNameIfMet(view, o.against)}`;

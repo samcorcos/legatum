@@ -5,7 +5,7 @@ import type { Faction } from '../types';
 import { connectForTrade, createState, idxOf, makeStandardSetup, meetAll, refreshVision, spawnUnit } from './fixtureEngine';
 import type { MState } from './fixtureState';
 
-export function marketState({ faction = 'Germany', rivalHuman = false, meet = true, techs = TECHS }: { faction?: Faction; rivalHuman?: boolean; meet?: boolean; techs?: typeof TECHS } = {}): MState {
+export function marketState({ faction = 'Germany', rivalHuman = false, meet = true, techs = TECHS, change }: { faction?: Faction; rivalHuman?: boolean; meet?: boolean; techs?: typeof TECHS; change?: (s: MState) => void } = {}): MState {
   const setup = makeStandardSetup('700042', faction, 'Rome', 'Ada', 'Bo');
   setup.deals = true;
   setup.rule_experiments = { ...setup.rule_experiments, industry: true };
@@ -34,6 +34,7 @@ export function marketState({ faction = 'Germany', rivalHuman = false, meet = tr
   s.players[1]!.stock = { Iron: 80, Machines: 300 };
   s.resource[idxOf(s, fromOffset(4, 8))] = 'Iron';
   s.cities.forEach((c, owner) => spawnUnit(s, owner, 'Spearman', c.pos, false));
+  change?.(s);
   connectForTrade(s);
   refreshVision(s);
   if (meet) meetAll(s);

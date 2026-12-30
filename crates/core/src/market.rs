@@ -250,7 +250,7 @@ pub(crate) fn check_order(
     }
     let name = kind.name();
     if amount < 1 {
-        return Err(format!("Trade at least 1 {name}."));
+        return Err("Enter at least 1.".into());
     }
     if let Order::MarketBuy { max_gold, .. } = *order {
         if max_gold < 1 {

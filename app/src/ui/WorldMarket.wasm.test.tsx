@@ -4,14 +4,17 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatEvents, contextFromViews } from '../format';
+import { formatEvents, contextFromViews, groupLines } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
-import { goldFor, handOrder, marketPrice, priceText, sellable, suggestedLimit } from '../market';
+import { buyForecasts, goldFor, handOrder, howToGet, marketPrice, priceText, sellable, suggestedLimit } from '../market';
+import { requestReady } from '../turnReady';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from '../test/fixtureEngine';
+import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { marketState } from '../test/marketState';
 import type { Order, PlayerView } from '../types';
+import { EndTurnConfirmation } from './EndTurnConfirmation';
+import { MarketAlerts } from './TradeAlerts';
 import { WorldMarket } from './WorldMarket';
 
 let host: HTMLDivElement, root: Root, client: FixtureClient;
@@ -62,7 +65,7 @@ describe('buying', () => {
     type('Machines to buy', '40');
     const cost = Number(/about ([\d,]+) Gold/.exec(forecast())![1]!.replace(/,/g, ''));
     const limit = suggestedLimit(cost, 6_200);
-    expect(forecast()).toBe(`40 Machines, about ${cost.toLocaleString('en-US')} Gold. You get all 40 unless other empires’ orders push the cost above your limit of ${limit.toLocaleString('en-US')} Gold.`);
+    expect(forecast()).toBe(`40 Machines, about ${cost.toLocaleString('en-US')} Gold. You get all 40 unless other empires’ orders push the cost above your limit of ${limit.toLocaleString('en-US')} Gold, or you run out of Gold.`);
     expect(text()).toContain('Arrives next turn.');
     expect(host.querySelectorAll('.btn.primary')).toHaveLength(1);
     submit();
@@ -89,13 +92,17 @@ describe('buying', () => {
     pick('Machines');
     type('Machines to buy', '100');
     type('Most Gold you’ll pay', '1000');
-    const expected = Number(/about ([\d,]+) Machines, not 100/.exec(forecast())![1]);
+    const expected = Number(/only about ([\d,]+) of the 100 Machines\. All 100 cost about [\d,]+ Gold, and your limit is 1,000 Gold\./.exec(forecast())![1]);
     expect(expected).toBeGreaterThan(0);
-    expect(button(/^Buy up to 100 Machines/)).toBeTruthy();
+    expect(button(`Buy about ${expected} Machines`)).toBeTruthy();
+    const [plan] = buyForecasts(before, [{ type: 'MarketBuy', kind: 'Machines', amount: expected, max_gold: 1000 }]);
+    expect(text()).toContain(`now, ${priceText(plan!.priceAfter)} after`);
     submit();
+    expect(text()).toContain(`Ordered: about ${expected} of 100 Machines, for at most 1,000 Gold`);
+    expect(host.querySelector('[data-testid=market-row-Machines]')!.textContent).toContain(`Buying about ${expected} of 100`);
     const { lines } = report(before, { 0: orders() });
     const line = lines.find((l) => l.weight === 2)!;
-    expect(line.text).toMatch(new RegExp(`^You got ${expected} of 100 Machines for \\d+ Gold\\. 100 would have cost more than your limit of 1000 Gold\\. Buy ${100 - expected} more\\.$`));
+    expect(line.text).toMatch(new RegExp(`^You got only ${expected} of 100 Machines for \\d+ Gold: all 100 cost more than your limit of 1000 Gold\\.$`));
     expect(line).toMatchObject({ tone: 'bad', buyMore: { kind: 'Machines', amount: 100 - expected } });
     act(() => useGame.setState({ orders: [[]], marketDraft: { ...line.buyMore!, side: 'buy' } }));
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Machines to buy"]')!.value).toBe(String(100 - expected));
@@ -103,6 +110,63 @@ describe('buying', () => {
     expect(orders()).toMatchObject([{ type: 'MarketBuy', amount: 100 - expected }]);
     expect(useGame.getState().marketDraft).toEqual({ kind: 'Machines' });
     expect(text()).toContain(`Ordered: ${100 - expected} Machines`);
+  });
+
+  it('counts upkeep: an order the Gold covers now can still be cut short at the end of the turn', () => {
+    const before = open({ change: (s) => {
+      s.players[0]!.gold = 51;
+      for (let i = 0; i < 16; i++) spawnUnit(s, 0, 'Spearman', { q: s.cities[0]!.pos.q + 2 + (i % 4), r: s.cities[0]!.pos.r - 2 + Math.floor(i / 4) }, false);
+    } });
+    const net = before.economy.gold_per_turn.total;
+    expect(net).toBeLessThan(0);
+    const left = 51 + net;
+    pick('Iron');
+    type('Iron to buy', '10');
+    type('Most Gold you’ll pay', '51');
+    expect(forecast()).toMatch(new RegExp(`^You will get only about \\d of the 10 Iron\\. All 10 cost about 51 Gold, and you will have about ${left} Gold after this turn’s upkeep\\.$`));
+    const expected = Number(/about (\d)/.exec(forecast())![1]);
+    expect(expected).toBeLessThan(10);
+    submit();
+    expect(client.validate(0, orders())).toEqual([]);
+    const { events } = report(before, { 0: orders() });
+    expect(events.find((e) => e.type === 'MarketBought')).toMatchObject({ asked: 10, filled: expected });
+  });
+
+  it('pays for purchases one material after another, Iron first', () => {
+    const before = open();
+    const plan: Order[] = [{ type: 'MarketBuy', kind: 'Machines', amount: 100, max_gold: 3000 }, { type: 'MarketBuy', kind: 'Iron', amount: 200, max_gold: 6000 }];
+    const [iron, machines] = buyForecasts(before, plan);
+    expect([iron!.order.kind, machines!.order.kind]).toEqual(['Iron', 'Machines']);
+    expect(machines!.budget).toBeLessThan(6_200);
+    const { events } = report(before, { 0: plan });
+    for (const f of [iron!, machines!]) expect(events.find((e) => e.type === 'MarketBought' && e.kind === f.order.kind)).toMatchObject({ filled: f.filled });
+  });
+
+  it('"Get all 100", then a building: the order stays, a notice says what it now gets, and the turn does that', () => {
+    const before = open({ change: (s) => { s.players[0]!.gold = 4_000; } });
+    pick('Machines');
+    type('Machines to buy', '100');
+    click(button('Get all 100'));
+    submit();
+    expect(useGame.getState().notice).toBeNull();
+    const option = before.cities.find((c) => c.owner === 0)!.detail!.options.filter((o) => o.item.kind === 'Building' && !o.buy_blocker && (o.buy_cost?.total ?? 0) > 390).sort((a, b) => a.buy_cost!.total - b.buy_cost!.total)[0]!;
+    act(() => useGame.getState().editOrders((os) => [...os, { type: 'BuyItem', city: 0, item: option.item }]));
+    expect(orders()).toHaveLength(2);
+    expect(useGame.getState().errors[0]).toEqual([]);
+    const expected = buyForecasts(before, orders())[0]!.filled;
+    expect(expected).toBeLessThan(100);
+    expect(useGame.getState().notice!.text).toBe(`Your order for 100 Machines will now get only about ${expected}, because less Gold is left.`);
+    // This Turn and the End Turn check say the same, and lead to the order.
+    act(() => root.render(<><MarketAlerts view={before} orders={orders()} errors={[]} /><EndTurnConfirmation onConfirm={() => {}} /></>));
+    expect(host.querySelector('[data-testid=market-alerts]')!.textContent).toContain(`Buying about ${expected} of 100 Machines`);
+    act(() => requestReady(0));
+    expect(document.querySelector('[data-testid=end-turn-market]')!.textContent!.replace(/\u00a0/g, ' ')).toContain(`only about ${expected} of the 100 Machines`);
+    act(() => useGame.setState({ endTurnConfirmation: null }));
+    click(button('See the order'));
+    expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind: 'Machines' } });
+    const { events, lines } = report(before, { 0: orders() });
+    expect(events.find((e) => e.type === 'MarketBought')).toMatchObject({ asked: 100, filled: expected, short: 'Treasury' });
+    expect(groupLines(lines)[0]!.lines[0]!.buyMore).toBeTruthy();
   });
 
   it('names a rival that bought too only once you have met it', () => {
@@ -113,7 +177,7 @@ describe('buying', () => {
       type('Machines to buy', '40');
       submit();
       const line = report(before, { 0: orders(), 1: rival }).lines.find((l) => l.weight === 2)!;
-      expect(line.text).toContain(meet ? 'Rome bought too, and' : 'Other empires bought too, and');
+      expect(line.text).toContain(meet ? 'Rome bought too, so' : 'other empires bought too, so');
       if (!meet) expect(line.text).not.toContain('Rome');
     }
   });
@@ -156,10 +220,13 @@ describe('selling', () => {
     const says = host.querySelector('[data-testid=market-standing-forecast]')!.textContent!.replace(/\u00a0/g, ' ');
     const [, sold, gold] = /This turn: (\d+) Iron for about (\d+) Gold/.exec(says)!;
     expect(text()).toContain('Your buildings use Iron above 10.');
+    type('Sell all Iron above', '5');
+    expect(text()).toContain('Your buildings keep 10 Iron. Selling down to 5 may leave them without enough.');
+    type('Sell all Iron above', '100');
     submit();
     expect(host.querySelector('[data-testid=market-standing-forecast]')!.textContent).toContain('Paused this turn');
     const { after, lines } = report(before, { 0: orders().filter((o) => o.type === 'SetSellAbove') });
-    expect(lines.map((l) => l.text).join('\n')).toMatch(new RegExp(`Your standing sale sold ${sold}( of \\d+)? Iron for ${gold} Gold`));
+    expect(lines.map((l) => l.text).join('\n')).toMatch(new RegExp(`Your every-turn sale sold ${sold}( of \\d+)? Iron for ${gold} Gold`));
     // Turning it off again is an order; turning it back on is none.
     act(() => useGame.setState({ views: [after], orders: [[]], errors: [[]] }));
     const box = () => host.querySelector('[data-testid=market-standing] input[type=checkbox]')!;
@@ -202,7 +269,13 @@ it('a material you lack the technology for says which one, and can’t be chosen
 
 it('the Inca read one line and get no orders', () => {
   open({ faction: 'Inca' });
-  expect(text()).toBe('The Inca use no Gold, so they can’t use the world market. Trade materials with other empires in deals.');
+  expect(text()).toBe('You use no Gold, so you can’t use the world market. Trade materials with other empires in deals.');
+});
+
+it('says how to get more of a material: the market, a deal, or a trade for the Inca', () => {
+  expect(howToGet(open(), 'Iron')).toBe('buy Iron at the world market');
+  expect(howToGet(open({ techs: ['BronzeWorking', 'IronWorking'] }), 'Machines', 'it')).toBe('buy it in a deal');
+  expect(howToGet(open({ faction: 'Inca' }), 'Iron')).toBe('trade for Iron in a deal');
 });
 
 it('prices keep the digits that matter', () => {

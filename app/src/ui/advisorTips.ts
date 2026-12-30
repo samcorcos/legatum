@@ -4,7 +4,7 @@
  * tile to get iron"). The failure mode is repetitive advice, so every tip is rationed: one key per situation, a
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
-import { whereToBuy } from '../market';
+import { canTrade, howToGet } from '../market';
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
@@ -397,9 +397,9 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
     ?? blockers.find((b) => b.includes(`${COST} ${material}:`))?.replace(/^Siege: n/, 'N');
   if (lack) {
     // With none coming in, the shortage itself says how to get some. The market sells it, or a deal does.
-    const wait = !/\bready in\b/.test(lack) ? ''
-      : material && whereToBuy(v, material) ? ` Wait, or buy ${material} ${whereToBuy(v, material)}.` : ` Wait for more ${material}.`;
-    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: null }] };
+    const get = material && howToGet(v, material);
+    const wait = !/\bready in\b/.test(lack) ? (get ? ` Or ${get}.` : '') : get ? ` Wait, or ${get}.` : ` Wait for more ${material}.`;
+    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: material ? { kind: 'control', name: 'stockpile', value: material } : null }] };
   }
   const home = outside && nearest(cities.filter((c) => !isOccupied(c)), outside.pos);
   if (outside && home) {
@@ -555,20 +555,22 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   for (const r of STRATEGIC_RESOURCES) {
     const s = v.stockpiles?.find((row) => row.kind === r);
     if (!s?.revealed || s.deposits?.length || s.income.total > 0 || freeStock(s) >= COST) continue;
-    const reason = `Some units and buildings cost ${COST} ${r}, and you don’t have enough.`;
+    const reason = `Some units and buildings cost ${COST} ${r}, and you don’t have enough.${canTrade(v, r) ? ' You can buy it at the world market.' : ''}`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
     const tileBought = orders.some((o) => o.type === 'BuyTile' && free.some((f) => hexEq(f.pos, o.tile)));
     if (tileBought) continue;
+    // Gold a market order or an offer already promises is not for spending twice.
+    const gold = Math.min(v.economy.gold, freeGold(v, [...orders]));
     const canBuy = (city: CityView) => !isNoGoldPlayer(v) && !city.detail?.buy_tile_blocker && !orders.some((o) => (o.type === 'BuyTile' || o.type === 'BuyItem') && o.city === city.id);
-    const offers = cities.filter(canBuy).flatMap((city) => (city.detail?.buyable_tiles ?? []).filter((b) => b.price <= v.economy.gold).filter((b) => free.some((f) => hexEq(f.pos, b.tile))).map((b) => ({ city, ...b })))
+    const offers = cities.filter(canBuy).flatMap((city) => (city.detail?.buyable_tiles ?? []).filter((b) => b.price <= gold).filter((b) => free.some((f) => hexEq(f.pos, b.tile))).map((b) => ({ city, ...b })))
       .sort((a, b) => a.price - b.price);
     if (offers[0]) {
       const { city, price, tile: at } = offers[0];
       const inCity = selection?.kind === 'city' && selection.id === city.id;
       return { key: `resource:${r}`, kind: 'resource', title: `Buy the ${r} tile near ${city.name}`,
-        why: `${reason} ${city.name} can buy it for ${price} Gold; then improve it.`, current: placingTile === city.id ? 2 : inCity ? 1 : 0,
+        why: `${reason} ${city.name} can buy the tile for ${price} Gold; then improve it.`, current: placingTile === city.id ? 2 : inCity ? 1 : 0,
         steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
           { instruction: `${click(touch)} Buy a tile.`, target: { kind: 'control', name: 'buyTile' } },
           { instruction: `${click(touch)} the ${r} tile.`, target: tile(at) }] };

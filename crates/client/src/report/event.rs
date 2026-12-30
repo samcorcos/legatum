@@ -420,7 +420,9 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                 ));
             };
             let got = if *filled > 0 {
-                format!("{filled} of {asked} {name} for {gold} Gold")
+                format!("only {filled} of {asked} {name} for {gold} Gold")
+            } else if *asked == 1 {
+                format!("no {name}")
             } else {
                 format!("none of the {asked} {name}")
             };
@@ -435,27 +437,22 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     "others".into()
                 });
             }
-            let reason = match (why, me) {
-                (BuyShort::Limit, true) => {
-                    format!("{asked} would have cost more than your limit of {max_gold} Gold")
+            let (joined, reason) = match why {
+                BuyShort::Limit => {
+                    let all = if *asked == 1 { "" } else { "all " };
+                    let whose = if me { "your" } else { "the" };
+                    let reason =
+                        format!("{all}{asked} cost more than {whose} limit of {max_gold} Gold");
+                    ("so", reason)
                 }
-                (BuyShort::Limit, false) => {
-                    format!("{asked} would have cost more than the limit of {max_gold} Gold")
-                }
-                (BuyShort::Treasury, true) => "you had too little Gold left for the rest".into(),
-                (BuyShort::Treasury, false) => "too little Gold was left for the rest".into(),
+                BuyShort::Treasury => ("and", format!("{} ran out of Gold", ctx.whom(*player))),
             };
             let reason = if others.is_empty() {
                 reason
             } else {
-                format!("{} bought too, and {reason}", list(&others))
+                format!("{} bought too, {joined} {reason}", list(&others))
             };
-            let next = if me {
-                format!(" Buy {} more.", asked - filled)
-            } else {
-                String::new()
-            };
-            short(player, format!("{who} got {got}. {}.{next}", cap(&reason)))
+            short(player, format!("{who} got {got}: {reason}."))
         }
         Event::MarketSold {
             player,
@@ -473,19 +470,29 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                 _ => format!("{filled} of {asked} {name} for {gold} Gold"),
             };
             let seller = if standing == filled && *filled > 0 {
-                format!("{} standing sale", ctx.possessive(*player))
+                format!("{} every-turn sale", ctx.possessive(*player))
             } else {
-                who
+                who.clone()
             };
             let part = if *standing > 0 && standing < filled {
-                format!(", {standing} of them by standing sale")
+                format!(
+                    ", {standing} of them by {} every-turn sale",
+                    ctx.whose(*player)
+                )
             } else {
                 String::new()
             };
             let text = format!("{seller} sold {sold}{part}");
             match why {
                 None => quiet(player, text),
-                Some(SellShort::Stock) => short(player, format!("{text}. The rest was not free.")),
+                Some(SellShort::Stock) => {
+                    let free = if *filled > 0 {
+                        format!("only {filled}")
+                    } else {
+                        "none".into()
+                    };
+                    short(player, format!("{text}. {who} had {free} free to sell."))
+                }
                 Some(SellShort::Price) => quiet(
                     player,
                     format!("{text}. The rest would have sold for less than 1 Gold each."),

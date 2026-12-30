@@ -2,7 +2,7 @@
 // sell the chosen one. A purchase may be filled in part, so the ticket says before ordering what the limit does.
 import { useEffect, useState } from 'react';
 import { isNoGoldPlayer } from '../data';
-import { goldFor, handOrder, MAX_TRADE, priceText, sellAbove, sellable, setHandOrder, setSellAbove, standingQuote, suggestedLimit, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { buyForecasts, goldFor, handOrder, MAX_TRADE, priceText, sellAbove, sellable, setHandOrder, setSellAbove, shortAmount, shortReason, standingQuote, suggestedLimit, tradeQuote, withoutHandOrder, type BuyForecast, type HandOrder } from '../market';
 import { worksUse } from '../reserves';
 import { thousands } from '../score';
 import { freeStock } from '../stockpile';
@@ -30,11 +30,12 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
     void loadWasmModule().then(() => { if (live) loaded((n) => n + 1); }, () => undefined);
     return () => { live = false; };
   }, []);
-  if (isNoGoldPlayer(view)) return <p className="market-none">The Inca use no Gold, so they can’t use the world market. Trade materials with other empires in deals.</p>;
+  if (isNoGoldPlayer(view)) return <p className="market-none">You use no Gold, so you can’t use the world market. Trade materials with other empires in deals.</p>;
   const rows = view.market ?? [];
   const open = rows.filter((r) => !r.blocked);
   const chosen = open.find((r) => r.kind === draft?.kind) ?? open[0];
   const stock = pendingSpend(view, orders, errors).stock;
+  const forecasts = buyForecasts(view, orders, errors);
   const pick = (kind: SupplyKind) => useGame.getState().set({ marketDraft: { kind } });
   return <div className="market" data-testid="world-market">
     <table className="market-list">
@@ -48,7 +49,7 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
         const held = stock.find((s) => s.kind === row.kind);
         const order = handOrder(orders, row.kind);
         const rule = sellAbove(row, orders);
-        const mark = order ? `${order.type === 'MarketBuy' ? 'Buying' : 'Selling'} ${thousands(order.amount)}` : rule !== null ? `Sells above ${thousands(rule)}` : null;
+        const mark = order ? order.type === 'MarketBuy' ? `Buying ${shortAmount(forecasts.find((f) => f.order === order)) ?? thousands(order.amount)}` : `Selling ${thousands(order.amount)}` : rule !== null ? `Sells above ${thousands(rule)}` : null;
         return <tr key={row.kind} className={row === chosen ? 'on' : undefined} data-testid={`market-row-${row.kind}`} onClick={() => pick(row.kind)}>
           <th scope="row"><button type="button" className="market-name" aria-pressed={row === chosen}>
             <SupplyIcon resource={row.kind} size={24} /><span>{row.kind}{mark && <small>{mark}</small>}</span>
@@ -83,10 +84,13 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
   const refusal = order && errors.find((e) => orders[e.index] === order)?.message;
 
+  const queued = buyForecasts(view, orders, errors).find((f) => f.order === order);
+  const cut = refusal ? null : shortAmount(queued);
+
   if (order && !editing) return <div className="market-ordered" data-testid="market-ordered">
-    <p><Icon name={refusal ? 'ui-alert' : 'ui-check'} size={14} className="ui-mark" /> <strong><Amounts text={order.type === 'MarketBuy' ? `Ordered: ${thousands(order.amount)} ${kind} for at most ${thousands(order.max_gold)} Gold` : `Selling ${thousands(order.amount)} ${kind} this turn`} /></strong></p>
-    {refusal ? <p className="market-refused" role="alert"><Amounts text={refusal} /></p> : <Forecast row={row} order={order} gold={goldFor(view, orders, kind)} />}
-    <Arrives />
+    <p><Icon name={refusal || cut ? 'ui-alert' : 'ui-check'} size={14} className="ui-mark" /> <strong><Amounts text={order.type === 'MarketBuy' ? `Ordered: ${cut ?? thousands(order.amount)} ${kind}${cut ? ',' : ''} for at most ${thousands(order.max_gold)} Gold` : `Selling ${thousands(order.amount)} ${kind} this turn`} /></strong></p>
+    {refusal ? <p className="market-refused" role="alert"><Amounts text={refusal} /></p> : <Forecast row={row} order={order} buy={queued} />}
+    <Arrives side={order.type === 'MarketBuy' ? 'buy' : 'sell'} />
     {!readOnly && <div className="market-actions">
       <button type="button" className="btn" onClick={() => {
         setSide(order.type === 'MarketBuy' ? 'buy' : 'sell');
@@ -106,15 +110,17 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   const quote = valid ? tradeQuote(row, amount) : null;
   const limit = limitText === 'all' ? gold : limitText === null ? suggestedLimit(quote?.cost ?? null, gold) : wholeNumber(limitText);
   const next: HandOrder | null = !valid ? null : side === 'sell' ? { type: 'MarketSell', kind, amount } : limit ? { type: 'MarketBuy', kind, amount, max_gold: limit } : null;
-  const filled = side === 'buy' && valid ? tradeQuote(row, amount, limit ?? 0)?.within_limit ?? null : null;
+  const plan = next?.type === 'MarketBuy' ? buyForecasts(view, [...withoutHandOrder(orders.filter((_, i) => !errors.some((e) => e.index === i)), kind), next]).find((f) => f.order === next) : undefined;
+  const filled = plan?.filled ?? null;
   const why = !valid ? `Enter a whole number from 1 to ${thousands(MAX_TRADE)}.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
       : gold < 1 ? 'You have no Gold free to spend.'
         : !limit ? 'Enter the most Gold you’ll pay.'
-          : limit > gold ? `You have ${thousands(gold)} Gold free to spend.`
-            : filled === 0 ? `${thousands(limit)} Gold doesn’t buy 1 ${kind}.` : null;
-  const after = side === 'buy' ? quote?.price_after_buying : quote?.price_after_selling;
-  const canAll = quote?.cost != null && quote.cost <= gold;
+          : plan?.filled === 0 ? `${thousands(Math.min(limit, plan.budget))} Gold${plan.cause === 'upkeep' ? ', all you will have after this turn’s upkeep,' : ''} isn’t enough to buy any ${kind}.` : null;
+  // After what the order would really buy, not after all it asks for.
+  const after = side === 'buy' ? plan?.priceAfter : quote?.price_after_selling;
+  const getAll = amount === 1 ? 'Get it' : 'Get all';
+  const canAll = quote?.cost != null && quote.cost <= Math.min(gold, plan?.budget ?? gold);
   return <form className="market-form" data-testid="market-form" onSubmit={(e) => {
     e.preventDefault();
     if (!next || why) return;
@@ -131,40 +137,42 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
       <span className="market-label">Amount</span>
       <GoldStepper value={amountText} onChange={setAmount} max={side === 'sell' ? Math.max(1, free) : MAX_TRADE} label={`${kind} to ${side}`} resource={kind} />
       {side === 'sell' && free > 0 && amount !== free && <button type="button" className="link" onClick={() => setAmount(String(free))}>All {thousands(free)} free</button>}
-      {quote && after !== undefined && <span className="market-move">Price {priceText(side === 'buy' ? row.buy_price : row.sell_price)} → {priceText(after)} each</span>}
+      {after !== undefined && filled !== 0 && <span className="market-move">Price of one: {priceText(side === 'buy' ? row.buy_price : row.sell_price)} now, {priceText(after)} after</span>}
     </div>
     {side === 'buy' && <div className="market-field">
       <span className="market-label">Most you’ll pay</span>
       <GoldStepper value={limitText === null || limitText === 'all' ? String(limit ?? 0) : limitText} onChange={setLimit} max={Math.max(1, gold)} step={100} label="Most Gold you’ll pay" />
-      {valid && canAll && <button type="button" className="btn market-all" aria-pressed={limitText === 'all'} onClick={() => setLimit('all')}>Get all {thousands(amount)}</button>}
-      {valid && canAll && <small className="market-all-note"><Amounts text={limitText === 'all' ? `Your limit is all the Gold you have free. You still pay only the price.` : `“Get all” sets your limit to all the Gold you have free: ${thousands(gold)} Gold.`} /></small>}
+      {valid && canAll && <button type="button" className="btn market-all" aria-pressed={limitText === 'all'} onClick={() => setLimit('all')}>{getAll}{amount > 1 && ` ${thousands(amount)}`}</button>}
+      {valid && canAll && <small className="market-all-note"><Amounts text={limitText === 'all' ? `Your limit is all the Gold you have free. You only pay what ${amount === 1 ? 'it costs' : 'they cost'}.` : `“${getAll}” sets your limit to all the Gold you have free: ${thousands(gold)} Gold.`} /></small>}
     </div>}
-    {why ? <p className="market-refused" role="alert"><Amounts text={why} /></p> : next && <Forecast row={row} order={next} gold={gold} />}
+    {why ? <p className="market-refused" role="alert"><Amounts text={why} /></p> : next && <Forecast row={row} order={next} buy={plan} />}
     <div className="market-actions">
       <button type="submit" className="btn primary" disabled={!next || !!why}>
-        {side === 'sell' ? 'Sell' : filled !== null && valid && filled < amount ? 'Buy up to' : 'Buy'} {valid ? `${thousands(amount)} ` : ''}{kind}
+        {side === 'sell' ? 'Sell' : 'Buy'} {!valid ? '' : filled && filled < amount ? `about ${thousands(filled)} ` : `${thousands(amount)} `}{kind}
       </button>
       {order && <button type="button" className="btn quiet" onClick={() => setEditing(false)}>Keep the old order</button>}
-      <Arrives />
+      <Arrives side={side} />
     </div>
   </form>;
 }
 
-const Arrives = () => <p className="market-arrives">Arrives next turn.</p>;
+const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn.' : 'The Gold arrives next turn.'}</p>;
 
 /** What the order does, in one sentence, before it is given and after. */
-function Forecast({ row, order, gold }: { row: MarketView; order: HandOrder; gold: number }) {
-  const quote = tradeQuote(row, order.amount, order.type === 'MarketBuy' ? order.max_gold : 0);
-  if (!quote) return null;
+function Forecast({ row, order, buy }: { row: MarketView; order: HandOrder; buy: BuyForecast | undefined }) {
   const n = thousands(order.amount), { kind } = order;
-  if (order.type === 'MarketSell') return <p className="market-forecast" data-testid="market-forecast">
-    <Amounts text={`${n} ${kind}, about ${thousands(quote.receipt)} Gold. You get less if other empires sell ${kind} too.`} />
-  </p>;
-  const limit = thousands(order.max_gold);
-  const short = quote.within_limit < order.amount;
-  const text = !short
-    ? `${n} ${kind}, about ${thousands(quote.cost!)} Gold. You get all ${n} unless other empires’ orders push the cost above your limit of ${limit} Gold.`
-    : `You will get about ${thousands(quote.within_limit)} ${kind}, not ${n}. ${quote.cost === null ? 'Nobody has the Gold for all of them.' : `All ${n} cost about ${thousands(quote.cost)} Gold, and ${quote.cost > gold ? `you have ${thousands(gold)} Gold free` : `your limit is ${limit} Gold`}.`}`;
+  if (order.type === 'MarketSell') {
+    const quote = tradeQuote(row, order.amount);
+    return quote && <p className="market-forecast" data-testid="market-forecast">
+      <Amounts text={`Sells ${n} ${kind} for about ${thousands(quote.receipt)} Gold. You get less Gold if other empires sell ${kind} too.`} />
+    </p>;
+  }
+  if (!buy) return null;
+  const short = shortAmount(buy) !== null;
+  // Upkeep can leave less than the limit, and still enough if nobody else buys.
+  const most = buy.budget < order.max_gold ? `the ${thousands(buy.budget)} Gold you will have after this turn’s upkeep` : `your limit of ${thousands(order.max_gold)} Gold, or you run out of Gold`;
+  const text = short ? shortReason(buy)
+    : `${n} ${kind}, about ${thousands(buy.cost!)} Gold. You get ${order.amount === 1 ? 'it' : `all ${n}`} unless other empires’ orders push the cost above ${most}.`;
   return <p className={`market-forecast${short ? ' short' : ''}`} data-testid="market-forecast">{short && <Icon name="ui-alert" size={14} className="ui-mark" />} <Amounts text={text} /></p>;
 }
 
@@ -196,7 +204,9 @@ function Standing({ view, row, orders, errors, readOnly }: { view: PlayerView; r
       : above !== null && <p data-testid="market-standing-forecast"><Amounts text={order?.type === 'MarketBuy' ? `Paused this turn, because you are buying ${kind}.`
         : !quote ? '' : quote.offered === 0 ? 'Nothing to sell this turn.'
           : quote.sold === 0 ? `Sells nothing this turn: ${kind} sells for less than 1 Gold each.`
-            : `This turn: ${thousands(quote.sold)} ${kind} for about ${thousands(quote.gold)} Gold.${left ? ` The other ${thousands(left)} would sell for less than 1 Gold each.` : ''}`} /></p>}
-    {worksUse(view, kind) && keep !== undefined && <p className="muted">Your buildings use {kind} above {thousands(keep)}. That is a separate setting, in the top bar.</p>}
+            : `This turn: ${thousands(quote.sold)} ${kind} for about ${thousands(quote.gold)} Gold.${left ? ` You keep the other ${thousands(left)}, because ${left === 1 ? 'it' : 'they'} would sell for less than 1 Gold${left === 1 ? '' : ' each'}.` : ''}`} /></p>}
+    {worksUse(view, kind) && keep !== undefined && (above !== null && above < keep
+      ? <p className="market-refused" data-testid="market-below-keep"><Icon name="ui-alert" size={14} className="ui-mark" /> Your buildings keep {thousands(keep)} {kind}. Selling down to {thousands(above)} may leave them without enough.</p>
+      : <p className="muted">Your buildings use {kind} above {thousands(keep)}. That is a separate setting, in the top bar.</p>)}
   </section>;
 }
