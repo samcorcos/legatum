@@ -31,7 +31,7 @@ import { empireTitle, nameIfMet, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { turnMaxMoves, useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
-import { queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
+import { allyCityRefusal, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 import { sameOrderContext, type TapOrder } from './tapOrders';
 import { clearTouch, setTapPreview, useMapTouch } from './mapTouch';
 import type { useMapLens } from './useMapLens';
@@ -271,6 +271,9 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
   // A later-turn attack only confirms an order; a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
   const confirmVerb = aim === 'ranged' ? 'attack' : pathAttack && activePreview ? ((reachTurnsAt(activePreview.target) ?? 1) > 1 ? 'order' : 'attack') : 'move';
+  // A move that would end in an ally's city (Limited Wars): the card says why it can't, and offers no War.
+  const allyRefusal = (hex: Hex, team: number) => view && aim !== 'ranged' && !warQueuedLater(view, orders ?? [], team) ? allyCityRefusal(view, hex) : null;
+  const previewAlly = activePreview && previewPeace ? allyRefusal(activePreview.target, previewPeace.team) : null;
   const confirmButton = activePreview && !previewPeace && !previewDoomed && (
     <div className="touch-card-foot"><button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {confirmVerb}</button></div>
   );
@@ -300,6 +303,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
               const d = defenderAt(view, touchInfo.hex);
               return d.unit && (!d.city || d.unit.military) ? `${possessiveName(empireTitle(view, previewPeace.team))} ${d.name}` : d.name;
             }
+            if (previewAlly) return place ?? 'Tile';
             if (pathAttack || previewPeace) return `Attack ${target ?? place ?? 'here'}`;
             if (clearsCamp) return 'Move into the Barbarian camp';
             return place ? `Move to ${place}` : 'Move here';
@@ -310,7 +314,8 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         {siteAt(touchInfo.hex) && ownSel && isReadyFounder(view, ownSel) && !activePreview && !hexEq(ownSel.pos, touchInfo.hex) && <div className="settle-preview"><button className="btn primary" onClick={() => {
           setTapPreview({ unit: ownSel.id, seat, turn: view.turn, mode, target: touchInfo.hex });
         }}>Preview move to this site</button></div>}
-        {activePreview && previewPeace && <>
+        {activePreview && previewPeace && previewAlly && <p className="peace-hint-text" data-testid="ally-city-refusal">{previewAlly}</p>}
+        {activePreview && previewPeace && !previewAlly && <>
           <p className="peace-hint-text">{peaceHintText(nameIfMet(view, previewPeace.team), relationWith(view, previewPeace.team)?.state === 'Alliance', warQueuedLater(view, orders ?? [], previewPeace.team))}</p>
           {!warQueuedLater(view, orders ?? [], previewPeace.team) && <div className="touch-card-foot"><button className="btn primary confirm-order" onClick={() => confirmOrder(activePreview)}>Declare War…</button></div>}
         </>}
@@ -354,7 +359,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         </div>
       </section>
     )}
-    {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={nameIfMet(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} />}
+    {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={nameIfMet(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} refusal={allyRefusal(hover!.hex, peaceHere.team)} />}
     {!touchInfo && forecast && hover && ownSel && view && (
       <ForecastCard forecast={forecast} anchor={{ ...anchor!, hoverBattle: mouse }} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
     )}

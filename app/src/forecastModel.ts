@@ -2,7 +2,8 @@
 // (ui/ForecastCard.tsx) and the air wing's target list (ui/AirWing.tsx), so they never disagree. Combat has no roll (rules 103): each
 // chance is 0 or 100.
 import { ownerName as ownerNameOf } from './barbarians';
-import { factionIfMet, unmetPlayer } from './empires';
+import { empireIfMet, factionIfMet, unmetPlayer } from './empires';
+import { withThe } from './resources';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { attacksInMelee, itemName } from './data';
 import { assaultAlongside } from './map/battlePreview';
@@ -40,9 +41,9 @@ export type ForecastHeadline = {
 };
 
 /** The forecast's win label as an action on this target: "destroy the Spearman", "capture Rome". */
-export function winAction(winLabel: string, defName: string, cityName: string | null, sacked = false): string {
+export function winAction(winLabel: string, defName: string, cityName: string | null, sacked = false, freed = false): string {
   // A Celtic capture burns the city (core `rules/battle.rs`): it is sacked, never held.
-  if (/capture/.test(winLabel)) return `${sacked ? 'sack' : 'capture'} ${cityName ?? defName}`;
+  if (/capture/.test(winLabel)) return `${sacked ? 'sack' : freed ? 'free' : 'capture'} ${cityName ?? defName}`;
   if (winLabel === 'drop it to 0 health') return `drop ${cityName ?? defName} to 0 health`;
   if (winLabel === 'destroy it') return `destroy the ${defName}`;
   return winLabel;
@@ -65,6 +66,8 @@ export function forecastHeadline(p: {
   through?: { walls: number; health: number };
   /** A Celtic capture: the city burns for Gold (the core sends `sack_gold`). */
   sacked?: boolean;
+  /** A friend's city: it goes back to them. */
+  freed?: boolean;
   /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
   pooled?: boolean;
   /** The city owner's name for its Walls ("Alpine Redoubt"); "Walls" when omitted (#2183). */
@@ -74,7 +77,7 @@ export function forecastHeadline(p: {
    *  own unit. "Spearman garrison" is the one name the whole-fight block below uses too (#2180). */
   garrisonHit?: boolean;
 }): ForecastHeadline {
-  const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked);
+  const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked, p.freed);
   const target = p.garrisonHit && p.cityName ? `${p.cityName}'s ${p.defName} garrison` : p.cityName ?? `the ${p.defName}`;
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
@@ -301,10 +304,13 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const sacked = sackGold != null || (!!city && celticSack(view, city, unit.owner));
   const takenNow = assault ? assault.can_capture && assault.capture_chance >= 100
     : !ranged && win >= 100 && /capture/.test(winLabel);
+  // A friend's city goes back to them, so nothing a capture brings applies (core `occupation::freed_for`).
+  const freed = city && !ranged && attacksInMelee(unit.kind) ? city.freed_for ?? null : null;
+  const freedTo = freed === null ? null : withThe(empireIfMet(view, freed));
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, through, sacked,
+    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, through, sacked, freed: freedTo !== null,
     pooled: pooledCity, garrisonHit: !!city && !!defUnit?.military,
     wallsName: city ? itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, city.owner)) : undefined,
   });
@@ -419,7 +425,9 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     sacked, sackGold, takenNow,
     // A city you founded comes home with its full population when you retake it (#2105).
     home: !!city && homecoming(city, unit, ranged),
-    homeLine: city ? homecomingLine(city, unit, ranged) : null,
+    /** Whom this attack frees the city for, by name; null for an ordinary capture. */
+    freedTo,
+    homeLine: !city ? null : freedTo ? `If you take it, ${city.name} returns to ${freedTo}.` : homecomingLine(city, unit, ranged),
     fortify: fortified > 0 && unfortified !== null && defUnit
       ? { bonus: fortified, win: unfortified, shoots: defUnit.ranged > 0 }
       : null,
@@ -451,8 +459,9 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
   // The defender's column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
   const summary = assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
   if (m.assault.liberated_to != null) {
-    summary.capture = liberationLine(view, m.city.name, m.assault.liberated_to);
-    summary.captureTone = m.assault.liberated_to === view.me ? 'good' : 'plain';
+    const freed = capturedNow(m);
+    summary.capture = liberationLine(view, m.city.name, m.assault.liberated_to, freed);
+    summary.captureTone = freed || m.assault.liberated_to === view.me ? 'good' : 'plain';
   }
   // A fallen city's garrison is that column itself, so it gets no second row (#2682).
   const own = !!g && m.defUnit?.id === g.unit && m.defAfter === g.hp_after;

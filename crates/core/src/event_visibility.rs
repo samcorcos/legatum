@@ -81,7 +81,7 @@ fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usiz
                     occupied,
                     ..
                 } if *from == fallen && (*occupied || !*ordered) => Some((i, Some(*by))),
-                Event::CityLiberated { from, .. } if *from == fallen => Some((i, None)),
+                Event::CityLiberated { from, by, .. } if *from == fallen => Some((i, *by)),
                 Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
                 _ => None,
             });
@@ -414,10 +414,21 @@ pub fn visible_events(
                 | Event::ProductionCompleted { city, owner, .. } => {
                     teammates.contains(owner) || cities.contains(city)
                 }
-                Event::CityCaptured { city, from, to, .. }
-                | Event::CityLiberated { city, from, to, .. } => {
+                Event::CityCaptured { city, from, to, .. } => {
                     teammates.contains(from) || teammates.contains(to) || cities.contains(city)
                 }
+                Event::CityLiberated {
+                    city, from, to, by, ..
+                } => {
+                    [Some(*from), Some(*to), *by]
+                        .iter()
+                        .flatten()
+                        .any(|p| teammates.contains(p))
+                        || cities.contains(city)
+                }
+                Event::GuardLeft {
+                    owner, city_owner, ..
+                } => teammates.contains(owner) || teammates.contains(city_owner),
                 Event::SpartaConquest { player, .. } => teammates.contains(player),
                 Event::CityRazed {
                     from, by, at: pos, ..
@@ -487,6 +498,16 @@ pub fn visible_events(
                 && *player != before.me
             {
                 *reason = None;
+            }
+            // The city's return is news to anyone who sees it; its liberator is named only to those
+            // who have met them.
+            if let Event::CityLiberated { by, .. } = &mut event {
+                *by = by.filter(|p| {
+                    let team = before.team_of(*p);
+                    team == before.team
+                        || before.diplomacy.met.contains(&team)
+                        || after.diplomacy.met.contains(&team)
+                });
             }
             // A no-Gold empire's Food reward (rules 144) names its receiving city: an observer
             // outside that team who cannot see the city learns the amount, not the city.

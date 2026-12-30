@@ -848,6 +848,11 @@ fn plan_for(
 
     // Captures: when the taker's unit arrives in the city (else at the end of the moves).
     for e in events {
+        // A freed city flies its owner's flag when the liberator's unit walks in.
+        let mover = match e {
+            Event::CityLiberated { by, .. } => *by,
+            _ => None,
+        };
         let (city, taker, pos, razed, ordered) = match e {
             Event::CityLiberated { city, to, at, .. } => (*city, *to, Some(*at), false, false),
             Event::CityCaptured { city, to, .. } => {
@@ -865,7 +870,12 @@ fn plan_for(
         let Some(pos) = pos else { continue };
         let arrive = steps
             .iter()
-            .filter(|s| s.to == pos && units.get(&s.unit).is_some_and(|u| u.owner == taker))
+            .filter(|s| {
+                s.to == pos
+                    && units
+                        .get(&s.unit)
+                        .is_some_and(|u| u.owner == mover.unwrap_or(taker))
+            })
             .map(|s| marches + s.round as f64 * step_ms + step_ms * 0.94)
             .reduce(f64::min);
         plan.captures.push(Capture {

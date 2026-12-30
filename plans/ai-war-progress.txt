@@ -528,8 +528,12 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-30 (ChatGPT, #4171 / PR #4178): The nine positions on cbc3a2ce8 and the recorded Allahabad regression pass. The campaign took six cities without losses, returned the reinforced siege after five turns and one loss, and cleared the immediate threat in the stronger defence in two turns. Testing true fog and allied movement before UI.
 
+2026-12-29 (Claude, #4135 / PR #4138): Only in Limited Wars (Beta), a city taken back for an ally or teammate returns to it, so Hard gives it no capture gain, capital VP or supply value, and still counts the loss to the empire that held it. A unit that freed a city may hold in it.
+
 2026-12-30 (ChatGPT, #4125 / PR #4248): Applied the existing Peace price and score allowances on arrival. Kept live quotes exact and preserved nearby threats across visible retreats. Added resolve_turn regressions for both sides of the deal.
 
 2026-12-30 (Claude, #4284 / PR #4312): Easy and Normal Rome found cities with veterans; mission units abroad are assigned before scouting and ordinary military planning, and stay. Give land to the poor 13% to 42% on Normal, 18% to 38% on Easy (400 paired games each, 274f5e9680, before the roadless-offer fix). Paid Open Borders only work along a road; completion of missions abroad did not measurably improve because partners are scarce.
+
+2026-12-30 (Claude, #4273): Sparta prices its great deed by missing experience and retires veterans one at a time. 64 Hard games of an earlier variant that also sorted archers differently: mission begun 33 to 16, veterans retired 7 to 15, deed finished 2 to 3. Training soldiers for it made things worse and was dropped. Balance unmeasured.
 
 2026-12-30 (Claude, #4380): Ranged fire stops at 1 population. The AI gives no value to shots or strikes at a city's last population (shots already ordered count), lets a bomber clear the garrison of a 1-population city its melee can enter, and production favours a unit that can capture when only ranged units stand at a fallen city (`captor_missing`). No balance campaign: they are paused.

@@ -102,11 +102,14 @@ pub enum Chronicle {
         from: PlayerId,
         city: String,
     },
+    /// `by` got its city back from `from`; `freed_by`: the friend whose army took it back.
     Liberated {
         turn: u32,
         by: PlayerId,
         from: PlayerId,
         city: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        freed_by: Option<PlayerId>,
     },
     Razed {
         turn: u32,
@@ -219,6 +222,9 @@ impl GameHistory {
                 | Chronicle::Razed { city, .. } = &mut c
                 {
                     city.clear();
+                }
+                if let Chronicle::Liberated { freed_by, .. } = &mut c {
+                    *freed_by = freed_by.filter(|p| known(*p));
                 }
                 if let Chronicle::Captured { by, from, .. }
                 | Chronicle::Liberated { by, from, .. }
@@ -449,8 +455,11 @@ fn chronicle_entry(turn: u32, prev: &GameState, s: &GameState, event: &Event) ->
             player: *owner,
             city: name.clone(),
         }),
-        Event::CityLiberated { city, from, to, .. } => Some(Chronicle::Liberated {
+        Event::CityLiberated {
+            city, from, to, by, ..
+        } => Some(Chronicle::Liberated {
             turn,
+            freed_by: *by,
             by: *to,
             from: *from,
             city: s
