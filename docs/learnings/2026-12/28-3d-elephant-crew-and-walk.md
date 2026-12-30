@@ -12,8 +12,12 @@
 - **An elephant walks hind foot, then the fore foot of the same side, at every speed, and never trots.** Hutchinson and others 2006
   (https://doi.org/10.1242/jeb.02443); its fore feet are down for longer than its hind ones. `check.py` tests the order, that no
   more than two feet are up at once, and that none goes into the stone.
-- **The stone travels, so the walk is not a treadmill.** Each foot goes up, back, ahead and down onto its own place. The clip needs no help
-  from `march::prepare`, which leaves a pack with this many bones alone.
+- **Check the legs that carry the elephant when the other side steps.** The shipped walk sets each foot back on its own spot.
+  The renderer holds the supporting legs in their standing pose. In the trials for #3552 and #4230, drawing a foot back 8.4 units
+  over the stone bent the loaded knees up to 49 degrees and the elephant crouched. Shortening that sweep to 2.9–3.2 kept the bend
+  under 20 degrees but left about 96% of the ground slide. Raising the shoulders cut the loaded front knee to 9 degrees while
+  the other folded. From the side, the nearer legs still hid the far side's steps. Compare a single step and three hexes at play
+  speed before changing the walk. A straighter supporting leg can read more clearly than a longer stride.
 - **A mask by distance from the middle takes the inside of a foot too.** The hind feet had a spur behind them, because the stance moved only what lay
   more than 1.5 units out, and the tail's bone held what was nearer. Near the ground, whatever isn't the tail is foot.
 - **Bones are paid for by the row.** 38 bones make a row of 1,824 bytes, so 141 rows took a third of the pack. 24 rows for the walk, 28 for

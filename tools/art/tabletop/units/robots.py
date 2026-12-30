@@ -274,7 +274,8 @@ SIDEWAYS = AHEAD  # and, along a limb, across it
 BODY, TURRET, GUN = 1, 2, 3
 LEGS = [(1, 1), (-1, 1), (1, -1), (-1, -1)]  # left or right, ahead or behind
 # Opposite corners lift together. Each handover has a short interval on all four pads.
-LIFT = (0.25, 0.75, 0.75, 0.25)
+# Begin and end the move while a pair is still raised. A pad already landing would skim forward as the march blends in.
+LIFT = (1 / 3, 5 / 6, 5 / 6, 1 / 3)
 SWING = 7 / 16
 WAY = np.array([0.76, 0.65])
 WAY = WAY / np.linalg.norm(WAY)
@@ -560,20 +561,22 @@ def moves():
         return stand(body, 20 * ease(0.2, 0.8, t), -11 * ease(0.1, 0.8, t) + 3 * jolt, 0, feet)
 
     def march(t):
-        # One round per hex. At rest the pads already reach the rim, so most of the stroke runs in towards the hull.
+        # The pads stand near the rim. A slightly narrower track gives room for the stroke without
+        # drawing both pads of one side together under the hull as the march blends in or out.
         feet = []
-        for k, (_, end) in enumerate(LEGS):
+        for k, (side, end) in enumerate(LEGS):
             phase = (t - LIFT[k]) % 1
             if phase < SWING:
                 x = phase / SWING
-                step = ease(0, 1, x)
-                high = 4.5 * math.sin(math.pi * x) ** 1.5
+                step = x + 0.3 * (ease(0, 1, x) - x)
+                high = 4.5 * math.sin(math.pi * x) ** 1.3
                 pitch = -14 * math.sin(math.tau * x)
             else:
                 step = (1 - phase) / (1 - SWING)
                 high = pitch = 0.
-            feet.append(step_(k, 7.8 * (step - 0.5) - 3.2 * end, high, pitch))
+            feet.append(shift(-1.5 * side, 0, 0) @ step_(k, 7.8 * (step - 0.5) - 1.8 * end, high, pitch))
         # The hull rides up slightly between handovers. The gun stays trained on the target.
+        t -= LIFT[0] - 0.25
         rise = math.cos(math.tau * t) ** 2
         nod = 0.8 * math.sin(2 * math.tau * t)
         body = shift(0, 0, 0.28 * rise) @ about(middle, 0, nod)
@@ -961,8 +964,11 @@ def sound(unit, poses, clips, corners, holds):
             assert ((down & np.roll(down, -1, axis=0)).sum(1) >= 2).all(), "the hull loses support"
             assert np.allclose(feet[down, :, :3], still[:, :3]), "a loaded foot tips"
             for k, start in enumerate(LIFT):
-                phase = (np.arange(len(rows)) / len(rows) - start) % 1
-                assert np.array_equal(down[:, k], (phase == 0) | (phase >= SWING)), "a foot misses its beat"
+                phase = (np.arange(len(rows)) - round(start * len(rows))) % len(rows)
+                assert np.array_equal(down[:, k], (phase == 0) | (phase >= SWING * len(rows))), "a foot misses its beat"
+                ankle = leg_points(LEGS[k])[0][-1] + [0, 0, STONE]
+                height = (feet[:, k] @ [*ankle, 1])[:, 2] - ankle[2]
+                assert height.max() > 4 and height.min() > -1e-5, "a pad drags or sinks"
                 y = feet[:, k, 1, 3]
                 support = down[:, k] & np.roll(down[:, k], -1)
                 back = (y - np.roll(y, -1))[support]
