@@ -31,7 +31,8 @@ class Pack:
         self.was = self.rows.copy()
         self.b = R.KNIGHT if unit == 'rider' else R.MOST
         c = self.list['clips']
-        moving = np.concatenate([self.clip(n) for n in ('march', 'strike')])
+        # Without a `gait` the legs of the march are written for `march::prepare` to undo, and are no true turns.
+        moving = np.concatenate([self.clip(n) for n in ('march' if 'gait' in self.list else 'fall', 'strike')])
         find = lambda a, b, near: R.joint(moving, self.b[a], self.b[b], near)  # noqa: E731
         self.J = {}
         for leg, x in SIDES.items():
@@ -82,17 +83,17 @@ def bend(m, upper, fore, S, E, W, start, goal, pole=None):
     return goal
 
 
-def step(m, pack, leg, place, tip):
-    """A hoof put somewhere, and tipped so."""
+def step(m, pack, leg, place, tip, up=0.):
+    """A hoof put somewhere, and tipped so. The top of the leg gives by `up`."""
     i, J = pack.b[leg], [pack.J[f'{leg}.{n}'] for n in ('top', 'knee', 'fetlock')]
-    came = bend(m, i, i + 1, *J, R.at(m[i], J[0]), np.asarray(place, float))
+    came = bend(m, i, i + 1, *J, R.at(m[i], J[0]) + [0, 0, up], np.asarray(place, float))
     m[i + 2] = R.about(tip, J[2], came)
 
 
 # When each hoof leaves its place for the blow, and when it is back on it, in shares of the strike.
 OFF = {'fl': (.03, .17), 'fr': (.02, .22), 'hl': (.04, .22), 'hr': (.08, .25)}
 BACK = {'fl': (.62, .84), 'fr': (.66, .88), 'hl': (.6, .82), 'hr': (.7, .92)}
-SINKS = {'cavalry': .25}  # How much of a fall it takes to come out of the rest, .16 if not here. It has to end before he lets go of what he holds.
+SINKS = {'cavalry': .26}  # How much of a fall it takes to come out of the rest, .16 if not here. It has to end before he lets go of what he holds.
 
 
 # Where the hooves stand at rest: how far ahead of its place in the stored shape each is, and how far its heel is off the stone, in degrees.
@@ -100,8 +101,8 @@ HOOVES = {
     'cavalry': {'fl': (.4, 0), 'fr': (-.5, 0), 'hl': (2., 0), 'hr': (.8, 0)},
     'cuirassier': {'fl': (-.4, 0), 'fr': (1.6, 0), 'hl': (2.6, 0), 'hr': (-.9, 0)},
     'keshig': {'fl': (0, 0), 'fr': (.7, 0), 'hl': (3.6, 22), 'hr': (-.8, 0)},  # He rests the near hind.
-    'horseman': {'fl': (.9, 0), 'fr': (-.6, 0), 'hl': (1.2, 0), 'hr': (-2., 0)},
-    'cataphract': {'fl': (-.6, 0), 'fr': (.5, 0), 'hl': (3.2, 0), 'hr': (-.3, 0)},
+    'horseman': {'fl': (1., 0), 'fr': (.3, 0), 'hl': (.7, 0), 'hr': (-1.6, 0)},
+    'cataphract': {'fl': (.3, 0), 'fr': (.9, 0), 'hl': (1.7, 0), 'hr': (-2.4, 0)},
     'rider': {'fl': (0, 0), 'fr': (.2, 0), 'hl': (.6, 0), 'hr': (-2.4, 0)},
 }
 # The off fore of the stored shape is lifted: how it turns to lie flat, and how high its fetlock then is over the stone. The Cuirassier's stands.
@@ -117,7 +118,12 @@ def square(pack):
         if leg == 'fr' and pack.unit in DOWN:
             flat, high = DOWN[pack.unit]
             place, turn = np.array([place[0], pack.J['fl.fetlock'][1], STONE + high]), R.turn(flat)
-        step(m, pack, leg, place + [0, ahead, 0] + (TOE - turn @ TOE) * (heel > 0), turn)
+        place = place + [0, ahead, 0] + (TOE - turn @ TOE) * (heel > 0)
+        top, knee, end = (pack.J[f'{leg}.{n}'] for n in ('top', 'knee', 'fetlock'))
+        long = .998 * (np.linalg.norm(knee - top) + np.linalg.norm(end - knee))
+        # A standing horse locks its forelegs. Its shoulder comes up by the little that they lack.
+        up = place[2] + np.sqrt(long ** 2 - (place - top)[:2] @ (place - top)[:2]) - top[2] if leg[0] == 'f' else 0.
+        step(m, pack, leg, place, turn, np.clip(up, 0, .4))
     draped(m, pack)
     return m
 
@@ -142,7 +148,7 @@ def grounded(m, pack, rest, share, lift=0.):
             continue
         i, J = pack.b[leg] + 2, pack.J[f'{leg}.fetlock']
         place = R.at(m[i], J) * (1 - w) + R.at(rest[i], J) * w + [0, 0, lift * np.sin(np.pi * w)]
-        step(m, pack, leg, place, m[i][:, :3] @ R.part_way(m[i][:, :3].T @ rest[i][:, :3], w))
+        step(m, pack, leg, place, m[i][:, :3] @ R.part_way(m[i][:, :3].T @ rest[i][:, :3], w), w * (R.at(rest[i - 2], pack.J[f'{leg}.top']) - pack.J[f'{leg}.top'])[2])
         if pack.unit == 'rider':
             k, on = pack.b[f'cloth.{leg}'], pack.J[f'cloth.{leg}']
             m[k] = R.between(m[k], R.about(m[1][:, :3] @ rest[k][:, :3], on, R.at(m[1], on)), w, on)
@@ -159,12 +165,18 @@ def riding_out(pack, rest, lift=.5):
                 reined(m, pack, rest, 1 - R.smooth(s, 0, .08) + R.smooth(s, .9, 1))
 
 
+def even(t, ramp=.2):
+    """From 0 to 1 at one pace, but for a soft start and end: its fastest step is smaller than that of `riding.smooth`."""
+    t, top = np.clip(t, 0, 1), 1 / (1 - ramp)
+    return top * (t * t / (2 * ramp) if t < ramp else t - ramp / 2 if t < 1 - ramp else 1 - ramp - (1 - t) ** 2 / (2 * ramp))
+
+
 def going_down(pack, rest):
     """The first rows of every fall come out of the rest."""
     for name in [n for n in pack.clips if n.startswith('fall')]:
         rows, was = pack.clip(name), {}
         for i, m in reversed(list(enumerate(rows))):
-            w = 1 - R.smooth(i / (len(rows) - 1), 0, SINKS.get(pack.unit, .16))
+            w = 1 - even(i / (len(rows) - 1) / SINKS.get(pack.unit, .16))
             if w > 0:
                 grounded(m, pack, rest, w)
                 if pack.unit != 'keshig':
@@ -173,9 +185,6 @@ def going_down(pack, rest):
 
 
 # --- The rider's right arm ----------------------------------------------------------
-
-
-ROUND = {'cavalry': (-7., 2., 3.)}  # How far out his fist goes on the way from the thigh to over his head, so that his arm never folds shut.
 
 
 def round_by(a, b, share, was, name):
@@ -190,8 +199,9 @@ def round_by(a, b, share, was, name):
     return a @ R.turned(v * share)
 
 
-def eased(m, pack, rest, w, was=None):
-    """His right arm and what it holds part of the way to how they are at rest, seen from his chest. The fist stays shut on the weapon."""
+def eased(m, pack, rest, w, was=None, swung=False):
+    """His right arm and what it holds part of the way to how they are at rest, seen from his chest. The fist stays shut on the weapon.
+    It goes straight from one place to the other, or is `swung` from the shoulder and the elbow, where straight would be through his shoulder."""
     b, J = pack.b, pack.J
     S, E, W, chest = J['r.upper'], J['r.fore'], J['r.hand'], m[b['chest']]
     local = lambda a, k: np.c_[a[b['chest']][:, :3].T @ a[k][:, :3], a[b['chest']][:, :3].T @ (a[k][:, 3] - a[b['chest']][:, 3])]  # noqa: E731
@@ -200,13 +210,17 @@ def eased(m, pack, rest, w, was=None):
     held = lambda a: K.after(np.linalg.inv(np.vstack([a[hand], [0, 0, 0, 1]]))[:3], a[b['weapon']])  # noqa: E731
     kept = R.between(held(m), held(rest), w, W)
     now = mix(local(m, hand), local(rest, hand), W, 'hand')
-    now[:, 3] += np.array(ROUND.get(pack.unit, (0, 0, 0))) * np.sin(np.pi * w)
     side = lambda a: K.unit(a[b['chest']][:, :3].T @ (R.at(a[b['r.fore']], E) - R.at(a[b['r.upper']], S)))  # noqa: E731
     pole = chest[:, :3] @ (side(m) * (1 - w) + side(rest) * w + np.array([-1.2, 0, -.6]) * np.sin(np.pi * w))  # Round by the outside, never through his ribs.
     # The two halves of the arm roll as they do in either pose.
     for k in ('r.upper', 'r.fore'):
         m[b[k]] = K.after(chest, mix(local(m, b[k]), local(rest, b[k]), S if k == 'r.upper' else E, k))
     m[hand] = K.after(chest, now)
+    if swung:
+        m[b['r.fore']] = R.about(m[b['r.fore']][:, :3], E, R.at(m[b['r.upper']], E))
+        m[hand] = R.about(m[hand][:, :3], W, R.at(m[b['r.fore']], W))
+        m[b['weapon']] = K.after(m[hand], kept)
+        return
     came = bend(m, b['r.upper'], b['r.fore'], S, E, W, R.at(chest, S), R.at(m[hand], W), pole)
     m[hand][:, 3] += came - R.at(m[hand], W)
     m[b['weapon']] = K.after(m[hand], kept)
@@ -264,7 +278,7 @@ def cavalry(pack):
         rider.pose(m, m[1], hips=(0, .9 * rise, 1.9 * rise), chest=(-6 - 7 * rise, 0, 0), head=(4 + 6 * rise, 0, 0), grip=low + [-.3, .5 * rise + .3 * lag, .3 + 1.5 * lag],
                    axes=late.blade(-9 + 6 * lag, 10, 0), elbow=elbow, rein=rider.rein + [0, .3 + .4 * rise, .15])
     for m, w, was in going_down(pack, rest):
-        eased(m, pack, rest, w, was)
+        eased(m, pack, rest, w, was, swung=True)
     pack.rows[0] = rest
 
 
@@ -313,8 +327,8 @@ PISTOL = (-8.8, 3.8, 29.4), (16, 52, 10), (-4, -4, -1)  # Where the grip is, whi
 
 
 def keshig(pack):
-    """The bow lowered over the near side of the saddle, an arrow on its string, as horse archers wait in the "Jami al-tawarikh". To shoot
-    he raises it, draws and looses, as before."""
+    """The bow hand down on the near thigh, the bow along the horse and the arrow on its string pointing down past the shoulder. To shoot he
+    raises it, draws and looses, as before. He rides with the bow there too, and the reins in his other hand."""
     B, rest = bows(), square(pack)
     seat = np.eye(4)
 
@@ -335,6 +349,10 @@ def keshig(pack):
     for i, m in enumerate(strike):
         s = i / (len(strike) - 1)
         ride(m, np.vstack([m[18], [0, 0, 0, 1]]), B.strike(s), 1 - R.smooth(s, 0, .19) + R.smooth(s, .74, .95))
+    for i, m in enumerate(pack.clip('march')):
+        bob = np.sin(4 * np.pi * i / 60)
+        ride(m, np.vstack([m[18], [0, 0, 0, 1]]), dict(LOWERED, lift=LOWERED['lift'] + 1.6 * bob, lean=4 + 1.5 * bob, hold=0., arrow=0., hand=B.REIN_HAND), 0)
+        m[31] = B.drawn_up(np.vstack([m[3], [0, 0, 0, 1]]), R.at(m[pack.b['r.fore']], B.FIST))[:3]
     for m, w, t in going_down(pack, rest):
         gone = R.smooth(t, 0, .2)
         lift, spread, cant = R.curve(B.BOW_ARM, t)
@@ -355,9 +373,9 @@ def bows():
     return module
 
 
-LOWERED = dict(yaw=8, lean=0, lift=-54, spread=62, cant=-35, look=-30, arrow=1., hold=1., let=0.)
+LOWERED = dict(yaw=8, lean=0, lift=-68, spread=-15, cant=40, look=-30, arrow=1., hold=1., let=0.)
 ELBOW = -5, -3, -7
-MIDWAY = dict(yaw=0, lift=-30, spread=30, cant=0)
+MIDWAY = dict(yaw=0, lift=-34, spread=-6, cant=28)
 
 
 # --- The Horseman ----------------------------------------------------------------------
