@@ -21,6 +21,8 @@ import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentenc
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
 import { healthColor, playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
+import { CityStrengthTip } from './CityStrengthTip';
+import { cityStrengthParts } from '../combat';
 import { BreakdownTable, Tip, YieldIcon, YieldSourceTable } from './index';
 import { YieldsAfter } from './bits';
 import { thousands } from '../score';
@@ -28,7 +30,7 @@ import { CityYieldHover } from './CityYieldHover';
 import { OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './DecadenceNote';
 import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
 import { CityMeter } from './CityMeter';
-import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, wallsBarLine, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
+import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, wallsBarLine, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, upkeepText } from '../format';
 import { BOMBARD_RULE, cityExposedLine } from '../bombard';
 import { Icon, ToneIcon } from './bits';
 import { PlayerBadge } from './PlayerBadge';
@@ -282,7 +284,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           <span className="cp-population" title={`${city.population} population`}>
             <span className="cp-pop">{city.population}</span> population
           </span>
-          <Tip content={cityStrengthRule(city, shownFaction, owner ? owner.era - 1 : 0)}>
+          <Tip content={<CityStrengthTip parts={cityStrengthParts(city, owner?.faction, owner ? owner.era - 1 : 0, baseItemName({ kind: 'Building', building: 'Walls' }, shownFaction))} />}>
             <span className="lbl">Strength</span>
             <b>{city.strength}</b>
           </Tip>

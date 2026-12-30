@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { siegeFixture } from './test/siegeFixture';
 import { captureForecast } from './siege';
-import { cityDefenceTip, cityFireStatus, cityStrengthRule, contextFromViews, formatEvents, wallsBarLine, wallsBarRule } from './format';
+import { cityStrengthParts } from './combat';
+import { cityDefenceTip, cityFireStatus, contextFromViews, formatEvents, wallsBarLine, wallsBarRule } from './format';
 import { wallsLine } from './ui/forecastWarnings';
 import { splitWallsName } from './mobile/trays/cityCards';
 import { whoLine } from './ui/SiegeAlerts';
@@ -29,7 +30,7 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
   it('the city tips and the strength rule', () => {
     const { view, own } = setup(faction);
     const city = view.cities.find((c) => c.id === own)! as CityView;
-    const texts = [cityStrengthRule(city, faction), cityDefenceTip(city, faction), wallsBarLine(city, name), wallsBarRule(city, name), cityFireStatus(view, city).text];
+    const texts = [...cityStrengthParts(city, faction, 0, name).parts.map(([label]) => label), cityDefenceTip(city, faction), wallsBarLine(city, name), wallsBarRule(city, name), cityFireStatus(view, city).text];
     for (const t of texts) {
       expect(t, t).not.toMatch(generic);
     }

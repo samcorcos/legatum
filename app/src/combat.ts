@@ -1,5 +1,5 @@
 // Combat card projections call the same Rust functions as resolution and forecasts.
-import type { Breakdown, Faction, Hex, PlayerView, TechId, Terrain, UnitKind } from './types';
+import type { Breakdown, CityView, Faction, Hex, PlayerView, TechId, Terrain, UnitKind } from './types';
 import { RULES, itemName } from './data';
 import { factionIfMet } from './empires';
 import { hexEq } from './hex';
@@ -169,6 +169,18 @@ export function wallDamagePercent(tier: number, covered: number, air = false): n
 /** Core `combat::city_defense_covered`: the city's strength against an attacker with Siege of tier `covered`: Walls tiers up to it are left out. Every line but the wounds rides the owner's era curve (core `data::era_scaled`). */
 export function cityDefenseCovered(population: number, tier: number, covered: number, hp: number, faction: Faction = 'India', era = 0): Breakdown {
   return projection({ op: 'cityDefense', faction, population, tier, covered, hp, era });
+}
+
+/**
+ * The parts of the strength a city shows, from the same core sum as `CityView.strength`, so they always add up to it.
+ * `faction` and `era` (0-based) are its owner's. `wallsName` is the name the reader may see: an empire you have not met
+ * has plain "Walls" (#2805).
+ */
+export function cityStrengthParts(city: Pick<CityView, 'population' | 'walls' | 'walls_level' | 'hp' | 'max_hp'>, faction: Faction | undefined, era: number, wallsName: string): Breakdown {
+  const tier = Number(city.walls) + Math.max(0, (city.walls_level ?? 0) - 1);
+  const b = cityDefenseCovered(city.population, tier, 0, city.hp, faction, era);
+  const labels: Record<string, string> = { Population: `${city.population} population`, Wounded: `Damage: ${city.max_hp - city.hp} health lost` };
+  return { ...b, parts: b.parts.map(([label, n]) => [labels[label] ?? (label === 'City' ? label : wallsName), n]) };
 }
 
 
