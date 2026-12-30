@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { battleCues, cueSpot, cuesAt, replayCues, spreadCues, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
+import { battleCues, cueSpot, cuesAt, replayCues, spreadCues, tableCueSpot, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
 import { buildCombatPlan } from './combatFx';
 import type { Event, PlayerView } from '../types';
 
@@ -23,7 +23,7 @@ it('marks damage on both hexes, in the colour of who lost it', () => {
 
 it('a destroyed unit replaces the damage number on its hex', () => {
   const cues = battleCues([battle({}), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Scout', at: { q: 4, r: 3 } } as Event], view);
-  expect(cues.find((c) => c.hex.q === 4)).toMatchObject({ text: 'Destroyed', tone: 'good' });
+  expect(cues.find((c) => c.hex.q === 4)).toMatchObject({ text: 'Destroyed', tone: 'good', unit: null });
 });
 
 it('holds, then fades out, and never drifts with reduced motion', () => {
@@ -74,7 +74,7 @@ it('each figure belongs to the living unit that lost the health, wherever it now
 
 it('a figure keeps clear of every banner, and of the unit it is about', () => {
   const size = 18, hexPx = 43, tile = { x: 100, y: 100 }, unit = { x: 120, y: 90 }, reach = 44;
-  const spot = (u: (typeof unit & { top?: number }) | undefined, own?: { x: number; y: number; w: number; h: number }, all = own ? [own] : [], far = false) => cueSpot('−35', size, hexPx, tile, u, reach, own, all, far);
+  const spot = (u: typeof unit | undefined, own?: { x: number; y: number; w: number; h: number }, all = own ? [own] : [], far = false) => cueSpot('−35', size, hexPx, tile, u, reach, own, all, far);
   expect(spot(unit)).toEqual({ x: 120, y: 90 - hexPx * 0.95, down: false, under: 90 + reach + size / 2 + 10 });
   expect(spot(undefined)).toEqual({ x: 100, y: 100 - hexPx * 0.95, down: false, under: 100 + reach + size / 2 + 10 });
   // A city's own loss: above its whole banner block.
@@ -86,8 +86,6 @@ it('a figure keeps clear of every banner, and of the unit it is about', () => {
   expect(spot(unit, undefined, [banner]).y - size / 2 - 10).toBeGreaterThanOrEqual(unit.y + reach);
   // So does the word over a unit that fell there, clear of the victor's token on that tile.
   expect(spot(undefined, undefined, [banner]).y - size / 2 - 10).toBeGreaterThanOrEqual(tile.y + reach);
-  // On the 3D map it clears the whole of the unit's own banner, however long its rank makes that.
-  expect(spot({ ...unit, top: -60 }).y + size / 2).toBeLessThan(unit.y - 60);
   // Beside the banner there is room above.
   expect(spot({ ...unit, x: 200 }, undefined, [banner]).y).toBe(90 - hexPx * 0.95);
 });
@@ -161,4 +159,41 @@ it('a figure keeps its place when its neighbour appears or fades', () => {
   expect(after.alphas).toEqual([1, 0]);
   expect(before.spots).toEqual(both.spots);
   expect(after.spots).toEqual(both.spots);
+});
+
+it.each([[1000, 600], [1440, 900]])('keeps 3D results by the base, clear of banners and inside %i by %i', (w, h) => {
+  const box = (x: number, y: number) => ({ x: x - 16, y: y - 80, w: 32, h: 80 });
+  const x = w / 2, y = h / 2;
+  const place = (x: number, y: number, width: number, covers = [box(x, y)]) =>
+    tableCueSpot({ x, y }, box(x, y), width, 18, w, h, covers)!;
+  // A full word spans the banners of both units as the attacker closes.
+  const word = place(x, y, 98, [box(x, y), box(x - 40, y)]);
+  expect(word.x).toBe(x);
+  expect(word.box.y).toBeGreaterThan(y);
+  expect(place(x, y, 36).y - y).toBeLessThan(18);
+  const marker = { x: x - 30, y: y - 10, w: 26, h: 26 };
+  expect(place(x, y, 98, [box(x, y), marker]).box.y).toBeGreaterThan(marker.y + marker.h);
+  // Another result already there keeps its space.
+  const number = place(x, y, 36, [box(x, y), word.box]);
+  expect(number.box.x > x + 16 || number.box.y >= word.box.y + word.box.h).toBe(true);
+  for (const edge of [2, w - 2]) for (const bottom of [2, h - 2]) {
+    const b = place(edge, bottom, 98).box;
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.w).toBeLessThanOrEqual(w);
+    expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.y + b.h).toBeLessThanOrEqual(h);
+  }
+  expect(tableCueSpot({ x: -100, y }, box(-100, y), 98, 18, w, h, [])).toBeUndefined();
+});
+
+it('keeps the injured winner and the fallen defender separate in 3D, even on the same hex', () => {
+  const at = { q: 4, r: 3 }, from = view.units[0].pos;
+  const after = { ...view, units: [{ ...view.units[0], pos: at }] };
+  const events = [battle({ attacker_at: from }), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Scout', at } as Event];
+  const replay = { events, hexes: ['4,3'] };
+  expect(replayCues(replay, after, '3d')).toMatchObject([
+    { text: 'Destroyed', unit: 9, fallen: true, hex: at },
+    { text: '−6', unit: 7, hex: from },
+  ]);
+  expect(replayCues(replay, after)).toEqual([expect.objectContaining({ text: 'Destroyed', unit: null, hex: at })]);
 });

@@ -16,11 +16,14 @@ import { Board, worldToScreen, type Camera } from './view';
 // A unit on its way over a shore: `pos` is already where it is going, while the board draws it on the tile it is crossing. Its badge, the box
 // that takes its clicks, the hole in a flat picture over it and the start of its shot go with what is drawn.
 
+const wheat = vi.hoisted(() => ({ width: 20 }));
+vi.mock('../icons', async (original) => ({ ...await original<object>(), resourceArtSprite: () => wheat }));
 vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
 vi.mock('./combatFxTable', async (original) => ({ ...await original<object>(), drawTableFx: vi.fn() }));
 const getContext = HTMLCanvasElement.prototype.getContext;
 const transforms: number[][] = [];
-const paper = () => new Proxy({
+const paper = (record = {}) => new Proxy({
+  ...record,
   canvas: { width: 1000, height: 600 }, measureText: () => ({ width: 20 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
   createPattern: () => ({ setTransform() {} }), getImageData: () => ({ data: new Uint8ClampedArray(16) }), createImageData: () => ({ data: new Uint8ClampedArray(16) }),
   setTransform: (...m: number[]) => { transforms.push(m); },
@@ -107,24 +110,29 @@ it.each([
   });
 });
 
+const shotScene = (visible: boolean, met = true, over: { seat?: number; turn?: number } = {}) => {
+  const at = hexToPixel(A, HEX_SIZE), cam: Camera = { x: at.x, y: at.y, zoom: 1.25, table: { board: new Board(tableStandIn(6, 6, 0, undefined, true)), lean: 50, turn: 0 } };
+  cam.table!.board.look(cam, W, H);
+  const archer = { id: 7, owner: 1, kind: 'Archer', military: true, siege: false, pos: A, hp: 40, moves_left: 2, max_moves: 2, strength: 10, level: 0, xp: 0 };
+  const shot = { kind: 'arrows', shooter: 7, target: null, from: at, to: { x: at.x + 124.7, y: at.y }, launch: 400, flight: 680, hit: true, city: false, atCity: false, seed: 1 } as unknown as FxShot;
+  const view = {
+    me: 0, team: 0, turn: 5, width: 6, height: 6, finished: false, diplomacy: { met: met ? [0, 1] : [0], strangers: met ? [] : [1], relations: [] },
+    tiles: Array.from({ length: 36 }, (_, i) => ({ explored: true, visible: visible || i !== 14, terrain: 'Plains', owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
+    players: [{ id: 0, name: 'Rome', faction: 'Rome', era: 3, team: 0, alive: true }, { id: 1, name: 'Other', faction: 'Egypt', era: 3, team: 1, alive: true }],
+    units: [], cities: [], barbarian_camps: [], research: { known: [] },
+  } as unknown as PlayerView;
+  const death = { unit: archer, t: 1300, seed: 1 }, ghost = { unit: archer, ...at, alpha: 1, sink: 0, tilt: 0 };
+  const plan = { seat: 0, turn: 5, ...over, stepMs: 280, total: 3000, volley: 1500, hp: new Map(), ghosts: new Map([[7, archer]]), deaths: [death], shots: [shot], clashes: [], moves: new Map(), captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), cueDelay: new Map() } as unknown as CombatPlan;
+  const input = { view, cam, width: W, height: H, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
+    pendingLines: [], pendingMarks: new Map(), rangedTiles: null, seatColor: '#8c3a32', reducedMotion: false, unitPos: new Map(), ghosts: [ghost], fx: { plan, t: 400 } } as unknown as RenderInput, poser = unitPoser();
+  poser.cast(input);
+  input.modeledUnits = poser.pose(input, 1000).places;
+  return { input, at, cam, shot };
+};
+
 it('shoots from the weapon of one who falls later in the turn, and of no one this seat may not see', () => {
-  const shoot = (visible: boolean, met = true, over: { seat?: number; turn?: number } = {}) => {
-    const at = hexToPixel(A, HEX_SIZE), cam: Camera = { x: at.x, y: at.y, zoom: 1.25, table: { board: new Board(tableStandIn(6, 6, 0, undefined, true)), lean: 50, turn: 0 } };
-    cam.table!.board.look(cam, W, H);
-    const archer = { id: 7, owner: 1, kind: 'Archer', military: true, siege: false, pos: A, hp: 40, moves_left: 2, max_moves: 2, strength: 10, level: 0, xp: 0 };
-    const shot = { kind: 'arrows', shooter: 7, target: null, from: at, to: { x: at.x + 124.7, y: at.y }, launch: 400, flight: 680, hit: true, city: false, atCity: false, seed: 1 } as unknown as FxShot;
-    const view = {
-      me: 0, team: 0, turn: 5, width: 6, height: 6, finished: false, diplomacy: { met: met ? [0, 1] : [0], strangers: met ? [] : [1], relations: [] },
-      tiles: Array.from({ length: 36 }, (_, i) => ({ explored: true, visible: visible || i !== 14, terrain: 'Plains', owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
-      players: [{ id: 0, name: 'Rome', faction: 'Rome', era: 3, team: 0, alive: true }, { id: 1, name: 'Other', faction: 'Egypt', era: 3, team: 1, alive: true }],
-      units: [], cities: [], barbarian_camps: [], research: { known: [] },
-    } as unknown as PlayerView;
-    const death = { unit: archer, t: 1300, seed: 1 }, ghost = { unit: archer, ...at, alpha: 1, sink: 0, tilt: 0 };
-    const plan = { seat: 0, turn: 5, ...over, stepMs: 280, total: 3000, volley: 1500, hp: new Map(), ghosts: new Map([[7, archer]]), deaths: [death], shots: [shot], clashes: [], moves: new Map(), captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), cueDelay: new Map() } as unknown as CombatPlan;
-    const input = { view, cam, width: W, height: H, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
-      pendingLines: [], pendingMarks: new Map(), rangedTiles: null, seatColor: '#8c3a32', reducedMotion: false, unitPos: new Map(), ghosts: [ghost], fx: { plan, t: 400 } } as unknown as RenderInput, poser = unitPoser();
-    poser.cast(input);
-    input.modeledUnits = poser.pose(input, 1000).places;
+  const shoot = (...args: Parameters<typeof shotScene>) => {
+    const { input, at, cam, shot } = shotScene(...args);
     vi.mocked(drawTableFx).mockClear();
     draw(paper(), input);
     if (!vi.mocked(drawTableFx).mock.calls.length) return null;
@@ -227,4 +235,28 @@ it('projects a melee gun muzzle at contact with stack and lunge offsets, keeps i
   expect(ghFalling).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
   expect(ghGone).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
   expect(sampleGhost(203, false)).toBeNull();
+});
+
+it('keeps the resource aside through the fall and times the word to the dying unit alone', () => {
+  const { input, at } = shotScene(true);
+  input.view.tiles[14].resource = 'Wheat';
+  input.cues = [{ unit: 7, fallen: true, text: 'Destroyed', tone: 'good', hex: A, alpha: 1, rise: 10 }];
+  const death = input.fx!.plan.deaths[0], ghost = input.ghosts![0];
+  const sample = (t: number, alpha?: number) => {
+    input.fx!.t = t;
+    input.ghosts = alpha == null ? [] : [{ ...ghost, alpha }];
+    const fillText = vi.fn(), drawImage = vi.fn();
+    draw(paper({ fillText, drawImage }), input);
+    return { word: fillText.mock.calls.find(([text]) => text === 'Destroyed'), marker: drawImage.mock.calls.find(([img]) => img === wheat)?.slice(1) };
+  };
+  const waiting = sample(death.t - 1, 1), falling = sample(death.t, 1), fading = sample(death.t + 1, 0.5), gone = sample(death.t + 2);
+  expect(waiting.word).toBeUndefined();
+  expect(falling.word![1]).toBeCloseTo(pieceSpot(input.cam, W, H, at, 40).front.x);
+  expect(falling.word![2]).toBeGreaterThan(pieceSpot(input.cam, W, H, at, 40).front.y);
+  expect(fading.word).toBeUndefined();
+  expect(gone.word).toBeUndefined();
+  expect(waiting.marker).toBeDefined();
+  expect(falling.marker).toEqual(waiting.marker);
+  expect(fading.marker).toEqual(waiting.marker);
+  expect(gone.marker).not.toEqual(waiting.marker);
 });

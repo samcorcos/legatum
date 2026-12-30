@@ -929,15 +929,17 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ? { ...view, tiles: view.tiles.map((tile, i) => moments.hold.resources.has(i) ? { ...tile, resource: null } : tile) }
     : view;
   // The new roster has already lost these units. Keep their space until they actually leave the board.
-  const falling = table ? (inp.ghosts ?? []).map((g) => {
+  const falling = table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn ? (inp.ghosts ?? []).flatMap((g) => {
     const u = g.unit, faction = factionOf.get(u.owner), solid = inp.modeledUnits?.get(u.id);
     const spot = pieceSpot(cam, w, h, solid ?? g, pieceHeight(view, u, faction, solid?.home));
+    if (spot.foot.x < -60 || spot.foot.x > w + 60 || spot.foot.y < -60 || spot.badge.y > h + 60) return [];
     const flag = badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u));
-    return { g, faction, spot, rect: pieceRect(spot, flag, z) };
+    return [{ g, faction, spot, rect: far ? flag : pieceRect(spot, flag, z) }];
   }) : [];
   const resourceCovers = pieces.map((p) => p.rect);
   if (!far) for (const p of falling) resourceCovers.push(p.rect);
-  drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers, solidWorks, resourceCovers, steady('resource'));
+  const medallions: Rect[] | undefined = table && inp.cues?.length ? [] : undefined;
+  drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers, solidWorks, resourceCovers, steady('resource'), medallions);
   // On the table a wonder's name keeps clear of the plates, with the alarm round a city under attack, and of the pieces and pills.
   const named = table && !isFar(hexPx) && landmarksOf(view).length > 0;
   if (named && tableNames.game !== gameOf(view)) tableNames = { game: gameOf(view), spots: new Map() };
@@ -1653,7 +1655,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // Where the turn's damage figures go: placed before the fights are drawn, whose captions keep clear of them.
   const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
   const cues = inp.cues ?? [];
-  const figures = cues.filter((c) => !table || c.unit == null && c.fallen == null).map((c) => {
+  const figures = (table ? cues.filter((c) => c.unit == null) : cues).map((c) => {
     const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
     // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
     const tile = S2(c.hex);
@@ -1664,29 +1666,31 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // A city's figure keeps its place; the others step clear of it.
   const spots = spreadCues(figures, cueSize, bannerCovers);
   if (table && cues.length) {
-    const covers = [...bannerCovers, ...inp.lensAvoid ?? [], ...unitHits.map((u) => u.rect), ...Array.from(tableUnits.values(), (u) => u.rect),
+    const covers = [...bannerCovers, ...(medallions ?? []), ...(inp.lensAvoid ?? []), ...unitHits.map((u) => u.rect),
+      ...Array.from(tableUnits.values(), (u) => u.rect),
       ...figures.map((f, i) => cueBox(f.text, cueSize, spots[i]))];
     ctx.save();
     ctx.font = `700 ${cueSize}px ${FONTS[look].sans}`;
     for (const c of cues) {
-      const id = c.fallen ?? c.unit;
+      const id = c.unit;
       if (id == null) continue;
       let alpha = c.alpha;
-      if (c.fallen != null) {
+      if (c.fallen) {
         // Several blows can land on this hex. Only the fatal one starts the word. Fade it
         // in the first half of the banner's fade so the incoming winner never inherits it.
         const death = fxNow?.plan.deaths.find((d) => d.unit.id === id);
         const ghost = falling.find((p) => p.g.unit.id === id);
-        if (death && fxNow) alpha = fxNow.t < death.t ? 0 : Math.max(0, 2 * (ghost?.g.alpha ?? 0) - 1);
-        else if (!inp.reducedMotion || vc.byTile.has(`${c.hex.q},${c.hex.r}`)) continue;
+        if (death && fxNow) {
+          if (!ghost) continue;
+          alpha = fxNow.t < death.t ? 0 : Math.max(0, 2 * ghost.g.alpha - 1);
+        } else if (!inp.reducedMotion || vc.byTile.has(`${c.hex.q},${c.hex.r}`)) continue;
       }
       const unit = tableUnits.get(id), front = unit?.front ?? S2(c.hex);
       const rect = unit?.rect ?? { ...front, w: 0, h: 0 };
-      const width = ctx.measureText(c.text).width;
-      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers);
+      const at = tableCueSpot(front, rect, ctx.measureText(c.text).width, cueSize, w, h, covers);
       if (!at) continue;
-      const spot = { ...at, down: true, under: at.y };
-      covers.push({ x: at.x - width / 2 - 3, y: at.y - cueSize / 2 - 3, w: width + 6, h: cueSize + 6 });
+      const spot = { x: at.x, y: at.y, down: true, under: at.y };
+      covers.push(at.box);
       figures.push({ cue: { ...c, alpha, rise: 0 }, text: c.text, own: false, spot });
       spots.push(spot);
     }
