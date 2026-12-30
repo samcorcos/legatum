@@ -300,6 +300,45 @@ fn the_last_turn_is_not_too_late_and_the_clock_adds_nothing() {
     );
 }
 
+/// A garrison killed and not replaced frees its city before the terms are read (rules 198).
+#[test]
+fn a_slain_garrison_stops_it() {
+    let mut w = beaten();
+    let at = w.s.cities[&w.b[1]].pos;
+    // Shots hit the city until it has no health left.
+    w.s.cities.get_mut(&w.b[1]).unwrap().hp = 0;
+    let guard = w.s.units_at(at).next().unwrap().id;
+    w.s.units.get_mut(&guard).unwrap().hp = 1;
+    let archer = spawn_unit(&mut w.s, B, UnitKind::Archer, at.neighbor(2));
+    let shot = Order::RangedAttack {
+        unit: archer,
+        target: at,
+    };
+    let (s, events) = turn(&w.s, &[(A, impose(&w.s, B, &w.b[2..3])), (B, shot)]);
+    assert_eq!(owner(&s, w.b[1]), (B, None));
+    assert!(at_war(&s, A, B) && lapsed(&events, A) && imposed(&events) == 0);
+}
+
+/// Terms stopped on the War's last turn leave the deadline to end it, with the deadline's own terms.
+#[test]
+fn stopped_on_the_last_turn_the_deadline_still_brings_peace() {
+    let w = beaten();
+    let (s, _) = turn(&w.s, &[]);
+    let (s, _) = turn(&s, &[]);
+    assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
+    let back = w.b[1];
+    let order = [(A, impose(&s, B, &w.b[2..3]))];
+    let (s, events) = after(&s, &order, |s| {
+        battle::capture_city(s, back, B, &mut Vec::new());
+    });
+    assert!(lapsed(&events, A) && imposed(&events) == 0);
+    assert!(!at_war(&s, A, B));
+    assert_eq!(
+        w.b.iter().map(|c| owner(&s, *c).0).collect::<Vec<_>>(),
+        [A, B, A, A]
+    );
+}
+
 #[test]
 fn a_victory_hold_on_either_side_forbids_it() {
     for holder in [A, B] {
@@ -320,6 +359,28 @@ fn keeping_every_city_ends_the_empire() {
     assert!(!s.player(B).alive);
     assert!(w.b.iter().all(|c| owner(&s, *c) == (A, None)));
     assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 5);
+}
+
+/// `WarFront::last_cities` names an empire exactly when taking every city on the table ends it.
+#[test]
+fn the_table_says_whose_last_cities_are_on_it() {
+    let w = beaten();
+    assert_eq!(front(&w.s, A, B).last_cities, [B]);
+    assert!(front(&w.s, B, A).last_cities.is_empty());
+    // Signed terms end it as surely as imposed ones.
+    let (s, _) = turn(&w.s, &[(A, proposes(&w.s, B, &w.b))]);
+    let (s, _) = turn(&s, &[(B, answer(&s, true))]);
+    assert!(!s.player(B).alive);
+    // C's army holds one: A may impose, but B lives on.
+    let mut w = world();
+    war(&mut w.s, C, B);
+    for (i, c) in w.b.clone().into_iter().enumerate() {
+        take(&mut w.s, c, if i < 3 { A } else { C });
+    }
+    let view = front(&w.s, A, B);
+    assert!(view.impose && view.last_cities.is_empty());
+    let (s, _) = turn(&w.s, &[(A, impose(&w.s, B, &w.b[..3]))]);
+    assert!(s.player(B).alive);
 }
 
 #[test]

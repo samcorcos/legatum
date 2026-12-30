@@ -578,8 +578,12 @@ pub(crate) fn restore_capital(state: &mut GameState, city: CityId) {
     }
 }
 
-fn send_home(state: &mut GameState, city: CityId, events: &mut Vec<Event>) -> Option<SettledCity> {
-    let c = state.cities.get(&city)?;
+pub(crate) fn send_home(
+    state: &mut GameState,
+    city: CityId,
+    events: &mut Vec<Event>,
+) -> Option<SettledCity> {
+    let c = state.cities.get(&city).filter(|c| is_occupied(state, c))?;
     let row = SettledCity {
         city,
         name: c.name.clone(),
@@ -1042,6 +1046,11 @@ pub struct WarFront {
     /// This enemy may impose Peace on the viewer now, as far as the viewer can tell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub imposed_on: bool,
+    /// Enemy empires whose every city is among `cities`: terms that take them all put that empire
+    /// out of the game. A player told so must be told the truth, so this says it even when the
+    /// viewer hasn't seen who holds the rest.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub last_cities: Vec<PlayerId>,
     /// Third teams that could pledge against the viewer if it reached the target, and against the
     /// enemy. The two sides of a Peace are bound by its truce, so neither is named.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1144,8 +1153,18 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
                     })
                     .map(|c| row(c, c.owner, false)),
             );
+            let on_table: BTreeSet<CityId> = cities.iter().map(|c| c.city).collect();
+            let last_cities = (state.players.iter())
+                .filter(|p| p.alive && p.team == enemy)
+                .map(|p| p.id)
+                .filter(|p| {
+                    let owned = |c: &&City| legal_owner(state, c) == *p;
+                    (state.cities.values().filter(owned)).all(|c| on_table.contains(&c.id))
+                })
+                .collect();
             WarFront {
                 enemy,
+                last_cities,
                 mine: weariness_of(state, t, team, enemy, state.turn),
                 theirs: weariness_of(state, t, enemy, team, state.turn),
                 // Overdue once a victory hold that stopped the clock breaks: then it is this turn.

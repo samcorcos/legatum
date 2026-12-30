@@ -12,7 +12,7 @@ import { withThe } from './resources';
 import { allianceTerms, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
-import { limitedWarLines, ownedCityCount, settlementTerms } from './limitedWars';
+import { actHeadline, limitedWarLines, ownedCityCount, settlementTerms } from './limitedWars';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, WarCall } from './types';
 
 export const treatyName = (p: Pick<PeaceProposal, 'kind'>) => treatyLabel(p.kind);
@@ -322,7 +322,7 @@ export function offerForecast(p: PeaceProposal, view: PlayerView, accept: Diplom
 
 /** The offer's headline names its proposer; the scope line gives the pairwise effect. */
 export function offerHeadline(p: PeaceProposal, view: PlayerView): string {
-  return incomingOfferHeadline(empireTitle(view, p.from), p);
+  return actHeadline(view, p) ?? incomingOfferHeadline(empireTitle(view, p.from), p);
 }
 
 export const TEAMMATE_RULE = "Teammates share diplomacy. If teammates give conflicting orders, the lower-numbered seat's order is used and the other is dropped.";

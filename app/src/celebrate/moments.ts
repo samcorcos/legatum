@@ -1,5 +1,6 @@
+import { cityChangedHands, cityReturn } from '../cityChanges';
 import type { UnitIntroCard } from './unitIntroModel';
-import { upperFirst, verbFor } from '../plural';
+import { pluralName, upperFirst, verbFor } from '../plural';
 import type { NamingCard } from './naming';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, RULES, techName, isGreatWork, itemName, wallLevelLabel, isNoGoldPlayer } from '../data';
@@ -7,7 +8,7 @@ import { isIndustryMode } from '../industry';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
-import { empireLocation, empireNameOf, empireOfPlayer, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
+import { empireLocation, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
 import { isBarbarian } from '../barbarians';
 import { distance, fromOffset, hexAt, hexEq } from '../hex';
 import { turnsWord } from '../victoryHold';
@@ -21,7 +22,7 @@ import { KEPT, ownHeldWith, vpCardFor, type VpCard, type VpGain } from './vpCard
 import { WONDER_INFO, wonderArt, wonderBonusSentence, wonderDiscoveryLine, wonderRewardText } from '../wonders';
 import { isAircraft, readyNotice } from '../airText';
 import { revealedByTech, withThe } from '../resources';
-import { isOccupied } from '../limitedWars';
+import { isOccupied, offerAct } from '../limitedWars';
 import { LOSSES_KICKER, LOSSES_TIER, lossesCard, type LossEntry } from './losses';
 import { GOAL_CITY_ICON, tombSites } from '../goalCities';
 
@@ -118,7 +119,7 @@ export const treatyUpkeep = (t: TreatyCard | undefined): string | null =>
  * An offer between the viewer's team and another that was accepted at `index` (core `ProposalAccepted`,
  * then `GoldGiven` when its deal moved Gold, then the treaty's own event): one small card, never a takeover.
  */
-export function treatyMoment(events: readonly Event[], index: number, viewer: PlayerId, after: PlayerView): Omit<Moment, 'id' | 'eventIndex' | 'owner' | 'faction' | 'partner'> | null {
+export function treatyMoment(events: readonly Event[], index: number, viewer: PlayerId, after: PlayerView, before: PlayerView | null = null): Omit<Moment, 'id' | 'eventIndex' | 'owner' | 'faction' | 'partner'> | null {
   const e = events[index];
   if (e?.type !== 'ProposalAccepted') return null;
   const p = e.proposal;
@@ -143,11 +144,16 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
   const peace = kind === 'Peace' ? events.slice(index + 1).flatMap((x) => x.type === 'PeaceEstablished' ? [x.relation] : [])
     .find((r) => [r.a, r.b].includes(other) && [r.a, r.b].includes(after.team)) : undefined;
   const imposed = !!p.settlement?.imposed, onUs = imposed && p.to === after.team;
-  const effect = onUs ? 'All your cities were occupied, so you couldn’t refuse.' : kind === 'Peace' ? (peace ? `No War between you through turn ${peace.guarantee_until - 1}.` : 'The war between you is over.')
+  // Limited wars: terms that took a team's last city ended it, read on the board they were signed on.
+  const act = before ? offerAct(before, p) : 'offer', over = act === 'annex' || act === 'surrender';
+  const theyAre = `${upperFirst(name)} ${pluralName(empireTitle(after, other)) ? 'are' : 'is'}`;
+  const effect = over && p.to === other ? `${theyAre} out of the game.` : act === 'surrender' ? 'You have no city left: you are out of the game.' : onUs ? 'All your cities were occupied, so you couldn’t refuse.' : kind === 'Peace' ? (peace ? `No War between you through turn ${peace.guarantee_until - 1}.` : 'The war between you is over.')
     : kind === 'Alliance' ? 'You defend each other, share sight and cross each other’s borders.'
     : kind === 'Trade' ? 'Trade terms are now active; borders and relations are unchanged.'
     : 'Your units may enter each other’s land.';
-  const title = onUs ? `Peace imposed by ${name}` : imposed ? `Peace imposed on ${name}` : `${kind === 'OpenBorders' ? 'Open Borders' : kind === 'Trade' ? 'Trade deal' : kind} with ${name}`;
+  const title = act === 'annex' ? (onUs ? `${upperFirst(name)} annexed you` : `You annexed ${name}`)
+    : act === 'surrender' ? (p.to === other ? `${upperFirst(name)} surrendered` : `You surrendered to ${name}`)
+    : onUs ? `Peace imposed by ${name}` : imposed ? `Peace imposed on ${name}` : `${kind === 'OpenBorders' ? 'Open Borders' : kind === 'Trade' ? 'Trade deal' : kind} with ${name}`;
   // The Alliance upkeep that starts now, priced as Diplomacy prices it (one Gold a turn per city, minimum one). Why it is
   // waived stays in Diplomacy: at 1000x600 a second line is cut off by the card.
   const upkeep = kind !== 'Alliance' || isNoGoldPlayer(after) ? undefined : upkeepWaiver(after, other) ? 0 : allianceTerms(after.cities.filter((c) => c.owner === viewer && !isOccupied(c)).length).upkeep;
@@ -652,7 +658,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           ] });
         break;
       }
+      case 'CityLiberated':
       case 'CityCaptured': {
+        if (!cityChangedHands(e, events, team.has(e.to) ? 'to' : 'from')) break;
+        const returned = cityReturn(e, events);
+        if (returned && (!team.has(e.from) || team.has(returned.to))) break;
         // The held capital point has its own Tier A card for every viewer.
         if (events.some((x) => x.type === 'CapitalTaken' && x.capital === e.city) && team.has(e.to)) break;
         // The fall of Constantinople is told once, by its own card, not once for each city it took.
@@ -665,7 +675,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const lost = events.flatMap((x) => x.type === 'GreatWorkLost' && x.player === e.from ? [x] : []);
         const here = (b: string) => after.tiles.some((t) => t.landmark?.city === e.city && t.landmark.building === b);
         const works = (team.has(e.to) && !team.has(e.from) ? taken : team.has(e.from) && !team.has(e.to) ? lost : []).filter((w) => here(w.building));
-        if (works.length) {
+        if (works.length && !returned) {
           const gain = team.has(e.to);
           const names = works.map((w) => BUILDING_NAME[w.building]);
           push(i, gain ? e.to : e.from, { tier: gain ? 'legendary' : 'major', at: city?.pos ?? null, title: names.join(' and '), kicker: gain ? 'World wonder regained' : 'World wonder lost', place: cityName(e.city),
@@ -687,8 +697,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         } else if (team.has(e.from) && !team.has(e.to)) {
           // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
           const point = events.some((x) => x.type === 'CapitalLost' && x.capital === e.city && x.player === e.from);
-          push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}Taken by ${nameOf(e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
-            lore: 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
+          push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}${returned ? 'Returned to' : 'Taken by'} ${nameOf(returned?.to ?? e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
+            lore: returned ? 'The garrison died and no replacement arrived.' : 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
             deltas: point ? [{ counter: 'vp', amount: -1 }] : [], loss: true, emblem: 'captured' });
         }
         break;
@@ -766,7 +776,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       }
       // A treaty took effect for your team (Peace, an Alliance, Open Borders), with any Gold its deal moved.
       case 'ProposalAccepted': {
-        const card = treatyMoment(events, i, viewer, after);
+        const card = treatyMoment(events, i, viewer, after, before);
         if (card) push(i, viewer, card);
         break;
       }

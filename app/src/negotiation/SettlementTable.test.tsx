@@ -7,6 +7,8 @@ import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { DealPage } from '../mobile/pages/race/DealPage';
 import { useGame } from '../store';
 import type { ClaimView, PeaceProposal, PlayerView, WarFront } from '../types';
+import { DiplomacyPanel } from '../ui/DiplomacyPanel';
+import { PeaceTalksLayer, RaceLayer } from '../mobile/pages/race/RaceLayer';
 import { PeaceTalks } from './PeaceTalks';
 
 let container: HTMLDivElement, root: Root, view: PlayerView;
@@ -71,7 +73,7 @@ it.each(shells)('%s: gives a long list back at once', (_, open) => {
 it.each(shells)('%s: tells the beaten side, whose own offer stays an ordinary one', (_, open) => {
   war({ imposed_on: true, cities: [city(12, 0, 2)] });
   open();
-  expect(tid('settle-impose').textContent).toMatch(/may impose Peace this turn\. You can’t refuse\./);
+  expect(tid('settle-impose').textContent).toMatch(/may impose Peace this turn\. Retake one city to stop it\.$/);
   expect(tid('settlement-propose').textContent).toBe('Offer Peace');
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [12] }]);
@@ -104,7 +106,65 @@ it('phone: answers a plain Peace offer with a demand for a city', () => {
   act(() => tid('deal-ask-city').click());
   expect(tid('settlement-propose').disabled).toBe(true);
   act(() => tid('settle-13').querySelector('button')!.click());
-  expect(tid('settlement-propose').textContent).toBe('Send counter-offer');
+  expect(tid('settlement-propose').textContent).toBe('Send demands');
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [13] }]);
+});
+
+// From the rival's page to the queued order, whatever closes the ordinary offer.
+const empirePage = (shell: string) => act(() => {
+  useGame.setState({ views: [view], diplomacyOpen: true, diplomacyTeam: 1, vpExpanded: true });
+  root.render(shell === 'desktop' ? <><DiplomacyPanel /><PeaceTalks /></> : <><RaceLayer view={view} /><PeaceTalksLayer view={view} storyHolds={false} /></>);
+});
+const onScreen = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+const deadline = 'Peace comes at the end of this turn: it’s too late for an offer';
+const sent = { id: 9, from: 0, to: 1, proposer: 0, kind: 'Peace', created_turn: 1, respond_by: 4, relation_version: 0 } as PeaceProposal;
+it.each((['desktop', 'phone'] as const).flatMap((shell) => [
+  [shell, 'on the War’s last turn', deadline, [], 0], [shell, 'over your own open offer', 'An offer is already outstanding.', [sent], 0],
+  // Player 1 is your teammate.
+  [shell, 'for the cities a teammate holds', deadline, [], 1],
+] as const))('%s: imposes Peace %s', (shell, _, blocked, proposals, holder) => {
+  war({ impose: true, cities: [city(10, 2, holder), city(11, 2, holder)] });
+  view.diplomacy.actions[0]!.blocked_reason = blocked;
+  view.diplomacy.proposals = [...proposals];
+  empirePage(shell);
+  expect(onScreen('make-deal').disabled).toBe(false);
+  expect(onScreen('make-deal-why')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/Not now:[^.]*Peace/);
+  act(() => onScreen('make-deal').click());
+  act(() => onScreen('settlement-propose').click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10, 11], impose: true }]);
+});
+
+it('phone: the empire page shows the queued terms, with Cancel', () => {
+  war({ impose: true, cities: [city(10, 2, 0)] });
+  useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: 1, cities: [10], impose: true }]] });
+  empirePage('phone');
+  expect(onScreen('empire-queued-offer').textContent).toContain('Impose Peace on');
+  act(() => onScreen('empire-queued-offer').querySelector('button')!.click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+});
+
+it.each(shells)('%s: the title, button and forecast follow the terms', (_, open) => {
+  war({ impose: true, last_cities: [2], cities: [city(10, 2, 0), city(11, 2, 0)] });
+  view.players = view.players.filter((p) => p.team !== 1 || p.id === 2);
+  useGame.setState({ views: [view] });
+  open();
+  const send = () => tid('settlement-propose').textContent!;
+  expect(send()).toMatch(/^Annex /);
+  expect(container.textContent!.split(send()).length).toBeGreaterThan(2);
+  expect(tid('settle-fallen').textContent).toMatch(/ out of the game\.$/);
+  giveBack(11);
+  expect(send()).toBe('Impose Peace');
+  expect(tid('settle-fallen')).toBeNull();
+});
+
+it('desktop: a refused demand for their last city still sends, and a title names it', () => {
+  war({ last_cities: [2], cities: [city(10, 2, 0)] });
+  view.players = view.players.filter((p) => p.team !== 1 || p.id === 2);
+  useGame.setState({ views: [view], client: Object.assign(useGame.getState().client!, { settlementAnswer: () => false }) });
+  desktop();
+  expect(container.querySelector('h1')!.textContent).toMatch(/^Demand .+ surrender$/);
+  expect(tid('settle-fallen').textContent).toMatch(/ out of the game\.$/);
+  expect(tid('settlement-propose').textContent).toBe('Send anyway');
 });

@@ -34,6 +34,7 @@ pub(super) fn fought(e: &Event) -> bool {
         Event::Battle { .. }
             | Event::UnitDestroyed { .. }
             | Event::CityCaptured { .. }
+            | Event::CityLiberated { .. }
             | Event::CityRazed { .. }
             | Event::CityLooted { .. }
     )
@@ -684,6 +685,7 @@ pub(super) fn plan_for(
     // Captures: when the taker's unit arrives in the city (else at the end of the moves).
     for e in events {
         let (city, taker, pos, razed, ordered) = match e {
+            Event::CityLiberated { city, to, at, .. } => (*city, *to, Some(*at), false, false),
             Event::CityCaptured { city, to, .. } => {
                 (*city, *to, cities.get(city).map(|c| c.pos), false, false)
             }

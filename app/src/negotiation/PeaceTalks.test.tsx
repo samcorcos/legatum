@@ -157,7 +157,7 @@ it('a plain Peace offer can be answered with a demand for a city, and never wipe
   render();
   act(() => useGame.setState({ views: [beta(theirs)], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
   act(() => demand().click());
-  expect(send().textContent).toBe('Send counter-offer');
+  expect(send().textContent).toBe('Send demands');
   // Their offer goes and comes back while the demand is drafted: it stays.
   for (const now of [[], theirs]) {
     act(() => useGame.setState({ views: [beta(now)] }));

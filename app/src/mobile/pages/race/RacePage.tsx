@@ -27,6 +27,7 @@ import { isScoreGame, ledgerName, ordinal, teamScores, thousands } from '../../.
 import { RULES } from '../../../data';
 import { AnsweredLine, EndedNote, useEnded } from './OfferSheet';
 import { DealNotes, DealPrice, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
+import { actHeadline } from '../../../limitedWars';
 import { possessiveName, upperFirst, verbFor } from '../../../plural';
 import { withThe } from '../../../resources';
 import { PhoneMissions } from './PhoneMissions';
@@ -221,7 +222,7 @@ function QuickDeals({ view, onAnswer }: { view: PlayerView; onAnswer: (id: numbe
   const sections = quickDealSections(rows, kinds);
   const endedLine = useEnded(view);
   const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: callHeadline(c, view), answer: (yes: boolean) => queuedCallText(yes, c, view), kind: 'War' as const, ended: endedLine.call(c) })),
-    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${upperFirst(withThe(empireTitle(view, p.from)))} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, answer: (yes: boolean) => `${yes ? 'Accept' : 'Decline'} ${possessiveName(withThe(empireTitle(view, p.from)))} ${treatyLabel(p.kind)} offer`, kind: p.kind ?? ('Peace' as const), ended: endedLine.offer(p) }))];
+    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: actHeadline(view, p) ?? `${upperFirst(withThe(empireTitle(view, p.from)))} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, answer: (yes: boolean) => `${yes ? 'Accept' : 'Decline'} ${possessiveName(withThe(empireTitle(view, p.from)))} ${treatyLabel(p.kind)} offer`, kind: p.kind ?? ('Peace' as const), ended: endedLine.offer(p) }))];
   // Your queued answer to one: its line with Cancel in the place of the Answer row.
   const answered = (id: number) => view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
   const counters = orders.filter((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty');

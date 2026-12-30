@@ -249,8 +249,11 @@ describe('one decision at a time', () => {
     // Limited wars: the first occupation says whose the city is, and points at the Peace that settles it.
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
     const occupied = advisorSuggestion(ctx(), seen, []);
-    expect(occupied?.why).toBe(`You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot.`);
+    expect(occupied?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
     expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
+    const tired = { total: 0, turns: 0, units: 0, cities: 0 };
+    view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
+    expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);
     delete view.diplomacy.limited;
     expect(advisorSuggestion(ctx(), [...seen, 'garrisonLock'], [])?.id).not.toBe('garrisonLock');
     expect(advisorSuggestion({ ...ctx(), techOpen: true }, seen, [])?.id).not.toBe('garrisonLock');

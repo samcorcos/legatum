@@ -1,7 +1,9 @@
 // Limited wars (Beta): the settlement being drafted on the peace table, desktop and phone.
 import { useMemo, useState } from 'react';
 import { queueDiplomacy } from './diplomacy';
-import { backlash, ours, settlementSpeaker, type Backlash } from './limitedWars';
+import { actButton, actTitle, backlash, fallenLines, ourAct, ours, settlementSpeaker, type Backlash } from './limitedWars';
+import { empireTitle } from './empires';
+import { withThe } from './resources';
 import { useGame } from './store';
 import type { CityId, ClaimView, DiplomaticAction, Order, PeaceProposal, PlayerView, WarFront } from './types';
 
@@ -24,6 +26,10 @@ export interface SettlementDraft {
   unchanged: boolean;
   /** They have no free city: these terms need no signature. */
   impose: boolean;
+  /** What these terms are called, and the button that sends them. */
+  title: string; button: string;
+  /** The empires they put out of the game, a line each. */
+  fallen: string[];
   propose(): boolean;
 }
 
@@ -51,7 +57,13 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   const blocked = view.finished ? 'The game is over' : impose ? null : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
   // A plain Peace offer moves no city.
   const unchanged = !impose && !!offer && [...(theirs ?? [])].sort((a, b) => a - b).join(',') === key;
+  const act = ourAct(view, { to: front.enemy, cities, impose });
+  // A counter-offer that asks for nothing is still named as one.
+  const countering = !!offer && !impose;
+  const title = countering && act !== 'surrender' ? `Your counter-offer to ${withThe(empireTitle(view, front.enemy))}` : act === 'offer' ? `Peace with ${withThe(empireTitle(view, front.enemy))}` : actTitle(view, front.enemy, act);
+  const button = countering && act === 'offer' ? 'Send counter-offer' : actButton(view, front.enemy, act);
   return {
+    title, button, fallen: fallenLines(view, front.enemy, { cities, claims: front.cities ?? [], proposer: view.me }).map((l) => l.text),
     front, held, lost, others, cities, answer, action, blocked, unchanged, impose,
     toggle: (city) => setCities((now) => (now.includes(city) ? now.filter((c) => c !== city) : [...now, city])),
     set: (next) => setCities([...next]),
@@ -67,7 +79,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
 }
 
 /** When an imposed Peace takes effect. */
-export const IMPOSE_WHEN = 'Peace comes when you end the turn, unless one of their cities is won back first.';
+export const IMPOSE_WHEN = 'Your terms apply when you end the turn, unless they have a free city by then.';
 
 const withCity = (city: CityId | undefined, cities: CityId[]) => (city === undefined || cities.includes(city) ? cities : [...cities, city]);
 const lowerThe = (name: string) => name.replace(/^The /, 'the ');

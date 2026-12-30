@@ -368,6 +368,7 @@ it("targets desktop Diplomacy and the shell's race pill", () => {
   const step = { instruction: 'Make Peace with Switzerland in Diplomacy to free your garrison.', target: { kind: 'control' as const, name: 'diplomacy' as const } };
   expect(stepInstruction(step, toggle)).toBe('Open Rivals, then make Peace with Switzerland in Diplomacy to free your garrison.');
   expect(stepInstruction({ ...step, instruction: 'Offer Peace to Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then offer Peace to Switzerland in Diplomacy.');
+  expect(stepInstruction({ ...step, instruction: 'Impose Peace on Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then impose Peace on Switzerland in Diplomacy.');
   collapsed.unmount();
 
   const open = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);

@@ -3,7 +3,7 @@
 // phone uses (settlementDraft.ts). With an offer of theirs open it is your counter-offer; with no free city left to them, it
 // imposes Peace.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { answerWindow, backlashText, imposeText, noDealText, ours, settlementSpeaker, settlementTerms, type Backlash } from '../limitedWars';
+import { answerWindow, backlashText, fallenLines, garrisonsText, imposeText, noDealText, ours, settlementSpeaker, settlementTerms, type Backlash } from '../limitedWars';
 import { IMPOSE_WHEN, settlementVerdict, useSettlementDraft, type SettlementAnswer } from '../settlementDraft';
 import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../diplomacyTerms';
 import { empireMembers, empireTitle } from '../empires';
@@ -98,7 +98,10 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
     if (asking) useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: offer!.id } });
     else { d.set(offer!.settlement?.cities ?? []); setReturned(true); }
   };
-  const verdict = settlementVerdict(d, They), imposing = imposeText(view, front);
+  const verdict = settlementVerdict(d, They), imposing = imposeText(view, front), garrisons = garrisonsText(view, front);
+  // The empires these terms put out of the game: theirs as they wrote them, or yours.
+  const fallen = reading ? (offer.settlement ? fallenLines(view, team, { ...offer.settlement, proposer: offer.proposer }).map((l) => l.text) : []) : d.fallen;
+  const at = d.title.indexOf(them);
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!reading) focusStep(primary.current); }, []);
   const send = () => { if (!d.propose()) return; if (offer) markAnswered(offer.id); close(); };
@@ -112,7 +115,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   };
 
   return <Table view={view} team={team} tone="peace" label={offer ? `Peace talks with ${them}` : `Peace with ${them}`} testId={offer ? 'peace-talks' : 'deal-table'} onClose={close}
-    titleId="answer-headline" title={reading ? offerHeadline(offer, view) : <>{d.impose ? 'Impose Peace on' : offer ? 'Your counter-offer to' : 'Peace with'} {keepNameTogether(them)}</>}
+    titleId="answer-headline" title={reading ? offerHeadline(offer, view) : at < 0 ? d.title : <>{d.title.slice(0, at)}{keepNameTogether(them)}{d.title.slice(at + them.length)}</>}
     facts={<>{reading && lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}{facts.map((f) => <span key={f} className="nt-fact">{f}</span>)}<NoDealFact view={view} front={front} draft={d.blocked || d.unchanged || d.impose ? undefined : d.cities} />
       {reading && <Tip className="nt-fact" content={<Terms items={effects} />}><span>What Peace does</span></Tip>}</>}
     us={<><WearinessStat who="You" w={front.mine} /><ArmyStat view={view} team={view.team} /><ConquestStat view={view} team={view.team} b={mine} /></>}
@@ -121,19 +124,20 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
       {starts.length > 1 && <div className="nt-pacts nt-starts" role="group" aria-label="Quick treaties">{starts.map((t) => <Tip key={t.label} as="div" content={`Your conquests would count ${t.conquests}.`}><button type="button" className={`nt-pact${t.on ? ' on' : ''}`} aria-pressed={t.on} onClick={() => d.set(t.cities)}>
         <span><b>{t.label}</b>{(t.answer === 'yes' || t.answer === 'no') && <small className={t.answer}>{t.answer === 'yes' ? 'They would sign' : 'They refuse'}</small>}</span></button></Tip>)}</div>}
       <div className="nt-halves">{half(false)}{half(true)}</div>
-      {imposing && !d.impose && <p className="nt-strip hot long" data-testid="settle-impose"><Icon name="ui-alert" size={14} />{imposing}</p>}
+      {imposing && !d.impose && <p className="nt-strip hot long"><Icon name="ui-alert" size={14} /><span><span data-testid="settle-impose">{imposing}</span>{garrisons && <small data-testid="settle-garrisons">{garrisons}</small>}</span></p>}
       <BacklashNote view={view} sides={[mine, theirs].filter((b) => !!b)} />
       <section className="nt-foot" aria-label="Their answer">
         {d.impose ? <Answer tone="yes" head="They can’t refuse"><span data-testid="settle-impose">All their cities are occupied.</span></Answer>
           : verdict ? <Answer tone={verdict.tone === 'muted' ? undefined : verdict.tone} testId="deal-verdict" head={verdict.text}>
             {refused ? fixes[0]?.reason ?? 'They won’t sign any Peace this turn.' : undefined}</Answer>
             : d.unchanged && <Answer head="This is their offer">{gold.map((t) => `${t.text} `)}{offer && `Answer by turn ${offer.respond_by}. `}Move a city to make a counter-offer.</Answer>}
+        {fallen.map((line) => <p key={line} className="nt-fallen" data-testid="settle-fallen">{line}</p>)}
         {reading && accept?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">Can’t accept now: {sentence(accept.blocked_reason)}</p>}
         {d.blocked && <p className="nt-blocked">{d.blocked}</p>}
         {reading ? <ReplyActs id={offer.id} accept={accept} decline={decline} returned={returned} onAnswer={reply} onLater={close} /> : <div className="nt-acts">
           {fixes.map((f, i) => <Act key={f.label} ref={i ? undefined : primary} primary={!i} data-testid="settle-fix" onClick={() => { d.set(f.cities); primary.current?.focus({ preventScroll: true }); }}>{f.label}</Act>)}
           <Act ref={fixes.length ? undefined : primary} primary={!refused} className={`btn nt-act ${refused ? 'nt-link' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>
-            {d.impose ? 'Impose Peace' : refused ? 'Offer anyway' : offer ? 'Send counter-offer' : 'Offer Peace'}</Act>
+            {!refused ? d.button : d.button === 'Offer Peace' ? 'Offer anyway' : 'Send anyway'}</Act>
           {offer && !d.impose && <Act data-testid="answer-back" onClick={back}>Back to their offer</Act>}
         </div>}
         {!d.blocked && !d.unchanged && <Tip as="div" className="nt-window" content={d.impose ? IMPOSE_WHEN : answerWindow(front, them)}><span data-testid="deal-window">{d.impose ? IMPOSE_WHEN : offer ? 'Sending a counter-offer ends their offer.' : <>Sent when you end the turn.<span className="sr-only"> {answerWindow(front, them)}</span></>}</span></Tip>}

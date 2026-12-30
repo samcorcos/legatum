@@ -8,6 +8,7 @@ import { replyReason, replyScore } from './diplomaticReplies';
 import type { Event, Order, PeaceProposal, PlayerView, TeamId } from './types';
 import { diplomacySlot, incomingOffers, sameDiplomaticAction, treatyLabel } from './diplomacy';
 import { declaredWarTeams, empireTitle } from './empires';
+import { ourAct } from './limitedWars';
 import { possessiveName } from './plural';
 import { withThe } from './resources';
 
@@ -79,7 +80,10 @@ export function recentOfferOutcomes(view: PlayerView, reports: readonly { events
 function queuedNoun(view: PlayerView, order: Order): string {
   switch (order.type) {
     case 'ProposeTreaty': return `your ${treatyLabel(order.kind)} offer`;
-    case 'ProposeSettlement': return order.impose ? 'imposing Peace' : 'your Peace offer';
+    case 'ProposeSettlement': {
+      const act = ourAct(view, order), them = withThe(empireTitle(view, order.to));
+      return act === 'annex' ? `annexing ${them}` : act === 'impose' ? 'imposing Peace' : act === 'surrender' ? `your demand for ${possessiveName(them)} surrender` : act === 'demand' ? 'your demands' : 'your Peace offer';
+    }
     case 'DeclareWar': return 'your declaration of War';
     case 'BreakTreaty': return order.agreement === 'OpenBorders' ? 'closing the borders' : 'leaving the Alliance';
     case 'RespondToProposal': {

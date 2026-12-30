@@ -122,7 +122,8 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-backlash > * > span { display: flex; align-items: center; justify-content: center; gap: 9px; }
 .nt-backlash > .hot, .nt-strip.hot { background: #7e2517; color: #fff; }
 .nt-strip.long { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 18px; }
-.nt-strip.long > * { flex: none; }
+.nt-strip.long > svg { flex: none; }
+.nt-strip.long small { display: block; font-weight: 400; font-size: inherit; }
 .nt-faces { display: inline-flex; align-items: center; }
 .nt-faces > * + * { margin-left: -7px; }
 .nt-faces > b { margin-left: 5px; }
@@ -152,6 +153,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-window:empty { display: none; }
 .nt-window { font-size: 12.5px; color: var(--ink-2); }
 .nt-blocked { font-weight: 600; color: var(--bad); }
+.nt-fallen { font-weight: 600; }
 .nt-joins { display: flex; gap: 7px; align-items: center; font-weight: 600; color: var(--bad); }
 
 /* A War: what happens, and one decision */

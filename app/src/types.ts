@@ -72,6 +72,8 @@ interface AssaultGarrison {
  * the garrison). Numbers come from core; the card only words them.
  */
 export interface CityAssaultForecast {
+  liberated_to?: PlayerId;
+  garrison_at_risk?: boolean;
   /** Gold if melee takes the city after ranged fire. Older hosts omit this. */
   sack_gold?: number;
   /** Attacks pooled, this one included. */
@@ -986,6 +988,8 @@ export interface WarFront {
   joiners?: TeamId[]; enemy_joiners?: TeamId[];
   /** The viewer may impose Peace now, and the enemy may on the viewer, as far as the viewer can tell. */
   impose?: boolean; imposed_on?: boolean;
+  /** Enemy empires whose every city is in `cities`: taking them all puts that empire out of the game. */
+  last_cities?: PlayerId[];
 }
 /** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
@@ -1512,6 +1516,7 @@ export interface EmpireHistory {
 
 export type Chronicle =
   | { kind: 'Founded'; turn: number; player: PlayerId; city: string }
+  | { kind: 'Liberated'; turn: number; by: PlayerId; from: PlayerId; city: string }
   | { kind: 'Captured'; turn: number; by: PlayerId; from: PlayerId; city: string }
   | { kind: 'Razed'; turn: number; by: PlayerId; from: PlayerId; city: string; ordered?: boolean; bombed?: boolean }
   | { kind: 'War'; turn: number; a: TeamId; b: TeamId; by?: TeamId | null }
@@ -1713,6 +1718,7 @@ export type Event =
   | { type: 'CityFounded'; city: CityId; owner: PlayerId; name: string; at: Hex }
   | { type: 'CityGrew'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
+  | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex }
   /** `decisive` (also on `CityRazed`): your team's blow took the last city of an empire eliminated this turn. Core decides it from the full log. */
   | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: true }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
@@ -1807,6 +1813,10 @@ export type Event =
 // ---- forecast.rs ----
 
 export interface BattleForecast {
+  /** City forecast including other accepted strikes, attached by warForecast for the air picker. */
+  air_assault?: CityAssaultForecast;
+  liberated_to?: PlayerId;
+  garrison_at_risk?: boolean;
   ranged: boolean;
   attacker_strength: Breakdown;
   defender_strength: Breakdown;
