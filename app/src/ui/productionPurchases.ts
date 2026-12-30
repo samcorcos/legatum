@@ -470,11 +470,11 @@ export function liveResourceBlocker(view: PlayerView, city: CityView, option: Pr
 }
 
 /**
- * The Gold left once this turn's purchases are paid. Core pays unit and Siege upgrades and city
- * purchases before Byzantium's Buy a city and Gold gifts; aircraft upgrades come after both.
+ * The Gold left once this turn's purchases are paid: unit and Siege upgrades, city purchases, then aircraft
+ * upgrades. Core pays all of them before Gold gifts and treaty payments, which wait until combat is over.
  */
 export function goldAfterPurchases(view: PlayerView, orders: readonly Order[], errors: OrderError[] = []): number {
-  const paid = pendingSpend(view, [...orders], errors).entries.filter((entry) => phase(entry.order) < 2);
+  const paid = pendingSpend(view, [...orders], errors).entries;
   return view.economy.gold - paid.reduce((n, entry) => n + entry.gold, 0);
 }
 

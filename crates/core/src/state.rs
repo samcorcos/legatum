@@ -575,11 +575,6 @@ pub struct Unit {
     pub fortify: i32,
     /// Moved or fought this turn (no healing).
     pub acted: bool,
-    /// Ordered to disband this turn: it fights this turn's combat like any other unit and leaves
-    /// after it (`rules::units::leave_disbanded`). Set only while a
-    /// turn resolves or is projected.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub disbanding: bool,
     /// Creation turn is an owner-known fact, persisted so AI commitment deadlines
     /// survive save/load. Starting units use turn one.
     #[serde(

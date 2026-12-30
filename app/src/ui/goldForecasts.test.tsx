@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { freeGold, offerGoldForecast } from '../deals';
+import { freeGold, offerGoldForecast, queuedGift } from '../deals';
 import { withoutOrdersTo } from '../diplomacy';
 import { GiftControl, giftForecast } from './GiveGold';
 import { buyChoice } from './CityBuy';
@@ -33,8 +33,11 @@ describe('Gold left for gifts, offers and Buy a city', () => {
   it('takes off this turn\'s purchases, which core pays first', () => {
     expect(freeGold(view(200), [upgrade])).toBe(100);
     expect(giftForecast(view(200), 1, 50, [upgrade]).keep).toBe(50);
-    // An aircraft upgrade is paid after gifts, in the ranged phase.
-    expect(freeGold(view(200), [{ type: 'UpgradeAircraft', plane: 9 }])).toBe(200);
+    // An aircraft upgrade is paid in the ranged phase: before gifts, after Buy a city.
+    const air: Order = { type: 'UpgradeAircraft', plane: 9 };
+    expect(freeGold(view(200), [air])).toBe(120);
+    expect(queuedGift(view(200), 1, [{ type: 'GiveGold', to: 1, amount: 200 }, air])).toEqual({ promised: 200, arrives: 120 });
+    expect(buyChoice(view(400), view(400).cities[0] as CityView, [air])?.reason ?? null).toBeNull();
   });
 
   it('checks Buy a city against what this turn\'s purchases leave', () => {

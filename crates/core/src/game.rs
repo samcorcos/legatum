@@ -144,7 +144,6 @@ pub fn unit_with_id(
         record: Default::default(),
         fortify: 0,
         acted: false,
-        disbanding: false,
         attack_revealed_to: Default::default(),
         attack_revealed_turn: None,
         attack_revealed_at: None,

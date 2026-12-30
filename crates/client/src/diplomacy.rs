@@ -454,7 +454,7 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         .sum()
 }
 
-/// The Gold left to promise: the treasury less this turn's purchases (unit upgrades, items, tiles and Siege upgrades),
+/// The Gold left to promise: the treasury less this turn's purchases (unit and aircraft upgrades, items and tiles),
 /// paid before gifts (`gifts::apply_gifts`), and what queued orders already promise (TS `freeGold`, whose
 /// `goldAfterPurchases` counts the same purchases).
 pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
@@ -463,7 +463,10 @@ pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         .filter(|o| {
             matches!(
                 o,
-                Order::UpgradeUnit { .. } | Order::BuyItem { .. } | Order::BuyTile { .. }
+                Order::UpgradeUnit { .. }
+                    | Order::UpgradeAircraft { .. }
+                    | Order::BuyItem { .. }
+                    | Order::BuyTile { .. }
             )
         })
         .cloned()

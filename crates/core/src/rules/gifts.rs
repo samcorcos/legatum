@@ -6,8 +6,8 @@
 //! It moves after combat and elimination, so the giver's own purchases this turn are paid first, a
 //! treasury cannot be hidden from the empire taking a city this turn (the Swiss capture bounty),
 //! and the gift is capped at the Gold left then; the teammate can spend it from next turn. An
-//! empire eliminated this turn gives nothing. Gifts resolve in player-id order, then in each giver's order list. The AI gives Gold
-//! only with deals on (`legatum_ai` `deals.rs`, coalition Gold).
+//! empire eliminated by the fighting gives nothing. Gifts resolve in player-id order, then in each
+//! giver's order list. The AI gives Gold only with deals on (`legatum_ai` `deals.rs`, coalition Gold).
 use crate::events::Event;
 use crate::orders::{Order, OrderError};
 use crate::state::GameState;
@@ -95,6 +95,7 @@ pub fn apply_gifts(
     events: &mut Vec<Event>,
 ) {
     for (player, os) in orders {
+        // Eliminated by this turn's fighting.
         if !state.player(*player).alive {
             continue;
         }

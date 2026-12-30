@@ -2,7 +2,7 @@
 use super::*;
 use crate::rules::test_support::*;
 use crate::state::GameState;
-use crate::types::Faction;
+use crate::types::{Faction, ProductionItem};
 
 const P0: PlayerId = PlayerId(0);
 const P1: PlayerId = PlayerId(1);
@@ -72,14 +72,29 @@ fn disbanding_a_settler_does_not_deny_its_capture() {
     assert!(!disbanded(&events, settler));
 }
 
+/// The price both clients quote counts every Settler on the map, so a disbanding one counts too.
 #[test]
-fn a_disbanded_unit_keeps_its_tile_but_not_its_place_in_line_for_a_settlers_price() {
+fn a_disbanding_settler_still_counts_towards_the_next_ones_price() {
     let (mut s, _, _) = beside(UnitKind::Spearman, 100);
     let settler = unit(&mut s, 0, UnitKind::Settler, hex(3, 3));
-    let before = crate::economy::settler_scale_count(&s, P0);
-    s.units.get_mut(&settler).unwrap().disbanding = true;
-    assert_eq!(crate::economy::settler_scale_count(&s, P0), before - 1);
-    assert!(!cities::can_spawn_at(&s, P0, hex(3, 3), UnitKind::Settler));
+    let home = s.cities_of(P0).next().unwrap().id;
+    s.player_mut(P0).gold = 1000;
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    let buy = Order::BuyItem { city: home, item };
+    let paid = |orders: Vec<Order>| {
+        assert!(validate_orders(&s, P0, &orders).is_empty());
+        let (_, events) = resolve_turn(&s, &both(orders, vec![]));
+        events.iter().find_map(|e| match e {
+            Event::ItemBought { gold, .. } => Some(*gold),
+            _ => None,
+        })
+    };
+    let alone = paid(vec![buy.clone()]);
+    assert!(alone.is_some());
+    let give_up = Order::DisbandUnit { unit: settler };
+    assert_eq!(paid(vec![give_up, buy]), alone);
 }
 
 #[test]
@@ -104,7 +119,6 @@ fn a_disbanded_army_still_turns_rebel_when_its_empire_falls() {
     assert!(!next.player(P1).alive);
     assert!(!disbanded(&events, soldier));
     assert!(next.units[&soldier].owner.is_barbarian());
-    assert!(!next.units[&soldier].disbanding);
 }
 
 /// Player 0 walks into a fallen Swiss city while Switzerland (player 1) orders `gift`.
@@ -156,7 +170,7 @@ fn a_gift_does_not_hide_the_swiss_treasury_from_a_captor() {
 }
 
 #[test]
-fn an_empire_that_falls_this_turn_gives_nothing() {
+fn an_empire_that_falls_in_the_fighting_gives_nothing() {
     let (next, events) = swiss_city_falls(1, 400);
     assert!(!next.player(P1).alive);
     assert!(!events.iter().any(|e| matches!(e, Event::GoldGiven { .. })));

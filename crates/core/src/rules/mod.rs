@@ -126,9 +126,11 @@ pub(crate) struct PreCityUnitProjection {
     pub(crate) diplomacy_errors: Vec<OrderError>,
     pub(crate) ranged_state: Option<GameState>,
     pub(crate) after_units: Option<GameState>,
+    /// Units on the map validly ordered to disband: they leave after combat.
+    pub(crate) disbanding: Vec<UnitId>,
 }
 
-/// Validate unit-phase orders and project the pre-city `GameState` (after valid unit disbands,
+/// Validate unit-phase orders and project the pre-city `GameState` (after valid aircraft disbands,
 /// upgrades, and Siege purchases update treasury, unit roster, and strategic supply).
 /// Shared by [`validate_orders`] and [`cities::projected_raze_lost_aircraft`]. `state` is `given`
 /// carrying what the player's deals deliver (`deal_start`); proposals are checked against `given`,
@@ -214,6 +216,7 @@ pub(crate) fn project_unit_orders_before_cities(
     // `resolve_units` (including resources freed by earlier upgrades or removed Siege) so later
     // upgrades, purchases, and city builds see the exact resulting gold, supply, and unit forms.
     let mut projected: Option<GameState> = None;
+    let mut disbanding = Vec::new();
     for (index, order) in orders.iter().enumerate() {
         if units::order_unit(order).is_none() {
             if let Some(plane) = air::mission_plane(order)
@@ -239,8 +242,10 @@ pub(crate) fn project_unit_orders_before_cities(
             &mut vision,
             &mut views,
         );
-        if let Err(message) = result {
-            errors.push(OrderError { index, message });
+        match (result, order) {
+            (Err(message), _) => errors.push(OrderError { index, message }),
+            (Ok(()), Order::DisbandUnit { unit }) => disbanding.push(*unit),
+            _ => {}
         }
     }
     let after_units = projected;
@@ -249,6 +254,7 @@ pub(crate) fn project_unit_orders_before_cities(
         diplomacy_errors,
         ranged_state,
         after_units,
+        disbanding,
     }
 }
 
@@ -277,6 +283,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         diplomacy_errors,
         ranged_state,
         after_units,
+        ..
     } = project_unit_orders_before_cities(given, state, player, orders);
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.

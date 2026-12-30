@@ -155,16 +155,6 @@ pub fn order_unit(order: &Order) -> Option<UnitId> {
     }
 }
 
-/// A plane leaves its hangar at once. A unit on the map is only marked: it stays for this turn's
-/// combat and leaves in `leave_disbanded`, so disbanding never denies an enemy a kill or a capture.
-fn order_disband(state: &mut GameState, id: UnitId) {
-    if let Some(u) = state.units.get_mut(&id) {
-        u.disbanding = true;
-    } else {
-        state.aircraft.retain(|a| a.id != id);
-    }
-}
-
 fn disbanded(unit: UnitId, owner: PlayerId) -> Event {
     Event::UnitDisbanded {
         unit,
@@ -173,22 +163,17 @@ fn disbanded(unit: UnitId, owner: PlayerId) -> Event {
     }
 }
 
-/// After combat and elimination: units ordered to disband leave if their owner still has them.
-/// One that was captured or turned barbarian this turn stays with its new owner.
+/// After combat and elimination: units ordered to disband leave if their owner still has them, so
+/// disbanding never denies an enemy a kill or a capture. (A plane leaves its hangar at once.) One that was captured or turned barbarian this turn stays with its new owner.
 pub(super) fn leave_disbanded(
     state: &mut GameState,
     disbands: &[(PlayerId, UnitId)],
     events: &mut Vec<Event>,
 ) {
     for &(player, id) in disbands {
-        let Some(u) = state.units.get_mut(&id) else {
-            continue;
-        };
-        if u.owner == player {
+        if state.units.get(&id).is_some_and(|u| u.owner == player) {
             state.units.remove(&id);
             events.push(disbanded(id, player));
-        } else {
-            u.disbanding = false;
         }
     }
 }
@@ -650,7 +635,7 @@ pub(crate) fn validate_unit_order(
     {
         return if acted.insert(id) {
             let proj = projected.get_or_insert_with(|| state.clone());
-            order_disband(proj, id);
+            proj.aircraft.retain(|a| a.id != id);
             Ok(())
         } else {
             Err(format!(
@@ -758,11 +743,8 @@ pub(crate) fn validate_unit_order(
         Order::SleepUnit {
             until_healed: true, ..
         } => check_heal(state, u),
-        Order::DisbandUnit { .. } => {
-            let proj = projected.get_or_insert_with(|| state.clone());
-            order_disband(proj, id);
-            Ok(())
-        }
+        // It stays on the map until after combat (`leave_disbanded`).
+        Order::DisbandUnit { .. } => Ok(()),
         Order::UpgradeUnit { .. } => {
             let cur = projected.as_ref().unwrap_or(state);
             let (to, cost) = check_upgrade(cur, player, id, *gold)?;
@@ -1489,7 +1471,7 @@ pub fn apply_unit_orders(
                 if checked_path && view.is_none() {
                     view = Some(crate::view::order_check_view(state, player));
                 }
-                order_disband(state, id);
+                state.aircraft.retain(|a| a.id != id);
                 events.push(disbanded(id, player));
                 vision = None;
                 continue;
@@ -1673,7 +1655,6 @@ pub fn apply_unit_orders(
                     }
                 }
                 Order::DisbandUnit { .. } => {
-                    order_disband(state, id);
                     let u = state.units.get_mut(&id).expect("unit");
                     u.goto = None;
                     u.path.clear();

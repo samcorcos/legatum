@@ -8,6 +8,6 @@
 
 **Rejected.** Disabling Disband beside an enemy, Sam's first idea. Archers, cavalry, artillery and aircraft kill from further away, and a button disabled by a wider "in danger" test would reveal enemies the player cannot see.
 
-**Side effect.** A disbanded unit holds its tile that turn, so a unit bought in the same city needs another free tile.
+**Side effect.** A disbanded unit holds its tile that turn, so a unit bought in the same city needs another free tile. A disbanded Settler also still counts toward the price of a Settler bought that turn, and aircraft upgrades are paid before gifts.
 
 **Not covered.** Aircraft still leave their hangar at once, which frees the slot for a replacement that turn. Selling a city under attack to Byzantium is a separate proposal.

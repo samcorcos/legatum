@@ -42,7 +42,7 @@ import { isTopRank } from '../rankInsignia';
 import { RankMark } from './RankMark';
 
 /** Disbanding never denies an enemy the kill (core `units::leave_disbanded`). */
-const DISBAND_RULE = 'Remove this unit permanently, after this turn’s fighting. If it is destroyed first, the enemy still gets the kill.';
+const DISBAND_RULE = 'Disband this unit after this turn’s fighting.';
 /** The Disband tooltip: when it leaves, and the Gold a turn the engine says this unit's upkeep frees. */
 export function disbandTip(saves: number | undefined): string {
   if (saves === undefined) return DISBAND_RULE;

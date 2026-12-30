@@ -13,6 +13,7 @@ use legatum_client::air::{
     recon_targets, set_air_order, spot_title, spots_in, strike_outcome, strike_range,
     teammate_may_meet_defence, upgrade_effect, war_to_strike,
 };
+use legatum_client::diplomacy::free_gold;
 use legatum_core::diplomacy::{DiplomaticAction, RelationState};
 use legatum_core::forecast::{BattleForecast, BombardForecast, GarrisonForecast, WallsForecast};
 use legatum_core::industry::SupplyKind;
@@ -996,6 +997,25 @@ fn held(kind: SupplyKind, held: i32) -> StockpileView {
         hint: "No more comes in.".into(),
         deposits: Vec::new(),
     }
+}
+
+/// The engine pays aircraft upgrades in the ranged phase, before gifts, which wait for combat.
+#[test]
+fn an_aircraft_upgrade_leaves_less_gold_to_give() {
+    let (mut view, _, _, id) = wing(None, RelationState::War);
+    view.economy.gold = 1000;
+    let plane = view.aircraft.iter_mut().find(|a| a.id == id).unwrap();
+    plane.upgrade_options = vec![AircraftUpgradeOption {
+        via: UnitKind::JetBomber,
+        to: UnitKind::JetBomber,
+        cost: 304,
+    }];
+    let upgrade = Order::UpgradeAircraft {
+        plane: id,
+        to: None,
+    };
+    assert_eq!(free_gold(&view, &[]), 1000);
+    assert_eq!(free_gold(&view, &[upgrade]), 696);
 }
 
 #[test]

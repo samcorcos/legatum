@@ -77,9 +77,9 @@ it('says how much Gold a turn disbanding saves, from the engine', async () => {
   expect(own.length).toBeGreaterThan(0);
   expect(own.every((u) => u.disband_saves === 0)).toBe(true);
   expect(view.units.filter((u) => u.owner !== view.me).every((u) => u.disband_saves === undefined)).toBe(true);
-  expect(disbandTip(0)).toBe('Remove this unit permanently, after this turn’s fighting. If it is destroyed first, the enemy still gets the kill. It costs no upkeep.');
-  expect(disbandTip(3)).toBe('Remove this unit permanently, after this turn’s fighting. If it is destroyed first, the enemy still gets the kill. Saves 3 Gold a turn.');
-  expect(disbandTip(undefined)).toBe('Remove this unit permanently, after this turn’s fighting. If it is destroyed first, the enemy still gets the kill.');
+  expect(disbandTip(0)).toBe('Disband this unit after this turn’s fighting. It costs no upkeep.');
+  expect(disbandTip(3)).toBe('Disband this unit after this turn’s fighting. Saves 3 Gold a turn.');
+  expect(disbandTip(undefined)).toBe('Disband this unit after this turn’s fighting.');
 });
 
 it('offers the newest researched upgrade for the summed step price', async () => {

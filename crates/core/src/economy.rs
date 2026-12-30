@@ -2207,7 +2207,7 @@ pub fn settler_scale_count(state: &GameState, owner: crate::types::PlayerId) -> 
     let cities = crate::limited_wars::owned_cities(state, owner).count();
     let settlers = state
         .units_of(owner)
-        .filter(|u| u.kind == UnitKind::Settler && !u.disbanding)
+        .filter(|u| u.kind == UnitKind::Settler)
         .count();
     (cities + settlers).saturating_sub(1) as i32
 }

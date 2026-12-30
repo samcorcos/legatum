@@ -47,22 +47,23 @@ city orders (spending free picks first), and `PlayerView.actions` (`ActionsView`
 living teammate (same team, not itself, not Barbarians). Validation (`validate_gifts`): each gift at least 1, all of a
 turn's gifts together at most the giver's Gold at the start of the turn ("you have N Gold to give"). Timing: gifts move
 in `resolve_turn` after combat and elimination (`units::leave_disbanded` just before it) and before city growth, income
-and upkeep, so a treasury cannot be hidden from the Swiss capture bounty; an empire eliminated that turn gives nothing. A gift is capped at the Gold the giver has left then, so its own
-purchases and Buy a city this turn are paid first; with nothing left it fails with an `OrderFailed` ("Gold gift not given: no Gold left
+and upkeep, so a treasury cannot be hidden from the Swiss capture bounty; an empire eliminated by the fighting gives nothing (one that falls later in the turn, by its last city's razing or an imposed Peace, still gives). A gift is capped at the Gold the giver has left then, so its own
+purchases, aircraft upgrades and Buy a city this turn are paid first; with nothing left it fails with an `OrderFailed` ("Gold gift not given: no Gold left
 after this turn's purchases and combat"). A gift to someone no longer a living teammate at resolution fails the same way. Order:
 player id, then the giver's order list. `Event::GoldGiven{from,to,amount}` is visible to the team only. The teammate
-spends it from next turn. The AI never issues it (`ai/src/fixture.rs` panics on one). UI: "Your team" section of the
+spends it from next turn. UI: "Your team" section of the
 diplomacy panel (`app/src/ui/GiveGold.tsx`), with a forecast of both treasuries. **Deals (rules 61, `GameSetup::deals`):**
 the receiver may also be a living empire of another team that the giver's team has met and is not at War with ("you are
 at War with X"); otherwise "X is not on your team" as before. `GoldGiven` is then seen by both empires' teams
-(`event_visibility.rs`). The AI gives Gold only with deals on (Hard's coalition Gold, `diplomacy.md` "Deals").
+(`event_visibility.rs`). The AI gives Gold only with deals on (Hard's coalition Gold, `diplomacy.md` "Deals"). A mission can also ask a player to give Gold (`app/src/missions/MissionGift.tsx`).
 
-**Disbanding (`Order::DisbandUnit`).** A unit on the map is only marked in phase 1 (`Unit::disbanding`): it drops its route,
+**Disbanding (`Order::DisbandUnit`).** A unit on the map is only noted in phase 1 (`UnitPlan::disband`): it drops its route,
 holds its tile and fights the turn's combat, then leaves after the elimination check if its owner still has it
 (`units::leave_disbanded`, `Event::UnitDisbanded`). Destroyed first, it is an ordinary kill (experience, `Rout`, Flower Wars,
-weariness); a captured Settler goes to its captor, and a fallen empire's soldier still turns rebel. Its supply, and its place in
-the Settler price, are free from phase 1 (`GameState::staying_units_of`); its tile is not, so a purchase that turn finds no room
-there (as with a pending move). It pays no upkeep that turn. An aircraft leaves its hangar in phase 1 (`air.md`); a locked
+weariness); a captured Settler goes to its captor, and a fallen empire's soldier still turns rebel. A
+disbanding Settler still counts toward the price of a Settler bought that turn, and the unit holds its tile until combat ends, so
+a purchase finds no room there (as with a pending move). Disbanding returns no materials. A Spartan veteran ordered to disband
+cannot also retire: the retirement is refused (`rules/actions.rs`). It pays no upkeep that turn. An aircraft leaves its hangar in phase 1 (`air.md`); a locked
 garrison cannot disband (`combat.md`).
 
 **One order per unit per turn.** A unit is marked `acted` after its order; a second order for it is

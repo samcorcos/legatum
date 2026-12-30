@@ -294,6 +294,31 @@ fn retire(unit: UnitId) -> Order {
     act(Action::RetireVeteran { unit })
 }
 
+/// Retiring takes a unit off the map before combat, which a disbanded unit stays for.
+#[test]
+fn a_veteran_ordered_to_disband_cannot_also_retire() {
+    let (mut s, agoge, _) = sparta_game();
+    let at = s.cities[&agoge].pos;
+    let vet = veteran(&mut s, at, RETIRE_LEVEL);
+    assert!(validate_orders(&s, A, &[retire(vet)]).is_empty());
+    let disband = Order::DisbandUnit { unit: vet };
+    for list in [
+        vec![retire(vet), disband.clone()],
+        vec![disband, retire(vet)],
+    ] {
+        let refused = list.iter().position(|o| *o == retire(vet)).unwrap();
+        let errs = validate_orders(&s, A, &list);
+        assert_eq!(errs.iter().map(|e| e.index).collect::<Vec<_>>(), [refused]);
+        let (next, events) = resolve_turn(&s, &orders(0, list));
+        assert_eq!(next.player(A).veterans_retired, 0);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDisbanded { unit, .. } if *unit == vet))
+        );
+    }
+}
+
 #[test]
 fn retiring_needs_a_veteran_of_the_retire_level_standing_in_an_agoge_city() {
     let (mut s, agoge, plain) = sparta_game();

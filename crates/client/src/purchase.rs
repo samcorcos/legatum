@@ -40,7 +40,7 @@ pub fn buy_price(
 }
 
 /// The Gold this turn's orders already spend, leaving out `city`'s own purchase (TS `pendingSpend`, simplified
-/// for a local game whose orders the core validates): unit upgrades, other cities' purchases, gifts and a
+/// for a local game whose orders the core validates): unit and aircraft upgrades, other cities' purchases, gifts and a
 /// city bought.
 pub fn spent_elsewhere(view: &PlayerView, orders: &[Order], city: Option<CityId>) -> i32 {
     orders
@@ -67,6 +67,18 @@ pub fn spent_elsewhere(view: &PlayerView, orders: &[Order], city: Option<CityId>
                 .and_then(|x| x.detail.as_ref())
                 .and_then(|d| d.buyable_tiles.iter().find(|b| b.tile == *tile))
                 .map_or(0, |b| b.price),
+            Order::UpgradeAircraft { plane, to } => view
+                .aircraft
+                .iter()
+                .find(|a| a.id == *plane)
+                .and_then(|a| {
+                    a.upgrade_options
+                        .iter()
+                        .find(|o| to.is_none_or(|t| o.via == t))
+                        .map(|o| o.cost)
+                        .or(a.upgrade_cost)
+                })
+                .unwrap_or(0),
             Order::GiveGold { amount, .. } => *amount,
             Order::BuyCity { city: c } => my_city_buy(view, *c).map_or(0, |b| b.price),
             _ => 0,
