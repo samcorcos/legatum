@@ -1804,6 +1804,10 @@ impl Planner<'_> {
                     terms.push(("mission battles".into(), p * battles / 100));
                 }
             }
+            let named = self.named_city_value(city);
+            if named > 0 {
+                terms.push(("our mission names it".into(), p * named / 100));
+            }
             let mission_denial = self.rival_mission_denial(city);
             if mission_denial > 0 {
                 terms.push(("rival's mission under way".into(), p * mission_denial / 100));

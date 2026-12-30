@@ -2566,7 +2566,7 @@ impl Planner<'_> {
         } else {
             wanted
         };
-        wanted + self.wary_guard()
+        wanted + self.wary_guard() + self.mission_army()
     }
 
     /// Gene `swiss_playbook` 1+: a Hard Swiss city's Alpine Redoubt is its garrison (the
