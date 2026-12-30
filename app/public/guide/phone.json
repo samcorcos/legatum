@@ -170,7 +170,7 @@
     },
     {
      "k": "p",
-     "t": "**Make a deal** opens the deal table. Pick the agreement and put Gold, Gold a turn, Food a turn or strategic resources on either side. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, supply and treasuries change."
+     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or strategic resources. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, supply and treasuries change."
     },
     {
      "k": "p",
@@ -222,7 +222,7 @@
     },
     {
      "k": "p",
-     "t": "A Peace offer is between two teams. Both must agree. It ends only the war between them. Wars with their allies go on, and both Alliances stay. Making Peace on your own is not a betrayal. An incoming Peace offer opens full-screen peace talks once; choose Decide later to leave it under Empires in Diplomacy, where Answer brings it back. At War, Make a deal opens the deal table with Peace chosen. Declaring War opens a full-screen declaration that names who joins and who is asked to join."
+     "t": "A Peace offer is between two teams. Both must agree. It ends only the war between them. Wars with their allies go on, and both Alliances stay. Making Peace on your own is not a betrayal. An incoming Peace offer opens full-screen peace talks once; choose Decide later to leave it under Empires in Diplomacy, where Answer brings it back. At War, Make a deal opens the table to make Peace. Declaring War opens a full-screen declaration that names who joins and who is asked to join."
     },
     {
      "k": "p",
@@ -300,7 +300,7 @@
     },
     {
      "k": "p",
-     "t": "From the planning turn after capture, select a city you hold but did not found, other than an original capital (original capitals cannot be razed), and turn Raze on. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Turning Raze off stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
+     "t": "A city you capture can’t be razed while it is occupied. Once Peace makes it yours, select it and turn Raze on. Original capitals and cities you founded cannot be razed. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Turning Raze off stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
     },
     {
      "k": "h",
@@ -616,7 +616,7 @@
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
+     "t": "**Occupied cities and Peace.** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. In a Peace you may also ask for a city your army never took, even when no city is occupied, but not for a capital."
     },
     {
      "k": "p",
@@ -1142,7 +1142,7 @@
     },
     {
      "k": "p",
-     "t": "Celts sack and burn the cities they capture, carrying off 60 Gold per population. Original capitals are the exception: the Celts keep one they capture and hold it for its 1 VP like any other empire. A city you founded comes home intact when you retake it."
+     "t": "Celts sack and burn the cities they capture, carrying off 60 Gold per population. Original capitals are the exception: the Celts occupy one they capture, and score its 1 VP only once a Peace gives it to them. A city you founded comes home intact when you retake it."
     },
     {
      "k": "p",
@@ -1258,19 +1258,19 @@
     },
     {
      "k": "p",
-     "t": "A captured city loses half its population, but never drops below 1; a city that returns to its founder keeps its people. Every captured city then spends 6 turns in resistance and produces nothing. Retaking a city you lost gives back its territory at once and its yields when resistance ends."
+     "t": "A city loses half its population the first time it falls in a War, but never drops below 1. A city its founder takes back keeps its people. It is occupied and makes nothing until Peace decides whose it is. A city of your own that you retake is yours at once, but resists for 6 turns and makes nothing until then."
     },
     {
      "k": "p",
-     "t": "**Elimination.** An empire that loses its last city is eliminated, even if it still has Settlers. Its Settlers, Scouts and other non-combat units disband. Its other military units turn barbarian: they keep their health and promotions, and raid the nearest city that was taken from them. Units in a city, or on a tile with an ally’s unit, disband instead. With barbarians off, every unit disbands. Like all barbarians, rebels leave the Celts alone."
+     "t": "**Elimination.** An empire is eliminated when it no longer owns any city, even if it still has Settlers. It still owns a city that an enemy only occupies. So it falls when a Peace gives its last city away, or its last city is destroyed. Its Settlers, Scouts and other non-combat units disband. Its other military units turn barbarian: they keep their health and promotions, and raid the nearest city their empire founded that another empire holds. Units in a city, or on a tile with an ally’s unit, disband instead. With barbarians off, every unit disbands. Like all barbarians, rebels leave the Celts alone."
     },
     {
      "k": "p",
-     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The tile card and the attack forecast warn you before a unit enters or captures such a city. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
+     "t": "**Occupation lock.** The unit that captures a city stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city makes nothing, builds nothing and buys nothing. Both end as soon as you make Peace with the empire that owns the city. The tile card and the attack forecast warn you before a unit enters or captures such a city. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
     },
     {
      "k": "p",
-     "t": "**Limited Wars (Beta) only.** If combat kills the garrison, replace it by the end of movement that turn or the city returns to its legal owner. Only your own military units count, including Scouts and Archers. Teammates, civilians and aircraft cannot hold it. Ranged attacks and air strikes can free a city this way. Aircraft still based there are lost. The return costs no extra population."
+     "t": "**Losing the garrison.** If combat kills it, replace it by the end of movement that turn or the city returns to its legal owner. Only your own military units count, including Scouts and Archers. Teammates, civilians and aircraft cannot hold it. Ranged attacks and air strikes can free a city this way. Aircraft still based there are lost. The return costs no extra population."
     },
     {
      "k": "h",
@@ -1356,7 +1356,7 @@
     },
     {
      "k": "p",
-     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
+     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. An occupied capital still counts as its owner’s. It falls when a Peace gives it away or bombardment destroys it, and retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
     },
     {
      "k": "h",
@@ -1420,11 +1420,11 @@
     },
     {
      "k": "h",
-     "t": "Original capitals · +1 VP each while you hold it"
+     "t": "Original capitals · +1 VP each while it is yours"
     },
     {
      "k": "p",
-     "t": "The first city an empire founds is its original capital. Hold a rival’s first capital: 1 VP while you hold it. The point moves with the city. Original capitals cannot be razed, even by the Celts. If anyone takes the city from you, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it again and the point comes back. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule."
+     "t": "The first city an empire founds is its original capital. Keep a rival’s first capital at Peace: 1 VP for as long as it is yours. A capital that is only occupied scores for nobody. Original capitals cannot be razed, even by the Celts. If an enemy occupies the city, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it back and the point returns. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule."
     },
     {
      "k": "h",
@@ -2576,11 +2576,11 @@
     },
     {
      "k": "dt",
-     "t": "A / C / D"
+     "t": "A / D"
     },
     {
      "k": "dd",
-     "t": "On an open offer: accept, make a counter-offer or decline. On a call to arms, A joins the war and D declines."
+     "t": "On an open offer: accept or decline. On a call to arms, A joins the war and D declines."
     },
     {
      "k": "dt",

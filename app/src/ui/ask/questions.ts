@@ -173,7 +173,7 @@ function siege(c: AskContext): Answer {
 function capture({ view: v }: AskContext): Answer {
   const text = ['Attack until its health is 0, then move a melee or horse unit in. Archers and other ranged units can’t take a city. If it has Walls, they take the hits first.'];
   text.push(factionOf(v) === 'Celts' ? 'You burn captured cities, except original capitals and cities you founded.'
-    : 'A captured city loses half its people. You occupy it until Peace settles who owns it, and it makes nothing until then. One you founded keeps its people.');
+    : 'A city loses half its people the first time it falls in a War. You occupy it until Peace settles who owns it, and it makes nothing until then. One you founded keeps its people.');
   const foes = v.cities.filter((c) => c.owner !== v.me && c.visible && atWar(v, c.owner)).sort((x, y) => x.hp - y.hp || x.id - y.id);
   if (foes[0]) text.push(`You are at War with the owner of ${foes[0].name}. It has ${foes[0].hp} health${foes[0].walls ? ' and Walls' : ' and no Walls'}.`);
   return { text, show: foes[0] && openCity(foes[0]), next: ['siege', 'war', 'heal'] };

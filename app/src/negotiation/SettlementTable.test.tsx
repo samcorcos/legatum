@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { buildQuickTradeRows } from '../quickTrade';
 import { describeOrder } from '../orders';
@@ -24,6 +25,7 @@ const war = (front: Partial<WarFront>) => {
   view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...front }] };
 };
 beforeEach(async () => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
@@ -36,17 +38,18 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 const tid = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
 const open = () => { useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }); act(() => root.render(<PeaceTalks />)); };
+/** One click moves a city's row in or out of the deal. */
+const move = (id: number) => act(() => tid(`settle-${id}`).click());
 
 it('imposes Peace on the cities you occupy, whatever the offer slot says', () => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 0, 2), city(13, 2, 2)] });
   view.diplomacy.actions[0]!.blocked_reason = 'You already have an open offer with them';
   open();
-  expect(container.textContent).toContain('You can impose Peace: they can’t refuse.');
-  expect(container.textContent).toContain('You get back City 12.');
-  expect(tid('settle-12')).toBeNull();
-  expect(tid('settle-more')).toBeNull();
+  expect(container.textContent).toContain('They can’t refuse');
+  expect(tid('settle-12').tagName).toBe('DIV');
+  expect(tid('settle-12').closest('.nt-tray')!.getAttribute('aria-label')).toBe('Comes home');
   expect(tid('deal-verdict')).toBeNull();
-  act(() => tid('settle-11').querySelectorAll('button')[1]!.click());
+  move(11);
   expect(tid('settlement-propose').textContent).toBe('Impose Peace');
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10], impose: true }]);
@@ -55,8 +58,8 @@ it('imposes Peace on the cities you occupy, whatever the offer slot says', () =>
 it('gives a long list back at once', () => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 2, 0)] });
   open();
-  act(() => tid('settle-all').click());
-  act(() => tid('settle-11').querySelector('button')!.click());
+  act(() => [...container.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Return every city'))!.click());
+  move(11);
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [11], impose: true }]);
 });
@@ -74,8 +77,7 @@ it('asks for a city though none is occupied', () => {
   view.diplomacy.deals = true;
   war({ cities: [city(13, 2, 2)] });
   open();
-  act(() => tid('deal-ask-city').click());
-  act(() => tid('settle-13').querySelector('button')!.click());
+  move(13);
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [13] }]);
 });
@@ -85,6 +87,7 @@ it('has no such button with nothing to ask for', () => {
   war({});
   open();
   expect(tid('deal-ask-city')).toBeNull();
+  expect(container.querySelector('[data-testid^=settle-]')).toBeNull();
 });
 
 // From the rival's page to the queued order, whatever closes the ordinary offer.
@@ -142,9 +145,19 @@ it('the title, button and forecast follow the terms', () => {
   expect(send()).toMatch(/^Annex /);
   expect(container.textContent!.split(send()).length).toBeGreaterThan(2);
   expect(tid('settle-fallen').textContent).toMatch(/ out of the game\.$/);
-  act(() => tid('settle-11').querySelectorAll('button')[1]!.click());
+  move(11);
   expect(send()).toBe('Impose Peace');
   expect(tid('settle-fallen')).toBeNull();
+});
+
+it('a refused demand for their last city still sends, and a title names it', () => {
+  war({ last_cities: [2], cities: [city(10, 2, 0)] });
+  view.players = view.players.filter((p) => p.team !== 1 || p.id === 2);
+  useGame.setState({ views: [view], client: Object.assign(useGame.getState().client!, { settlementAnswer: () => false }) });
+  open();
+  expect(container.querySelector('h1')!.textContent).toMatch(/^Demand .+ surrender$/);
+  expect(tid('settle-fallen').textContent).toMatch(/ out of the game\.$/);
+  expect(tid('settlement-propose').textContent).toMatch(/^Demand .+ surrender$/);
 });
 
 // Quick deals: the same table, whatever closes the ordinary offer.

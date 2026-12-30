@@ -8,7 +8,7 @@ import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
-import { canImpose } from '../limitedWars';
+import { canImpose, warFront } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
@@ -545,17 +545,19 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
-    const imposing = canImpose(v, v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1);
+    const enemy = v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1, front = warFront(v, enemy);
+    // On a War's last turn nobody can answer an offer: the Peace that comes anyway settles the city.
+    const lastTurn = !!front && !front.waits && front.ends_turn != null && front.ends_turn <= v.turn;
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
       why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`,
-      steps: [{ instruction: imposing ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy') }],
+      steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : lastTurn ? `Peace comes at the end of this turn. Open Diplomacy to see who keeps ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }
   // Weariness is a cost no other rule explains, so say it once, when it first takes a noticeable share of the Gold.
   const tired = v.diplomacy.limited?.gold_percent ?? 0;
   if (tired >= WEARY_GOLD_PERCENT && !seen.includes('warWeariness') && !ctx.techOpen && !ctx.selection) {
     return { id: 'warWeariness', title: 'Your people are tired of War',
-      why: `War weariness takes ${tired}% of your cities’ Gold. It grows each turn and with every unit or city you lose. If either side reaches 100, the War ends two turns later.`,
+      why: `War weariness takes ${tired}% of your cities’ Gold. It grows each turn and with every unit or city you lose. If either side reaches 100, the War ends two turns later, unless a side is holding its victory target.`,
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Diplomacy to see how tired each side is.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }

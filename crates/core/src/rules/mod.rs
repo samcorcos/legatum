@@ -560,8 +560,8 @@ pub fn resolve_turn(
     );
     // 10.5. Byzantine city purchases and gradual razing settle before scoring:
     // - `boundary_war_pairs` evaluates the authoritative diplomacy boundary result so any
-    //   same-turn War declaration or accepted Call to Arms vetoes reserved purchases while
-    //   keeping `scoring` strictly before `diplomacy::resolve_boundary`.
+    //   same-turn War declaration or accepted Call to Arms vetoes reserved purchases, though
+    //   `diplomacy::resolve_boundary` itself only runs below.
     // - Legal purchases transfer ownership and clear `city.razing`, cancelling that turn's tick.
     // - `cities::process_razing` ticks remaining razing cities and refreshes supply on any shrink
     //   or destruction before `scoring` evaluates final capitals, wonders, and goal holdings.

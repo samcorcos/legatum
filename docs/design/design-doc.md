@@ -121,7 +121,7 @@ Every player, human or AI, plans at the same time. When everyone locks in (or th
 5. Pillaging and city founding.
 6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), resting heal and fortification, and Heal-order wake-ups.
 7. City production, growth, Gold income and upkeep, research, borders, roads and strategic supply.
-8. Scoring and victory checks, the diplomacy boundary (treaties, calls to arms, Peace, coalition pledges and pact upkeep; diplomacy and city settlement run just before scoring), and turn advance.
+8. The diplomacy boundary (treaties, calls to arms and Peace), city settlements, scoring and victory checks, coalition pact upkeep, and turn advance.
 
 Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/references/turn-and-orders.md`](../../.claude/skills/legatum-rules/references/turn-and-orders.md).
 
