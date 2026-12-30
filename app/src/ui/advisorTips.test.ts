@@ -1067,50 +1067,6 @@ describe('coalition tip', () => {
   });
 });
 
-describe('Blitz teaching', () => {
-  const blitz = async (turn: number): Promise<PlayerView> => {
-    const v = await game(turn);
-    v.turn_limit = 40;
-    v.players = v.players.map((p) => ({ ...p, score: [['Cities', 1, 100], ['Buildings', 0, 0], ['Technologies', 0, 0], ['Citizens', 0, 0], ['Vp', 0, 0]] }));
-    return v;
-  };
-
-  it('teaches the score instead of the VP race', async () => {
-    const v = await blitz(3);
-    const ctx = (view: PlayerView) => ({ view, orders: [], selection: null, humans: 1, touch: false, plan: [] });
-    const lesson = advisorSuggestion(ctx(v), ['welcome', 'report'], []);
-    expect(lesson?.id).toBe('howToWin');
-    expect(lesson?.why).toBe('Blitz: the highest score after turn 40 wins. Cities, buildings, technologies and population all score.');
-    const standard = advisorSuggestion(ctx(await game(3)), ['welcome', 'report'], []);
-    expect(standard?.why).toContain('victory points');
-    // Selecting a Settler in a Blitz game explains how cities and buildings score.
-    const settler = { ...v.units[0]!, id: 9999, owner: v.me, kind: 'Settler' as const };
-    const card = advisorSuggestion({ ...ctx({ ...v, units: [...v.units, settler] }), selection: { kind: 'unit', id: settler.id } }, ['welcome', 'report', 'howToWin', 'rivers', 'forest', 'hills', 'terrain', 'city'], []);
-    expect(card?.why).toBe('Each city scores 100, and each building in it 50. Found yours early.');
-  });
-
-  it('counts the last five turns, says "Final turn" on the last, and repeats on turn 40 after showing on turn 36', async () => {
-    expect(strategyTip(await blitz(35), {})?.id).not.toBe('tip:limit');
-    for (const [turn, why] of [[36, '5 turns left. Only what finishes by then scores.'], [39, '2 turns left. Only what finishes by then scores.'], [40, 'Final turn. Only what finishes this turn scores.']] as const) {
-      const tip = strategyTip(await blitz(turn), {});
-      expect(tip?.id).toBe('tip:limit');
-      expect(tip?.why).toBe(why);
-    }
-    // Even after the tip was shown on turn 36, it shows again on turn 40.
-    const t40 = strategyTip(await blitz(40), { limit: 36, '#limit': 1 });
-    expect(t40?.id).toBe('tip:limit');
-    expect(t40?.why).toBe('Final turn. Only what finishes this turn scores.');
-  });
-
-  it('is not rationed behind another tip, and a standard game never shows it', async () => {
-    const v = await blitz(37);
-    expect(strategyTip(v, { 'gold': 36, '#gold': 1 })?.id).toBe('tip:limit');
-    const plain = await game(37);
-    plain.turn_limit = 40;
-    expect(strategyTip(plain, {})?.id).not.toBe('tip:limit');
-  });
-});
-
 describe('tip rationing state machine', () => {
   it('classifies active-this-turn, cooling-down, gap-blocked, and ready states explicitly', () => {
     expect(effectiveTipLog({ gold: 25, '#gold': 1 }, 10)).toEqual({});
@@ -1126,12 +1082,11 @@ describe('tip rationing state machine', () => {
       status: 'cooling-down',
       untilTurn: 10 + TIP_COOLDOWN.gold * 2,
     });
-    // Inter-tip gap blocks ordinary tips, while limit bypasses it.
+    // The inter-tip gap blocks other tips.
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP - 1)).toEqual({
       status: 'gap-blocked',
       untilTurn: 10 + TIP_GAP,
     });
-    expect(tipRationState({ army: 10, '#army': 1 }, 'limit', 'limit', 10 + TIP_GAP - 1)).toEqual({ status: 'ready' });
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP)).toEqual({ status: 'ready' });
   });
 });

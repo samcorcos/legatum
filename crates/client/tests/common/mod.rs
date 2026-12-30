@@ -40,7 +40,6 @@ pub fn game_sized(
         barbarians: false,
         rule_experiments: Default::default(),
         deals: true,
-        blitz: false,
         industry: false,
     };
     let mut state =

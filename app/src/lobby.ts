@@ -1,6 +1,6 @@
 // The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
-import { FACTIONS, FACTION_INFO, RULES } from './data';
+import { FACTIONS, FACTION_INFO } from './data';
 import { FACTION_SHEETS } from './factionSheets';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
@@ -43,13 +43,9 @@ export interface Lobby {
   liveFeedback?: boolean;
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
   observer?: boolean;
-  /** Blitz: a short game decided by score (decision 2026-12/18). Solo only. */
-  blitz?: boolean;
-  /** What picking Blitz set (the map and the empire count), so picking Standard again undoes it only if the player has not changed them. */
-  blitzApplied?: { mapSize: MapSizeId; empires: number };
-  /** Provinces (Beta) opt-in rule experiment (#4107). Standard games only. */
+  /** Provinces (Beta) opt-in rule experiment (#4107). */
   provinces?: boolean;
-  /** Limited wars (Beta) opt-in rule experiment (#4041). Standard games only. */
+  /** Limited wars (Beta) opt-in rule experiment (#4041). */
   limitedWars?: boolean;
   colonies?: boolean;
 }
@@ -249,39 +245,26 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
   return applyLobbyChange(l, { m: 'set_map_size', size });
 }
 
-/**
- * Choose Standard or Blitz (`crates/client/src/lobby.rs::set_blitz`). Blitz sets the Small map and at most four
- * empires; Standard puts the Standard map and its default count back only if the player has not changed them since.
- */
-export function setBlitz(l: Lobby, on: boolean): Lobby {
-  if (on === !!l.blitz) return l;
-  const next = applyLobbyChange(l, { m: 'set_blitz', on });
-  return on ? { ...next, provinces: false, colonies: false, limitedWars: false } : { ...next, blitz: false };
-}
-
 export function setColonies(l: Lobby, on: boolean): Lobby {
-  const want = on && !l.blitz;
-  if (want === !!l.colonies) return l;
-  const next = applyLobbyChange(l, { m: 'set_colonies', on: want });
-  return want ? next : { ...next, colonies: false };
+  if (on === !!l.colonies) return l;
+  const next = applyLobbyChange(l, { m: 'set_colonies', on });
+  return on ? next : { ...next, colonies: false };
 }
 
 /**
- * Toggle Provinces (Beta) (`crates/client/src/lobby.rs::set_provinces`). Standard games only.
+ * Toggle Provinces (Beta) (`crates/client/src/lobby.rs::set_provinces`).
  */
 export function setProvinces(l: Lobby, on: boolean): Lobby {
-  const want = on && !l.blitz;
-  if (want === !!l.provinces) return l;
-  const next = applyLobbyChange(l, { m: 'set_provinces', on: want });
-  return want ? next : { ...next, provinces: false };
+  if (on === !!l.provinces) return l;
+  const next = applyLobbyChange(l, { m: 'set_provinces', on });
+  return on ? next : { ...next, provinces: false };
 }
 
-/** Toggle Limited wars (Beta) (`crates/client/src/lobby.rs::set_limited_wars`). Standard games only. */
+/** Toggle Limited wars (Beta) (`crates/client/src/lobby.rs::set_limited_wars`). */
 export function setLimitedWars(l: Lobby, on: boolean): Lobby {
-  const want = on && !l.blitz;
-  if (want === !!l.limitedWars) return l;
-  const next = applyLobbyChange(l, { m: 'set_limited_wars', on: want });
-  return want ? next : { ...next, limitedWars: false };
+  if (on === !!l.limitedWars) return l;
+  const next = applyLobbyChange(l, { m: 'set_limited_wars', on });
+  return on ? next : { ...next, limitedWars: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {
@@ -349,16 +332,6 @@ export interface TeamSummary {
   lobbyTeam: number;
   slots: number[];
   target: number;
-}
-
-/** The line under the Game choice: what each game is played to. */
-export function gameLine(l: Lobby): string {
-  if (l.blitz) return `${RULES.blitz.turnLimit} turns. The highest score wins.`;
-  const ts = teams(l);
-  const first = ts[0];
-  return first && ts.every((t) => t.target === first.target) ? `Play to ${first.target} VP.`
-    // Watching, no team is the watcher's.
-    : l.observer ? 'Each team plays to its own VP target.' : 'Play to your team\'s VP target.';
 }
 
 /** Teams in play with their members and VP target (the core's scoring::team_target). */

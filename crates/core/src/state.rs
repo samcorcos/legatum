@@ -83,12 +83,6 @@ pub struct GameSetup {
     /// tape and hash is unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    /// A Blitz game (`blitz`): a short game on its own turn limit and prices, won on score.
-    /// `game::try_new_game` writes the Blitz rules into `turn_limit` and `rule_experiments`, so
-    /// the rest of the engine reads only those. Omitted when false, so every existing setup,
-    /// save, tape and hash is unchanged.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub blitz: bool,
     /// Industry (Beta) (`industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial
     /// chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and
     /// contestable road production corridors. Omitted when false, so every existing setup,
@@ -183,7 +177,6 @@ impl GameSetup {
             legacy_all_war: false,
             ai_alliances: false,
             deals: false,
-            blitz: false,
             industry: false,
             barbarians: true,
             rule_experiments: Default::default(),
@@ -213,7 +206,6 @@ impl GameSetup {
             legacy_all_war: false,
             ai_alliances: false,
             deals: false,
-            blitz: false,
             industry: false,
             barbarians: true,
             rule_experiments: Default::default(),

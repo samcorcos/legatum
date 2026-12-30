@@ -7,7 +7,6 @@
 
 pub mod army;
 pub mod bitset;
-pub mod blitz;
 pub mod buy_city;
 pub mod calendar;
 pub mod caravans;
@@ -207,8 +206,9 @@ pub mod rules;
 /// 199: Group late deposits into fields on newly generated maps (#4161).
 /// 200: Industry processors need spare inputs to start or buy (#4158).
 /// 201: Limited wars (Beta, #4124): a team may impose Peace on an enemy whose every city is occupied, one of them by it, while it has a free city of its own (`Order::ProposeSettlement::impose`, `Settlement::imposed`, both omitted when false). Games without the beta play as in 200.
-/// 202: Provinces (Beta, #4107) replaces Provinces & Outposts: five cities run by hand, governors for the rest, no Annex/Occupy/Raze choice. Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and loses the old beta's city fields.
-pub const RULES_VERSION: u32 = 202;
+/// 202: Blitz is removed (#4223): `GameSetup::blitz`, `RuleExperiments::score_victory`, `EmpireHistory::score` and `PlayerPublic::score` are gone, and VP alone decides a game that reaches the turn limit. A standard game plays as in 201.
+/// 203: Provinces (Beta, #4107) replaces Provinces & Outposts: five cities run by hand, governors for the rest, no Annex/Occupy/Raze choice. Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and loses the old beta's city fields.
+pub const RULES_VERSION: u32 = 203;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

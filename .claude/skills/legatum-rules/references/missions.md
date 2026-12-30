@@ -4,7 +4,7 @@
 
 Part of the Legatum rules reference (index: `index.md`). Answers: How are VP scored, how does a mission begin, count, score and get lost, and where do the trees live?
 
-Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs` data, `text.rs` the rule a player reads), `Order::PursueMission { chapter, route, city }`, `Player::missions`, `PlayerView::missions`, `VpSource::Mission`, `Event::MissionBegun` / `MissionCompleted` / `MissionLost`. Every game plays them, Blitz included (2026-12-28, #3872); there is no switch. How to write a tree, and the limits a test enforces: `docs/design/missions/README.md`.
+Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs` data, `text.rs` the rule a player reads), `Order::PursueMission { chapter, route, city }`, `Player::missions`, `PlayerView::missions`, `VpSource::Mission`, `Event::MissionBegun` / `MissionCompleted` / `MissionLost`. Every game plays them (2026-12-28, #3872); there is no switch. How to write a tree, and the limits a test enforces: `docs/design/missions/README.md`.
 
 **What scores.** Missions and held rival original capitals are the only VP (`victory-and-scoring.md`). A world wonder or a great deed scores nothing by itself.
 

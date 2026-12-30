@@ -312,13 +312,20 @@ test.describe('optional Rust map surface', () => {
       await page.addInitScript(skipPeopleIntro);
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Single Player/ }).click();
-      await page.getByRole('radiogroup', { name: 'Game', exact: true }).getByRole('radio', { name: /^Blitz/ }).click();
+      await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
       await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
       await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
       const picker = page.locator('dialog[data-testid="faction-stage"][open]');
       await picker.getByRole('option', { name: /India/ }).click();
       await picker.getByTestId('faction-confirm').click();
       await setMapSeed(page, '424242');
+      // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
+      // finish a mission in time and win on VP.
+      await page.evaluate(() => {
+        const store = (window as unknown as Host).legatum, start = store.getState().startGame;
+        store.setState({ startGame: (setup, options) => start({ ...setup, turn_limit: 40,
+          rule_experiments: { ...setup.rule_experiments, start_settlers: 3, tech_cost_percent: 50 } }, options) });
+      });
       await page.getByRole('button', { name: /^Start game/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
       await clearOverlays(page);
@@ -330,7 +337,7 @@ test.describe('optional Rust map surface', () => {
       };
       if (view === '3d') await choose('3d');
       const line: Turn[] = [];
-      for (let turn = 1; turn <= 90; turn++) {
+      for (let turn = 1; turn <= 41; turn++) {
         await mode(page, view);
         const { hash, fog } = await snapshot(page);
         const over = await page.evaluate(() => { const v = (window as unknown as Host).legatum.getState().views![0]; return v.finished ? v.winner === v.team : null; });
