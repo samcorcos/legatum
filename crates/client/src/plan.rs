@@ -6145,12 +6145,12 @@ mod tests {
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
 
-            // 10 Machines and Coal for a Factory. `home` has a Forge, not a Factory, so Fighter is NOT in
+            // 10 Machines, and enough Steel for a Factory. `home` has a Forge, not a Factory, so Fighter is NOT in
             // `home`'s initial view options.
             stock(
                 &mut s,
                 0,
-                &[(SupplyKind::Machines, 10), (SupplyKind::Coal, 10)],
+                &[(SupplyKind::Machines, 10), (SupplyKind::Steel, 11)],
             );
             {
                 let h = s.cities.get_mut(&home).unwrap();

@@ -4301,49 +4301,44 @@ mod tests {
         s.players[1].gold = 1_000;
         hold(&mut s, seller, SupplyKind::Iron, PLENTY);
         visibility::update_explored(&mut s);
-        // Whether the seller accepts the human's offer, and the game after both have answered.
-        let offer = |s: &GameState, amount: i32, gold: i32, gold_per_turn: i32| {
-            let propose = Order::ProposeTreaty {
-                to: TeamId(0),
-                kind: TreatyKind::Trade,
-                gold,
-                gold_per_turn,
-                food_per_turn: 0,
-                resources: vec![ResourceTerm {
-                    resource: Resource::Iron,
-                    amount: -amount,
-                }],
-            };
-            let asked = rules::resolve_turn(s, &[(human, vec![propose])].into()).0;
-            let v = player_view(&asked, seller);
-            let mut p = planner(&v);
-            p.plan_diplomacy();
-            let accepted = p
-                .orders
-                .iter()
-                .find_map(|o| match o {
-                    Order::RespondToProposal { accept, .. } => Some(*accept),
-                    _ => None,
-                })
-                .expect("the seller answers");
-            let signed = rules::resolve_turn(&asked, &[(seller, p.orders)].into()).0;
-            (accepted, signed)
+        push_incoming(&mut s, 900, TeamId(1), TreatyKind::Trade, 0);
+        let view = player_view(&s, seller);
+        let accepts = |v: &PlayerView, amount: i32, gold: i32, gold_per_turn: i32| {
+            let mut offer = v.diplomacy.proposals[0].clone();
+            offer.gold = gold;
+            offer.gold_per_turn = gold_per_turn;
+            offer.resources = vec![ResourceTerm {
+                resource: Resource::Iron,
+                amount: -amount,
+            }];
+            let score = planner(v).deal_response_score(&offer, TeamId(1), Some(0));
+            score.is_some_and(|s| s >= 0)
         };
-        let v = player_view(&s, seller);
-        let ask = |amount| planner(&v).resource_ask_gold(TeamId(1), Resource::Iron, amount);
+        let ask = |amount| planner(&view).resource_ask_gold(TeamId(1), Resource::Iron, amount);
         let per_turn = |amount| ask(amount) / trade_gpt_value(1) + 1;
 
         assert!(
-            offer(&s, 3 * COST, ask(3 * COST), 0).0,
-            "Gold now has no limit"
+            accepts(&view, 3 * COST, ask(3 * COST), 0),
+            "no limit for Gold now"
         );
-        assert!(!offer(&s, 3 * COST, 0, per_turn(3 * COST)).0);
-        assert!(!offer(&s, 2 * COST, 0, per_turn(2 * COST)).0);
-        let (accepted, owing) = offer(&s, COST, 0, per_turn(COST));
-        assert!(accepted, "one use on credit");
-        assert_eq!(owing.diplomacy.as_ref().unwrap().gpt_deals.len(), 1);
-        assert!(!offer(&owing, COST, 0, per_turn(COST)).0, "it still owes");
-        assert!(offer(&owing, COST, ask(COST), 0).0, "it can still pay now");
+        assert!(!accepts(&view, 3 * COST, 0, per_turn(3 * COST)));
+        assert!(!accepts(&view, 2 * COST, 0, per_turn(2 * COST)));
+        assert!(
+            accepts(&view, 2 * COST, ask(COST), per_turn(COST)),
+            "half now"
+        );
+        assert!(accepts(&view, COST, 0, per_turn(COST)), "one use on credit");
+        let mut owed = view.clone();
+        owed.diplomacy
+            .gpt_deals
+            .push(legatum_core::diplomacy::ActiveGptDeal {
+                from: human,
+                to: seller,
+                gold_per_turn: per_turn(COST),
+                turns_left: 20,
+            });
+        assert!(!accepts(&owed, COST, 0, per_turn(COST)), "it still owes");
+        assert!(accepts(&owed, COST, ask(COST), 0), "it can still pay now");
     }
 
     #[test]

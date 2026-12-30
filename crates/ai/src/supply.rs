@@ -387,6 +387,7 @@ mod tests {
         let building = |building| ProductionItem::Building { building };
         let works = building(BuildingKind::MunitionsWorks);
         let mut v = view(0);
+        v.rule_experiments.industry = true;
         let mut stocks = |niter, niter_income| {
             v.stockpiles = vec![
                 stockpile(SupplyKind::Niter, niter, niter_income),

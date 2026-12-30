@@ -12450,11 +12450,21 @@ mod coastal_fish_tests {
     #[test]
     fn hard_has_the_works_leave_enough_for_every_city_that_saves() {
         use crate::fixture::{ME, ViewBuilder, off, stockpile};
-        use legatum_core::{TechId, UnitKind};
+        use legatum_core::UnitKind;
 
+        // In Industry a Crossbowman, two steps up from the Archer, costs Steel.
+        let line = [
+            UnitKind::Archer,
+            UnitKind::CompositeArcher,
+            UnitKind::Crossbowman,
+        ];
+        let known: Vec<_> = line
+            .into_iter()
+            .filter_map(|u| data::unit_stats(u).requires)
+            .collect();
         let mut v = ViewBuilder::new(28, 18)
             .faction(Faction::Germany)
-            .known_techs(&[TechId::IronWorking, TechId::Mathematics])
+            .known_techs(&known)
             .city_with_detail(1, ME, off(4, 5), 4)
             .city_with_detail(2, ME, off(12, 5), 4)
             .city_with_detail(3, ME, off(20, 5), 4)
@@ -12472,7 +12482,7 @@ mod coastal_fish_tests {
             });
             p.orders
         };
-        // Nobody can start a Phalangite yet, and Steel for one comes in before a bank fills.
+        // Nobody can start a Crossbowman yet, and Steel for one comes in before a bank fills.
         v.stockpiles = vec![stockpile(SupplyKind::Steel, 4, 3)].into();
         let kind = SupplyKind::Steel;
         assert_eq!(reserves(&v), [Order::SetReserve { kind, keep: 30 }]);
@@ -12481,7 +12491,7 @@ mod coastal_fish_tests {
         // Two cities have started theirs, so one still saves and the works take the rest again.
         for c in 0..2 {
             v.cities[c].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
-                unit: UnitKind::Phalangite,
+                unit: UnitKind::Crossbowman,
             });
         }
         assert_eq!(reserves(&v), [Order::SetReserve { kind, keep: 10 }]);
@@ -12586,6 +12596,7 @@ mod coastal_fish_tests {
         v.stockpiles = vec![
             crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
             crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
+            crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 0, 1),
         ]
         .into();
 
@@ -12727,6 +12738,7 @@ mod coastal_fish_tests {
             v.stockpiles = vec![
                 crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
                 crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
+                crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 0, 1),
             ]
             .into();
             v
