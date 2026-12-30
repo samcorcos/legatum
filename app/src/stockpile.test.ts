@@ -27,16 +27,23 @@ it('names the first material that is short', () => {
 it('reads the material out of a refusal', () => {
   expect(shortKind('Siege: needs 10 Iron: you have 4.')).toBe('Iron');
   expect(shortKind('Hamburg cannot start Musketman: Needs 10 Niter: you have 0.')).toBe('Niter');
-  expect(shortKind('Needs more Niter: you have 4 free.')).toBe('Niter');
+  expect(shortKind('Needs more than 10 Niter: you have 4 free.')).toBe('Niter');
+  expect(shortKind('Needs more Coal: your other buildings take 2 a turn.')).toBe('Coal');
   expect(shortKind('Needs a working Factory')).toBeNull();
 });
 
-it('new works need each input coming in, or more of it free than works leave alone', () => {
+it('new works need more of each input than the other works take, coming in or free above what works leave', () => {
   const niter = (held: number, over = {}) => inputShortage([stockRow('Niter', held, { hint: 'Trade for Niter.', ...over }), stockRow('Coal', 11)], ['Niter', 'Coal']);
-  expect(niter(10)).toBe('Needs more Niter: you have 10 free. Trade for Niter.');
+  expect(niter(10)).toBe('Needs more than 10 Niter: you have 10 free. Trade for Niter.');
   expect(niter(11)).toBeNull();
   expect(niter(0, { income: 1 })).toBeNull();
   // What a build has set aside is not free.
-  expect(niter(14, { aside: 10 })).toMatch(/^Needs more Niter: you have 4 free/);
+  expect(niter(14, { aside: 10 })).toMatch(/^Needs more than 10 Niter: you have 4 free/);
+  // Standing works take 2 a turn: 2 coming in is all theirs, whatever the net is, and so is 12 in stock.
+  const taken = { works_take: 2 };
+  expect(niter(12, taken)).toBe('Needs more Niter: your other buildings take 2 a turn. Trade for Niter.');
+  expect(niter(13, taken)).toBeNull();
+  expect(niter(0, { ...taken, income: [['Niter near Bern', 2], ['Made into Munitions', -2]] })).toMatch(/^Needs more Niter: your other/);
+  expect(niter(0, { ...taken, income: [['Niter near Bern', 3], ['Made into Munitions', -3]] })).toBeNull();
   expect(inputShortage([stockRow('Niter', 0)], [])).toBeNull();
 });
