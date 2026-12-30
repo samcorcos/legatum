@@ -114,6 +114,23 @@ pub(crate) fn city_attacks(
     attacks
 }
 
+/// Use the same target for the defense forecast and a garrison ordered to stay home.
+pub(crate) fn garrison_shot(
+    projected: &PlayerView,
+    shooter: UnitId,
+    attacks: &[(i32, UnitId, AttackMode)],
+) -> Option<(u32, i32, UnitId)> {
+    attacks
+        .iter()
+        .filter(|(phase, _, _)| *phase == 1)
+        .filter_map(|(_, enemy, _)| {
+            let at = projected.units.iter().find(|u| u.id == *enemy)?.pos;
+            let f = forecast_attack_mode_quiet(projected, shooter, at, AttackMode::Ranged)?;
+            Some((f.win_chance, f.expected_damage_to_defender, *enemy))
+        })
+        .max_by_key(|(win, damage, enemy)| (*win, *damage, std::cmp::Reverse(*enemy)))
+}
+
 /// Project visible ranged fire, then reachable melee attacks, using exact damage forecasts.
 /// This is a conditional forecast (enemies must actually attack), never hidden enemy orders.
 ///
@@ -161,15 +178,7 @@ fn city_risk_round(
     // The garrison's own shot: melee attackers it would likely destroy never arrive.
     if let Some(i) = guard_at(projected).filter(|i| projected.units[*i].ranged > 0) {
         let shooter = projected.units[i].id;
-        let shot = attacks
-            .iter()
-            .filter(|(phase, _, _)| *phase == 1)
-            .filter_map(|(_, enemy, _)| {
-                let at = projected.units.iter().find(|u| u.id == *enemy)?.pos;
-                let f = forecast_attack_mode_quiet(projected, shooter, at, AttackMode::Ranged)?;
-                Some((f.win_chance, f.expected_damage_to_defender, *enemy))
-            })
-            .max_by_key(|(win, damage, enemy)| (*win, *damage, std::cmp::Reverse(*enemy)));
+        let shot = garrison_shot(projected, shooter, attacks);
         if let Some((win, damage, enemy)) = shot {
             if win >= 50 {
                 projected.units.retain(|u| u.id != enemy);

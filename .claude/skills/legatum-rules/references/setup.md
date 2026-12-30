@@ -39,7 +39,8 @@ and keeps a garrison if an enemy is adjacent, the city is under automatic defens
 empty city is forecast to fall this turn. A nearby automatic defender can leave if the
 garrison is forecast to hold. A distant one can leave if it cannot help in time. Once
 Hard reserves the attack, it keeps the remaining capital guard and threatened garrisons
-in place through tactical search (`hold.rs::break_final_hold`).
+in place through tactical search (`hold.rs::break_final_hold`). A ranged guard fires
+at the visible melee attacker it is most likely to kill, breaking ties by expected damage.
 
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build

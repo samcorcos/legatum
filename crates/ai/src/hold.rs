@@ -182,7 +182,10 @@ impl crate::scripted::Planner<'_> {
                                     .iter()
                                     .any(|c| c.is_capital && c.pos == guard.pos))
                         {
-                            self.unit_order(guard.id, Order::SkipUnit { unit: guard.id });
+                            let order = self
+                                .hold_guard_shot(attack, guard)
+                                .unwrap_or(Order::SkipUnit { unit: guard.id });
+                            self.unit_order(guard.id, order);
                             self.allocation.protected_units.insert(guard.id);
                         }
                     }
@@ -200,6 +203,26 @@ impl crate::scripted::Planner<'_> {
                 }
             }
         }
+    }
+
+    fn hold_guard_shot(&self, view: &PlayerView, guard: &UnitView) -> Option<Order> {
+        use crate::purchase_defense::{can_arrive, city_attacks, garrison_shot};
+        if guard.ranged <= 0 {
+            return None;
+        }
+        let city = self.ctx.own_cities.iter().find(|c| c.pos == guard.pos)?;
+        let attacks = city_attacks(view, city, &|e, pos| {
+            view.tile(e.pos).is_some_and(|t| t.visible)
+                && view.is_threat(guard.owner, e.owner)
+                && self.ranged_unit_clear(guard, guard.pos, e.pos)
+                && can_arrive(view, e, pos)
+        });
+        let (_, _, enemy) = garrison_shot(view, guard.id, &attacks)?;
+        let target = view.units.iter().find(|u| u.id == enemy)?.pos;
+        Some(Order::RangedAttack {
+            unit: guard.id,
+            target,
+        })
     }
 
     fn needed_garrison(&self, view: &PlayerView, u: &UnitView) -> bool {

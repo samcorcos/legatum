@@ -332,3 +332,41 @@ fn spare_defender(guard_first: bool, from: Hex, second_front: bool) {
         assert!(!next.vp_holds.contains_key(&state.player(LEADER).team));
     }
 }
+
+#[test]
+fn the_ranged_garrison_fires_while_the_spare_breaks_the_hold() {
+    for count in [1, 2] {
+        let home = at(7, 9);
+        let (mut state, default_unit) = last_turn_at(false, home);
+        state.units.remove(&default_unit);
+        let capital = state.cities.values_mut().find(|c| c.owner == US).unwrap();
+        capital.hp = 1;
+        let capital = capital.id;
+        let guard = spawn_unit(&mut state, US, UnitKind::Archer, home);
+        state.units.get_mut(&guard).unwrap().hp = 40 * count as i32;
+        spawn_unit(&mut state, US, UnitKind::Spearman, at(7, 7));
+        let mut attack = vec![];
+        for from in [at(7, 10), at(6, 9)].into_iter().take(count) {
+            let unit = spawn_unit(&mut state, LEADER, UnitKind::Spearman, from);
+            state.units.get_mut(&unit).unwrap().hp = 40;
+            attack.push(Order::MoveUnit { unit, to: home });
+        }
+        update_explored(&mut state);
+        assert_valid(&state, LEADER, &attack);
+        for cfg in [SearchConfig::fast_hard(), SearchConfig::live_hard()] {
+            let orders = hard(&state, cfg);
+            let (next, _) = resolve_turn(
+                &state,
+                &BTreeMap::from([(US, orders.clone()), (LEADER, attack.clone())]),
+            );
+            assert_eq!(next.cities[&capital].owner, US, "{count} {orders:?}");
+            assert!(
+                orders
+                    .iter()
+                    .any(|o| matches!(o, Order::RangedAttack { unit, .. } if *unit == guard))
+            );
+            assert!(!next.finished);
+            assert!(!next.vp_holds.contains_key(&state.player(LEADER).team));
+        }
+    }
+}
