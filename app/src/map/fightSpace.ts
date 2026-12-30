@@ -1,0 +1,69 @@
+// What of a fight on the 3D map its words and numbers must leave in sight: whoever strikes, where he and his flag stand then, whoever is hit or falls, and where the weapon meets.
+import type { Faction, UnitView } from '../types';
+import { deathPos, type CombatPlan, type FxClash, type FxShot, type Pt } from './combatFx';
+import { HEX_SIZE } from './grid';
+import type { RenderInput } from './render';
+import { badgeRadius, badgeRect, clashStart, pieceHeight, pieceSpot, shotStart, weaponSpot } from './tableMarks';
+import { contactPlace, MACHINES } from './unitPoses';
+import { worldToScreen } from './view';
+
+/** `most`: the share of it that a label may take, where that is not the usual one. */
+type Box = { x: number; y: number; w: number; h: number; most?: number };
+/** One blow: when it lands, how long it is worth seeing, who takes part, the front of the attacker's base then, and what to keep in sight. */
+export interface FightSpace { t: number; until: number; attacker: number | null; defender: number | null; front: Pt | null; boxes: Box[] }
+
+/** Half the width of a figure with its weapon, of a machine, and of a body on the ground, and round the point of the blow (world units). */
+const FIGURE = 15, MACHINE = 20, LYING = 19, POINT = 10;
+/** How high a body on the ground reaches over the front of its base (world units). */
+const LIES = 36;
+/** How far a blow throws a body to its side (world units). */
+const THROWN = 6;
+/** How long a blow stays in sight, and the flash of a muzzle (ms). */
+const FALL_MS = 700, FLASH_MS = 200;
+/** A flag fills its box, so a label may take less of it. */
+const FLAG_SHOWS = 0.05;
+
+/** Every blow of the plan. Nothing here depends on the time, so that no label moves during a fight. */
+export function fightSpaces(inp: RenderInput, plan: CombatPlan, factionOf: ReadonlyMap<number, Faction>): FightSpace[] {
+  const { view, cam, width: w, height: h } = inp, z = cam.zoom, board = cam.table!.board, at = { ...inp, fx: { plan, t: 0 } };
+  const unit = (id: number | null) => id === null ? undefined : view.units.find((u) => u.id === id) ?? plan.ghosts.get(id);
+  const spot = (u: UnitView, p: Pt, home?: number) => pieceSpot(cam, w, h, p, pieceHeight(view, u, factionOf.get(u.owner), home));
+  const body = (u: UnitView, p: Pt, half = MACHINES.has(u.kind) ? MACHINE : FIGURE, home?: number, aside = 0): Box => {
+    const s = spot(u, p, home), head = s.badge.y + badgeRadius(HEX_SIZE * z), top = Math.min(s.front.y - 1, half === LYING ? Math.max(head, s.front.y - LIES * z) : head);
+    return { x: s.foot.x + (aside - half) * z, y: top, w: 2 * half * z, h: s.front.y - top };
+  };
+  const point = (from: Pt, blow: FxClash | FxShot, start: ReturnType<typeof clashStart>, hit?: Pt): Box => {
+    const tip = weaponSpot(board.stand(cam, w, h, from), blow, start, hit && board.stand(cam, w, h, hit)), p = worldToScreen(cam, w, h, tip.x, tip.y, start.high);
+    return { x: p.x - POINT * z, y: p.y - POINT * z, w: 2 * POINT * z, h: 2 * POINT * z };
+  };
+  const struck = (blow: FxClash | FxShot, from: Pt, id: number | null, t: number): { place: Pt | null; box: Box[] } => {
+    const u = unit(id), death = plan.deaths.find((d) => d.unit.id === id && d.t >= t - 1 && d.t < t + 100);
+    const place = u ? contactPlace(at, blow, 'defender') ?? (death ? deathPos(plan, death) : null) : null;
+    return { place, box: u && place ? [death && !MACHINES.has(u.kind) ? body(u, place, LYING, undefined, THROWN * (place.x - from.x) / (Math.hypot(place.x - from.x, place.y - from.y) || 1)) : body(u, place)] : [] };
+  };
+  const flag = (u: UnitView, p: Pt, home?: number): Box => ({ ...badgeRect(spot(u, p, home).badge, badgeRadius(HEX_SIZE * z), u, factionOf.get(u.owner), u.owner === view.me, false), most: FLAG_SHOWS });
+  // Only what is on the screen can be hidden.
+  const seen = (boxes: Box[]) => boxes.flatMap((b) => {
+    const x = Math.max(0, b.x), y = Math.max(0, b.y), right = Math.min(w, b.x + b.w), low = Math.min(h, b.y + b.h);
+    return right > x && low > y ? [{ ...b, x, y, w: right - x, h: low - y }] : [];
+  });
+  const out: FightSpace[] = [];
+  for (const c of plan.clashes) {
+    const u = unit(c.attacker), stand = u ? contactPlace(at, c) : null, hit = struck(c, c.from, c.defender, c.t), boxes = hit.box;
+    if (u && stand) boxes.push(body(u, stand, undefined, stand.home), point(stand, c, clashStart(view, u, factionOf.get(u.owner), stand.home), hit.place ?? undefined), flag(u, stand, stand.home));
+    out.push({ t: c.t, until: c.t + FALL_MS, attacker: c.attacker, defender: c.defender, front: u && stand ? spot(u, stand, stand.home).front : null, boxes: seen(boxes) });
+  }
+  for (const s of plan.shots) {
+    const u = s.city || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs' ? undefined : unit(s.shooter), t = s.launch + s.flight;
+    out.push({ t, until: t + FALL_MS, attacker: s.shooter, defender: s.target, front: null, boxes: seen(struck(s, s.from, s.target, t).box) });
+    if (u) out.push({ t: s.launch, until: s.launch + FLASH_MS, attacker: null, defender: null, front: null, boxes: seen([point(s.from, s, shotStart(view, u, factionOf.get(u.owner)))]) });
+  }
+  return out;
+}
+
+/** What is going on around a unit's own blow while its label is new: from a fall that still lies there to the next blow. */
+export function besideFight(fights: readonly FightSpace[], id: number, loss: boolean): { fight: Box[]; own: Box[]; from: Pt | null } {
+  const mine = fights.filter((f) => f.attacker === id || f.defender === id).sort((a, b) => a.t - b.t), first = loss ? mine.filter((f) => f.defender === id).at(-1) ?? mine.at(-1) : mine[0];
+  if (!first) return { fight: [], own: [], from: null };
+  return { fight: fights.filter((f) => f.until > first.t && f.t < first.t + 1260).flatMap((f) => f.boxes), own: first.boxes, from: first.attacker === id ? first.front : null };
+}

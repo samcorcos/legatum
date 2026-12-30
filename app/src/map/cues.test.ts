@@ -219,6 +219,18 @@ it('accepts a little overlap with a marker but goes above the banner to avoid po
   expect(box.y + box.h).toBeLessThan(banner.y);
 });
 
+it('goes beside a fight only when its usual place would hide it, and never at the cost of a banner', () => {
+  const front = { x: 500, y: 308 }, piece = { x: 485, y: 242, w: 30, h: 66 };
+  const place = (fight: { x: number; y: number; w: number; h: number }[], banners: typeof fight = [piece]) => tableCueSpot(front, piece, 116, 18, 1000, 600, banners, { bodies: [piece], loss: true, fight })!;
+  const usual = place([]), clear = { x: 440, y: 200, w: 30, h: 40 }, hidden = { x: 520, y: 290, w: 40, h: 60 };
+  expect(place([clear])).toEqual(usual);
+  const moved = place([hidden]).box;
+  expect(moved).not.toEqual(usual.box);
+  expect(moved.x + moved.w <= hidden.x || moved.y >= hidden.y + hidden.h).toBe(true);
+  // Banners everywhere else: it stays.
+  expect(place([hidden], [piece, { x: 300, y: 100, w: 400, h: 210 }, { x: 300, y: 340, w: 400, h: 200 }, { x: 300, y: 310, w: 190, h: 40 }])).toEqual(place([], [piece, { x: 300, y: 100, w: 400, h: 210 }, { x: 300, y: 340, w: 400, h: 200 }, { x: 300, y: 310, w: 190, h: 40 }]));
+});
+
 it('keeps a surrounded loss visible, giving banners priority over crowded bodies', () => {
   const piece = { x: 470, y: 210, w: 60, h: 90 };
   const banners = [{ x: 340, y: 240, w: 320, h: 110 }];

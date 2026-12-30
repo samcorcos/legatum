@@ -94,12 +94,18 @@ interface TableCueLayout {
   loss?: boolean;
   travel?: Point;
   now?: Point;
+  /** What a fight shows (`fightSpace.ts`): all of it nearby, this unit's own, and the front of its base as it strikes. */
+  fight?: readonly (Box & { most?: number })[];
+  own?: readonly Box[];
+  from?: Point | null;
 }
+/** The most of the space of a figure or a muzzle that a result may take. Their corners are empty: the figure itself loses about half as much. */
+const FIGHT_SHOWS = 0.1;
 /** A 3D loss stays beside the base, with the fallen unit's symbol, even when the winner enters.
  * Keep each result nearer to its own unit than to a bystander. Try below the base, then just above
  * the banner. In a crowd the result may cross a body but must leave the banners clear. */
 export function tableCueSpot(front: Point, piece: Box, width: number, size: number, w: number, h: number,
-  banners: readonly Box[], { bodies = [], markers = [], loss, travel = { x: 0, y: 0 }, now = front }: TableCueLayout = {}) {
+  banners: readonly Box[], { bodies = [], markers = [], loss, travel = { x: 0, y: 0 }, now = front, fight = [], own = fight, from }: TableCueLayout = {}) {
   if (now.x < 0 || now.x > w || now.y < 0 || now.y - piece.h > h) return;
   const half = width / 2 + 3, high = size / 2 + 3;
   const fitX = (x: number) => Math.max(half, Math.min(w - half, x));
@@ -154,6 +160,27 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     tryAt(x, y + high);
     tryAt(x, y - high);
     tryAt(x, y - high * 2);
+  }
+  // Most results keep that place. One that would hide the fight takes the nearest spot that shows it, or the one that hides the least.
+  const step = from ? { x: from.x - front.x, y: from.y - front.y } : { x: 0, y: 0 };
+  const hides = (x: number, y: number) => {
+    // The words themselves, without the room round them.
+    const words = { x: fitX(x + step.x) - width / 2, y: fitY(y + step.y) - size * 0.42, w: width, h: size * 0.84 };
+    return Math.max(0, ...fight.map((b) => { const share = overlap(words, [b]) / (b.w * b.h); return share < (b.most ?? FIGHT_SHOWS) ? 0 : share; }));
+  };
+  if (!best) return;
+  let hidden = hides(best.x - now.x + front.x, best.y - now.y + front.y), nearest = Infinity;
+  if (!hidden) return best;
+  const all = own.map((b) => ({ ...b, x: b.x - step.x, y: b.y - step.y }));
+  const left = Math.min(piece.x, ...all.map((b) => b.x)) - half - 2, right = Math.max(piece.x + piece.w, ...all.map((b) => b.x + b.w)) + half + 2;
+  const under = Math.max(front.y, ...all.map((b) => b.y + b.h)) + high + 2;
+  for (const [cx, cy] of [[x, y], [x + half - high, y], [x - half + high, y], [x, under], ...[piece.x + piece.w + half + 2, piece.x - half - 2, right, left].flatMap((x) => [[x, beside], [x, beside - high * 2]]), [x, piece.y - high - 2]] as [number, number][]) {
+    const x = fitX(cx), y = fitY(cy), box = { x: x - half + Math.min(0, travel.x), y: y - high + Math.min(0, travel.y), w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y) };
+    if (overlap(box, banners) || nearerOther(x, y)) continue;
+    const hide = hides(x, y), far = Math.hypot(Math.max(0, Math.abs(x - front.x) - half), Math.max(0, piece.y - y, y - front.y)) + (overlap(box, neighbours) + overlap(box, markers)) / 20;
+    if (hide > hidden || hide === hidden && far >= nearest) continue;
+    best = { x: fitX(x + now.x - front.x), y: fitY(y + now.y - front.y), box };
+    hidden = hide; nearest = far;
   }
   return best;
 }
