@@ -77,8 +77,17 @@ After the destruction of Roman Colchester in eastern Britain about AD 60. A dese
 ### celts-2-1: Wait at the bridge
 Stirling Bridge in 1297, Scotland. From behind a pair of concealed Scottish spearmen in plain rough wool tunics and cloaks, looking down over the winding broad River Forth. A long very narrow simple timber trestle bridge on many wooden piles spans bank to bank with a thin file of distant English horsemen in mail just starting to cross. Green marshy meadows, low mist, distant rocky bluff. No stone bridge, tartan, kilts, face paint or modern monuments.
 
+Edit of the 768×512 painting, without the shared suffix:
+Change the direction and position of the horsemen. A file of tiny mounted English knights approaches from the extreme RIGHT bank, riding LEFT across the narrow wooden bridge toward the waiting Scots at left. The horses and riders fill only the RIGHT two thirds of the bridge. All horses face LEFT. Empty left section and empty left bank except for a single Scottish watcher in the foreground. Remove the large tree and the leftmost watcher. Retain the river and hills. No flags, letters or signatures. 3:2.
+
+Edit of the 768×512 painting, without the shared suffix:
+Remove the red and white crosses and every insignia on the horsemen. Give all the distant mounted men completely plain brown and grey clothing, plain brown saddles without any motifs. Still riding from right to left, keep everything else exactly as is, 3:2. No writing or flags.
+
 ### celts-2-2: Take the king’s castles
 Harlech Castle on the Welsh coast in 1404, viewed from the landward approach. Massive grey stone twin rounded gatehouse towers framing one dark arched entry, high crenellated curtain walls with round corner towers, lower outer wall and deep rock-cut ditch. Three small Welsh men at arms in plain earth tone padded jacks and steel kettle hats with long spears approach from behind. Lead-grey clouds, distant sea and Welsh hills. Intact castle with no fire or visible violence.
+
+Edit of the 768×512 painting, without the shared suffix:
+Replace all three men with two unmistakably medieval Welsh spearmen of 1404 in fitted plain smooth wool hose like tights all the way up to hip, dark red and deep blue knee length belted medieval tunics, pointed cloth hoods with long tails and low soft leather shoes. No helmets, no puttees, no leg wraps, no baggy breeches, no boots, no khaki. Retain their upright spears, backs towards viewer. Preserve castle, sea, landscape exactly. No flags, text or signatures. 3:2.
 
 ### celts-3-2: Break the column
 Yellow Ford in Ulster, August 1598. View from behind two Irish shot crouching under an oak on a low bank, wearing coarse brown wool mantles over yellow linen shirts, one long matchlock musket laid across a fallen log. Below through patches of scrub two small distant groups of Elizabethan pikemen in steel morions marching on a narrow trail with a conspicuous long empty gap between them. Wet bog and green woodland. No shots fired, bright uniforms or modern arms.
