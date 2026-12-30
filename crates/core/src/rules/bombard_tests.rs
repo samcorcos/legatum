@@ -89,7 +89,7 @@ fn a_shot_at_the_last_population_does_not_stop_the_city_healing() {
     let healed = |pop: i32| {
         let (mut s, c, at, _) = fallen(pop);
         s.units.clear();
-        let archer = unit(&mut s, 0, UnitKind::Archer, hex(at.q + 2, at.r));
+        let archer = unit(&mut s, 0, UnitKind::Archer, at.neighbor(0).neighbor(0));
         let orders = two(vec![shoot(archer, at)], vec![]);
         assert!(crate::rules::validate_orders(&s, PlayerId(0), &orders[&PlayerId(0)]).is_empty());
         crate::resolve_turn(&s, &orders).0.cities[&c].hp
