@@ -3456,8 +3456,10 @@ impl ClientSession {
             return;
         }
         let mut view = self.view.clone();
-        // The advisor plans without the charts, as an AI empire does.
+        // The advisor plans without the charts and knows no more of an unmet empire than the screens show,
+        // as an AI empire does.
         view.history = None;
+        legatum_core::hide_unmet(&mut view);
         let faction = view.faction_of(view.me);
         let brain = self
             .advisor_brain

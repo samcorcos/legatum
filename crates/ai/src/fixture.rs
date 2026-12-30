@@ -187,6 +187,7 @@ impl ViewBuilder {
                 lead_percent: 0,
                 decadence_percent: 0,
                 wild_called_turn: None,
+                unmet: false,
             })
             .collect();
         let mut b = Self {

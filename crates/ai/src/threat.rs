@@ -431,7 +431,8 @@ impl ThreatTracker {
         let horizon = RECENT_TURNS as u32;
         self.captured_cities
             .retain(|_, (_, turn)| view.turn.saturating_sub(*turn) <= horizon);
-        for p in view.players.iter().filter(|p| p.alive) {
+        // The city count of an empire we have not met is a guess, not an observation.
+        for p in view.players.iter().filter(|p| p.alive && !p.unmet) {
             let record = self.records.entry(p.id).or_default();
             if record.cities.back().is_none_or(|(t, _)| *t < view.turn) {
                 record.cities.push_back((view.turn, p.cities));
@@ -473,7 +474,12 @@ impl ThreatTracker {
                 record.near_army.pop_front();
             }
         }
-        self.last_cities = view.players.iter().map(|p| (p.id, p.cities)).collect();
+        self.last_cities = view
+            .players
+            .iter()
+            .filter(|p| !p.unmet)
+            .map(|p| (p.id, p.cities))
+            .collect();
         self.last_alive = alive;
         self.last_wars = now_wars;
         self.observed_turn = Some(view.turn);

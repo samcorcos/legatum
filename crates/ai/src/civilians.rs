@@ -2481,11 +2481,10 @@ impl Planner<'_> {
             }
             if self.decisions.approach_scout > 0
                 && self.view().turn <= self.decisions.approach_scout_turn as u32
-                && self
-                    .view()
-                    .players
-                    .iter()
-                    .any(|p| p.alive && p.faction == legatum_core::Faction::Byzantium)
+                && self.view().players.iter().any(|p| {
+                    // An empire we have not met may be Byzantium.
+                    p.alive && (p.unmet || p.faction == legatum_core::Faction::Byzantium)
+                })
                 && let Some(home) = ctx.own_cities.first()
                 && !ctx.enemy_cities.iter().any(|city| {
                     home.pos.distance(city.pos) <= self.decisions.lone_city_strike_radius

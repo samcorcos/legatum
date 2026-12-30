@@ -24,6 +24,28 @@ pub fn rush_capable(faction: Faction) -> bool {
         || data::ignores_wounds(faction, UnitKind::Spearman)
 }
 
+/// The chance, in percent, that at least one living empire we have not met plays a rush-capable people
+/// (`rush_capable`): each is equally likely to play any people we have not met. A player in this seat can
+/// work out the same number. 0 once we have met everyone.
+pub fn unmet_rusher_percent(view: &PlayerView) -> i32 {
+    let unmet = view.players.iter().filter(|p| p.unmet && p.alive).count() as i64;
+    let met = |f: &Faction| view.players.iter().any(|p| !p.unmet && p.faction == *f);
+    let (mut left, mut rushers) = (0i64, 0i64);
+    for f in Faction::ALL.iter().filter(|f| !met(f)) {
+        left += 1;
+        rushers += i64::from(rush_capable(*f));
+    }
+    // The chance that none does, in millionths: draw a people for each without putting it back.
+    let mut none = 1_000_000i64;
+    for drawn in 0..unmet.min(left) {
+        none = none * (left - rushers - drawn).max(0) / (left - drawn);
+    }
+    if unmet == 0 {
+        return 0;
+    }
+    ((1_000_000 - none) / 10_000) as i32
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StrategySwitch {
     pub turn: u32,
