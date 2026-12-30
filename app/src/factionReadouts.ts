@@ -1,6 +1,5 @@
 // A faction's own number that stays in sight beside the treasury: Egypt's Royal Tomb count while the work is on, and
-// Switzerland's Reserve. The desktop readouts (ui/FactionGoalProgress.tsx) and the phone's supply-rail plaques
-// (mobile/shell/Readouts.tsx) both draw from here, so the two never say different things.
+// Switzerland's Reserve. Drawn by ui/FactionGoalProgress.tsx.
 import { GREAT_DEED } from './data';
 import { tombChip, tombShort, type TombStatus } from './goalCities';
 import type { PlayerView } from './types';

@@ -4,7 +4,6 @@ import { useModalDialog } from './useModalDialog';
 import './EndTurnConfirmation.css';
 import './FeedbackDialog.css';
 
-/** Send feedback on a computer. The phone's is mobile/pages/FeedbackPage.tsx. */
 export function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const form = useFeedbackForm(onClose);
   const field = useRef<HTMLTextAreaElement>(null);

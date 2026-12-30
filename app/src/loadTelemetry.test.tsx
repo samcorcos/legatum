@@ -7,11 +7,10 @@ import { CrashCard } from './ui/CrashScreen';
 import { BOOT_KEY, CRASH_KEY, VISIT_GLOBAL, deviceClass, priorLoadsFor, resetBootTrackingForTests, setBootPhase, startBootTracking, type DeviceProbe } from './loadTelemetry';
 
 const probe = (over: Partial<DeviceProbe>): DeviceProbe => ({
-  userAgent: '', maxTouchPoints: 0, coarsePointer: false, shortSide: 900, standalone: false, nativePlatform: null, ...over,
+  userAgent: '', maxTouchPoints: 0, coarsePointer: false, shortSide: 900, standalone: false, ...over,
 });
 
 const IPHONE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
-const IPHONE_APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 const IPAD_DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15';
 const ANDROID_PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const ANDROID_TABLET = 'Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -23,7 +22,6 @@ const CHROMEBOOK = 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 
 describe('deviceClass', () => {
   it.each([
     ['iPhone Safari', probe({ userAgent: IPHONE_SAFARI, maxTouchPoints: 5, coarsePointer: true, shortSide: 390 }), { form: 'phone', os: 'ios', browser: 'safari', shell: 'web' }],
-    ['iPhone app shell', probe({ userAgent: IPHONE_APP, maxTouchPoints: 5, coarsePointer: true, shortSide: 390, nativePlatform: 'ios' }), { form: 'phone', os: 'ios', browser: 'safari', shell: 'ios-app' }],
     ['iPad (desktop-class UA)', probe({ userAgent: IPAD_DESKTOP_UA, maxTouchPoints: 5, coarsePointer: true, shortSide: 820 }), { form: 'tablet', os: 'ios', browser: 'safari', shell: 'web' }],
     ['Android phone', probe({ userAgent: ANDROID_PHONE, coarsePointer: true, shortSide: 412 }), { form: 'phone', os: 'android', browser: 'chrome', shell: 'web' }],
     ['Android tablet, installed', probe({ userAgent: ANDROID_TABLET, coarsePointer: true, shortSide: 800, standalone: true }), { form: 'tablet', os: 'android', browser: 'chrome', shell: 'installed' }],

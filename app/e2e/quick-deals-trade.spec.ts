@@ -303,7 +303,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await loadSave(page, industryOilCrisisSave(), 80);
 
     // Click Machines chip in header -> Find Oil opens Quick Deals Buy pre-filtered to Oil.
-    const machinesChip = page.getByTestId('supply-Machines');
+    const machinesChip = page.getByTestId('supply-Machines'); // gate-allow: the app builds this id from the resource name
     await expect(machinesChip).toBeVisible();
     await machinesChip.click();
     const findOil = page.getByTestId('machines-find-oil');

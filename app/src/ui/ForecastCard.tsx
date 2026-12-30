@@ -21,8 +21,7 @@ import { Amounts } from './Amounts';
 import { forecastLines, fortifyText, type WhyNote, type WhyRule } from '../forecastWhy';
 import { assaultText, capturedNow, combinedSummary, forecastModel, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
 
-// The forecast's words and numbers live in the shared pure module (forecastModel.ts), which the phone's forecast strip
-// also reads; these names stay importable from here.
+// The forecast's words and numbers live in the shared pure module (forecastModel.ts); these names stay importable from here.
 export { assaultText, combinedSummary, forecastHeadline, forecastModel, forecastTargetName, laterAttackText, laterAttackTitle, tradeMark, winAction } from '../forecastModel';
 export type { ForecastHeadline, PartnerForecast } from '../forecastModel';
 
@@ -202,8 +201,7 @@ export function ForecastCard({
   const split = healthSplit(f, m);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = factionIfMet(view, m.defOwner);
-  // Which lines show, and their words, are shared with the phone's Why? sheet (forecastWhy.ts::forecastLines); the card
-  // only places them. The shot alternative keeps its own block here (it carries the key to press).
+  // Which lines show, and their words, come from forecastWhy.ts::forecastLines; the card only places them. The shot alternative keeps its own block here (it carries the key to press).
   const lines = forecastLines(f, m, view, unit, target, { ranged, routeWarning, bowNote });
   const n: Partial<Record<string, WhyNote>> = Object.fromEntries(lines.notes.map((x) => [x.key, x]));
   const rule = (key: WhyRule['key']) => lines.rules.find((r) => r.key === key)?.text;
@@ -328,7 +326,7 @@ export function ForecastCard({
 }
 
 /**
- * Phone and tablet: the forecast's headline where you confirm (playtest-6 H2): verdict, both HP
+ * Touch: the forecast's headline where you confirm (playtest-6 H2): verdict, both HP
  * results (city fire included) and the odds, in a few lines above Confirm. The full card follows.
  */
 export function ForecastSummary({ compact, forecast: f, ranged, view, unit, target, assault, combined, partners, reachTurns, canShoot, doomed }: { compact?: boolean; forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null; reachTurns?: number; canShoot?: boolean; doomed?: boolean }) {
@@ -351,7 +349,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
       </div>
     );
   }
-  // The same line as the card and the phone's Why?, which leave it out when your attacks break the Walls together.
+  // The same line as the card, which leaves it out when your attacks break the Walls together.
   const wallsNote = f.walls && f.walls.covered > 0 ? forecastLines(f, m, view, unit, target, { ranged }).notes.find((x) => x.key === 'walls') : undefined;
   const hold = m.city && !m.assault?.city_destroyed && !m.sacked && !ranged && attacksInMelee(unit.kind) ? captureHoldLine(view, m.city, compact) : null;
   const brief = compact && hold;

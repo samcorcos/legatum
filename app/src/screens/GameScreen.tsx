@@ -55,14 +55,6 @@ const MemoGameOver = lazyPanel(
   }),
   () => import('../ui/GameOver').then((m) => ({ default: m.GameOver })),
 );
-// The phone's end plate and game report (mobile/moments/EndGamePlate.tsx), on the same condition as GameOver.
-const MemoPhoneEnd = lazyPanel(
-  () => useGame((s) => {
-    const v = s.views?.[s.seat];
-    return !!v && (v.finished || isSeatEliminated(v, seatSpectator(s.spectator, s.seat, s.views?.length ?? 0)));
-  }),
-  () => import('../mobile/moments/EndGamePlate'),
-);
 const MemoAlarmScreen = lazyPanel(
   () => useGame((s) => !!s.report || !!s.holdReopen),
   () => import('../celebrate/AlarmScreen').then((m) => ({ default: m.AlarmScreen })),
@@ -96,7 +88,6 @@ import { ObserverBar } from '../ui/ObserverBar';
 import { canPause, pausedLine, setPaused } from '../pause';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
-import { phoneDraws } from '../mobile/moments/plateText';
 import { deskShellOn } from '../desktop/flag';
 import { rustMapFlag } from '../rustmap/flag';
 import { loadRustMap } from '../rustmap/load';
@@ -104,10 +95,6 @@ import { loadRustMap } from '../rustmap/load';
 import '../desktop/desktop.css';
 import '../desktop/legacy.css';
 
-// The phone-native shell (app/src/mobile/): its own chunk, so a desktop never downloads it.
-const MobileShell = lazy(() => import('../mobile/MobileShell'));
-// The phone's moment plates (mobile/moments/), drawn in the moment lane in place of the desktop takeovers.
-const PHONE_MOMENTS = { draws: phoneDraws, Plate: lazy(() => import('../mobile/moments/PhoneMoment')) };
 // The desktop-native frame (app/src/desktop/), behind ?desk=1 until it is the default.
 const DeskShell = lazy(() => import('../desktop/DeskShell'));
 
@@ -142,8 +129,8 @@ const MemoFreeTechsPrompt = memo(FreeTechsPrompt);
 const MemoPromotionModal = memo(PromotionModal);
 const MemoAdvisor = memo(Advisor);
 const MemoObserverBar = memo(ObserverBar);
-/** What is wrong with the seat's connection, then the way on; or who is away. A phone's full page and a narrow window's
- * open panel start below it, so the banner publishes its height (mobile/shell/shared.css, online.css). */
+/** What is wrong with the seat's connection, then the way on; or who is away. A narrow window's
+ * open panel starts below it, so the banner publishes its height (online.css). */
 function ConnBanner({ why, waiting, away, children, testId }: { why: ReactNode; waiting?: boolean; away?: boolean; children?: ReactNode; testId?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -214,7 +201,7 @@ const SelectionDock = memo(function SelectionDock() {
   );
 });
 
-/** Choosing a mission's city, over the map (the phone shell mounts its own at the foot). */
+/** Choosing a mission's city, over the map. */
 const MissionPick = memo(function MissionPick() {
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   return view ? <MissionPicker view={view} /> : null;
@@ -242,8 +229,7 @@ const BusyOverlay = memo(function BusyOverlay() {
   );
 });
 
-/** `phone`: the window is a phone's (App.tsx decides), and a phone always gets the phone-native shell (app/src/mobile/). */
-export function GameScreen({ phone }: { phone: boolean }) {
+export function GameScreen() {
   const me = useGame((s) => s.views?.[s.seat]?.me ?? null);
   const observerActive = useGame(isReadOnlyObserver);
   const observerCleanHud = useGame((s) => s.observer.active && s.observer.cleanHud);
@@ -252,24 +238,21 @@ export function GameScreen({ phone }: { phone: boolean }) {
   const paused = useGame((s) => pausedLine(s.net));
   const resumable = useGame(canPause);
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
-  // Every phone gets the phone-native shell, the iPhone app and a phone's browser alike, watching a game included
-  // (its playback bar: mobile/shell/PlaybackBar.tsx).
-  const mobile = phone;
   // The one place the desktop-native frame is chosen (observers keep the older layout until it has an observer bar).
   const spectating = useGame((s) => s.spectator.unlocked);
-  const desk = !phone && deskShellOn() && !observerActive && !spectating;
+  const desk = deskShellOn() && !observerActive && !spectating;
 
-  const filmUp = useOpeningFilmUp() && !mobile;
+  const filmUp = useOpeningFilmUp();
   useEffect(() => {
     if (filmUp) return;
     const warm = (s: ReturnType<typeof useGame.getState>) => {
       const v = s.views?.[s.seat];
       // In the order a player is likely to need them: each set waits for the one before it.
-      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v, mobile); warmSmallArt(); }
+      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v); warmSmallArt(); }
     };
     warm(useGame.getState());
     return useGame.subscribe(warm);
-  }, [mobile, filmUp]);
+  }, [filmUp]);
 
   useEffect(() => {
     // Capture phase first: Return and Escape close what covers the map before any panel or bubble listener sees them.
@@ -290,8 +273,8 @@ export function GameScreen({ phone }: { phone: boolean }) {
     };
   }, []);
 
-  // Bars settle when a turn opens. Phones keep their own.
-  useEffect(() => (mobile ? undefined : watchTurns()), [mobile]);
+  // Bars settle when a turn opens.
+  useEffect(() => watchTurns(), []);
 
   const [rustMap, setRustMap] = useState(() => rustMapFlag());
   const dropRustMap = useCallback(() => setRustMap(null), []);
@@ -300,53 +283,36 @@ export function GameScreen({ phone }: { phone: boolean }) {
   if (me === null) return null;
 
   return (
-    <CelebrationProvider><div className={`game${mobile ? ' mobile-game' : ''}${desk ? ' desk-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
-      {rustMap ? <Suspense fallback={null}><RustMap webgl={rustMap === 'webgl2'} onFail={dropRustMap} shell={mobile} /></Suspense> : <MemoMapCanvas shell={mobile} />}
+    <CelebrationProvider><div className={`game${desk ? ' desk-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
+      {rustMap ? <Suspense fallback={null}><RustMap webgl={rustMap === 'webgl2'} onFail={dropRustMap} /></Suspense> : <MemoMapCanvas />}
       <div className="seat-frame" />
-      {!mobile && !desk && <MemoTopBar />}
-      <MemoMomentLane phone={mobile ? PHONE_MOMENTS : undefined} />
-      {/* The phone shell mounts its own peace talks (mobile/pages/race/RaceLayer.tsx::PeaceTalksLayer) and draws the
-          Victory race and diplomacy as its own pages (mobile/pages/race/). */}
-      {!mobile && <MemoPeaceTalks />}
-      {!mobile && <MemoObjectiveSheet />}
-      {mobile ? <Suspense fallback={null}><MobileShell /></Suspense>
-        : desk ? <><Suspense fallback={null}><DeskShell /></Suspense><SelectionDock /></>
+      {!desk && <MemoTopBar />}
+      <MemoMomentLane />
+      <MemoPeaceTalks />
+      <MemoObjectiveSheet />
+      {desk ? <><Suspense fallback={null}><DeskShell /></Suspense><SelectionDock /></>
         : <><RightSidebar /><SelectionDock /></>}
-      {/* The phone shell's This turn sheet carries the report (mobile/sheets/ThisTurnSheet.tsx). */}
-      {!mobile && <MemoTurnReport />}
-      {!mobile && <MemoDiplomacyPanel />}
-      {!observerActive && !mobile && <MemoDeclareWarPrompt />}
-      {/* The phone shell orders the faction goal on a plate (mobile/sheets/GoalPlate.tsx). */}
-      {!observerActive && !mobile && <MissionPick />}
-      {!observerActive && !mobile && <MemoGoalActionDialog />}
-      {/* The phone shell has its own Pay plate (mobile/moments/PayPlate.tsx) and free-technology page
-          (mobile/pages/research/FreeTechPage.tsx). */}
-      {!observerActive && !mobile && <MemoFreeTechPicker />}
-      {/* The phone shell draws these notices as its own (mobile/shell/Notices.tsx): G17's undo, the autosave failure,
-          a refused order and the engine at work. Live feedback and the observer bar never show in the shell. */}
-      {!observerActive && !mobile && <MemoDecisionNotice />}
-      {!mobile && <MemoSaveNotice />}
-      {/* The phone shell's own plate (mobile/sheets/TurnFailurePlate.tsx). */}
-      {!mobile && <MemoTurnFailureDialog />}
-      {/* The phone shell tells a rival's point or era in one line (mobile/moments/RivalNotice.tsx). */}
-      {!mobile && <MemoEraNotice />}
-      {/* The phone shell has its own Research page (mobile/pages/research/ResearchPage.tsx). */}
-      {!mobile && <MemoTechPanel />}
-      {/* The phone shell lists cities and units on its own sheet (mobile/pages/EmpireListPage.tsx). */}
-      {!mobile && <MemoCitiesOverview />}
-      {mobile ? <MemoPhoneEnd /> : <MemoGameOver />}
-      {/* The phone shell: alarms are the war and peace plate (mobile/pages/race/AlarmPlate.tsx), a new game opens on the
-          map with a name plate instead of the people's introduction (mobile/moments/NamePlate.tsx), and free technologies
-          are announced by the research medallion's Free badge and the Next plaque, not a prompt. */}
-      {!observerActive && !mobile && <MemoAlarmScreen />}
-      {!observerActive && !mobile && <MemoPeopleIntro />}
-      {!observerActive && !mobile && <MemoFreeTechsPrompt />}
-      {/* The phone shell chooses a unit's or an aircraft's perk on its tray (mobile/trays/PromotionTray.tsx). */}
-      {!observerActive && !mobile && <MemoPromotionModal />}
-      {!observerActive && <MemoAdvisor shell={mobile} />}
-      {!mobile && <MemoObserverBar />}
-      {!observerActive && !mobile && <LiveFeedbackPill />}
-      {!mobile && <BusyOverlay />}
+      <MemoTurnReport />
+      <MemoDiplomacyPanel />
+      {!observerActive && <MemoDeclareWarPrompt />}
+      {!observerActive && <MissionPick />}
+      {!observerActive && <MemoGoalActionDialog />}
+      {!observerActive && <MemoFreeTechPicker />}
+      {!observerActive && <MemoDecisionNotice />}
+      <MemoSaveNotice />
+      <MemoTurnFailureDialog />
+      <MemoEraNotice />
+      <MemoTechPanel />
+      <MemoCitiesOverview />
+      <MemoGameOver />
+      {!observerActive && <MemoAlarmScreen />}
+      {!observerActive && <MemoPeopleIntro />}
+      {!observerActive && <MemoFreeTechsPrompt />}
+      {!observerActive && <MemoPromotionModal />}
+      {!observerActive && <MemoAdvisor />}
+      <MemoObserverBar />
+      {!observerActive && <LiveFeedbackPill />}
+      <BusyOverlay />
       {credentialRejected ? (
         <ConnBanner why="You no longer hold your seat.">
           <ReclaimSeatButton />
@@ -360,11 +326,10 @@ export function GameScreen({ phone }: { phone: boolean }) {
       ) : conn === 'closed' ? (
         <ClosedBanner />
       ) : conn === 'open' && paused ? (
-        <ConnBanner testId="paused-banner" why={<>{paused}{away && !mobile && <p>{away}</p>}</>}>
+        <ConnBanner testId="paused-banner" why={<>{paused}{away && <p>{away}</p>}</>}>
           {resumable && <button className="btn" onClick={() => setPaused(false)}>Resume</button>}
         </ConnBanner>
-      ) : conn === 'open' && away && !mobile ? (
-        // The phone shell says who is away on its supply rail (mobile/sheets/TurnExtras.tsx::AwayPlaque).
+      ) : conn === 'open' && away ? (
         <ConnBanner away testId="away-banner" why={away} />
       ) : (
         conn &&
@@ -372,7 +337,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
           <ConnBanner waiting why="Lost the connection to the host. Reconnecting… your orders are kept." />
         )
       )}
-      {conn !== 'taken' && !mobile && <MemoGameErrorToast />}
+      {conn !== 'taken' && <MemoGameErrorToast />}
     </div></CelebrationProvider>
   );
 }

@@ -47,8 +47,7 @@ const plain = (text: string) => text.replace(/\*\*/g, '').replace(/\\(.)/g, '$1'
 interface Part { name: string; detail: string; body: string[]; under: string[]; termsFirst?: boolean }
 
 function chapterTopics(page: Element, section: GuideSection, label: string): Destination[] {
-  // `guideBlocks` leaves keys out and splits a definition made of several lines.
-  for (const key of page.querySelectorAll('kbd')) key.replaceWith(key.textContent ?? '');
+  // `guideBlocks` splits a definition made of several lines.
   for (const line of page.querySelectorAll('dd > div')) line.replaceWith((line.textContent ?? '').trim() + '. ');
   const parts: Part[] = [];
   const add = (heading: string, detail: string, above?: Part): Part => {

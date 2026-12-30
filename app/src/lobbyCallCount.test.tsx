@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
 // Verify `Game.lobby_call` stays strictly out of React render loops (1 initial `new` call inside
 // `useState` lazy init on mount, 0 calls on unrelated re-renders/hover/seed typing/guest staging
-// render) and fires at most 1 call per explicit edit or Start game click on both desktop
-// (`LobbyScreen`) and phone (`SoloSetup`).
+// render) and fires at most 1 call per explicit edit or Start game click (`LobbyScreen`).
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGame } from './store';
 import { LobbyScreen } from './screens/LobbyScreen';
-import { SoloSetup } from './mobile/pregame/SoloSetup';
 import { configFromLobby, lobbyFromStaging, type StagingState } from './staging';
 import { newLobby } from './lobby';
 import { listAutosaves } from './platform/autosaveStore';
@@ -133,71 +131,6 @@ describe('lobby_call render isolation and per-edit call counts', () => {
     click(container.querySelector('button.lobby-go'), 'Start game button');
     await act(async () => { await Promise.resolve(); });
     expect(lobbyCallSpy).toHaveBeenCalledTimes(8);
-    expect(lastCallMethod()).toBe('setup');
-    expect(startGame).toHaveBeenCalledTimes(1);
-  });
-
-  it('phone SoloSetup: 1 init call on mount, 0 on re-renders/More options, 1 per edit & Start tap', async () => {
-    const startGame = vi.fn(async () => {});
-    useGame.setState({ startGame });
-
-    act(() => { root.render(createElement(SoloSetup)); });
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(1);
-    expect(lastCallMethod()).toBe('new');
-
-    // Toggling "More options" and unrelated re-renders must not call lobby_call.
-    click(container.querySelector('[data-testid="setup-more"]'), 'More options toggle');
-    act(() => { root.render(createElement(SoloSetup)); });
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(1);
-
-    // Tapping First empire -> Watch, then Play (`setSlot`): 1 call each.
-    const watchGroup = container.querySelector('[role="radiogroup"][aria-label="First empire: play or watch"]');
-    const watchRadio = [...(watchGroup?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent === 'Watch') ?? null;
-    const playRadio = [...(watchGroup?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent === 'Play') ?? null;
-    click(watchRadio, 'Watch radio');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(2);
-    expect(lastCallMethod()).toBe('apply:set_slot');
-    click(playRadio, 'Play radio');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(3);
-    expect(lastCallMethod()).toBe('apply:set_slot');
-
-    // Tapping AI level -> Easy: 1 call; tapping Easy again (no-op): 0 calls.
-    const aiGroup = container.querySelector('[data-testid="setup-ai-level"]');
-    const easyRadio = [...(aiGroup?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent?.startsWith('Easy')) ?? null;
-    click(easyRadio, 'Phone Easy radio');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(4);
-    expect(lastCallMethod()).toBe('apply:set_difficulty');
-    click(easyRadio, 'Phone Easy radio no-op');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(4);
-
-    // Tapping Map size -> Small: 1 call.
-    const mapGroup = container.querySelector('[role="radiogroup"][aria-label="Map size"]');
-    const smallRadio = [...(mapGroup?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent?.startsWith('Small')) ?? null;
-    click(smallRadio, 'Phone Small radio');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(5);
-    expect(lastCallMethod()).toBe('apply:set_map_size');
-
-    // Tapping stepper + and -: 1 call each.
-    click(container.querySelector('button[aria-label="One more opponent"]'), 'Stepper +');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(6);
-    expect(lastCallMethod()).toBe('apply:add_slot');
-    click(container.querySelector('button[aria-label="One fewer opponent"]'), 'Stepper -');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(7);
-    expect(lastCallMethod()).toBe('apply:remove_slot');
-
-    // Tapping Blitz -> On: 1 call; tapping Blitz again: 0 calls.
-    const gameGroup = container.querySelector('[role="radiogroup"][aria-label="Game"]');
-    const blitzRadio = [...(gameGroup?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent?.startsWith('Blitz')) ?? null;
-    click(blitzRadio, 'Phone Blitz radio');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(8);
-    expect(lastCallMethod()).toBe('apply:set_blitz');
-    click(blitzRadio, 'Phone Blitz radio no-op');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(8);
-
-    // Tapping Start game: exactly 1 `setup` call.
-    click(container.querySelector('[data-testid="setup-start"]'), 'Phone Start game');
-    await act(async () => { await Promise.resolve(); });
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(9);
     expect(lastCallMethod()).toBe('setup');
     expect(startGame).toHaveBeenCalledTimes(1);
   });

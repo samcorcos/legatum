@@ -29,7 +29,7 @@ type Contacts = Pick<PlayerView, 'me' | 'team' | 'players' | 'diplomacy'>;
 
 /**
  * The viewer's own price for a city, as Byzantium (undefined for any other viewer or city). None for the city of an
- * empire it has not met: the core refuses that sale by naming the owner. The iPhone's city look does the same.
+ * empire it has not met: the core refuses that sale by naming the owner.
  */
 export function myCityBuy(view: Contacts & Partial<Pick<PlayerView, 'city_buys'>>, city: Pick<CityView, 'id' | 'owner'>): CityBuyView | undefined {
   if (unmetPlayer(view, city.owner)) return undefined;

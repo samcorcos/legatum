@@ -9,7 +9,6 @@ import { moveSelected } from './commands';
 import { distance, fromOffset, hexEq } from './hex';
 import { MapCards, useMapPreview } from './map/MapCards';
 import { clearTouch, setTapPreview, useMapTouch } from './map/mapTouch';
-import { landTargets } from './map/targetTags';
 import { useGame } from './store';
 import { bombardFixture } from './test/bombardFixture';
 import { coreFixture } from './test/coreFixture';
@@ -61,8 +60,6 @@ it('Ranged Attack still shoots the empty camp, and the card offers it without le
   const card = renderHook(() => useUnitCard(g.archer, g.view)).result.current;
   expect(card.canShoot).toBe(true);
   expect(card.lead).not.toBe('ranged');
-  expect(landTargets(g.view, g.archer)).toEqual([]);
-  expect(landTargets(g.view, g.archer, true)).toEqual([{ at: g.campAt, mode: 'Ranged' }]);
   useGame.setState({ mode: 'ranged' });
   moveSelected(g.campAt);
   expect(g.order()).toEqual({ type: 'RangedAttack', unit: g.archer.id, target: g.campAt });
@@ -70,7 +67,6 @@ it('Ranged Attack still shoots the empty camp, and the card offers it without le
 
 it('a camp with a defender is still shot', () => {
   const g = game({ guard: true });
-  expect(landTargets(g.view, g.archer)).toEqual([{ at: g.campAt, mode: 'Ranged' }]);
   moveSelected(g.campAt);
   expect(g.order()).toEqual({ type: 'RangedAttack', unit: g.archer.id, target: g.campAt });
 });
@@ -97,7 +93,7 @@ it('the touch preview names the camp and says what clearing it gives, above Conf
   const orders: [] = [];
   function Cards() {
     const s = useGame();
-    const input = { view: g.view, ownSel: g.archer, seat: 0, mode: s.mode, orders, orderErrors: undefined, client: s.client, forecastTick: 0, pingMode: false, hover: null, dragTarget: null, shell: true };
+    const input = { view: g.view, ownSel: g.archer, seat: 0, mode: s.mode, orders, orderErrors: undefined, client: s.client, forecastTick: 0, pingMode: false, hover: null, dragTarget: null };
     const preview = useMapPreview(input);
     return <MapCards preview={preview} view={g.view} orders={orders} ownSel={g.archer} seat={0} mode={s.mode} hover={null} anchor={null} mouse={false} gesturing={false} tileHoverReady={false}
       inspectorRef={createRef()} lens="default" scoreUnit={null as never} siteAt={() => null as never} inspectedSite={null} canPing={false} clickHex={() => {}} confirmOrder={() => {}} />;
