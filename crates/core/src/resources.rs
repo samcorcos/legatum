@@ -692,7 +692,7 @@ pub fn unit_uses_resource_in(
         || (resource == Resource::Oil && crate::industry::unit_machines_need(unit))
 }
 
-/// Per-unit raw inputs. Shared Fab inputs are counted once per batch in the empire totals.
+/// The raw resources a unit costs, or its goods are made from.
 pub fn unit_supply_resources_in(
     rules: crate::experiments::RuleExperiments,
     unit: UnitKind,
@@ -740,17 +740,7 @@ pub fn item_uses_resource_with(
     }
 }
 
-/// Whether `item` consumes `resource` under `rules`.
-pub(crate) fn item_uses_resource_in(
-    rules: crate::experiments::RuleExperiments,
-    player: &Player,
-    item: ProductionItem,
-    resource: Resource,
-) -> bool {
-    item_uses_resource_with(rules, &player.techs, item, resource)
-}
-
-/// The supply an item adds when it exists (one of the resource, for as long as it stands).
+/// The strategic resource an item costs in the standard rules.
 pub fn item_need(item: ProductionItem) -> Option<Resource> {
     match item {
         ProductionItem::Unit { unit } => unit_need(unit),
@@ -759,7 +749,7 @@ pub fn item_need(item: ProductionItem) -> Option<Resource> {
     }
 }
 
-/// The supply an upgrade from `from` adds (the target's need, when `from` lacks it).
+/// The strategic resource an upgrade from `from` costs (the target's, when `from` didn't use it).
 pub fn upgrade_need(from: UnitKind) -> Option<Resource> {
     let to = data::unit_stats(from).upgrades_to?;
     unit_need(to).filter(|r| unit_need(from) != Some(*r))

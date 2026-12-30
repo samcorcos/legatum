@@ -7,7 +7,7 @@ use crate::orders::Order;
 use crate::rules::cities::tests::test_game;
 use crate::rules::test_support::stock;
 use crate::state::GameSetup;
-use crate::stockpile::{self, StockpileView, held, start_blocker};
+use crate::stockpile::{StockpileView, held, start_blocker};
 use crate::view::player_view;
 use crate::{resolve_turn, validate_orders};
 

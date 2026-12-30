@@ -111,8 +111,8 @@ impl Traffic {
 pub(crate) struct Trade {
     pub with: PlayerId,
     pub food: i32,
-    /// The viewer's cities that they can leave from or come in at. All of them if `None`.
-    pub cities: Option<Vec<CityId>>,
+    /// The viewer's cities that they can leave from or come in at.
+    pub cities: Vec<CityId>,
     /// Whether the Food counts in the sharing between the viewer's cities.
     pub pooled: bool,
 }
@@ -129,7 +129,7 @@ pub(crate) fn trades(viewer: PlayerId, food: Vec<Leg>) -> Vec<Trade> {
             Trade {
                 with,
                 food,
-                cities: Some(leg.cities),
+                cities: leg.cities,
                 pooled: leg.pooled,
             }
         })
@@ -198,10 +198,9 @@ pub(crate) fn caravans(
                 .collect::<Vec<_>>()
         };
         let theirs = ends(trade.with);
-        let used = |id: &CityId| trade.cities.as_ref().is_none_or(|c| c.contains(id));
         let shortest = ends(viewer)
             .into_iter()
-            .filter(|(id, _)| used(id))
+            .filter(|(id, _)| trade.cities.contains(id))
             .filter_map(|(own, from)| {
                 let seen = reach(state, &open, from);
                 let far = |&(id, i): &(CityId, usize)| seen[i].map(|s| (s.1, id, i));
