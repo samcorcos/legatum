@@ -1,5 +1,5 @@
-// The Guide's rendered chapters as plain blocks for screens that cannot run React (the native iPhone screens read
-// app/public/guide/phone.json, written from GuideContent.tsx by guideExport.test.tsx). No JSX.
+// The Guide's rendered chapters as plain blocks: for the Guide's own search, and for the Ask Claude worker, which reads
+// app/public/guide/phone.json (written from GuideContent.tsx by guideExport.test.tsx). No JSX.
 
 /**
  * One block of a chapter. `k`: `h` a heading, `h4` a subheading, `p` a paragraph, `li` a list item, `dt` a term and
@@ -12,12 +12,12 @@ export interface GuideBlock { k: 'h' | 'h4' | 'p' | 'li' | 'dt' | 'dd' | 'q' | '
 const BLOCKS: Record<string, GuideBlock['k']> = {
   H1: 'h', H2: 'h', H3: 'h', H4: 'h4', H5: 'h4', SUMMARY: 'h4', P: 'p', LI: 'li', DT: 'dt', DD: 'dd', BLOCKQUOTE: 'q', TR: 'row', FIGCAPTION: 'p',
 };
-const INLINE = new Set(['B', 'STRONG', 'EM', 'I', 'A', 'SPAN', 'SMALL', 'ABBR', 'CODE', 'SUB', 'SUP', 'TIME', 'LABEL']);
-/** Pictures, keys and decoration say nothing in text. */
-const SKIP = new Set(['SVG', 'IMG', 'FIGURE', 'SCRIPT', 'STYLE', 'KBD', 'PRE', 'BUTTON', 'svg']);
+const INLINE = new Set(['B', 'STRONG', 'EM', 'I', 'A', 'SPAN', 'SMALL', 'ABBR', 'CODE', 'SUB', 'SUP', 'TIME', 'LABEL', 'KBD']);
+/** Pictures and decoration say nothing in text. */
+const SKIP = new Set(['SVG', 'IMG', 'FIGURE', 'SCRIPT', 'STYLE', 'PRE', 'BUTTON', 'svg']);
 
 const escape = (s: string) => s.replace(/[\\`*_[\]]/g, (c) => `\\${c}`);
-const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/\s+([.,;:!?)])/g, '$1').trim();
+const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/\s+([.,;:!)])/g, '$1').trim();
 /** A paragraph led by a bold term with no stop before the next sentence ("**Peace** You can't…") reads "**Peace**. You
  * can't…"; a bold subject (“**Make a deal** opens…”) is left alone. */
 const stopAfterTerm = (s: string) => s.replace(/^(\*\*[^*]*[^*.:;!?]\*\*) (?=[A-Z0-9“"])/, '$1. ');
@@ -38,7 +38,7 @@ function inline(node: Node): string {
     const lead = inner.match(/^\s*/)![0], trail = inner.match(/\s*$/)![0];
     return `${lead}**${inner.trim()}**${trail}`;
   }
-  // The app shows no links: a web address is printed after its text, so a licence and its source stay
+  // Plain text has no links: a web address is printed after its text, so a licence and its source stay
   // readable (CC BY and BY-SA attribution needs both).
   const href = el.tagName === 'A' ? el.getAttribute('href') ?? '' : '';
   if (/^https?:\/\//.test(href) && !inner.includes(href)) return inner.trim() ? `${inner} (${escape(href)})` : escape(href);

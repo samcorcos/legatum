@@ -1,7 +1,6 @@
 // The deal being drafted on a deal table (Civ 6's two-column trade screen): the agreement, the Gold, Gold a turn and
-// strategic resources on either side, their live answer, the forecasts and why it cannot be sent. Shared by the
-// desktop plate (celebrate/DealTable.tsx) and the phone page (mobile/pages/race/DealPage.tsx), which differ only in
-// how they draw it. Pure apart from React state: no JSX.
+// strategic resources on either side, their live answer, the forecasts and why it cannot be sent. Drawn by
+// celebrate/DealTable.tsx. Pure apart from React state: no JSX.
 import { pursuingGift } from './missions/model';
 import { useState } from 'react';
 import {
@@ -28,12 +27,12 @@ export function offerTerms(view: PlayerView, p: PeaceProposal): DealTerms {
     resources: (p.resources ?? []).map((t) => ({ resource: t.resource, amount: own(t.amount) })).filter((t) => t.amount !== 0) };
 }
 
-export interface SideFood {
+interface SideFood {
   amount: number; max: number; spare?: number; forecast: DealForecast | null;
   setAmount(n: number): void;
 }
-export interface SideResource { resource: Resource; amount: number; max: number; forecast?: DealForecast }
-export interface AddableResource { resource: Resource; spare: number }
+interface SideResource { resource: Resource; amount: number; max: number; forecast?: DealForecast }
+interface AddableResource { resource: Resource; spare: number }
 
 /** One side of the table: what it gives, what it could add, and the setters. */
 export interface DealSide {
@@ -48,12 +47,12 @@ export interface DealSide {
 export type DealVerdict = { tone: 'muted' | 'yes' | 'no'; strong?: string; text: string; retry?: true };
 
 /** How the deal table names the other side: its people, plural ("the Mongols"). */
-export function dealName(view: PlayerView, team: TeamId): string {
+function dealName(view: PlayerView, team: TeamId): string {
   return empireHeadName(view, team);
 }
 
 /** `dealName` to start a sentence ("The Mongols"). */
-export function dealSubject(view: PlayerView, team: TeamId): string {
+function dealSubject(view: PlayerView, team: TeamId): string {
   return dealName(view, team).replace(/^the /, 'The ');
 }
 
@@ -103,25 +102,18 @@ export interface DealDraft {
   freeGold: number; freeGpt: number;
   forecasts: DealForecast[];
   /** The Gold and Gold a turn forecasts on their own, for a table that says each under its term (a lease's is on its `SideResource`). */
-  goldForecast: DealForecast | null; gptForecast: DealForecast | null;
+  gptForecast: DealForecast | null;
   /** Why the agreement cannot be offered at all. */
   engineBlocked: string | null;
   /** Why these terms cannot be sent (the first reason). */
   blocked: string | null;
   supplyError: boolean;
   deals: boolean;
-  /** Gold and Gold a turn can be on the table: both sides use Gold (as a gift needs, `canGiftTo`). */
-  goldBoth: boolean;
   /** Each agreement's chip, with why it is off. */
   kinds: { kind: TreatyKind; why: string | null }[];
   ours: SideResource[]; theirs: SideResource[]; ourAddable: AddableResource[]; theirAddable: AddableResource[];
   consequences: ForYou[]; joins: string | null; replaces: string | null;
   canAsk: boolean;
-  /** Their price in Gold from your side when they would agree (negative: they pay you); null while not known. */
-  price: number | null;
-  /** Their price is more Gold than you have free after the other queued orders: What would it take? can't meet it
-   * (the phone then says so instead of showing it; the desktop's error under the Gold says it after the tap). */
-  overBudget: boolean;
   /** Their answer at these terms: yes, they want more, no; null while it is not known. */
   answer: 'yes' | 'more' | 'no' | null;
   verdict: DealVerdict | null;
@@ -225,7 +217,6 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   // They want Gold, and one side uses none: no Gold can go on the table to meet it.
   const unpayable = !connected && kind !== 'Peace' && !!price;
   const noGoldPrice = !goldBoth && price !== null && price > 0;
-  const overBudget = !noGoldPrice && price !== null && price > 0 && price > freeGold(view, rest);
   const canAsk = priced && !noGoldPrice && !unpayable;
   const answer = quote.status !== 'done' || supplyError || unpayable ? null : priced && !noGoldPrice ? (acceptsAt(quote.quote, gold) ? 'yes' : 'more') : 'no';
   const noGoldVerdict: DealVerdict = { tone: 'no', text: `They want Gold for these terms, but ${isNoGoldPlayer(view) ? 'you use no Gold' : `you can’t give Gold to ${dealName(view, team)}`}.` };
@@ -254,8 +245,8 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
     } : undefined,
     kind, setKind, gold, setGold: (n) => setGold(clampDealGold(n)), gpt, setGpt: (n) => setGpt(clampDealGpt(n)), resources, setResource,
     quote, retry, action, freeGold: freeGold(view, rest), freeGpt: freeGpt(view, rest),
-    forecasts: [goldForecast, gptForecast, foodForecast, ...resForecasts, ...(roadError ? [{ tone: 'cost' as const, text: roadError, error: roadError }] : [])].filter((f): f is DealForecast => !!f), goldForecast, gptForecast,
-    engineBlocked, blocked, supplyError, deals, goldBoth, kinds, ours, theirs, ourAddable, theirAddable, consequences, joins, replaces, canAsk, price, overBudget, answer, verdict,
+    forecasts: [goldForecast, gptForecast, foodForecast, ...resForecasts, ...(roadError ? [{ tone: 'cost' as const, text: roadError, error: roadError }] : [])].filter((f): f is DealForecast => !!f), gptForecast,
+    engineBlocked, blocked, supplyError, deals, kinds, ours, theirs, ourAddable, theirAddable, consequences, joins, replaces, canAsk, answer, verdict,
     takeIt: () => { if (price !== null) setGold(clampDealGold(price)); },
     propose: () => {
       if (!order) return false;

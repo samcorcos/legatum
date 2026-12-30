@@ -54,9 +54,7 @@ function undoKey(e: KeyboardEvent) {
 }
 
 /**
- * The notice's lifetime, shared by the desktop toast (ui/DecisionNotice.tsx) and the phone shell's notice
- * (mobile/shell/Notices.tsx): it goes after NOTICE_MS, and Z undoes it while it shows. It runs even while the notice is
- * drawn elsewhere (the phone's city tray carries it in its status line).
+ * The notice's lifetime (ui/DecisionNotice.tsx): it goes after NOTICE_MS, and Z undoes it while it shows.
  */
 export function useNoticeLifetime(): void {
   const notice = useGame((s) => s.notice);

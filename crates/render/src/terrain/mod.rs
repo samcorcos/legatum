@@ -1,5 +1,5 @@
 //! The painterly land map, chunk by chunk: a port of the web map's `TerrainCache` chunk painter
-//! (`app/src/map/terrain.ts` `paintChunk`) so the native map paints the same 512 px chunks the web map does, on any
+//! (`app/src/map/terrain.ts` `paintChunk`) so the Rust map paints the same 512 px chunks the web map does, on any
 //! thread, and the GPU only shows them. Same levels (`LEVELS`), chunk grid and stand-in layer as the web.
 //!
 //! Layer order (terrain.ts): deep water, the ocean watercolour and its mottle; the painted shallows; the coastline
@@ -16,7 +16,7 @@
 //! sprite there (the old `terrain/forests`, `hills`, `mountains` and `far` sprites were deleted on 2026-12-20). Also not here: payoff-moment holds (`setHold`: owners are the view's), and the canvas
 //! loss, retry and worker plumbing. Where the web would wait for a lazy texture or sprite, the art is simply loaded.
 //! The town art is read beside the terrain folder (`../../src/assets` in a checkout; else `terrain/cities` and
-//! `terrain/construction`), so an app bundle must carry it there for towns to show.
+//! `terrain/construction`), so the page must offer it there for towns to show.
 
 pub mod art;
 pub mod coast;

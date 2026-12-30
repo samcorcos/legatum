@@ -18,15 +18,14 @@ The distributed build (the web build) carries the full licence texts in `THIRD_P
 ## Rust crates
 
 One lock file: the engine workspace (`Cargo.lock`, 235 third-party crates: core, AI, simulation runner, WASM
-bindings, the native engine and the map renderer). The game ships as a static web app, so on the web only the crates compiled into the WebAssembly engine reach
-players; the iPhone app's native engine and map renderer (`crates/native`, `crates/render`) also link the wgpu graphics stack and the painting crates (`tiny-skia`, `image`, `rayon`, and for the map's static layers `resvg` with `usvg`, which draws the SVG icons, `ab_glyph`, which letters the names, and `miniz_oxide`, which unpacks the `.woff` fonts)
-(about 165 crates on the iPhone target, all MIT, Apache-2.0, Zlib, BSD or ISC; the one LGPL-or-later expression offers MIT or Apache-2.0). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
+bindings and the map renderer). The game ships as a static web app, so only the crates compiled into its WebAssembly packages reach
+players: the engine, the 3D map, and the Rust map behind `?rustmap=1` in a build that includes it. The map renderer (`crates/render`) links the wgpu graphics stack and the painting crates (`tiny-skia`, `image`, `rayon`, and for the map's static layers `resvg` with `usvg`, which draws the SVG icons, `ab_glyph`, which letters the names, and `miniz_oxide`, which unpacks the `.woff` fonts). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
 
 | Licence | Crates | What it asks of a binary distribution |
 | --- | --- | --- |
 | `MIT OR Apache-2.0` (67), MIT (7), `MIT/Apache-2.0` (5), `Apache-2.0 OR MIT` (3), and other expressions that offer MIT or Apache-2.0 | most crates, including `serde`, `rayon`, `wasm-bindgen`, `flate2`, `mimalloc` (which builds the MIT-licensed mimalloc C library) | Keep the copyright and permission notice. |
-| BSD-3-Clause, alone or with BSD-2-Clause | `zstd`, `zstd-safe` and `zstd-sys` (which build the zstd C library; zstd is BSD-3-Clause or GPL-2.0, used here under BSD-3-Clause), `tiny-skia` and `tiny-skia-path` (the native map's painter), `arrayref` (BSD-2-Clause); `moxcms` and `pxfm` offer BSD-3-Clause or Apache-2.0 | Keep the copyright notice, conditions and disclaimer. |
-| Apache-2.0 | `ab_glyph`, `ab_glyph_rasterizer` and `owned_ttf_parser` (the native map's lettering) | Keep the copyright notice and licence text; state changes if any (we make none). |
+| BSD-3-Clause, alone or with BSD-2-Clause | `zstd`, `zstd-safe` and `zstd-sys` (which build the zstd C library; zstd is BSD-3-Clause or GPL-2.0, used here under BSD-3-Clause), `tiny-skia` and `tiny-skia-path` (the Rust map's painter), `arrayref` (BSD-2-Clause); `moxcms` and `pxfm` offer BSD-3-Clause or Apache-2.0 | Keep the copyright notice, conditions and disclaimer. |
+| Apache-2.0 | `ab_glyph`, `ab_glyph_rasterizer` and `owned_ttf_parser` (the Rust map's lettering) | Keep the copyright notice and licence text; state changes if any (we make none). |
 | `Unlicense OR MIT` | `memchr` | Used under MIT. |
 | `(MIT OR Apache-2.0) AND Unicode-3.0` | `unicode-ident` | Keep the Unicode copyright and permission notice. |
 | Zlib | `zlib-rs` (not linked on the targets we build) | None for binaries; do not misrepresent the origin. |
@@ -56,7 +55,7 @@ nothing from them reaches the built app. The WebAssembly engine's JavaScript glu
 (`MIT OR Apache-2.0`).
 
 The fonts are installed from npm and their Latin `.woff2` files are bundled into the built app. Some
-`.woff` faces of both are also stored in `app/public/terrain/fonts` for the native map and the iPhone app's own text,
+`.woff` faces of both are also stored in `app/public/terrain/fonts` for the Rust map,
 with each family's licence text beside them, and ship in every build under `terrain/fonts`. The OFL requires the copyright notice and licence text to travel with the font files. The npm
 packages include them (`LICENSE` in each package); a distributed build must carry them too (see "Notices in
 distributed builds").
@@ -65,14 +64,6 @@ Development-only tools (Vite, Vitest, Playwright, TypeScript, Testing Library, h
 the shipped ones), MPL-2.0 (12), Apache-2.0 (8), OFL-1.1 (2, the fonts above),
 BSD-2-Clause (1), BSD-3-Clause (1) and ISC (1). The MPL-2.0 packages are `lightningcss` and its eleven platform
 binaries, pulled in by Vite, unmodified and build-time only.
-
-### The iPhone app shell
-
-The iPhone test build (`mobile/`) adds Capacitor to the app, under MIT: `@capacitor/core`, `@capacitor/ios` (linked
-as Ionic's `capacitor-swift-pm` Swift package at the same version) and `@capacitor/haptics`. `@capacitor/cli` is a
-build tool and is not shipped. Their notices are added to that build's `THIRD_PARTY_LICENSES.txt` by
-`mobile/scripts/add-licenses.mjs`. The same script adds the Rust crates that only the app's native engine
-(`crates/native`, built for iPhones) links, through `tools/release/third-party-licenses.mjs --append-native`.
 
 ## Python and other tooling
 

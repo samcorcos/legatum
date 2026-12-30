@@ -82,11 +82,11 @@ Medians are computed separately. This is a local regression benchmark, not a hos
 | Online games: relay socket, host in the browser, lobby polling every few seconds | multiplayer | players, message size | **unwatched** |
 | Guide content and sound fetched on demand | opening the Guide, first cue | nothing | **unwatched** |
 
-## 6. Phones and tablets
+## 6. Other devices and browsers
 
 | Surface | Trigger | Grows with | Watched by |
 | --- | --- | --- | --- |
-| Everything above on a phone CPU and GPU, on WebKit | playing on a phone | all of it | **watched weekly from players' uploads** (`perf.env` carries a coarse device class: form, OS family, browser family, shell; `perf.prior` counts earlier unfinished loads and crashes, kept per game id; `analyse_games.py perf-report`, `docs/ops/loops/player-perf-report.md`); not benchmarked in the lab, where every measurement is desktop Chromium |
+| Everything above on a tablet, on WebKit | playing on a tablet | all of it | **watched weekly from players' uploads** (`perf.env` carries a coarse device class: form, OS family, browser family, shell; `perf.prior` counts earlier unfinished loads and crashes, kept per game id; `analyse_games.py perf-report`, `docs/ops/loops/player-perf-report.md`); not benchmarked in the lab, where every measurement is desktop Chromium |
 | Safari and Firefox on a computer | playing there | all of it | not watched on purpose (user, 2026-11-25: tuned for Chrome only; the title screen says "Runs best in Chrome") |
 
 ## 7. Outside the player's browser
@@ -119,3 +119,6 @@ One line per sweep: date, the rows taken, what was measured, what changed in the
   474.0 kB) and initial CSS from 396.7 kB to 189.0 kB; lowered `chunkSizeWarningLimit` to 750; added
   `platform/storage.ts` quota/security guard, `MAX_CACHED_LEVELS = 3` + `TerrainCache.dispose()`, and
   hidden-tab / throttled-smoulder guards in `MapCanvas`'s RAF loop.
+- 2026-12-30: 3D map frames on an Intel UHD 770 at 2880 × 1800 (`66950fad7`, dense late board): 107 ms of GPU time still
+  and 239 ms panning, 131 ms of that painting new ground. Five candidates gave no clear whole-frame gain, so the graphics
+  ratchet paused (`docs/learnings/2026-12/30-3d-five-savings-no-clear-gain.md`).

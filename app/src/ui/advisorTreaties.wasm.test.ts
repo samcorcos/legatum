@@ -35,7 +35,7 @@ describe('treaty offers in the advisor’s plan', () => {
     const client = { suggestDealGold: (from: number, other: number, k: TreatyKind, gold = 0) => JSON.parse(game.suggest_deal_gold(from, other, k, gold)) as DealSuggestion };
     // Every other tip shown too lately to come up again.
     const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== tip).map((k) => [k, view.turn - TIP_GAP]));
-    const shown = strategyTip(view, log, false, null, [], null, {}, [], plan, false, null, null, (team, k) => dealPrice(client, view, [], team, k))?.id;
+    const shown = strategyTip(view, log, false, null, [], null, {}, [], plan, (team, k) => dealPrice(client, view, [], team, k))?.id;
     if (refused) expect(shown).not.toBe(`tip:${tip}:${to}`);
     else expect(shown).toBe(`tip:${tip}:${to}`);
   });
@@ -46,17 +46,17 @@ describe('treaty offers in the advisor’s plan', () => {
     const plan: Order[] = [{ type: 'ProposeTreaty', to: 7, kind: 'Peace' }];
     const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'peace').map((k) => [k, base.turn - TIP_GAP]));
     // A fresh view each time: the price is remembered for the view it was asked on.
-    const asks = (gold: number, shell: Parameters<typeof strategyTip>[10], view = structuredClone(base)) => strategyTip(view, log, !!shell, null, [], null, {}, [], plan, !!shell, shell, null,
+    const asks = (gold: number, touch = false, view = structuredClone(base)) => strategyTip(view, log, touch, null, [], null, {}, [], plan,
       (team, kind) => dealPrice({ suggestDealGold: () => ({ acceptable: true, gold, affordable: gold <= view.economy.gold }) }, view, [], team, kind));
-    const desk = asks(10, null)!;
+    const desk = asks(10)!;
     expect(desk.id).toBe('tip:peace:7');
     expect(desk.why).toMatch(/ For 10 Gold, they stop attacking and you can rebuild\.$/);
     expect(desk.steps[0].instruction).toBe('Click Sparta in the rivals list, then click Make a deal, pick Peace, then click What would it take?');
-    expect(asks(10, { team: 7 })!.steps[1].instruction).toBe('Tap Make a deal, pick Peace, then tap What would it take?');
+    expect(asks(10, true)!.steps[0].instruction).toBe('Tap Sparta in the rivals list, then tap Make a deal, pick Peace, then tap What would it take?');
     // They would pay you: nothing to add.
-    expect(asks(-50, null)!.why).toMatch(/ They can't attack you at Peace, so you can rebuild\.$/);
+    expect(asks(-50)!.why).toMatch(/ They can't attack you at Peace, so you can rebuild\.$/);
     // More than your free Gold: a sure refusal.
-    expect(asks(base.economy.gold + 1, null)?.id).not.toBe('tip:peace:7');
+    expect(asks(base.economy.gold + 1)?.id).not.toBe('tip:peace:7');
   });
 
   it('only prices the planned online Alliance and checks its road and remaining Gold', () => {
@@ -67,7 +67,7 @@ describe('treaty offers in the advisor’s plan', () => {
     const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'ally').map((k) => [k, view.turn - TIP_GAP]));
     const price = { acceptable: true, affordable: true, gold: 10 };
     const tip = (reply: DealSuggestion | null | undefined, orders: Order[] = []) =>
-      strategyTip(view, log, false, null, orders, null, {}, [], plan, false, null, null,
+      strategyTip(view, log, false, null, orders, null, {}, [], plan,
         (team, kind) => dealPrice({}, view, orders, team, kind, (to, treaty) => {
           expect([to, treaty]).toEqual([partner, 'Alliance']);
           return reply;

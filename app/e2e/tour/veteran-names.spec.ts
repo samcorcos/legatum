@@ -108,7 +108,6 @@ for (const size of SIZES) test.describe(`veteran names ${size.name}`, () => {
 });
 
 // The ceremony, played for real: pick the third perk, end the turn, and the next turn opens on the unit's new name.
-// A phone names its veterans on a plate (phone-moments).
 for (const size of SIZES) test.describe(`naming ceremony ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height }, promotions: 'show' });
 

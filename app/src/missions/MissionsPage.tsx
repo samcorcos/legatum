@@ -23,8 +23,8 @@ function firstSlot(view: PlayerView, rows: MissionNode[][], orders: Order[]): Sl
   return { chapter: n.chapter, route: n.route };
 }
 
-/** Whose tree the page shows, its missions and the one chosen: shared by the desktop page and the phone's. */
-export function useMissionPage(view: PlayerView) {
+/** Whose tree the page shows, its missions and the one chosen. */
+function useMissionPage(view: PlayerView) {
   const ui = useMissionsUi();
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
@@ -40,7 +40,7 @@ export function useMissionPage(view: PlayerView) {
 }
 
 /** Yours and every met rival's crest: whose tree to read. */
-export function TreeOwners({ view, owners, player, onPick }: { view: PlayerView; owners: PlayerId[]; player: PlayerId; onPick(p: PlayerId): void }) {
+function TreeOwners({ view, owners, player, onPick }: { view: PlayerView; owners: PlayerId[]; player: PlayerId; onPick(p: PlayerId): void }) {
   if (owners.length < 2) return null;
   return <div className="ms-owners" role="group" aria-label="Whose missions">
     {owners.map((id) => {

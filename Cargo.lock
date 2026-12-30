@@ -860,22 +860,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "legatum-native"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "legatum-ai",
- "legatum-client",
- "legatum-core",
- "legatum-render",
- "legatum-wasm",
- "pollster",
- "serde",
- "serde_json",
- "wgpu",
-]
-
-[[package]]
 name = "legatum-painted-map-web"
 version = "0.1.0"
 dependencies = [

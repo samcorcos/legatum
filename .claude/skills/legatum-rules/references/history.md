@@ -5,6 +5,10 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 200 (2026-12-30).** In Industry, starting or buying a Munitions Works or Chip Fab requires the inputs for at least one more output or batch beyond existing capacity. Delivered imports count (#4158).
+
+**Rules 199 (2026-12-30).** New maps group Niter, Coal, Oil and Silicon in fields (#4161, see `economy-and-purchases.md`). Stored maps and save shape are unchanged.
+
 **Rules 198 (2026-12-29).** Only in Limited Wars (Beta), an occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.
 
 **Rules 197 (2026-12-29).** A building can be neither started nor bought over an idle tier below it (#3967, see `economy-and-purchases.md`). Before, buying skipped the check, and so did a building with no need of its own: every Factory in Industry, and any tier Fusion Power had freed. A coalition pact's declaration now replaces a member's own offer, or refusal of an offer, to the target (#4088, see `diplomacy.md`). Before, a junk offer from the target could keep a member out of the War. Save shape unchanged. Earlier saves and tapes require their matching engine.

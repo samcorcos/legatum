@@ -1022,7 +1022,7 @@ pub struct AirOverlay {
     pub candidates: Vec<Hex>,
     /// What the open picker chooses; None while none is open.
     pub pick: Option<AirPick>,
-    /// The candidate pointed at (its target row hovered, or tapped once on a phone).
+    /// The candidate pointed at (its target row hovered).
     pub hover: Option<Hex>,
 }
 
@@ -1098,7 +1098,7 @@ pub fn air_order_line(view: &PlayerView, order: &Order) -> Option<crate::marks::
     })
 }
 
-/// Own aircraft with a target in reach and no answer yet this turn, by id (the native subset of TS
+/// Own aircraft with a target in reach and no answer yet this turn, by id (a subset of TS
 /// `aircraftNeedingOrders`: an aircraft with nothing to strike guards or waits by itself).
 pub fn aircraft_needing_orders<'v>(
     view: &'v PlayerView,
