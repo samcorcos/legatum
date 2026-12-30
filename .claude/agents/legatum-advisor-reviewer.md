@@ -10,8 +10,9 @@ You are the advisor reviewer for Legatum, a Civ-6-like 4X (Rust core in `crates/
 A branch to land; the range is `$(git merge-base origin/master B)..B`. Or "report only" for a range already on master.
 
 ## Load first
-1. The advisor: `app/src/ui/advisorModel.ts`, `advisorDiscovery.ts` and `advisorTips.ts` (steps, instructions, reasons and natural triggers), `app/src/ui/Advisor.tsx` (card, ring targets), their tests, and the tour `app/e2e/tour/first-run-advisor.spec.ts`.
-2. `.claude/skills/legatum-ui/SKILL.md` (pillar 9, plain language and glossary) and the relevant file under `.claude/skills/legatum-rules/references/` (start at `index.md`) for any rule the diff touches.
+1. `docs/design/principles-of-empire-management.md`, above all principle 9: advice gives a true reason, never acts without being told, stops repeating what the player has learned, and always answers when asked.
+2. The advisor: `app/src/ui/advisorModel.ts`, `advisorDiscovery.ts` and `advisorTips.ts` (steps, instructions, reasons and natural triggers), `app/src/ui/Advisor.tsx` (card, ring targets), their tests, and the tour `app/e2e/tour/first-run-advisor.spec.ts`.
+3. `.claude/skills/legatum-ui/SKILL.md` (pillar 9, plain language and glossary) and the relevant file under `.claude/skills/legatum-rules/references/` (start at `index.md`) for any rule the diff touches.
 
 ## What to check
 1. **Changed controls.** For each control the diff changes (mouse buttons and gestures in `map/MapCanvas.tsx`/`gestures.ts`, keys in `gameplayKeys.ts` and the panels, button labels, where a button lives, a panel's selectors): does any advisor instruction name it ("right-click", "press F", "Click Build", "Click Research at the top")? Is the instruction still true, and does its ring still find the element (selectors and label regexes in `Advisor.tsx`/`advisorModel.ts`)? A renamed or moved button that the ring can no longer find is a blocker.
