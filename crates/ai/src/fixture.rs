@@ -29,6 +29,7 @@ pub fn stockpile(
         set_aside: 0,
         set_aside_by: Vec::new(),
         keep: legatum_core::stockpile::KEPT,
+        works_take: 0,
         income: per_turn,
         hint: String::new(),
         deposits: Vec::new(),

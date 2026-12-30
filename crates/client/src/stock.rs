@@ -25,6 +25,8 @@ pub struct PlannedStock<'v> {
     gold: i32,
     /// What each of the viewer's cities is building. Their materials are set aside.
     builds: BTreeMap<CityId, ProductionItem>,
+    /// Bought this turn. New works stand at once and take their inputs.
+    bought: Vec<ProductionItem>,
 }
 
 /// An order the stockpiles can't pay for (one the Gold can't pay for is not listed): its place in the list, and why.
@@ -46,6 +48,7 @@ impl<'v> PlannedStock<'v> {
             builds: own
                 .filter_map(|c| Some((c.id, c.detail.as_ref()?.producing?)))
                 .collect(),
+            bought: Vec::new(),
         }
     }
 
@@ -104,13 +107,32 @@ impl<'v> PlannedStock<'v> {
         ))
     }
 
-    /// The first input a new Munitions Works or Chip Fab would lack (`stockpile::works_inputs`).
+    /// What works take of the row's material in a turn: those that stand, were bought this turn, or are being built
+    /// outside `except`.
+    fn claimed(&self, row: &StockpileView, except: Option<CityId>) -> i32 {
+        let builds = self.builds.iter();
+        let builds = builds.filter(|&(&city, _)| Some(city) != except);
+        let new: i32 = builds
+            .map(|(_, item)| item)
+            .chain(&self.bought)
+            .flat_map(|&item| stockpile::works_take(self.rules, &self.techs, item))
+            .filter(|&(kind, _)| kind == row.kind)
+            .map(|(_, n)| n)
+            .sum();
+        row.works_take + new
+    }
+
+    /// The first input a new Factory, Munitions Works or Chip Fab would lack (`stockpile::works_inputs`).
     fn short_input(&self, item: ProductionItem, except: Option<CityId>) -> Option<&StockpileView> {
         let inputs = stockpile::works_inputs(self.rules, &self.techs, item);
         // In the engine's order, so both name the same material.
         self.rows.iter().find(|row| {
             inputs.contains(&row.kind)
-                && !stockpile::has_input(self.free(row.kind, except), row.income.total)
+                && !stockpile::has_input(
+                    self.free(row.kind, except),
+                    stockpile::gross(&row.income),
+                    self.claimed(row, except),
+                )
         })
     }
 
@@ -120,6 +142,7 @@ impl<'v> PlannedStock<'v> {
             Some(stockpile::input_text(
                 row.kind,
                 self.free(row.kind, except),
+                self.claimed(row, except),
                 &row.hint,
             ))
         })
@@ -183,6 +206,7 @@ impl<'v> PlannedStock<'v> {
 
     pub(crate) fn pay_item(&mut self, item: ProductionItem) {
         self.pay(&self.kinds(item));
+        self.bought.push(item);
     }
 
     pub(crate) fn pay_upgrade(&mut self, from: UnitKind, to: UnitKind) {
@@ -602,11 +626,13 @@ mod tests {
 
     #[test]
     fn new_works_without_an_input_are_refused_as_the_engine_refuses_them() {
-        let (mut s, [a, _], _) = fixture();
+        let (mut s, [a, b], _) = fixture();
         s.setup.industry = true;
         s.setup = industry::apply(&s.setup);
         s.player_mut(ME).techs.extend(TechId::ALL);
-        s.cities.get_mut(&a).unwrap().population = 8;
+        for city in [a, b] {
+            s.cities.get_mut(&city).unwrap().population = 8;
+        }
         let item = ProductionItem::Building {
             building: BuildingKind::MunitionsWorks,
         };
@@ -619,6 +645,20 @@ mod tests {
             );
             let case = format!("{coal} Coal");
             assert_as_the_engine(&s, std::slice::from_ref(&build), &refused, &case);
+        }
+        // Works started or bought before them this turn have first call on the inputs.
+        let second = Order::SetProduction { city: b, item };
+        let buy = Order::BuyItem { city: a, item };
+        for (niter, refused) in [(12, vec![1]), (13, vec![])] {
+            stock(
+                &mut s,
+                0,
+                &[(SupplyKind::Niter, niter), (SupplyKind::Coal, 50)],
+            );
+            for first in [&build, &buy] {
+                let case = format!("{niter} Niter, {first:?} first");
+                assert_as_the_engine(&s, &[first.clone(), second.clone()], &refused, &case);
+            }
         }
     }
 

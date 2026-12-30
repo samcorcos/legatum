@@ -803,7 +803,7 @@ pub fn with_article_name(r: &str) -> String {
 }
 
 /// The fix, said the same way everywhere: "Bring another Iron deposit inside your borders, or
-/// build a Mine on one for +1 Iron." (each resource's own improvement: "an Oil Well" for Oil). With none yet
+/// build a Mine on one for +1 Iron a turn." (each resource's own improvement: "an Oil Well" for Oil). With none yet
 /// (`any` false) only the deposit is named: a Mine adds supply only on one.
 pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     let r = name(resource);
@@ -814,7 +814,7 @@ pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
         );
     }
     format!(
-        "Bring another {r} deposit inside your borders, or build {} on one for +{mine_gain} {r}.",
+        "Bring another {r} deposit inside your borders, or build {} on one for +{mine_gain} {r} a turn.",
         with_article_name(improvement_name(resource))
     )
 }

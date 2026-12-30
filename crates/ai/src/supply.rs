@@ -3,7 +3,7 @@
 //! a start, purchase or upgrade without the materials is an invalid order.
 
 use legatum_core::kind_set::KindSet;
-use legatum_core::stockpile::{COST, bought_build, has_input, works_inputs};
+use legatum_core::stockpile::{COST, bought_build, gross, has_input, works_inputs, works_take};
 use legatum_core::view::ProductionOption;
 use legatum_core::{BuildingKind, Order, PlayerView, ProductionItem, SupplyKind, TechId, industry};
 use std::borrow::Cow;
@@ -64,6 +64,10 @@ pub(crate) struct Stock {
 struct Row {
     free: i32,
     income: i32,
+    /// What comes in before any works take from it.
+    gross: i32,
+    /// What works take in a turn: those that stand and those being built.
+    claimed: i32,
 }
 
 impl Stock {
@@ -76,6 +80,8 @@ impl Stock {
                 let row = Row {
                     free: s.free(),
                     income: s.income.total,
+                    gross: gross(&s.income),
+                    claimed: s.works_take,
                 };
                 (s.kind, row)
             })
@@ -92,9 +98,14 @@ impl Stock {
                 row.free -= term.amount;
             }
         }
-        Self {
+        let mut stock = Self {
             rows: (!rows.is_empty()).then_some(rows),
+        };
+        let own = view.cities.iter().filter(|c| c.owner == view.me);
+        for item in own.filter_map(|c| c.detail.as_ref()?.producing) {
+            stock.claim(view, item, 1);
         }
+        stock
     }
 
     /// What is left once `orders` (trimmed by [`within_budget`]) have paid.
@@ -106,7 +117,7 @@ impl Stock {
         self.rows.as_ref().map_or(
             Row {
                 free: i32::MAX / 2,
-                income: 0,
+                ..Row::default()
             },
             |rows| rows.get(&kind).copied().unwrap_or_default(),
         )
@@ -159,21 +170,25 @@ impl Stock {
             .into_iter()
             .all(|kind| {
                 let row = self.row(kind);
-                has_input(row.free, row.income)
+                has_input(row.free, row.gross, row.claimed)
             })
     }
 
-    /// Bought works stand at once and take their inputs from the income later works count on.
-    fn run_bought(&mut self, view: &PlayerView, item: ProductionItem) {
-        let runs = match item {
-            ProductionItem::Building {
-                building: BuildingKind::MunitionsWorks,
-            } => industry::MUNITIONS_PER_WORKS,
-            _ => 1,
-        };
-        for kind in works_inputs(view.rule_experiments, &techs_for(view, item), item) {
+    /// Works being built (`sign` 1) take their inputs from what later works count on; works no
+    /// longer being built (`sign` -1) don't.
+    fn claim(&mut self, view: &PlayerView, item: ProductionItem, sign: i32) {
+        for (kind, n) in works_take(view.rule_experiments, &techs_for(view, item), item) {
             if let Some(row) = self.rows.as_mut().and_then(|rows| rows.get_mut(&kind)) {
-                row.income -= runs;
+                row.claimed += sign * n;
+            }
+        }
+    }
+
+    /// Bought works stand at once, so their inputs no longer add to the stock.
+    fn run_bought(&mut self, view: &PlayerView, item: ProductionItem) {
+        for (kind, n) in works_take(view.rule_experiments, &techs_for(view, item), item) {
+            if let Some(row) = self.rows.as_mut().and_then(|rows| rows.get_mut(&kind)) {
+                row.income -= n;
             }
         }
     }
@@ -279,15 +294,27 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
         if !buy && *current == item {
             continue;
         }
-        let released = if buy { Vec::new() } else { needs(*current) };
-        stock.add(&released, COST);
+        let released = if buy { None } else { *current };
+        stock.add(&needs(released), COST);
+        if let Some(old) = released {
+            stock.claim(view, old, -1);
+        }
         *keep = item.is_none_or(|item| stock.feeds(view, item)) && stock.pay(&needs(item));
         if !*keep {
-            stock.add(&released, -COST);
-        } else if !buy {
+            stock.add(&needs(released), -COST);
+            if let Some(old) = released {
+                stock.claim(view, old, 1);
+            }
+            continue;
+        }
+        if let Some(item) = item {
+            stock.claim(view, item, 1);
+            if buy {
+                stock.run_bought(view, item);
+            }
+        }
+        if !buy {
             *current = item;
-        } else if let Some(item) = item {
-            stock.run_bought(view, item);
         }
     }
     let mut upgrades: Vec<_> = orders
@@ -399,8 +426,11 @@ mod tests {
         // Works leave the last 10 alone, so 10 in stock with nothing coming in feeds none.
         assert!(within_budget(&stocks(10, 0), vec![set(1, works)]).is_empty());
         let both = vec![set(1, works), set(2, works)];
-        assert_eq!(within_budget(&stocks(11, 0), both.clone()), both);
-        assert_eq!(within_budget(&stocks(0, 2), both.clone()), both);
+        // The first works take up to 2 of each a turn, so the second need more than that.
+        for (niter, income, fed) in [(12, 0, 1), (13, 0, 2), (0, 2, 1), (0, 3, 2)] {
+            let kept = within_budget(&stocks(niter, income), both.clone());
+            assert_eq!(kept, both[..fed], "{niter} Niter, +{income}");
+        }
         // Fertilizer Works cost Niter, come first and leave too little for the Munitions Works.
         let fertilizer = building(BuildingKind::FertilizerWorks);
         let farms = vec![set(1, fertilizer), set(2, works)];
