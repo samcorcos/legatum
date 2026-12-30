@@ -54,7 +54,7 @@ export interface Lobby {
 
 export const MIN_SEATS = 2;
 /** Plain-language summary of Provinces & Outposts (Beta), shared by desktop and phone lobbies. */
-export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
+export const PROVINCES_DESCRIPTION = 'Provincial Seats choose what nearby cities build.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */
