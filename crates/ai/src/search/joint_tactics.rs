@@ -2798,6 +2798,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         finished,
         continued_after_victory,
         vp_holds,
+        fought,
         era_firsts,
         aircraft,
         air_recons,
@@ -2831,6 +2832,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
     }
     if dst.vp_holds != *vp_holds {
         dst.vp_holds.clone_from(vp_holds);
+    }
+    if dst.fought != *fought {
+        dst.fought.clone_from(fought);
     }
     if dst.era_firsts != *era_firsts {
         dst.era_firsts.clone_from(era_firsts);

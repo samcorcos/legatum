@@ -215,6 +215,7 @@ fn a_winner_takes_more_beside_weak_neighbours_and_less_beside_strong_ones() {
 fn last_capitals(w: War) -> World {
     let mut world = stage(w);
     let s = &mut world.s;
+    s.fought = s.teams().into_iter().collect();
     let c = (s.cities.values()).find(|c| c.original_capital && c.owner == C);
     let id = c.expect("C's capital").id;
     let c = s.cities.get_mut(&id).unwrap();
@@ -249,6 +250,30 @@ fn a_winner_imposes_the_peace_that_wins_the_game() {
         );
         let (after, _) = resolve_turn(&w.s, &[(A, imposed)].into());
         assert_eq!((after.finished, after.winner), (true, Some(TeamId(0))));
+    }
+}
+
+/// The last capital wins nothing for a team that has never fought, and both sides know it.
+#[test]
+fn a_last_capital_is_no_win_for_a_team_that_never_fought() {
+    for fought in [true, false] {
+        let mut w = last_capitals(war(4, TIRED, 2, 16, 2));
+        if !fought {
+            w.s.fought.remove(&TeamId(0));
+        }
+        let orders = brain(&w.s, A, AiDifficulty::Hard).orders(&player_view(&w.s, A));
+        let keeps_berlin = orders.iter().any(|o| {
+            matches!(o, Order::ProposeSettlement { cities, impose: true, .. } if cities.contains(&w.b[3]))
+        });
+        assert_eq!(keeps_berlin, fought, "A, fought: {fought}");
+        // With no deadline yet, B gives up its capital to get a town back unless that ends the game.
+        let mut w = last_capitals(war(1, FRESH, 2, 2, 0));
+        capture_city(&mut w.s, w.b[3], A, &mut Vec::new());
+        w.s.diplomacy.as_mut().unwrap().limited.tolls[0].countdown = None;
+        if !fought {
+            w.s.fought.remove(&TeamId(0));
+        }
+        assert_eq!(signs(&w, B, A, &w.b[3..]), !fought, "B, fought: {fought}");
     }
 }
 

@@ -922,6 +922,7 @@ mod tests {
         capture_city(&mut state, capital, PlayerId(0), &mut events);
         // Kept in a Peace.
         state.cities.get_mut(&capital).unwrap().occupied_from = None;
+        state.fought.insert(TeamId(0));
         scoring::refresh(&mut state);
 
         assert!(state.finished);
@@ -937,6 +938,7 @@ mod tests {
         setup.players.truncate(2);
         setup.turn_limit = Some(1);
         let mut state = legatum_core::new_game(&setup);
+        state.fought.insert(TeamId(0));
         scoring::refresh(&mut state);
 
         assert!(state.finished);
@@ -1302,6 +1304,7 @@ mod tests {
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
         // Guarantee seat 0 wins cleanly at the turn limit with a valid state.
         legatum_core::missions::fixture::score(&mut session.state, PlayerId(0), 1);
+        session.state.fought.insert(TeamId(0));
         session.step(&OrderMap::new());
         assert!(session.state.finished);
         assert_eq!(session.state.winner, Some(TeamId(0)));

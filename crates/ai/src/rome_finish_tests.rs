@@ -82,6 +82,7 @@ fn two_rivals(people: Faction, turn: u32) -> PlayerView {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
     }
     let mut players = (*v.players).clone();
@@ -372,6 +373,7 @@ fn hard_rome_chains_opening_after_eliminating_first_victim() {
         cost: 0,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
         also_agree: Vec::new(),
         new_wars: Vec::new(),
         calls: Vec::new(),

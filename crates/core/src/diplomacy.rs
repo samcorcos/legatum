@@ -69,6 +69,8 @@ pub const PEACE_TRUCE_TURNS: u32 = 10;
 /// Turns after an Alliance activates during which leaving it (or declaring war on the ally)
 /// costs the breach Gold and counts as a betrayal.
 pub const ALLIANCE_PROTECTED_TURNS: u32 = 10;
+/// The first turn at Peace counts as the first of these turns.
+pub const FORMER_ALLY_TURNS: u32 = 10;
 /// Turns a betrayed team refuses Alliance offers from its betrayer.
 pub const BETRAYAL_TURNS: u32 = 20;
 /// Turns a team must wait after a declined or expired Peace offer before sending another.
@@ -113,8 +115,15 @@ pub struct SecurityTreaty {
     pub coalition_target: Option<TeamId>,
 }
 
-/// A public record: `by` left an Alliance with `against` inside its protected window, or
-/// declared war on it while allied. `against` refuses Alliance offers from `by` until `until`.
+/// A successful voluntary exit, kept separately from public betrayals.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct AllianceExit {
+    leaver: TeamId,
+    former: TeamId,
+    until: u32,
+}
+
+/// The injured team refuses Alliance offers from the betrayer until `until`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Betrayal {
     pub by: TeamId,
@@ -382,6 +391,8 @@ pub struct DiplomacyState {
     pub replies: Vec<DiplomaticReply>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub betrayals: Vec<Betrayal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent_exits: Vec<AllianceExit>,
     #[serde(default)]
     pub next_treaty_id: u32,
     pub relations: Vec<Relation>,
@@ -437,6 +448,17 @@ const SETTLE_CITIES_FIRST: &str =
 pub const NOT_MET: &str = "You haven't met this empire yet: offers need contact first (see one of their units, cities or borders)";
 
 impl DiplomacyState {
+    fn left_recently(&self, team: TeamId, former: TeamId, turn: u32) -> bool {
+        self.recent_exits
+            .iter()
+            .any(|e| e.leaver == team && e.former == former && turn < e.until)
+    }
+
+    fn clear_exits(&mut self, a: TeamId, b: TeamId) {
+        self.recent_exits
+            .retain(|e| pair(e.leaver, e.former) != pair(a, b));
+    }
+
     pub fn new(teams: impl Iterator<Item = TeamId>) -> Self {
         let teams: Vec<_> = teams.collect::<BTreeSet<_>>().into_iter().collect();
         let mut relations = Vec::new();
@@ -458,6 +480,7 @@ impl DiplomacyState {
         Self {
             replies: Vec::new(),
             betrayals: Vec::new(),
+            recent_exits: Vec::new(),
             next_treaty_id: 0,
             relations,
             proposals: Vec::new(),
@@ -481,6 +504,7 @@ impl DiplomacyState {
     /// coalition target. Later it behaves like any other Alliance.
     pub fn start_alliance(&mut self, a: TeamId, b: TeamId) {
         self.meet(a, b);
+        self.clear_exits(a, b);
         self.next_treaty_id += 1;
         let security = SecurityTreaty {
             id: self.next_treaty_id,
@@ -1429,8 +1453,8 @@ fn validate_treaty_orders(
 
 /// Exact Gold costs and earliest boundary. `cost` is the one-off Gold payment from the ordering
 /// empire (the cost of breaking an Alliance inside its protected window); `upkeep` is the Gold per turn each empire on both
-/// teams pays while a signed Alliance lasts. `betrayal` marks orders that leave an Alliance
-/// inside its protected window or declare war on an ally.
+/// teams pays while a signed Alliance lasts. `betrayed_teams` names the teams
+/// that will refuse Alliance offers if this order takes effect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomaticAction {
     pub order: Order,
@@ -1440,6 +1464,9 @@ pub struct DiplomaticAction {
     pub upkeep: i32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub betrayal: bool,
+    /// Joining a war can betray a different team from the one making the offer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub betrayed_teams: Vec<TeamId>,
     /// The wars this action starts besides the one it names: for an Alliance, every war either
     /// side brings the other into; for a declaration, the allies on both sides who join.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1869,6 +1896,18 @@ pub(crate) fn view_detail_with_public(
                         }
                     })
                 }
+                // An outstanding offer can be accepted this turn. Its sent card uses
+                // this same action to forecast joining the partner's wars.
+                Order::ProposeTreaty {
+                    to,
+                    kind: TreatyKind::Alliance,
+                    ..
+                } if proposals
+                    .iter()
+                    .any(|p| p.from == team && p.to == *to && p.kind == TreatyKind::Alliance) =>
+                {
+                    effective
+                }
                 Order::ProposeTreaty { .. } => state.turn + 2,
                 _ => effective,
             };
@@ -1883,13 +1922,16 @@ pub(crate) fn view_detail_with_public(
             let (new_wars, calls, also_agree) = action_effects(state, d, team, &order);
             let upkeep = signed_kind(d, &order)
                 .upkeep_for_cities(crate::limited_wars::owned_cities(state, me).count());
-            let betrayal = betrays_in(state, d, team, &order, effective);
+            let betrayed_teams =
+                betrayal_targets(state, d, team, &order, effective_turn, &new_wars);
+            let betrayal = !betrayed_teams.is_empty();
             DiplomaticAction {
                 order,
                 effective_turn,
                 cost,
                 upkeep,
                 betrayal,
+                betrayed_teams,
                 new_wars,
                 calls,
                 also_agree,
@@ -2212,7 +2254,7 @@ pub fn declare_surprise_wars(
     for (&(a, b), declarers) in &declarations {
         for &declarer in declarers {
             let victim = if declarer == a { b } else { a };
-            record_gpt_war_betrayal(&mut d, state, declarer, victim, turn, events);
+            record_declaration_betrayal(&mut d, state, declarer, victim, turn, events);
             start_war_effects(
                 &mut d,
                 state,
@@ -2327,6 +2369,7 @@ fn raise_call(
 /// become calls.
 fn alliance_effects(
     d: &mut DiplomacyState,
+    before: &GameState,
     state: &GameState,
     turn: u32,
     a: TeamId,
@@ -2340,6 +2383,10 @@ fn alliance_effects(
             continue;
         };
         if let Some(relation) = set_war(d, team, enemy, turn, src.war_id, src.declarers) {
+            // Only a war visible when orders were chosen was a voluntary entry.
+            if before.teams_at_war(partner, enemy) && d.left_recently(team, enemy, turn) {
+                record_betrayal(d, team, enemy, turn, events);
+            }
             events.push(Event::WarJoined {
                 relation,
                 team,
@@ -2791,14 +2838,14 @@ fn resolve_boundary_pass(
             });
         }
         if betrayal {
-            let b = Betrayal {
-                by: *team,
-                against: *other,
-                turn: effective_turn,
-                until: effective_turn + BETRAYAL_TURNS,
-            };
-            d.betrayals.push(b.clone());
-            events.push(Event::AllianceBetrayed { betrayal: b });
+            record_betrayal(&mut d, *team, *other, effective_turn, events);
+        }
+        if matches!(o, Order::BreakTreaty { .. }) {
+            d.recent_exits.push(AllianceExit {
+                leaver: *team,
+                former: *other,
+                until: effective_turn + FORMER_ALLY_TURNS,
+            });
         }
         let r = d
             .relations
@@ -3007,7 +3054,7 @@ fn resolve_boundary_pass(
                 });
                 for &declarer in &declarers {
                     let victim = if declarer == team { other } else { team };
-                    record_gpt_war_betrayal(
+                    record_declaration_betrayal(
                         &mut d,
                         after,
                         declarer,
@@ -3051,6 +3098,9 @@ fn resolve_boundary_pass(
                         source.war_id,
                         vec![call.team],
                     ) {
+                        if d.left_recently(call.team, call.target, effective_turn) {
+                            record_betrayal(&mut d, call.team, call.target, effective_turn, events);
+                        }
                         events.push(Event::CallAnswered {
                             call: call.clone(),
                             joined: true,
@@ -3242,6 +3292,7 @@ fn resolve_boundary_pass(
                         .filter(|target| *target != p.from && *target != p.to),
                 };
                 d.meet(p.from, p.to);
+                d.clear_exits(p.from, p.to);
                 let r = d
                     .relations
                     .iter_mut()
@@ -3267,7 +3318,7 @@ fn resolve_boundary_pass(
                 move_deal_resources(after, &mut funding, proposer, player, &res_terms);
                 events.push(Event::TreatyActivated { relation });
                 // The next Alliance must see the wars this one brings its partners into.
-                alliance_effects(&mut d, after, effective_turn, p_from, p_to, events);
+                alliance_effects(&mut d, before, after, effective_turn, p_from, p_to, events);
             }
             Order::ProposeTreaty {
                 kind,
@@ -3483,6 +3534,7 @@ fn resolve_boundary_pass(
     }
     d.peace_cooldowns.retain(|c| c.retry_turn > effective_turn);
     d.betrayals.retain(|b| effective_turn < b.until);
+    d.recent_exits.retain(|e| effective_turn < e.until);
     pact::resolve(before, &mut d, after, orders, events);
     after.diplomacy = Some(d);
     None
@@ -4066,8 +4118,8 @@ pub fn owes_gpt_to(state: &GameState, d: &DiplomacyState, team: TeamId, other: T
     net > 0
 }
 
-/// Declaring War while owing active net GPT to the target is a visible betrayal (20 turns).
-fn record_gpt_war_betrayal(
+/// Check voluntary declarations separately for each side, including mutual War.
+fn record_declaration_betrayal(
     d: &mut DiplomacyState,
     state: &GameState,
     declarer: TeamId,
@@ -4075,9 +4127,18 @@ fn record_gpt_war_betrayal(
     turn: u32,
     events: &mut Vec<Event>,
 ) {
-    if !owes_gpt_to(state, d, declarer, victim) {
-        return;
+    if d.left_recently(declarer, victim, turn) || owes_gpt_to(state, d, declarer, victim) {
+        record_betrayal(d, declarer, victim, turn, events);
     }
+}
+
+fn record_betrayal(
+    d: &mut DiplomacyState,
+    declarer: TeamId,
+    victim: TeamId,
+    turn: u32,
+    events: &mut Vec<Event>,
+) {
     let until = turn + BETRAYAL_TURNS;
     if d.betrayals
         .iter()
@@ -4223,25 +4284,53 @@ pub fn betrays(d: &DiplomacyState, team: TeamId, o: &Order, effective: u32) -> b
         Order::DeclareWar { against, .. } => *against,
         _ => return false,
     };
+    if matches!(o, Order::DeclareWar { .. }) && d.left_recently(team, other, effective) {
+        return true;
+    }
     d.relation(team, other)
         .filter(|r| r.state == RelationState::Alliance)
         .and_then(|r| r.security.as_ref())
         .is_some_and(|t| matches!(o, Order::DeclareWar { .. }) || effective < t.protected_until)
 }
 
-/// Full betrayal check including war-defaulting an active net GPT obligation.
-pub fn betrays_in(
+fn betrayal_targets(
     state: &GameState,
     d: &DiplomacyState,
     team: TeamId,
-    o: &Order,
+    order: &Order,
     effective: u32,
-) -> bool {
-    if betrays(d, team, o, effective) {
-        return true;
+    wars: &[NewWar],
+) -> Vec<TeamId> {
+    match order {
+        Order::DeclareWar { against, .. }
+            if betrays(d, team, order, effective) || owes_gpt_to(state, d, team, *against) =>
+        {
+            vec![*against]
+        }
+        Order::BreakTreaty { with, .. } if betrays(d, team, order, effective) => vec![*with],
+        Order::RespondToProposal {
+            proposal,
+            accept: true,
+            ..
+        } if d.call(*proposal).is_some() => d
+            .call(*proposal)
+            .filter(|c| d.left_recently(team, c.target, effective))
+            .map(|c| c.target)
+            .into_iter()
+            .collect(),
+        Order::ProposeTreaty {
+            kind: TreatyKind::Alliance,
+            ..
+        }
+        | Order::RespondToProposal { accept: true, .. } => wars
+            .iter()
+            .filter(|w| w.team == team && d.left_recently(team, w.enemy, effective))
+            .map(|w| w.enemy)
+            .collect(),
+        _ => Vec::new(),
     }
-    matches!(o, Order::DeclareWar { against, .. } if owes_gpt_to(state, d, team, *against))
 }
+
 /// "Celts won't ally with Rome until turn 72: betrayed on turn 52".
 pub fn refusal_reason(state: &GameState, b: &Betrayal) -> String {
     format!(

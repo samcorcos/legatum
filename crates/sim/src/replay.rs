@@ -895,6 +895,7 @@ mod tests {
                 veteran: false,
             },
             Event::CityCaptured {
+                food: None,
                 city: CityId(1),
                 from: PlayerId(0),
                 to: PlayerId(1),

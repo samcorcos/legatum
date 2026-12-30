@@ -23,7 +23,7 @@ export async function stageHoldReport(page: Page, events: Event[], opts: { holdi
   const patched: PlayerView = { ...view,
     diplomacy: { ...view.diplomacy, met: [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team) },
     standings: view.standings.map((st) => opts.holding && st.team === opts.holding.team
-    ? { ...st, vp: st.target, victory_hold: { turns_held: opts.holding.held, turns_needed: opts.holding.needed } } : st) };
+    ? { ...st, vp: st.target, fought: true, victory_hold: { turns_held: opts.holding.held, turns_needed: opts.holding.needed } } : st) };
   const report = { turn: patched.turn, hash: '', events: [events], moments: [[]], alarms: [alarmsForTurn(events, patched, patched)],
     lines: [formatEvents(events, contextFromViews(patched, patched))] };
   await page.evaluate(({ report, patched, reportOpen }) => {

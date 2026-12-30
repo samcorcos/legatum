@@ -249,6 +249,7 @@ mod late_capture_value_tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: view.team_of(ENEMY),
@@ -256,6 +257,7 @@ mod late_capture_value_tests {
                 vp: 4,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -5448,6 +5450,7 @@ mod sparta_expedition_tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
         p.difficulty = AiDifficulty::Hard;
@@ -5518,6 +5521,7 @@ mod march_past_reach_tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let city = v.cities.iter().find(|c| c.id == CityId(2)).unwrap().clone();
         let forecast = |gene: i32| {
@@ -5758,6 +5762,7 @@ mod march_past_reach_tests {
                 vp: 1,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             legatum_core::view::TeamStanding {
                 team: against,
@@ -5765,6 +5770,7 @@ mod march_past_reach_tests {
                 vp: 1,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
