@@ -2183,15 +2183,15 @@ impl Planner<'_> {
         self.gold_left -= owed;
     }
 
-    /// Hard's coalition and mission Gold gifts:
-    /// - Ordinary coalition Gold (`gift == 0`, every `GIFT_EVERY_TURNS` turns): strict
+    /// Coalition and mission Gold gifts:
+    /// - Ordinary coalition Gold (Hard only, `gift == 0`, every `GIFT_EVERY_TURNS` turns): strict
     ///   public-Gold DAG comparing our start-of-turn `v.economy.gold` against the recipient
     ///   team's richest living Gold-using seat (`v.economy.gold > partner_max_gold + MIN_GIFT`),
     ///   capped at half the public Gold gap `((v.economy.gold - partner_max_gold) / 2)`, and
     ///   skipping any team with an active `Deed::Gift` mission so ordinary aid never refunds
     ///   mission progress from the turn after that mission begins.
-    /// - Mission `Deed::Gift` Gold (`gift > 0`): keeps every legal met Gold-using recipient
-    ///   eligible so a lone rival never blocks completion, ranking candidates by tier: (0) the
+    /// - Mission `Deed::Gift` Gold (every difficulty, `gift > 0`): keeps every legal met
+    ///   Gold-using recipient eligible so a lone rival never blocks completion, ranking candidates by tier: (0) the
     ///   harmless team we already started gifting for this mission; (1) other harmless teams
     ///   (`vp_pct < 50` and army no larger than ours), weakest effective army first, with
     ///   co-belligerents at 50% and Allies at 75%; (2) stronger teams or contenders; (3)
@@ -2220,8 +2220,10 @@ impl Planner<'_> {
         };
         if !self.deals_on()
             || self.no_gold()
-            || self.difficulty != legatum_core::AiDifficulty::Hard
-            || gift == 0 && !v.turn.is_multiple_of(GIFT_EVERY_TURNS)
+            // Every difficulty pays what its own mission asks; only Hard sends ordinary aid.
+            || gift == 0
+                && (self.difficulty != legatum_core::AiDifficulty::Hard
+                    || !v.turn.is_multiple_of(GIFT_EVERY_TURNS))
             || v.economy.bankruptcy.is_some()
             || v.economy.gold_per_turn.total - self.gpt_committed <= 0
         {
@@ -8747,6 +8749,20 @@ mod tests {
             Some(PlayerId(1)),
             "prefers Ally on tie and over recent-peace/leader"
         );
+
+        // Every difficulty pays for its own mission. Normal once left gifts to Hard, and none of
+        // its gift missions was ever finished.
+        for difficulty in [
+            legatum_core::AiDifficulty::Easy,
+            legatum_core::AiDifficulty::Normal,
+        ] {
+            let mut p = planner(&v);
+            p.difficulty = difficulty;
+            assert!(
+                matches!(p.plan_coalition_gift(&[]), Some(Order::GiveGold { .. })),
+                "{difficulty:?} pays for its mission"
+            );
+        }
 
         // 1a. When Neutral (Team 2) is strictly weaker than Ally (Team 1), prefers weaker
         //     harmless Neutral so 100-560g mission gifts do not fund a strong contender Ally.

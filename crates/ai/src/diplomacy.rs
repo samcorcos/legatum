@@ -1676,7 +1676,8 @@ impl Planner<'_> {
             decisions.retain(|existing| !matches!(existing, Order::DeclareWar { .. }));
             decisions.push(order);
         }
-        // Deals (rules 61): Hard's coalition Gold to a partner fighting the leader.
+        // Deals (rules 61): Gold a mission asks for, and Hard's aid to a partner fighting the
+        // leader.
         let declaring = self.war_before_gifts(&decisions);
         if deals && let Some(gift) = self.plan_coalition_gift(&declaring) {
             decisions.push(gift);
