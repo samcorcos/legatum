@@ -1720,6 +1720,7 @@ mod tests {
             sack_gold: None,
             camp: None,
             ordered: false,
+            occupied: false,
             bombed: false,
         };
         let out = moments(&view, &view, &[razed]);

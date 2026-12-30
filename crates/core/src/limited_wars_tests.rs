@@ -193,14 +193,6 @@ fn an_occupied_city_pays_and_scores_nothing_and_stays_theirs() {
     assert_eq!(economy::city_yields(&w.s, c).total.production, 0);
     assert_eq!(crate::scoring::team_vp(&w.s, w.s.team_of(A)), vp);
     assert!(crate::scoring::capital_stands(&w.s, B));
-    refused(
-        &w.s,
-        A,
-        Order::Raze {
-            city: town,
-            razing: true,
-        },
-    );
     let (after, _) = turn(&w.s, &[]);
     assert_eq!(
         after.cities[&town].population, 3,
@@ -1629,4 +1621,215 @@ fn a_fallen_empires_offer_frees_its_teams_slot_at_once() {
         |e| matches!(e, Event::ProposalInvalidated { proposal, .. } if proposal.proposer == B)
     ));
     assert!(validate_orders(&s, d, &[offer(&s, C, &[])]).is_empty());
+}
+
+fn raze(city: CityId, razing: bool) -> Order {
+    Order::Raze { city, razing }
+}
+
+/// A holds B's second city with a garrison and may raze it from this turn on.
+fn occupier() -> (World, CityId) {
+    let mut w = world();
+    let town = w.b[1];
+    take(&mut w.s, town, A);
+    (w.s, _) = turn(&w.s, &[]);
+    (w, town)
+}
+
+fn garrison(s: &GameState, city: CityId) -> &crate::state::Unit {
+    s.units_at(s.cities[&city].pos).next().unwrap()
+}
+
+#[test]
+fn an_occupied_city_burns_one_population_a_turn_until_it_is_gone() {
+    let mut w = world();
+    let town = w.b[1];
+    take(&mut w.s, town, A);
+    assert!(refused(&w.s, A, raze(town, true)).contains("from the turn after its capture"));
+    let (mut s, _) = turn(&w.s, &[]);
+    let (unit, gold_before) = (garrison(&s, town).id, s.player(A).gold);
+    let unburned = turn(&s, &[]).0.player(A).gold - gold_before;
+    let mut order = vec![(A, raze(town, true))];
+    for left in [2, 1] {
+        let (next, events) = turn(&s, &order);
+        order.clear();
+        assert_eq!(next.cities[&town].population, left);
+        assert_eq!(next.cities[&town].occupied_from, Some(B));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::CityRazeTick { from: B, owner: A, population_left, gold: 10, .. }
+                if *population_left == left
+        )));
+        assert_eq!(limited_wars::conquest_points(&next, next.team_of(A)), 0);
+        // Its legal owner hears of it with nobody near.
+        let seen = |p| {
+            let (before, after) = (player_view(&s, p), player_view(&next, p));
+            crate::event_visibility::visible_events(&events, &before, &after)
+                .iter()
+                .any(|e| serde_json::to_string(e).unwrap().contains("CityRazeTick"))
+        };
+        assert_eq!((seen(A), seen(B), seen(C)), (true, true, false));
+        if left == 2 {
+            assert_eq!(next.player(A).gold - s.player(A).gold, unburned + 10);
+        }
+        s = next;
+    }
+    assert!(crate::rules::occupation::lock(&s, &s.units[&unit]).is_some());
+    let (s, events) = turn(&s, &[]);
+    assert!(!s.cities.contains_key(&town));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityRazed {
+            from: B,
+            by: A,
+            ordered: true,
+            occupied: true,
+            ..
+        }
+    )));
+    // One conquest, one lost city for its owner, no land for anyone.
+    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 1);
+    assert_eq!((destroyed(&s, B, A), destroyed(&s, A, B)), (1, 0));
+    assert!(s.map.tiles.iter().all(|t| t.city != Some(town)));
+    // The army is free, and asks for orders.
+    let u = &s.units[&unit];
+    assert!(crate::rules::occupation::lock(&s, u).is_none());
+    assert_eq!((u.standing_order, u.needs_orders), (None, true));
+    // Peace doesn't count it a second time.
+    let (s, _) = settle(&s, A, B, &[]);
+    assert!(!at_war(&s, A, B));
+    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 1);
+}
+
+#[test]
+fn a_raze_stops_when_ordered_and_keeps_the_people_left() {
+    let (w, town) = occupier();
+    let (s, _) = turn(&w.s, &[(A, raze(town, true))]);
+    assert!(s.cities[&town].razing);
+    let (s, _) = turn(&s, &[(A, raze(town, false))]);
+    let (s, _) = turn(&s, &[]);
+    let c = &s.cities[&town];
+    assert_eq!(
+        (c.population, c.razing, c.occupied_from),
+        (2, false, Some(B))
+    );
+    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 0);
+}
+
+#[test]
+fn a_city_freed_while_it_burns_keeps_the_people_left() {
+    let (w, town) = occupier();
+    let (mut s, _) = turn(&w.s, &[(A, raze(town, true))]);
+    let at = s.cities[&town].pos;
+    let unit = garrison(&s, town).id;
+    s.units.remove(&unit);
+    battle::capture_city(&mut s, town, B, &mut Vec::new());
+    spawn_unit(&mut s, B, UnitKind::Spearman, at);
+    let (s, _) = turn(&s, &[]);
+    let c = &s.cities[&town];
+    assert_eq!((c.owner, c.occupied_from), (B, None));
+    assert_eq!((c.population, c.razing), (2, false));
+}
+
+#[test]
+fn peace_stops_a_raze_whoever_gets_the_city() {
+    for kept in [false, true] {
+        let mut w = world();
+        let town = w.b[1];
+        w.s.cities.get_mut(&town).unwrap().population = 10;
+        take(&mut w.s, town, A);
+        let (s, _) = turn(&w.s, &[]);
+        let (s, _) = turn(&s, &[(A, raze(town, true))]);
+        let named: &[CityId] = if kept { &[town] } else { &[] };
+        let (s, _) = settle(&s, A, B, named);
+        let c = &s.cities[&town];
+        assert_eq!(c.owner, if kept { A } else { B });
+        assert_eq!((c.occupied_from, c.razing, c.population), (None, false, 2));
+        assert_eq!(
+            limited_wars::conquest_points(&s, s.team_of(A)),
+            i32::from(kept)
+        );
+    }
+}
+
+#[test]
+fn no_garrison_no_raze() {
+    let (w, town) = occupier();
+    let (mut s, _) = turn(&w.s, &[(A, raze(town, true))]);
+    let unit = garrison(&s, town).id;
+    s.units.remove(&unit);
+    assert!(refused(&s, A, raze(town, true)).contains("needs your military unit"));
+    let (s, _) = turn(&s, &[]);
+    let c = &s.cities[&town];
+    assert_eq!((c.population, c.razing), (2, false));
+}
+
+#[test]
+fn razing_an_empires_last_city_ends_it_and_the_war() {
+    let (w, town) = occupier();
+    let mut s = w.s;
+    for id in w.b.iter().filter(|id| **id != town) {
+        s.cities.remove(id);
+        for t in s.map.tiles.iter_mut().filter(|t| t.city == Some(*id)) {
+            (t.city, t.owner) = (None, None);
+        }
+    }
+    s.cities.get_mut(&town).unwrap().population = 1;
+    let (before, a) = (player_view(&s, A), s.team_of(A));
+    let (s, events) = turn(&s, &[(A, raze(town, true))]);
+    assert!(!s.player(B).alive);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::PlayerEliminated { player: B, .. }))
+    );
+    assert_eq!(limited_wars::conquest_points(&s, a), 1);
+    assert!(s.diplomacy.as_ref().unwrap().limited.tolls.is_empty());
+    let told = crate::event_visibility::visible_events(&events, &before, &player_view(&s, A));
+    assert!(
+        serde_json::to_string(&told).unwrap().contains("decisive"),
+        "the raze is the blow that ended it"
+    );
+}
+
+#[test]
+fn capitals_and_cities_of_your_own_side_are_never_razed() {
+    let mut w = world();
+    let capital = w.b[0];
+    take(&mut w.s, capital, A);
+    let (mut s, _) = turn(&w.s, &[]);
+    assert!(refused(&s, A, raze(capital, true)).contains("original capital"));
+    // Held from an empire it is not at War with, a teammate's included.
+    let (mine, theirs) = (w.a[1], w.b[1]);
+    take(&mut s, theirs, A);
+    s.cities.get_mut(&theirs).unwrap().resistance = 0;
+    s.cities.get_mut(&theirs).unwrap().occupied_from = Some(C);
+    assert!(refused(&s, A, raze(theirs, true)).contains("not at War"));
+    // One it founded, too.
+    s.cities.get_mut(&mine).unwrap().occupied_from = Some(B);
+    let at = s.cities[&mine].pos;
+    spawn_unit(&mut s, A, UnitKind::Spearman, at);
+    assert!(refused(&s, A, raze(mine, true)).contains("founded by you"));
+}
+
+#[test]
+fn off_the_beta_a_raze_counts_no_conquest() {
+    let mut w = world_with(
+        false,
+        [Faction::Switzerland, Faction::Germany, Faction::Athens],
+    );
+    let town = w.b[1];
+    take(&mut w.s, town, A);
+    let (mut s, _) = turn(&w.s, &[]);
+    let unit = garrison(&s, town).id;
+    s.cities.get_mut(&town).unwrap().population = 1;
+    let (s, events) = turn(&s, &[(A, raze(town, true))]);
+    assert!(!s.cities.contains_key(&town));
+    assert!(s.diplomacy.as_ref().unwrap().limited.is_empty());
+    assert_eq!(s.units[&unit].standing_order, Some(StandingOrder::Sleep));
+    let razed = events
+        .iter()
+        .find(|e| matches!(e, Event::CityRazed { .. }))
+        .unwrap();
+    assert!(!serde_json::to_string(razed).unwrap().contains("occupied"));
 }

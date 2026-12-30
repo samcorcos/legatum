@@ -114,6 +114,20 @@ pub fn hold_locked_units(state: &mut GameState) {
     }
 }
 
+/// The army that burned down the city it occupied at `at` is free again, and asks for orders.
+pub(super) fn release_garrison(state: &mut GameState, at: crate::Hex, owner: PlayerId) {
+    for u in state.units.values_mut() {
+        if u.pos == at
+            && u.owner == owner
+            && super::is_military(u.kind)
+            && u.standing_order == Some(StandingOrder::Sleep)
+        {
+            u.standing_order = None;
+            u.needs_orders = true;
+        }
+    }
+}
+
 /// The civ whose war freezes `city`'s Production, purchases and hires.
 pub fn city_freeze(state: &GameState, city: &City) -> Option<PlayerId> {
     let from = city.occupied_from?;

@@ -61,8 +61,8 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
     crate::view::order_check_view(state, player)
 }
 
-/// For each rival eliminated this turn, the index of its last city loss before that, when one of `team` took, sacked or
-/// bombarded the city. A sale, the owner's own raze, Barbarians and other empires earn no credit.
+/// For each rival eliminated this turn, the index of its last city loss before that, when one of `team` took, sacked,
+/// bombarded or, as its occupier, razed the city. A sale, the owner's own raze, Barbarians and other empires earn no credit.
 fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usize> {
     let decisive = |end: usize, fallen: PlayerId| {
         let last = events[..end]
@@ -77,9 +77,10 @@ fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usiz
                 Event::CityRazed {
                     from,
                     by,
-                    ordered: false,
+                    ordered,
+                    occupied,
                     ..
-                } if *from == fallen => Some((i, Some(*by))),
+                } if *from == fallen && (*occupied || !*ordered) => Some((i, Some(*by))),
                 Event::CityLiberated { from, .. } if *from == fallen => Some((i, None)),
                 Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
                 _ => None,
@@ -131,6 +132,12 @@ pub fn visible_events(
         .collect();
     let at =
         |h| before.tile(h).is_some_and(|t| t.visible) || after.tile(h).is_some_and(|t| t.visible);
+    let ours_by_law: BTreeSet<_> = before
+        .cities
+        .iter()
+        .filter(|c| c.occupied_from.is_some_and(|p| teammates.contains(&p)))
+        .map(|c| c.id)
+        .collect();
     // Cities the viewer knows at all (seen now or remembered): a city offer is public to them.
     let known_cities: BTreeSet<_> = before
         .cities
@@ -399,7 +406,12 @@ pub fn visible_events(
                     owner,
                     at: pos,
                     ..
-                } => teammates.contains(owner) || cities.contains(city) || at(*pos),
+                } => {
+                    teammates.contains(owner)
+                        || cities.contains(city)
+                        || at(*pos)
+                        || ours_by_law.contains(city)
+                }
                 Event::ProvinceFormed {
                     owner,
                     seat,
@@ -634,6 +646,7 @@ mod tests {
             sack_gold: None,
             camp: None,
             ordered: false,
+            occupied: false,
             bombed: false,
         };
         for blow in [won.clone(), [sacked, out.clone()]] {
@@ -745,6 +758,7 @@ mod tests {
             sack_gold: Some(1_230),
             camp: Some(Hex::new(6, 5)),
             ordered,
+            occupied: false,
             bombed: false,
         };
         let field = |events: &Vec<VisibleEvent>, name: &str| {

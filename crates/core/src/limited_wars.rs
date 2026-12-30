@@ -2,7 +2,7 @@
 //!
 //! `City::owner` is the empire whose army holds the city; `City::occupied_from` is its legal owner
 //! while the two differ. An occupied city pays nobody (`provinces::is_unannexed_outpost`), scores
-//! nothing and can't be razed. It becomes the occupier's only by a settlement: either side offers
+//! nothing. Its occupier may only burn it down (`Order::Raze`). It becomes the occupier's only by a settlement: either side offers
 //! Peace naming the cities that change hands (`Order::ProposeSettlement`), and every other occupied
 //! city goes home. A side may also ask for a city it does not hold.
 //!
@@ -50,12 +50,12 @@ pub struct LimitedWars {
     /// a team that helped kill it, and the unit.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub fallen: BTreeSet<(TeamId, TeamId, UnitId)>,
-    /// This turn's cities sacked or bombarded away, until its end counts them.
+    /// This turn's cities sacked, bombarded or razed away, until its end counts them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub destroyed: Vec<Destroyed>,
 }
 
-/// A city destroyed in battle: its legal owner's team bears the loss, not its occupier's.
+/// A city destroyed in a War: its legal owner's team bears the loss, not its occupier's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Destroyed {
     pub legal: TeamId,
@@ -179,6 +179,21 @@ pub fn owned_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &Cit
 /// Why an occupied city can't build or buy.
 pub fn occupied_refusal(city: &str) -> String {
     format!("{city} is occupied: keep it in a Peace first")
+}
+
+/// Why `city`'s occupier can't raze it; `None` for a city that is not occupied.
+pub(crate) fn raze_refusal(state: &GameState, city: &City) -> Option<String> {
+    if !is_occupied(state, city) {
+        return None;
+    }
+    if !state.at_war(legal_owner(state, city), city.owner) {
+        return Some(format!(
+            "You are not at War with the owner of {}",
+            city.name
+        ));
+    }
+    (!crate::provinces::city_garrisoned(state, city))
+        .then(|| format!("{} needs your military unit in it to be razed", city.name))
 }
 
 /// Whether `captor` frees `city` for a legal owner it is not at War with: its own team, or an
@@ -592,7 +607,7 @@ pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
     }
 }
 
-/// `by` sacks or bombards `city` away; call before it goes. Destroying your own team's city, held
+/// `by` sacks, bombards or razes `city` away; call before it goes. Destroying your own team's city, held
 /// by an enemy, is no conquest.
 pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
     let c = &state.cities[&city];
@@ -785,7 +800,10 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
         };
         add_points(&mut d, state.team_of(to), next_turn, city_points(c));
         if c.occupied_from.is_some() {
-            state.cities.get_mut(&id).expect("checked").occupied_from = None;
+            // Peace stops a raze, whoever gets the city.
+            let c = state.cities.get_mut(&id).expect("checked");
+            c.occupied_from = None;
+            c.razing = false;
         } else {
             crate::buy_city::transfer_city(state, id, to, events);
             if crate::data::never_walls(
