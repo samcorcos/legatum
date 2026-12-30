@@ -250,28 +250,10 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("invalid JSON: {e}"))?;
     match v.get("save_version").and_then(Value::as_u64) {
         None if carries_rules_49_fields(&v) => upgrade_value_from_49(v),
-        None | Some(50) | Some(51) | Some(52) | Some(53) | Some(54) | Some(55) | Some(56)
-        | Some(57) | Some(58) | Some(59) | Some(60) | Some(61) | Some(62) | Some(63) | Some(64)
-        | Some(65) | Some(66) | Some(67) | Some(68) | Some(69) | Some(70) | Some(71) | Some(72)
-        | Some(73) | Some(74) | Some(75) | Some(76) | Some(77) | Some(78) | Some(79) | Some(80)
-        | Some(81) | Some(82) | Some(83) | Some(84) | Some(85) | Some(86) | Some(87) | Some(88)
-        | Some(89) | Some(90) | Some(91) | Some(92) | Some(93) | Some(94) | Some(95) | Some(96)
-        | Some(97) | Some(98) | Some(99) | Some(100) | Some(101) | Some(102) | Some(103)
-        | Some(104) | Some(105) | Some(106) | Some(107) | Some(108) | Some(109) | Some(110)
-        | Some(111) | Some(112) | Some(113) | Some(114) | Some(115) | Some(116) | Some(117)
-        | Some(118) | Some(119) | Some(120) | Some(121) | Some(122) | Some(123) | Some(124)
-        | Some(125) | Some(126) | Some(127) | Some(128) | Some(129) | Some(130) | Some(131)
-        | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
-        | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) | Some(145)
-        | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) | Some(152)
-        | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) | Some(158) | Some(159)
-        | Some(160) | Some(161) | Some(162) | Some(163) | Some(164) | Some(165) | Some(166)
-        | Some(167) | Some(168) | Some(169) | Some(170) | Some(171) | Some(172) | Some(173)
-        | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
-        | Some(181) | Some(182) | Some(183) | Some(184) | Some(185) | Some(186) | Some(187)
-        | Some(188) | Some(189) | Some(190) | Some(191) | Some(192) | Some(193) | Some(194)
-        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) | Some(200) | Some(201)
-        | Some(202) | Some(203) => upgrade_value_from_50(v),
+        None => upgrade_value_from_50(v),
+        Some(n) if (50..u64::from(legatum_core::RULES_VERSION)).contains(&n) => {
+            upgrade_value_from_50(v)
+        }
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(

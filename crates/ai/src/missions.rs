@@ -1568,7 +1568,10 @@ impl Planner<'_> {
     /// or one that can start from the city.
     fn journey(&self, m: &MissionView, d: Deed, city: Hex, army: &[&UnitView]) -> Option<Step> {
         let v = self.view();
-        let been = |u: &UnitView| m.travellers.get(&u.id);
+        let been = |u: &UnitView| {
+            let on = m.travellers.iter().find(|(id, _)| *id == u.id);
+            on.map(|(_, been)| been)
+        };
         let home = city.within(1);
         let stops = match d {
             Deed::Tour(n) => n as usize,

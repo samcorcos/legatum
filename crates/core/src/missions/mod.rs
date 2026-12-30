@@ -1852,8 +1852,9 @@ pub struct MissionView {
     pub targets: Vec<TargetView>,
     /// Your own units on its `Voyage` or `Tour`, with the cities each has been to since it left.
     /// A voyage notes the mission's own city once the unit is far enough out.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub travellers: BTreeMap<UnitId, BTreeSet<CityId>>,
+    /// A list, since a view inside a tagged request can't be read back with numbers as keys.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub travellers: Vec<(UnitId, BTreeSet<CityId>)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
     /// What its city builds next for it, by itself. Your own missions only.
@@ -1936,7 +1937,7 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                     .unwrap_or_default(),
                 travellers: r
                     .filter(|r| own && r.active)
-                    .map(|r| r.travellers.clone())
+                    .map(|r| r.travellers.clone().into_iter().collect())
                     .unwrap_or_default(),
                 deeds,
                 stand_in: own.then(|| stand_in(state, me, mission)).flatten(),

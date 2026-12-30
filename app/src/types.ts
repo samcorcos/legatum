@@ -1378,8 +1378,8 @@ export interface MissionView {
   prize_use?: string;
   /** The rival cities it names, while under way. A rival's only where you know the city and its owner. */
   targets?: MissionTarget[];
-  /** Your units on its journey, by id, with the cities each has been to. */
-  travellers?: Record<string, CityId[]>;
+  /** Your units on its journey, with the cities each has been to. */
+  travellers?: [UnitId, CityId[]][];
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */

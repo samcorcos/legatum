@@ -105,24 +105,16 @@ fn retired(v: &PlayerView) -> Vec<UnitId> {
 }
 
 #[test]
-fn veterans_retire_only_when_the_two_vp_decide_something() {
+fn veterans_retire_for_the_mission_that_asks_for_them_and_never_without_it() {
     let levels = [RETIRE_LEVEL, RETIRE_LEVEL, RETIRE_LEVEL + 1];
-    // A mission under way asks for them: they go at once.
-    assert_eq!(retired(&sparta(20, 5, 17, 0, &levels)).len(), 3);
-    let sparta = |turn, vp| {
+    // They go at once, early or late: the mission scores as soon as the rest of it is done.
+    for (turn, vp) in [(20, 5), (70, 15), (85, 5)] {
         let mut v = sparta(turn, vp, 17, 0, &levels);
+        assert_eq!(retired(&v).len(), 3, "turn {turn}");
+        // Without the mission the deed gives nothing.
         v.missions.clear();
-        v
-    };
-    // Without one, far from the target and early: three veterans are worth more than 2 VP.
-    assert!(retired(&sparta(20, 5)).is_empty());
-    assert!(retired(&sparta(40, 14)).is_empty());
-    // The 2 VP take the team to the target with time to hold it.
-    assert_eq!(retired(&sparta(70, 15)).len(), 3);
-    // Late in the game they are banked whatever the standing: the window opens at 55% of the
-    // Former-pacing save's turn 83; this path now runs at Standard.
-    assert_eq!(retired(&sparta(85, 5)).len(), 3);
-    assert!(retired(&sparta(80, 5)).is_empty());
+        assert!(retired(&v).is_empty(), "turn {turn}");
+    }
 }
 
 #[test]
