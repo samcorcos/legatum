@@ -120,5 +120,5 @@ One line per sweep: date, the rows taken, what was measured, what changed in the
   `platform/storage.ts` quota/security guard, `MAX_CACHED_LEVELS = 3` + `TerrainCache.dispose()`, and
   hidden-tab / throttled-smoulder guards in `MapCanvas`'s RAF loop.
 - 2026-12-30: 3D map frames on an Intel UHD 770 at 2880 × 1800 (`66950fad7`, dense late board): 107 ms of GPU time still
-  and 239 ms panning, 131 ms of that painting new ground. Five changes that keep the picture saved nothing, so the graphics
-  ratchet paused (`docs/learnings/2026-12/30-3d-five-exact-savings-that-saved-nothing.md`).
+  and 239 ms panning, 131 ms of that painting new ground. Five candidates gave no clear whole-frame gain, so the graphics
+  ratchet paused (`docs/learnings/2026-12/30-3d-five-savings-no-clear-gain.md`).
