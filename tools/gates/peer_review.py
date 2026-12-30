@@ -24,7 +24,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 import check
 import common
 
-FAMILIES = frozenset({"claude", "chatgpt", "gemini"})
+FAMILIES = check.FAMILIES
 TRUSTED_USERS = frozenset({"samcorcos"})
 DEPENDABOT_LOGINS = frozenset({"dependabot[bot]"})
 DEPENDABOT_COMMITTER_LOGINS = frozenset({"dependabot[bot]", "web-flow"})

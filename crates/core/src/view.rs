@@ -1246,10 +1246,13 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
 pub struct CityView {
     pub id: CityId,
     pub owner: PlayerId,
-    /// Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it.
+    /// The empire this city belongs to while `owner`'s army occupies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupied_from: Option<PlayerId>,
-    /// Limited wars: the friend this city goes back to if the viewer takes it (`rules::occupation::freed_for`).
+    /// The only city its empire owns by law: destroying it ends that empire.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub last_city: bool,
+    /// The friend this city goes back to if the viewer takes it (`rules::occupation::freed_for`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freed_for: Option<PlayerId>,
     pub name: String,
@@ -1346,6 +1349,7 @@ impl CityView {
             id: self.id,
             owner: self.owner,
             occupied_from: self.occupied_from,
+            last_city: self.last_city,
             freed_for: self.freed_for,
             name: String::new(),
             pos: self.pos,
@@ -1403,6 +1407,7 @@ impl CityView {
             id: city.id,
             owner: city.owner,
             occupied_from: None,
+            last_city: false,
             freed_for: None,
             name: city.name.clone(),
             pos,
@@ -1680,6 +1685,10 @@ pub struct TeamStanding {
     /// Set while the team holds its VP target: it wins when `turns_held` reaches `turns_needed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub victory_hold: Option<VictoryHold>,
+    /// The team has fought a rival (`scoring::has_fought`). Until it has, it cannot win. Public for
+    /// every team, met or not; it says nothing of where, when or whom it fought.
+    #[serde(default)]
+    pub fought: bool,
 }
 
 /// A team's progress towards winning by holding its VP target (public to every player).
@@ -2957,6 +2966,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                     turns_held: *held,
                     turns_needed: crate::data::VP_HOLD_TURNS,
                 }),
+                fought: scoring::has_fought(state, t),
             }
         })
         .collect();
@@ -4026,7 +4036,7 @@ fn knows(state: &GameState, team: TeamId, other: TeamId) -> bool {
 
 /// The facts about a city that the player's view and the observer's both show, `visible` or
 /// remembered: its Great Works, who founded it, the Walls and wonder it is building, and what
-/// taking it from Switzerland pays `me`.
+/// Switzerland loses from its treasury if the city falls.
 fn add_city_facts(
     state: &GameState,
     me: PlayerId,
@@ -4046,6 +4056,9 @@ fn add_city_facts(
     observed.occupied_from = c
         .occupied_from
         .filter(|_| crate::limited_wars::is_occupied(state, c));
+    let legal = crate::limited_wars::legal_owner(state, c);
+    observed.last_city = !(state.cities.values())
+        .any(|o| o.id != c.id && crate::limited_wars::legal_owner(state, o) == legal);
     observed.freed_for = crate::rules::occupation::freed_for(state, c, me);
     // Freeing a city takes no prize.
     observed.greece_captive_tech &= observed.freed_for.is_none();
@@ -4080,10 +4093,6 @@ fn add_city_facts(
         && observed.freed_for.is_none()
         && !crate::limited_wars::is_occupied(state, c)
         && state.player(c.owner).faction == Faction::Switzerland
-        && !data::no_gold_rules(
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(me).faction,
-        )
     {
         observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
     }

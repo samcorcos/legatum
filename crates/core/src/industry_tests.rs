@@ -106,7 +106,7 @@ fn industry_mode_apply_and_standard_serialization_unchanged() {
     let egypt_std_skips: BTreeSet<TechId> =
         data::skipped_techs(RuleExperiments::default(), Faction::Egypt).collect();
     assert!(egypt_std_skips.contains(&TechId::BronzeWorking));
-    assert!(egypt_std_skips.contains(&TechId::AssemblyLine));
+    assert!(!egypt_std_skips.contains(&TechId::AssemblyLine));
 }
 
 #[test]
@@ -377,6 +377,65 @@ fn losing_iron_stops_steel_and_then_machines_but_not_munitions() {
 }
 
 #[test]
+fn egyptian_trade_techs_restore_gold_without_resource_upkeep() {
+    use crate::experiments::FactionRule;
+    use BuildingKind::{Bank, Market};
+    let p = PlayerId(0);
+    let id = CityId(1);
+    for industry in [false, true] {
+        let mut s = industry_sandbox([Faction::Egypt, Faction::Rome]);
+        s.setup.industry = industry;
+        s.setup.rule_experiments.industry = industry;
+        let rules = s.setup.rule_experiments;
+        let mut c = bare_city(1, p, Hex::from_offset(4, 4), true, 8);
+        economy::install_building(&mut c, Bank);
+        s.cities.insert(id, c);
+        claim_ring(&mut s, id);
+        let gold = |s: &GameState| economy::city_yields(s, &s.cities[&id]).total.gold;
+        let before = gold(&s);
+        for (tech, building, base, label) in [
+            (TechId::Guilds, Market, 2, "+1 Gold per Market family"),
+            (TechId::AssemblyLine, Bank, 3, "+1 Gold per Bank family"),
+        ] {
+            assert_eq!(
+                rules
+                    .building_stats_for(Faction::Egypt, building)
+                    .yields
+                    .gold,
+                base
+            );
+            assert_eq!(
+                data::tech_card_effects_in(rules, Faction::Egypt, tech),
+                [label]
+            );
+            let mut off = rules;
+            off.faction_rules_off.insert(FactionRule::EgyptNile);
+            assert_eq!(
+                off.building_stats_for(Faction::Egypt, building).yields.gold,
+                base + 1
+            );
+            assert!(!data::tech_card_effects_in(off, Faction::Egypt, tech).contains(&label));
+            let old = gold(&s);
+            s.player_mut(p).techs.insert(tech);
+            assert_eq!(gold(&s), old + 1);
+        }
+        // A Bank needs no ongoing Niter once it is built.
+        s.player_mut(p).stock.clear();
+        assert_eq!(gold(&s), before + 2);
+        let unlocks = crate::research::tech_unlocks(&s, p);
+        for building in data::GREAT_WORKS {
+            let item = ProductionItem::Building { building };
+            assert_eq!(
+                unlocks.iter().any(|u| u.item == item),
+                crate::missions::wonder_verdict(Faction::Egypt, building, |_| true).is_none()
+                    && rules.available_to_player(Faction::Egypt, s.era_of(p), item),
+                "{building:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn egypt_stripped_yield_workshop_line_unlocks_steel_machines_and_tanks() {
     let mut s = industry_sandbox([Faction::Egypt, Faction::Rome]);
     let p0 = PlayerId(0);
@@ -418,7 +477,7 @@ fn egypt_stripped_yield_workshop_line_unlocks_steel_machines_and_tanks() {
     put_deposit(&mut s, p0, c1, Hex::from_offset(5, 4), Resource::Coal);
     put_deposit(&mut s, p0, c1, Hex::from_offset(4, 3), Resource::Oil);
 
-    // Egypt can legally build Workshop -> Forge -> Factory (and Highland Park Ford Plant).
+    // Egypt can legally build Workshop -> Forge -> Factory.
     assert_eq!(
         economy::production_blocker(
             &s,
@@ -1717,7 +1776,7 @@ mod nitrogen {
         let captor = PlayerId(1);
         s.player_mut(captor).techs.extend(TechId::ALL);
         install(&mut s, FACTORY, BuildingKind::HaberBoschPlant);
-        crate::rules::battle::capture_city(&mut s, FACTORY, captor, &mut vec![]);
+        crate::rules::test_support::annex(&mut s, FACTORY, captor);
         assert!(s.cities[&FACTORY].resistance > 0);
         assert_eq!(income(&s, OWNER, SupplyKind::Niter), 0);
         assert_eq!(income(&s, captor, SupplyKind::Niter), 0);

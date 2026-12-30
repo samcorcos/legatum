@@ -223,7 +223,7 @@ export function moveSelected(to: Hex, waypoint = false) {
   if (shelter) return refuse(shelter);
   const peace = u.military ? peacefulAt(view, to) : null;
   if (peace) {
-    // An ally's city in Limited Wars is a place to pass through, not a target: say so. War on an ally is declared in Diplomacy.
+    // An ally's city is a place to pass through, not a target: say so. War on an ally is declared in Diplomacy.
     const ally = allyCityRefusal(view, to);
     if (ally && !warQueuedLater(view, st().orders[st().seat] ?? [], peace.team)) return refuse(ally);
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.

@@ -883,7 +883,6 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
 
 /** Rules and reasons that end in advice to a player, without the advice. */
 const plainFor = (text: string) => text
-  .replace('declaring war on an empire you owe Gold a turn to is', 'declaring war on an empire while paying it Gold each turn is')
   .replace(' Order it again to attack next turn.', '').replace('; move a melee unit in', '')
   .replace('Kill it before it reaches its camp, or raiders will follow.', 'If it reaches its camp, raiders will follow.')
   .replace(/Destroy its guard, then move a military unit onto the camp for (.+?)\. /, 'A military unit that moves onto the camp after its guard falls earns $1. ')
@@ -1048,7 +1047,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           ...(details ? { details } : {}),
         });
       }
-      if (e.ordered) return line(e.occupied && mine(e.from) ? 'losses' : 'combat', `${who(ctx, e.by)} razed ${e.occupied ? `${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ` : ''}${at(ctx, e.at)}${e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
+      if (e.ordered) return line(e.occupied && mine(e.from) ? 'losses' : 'combat', `${who(ctx, e.by)} razed ${e.occupied ? `${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ` : ''}${at(ctx, e.at)}${e.food ? ` and gained ${e.food} Food` : e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) || (e.occupied && mine(e.from)) ? 2 : 1,
         tone: mine(e.by) ? 'neutral' : 'bad',
         ...(e.occupied && mine(e.by) ? { details: ['It counts as 1 conquest. The unit that held it can move again.'] } : {}),
@@ -1069,7 +1068,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityRazeTick': {
       const cityLabel = ctx.cityName(e.city) === 'a city' ? at(ctx, e.at) : ctx.cityName(e.city);
       const turns = e.population_left === 1 ? '1 turn left' : `${e.population_left} turns left`;
-      const goldPart = e.gold && e.gold > 0 ? ` (+${e.gold} Gold)` : '';
+      const goldPart = e.food ? ` (+${e.food} Food)` : e.gold && e.gold > 0 ? ` (+${e.gold} Gold)` : '';
       const subject = e.owner === ctx.me ? 'You are' : `${who(ctx, e.owner)} ${isOrAre(who(ctx, e.owner))}`;
       return line('combat', `${subject} razing ${cityLabel}: −1 population (${e.population_left} left, ${turns})${goldPart}`, {
         at: e.at, players: [e.owner, e.from], weight: mine(e.owner) || mine(e.from) ? 2 : 1,
@@ -1131,7 +1130,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const them = b.by === ctx.teamId ? 'you' : 'them';
       return diplomacyLine(`${cap(sideName(b.by))} betrayed ${sideName(b.against)}: ${sideName(b.against)} won't ally with ${them} until turn ${b.until}`, {
         weight: 2,
-        details: [`Leaving an Alliance within ${terms.protectedTurns} turns of signing, declaring war on an ally, or declaring war on an empire you owe Gold a turn to is a betrayal: the betrayed team won't ally with the betrayer for ${b.until - b.turn} turns.`],
+        details: [`Leaving an Alliance within ${terms.protectedTurns} turns of signing or declaring war on an ally is a betrayal. So is choosing war against a former ally within 10 turns of leaving, or declaring war on an empire while paying it Gold each turn. The betrayed team won't ally with the betrayer for ${b.until - b.turn} turns.`],
         // Betrayed, you lost an ally; betraying, you're shut out of an Alliance with them. Both cost you.
         tone: b.against === ctx.teamId || b.by === ctx.teamId ? 'bad' : 'neutral',
       });
@@ -1545,7 +1544,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const assault = combinedAssaults(ctx.events ?? []).get(assaultKey({ kind: 'City', city: e.city, owner: e.from }));
       const garrisonLost = (ctx.events ?? []).some((x) => x.type === 'UnitDestroyed' && x.owner === e.from
         && hexEq(x.at, ctx.cityPos(e.city)));
-      const bounty = e.bounty ? ` and seized ${e.bounty} Gold` : '';
+      const bounty = e.food ? ` and gained ${e.food} Food` : e.bounty ? ` and seized ${e.bounty} Gold` : '';
       // A city coming home to its founder keeps all its population (core `battle.rs::capture_city`).
       const home = ctx.cityFounder?.(e.city) === e.to;
       const homeText = home ? '. The city came home with its full population' : '';
@@ -1961,7 +1960,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const subject = own ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team' : 'You') : cap(empire(e.team));
       return line('victory', `${subject} reached ${e.target} VP and must hold it for ${turnsWord(e.turns_needed)} to win`, {
         weight: 2, tone: own ? 'good' : ally ? 'neutral' : 'bad',
-        details: [holdRule(e.target, e.turns_needed), 'The turn it was reached is the first turn held.'],
+        details: [holdRule(e.target, e.turns_needed), 'This is the first turn held.'],
         reopenHold: { team: e.team, vp: e.vp, target: e.target, turnsNeeded: e.turns_needed },
       });
     }

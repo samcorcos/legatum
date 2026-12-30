@@ -10,7 +10,7 @@ Hashes:
 
 Exits non-zero on any metadata or I/O failure so callers never build a partial/stale cache key.
 Note: intentionally omits `git rev-parse HEAD` (`LEGATUM_ENGINE_COMMIT` in `crates/wasm/build.rs`) so UI-only
-commits can reuse cached CI WASM builds; production deploys (`deploy-web.yml`) never set `LEGATUM_WASM_CACHE_DIR`.
+commits can reuse a build, in CI and in web deploys (`deploy-web.yml`). A reused engine reports the commit it was built from.
 """
 import argparse
 import errno
@@ -267,7 +267,7 @@ def input_files(root, crate_name, script_paths):
 
     selected = set()
     rs_in_scope = []
-    script_set = set(script_paths) | {"scripts/wasm-cache-key.py"}
+    script_set = set(script_paths) | {"scripts/wasm-cache-key.py", "tools/release/build-wasm-opt.sh"}
     for name in all_names:
         in_crate = any(name.startswith(d + "/") for d in crate_dirs)
         if (

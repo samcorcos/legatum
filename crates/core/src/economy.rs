@@ -1267,6 +1267,14 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     {
         y.add("Assembly Line: Factory", Yields::new(0, 2, 0, 0));
     }
+    if faction == Faction::Egypt && rules.egypt_nile() {
+        if knows(TechId::Guilds) && has_building(BuildingKind::Market) {
+            y.add("Guilds: Market", Yields::new(0, 0, 1, 0));
+        }
+        if knows(TechId::AssemblyLine) && has_building(BuildingKind::Bank) {
+            y.add("Assembly Line: Bank", Yields::new(0, 0, 1, 0));
+        }
+    }
     if knows(TechId::PrintingPress) && has_building(BuildingKind::Market) {
         y.add("Printing Press: Market", Yields::new(0, 0, 1, 0));
     }
@@ -3615,7 +3623,7 @@ pub fn production_item_check<R: Reason>(
     let rules = env.rules();
     let faction = env.faction();
     let era = env.era();
-    if rules.limited_wars && env.occupied() {
+    if env.occupied() {
         return Some(R::word(|| {
             crate::limited_wars::occupied_refusal(env.city_name())
         }));

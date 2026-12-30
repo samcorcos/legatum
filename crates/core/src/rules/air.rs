@@ -3368,7 +3368,7 @@ mod tests {
         let _home = city(&mut s, 0, hex(2, 2), 3);
         let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
         let target = city(&mut s, 1, hex(7, 5), 2);
-        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        crate::rules::test_support::annex(&mut s, target, P0);
         {
             let c = s.cities.get_mut(&target).unwrap();
             c.resistance = 0;
@@ -3408,7 +3408,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2), 3);
         let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
         let target = city(&mut s, 1, hex(7, 5), 2);
-        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        crate::rules::test_support::annex(&mut s, target, P0);
         {
             let c = s.cities.get_mut(&target).unwrap();
             c.resistance = 0;
@@ -3449,7 +3449,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2), 3);
             let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
             let target = city(&mut s, 1, hex(7, 5), 2);
-            crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+            crate::rules::test_support::annex(&mut s, target, P0);
             let settler = ProductionItem::Unit {
                 unit: UnitKind::Settler,
             };
@@ -3511,7 +3511,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2), 3);
         let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
         let target = city(&mut s, 1, hex(7, 5), 2);
-        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        crate::rules::test_support::annex(&mut s, target, P0);
         let settler = ProductionItem::Unit {
             unit: UnitKind::Settler,
         };
@@ -3593,7 +3593,7 @@ mod tests {
             let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
             let home = city(&mut s, 0, hex(2, 2), 2);
             let dest = city(&mut s, 1, hex(8, 2), 2);
-            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            crate::rules::test_support::annex(&mut s, dest, P0);
             stock(&mut s, P0, &[(SupplyKind::Oil, 10)]);
             let settler_cost = crate::economy::production_cost(&s, P0, settler);
             {
@@ -3668,7 +3668,7 @@ mod tests {
             let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
             let home = city(&mut s, 0, hex(2, 2), 2);
             let dest = city(&mut s, 1, hex(8, 2), 3);
-            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            crate::rules::test_support::annex(&mut s, dest, P0);
             stock(&mut s, P0, &[(SupplyKind::Oil, oil)]);
             for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
                 let t = s.map.get_mut(at).unwrap();
@@ -3762,7 +3762,7 @@ mod tests {
             let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
             let home = city(&mut s, 0, hex(2, 2), 2);
             let dest = city(&mut s, 1, hex(8, 2), 3);
-            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            crate::rules::test_support::annex(&mut s, dest, P0);
             stock(&mut s, P0, &[(SupplyKind::Oil, 10), (SupplyKind::Coal, 20)]);
             for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
                 let t = s.map.get_mut(at).unwrap();

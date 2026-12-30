@@ -2793,6 +2793,7 @@ mod tests {
                 vp: 2,
                 target: 12,
                 victory_hold: None,
+                fought: true,
             },
             legatum_core::view::TeamStanding {
                 team: legatum_core::TeamId(2),
@@ -2800,6 +2801,7 @@ mod tests {
                 vp: 6,
                 target: 12,
                 victory_hold: None,
+                fought: true,
             },
             legatum_core::view::TeamStanding {
                 team: legatum_core::TeamId(3),
@@ -2807,6 +2809,7 @@ mod tests {
                 vp: 1,
                 target: 12,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
