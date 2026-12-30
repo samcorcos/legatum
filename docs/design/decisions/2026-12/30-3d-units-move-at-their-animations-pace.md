@@ -22,5 +22,13 @@ takes one step a hex, so it ran at over 200 steps a minute, and slid home in the
   uses it again.
 - Orders never wait for playback, as before. The engagement queue keeps its own 8 second limit.
 
-**Why not slower everywhere.** The floor and the budget keep long marches brisk, so a busy turn grows by about a second and not by its
-longest march.
+**What it costs.** Playback of 20 real fight turns, from five saves between turns 119 and 212:
+
+| A hex | Middle turn | Longest turn | Middle growth | Largest growth |
+| --- | --- | --- | --- | --- |
+| 280 ms (before) | 3.9 s | 6.1 s | | |
+| 420 ms | 4.3 s | 6.6 s | 0.4 s | 0.7 s |
+| **500 ms** | **4.5 s** | **6.9 s** | **0.7 s** | **1.1 s** |
+| 580 ms | 4.7 s | 7.1 s | 1.0 s | 1.5 s |
+
+580 ms costs up to 1.5 s a turn. 420 ms is 143 steps a minute, still a hurry for an ordinary march.
