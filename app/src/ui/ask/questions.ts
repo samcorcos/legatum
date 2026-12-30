@@ -15,7 +15,7 @@ import { counted } from '../../plural';
 import { isOccupied } from '../../limitedWars';
 import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
-import { isScoreGame, scoreTurnLimit, thousands } from '../../score';
+import { thousands } from '../../score';
 import { effectiveProduction, effectiveResearchQueue, pendingUnitOrder, productionQueue } from '../../orders';
 import type { State } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
@@ -280,7 +280,6 @@ function upgrade(c: AskContext): Answer {
 
 function win({ view: v }: AskContext): Answer {
   const race: Show = { label: 'Show me the Victory race', go: (s) => s.set({ vpExpanded: true }) };
-  if (isScoreGame(v)) return { text: [`If nobody wins earlier, the team with the highest score after turn ${scoreTurnLimit()} wins. Cities, buildings, technologies, people and VP all add to your score.`], show: race, next: ['settle', 'production', 'capture'] };
   const mine = v.standings.find((s) => s.team === v.team), lead = [...v.standings].filter((s) => s.team !== v.team).sort((x, y) => y.vp - x.vp || x.team - y.team)[0];
   const rule = holdRule(mine?.target ?? 0, mine?.victory_hold?.turns_needed ?? HOLD_TURNS), hold = holdOf(v, v.team);
   const text = [...(mine ? [rule] : []), missionsOpen(v) ? 'Missions and rival capitals score VP.' : 'Rival capitals score VP now. Missions open in the Classical Age.'];
