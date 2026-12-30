@@ -348,7 +348,7 @@
   .vp-pieces { min-height: 30px; }
 }
 
-/* Short landscape phones/tablets (e.g. 844x390, 780x420): keep the title unclipped and Continue reachable. */
+/* Short windows (e.g. 780x420): keep the title unclipped and Continue reachable. */
 @media (max-height: 460px) {
   .vp-body { justify-content: flex-start; gap: 10px; padding: 12px 20px; }
   .vp-stage { gap: 16px; }
@@ -370,7 +370,7 @@
   .vp-foot .btn.primary { min-height: 38px; padding-block: 6px; }
 }
 
-/* Narrow/phone viewport: stack Next Point beneath the hero, keep the track grounded above Continue. */
+/* Narrow windows: stack Next Point beneath the hero, keep the track grounded above Continue. */
 @media (max-width: 760px) {
   .vp-body { justify-content: flex-start; overflow-y: auto; gap: 14px; padding-inline: 16px; }
   .vp-stage { grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -380,35 +380,6 @@
   .vp-space { font-size: 11px; padding: 5px 0; }
   .vp-track li.win .vp-space { padding-inline: 5px; font-size: 10px; }
   .vp-foot .btn.primary { width: 100%; }
-}
-
-/* Give Continue its own row. Long awards scroll above it, clear of the shared era footer. */
-.vp-content { display: contents; }
-:where(.mobile-game) .vp-body { justify-content: safe center; padding: 0; gap: 0; }
-:where(.mobile-game) .vp-content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow-y: auto;
-  padding: max(16px, env(safe-area-inset-top)) 16px 12px;
-}
-:where(.mobile-game) .vp-takeover .vp-foot { flex: none; position: static; background: transparent; padding: 4px 16px max(12px, env(safe-area-inset-bottom)); }
-
-/* A first point can stack seven rivals at zero. Keep every crest at full size. */
-@media (max-height: 760px) {
-  :where(.mobile-game) .vp-stage, :where(.mobile-game) .vp-content { gap: 10px; }
-  :where(.mobile-game) .vp-title { margin-top: 2px; font-size: 36px; }
-  :where(.mobile-game) .vp-rule { display: none; }
-  :where(.mobile-game) .vp-count { margin-top: 8px; gap: 14px; }
-  :where(.mobile-game) .vp-seal { width: 72px; height: 72px; }
-  :where(.mobile-game) .vp-seal i { font-size: 34px; }
-  :where(.mobile-game) .vp-total { font-size: 21px; }
-  :where(.mobile-game) .vp-how { margin-top: 4px; font-size: 17px; line-height: 1.2; }
-  :where(.mobile-game) .vp-keep { margin-top: 4px; }
-  :where(.mobile-game) .vp-next { padding: 8px 12px; }
-  :where(.mobile-game) .vp-next-head { padding-bottom: 4px; }
-  :where(.mobile-game) .vp-next-body { padding: 5px 0 0; gap: 2px; }
-  :where(.mobile-game) .vp-next-body h3 { font-size: 20px; }
 }
 
 /* The takeover's parchment panels. */

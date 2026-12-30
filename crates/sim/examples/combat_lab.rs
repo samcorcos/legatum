@@ -1924,3 +1924,8 @@ fn main() {
         }
     }
 }
+
+#[cfg(test)]
+mod campaign_gate {
+    include!("combat_lab/campaign_gate.rs");
+}

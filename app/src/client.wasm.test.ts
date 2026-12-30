@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { reachTiles } from './map/reach';
-import { comingTurnMoves, moveBonusSource, planTurns, previewRoute, suresToClear, type RoutePreview } from './path';
+import { planTurns, previewRoute, suresToClear, type RoutePreview } from './path';
 import { pointerIntent } from './map/intent';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from './orders';
 import { pendingDecisions } from './turnFlow';
@@ -20,23 +20,18 @@ import { dealsOn, mutuallyRevealedResources, offerGoldForecast, offerGptForecast
 import { aiDealTargetForTerms, DEAL_KINDS, firstDealKind, proposeAction, unavailableReason } from './quickTrade';
 import { dealVerdict } from './dealDraft';
 import { relationWith, unqueuedTeams } from './diplomacy';
-import { coalitionLine, coalitionTarget } from './rivalWin';
-import { coalitionMove } from './warPrompt';
+import { coalitionLine, coalitionTarget, joinButtonLabel } from './rivalWin';
 import { buildVpModel } from './vpModel';
-import { ledgerEmpires, ledgerRows } from './mobile/pages/race/raceRows';
 import { distance, hexAt, tileIndex } from './hex';
-import { armyList, cityList, sortArmy } from './mobile/pages/empireLists';
 import { recordLine } from './battleRecord';
-import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, isNoGoldPlayer } from './data';
-import { atWar, canEnter } from './diplomacy';
-import { classWords, rankLine, statTiles } from './mobile/pages/unitFacts';
-import { strengthBonus } from './promotion';
+import { builtInSiege, isNoGoldPlayer } from './data';
+import { atWar } from './diplomacy';
 import { upgradeGain, upgradeStepBreakdown } from './ui/UnitImprovements';
 import { classRule, siegeNote } from './unitNotes';
 import type { DealSuggestion, Faction, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitKind, UnitView } from './types';
 import { cityExposedLine } from './bombard';
 import { capitalLine, capitalMark, replacementKickerLine } from './capitalMark';
-import { celticCapture, foreignCityChoice } from './foreignCity';
+import { foreignCityChoice } from './foreignCity';
 import { cityFireStatus } from './format';
 import { goalCitiesAt, goalCityLine } from './goalCities';
 import { chipSupplies, depositRows, missingNote, noDepositText, spareText, supplyChip } from './ui/SupplyChips';
@@ -120,9 +115,8 @@ const QUOTES: (DealSuggestion | null)[] = [
   { acceptable: false, gold: 0, no_answer: true } as DealSuggestion,
 ];
 
-/** The deal table's figures, the coalition's call and the Score ledger against the TS (crates/client: deals,
- *  coalition, ledger). */
-function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalitions: number; moves: number; revealed: number; lines: number }) {
+/** The deal table's figures, and the coalition's call against the TS (crates/client: deals, coalition). */
+function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalitions: number; revealed: number }) {
   const deal = withDeals(view);
   expect(dealsOn(deal)).toBe(true);
   // A wasm call parses the whole view: three met rivals a view keep the test fast, every term set on the first.
@@ -162,7 +156,7 @@ function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalition
   const near = view.standings.find((s) => s.team !== view.team && !unmetTeam(view, s.team));
   if (near) variants.push(withVp(twins, near.team, Math.max(0, near.target - 1)));
   for (const v of variants) {
-    const r = call<{ team: number; line: string; allies: number[]; move: { kind: string; label?: string; why?: string } | null } | null>(v, { m: 'coalition', orders: [] });
+    const r = call<{ team: number; line: string; allies: number[]; join: string } | null>(v, { m: 'coalition', orders: [] });
     const t = coalitionTarget(v);
     expect(r?.team ?? null, 'coalition target').toEqual(t?.team ?? null);
     if (!t || !r) continue;
@@ -171,55 +165,23 @@ function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalition
     const canDeclare = !!t.declare && 'action' in t.declare;
     const allies = canDeclare ? unqueuedTeams(v, [], t.offers.map((o) => o.team)) : [];
     expect(r.allies).toEqual(allies);
-    const m = coalitionMove(v, t, allies, []);
-    expect(r.move?.kind ?? null, 'coalition move').toEqual(m?.kind ?? null);
-    if (m) seen.moves++;
-    if (m && m.kind !== 'queued') expect(r.move?.label ?? r.move?.why).toEqual('label' in m ? m.label : 'why' in m ? m.why : undefined);
+    expect(r.join, 'coalition button').toEqual(joinButtonLabel(v, t.team, allies, []));
   }
-  // The Score ledger: every page and every line.
-  const model = buildVpModel(view);
-  const ledger = call<{ pages: { name: string; lines: unknown[] }[]; unmet: number }>(view, { m: 'ledger' });
-  expect(ledger.pages.map((p) => ({ name: p.name, lines: p.lines })), 'ledger').toEqual(ledgerEmpires(model).map((p) => ({
-    name: p.e.isMe ? 'You' : p.e.name,
-    lines: ledgerRows(model, p.e).map((l) => ({ kind: l.kind, label: l.label, value: l.value, vp: l.vp })),
-  })));
-  seen.lines += ledger.pages.reduce((n, p) => n + p.lines.length, 0);
-  expect(ledger.unmet).toEqual(model.empires.filter((e) => e.unmet).length);
 }
-
-/** Coalition moves compared across the saves: some save must have one. */
-let coalitionMoves = 0;
 
 type RustRoute = { path: Hex[] | null; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; risk: { hex: Hex; unit: number; stays: boolean; detour?: boolean; reserved?: boolean; persistent?: boolean; destination?: boolean } | null; crossed: Hex[]; danger?: 'leaving' | 'way' };
 
-type RustTile = { key: string; icon: string; value: string; word: string; tip: string; bad: boolean; parts: { label: string; amount: number }[] };
-type RustFacts = { facts: { tiles: RustTile[]; class_words: string; class_rule: { name: string; rule: string } | null; rank: string | null; next: string | null; record: string | null; notes: string[] };
-  gain: string | null; steps: { label: string; amount: number }[] };
+type RustFacts = { class_rule: { name: string; rule: string } | null; record: string | null; siege: string | null; gain: string | null; steps: { label: string; amount: number }[] };
 
-/** The web unit page's words about `u` (UnitPage.tsx, unitCardModel.ts), as the native page's `unit_facts` returns them. */
-function webFacts(view: PlayerView, u: UnitView) {
+/** What the web's unit card says about `u` (unitNotes.ts, battleRecord.ts, UnitImprovements.tsx), as `unit_facts` returns it. */
+function webFacts(view: PlayerView, u: UnitView): RustFacts {
   const faction = view.players.find((p) => p.id === u.owner)?.faction as Faction;
   const kind = u.kind as UnitKind;
-  const level = u.level ?? 0;
-  const mine = u.owner === view.me;
-  const tile = view.tiles[tileIndex(u.pos, view.width, view.height)];
-  const notes: string[] = [];
-  // The web page says this in the unit's blurb, which the native page doesn't show.
-  if (isHorseMounted(kind)) notes.push(HARRYING_HEADLINE);
-  if (u.siege || builtInSiege(kind)) notes.push(siegeNote(view, u));
-  if (firesIndirect(kind)) notes.push(ARTILLERY_HEADLINE);
-  if (mine && (tile?.terrain === 'Coast' || tile?.terrain === 'Ocean')) notes.push(`Embarked on ${tile.terrain}: no terrain defence or fortification bonus.`);
-  if (mine && !canEnter(view, kind, tile?.owner ?? null)) notes.push('Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit.');
-  if (mine && u.military && u.fortify > 0) notes.push(`Resting defence +${u.fortify}.`);
   const price = u.upgrade_breakdown;
   return {
-    tiles: statTiles(u, { moves: comingTurnMoves(view, u), moveBonus: moveBonusSource(view, u), fullStrength: u.strength + strengthBonus(u.strength, level), idleLoss: (u.unsupplied || u.unsupplied_steel) ? u.unsupplied_loss ?? 0 : 0, level, mine, ground: tile?.terrain, woundsIgnored: ignoresWounds(faction, kind) })
-      .map((t) => ({ key: t.key, icon: t.icon, value: t.value, word: t.word, tip: t.tip, bad: !!t.bad })),
-    class_words: classWords(kind, u.military),
-    class_rule: u.military ? classRule(kind) : null,
-    ...rankLine(u, faction),
+    class_rule: classRule(kind),
     record: recordLine(u.record),
-    notes,
+    siege: u.siege || builtInSiege(kind) ? siegeNote(view, u) : null,
     gain: u.upgrade_to ? upgradeGain(u, faction, u.upgrade_to) : null,
     steps: u.upgrade_to && price && price.total > 0
       ? upgradeStepBreakdown(price, kind, u.upgrade_steps?.length ? u.upgrade_steps : [u.upgrade_to], faction).parts.map(([label, amount]) => ({ label, amount })) : [],
@@ -417,28 +379,8 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           expect(diplomacyIds(call(view, { m: 'pending_decisions', orders: war })), `offer ${p.id} with War on its sender`)
             .toEqual(diplomacyIds(pendingDecisions(view, war) as { kind: string; id?: number }[]));
         }
-        // The lists of cities and units: the same rows in the same order, as the turn starts and with a plan. The build's
-        // own name may be shorter (an improvement's direction is on the city's page), and aircraft are not listed yet.
-        type CityRow = { id: number; item: unknown; doing: string; turns: number | null; bad: boolean; production: number };
-        type ArmyRow = { id: number; kind: string; name: string; named: string | null; hp: number; status: string; place: string | null };
-        const egypt = view.players.find((p) => p.id === view.me)?.faction === 'Egypt';
-        const edits: Order[] = view.cities.filter((c) => c.owner === view.me && c.detail).map((c, i): Order => {
-          const options = c.detail!.options;
-          return { type: 'SetProductionQueue', city: c.id, queue: i % 3 === 2 ? [] : [options[(i * 7) % options.length]!.item] };
-        });
-        for (const plan of [[], [...orders, ...edits]]) {
-          const lists = call<{ cities: CityRow[]; army: ArmyRow[] }>(view, { m: 'empire_lists', orders: plan });
-          const status = (text: string) => text.split(' · ').slice(1).join(' · ');
-          const cities = cityList(view, plan, 'build');
-          expect(lists.cities.map((c) => ({ id: c.id, item: c.item, status: status(c.doing), turns: c.turns, bad: c.bad })), `cities of player ${view.me}`)
-            .toEqual(cities.map(({ row, doing }) => ({ id: row.id, item: doing.item, status: status(doing.text), turns: doing.turns, bad: doing.bad })));
-          // Egypt's page counts no Production while a city grows or makes nothing (`cityStats`).
-          if (!egypt) expect(lists.cities.map((c) => c.production)).toEqual(cities.map(({ row }) => row.production));
-          expect(lists.army.map(({ id, kind, name, named, hp, status, place }) => ({ id, kind, name, named, hp, status, where: place })), `army of player ${view.me}`)
-            .toEqual(sortArmy(armyList(view, plan).filter((u) => !u.air), 'idle').map(({ id, kind, name, named, hp, status, where }) => ({ id, kind, name, named, hp, status, where })));
-        }
         // The race: the same teams in the same order and ranks, the same empires hidden as not met, and the same
-        // people's painting on each row (RacePage.tsx: the row's first member, none for an unmet empire).
+        // people's painting on each row (the row's first member, none for an unmet empire).
         if (!view.players.some((p) => p.score?.length)) {
           const race = call<{ team: number; rank: number; unmet: boolean; face: string | null }[]>(view, { m: 'race' });
           const tracks = buildTracks(view, { aliveOnly: true });
@@ -453,35 +395,26 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
       expect(routes).toBeGreaterThan(0);
     }, 300_000);
 
-    it(`${save.name}: the unit page's words match`, () => {
+    it(`${save.name}: the unit card's words match`, () => {
       let compared = 0;
       for (const view of views(save.text)) {
         const rust = call<Record<string, RustFacts>>(view, { m: 'unit_facts' });
         for (const u of view.units) {
-          // Barbarians and aircraft have no unit page of this kind.
+          // Barbarians have no unit card of this kind.
           if (!view.players.some((p) => p.id === u.owner)) continue;
-          const { facts, gain, steps } = rust[u.id];
-          const label = `${u.kind} #${u.id} seen by player ${view.me}`;
-          expect({ ...facts, gain, steps, tiles: facts.tiles.map(({ parts: _parts, ...t }) => t) }, label)
-            .toEqual(webFacts(view, u));
-          // No hidden math: the parts of a figure add up to it.
-          for (const t of facts.tiles) {
-            if (t.parts.length) expect(t.parts.reduce((sum, p) => sum + p.amount, 0), `${label}: ${t.key}`).toBe(Number(t.value));
-          }
+          expect(rust[u.id], `${u.kind} #${u.id} seen by player ${view.me}`).toEqual(webFacts(view, u));
           compared++;
         }
       }
       expect(compared).toBeGreaterThan(0);
     }, 300_000);
 
-    it(`${save.name}: the deal table, the coalition and the Score ledger match`, () => {
-      const seen = { coalitions: 0, moves: 0, revealed: 0, lines: 0 };
+    it(`${save.name}: the deal table and the coalition match`, () => {
+      const seen = { coalitions: 0, revealed: 0 };
       views(save.text).forEach((view, i) => compareDiplomacy(view, i === 0, seen));
-      // Each save exercises the coalition (a rival moved near its target), resources and the ledger.
+      // Each save exercises the coalition (a rival moved near its target) and resources.
       expect(seen.coalitions, 'coalition targets').toBeGreaterThan(0);
       expect(seen.revealed, 'revealed resources').toBeGreaterThan(0);
-      expect(seen.lines, 'ledger lines').toBeGreaterThan(0);
-      coalitionMoves += seen.moves;
     }, 300_000);
   }
 
@@ -590,17 +523,16 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     expect(checked, 'views with queued orders compared').toBeGreaterThan(0);
   }, 300_000);
 
-  // What the phone says of a place that is not yours (`crates/client/src/look.rs`): the resources' benefits, and every
+  // What the game says of a place that is not yours (`crates/client/src/look.rs`): the resources' benefits, and every
   // foreign city's lines and what the unit in hand can do to it.
   it('the looks at a tile and a foreign city match', () => {
     let attacks = 0;
     let marks = 0;
-    // The phone's newer words for the same facts, and names only for empires met: compared with every empire met, since
-    // the web still names one that is not (the phone's own tests are in `crates/native/tests/look.rs`).
+    // Names only for empires met on the Rust side: compared with every empire met, since the web still names one that
+    // is not.
     const metAll = (v: PlayerView): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, met: [...new Set(v.players.map((p) => p.team))] } } as PlayerView);
     const fires = (v: PlayerView, c: PlayerView['cities'][number]) => (!c.visible || !c.walls ? null
       : cityFireStatus(v, c).text.replace('fires at units within 2 tiles', 'fires at one enemy within 2 tiles each turn'));
-    const burns = (text: string | undefined) => text?.replace('Taking it keeps it: an original capital is never burnt', 'An original capital never burns. You keep it.') ?? null;
     for (const save of list) {
       for (const seen of views(save.text)) {
         const view = metAll(seen);
@@ -625,7 +557,6 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
               exposed: cityExposedLine(view, c),
               fire: fires(view, c),
               goal: goal ? goalCityLine(view, goal) : null,
-              celts: burns(celticCapture(view, c)?.line),
               choice: choice && {
                 team: choice.team, relation: choice.state, declared: choice.declared,
                 no_war: !choice.atWar && !('action' in choice.war) ? choice.war.blocked : null,
@@ -641,8 +572,6 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     expect(attacks, 'attacks at hand compared').toBeGreaterThan(0);
     expect(marks, 'original capitals compared').toBeGreaterThan(0);
   }, 300_000);
-
-  it('compared a coalition move on some save', () => { expect(coalitionMoves).toBeGreaterThan(0); });
 
   // Gold to a teammate (`diplomacy::gift_teammates`).
   it('gifts to a teammate match', () => {
@@ -664,24 +593,11 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     expect(mates, 'teammates compared').toBeGreaterThan(0);
   }, 300_000);
 
-  it('Steel-only and combined Oil+Steel unsupplied unit facts and Industry supply entries match Rust client_call', () => {
+  it('Industry supply entries match Rust client_call', () => {
     const baseView = views(list[0]!.text)[0]!;
     const baseUnit = baseView.units.find((u) => u.owner === baseView.me && u.military)!;
-    const steelTank: UnitView = {
-      ...baseUnit,
-      kind: 'EarlyTank',
-      strength: 52,
-      ranged: 0,
-      range: 0,
-      level: 0,
-      unsupplied: null,
-      unsupplied_steel: true,
-      unsupplied_loss: 13,
-    };
-    const combinedTank: UnitView = { ...steelTank, id: steelTank.id + 1000, unsupplied: 'Oil' };
     const trench: UnitView = {
       ...baseUnit,
-      id: steelTank.id + 2000,
       kind: 'TrenchInfantry',
       strength: 45,
       ranged: 0,
@@ -695,27 +611,12 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
       rule_experiments: { ...baseView.rule_experiments, industry: true },
       industry: { steel_supply: 0, steel_used: 1, machines_supply: 0, machines_used: 1, factory_cities: [], active_corridors: [] },
       research: { ...baseView.research, era: 5, era_name: 'Machine Age' },
-      units: [steelTank, combinedTank, trench],
+      units: [trench],
       supply: [
         { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 4, parts: [['Iron deposit', 4]] }, used: { total: 1, parts: [['Trench Infantry', 1]] }, idle: [], held: [], spare: 3 },
         { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 2, parts: [['Oil field', 2]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 2 },
       ],
     };
-
-    const rustAll = call<Record<string, RustFacts>>(indView, { m: 'unit_facts' });
-    for (const u of [steelTank, combinedTank]) {
-      const rust = rustAll[u.id]!;
-      const ts = webFacts(indView, u);
-      expect(rust.facts.tiles.map(({ parts: _p, ...t }) => t)).toEqual(ts.tiles);
-      const str = ts.tiles.find((t) => t.key === 'strength')!;
-      expect(str.value).toBe('39');
-      expect(str.bad).toBe(true);
-      expect(str.tip).toBe(
-        u.unsupplied
-          ? 'Strength 39 in attack and defence. Short of Oil and Steel: 52 once supplied.'
-          : 'Strength 39 in attack and defence. Short of Steel: 52 once supplied.',
-      );
-    }
 
     const rustSupply = call<{ chip: { resource: string; short: boolean }; users: { label: string; targets: unknown[] }[]; spareText: string }[]>(indView, { m: 'supply' });
     const ironTip = rustSupply.find((t) => t.chip.resource === 'Iron')!;

@@ -54,6 +54,26 @@ pub(crate) fn great_deed_finishes(v: &PlayerView) -> bool {
     })
 }
 
+/// Whether any living member of `team` currently has an active mission containing a `Deed::Gift`
+/// deed (`PlayerView::missions` publishes every rival's active mission slot). Sending an ordinary
+/// coalition gift to such a team subtracts from its net `Deed::Gift` progress.
+pub(crate) fn team_has_active_gift_mission(v: &PlayerView, team: legatum_core::TeamId) -> bool {
+    v.missions.iter().any(|m| {
+        m.status == Status::Active
+            && v.team_of(m.player) == team
+            && v.players
+                .iter()
+                .find(|p| p.id == m.player && p.alive)
+                .and_then(|p| Slot::new(m.chapter, m.route).map(|s| (p.faction, s)))
+                .is_some_and(|(faction, s)| {
+                    s.mission(faction)
+                        .deeds
+                        .iter()
+                        .any(|d| matches!(d, Deed::Gift(_)))
+                })
+    })
+}
+
 /// The wonder an unfinished mission of the viewer's asks for.
 pub(crate) fn commission(v: &PlayerView) -> Option<Commission> {
     active(v).find_map(|(m, d, p)| match d {
@@ -255,6 +275,19 @@ impl Planner<'_> {
             .map(|(_, _, p)| (p.need - p.have).max(0))
             .max()
             .unwrap_or(0)
+    }
+
+    /// `(slot_key, remaining_gold)` of our active unfinished `Deed::Gift` mission with the
+    /// largest remaining gift need, or `None` when no `Deed::Gift` deed currently needs Gold.
+    pub(crate) fn active_gift_mission(&self) -> Option<(u8, i32)> {
+        if !self.plays_missions() {
+            return None;
+        }
+        active(self.view())
+            .filter(|(_, d, p)| !p.done && matches!(d, Deed::Gift(_)))
+            .map(|(m, _, p)| (slot(m).key(), (p.need - p.have).max(0)))
+            .filter(|(_, need)| *need > 0)
+            .max_by_key(|&(key, need)| (need, std::cmp::Reverse(key)))
     }
 
     pub(crate) fn held_points(&self, c: &CityView) -> i32 {

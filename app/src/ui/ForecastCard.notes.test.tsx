@@ -1,5 +1,4 @@
-// The desktop forecast card and the phone's Why? sheet build their lines from one module (forecastWhy.ts::forecastLines):
-// each line the module gives is the text the card shows, under its own testid (issue 2142).
+// Each line forecastWhy.ts::forecastLines gives is the text the forecast card shows, under its own testid (issue 2142).
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -7,12 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForecastCard, ForecastSummary } from './ForecastCard';
 import { useGame } from '../store';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
-import { forecastModel, forecastStrip } from '../forecastModel';
-import { StripView } from '../mobile/trays/ForecastStrip';
+import { forecastModel } from '../forecastModel';
 import { forecastLines } from '../forecastWhy';
 import type { BattleForecast, CityAssaultForecast, Faction, Hex, PlayerView, UnitView } from '../types';
 
-/** Where the card puts each shared line (the shot alternative and the risk line have their own layout or no testid). */
+/** Where the card puts each line (the shot alternative and the risk line have their own layout or no testid). */
 const TESTID: Record<string, string> = {
   'capital-vp': 'forecast-capital-vp', hold: 'forecast-hold', homecoming: 'forecast-homecoming', upkeep: 'capture-city-upkeep', sack: 'forecast-sack',
   outrider: 'forecast-outrider', era: 'forecast-era', aftermath: 'forecast-aftermath', lock: 'forecast-occupation-lock', 'last-city': 'forecast-last-city',
@@ -131,25 +129,22 @@ describe('the desktop forecast card shows the shared lines (issue 2142)', () => 
         // The upkeep line draws its amounts as icons and numbers (Amounts), so only its place is checked.
         if (n.key !== 'upkeep') expect(el!.textContent, n.key).toContain(n.text);
       }
-      // Every card line with a testid of a shared line is one forecastLines gave: the card adds none of its own.
+      // Every card line with a testid from TESTID is one forecastLines gave: the card adds none of its own.
       const keys = new Set(lines.notes.map((n) => n.key));
       for (const [key, id] of Object.entries(TESTID)) if (card.querySelector(`[data-testid="${id}"]`)) expect(keys.has(key), id).toBe(true);
       for (const r of lines.rules) expect(card.textContent).toContain(r.text);
     });
   }
 
-  it("says a city's health once when the Walls take the whole hit, on the card, the touch summary and the phone's strip (#2696)", async () => {
+  it("says a city's health once when the Walls take the whole hit, on the card and the touch summary (#2696)", async () => {
     const s = await scenes.shotAtWalledCity();
     const show = (f: BattleForecast) => act(() => root.render(<>
       <ForecastCard forecast={f} ranged view={s.v} unit={s.unit} target={s.target} />
       <ForecastSummary forecast={f} ranged view={s.v} unit={s.unit} target={s.target} />
-      <StripView s={forecastStrip(f, forecastModel(f, true, s.v, s.unit, s.target, []), { ranged: true })} warn={null} blocked={null} canOrder onOrder={() => {}} onClose={() => {}} onWhy={() => {}} testid="strip" />
     </>));
     const health = () => container.querySelector('[data-testid="forecast-defender-hp"]')!.textContent;
     const summary = () => container.querySelector('[data-testid="forecast-summary"]')!.textContent;
-    const strip = () => container.querySelector('[data-testid="strip-them-hp"]')!.textContent;
     show(s.f);
-    expect(strip()).toBe('Health150');
     expect(health()).toBe('Health 150');
     expect(summary()).toContain('Geneva: health 150');
     expect(summary()).not.toContain('150 → 150');
@@ -158,13 +153,11 @@ describe('the desktop forecast card shows the shared lines (issue 2142)', () => 
     expect(health()).toMatch(/^Health 150 → \d+$/);
     expect(health()).not.toBe('Health 150 → 150');
     expect(summary()).toMatch(/health 150 → \d+/);
-    expect(strip()).toMatch(/^Health150 → \d+−\d+$/);
     // The Archer shoots from out of reach: its own health is one figure too, everywhere.
     show({ ...s.f, expected_damage_to_attacker: 0, city_fire: null } as never);
     const hp = s.f.attacker_hp;
     expect(container.querySelector('[data-testid="forecast-attacker-hp"]')!.textContent).toBe(`Health ${hp}`);
     expect(summary()).toMatch(new RegExp(`: health ${hp}(?! →)`));
-    expect(container.querySelector('[data-testid="strip-you-hp"]')!.textContent).toBe(`${hp}`);
     // Unchanged Walls (e.g. a strike Air Defence stops) show one figure, never "100 → 100" (#2696).
     show({ ...s.f, expected_damage_to_defender: 0, walls: { ...s.f.walls!, hp: 100, expected_damage: 0 } as never });
     const wallsText = container.querySelector('[data-testid="forecast-defender-walls"]')!.textContent;

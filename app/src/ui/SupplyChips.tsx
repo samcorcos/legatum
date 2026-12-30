@@ -294,7 +294,7 @@ export function chipSupplies(view: PlayerView): SupplyView[] {
 /** The hover line's last sentence: the chip opens the full list of what uses the supply. */
 export const CLICK_HINT = 'Click to see what uses it.';
 
-/** One supply as a chip shows it: whether it is short or missing, and the tip that explains it (the top bar's chips and the phone's supply coins). */
+/** One supply as a chip shows it: whether it is short or missing, and the tip that explains it. */
 export function supplyChip(view: PlayerView, s: SupplyView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
   const pending = orders.length ? pendingSupply(view, orders, errors) : null;
   const effective = pending ? pending.effectiveSupply(s) : s;
@@ -889,7 +889,7 @@ export function MicrochipsTip({ view, orders = [], errors = [] }: { view: Player
   </div>;
 }
 
-/** Manufactured supply chip models for both desktop TopBar/Strip and mobile SupplyRail. */
+/** Manufactured supply chip models for the TopBar and the desktop-native Strip. */
 export function industryChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
   const {
     pending,

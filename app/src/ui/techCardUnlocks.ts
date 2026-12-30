@@ -192,7 +192,7 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^Each Biplane can upgrade to either one, your choice$/, 'Biplanes upgrade to either one');
 }
 
-/** A research card's shortest wording (the tech tree's cards, the phone's Research page); the hovers keep the full line. */
+/** A research card's shortest wording (the tech tree's cards); the hovers keep the full line. */
 export const techCardLine = (entry: TechCardUnlock) => benefitLine(entry)
   .replace(/^Can build (.+?) \((.+)\)$/, '$1 $2')
   .replace(/^.+? upgrade: (.+?) \((.+)\)$/, '$1 $2');

@@ -7,10 +7,9 @@ import { improvementCity } from '../../src/test/improvementsFixture';
 import { dismissCelebrations, loadFixture } from './helpers';
 
 const url = process.env.LEGATUM_FEEDBACK_URL;
-for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]) test.describe('feedback at ' + width, () => {
+for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe('feedback at ' + width, () => {
   test.skip(!url, 'the build has no feedback server');
-  const phone = width < 700;
-  test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
+  test.use({ viewport: { width, height } });
   test('is written, posted and followed', async ({ page }) => {
     test.setTimeout(150_000);
     let lost = true;
@@ -18,18 +17,11 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await loadFixture(page, coreFixture(improvementCity()), 12);
     await dismissCelebrations(page);
     const shot = (name: string) => page.screenshot({ path: `test-results/feedback-${name}-${width}.png` });
-    if (phone) {
-      await page.getByTestId('menu-medallion').click();
-      await page.getByTestId('menu-feedback').scrollIntoViewIfNeeded();
-      await shot('menu');
-      await page.getByTestId('menu-feedback').click();
-    } else {
-      await page.keyboard.press('Control+k');
-      await page.locator('dialog.command-bar').getByRole('combobox').fill('feedback');
-      await shot('bar');
-      await page.getByRole('option', { name: /Send feedback/ }).click();
-    }
-    const form = page.getByTestId(phone ? 'feedback-page' : 'feedback-dialog');
+    await page.keyboard.press('Control+k');
+    await page.locator('dialog.command-bar').getByRole('combobox').fill('feedback');
+    await shot('bar');
+    await page.getByRole('option', { name: /Send feedback/ }).click();
+    const form = page.getByTestId('feedback-dialog');
     await form.getByRole('textbox').fill('It would help to see which city is closest to starving before I end the turn. I lost two population in Bern without noticing.');
     await expect.poll(() => form.evaluate((e) => e.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)).toBe(0);
     await shot('written');

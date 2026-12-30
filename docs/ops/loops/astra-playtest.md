@@ -2,8 +2,6 @@
 
 Part of **Loop 1 — Human gameplay and playtesting** ([game-analysis.md](game-analysis.md) and [playtest.md](playtest.md)).
 
-**Web first:** Desktop web playtesting is the active track. The Mobile Gameplay Loop section below is parked unless the maintainer explicitly requests a mobile session (`deferred:mobile` / `deferred:iphone`).
-
 ## Shared instructions
 
 On every run, read the [shared Prompt](playtest.md#prompt) and [ChatGPT runner notes](playtest.md#chatgpt-astra) from the same fetched commit. Follow the prompt as `chatgpt`, skipping step 4b and leaving implementation to the regular queue after independent cross-family review, with the desktop settings below.
@@ -23,11 +21,11 @@ Each scheduled agent plays directly in the browser for as long as its session pe
 
 ## Desktop Gameplay Loop
 
-Active track (desktop web only). Scheduler stub:
+Scheduler stub:
 
-> Fetch origin/master in samcorcos/legatum. Read docs/ops/loops/astra-playtest.md from that commit and follow Shared instructions, including the Prompt in docs/ops/loops/playtest.md, and the desktop section only as ChatGPT.
+> Fetch origin/master in samcorcos/legatum. Read docs/ops/loops/astra-playtest.md from that commit and follow Shared instructions, including the Prompt in docs/ops/loops/playtest.md, and this section as ChatGPT.
 
-Desktop only. Start every desktop campaign with six total players, one human and five Hard rivals. Verify the exported setup.
+Start every campaign with six total players, one human and five Hard rivals. Verify the exported setup.
 Rotate compact laptops (`1000×600`), standard windows (`1440×900`), and wide monitors.
 Play with mouse and keyboard.
 Compare clicks with advertised shortcuts, check Tab focus and Escape dismissal, hover tooltips near edges, wheel zoom versus panel scroll, map dragging, selection precision, and dense late-game panels. Revisit recently shipped Loop 2–7 changes with matched before/after screenshots to verify fixes.
@@ -39,7 +37,3 @@ Scheduler stub:
 > Fetch origin/master in samcorcos/legatum and follow only the Daily report section of docs/ops/loops/astra-playtest.md at that commit.
 
 At 09:00 America/New_York send one digest covering the last 24 hours. Read active run trees for `activity.jsonl`, `progress.json`, and `checkpoint.md`. Mark paused tracks as paused and omit inactivity warnings for them. Report turns, milestones, confirmed findings routed to Loops 2–7, reviews, linked issues and fixes, latest verified save path, health, gaps, and next objective. Never launch games or modify schedules from this report.
-
-## Mobile Gameplay Loop
-
-Paused under `Web first` (`deferred:mobile` / `deferred:iphone`). Keep paused in the scheduler until the maintainer explicitly requests a mobile session; if explicitly resumed, test `390×844` and `375×667` with touch input only, verify upload blocking first, and disclose any emulation limits.

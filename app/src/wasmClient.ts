@@ -18,7 +18,6 @@ import {
   type LiveReportEngine,
   type LiveViewEngine,
 } from './settlement';
-import { nativeEngineAvailable, nativeEngineModule } from './platform/nativeEngine';
 import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
 import type {
@@ -55,7 +54,7 @@ interface WasmGame {
   forecast(p: number, unit: number, q: number, r: number, mode: AttackMode, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
-  player_game_report?(player: number, neutral: boolean, compact: boolean): string;
+  player_game_report?(player: number, neutral: boolean): string;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blocker?(player: number, q: number, r: number): string;
@@ -119,44 +118,26 @@ export function wasmAvailable(): boolean {
 }
 
 let modulePromise: Promise<WasmModule> | null = null;
-let packagePromise: Promise<WasmModule> | null = null;
 let loadedModule: WasmModule | null = null;
 /** Cheap synchronous previews may use the module after the game client has loaded it. */
 export function loadedWasmModule(): WasmModule | null { return loadedModule; }
-/** Call shared Rust client logic (`crates/client`) via the loaded WASM or native engine. */
+/** Call shared Rust client logic (`crates/client`) via the loaded WASM engine. */
 export function clientCall<T>(view: object, request: object): T | null {
   const call = loadedModule?.Game.client_call
     ?? (globalThis as { __legatumClientCall?: (view: string, request: string) => string }).__legatumClientCall;
   if (!call) return null;
   return JSON.parse(call(JSON.stringify(view), JSON.stringify(request))) as T;
 }
-/** Call shared Rust lobby rules (`crates/client::lobby`) via the loaded WASM or native engine. */
+/** Call shared Rust lobby rules (`crates/client::lobby`) via the loaded WASM engine. */
 export function lobbyCall<T>(request: object): T | null {
   const call = loadedModule?.Game.lobby_call
     ?? (globalThis as { __legatumLobbyCall?: (request: string) => string }).__legatumLobbyCall;
   if (!call) return null;
   return JSON.parse(call(JSON.stringify(request))) as T;
 }
-/**
- * The game engine: native code in the iPhone app (platform/nativeEngine.ts, so the game runs with Lockdown Mode on),
- * the WebAssembly package everywhere else.
- */
+/** The game engine: the WebAssembly package. */
 export function loadWasmModule(): Promise<WasmModule> {
   return modulePromise ??= (async () => {
-    if (nativeEngineAvailable()) {
-      loadedModule = nativeEngineModule() as unknown as WasmModule;
-      try { performance.mark('legatum:wasm-ready'); } catch { /* no User Timing */ }
-      return loadedModule;
-    }
-    const mod = await loadWasmPackage();
-    loadedModule = mod;
-    return mod;
-  })().catch((error) => { modulePromise = null; throw error; });
-}
-
-/** The WebAssembly package itself, for what the native engine does not cover (hosting an online game). */
-export function loadWasmPackage(): Promise<WasmModule> {
-  return packagePromise ??= (async () => {
     const loader = Object.values(pkg)[0];
     if (!loader) throw new Error('Auto-explore needs the WASM package. Run scripts/build-wasm.sh.');
     const t0 = perfNow();
@@ -166,8 +147,9 @@ export function loadWasmPackage(): Promise<WasmModule> {
     if (t0 !== null && t1 !== null) recordWasmLoadMs(t1 - t0);
     recordWasmResource();
     try { performance.mark('legatum:wasm-ready'); } catch { /* no User Timing */ }
+    loadedModule = mod;
     return mod;
-  })().catch((error) => { packagePromise = null; throw error; });
+  })().catch((error) => { modulePromise = null; throw error; });
 }
 
 // A complete forecast for this one immutable worker view, including owned units with no shots.
@@ -201,8 +183,7 @@ export async function createWasmClient(): Promise<GameClient> {
     );
   }
   const mod = await loadWasmModule();
-  // The native engine answers in milliseconds on the main thread; the Worker runs WebAssembly only.
-  const bridge = typeof Worker !== 'undefined' && !nativeEngineAvailable() ? new WasmWorkerBridge() : null;
+  const bridge = typeof Worker !== 'undefined' ? new WasmWorkerBridge() : null;
   bridge?.ensureStarted();
   return timedClient(new WasmClient(mod.Game, bridge));
 }
@@ -419,8 +400,8 @@ export class WasmClient implements GameClient, TrainingEngine {
     const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
     const engine: LiveViewEngine = {};
     if (typeof proto?.player_game_report === 'function') {
-      engine.player_game_report = (player, neutral, compact) =>
-        this.g.player_game_report!(player, neutral, compact);
+      engine.player_game_report = (player, neutral) =>
+        this.g.player_game_report!(player, neutral);
     }
     if (typeof proto?.player_settlement_sites === 'function') {
       engine.player_settlement_sites = (player, unit, reserved) =>
@@ -845,8 +826,8 @@ export class WasmClient implements GameClient, TrainingEngine {
       const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
       const reportEngine: LiveReportEngine | null = typeof proto?.player_game_report === 'function'
         ? {
-            player_game_report: (player, neutral, compact) =>
-              this.g.player_game_report!(player, neutral, compact),
+            player_game_report: (player, neutral) =>
+              this.g.player_game_report!(player, neutral),
           }
         : null;
       for (const [i, v] of views.entries()) {

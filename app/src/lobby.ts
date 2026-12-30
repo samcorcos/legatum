@@ -55,9 +55,9 @@ export interface Lobby {
 }
 
 export const MIN_SEATS = 2;
-/** Plain-language summary of Provinces (Beta), shared by desktop and phone lobbies. */
+/** Plain-language summary of Provinces (Beta). */
 export const PROVINCES_DESCRIPTION = 'You run your first five cities. Governors develop the rest.';
-/** Plain-language summary of Limited wars (Beta), shared by desktop and phone lobbies. */
+/** Plain-language summary of Limited wars (Beta). */
 export const LIMITED_WARS_DESCRIPTION = 'Captured cities stay occupied until Peace settles them. Heavy conquest unites neighbours, and long wars end by themselves.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.

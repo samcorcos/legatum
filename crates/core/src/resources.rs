@@ -2696,6 +2696,10 @@ pub(crate) fn start_check_with_supply<R: crate::economy::Reason>(
 ) -> Option<R> {
     let rules = state.setup.rule_experiments;
     if rules.industry {
+        if crate::industry::is_processor(item) {
+            return crate::industry::processor_blocker(state, city, item, Some(city.id), supply)
+                .map(|reason| R::word(|| reason.into()));
+        }
         if item == crate::industry::PLANT {
             return crate::industry::plant_blocker(state, city)
                 .map(|reason| R::word(|| reason.into()));
@@ -2810,6 +2814,10 @@ pub(crate) fn buy_check_with_supply<R: crate::economy::Reason>(
 ) -> Option<R> {
     let rules = state.setup.rule_experiments;
     if rules.industry {
+        if crate::industry::is_processor(item) {
+            return crate::industry::processor_blocker(state, city, item, None, supply)
+                .map(|reason| R::word(|| reason.into()));
+        }
         if item == crate::industry::PLANT {
             return crate::industry::plant_check(state, city, false)
                 .map(|reason| R::word(|| reason.into()));

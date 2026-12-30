@@ -98,7 +98,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       });
       const remove = page.getByRole('button', { name: /^Remove Siege/ });
       await expect(remove).toBeEnabled();
-      await expect(page.locator('.improve-row').filter({ has: remove }).locator('.improve-cost')).toHaveText('Frees 1 Iron');
+      await expect(page.locator('.improve-row').filter({ has: remove }).locator('.improve-cost')).toHaveText('Frees 1 Iron'); // gate-allow: the app builds this from the resource name
       await shot(page, size, '04-remove-siege');
       await remove.click();
       await expect(page.locator('.up-status')).toContainText('Remove Siege');

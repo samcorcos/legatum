@@ -133,12 +133,12 @@ it('presents only ready frames and returns to the same game on device loss', asy
   expect(open.mock.calls[1][0]).not.toBe(open.mock.calls[0][0]);
 });
 
-it.each([[false, 1], [true, 0]])('on a phone (%s) a saved choice of 3D opens it %i times', async (shell, times) => {
+it('a saved choice of 3D opens it', async () => {
   const open = vi.mocked(createMapSurface).mockResolvedValue({ board: gpuBoard(), draw: vi.fn().mockReturnValue(true), complete: vi.fn(() => true), dispose: vi.fn() });
   useMapDisplay.setState({ enabled: true });
-  act(() => root.render(createElement(MapCanvas, { key: 'fresh', shell })));
+  act(() => root.render(createElement(MapCanvas, { key: 'fresh' })));
   await act(() => vi.dynamicImportSettled());
-  expect(open).toHaveBeenCalledTimes(times);
+  expect(open).toHaveBeenCalledTimes(1);
 });
 
 describe('starting the 3D map', () => {
@@ -609,7 +609,7 @@ function selectSpearmanByCity() {
   return { client, unit, city };
 }
 
-it.each(['unit', 'city'] as const)('phone taps select a %s without a tile card; holding or Inspect opens it without orders', (kind) => {
+it.each(['unit', 'city'] as const)('taps select a %s; holding or Inspect opens its actions without orders', (kind) => {
   vi.useFakeTimers(); capture();
   const { unit, city } = selectSpearmanByCity();
   act(() => {
@@ -617,11 +617,11 @@ it.each(['unit', 'city'] as const)('phone taps select a %s without a tile card; 
     preference.dispatchEvent(new Event('change'));
     useGame.getState().select(null);
   });
-  act(() => root.render(createElement(MapCanvas, { shell: true })));
+  act(() => root.render(createElement(MapCanvas)));
   const target = kind === 'unit' ? unit : city;
   tap(target.pos);
   expect(useGame.getState().selection).toEqual({ kind, id: target.id });
-  expect(document.querySelector('.map-touch-card')).toBeNull();
+  expect(document.querySelector('[aria-label="Tile actions"]')).toBeNull();
   touch('pointerdown', target.pos);
   act(() => vi.advanceTimersByTime(600));
   touch('pointerup', target.pos);
@@ -629,7 +629,7 @@ it.each(['unit', 'city'] as const)('phone taps select a %s without a tile card; 
   expect(useGame.getState().orders[0]).toEqual([]);
   act(() => (document.querySelector('[aria-label="Close tile actions"]') as HTMLButtonElement).click());
   expect(document.querySelector('.map-touch-card')).toBeNull();
-  act(() => root.render(createElement(MapCanvas, { inspectRequest: { ...target.pos }, shell: true })));
+  act(() => root.render(createElement(MapCanvas, { inspectRequest: { ...target.pos } })));
   expect(document.querySelector('[aria-label="Tile actions"]')).not.toBeNull();
   expect(useGame.getState().orders[0]).toEqual([]);
 });
@@ -744,37 +744,6 @@ it('touch still selects an empty owned city when no unit is selected', () => {
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
   expect(document.querySelector('.confirm-order')).toBeNull();
   expect(useGame.getState().orders[0]).toEqual([]);
-});
-
-it.each([false, true])('a phone tap on a garrisoned city keeps the city under the finger unless the tray covers it (covered: %s)', (covered) => {
-  vi.useFakeTimers(); capture();
-  Object.assign(preference, { matches: true });
-  const { client, unit, city } = selectSpearmanByCity();
-  client.debugState().units.find((u) => u.id === unit.id)!.pos = city.pos;
-  // A 390x664 phone with the city mid-map. The shell's tray leaves the city tile clear but not its neighbours, or covers it.
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 390, 664);
-    if (this.matches('.m-tray')) return covered ? new DOMRect(0, 240, 390, 424) : new DOMRect(0, 420, 390, 244);
-    return new DOMRect();
-  });
-  act(() => useGame.setState({ views: [client.view(0)], selection: null, focus: { hex: city.pos, seq: 1 } }));
-  act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'phone-garrison', shell: true }),
-    createElement('div', { className: 'm-fl m-tray' }))));
-  map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
-  capture();
-  frame(performance.now());
-  const start = { ...camera() };
-  tap(city.pos);
-  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
-  act(() => vi.advanceTimersByTime(500));
-  if (covered) {
-    expect(camera().y).toBeGreaterThan(start.y);
-    return;
-  }
-  expect(camera()).toEqual(start);
-  act(() => vi.advanceTimersByTime(1000)); // Not a double tap.
-  tap(city.pos);
-  expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
 });
 
 describe('selecting a city under a panel', () => {
@@ -1662,37 +1631,6 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
     expect(camera().x).toBeCloseTo(start.x);
   });
 
-  it('cancels the phone touchKey reveal glide on cleanup instead of leaking its rAF', async () => {
-    capture();
-    const { setTouchInfo, clearTouch } = await import('./mapTouch');
-    const view = useGame.getState().views![0];
-    const target = view.units[0].pos;
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 400, 700);
-      if (this.matches('.m-fl')) return new DOMRect(0, 260, 400, 440);
-      return new DOMRect();
-    });
-    act(() => useGame.setState({ selection: null, focus: { hex: target, seq: 1 } }));
-    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'touch-cleanup', shell: true }), createElement('div', { className: 'm-fl' }))));
-    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
-    capture();
-    frame(performance.now());
-    const start = { ...camera() };
-
-    act(() => setTouchInfo({ hex: target, context: true, placement: 'bottom' }));
-    // First rAF measures card/obstacles and launches the touch glide.
-    const t0 = performance.now();
-    frame(t0);
-    frame(t0 + 80);
-    const midway = { ...camera() };
-    expect(midway.y).not.toBeCloseTo(start.y);
-
-    // Clearing touchInfo triggers the touchKey effect cleanup, which must cancel the running glide rAF.
-    act(() => clearTouch());
-    frame(t0 + 300);
-    expect(camera()).toEqual(midway);
-  });
-
   it('clears dragTarget when a mouse path drag is interrupted by a second pointer or turn/busy change', () => {
     capture();
     const view = useGame.getState().views![0];
@@ -1812,34 +1750,8 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
     });
   });
 
-  it('guards touch and celebration measurement frames against a newer camera snap', async () => {
+  it('guards the celebration measurement frame against a newer camera snap', async () => {
     capture();
-    const { setTouchInfo, clearTouch } = await import('./mapTouch');
-    const view = useGame.getState().views![0];
-    const target = view.units[0].pos;
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 400, 700);
-      if (this.matches('.m-fl')) return new DOMRect(0, 260, 400, 440);
-      return new DOMRect();
-    });
-    act(() => useGame.setState({ selection: null, focus: { hex: target, seq: 1 } }));
-    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'snap-before-touch', shell: true }), createElement('div', { className: 'm-fl' }))));
-    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
-    capture();
-    frame(performance.now());
-
-    // Arm the touch measurement rAF, then snap the camera BEFORE that measurement frame runs.
-    act(() => setTouchInfo({ hex: target, context: true, placement: 'bottom' }));
-    const snapped = { x: camera().x + 25, y: camera().y - 15 };
-    act(() => centerOnWorld(snapped.x, snapped.y, false));
-    const t0 = performance.now();
-    frame(t0);
-    frame(t0 + 200);
-    frame(t0 + 400);
-    expect(camera()).toMatchObject(snapped);
-    act(() => clearTouch());
-
-    // Same for legendary celebration measurement frame: a snap before measurement cancels the celebration glide.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 1440, 900);
       if (this.matches('.moment-lane')) return new DOMRect(384, 72, 704, 414);

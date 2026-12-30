@@ -13,7 +13,7 @@ import { AskLink, AskNudge, cityInDanger, facesWalls } from './AskLink';
 let view: PlayerView;
 function Bar() {
   const bar = useCommandBar(() => {});
-  return <>{bar.visible && <CommandBar close={bar.close} ask={bar.ask} />}<button onClick={() => bar.open?.()}>Ask</button></>;
+  return <>{bar.visible && <CommandBar close={bar.close} ask={bar.ask} places={{ menu: () => {}, sidebar: () => {} }} />}<button onClick={() => bar.open?.()}>Ask</button></>;
 }
 beforeEach(() => {
   view = viewFromFixture(citiesFixture(), 0);

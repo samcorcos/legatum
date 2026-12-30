@@ -1,13 +1,7 @@
 //! A seat's pending orders for the turn and what still needs a decision. Mirrors
-//! `app/src/orders.ts` (`setUnitOrder`, `clearUnitOrder`, `pendingUnitOrder`,
-//! `setProductionQueue`, `productionQueue`, `queueAfterBuild`, `effectiveProduction`,
-//! `pendingResearchQueue`, `effectiveResearchQueue`, `setResearchQueue`, `unitsNeedingOrders`,
-//! `nextUnitNeedingOrders`), `app/src/sweep.ts` and the 2a subset of
+//! `app/src/orders.ts` (`pendingUnitOrder`, `productionQueue`, `effectiveProduction`,
+//! `pendingResearchQueue`, `effectiveResearchQueue`, `unitsNeedingOrders`, `nextUnitNeedingOrders`), `app/src/sweep.ts` and the 2a subset of
 //! `app/src/turnFlow.ts::pendingDecisions` (units, idle cities, research).
-//!
-//! Orders stay pending until the turn ends; every edit goes through here so the plan keeps the
-//! client's rules (one action per unit, one production plan per city, one research plan)
-//! before the core validates it.
 
 use crate::diplomacy::verb_for;
 use crate::doomed::{city_fire_is_lethal, has_ranged_shot, upgrade_saves};
@@ -31,7 +25,7 @@ use legatum_core::{
     BuildingKind, CityId, Faction, Hex, ImprovementKind, Order, PlayerId, ProductionItem,
     ScienceConversion, StandingOrder, TechId, UnitId, UnitKind, Yields,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -62,10 +56,6 @@ pub fn pending_unit_order(orders: &[Order], unit: UnitId) -> Option<&Order> {
 
 fn is_production_order(order: &Order, city: CityId) -> bool {
     matches!(order, Order::SetProduction { city: c, .. } | Order::SetProductionQueue { city: c, .. } if *c == city)
-}
-
-fn is_purchase(order: &Order, city: CityId) -> bool {
-    matches!(order, Order::BuyItem { city: c, .. } | Order::BuyTile { city: c, .. } if *c == city)
 }
 
 fn is_research_order(order: &Order) -> bool {
@@ -101,51 +91,6 @@ pub fn effective_production(
         .copied()
 }
 
-/// TS `queueAfterBuild`: "Build" puts the item first and replaces the current build (whose
-/// progress stays banked with it); a waiting queue behind an idle city keeps its other items. A
-/// building is never queued twice; Upgrade Walls may be queued once per stack left.
-pub fn queue_after_build(
-    queue: &[ProductionItem],
-    producing: Option<ProductionItem>,
-    item: ProductionItem,
-) -> Vec<ProductionItem> {
-    let skip = usize::from(producing.is_some() || queue.first() == Some(&item));
-    let rest = &queue[skip.min(queue.len())..];
-    if item
-        == (ProductionItem::Building {
-            building: legatum_core::BuildingKind::UpgradeWalls,
-        })
-    {
-        let first = if queue.first() == Some(&item) {
-            None
-        } else {
-            rest.iter().position(|q| *q == item)
-        };
-        return std::iter::once(item)
-            .chain(
-                rest.iter()
-                    .enumerate()
-                    .filter(|(i, _)| Some(*i) != first)
-                    .map(|(_, q)| *q),
-            )
-            .collect();
-    }
-    // A wonder is one build on any of its tiles.
-    let copy = |q: &ProductionItem| match (item, *q) {
-        (ProductionItem::Building { .. } | ProductionItem::Improvement { .. }, _) => *q == item,
-        (
-            ProductionItem::Wonder { building, .. },
-            ProductionItem::Wonder {
-                building: queued, ..
-            },
-        ) => building == queued,
-        _ => false,
-    };
-    std::iter::once(item)
-        .chain(rest.iter().copied().filter(|q| !copy(q)))
-        .collect()
-}
-
 /// TS `pendingResearchQueue`: None means no edit; an empty queue is an explicit clear.
 pub fn pending_research_queue(orders: &[Order]) -> Option<Vec<TechId>> {
     match orders.iter().rev().find(|o| is_research_order(o)) {
@@ -172,121 +117,6 @@ pub fn research_chosen(view: &PlayerView, orders: &[Order]) -> bool {
     !effective_research_queue(orders, &view.research).is_empty()
         || crate::purchase::research_goal(view, orders)
             .is_some_and(|goal| !view.research.known.contains(&goal))
-}
-
-/// One seat's pending orders (TS: `store.orders[seat]`, edited only through these methods).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Plan {
-    pub orders: Vec<Order>,
-}
-
-impl Plan {
-    pub fn new(orders: Vec<Order>) -> Self {
-        Self { orders }
-    }
-
-    /// TS `setUnitOrder`: replace any action for the same unit (one action per unit per turn).
-    /// Refuses an order that is not a unit action.
-    pub fn set_unit_order(&mut self, order: Order) -> Result<(), String> {
-        let Some(unit) = unit_action(&order) else {
-            return Err("not a unit action".into());
-        };
-        self.clear_unit_order(unit);
-        self.orders.push(order);
-        Ok(())
-    }
-
-    /// TS `clearUnitOrder`.
-    pub fn clear_unit_order(&mut self, unit: UnitId) {
-        self.orders.retain(|o| unit_action(o) != Some(unit));
-    }
-
-    /// TS `pendingUnitOrder`.
-    pub fn pending_unit_order(&self, unit: UnitId) -> Option<&Order> {
-        pending_unit_order(&self.orders, unit)
-    }
-
-    /// TS `setProductionQueue`: replace the city's production edit, placed before any purchase
-    /// in the same city (the core checks orders in list order).
-    pub fn set_production_queue(&mut self, city: CityId, queue: Vec<ProductionItem>) {
-        self.orders.retain(|o| !is_production_order(o, city));
-        let at = self
-            .orders
-            .iter()
-            .position(|o| is_purchase(o, city))
-            .unwrap_or(self.orders.len());
-        self.orders
-            .insert(at, Order::SetProductionQueue { city, queue });
-    }
-
-    /// "Build" from the picker: `item` first, the rest of the city's plan kept
-    /// (`queueAfterBuild` over `productionQueue`).
-    pub fn build(&mut self, view: &PlayerView, city: CityId, item: ProductionItem) {
-        let detail = view
-            .cities
-            .iter()
-            .find(|c| c.id == city)
-            .and_then(|c| c.detail.as_ref());
-        let producing = detail.and_then(|d| d.producing);
-        let tail = detail.map_or(&[][..], |d| d.production_queue.as_slice());
-        let queue = production_queue(&self.orders, city, producing, tail);
-        let current = effective_production(&self.orders, city, producing);
-        let next = queue_after_build(&queue, current, item);
-        self.set_production_queue(city, next);
-    }
-
-    /// TS `productionQueue` for a city of the view.
-    pub fn production_queue(&self, view: &PlayerView, city: CityId) -> Vec<ProductionItem> {
-        let detail = view
-            .cities
-            .iter()
-            .find(|c| c.id == city)
-            .and_then(|c| c.detail.as_ref());
-        production_queue(
-            &self.orders,
-            city,
-            detail.and_then(|d| d.producing),
-            detail.map_or(&[][..], |d| d.production_queue.as_slice()),
-        )
-    }
-
-    /// Whether this turn's plan changes the city's production (TS `isProductionOrder` over the orders).
-    pub fn production_edited(&self, city: CityId) -> bool {
-        self.orders.iter().any(|o| is_production_order(o, city))
-    }
-
-    /// The tile the city buys this turn, if one is queued (TS `pendingTile`).
-    pub fn buy_tile(&self, city: CityId) -> Option<Hex> {
-        self.orders.iter().find_map(|o| match o {
-            Order::BuyTile { city: c, tile } if *c == city => Some(*tile),
-            _ => None,
-        })
-    }
-
-    /// Buy `tile` this turn (`on`), or cancel it (TS `toggleBuyTile`). The city's one purchase a turn: buying drops
-    /// any other purchase there. Nothing when it already is so.
-    pub fn set_buy_tile(&mut self, city: CityId, tile: Hex, on: bool) {
-        if on == (self.buy_tile(city) == Some(tile)) {
-            return;
-        }
-        self.orders.retain(|o| !is_purchase(o, city));
-        if on {
-            self.orders.push(Order::BuyTile { city, tile });
-        }
-    }
-
-    /// TS `setResearchQueue`: drops the edit when it restores the current plan.
-    pub fn set_research_queue(&mut self, techs: Vec<TechId>, research: &ResearchView) {
-        self.orders.retain(|o| !is_research_order(o));
-        if effective_research_queue(&[], research) != techs {
-            self.orders.push(Order::SetResearchQueue { techs });
-        }
-    }
-
-    /// TS `effectiveResearchQueue`.
-    pub fn research_queue(&self, research: &ResearchView) -> Vec<TechId> {
-        effective_research_queue(&self.orders, research)
-    }
 }
 
 /// TS `unitsNeedingOrders`: the viewer's units waiting for an order, by id. Resting defence
@@ -416,13 +246,7 @@ pub enum Decision {
         label: String,
     },
     /// A land or sea unit with a promotion to choose, one held in a captured city included (TS kind `promotion`).
-    /// An aircraft's is `Air`.
     Promotion {
-        id: UnitId,
-        label: String,
-    },
-    /// An aircraft with a target in reach and no answer yet (added by the native session, `crates/native/src/air.rs`).
-    Air {
         id: UnitId,
         label: String,
     },
@@ -438,35 +262,11 @@ pub enum Decision {
     FreeTechs {
         label: String,
     },
-    /// A hand-run city was lost for good: pick a bordering province city to run instead, or none
-    /// (the web asks this in `ProvincePrompts.tsx`, not in its decision list).
-    #[serde(rename = "run_by_hand")]
-    RunByHand {
-        label: String,
-    },
-    /// Governors ask whether to build a Forge in these cities (web: `ProvincePrompts.tsx`).
-    Forges {
-        cities: Vec<CityId>,
-        label: String,
-    },
 }
 
 /// Effective city automation focus (TS `cityAutomationFocus`): always off with provinces.
 fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
     crate::purchase::city_automated(view, orders, city)
-}
-
-/// Whether another of your cities makes or queues a world wonder: the core takes one in an empire at a time.
-pub fn wonder_elsewhere(view: &PlayerView, orders: &[Order], city: CityId) -> bool {
-    view.cities
-        .iter()
-        .filter(|c| c.owner == view.me && c.id != city)
-        .filter_map(|c| Some((c.id, c.detail.as_ref()?)))
-        .any(|(id, d)| {
-            production_queue(orders, id, d.producing, &d.production_queue)
-                .iter()
-                .any(|q| legatum_core::data::is_great_work_item(*q))
-        })
 }
 
 /// TS `effectiveRazing` (`app/src/razeLosses.ts`): whether `city` will actively raze this turn
@@ -1056,6 +856,7 @@ struct SimSupply {
     steel_supply: i32,
     steel_direct_used: i32,
     steel_reserved: i32,
+    pending_processors: BTreeMap<CityId, ProductionItem>,
     munitions_capacity: i32,
     munitions_used: i32,
     munitions_reserved: i32,
@@ -1401,6 +1202,15 @@ impl SimSupply {
             steel_supply,
             steel_direct_used,
             steel_reserved,
+            pending_processors: view
+                .cities
+                .iter()
+                .filter(|c| c.owner == view.me)
+                .filter_map(|c| {
+                    let item = c.detail.as_ref()?.producing?;
+                    industry::is_processor(item).then_some((c.id, item))
+                })
+                .collect(),
             munitions_capacity,
             munitions_used,
             munitions_reserved,
@@ -1452,13 +1262,65 @@ impl SimSupply {
             batches * industry::oil_per_batch(self.nuclear_fission);
     }
 
-    fn can_add_chip(&self, release_machine: i32, release_steel: i32, release_chip: i32) -> bool {
+    fn processor_blocked(
+        &self,
+        city: CityId,
+        item: ProductionItem,
+        replaced: Option<ProductionItem>,
+        returns_forge: bool,
+    ) -> bool {
+        let pending = self
+            .pending_processors
+            .iter()
+            .filter(|(id, build)| **id != city && **build == item)
+            .count() as i32;
+        let (blocked, inputs) = if matches!(
+            item,
+            ProductionItem::Building {
+                building: BuildingKind::MunitionsWorks
+            }
+        ) {
+            // Releasing a Munitions user frees a Works slot and a pair together.
+            let niter = i32::from(matches!(
+                replaced,
+                Some(ProductionItem::Building {
+                    building: BuildingKind::FertilizerWorks
+                })
+            ));
+            (
+                industry::works_blocker(
+                    self.spare[Resource::Niter as usize] + niter,
+                    self.spare[Resource::Coal as usize],
+                    self.munitions_capacity + pending * industry::MUNITIONS_PER_WORKS
+                        - self.munitions_used
+                        - self.munitions_reserved,
+                )
+                .is_some(),
+                [Resource::Niter, Resource::Coal],
+            )
+        } else {
+            let machine = i32::from(replaced.is_some_and(industry::item_machines_need));
+            let steel = i32::from(replaced.is_some_and(industry::item_steel_need))
+                + i32::from(returns_forge) * industry::STEEL_PER_FORGE;
+            (
+                self.fab_inputs(machine, steel)
+                    .new_fab_blocker(pending)
+                    .is_some(),
+                [Resource::Oil, Resource::Silicon],
+            )
+        };
+        for r in inputs {
+            self.record_check(r, !blocked);
+        }
+        blocked
+    }
+
+    fn fab_inputs(&self, release_machine: i32, release_steel: i32) -> industry::FabInputs {
         let direct = (self.machines_used + self.machines_reserved
             - industry::chip_batches(self.chips)
             - release_machine)
             .max(0);
-        let needed = self.chips + 1 - release_chip;
-        let inputs = industry::FabInputs {
+        industry::FabInputs {
             covered_chips: self.covered_chips.min(self.deployed_chips),
             fabs: self.chip_fabs,
             silicon: self.supplied_total[Resource::Silicon as usize],
@@ -1467,7 +1329,12 @@ impl SimSupply {
                 - direct,
             oil: self.supplied_total[Resource::Oil as usize] - direct,
             nuclear: self.nuclear_fission,
-        };
+        }
+    }
+
+    fn can_add_chip(&self, release_machine: i32, release_steel: i32, release_chip: i32) -> bool {
+        let needed = self.chips + 1 - release_chip;
+        let inputs = self.fab_inputs(release_machine, release_steel);
         let ok = needed <= inputs.capacity();
         for r in [Resource::Oil, Resource::Silicon] {
             self.record_check(r, ok);
@@ -1498,6 +1365,7 @@ impl SimSupply {
 
     fn reserve_item(
         &mut self,
+        city: CityId,
         rules: legatum_core::experiments::RuleExperiments,
         techs: &KindSet<TechId>,
         item: ProductionItem,
@@ -1505,6 +1373,9 @@ impl SimSupply {
     ) {
         if !self.has_supply {
             return;
+        }
+        if industry::is_processor(item) {
+            self.pending_processors.insert(city, item);
         }
         for r in resources::item_supply_resources_with(rules, techs, item)
             .into_iter()
@@ -1533,6 +1404,7 @@ impl SimSupply {
 
     fn release_item(
         &mut self,
+        city: CityId,
         rules: legatum_core::experiments::RuleExperiments,
         techs: &KindSet<TechId>,
         item: ProductionItem,
@@ -1541,6 +1413,7 @@ impl SimSupply {
         if !self.has_supply {
             return;
         }
+        self.pending_processors.remove(&city);
         for r in resources::item_supply_resources_with(rules, techs, item)
             .into_iter()
             .flatten()
@@ -1837,6 +1710,9 @@ impl SimSupply {
     ) -> bool {
         if !self.has_supply {
             return true;
+        }
+        if self.has_industry && industry::is_processor(item) {
+            return !self.processor_blocked(sim.view.id, item, None, false);
         }
         if self.has_industry && item == industry::PLANT {
             return sim.has_working_factory(view, techs)
@@ -3678,6 +3554,15 @@ fn sim_start_supply_blocked(
     item: ProductionItem,
     supply: &SimSupply,
 ) -> bool {
+    if supply.has_industry && supply.has_supply && industry::is_processor(item) {
+        return supply.processor_blocked(
+            sim.view.id,
+            item,
+            sim.producing,
+            sim.producing == Some(industry::PLANT)
+                && sim.can_divert_factory_steel(view, known_techs),
+        );
+    }
     if supply.has_industry && item == industry::PLANT {
         if !sim.has_working_factory(view, known_techs) {
             return true;
@@ -3824,7 +3709,13 @@ fn advance_sim_queue(
             continue;
         }
         let diverts_steel = sim.can_divert_factory_steel(view, known_techs);
-        supply.reserve_item(view.rule_experiments, known_techs, item, diverts_steel);
+        supply.reserve_item(
+            sim.view.id,
+            view.rule_experiments,
+            known_techs,
+            item,
+            diverts_steel,
+        );
         let egypt = matches!(item, ProductionItem::Building { .. })
             && faction == Faction::Egypt
             && view.rule_experiments.egypt_construction();
@@ -4399,9 +4290,21 @@ fn raze_forecast_single_pass(
                     }
                     let can_divert = sim.can_divert_factory_steel(view, &known_techs);
                     if let Some(prev) = sim.producing {
-                        supply.release_item(view.rule_experiments, &known_techs, prev, can_divert);
+                        supply.release_item(
+                            sim.view.id,
+                            view.rule_experiments,
+                            &known_techs,
+                            prev,
+                            can_divert,
+                        );
                     }
-                    supply.reserve_item(view.rule_experiments, &known_techs, *item, can_divert);
+                    supply.reserve_item(
+                        sim.view.id,
+                        view.rule_experiments,
+                        &known_techs,
+                        *item,
+                        can_divert,
+                    );
                     let egypt = matches!(item, ProductionItem::Building { .. })
                         && faction == Faction::Egypt
                         && view.rule_experiments.egypt_construction();
@@ -4507,10 +4410,22 @@ fn raze_forecast_single_pass(
                 if sim.producing != next {
                     let can_divert = sim.can_divert_factory_steel(view, &known_techs);
                     if let Some(prev) = sim.producing {
-                        supply.release_item(view.rule_experiments, &known_techs, prev, can_divert);
+                        supply.release_item(
+                            sim.view.id,
+                            view.rule_experiments,
+                            &known_techs,
+                            prev,
+                            can_divert,
+                        );
                     }
                     if let Some(item) = next {
-                        supply.reserve_item(view.rule_experiments, &known_techs, item, can_divert);
+                        supply.reserve_item(
+                            sim.view.id,
+                            view.rule_experiments,
+                            &known_techs,
+                            item,
+                            can_divert,
+                        );
                     }
                     let egypt = next.is_some_and(|item| {
                         matches!(item, ProductionItem::Building { .. })
@@ -4789,11 +4704,18 @@ fn raze_forecast_single_pass(
                 let was_active = is_non_unit && sim.producing == Some(*item);
                 if let ProductionItem::Unit { unit } = *item {
                     supply.add_unit(view.rule_experiments, unit);
-                } else if !was_active {
-                    supply.reserve_item(view.rule_experiments, &known_techs, *item, false);
+                } else if !was_active && !industry::is_processor(*item) {
+                    supply.reserve_item(
+                        sim.view.id,
+                        view.rule_experiments,
+                        &known_techs,
+                        *item,
+                        false,
+                    );
                 }
                 if is_non_unit {
                     if was_active {
+                        supply.pending_processors.remove(&sim.view.id);
                         sim.producing = None;
                         advance_sim_queue(
                             view,
@@ -5915,7 +5837,13 @@ fn raze_forecast_single_pass(
                     break;
                 }
                 let can_divert = sim.can_divert_factory_steel(view, &known_techs);
-                supply.release_item(view.rule_experiments, &known_techs, item, can_divert);
+                supply.release_item(
+                    sim.view.id,
+                    view.rule_experiments,
+                    &known_techs,
+                    item,
+                    can_divert,
+                );
                 sim.switch_production_for(None, false);
                 advance_sim_queue(
                     view,
@@ -5937,7 +5865,13 @@ fn raze_forecast_single_pass(
                 && sim_placement_blocked(view, &units, &aircraft_counts, air_cap, sim, &edits, item)
             {
                 let can_divert = sim.can_divert_factory_steel(view, &known_techs);
-                supply.release_item(view.rule_experiments, &known_techs, item, can_divert);
+                supply.release_item(
+                    sim.view.id,
+                    view.rule_experiments,
+                    &known_techs,
+                    item,
+                    can_divert,
+                );
                 sim.switch_production_for(None, false);
                 sim.production_queue.insert(0, item);
                 advance_sim_queue(
@@ -6961,35 +6895,6 @@ pub(crate) fn governor_builds(city: &CityView) -> bool {
         .is_some_and(|d| d.colony || (d.province.is_some() && d.governor_next.is_some()))
 }
 
-/// Cities whose governor asks for a Forge and has no answer among `orders` (TS `forgeAnswer`).
-pub fn forge_asks(view: &PlayerView, orders: &[Order]) -> Vec<CityId> {
-    let forge = ProductionItem::Building {
-        building: BuildingKind::Forge,
-    };
-    let mut out: Vec<CityId> = view
-        .cities
-        .iter()
-        .filter(|c| c.owner == view.me)
-        .filter(|c| {
-            c.detail.as_ref().is_some_and(|d| {
-                d.asks_forge
-                    && !production_queue(orders, c.id, d.producing, &d.production_queue)
-                        .contains(&forge)
-            })
-        })
-        .map(|c| c.id)
-        .filter(|id| {
-            !orders.iter().any(|o| match *o {
-                Order::DeclineForge { city } => city == *id,
-                Order::BuyItem { city, item } => city == *id && item == forge,
-                _ => false,
-            })
-        })
-        .collect();
-    out.sort();
-    out
-}
-
 /// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to choose, units' promotions to choose, units needing orders,
 /// idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
 /// turn 1 the capital's build comes before the units), then what the provinces ask. Not yet here: sieges, goals, the treasury,
@@ -7004,7 +6909,7 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
         return Vec::new();
     }
     // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
-    let tomb = crate::empire_lists::tomb_on(view, orders);
+    let tomb = tomb_on(view, orders);
     let mut cities: Vec<&legatum_core::view::CityView> = view
         .cities
         .iter()
@@ -7107,22 +7012,6 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
     if !research_chosen(view, orders) && !view.research.available.is_empty() {
         out.push(Decision::Research {
             label: "Choose research: the queue is empty".into(),
-        });
-    }
-    if view.provinces.offer && !orders.iter().any(|o| matches!(o, Order::RunByHand { .. })) {
-        out.push(Decision::RunByHand {
-            label: "Choose a city to run yourself".into(),
-        });
-    }
-    let forges = forge_asks(view, orders);
-    if let [first, rest @ ..] = forges.as_slice() {
-        let name = |id| view.cities.iter().find(|c| c.id == id).map(|c| &c.name);
-        out.push(Decision::Forges {
-            label: match name(*first) {
-                Some(name) if rest.is_empty() => format!("{name} can build a Forge"),
-                _ => format!("{} cities can build a Forge", forges.len()),
-            },
-            cities: forges,
         });
     }
     out
@@ -7264,6 +7153,19 @@ mod tests {
             };
             let (rules, techs) = (view.rule_experiments, &s.player(me).techs);
             let supply = SimSupply::from_view(&view, None, false);
+            if industry {
+                for building in [BuildingKind::MunitionsWorks, BuildingKind::ChipFab] {
+                    let item = ProductionItem::Building { building };
+                    assert_eq!(
+                        sim_start_supply_blocked(&view, rules, techs, &sim, item, &supply),
+                        resources::start_blocker(&s, c, item).is_some()
+                    );
+                    assert_eq!(
+                        supply.can_supply_buy(&view, rules, techs, &sim, item),
+                        resources::buy_blocker(&s, c, item).is_none()
+                    );
+                }
+            }
             let blocked = sim_start_supply_blocked(&view, rules, techs, &sim, factory, &supply);
             assert_eq!(!blocked, start, "industry={industry} iron={iron}");
             assert_eq!(
@@ -7482,8 +7384,8 @@ mod tests {
         ));
     }
 
-    /// A province city asks for nothing while its governor has a build for it, an occupied city
-    /// never asks, and the governors' own questions are one decision each.
+    /// A province city asks for nothing while its governor has a build for it, and an occupied city
+    /// never asks.
     #[test]
     fn pending_decisions_leave_province_cities_to_their_governors() {
         let mut state = game_with(
@@ -7523,36 +7425,6 @@ mod tests {
         assert_eq!(asks(&view, &[]), [home, far]);
         detail(&mut view, far).occupied = true;
         assert_eq!(asks(&view, &[]), [home]);
-
-        let forges = |v: &PlayerView, orders: &[Order]| {
-            pending_decisions(v, orders).iter().find_map(|d| match d {
-                Decision::Forges { cities, .. } => Some(cities.clone()),
-                _ => None,
-            })
-        };
-        assert_eq!(forges(&view, &[]), None);
-        detail(&mut view, home).asks_forge = true;
-        detail(&mut view, far).asks_forge = true;
-        assert_eq!(forges(&view, &[]), Some(vec![home, far]));
-        let no = Order::DeclineForge { city: home };
-        let yes = Order::SetProduction {
-            city: far,
-            item: ProductionItem::Building {
-                building: BuildingKind::Forge,
-            },
-        };
-        assert_eq!(forges(&view, std::slice::from_ref(&no)), Some(vec![far]));
-        assert_eq!(forges(&view, &[no, yes]), None);
-
-        let offered = |v: &PlayerView, orders: &[Order]| {
-            pending_decisions(v, orders)
-                .iter()
-                .any(|d| matches!(d, Decision::RunByHand { .. }))
-        };
-        assert!(!offered(&view, &[]));
-        view.provinces.offer = true;
-        assert!(offered(&view, &[]));
-        assert!(!offered(&view, &[Order::RunByHand { city: None }]));
     }
 
     /// Under Strategic Industry (#3384), converting a working Factory to a Haber–Bosch Plant

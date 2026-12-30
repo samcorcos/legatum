@@ -43,9 +43,9 @@ export function improvementReason(reason: string | null, resource: Resource | nu
 }
 
 /** Why an upgrade is blocked outside the owner's territory: the rule, in the checklist's own noun. */
-export const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
+const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
 /** The core's words for Siege outside the owner's territory. */
-export const SIEGE_TERRITORY = 'Siege is equipped only in your own territory';
+const SIEGE_TERRITORY = 'Siege is equipped only in your own territory';
 /** Why an Inca Mit'a upgrade is blocked outside the owner's cities (core `rules::units::check_upgrade`). */
 export const UPGRADE_INCA_CITY = 'Units upgrade only in your own cities';
 

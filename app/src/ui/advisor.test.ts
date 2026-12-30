@@ -8,7 +8,7 @@ import type { Order, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
 import { ownerName } from '../barbarians';
-import { warForecast } from '../map/targetTags';
+import { warForecast } from '../map/warForecast';
 import type { DiplomaticAction } from '../types';
 import { addTurnItems, advisorSuggestion, advisorWhy, EMPTY_TURN_SCOPE, eraEntryFromReport, itemsForTurn, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
@@ -32,24 +32,17 @@ async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
 }
 
 describe('welcome', () => {
-  it('teaches how to move the map before anything else on desktop, and drops straight into the first live step on touch and phone', async () => {
+  it('teaches how to move the map before anything else on desktop, and drops straight into the first live step on touch', async () => {
     const { view, city, ctx } = await opening();
     view.turn = 1;
     expect(advisorSuggestion(ctx(), [], [])).toMatchObject({ id: 'welcome', detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.' });
-    for (const mobile of [{ touch: true }, { phone: true }, { touch: true, phone: true }]) {
-      const first = advisorSuggestion({ ...ctx(), ...mobile }, [], []);
-      expect(first).toMatchObject({ id: `city:${city.id}`, current: 0, detail: 'Drag to move the map. Pinch to zoom.' });
-      // Once the player selects the city or submits an order, the pan/zoom line steps aside.
-      expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }), ...mobile }, [], [])?.detail).toBeUndefined();
-    }
+    const first = advisorSuggestion({ ...ctx(), touch: true }, [], []);
+    expect(first).toMatchObject({ id: `city:${city.id}`, current: 0, detail: 'Drag to move the map. Pinch to zoom.' });
+    // Once the player selects the city or submits an order, the pan/zoom line steps aside.
+    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }), touch: true }, [], [])?.detail).toBeUndefined();
     // Later turns still show the Turn report lesson even if welcome was never manually clicked.
     view.turn = 2;
-    expect(advisorSuggestion({ ...ctx(), phone: true }, [], [])).toMatchObject({ id: 'report' });
-    // The phone shell's turn medallion reads "Turn N": the lesson names what is on it.
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true }, [], [])?.steps[0]?.instruction).toBe("Tap Turn 2, then Last turn.");
-    // A narrow window with a mouse gets the shell too: the verb follows the pointer, not the width.
-    expect(advisorSuggestion({ ...ctx(), touch: false, phone: true, shell: true }, [], [])?.steps[0]?.instruction).toBe("Click Turn 2, then Last turn.");
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true, turnClock: true }, [], [])?.steps[0]?.instruction).toBe('Tap the turn medallion, then Last turn.');
+    expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])).toMatchObject({ id: 'report' });
   });
 });
 
@@ -378,9 +371,9 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([{ type: 'SetResearch', tech }]), ['welcome'], [])?.id).not.toBe('closeResearch');
     expect(advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }]), techOpen: true }, ['welcome'], ['closeResearch'])?.id).not.toBe('closeResearch');
     expect(advisorSuggestion({ ...ctx([]), techOpen: true }, ['welcome'], [])?.id).not.toBe('closeResearch');
-    // A phone closes Research with its Done button, not Esc or Close.
-    expect(advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }]), touch: true, phone: true, techOpen: true }, ['welcome', 'researchQueue'], [])?.steps[0])
-      .toMatchObject({ instruction: 'Tap Done.', target: { kind: 'control', name: 'closeResearch' } });
+    // A touch screen has no Esc key to name.
+    expect(advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }]), touch: true, techOpen: true }, ['welcome', 'researchQueue'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Close.', key: undefined, target: { kind: 'control', name: 'closeResearch' } });
   });
 
   it('a research goal answers the empty queue: close Research if it is open, else nothing about research (#2777)', async () => {
@@ -455,13 +448,12 @@ describe('one decision at a time', () => {
     view.turn = 2;
     expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open the Turn report.', key: 'L' });
     expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });
-    // The shell's turn medallion names the row; under Research (a page) the tip waits.
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe('Tap Turn 2, then Last turn.');
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true }, ['welcome'], [])?.id).not.toBe('report');
+    // Under Research (a page) the tip waits.
+    expect(advisorSuggestion({ ...ctx(), touch: true, techOpen: true }, ['welcome'], [])?.id).not.toBe('report');
     // How to win targets the map's Victory race, so it also waits while Research covers the screen.
     view.turn = 3;
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome', 'report'], [])?.id).toBe('howToWin');
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true }, ['welcome', 'report'], [])?.id).not.toBe('howToWin');
+    expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome', 'report'], [])?.id).toBe('howToWin');
+    expect(advisorSuggestion({ ...ctx(), touch: true, techOpen: true }, ['welcome', 'report'], [])?.id).not.toBe('howToWin');
   });
 
   it('answers an earlier unsupported decision through the dock', async () => {
@@ -473,8 +465,6 @@ describe('one decision at a time', () => {
     // Inside Research the turn's button is under the takeover: the step names its Close instead.
     expect(advisorSuggestion({ ...ctx(), touch: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
       .toMatchObject({ instruction: 'Tap Close to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
-      .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
   it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {
@@ -483,25 +473,25 @@ describe('one decision at a time', () => {
     view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] },
       disband: { unit: targetUnit.id, kind: targetUnit.kind, pos: targetUnit.pos, city: null } };
     // Before selection: rings the turn button with the human-readable unit label (no #id).
-    const before = advisorSuggestion({ ...ctx(), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], []);
+    const before = advisorSuggestion({ ...ctx(), touch: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], []);
     expect(before).toMatchObject({ title: 'Answer this first',
       steps: [{ instruction: 'Tap Next: Treasury.', target: { kind: 'control', name: 'turn' } }] });
     expect(before!.why).not.toMatch(/#\d+/);
-    // Once the endangered unit sheet is open, stop telling the player to tap Next: Treasury again.
-    expect(advisorSuggestion({ ...ctx([], { kind: 'unit', id: targetUnit.id }), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])).toBeNull();
+    // Once the endangered unit is open, stop telling the player to tap Next: Treasury again.
+    expect(advisorSuggestion({ ...ctx([], { kind: 'unit', id: targetUnit.id }), touch: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])).toBeNull();
     // With Research open over the selection, still tell the player to leave Research.
-    expect(advisorSuggestion({ ...ctx([], { kind: 'unit', id: targetUnit.id }), touch: true, phone: true, techOpen: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])?.steps[0])
-      .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
+    expect(advisorSuggestion({ ...ctx([], { kind: 'unit', id: targetUnit.id }), touch: true, techOpen: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Close to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
     // Queuing DisbandUnit clears the treasury prompt; cancelling and deselecting restores the ring.
-    expect(advisorSuggestion({ ...ctx([{ type: 'DisbandUnit', unit: targetUnit.id }]), touch: true, phone: true, turnLabel: 'Next: Unit' }, ['welcome', 'report'], [])?.id).not.toBe('answer:treasury:');
-    const restored = advisorSuggestion({ ...ctx([]), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], []);
+    expect(advisorSuggestion({ ...ctx([{ type: 'DisbandUnit', unit: targetUnit.id }]), touch: true, turnLabel: 'Next: Unit' }, ['welcome', 'report'], [])?.id).not.toBe('answer:treasury:');
+    const restored = advisorSuggestion({ ...ctx([]), touch: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], []);
     expect(restored).toMatchObject({ id: 'answer:treasury:', steps: [{ instruction: 'Tap Next: Treasury.', target: { kind: 'control', name: 'turn' } }] });
     // Completing unit: suppresses the navigation prompt once the completing city opens.
     city.detail!.producing = { kind: 'Unit', unit: 'Archer' };
     city.detail!.production_queue = [];
     view.economy.bankruptcy = { gold: { total: -2, parts: [] },
       disband: { unit: null, kind: 'Archer', pos: city.pos, city: city.id } };
-    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])).toBeNull();
+    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }), touch: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])).toBeNull();
   });
 
   it('answers an incoming Open Borders offer by its own name, never as a Peace (advisor review of PR 184)', async () => {
@@ -606,22 +596,12 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [ironOrder]), seen, [])?.steps).toHaveLength(2);
     // World wonders add the 3rd tile-click step and advance during wonder placement.
     const wonderOrder: Order = { type: 'SetProduction', city: city.id, item: wonderItem };
-    const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
+    const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary' } }, seen, []);
     expect(duringWonder).toMatchObject({ id: `city:${city.id}`, current: 2 });
     expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: wonderHex } });
-    const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
+    const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary' } }, seen, []);
     expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
-    // The phone previews the tile first: on the advised tile, the last step is the aim tray's button, named as it is.
-    const previewed = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'queue' }, placePreview: wonderHex }, seen, []);
-    expect(previewed).toMatchObject({ current: 3 });
-    expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Queue.', target: { kind: 'control', name: 'buyConfirm' } });
-    // With a mouse the same step says Click.
-    const mouse = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'queue' }, placePreview: wonderHex }, seen, []);
-    expect(mouse?.steps[3]?.instruction).toBe('Click Queue.');
-    const elsewhere = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' }, placePreview: millHex }, seen, []);
-    expect(elsewhere).toMatchObject({ current: 2 });
-    expect(elsewhere?.steps).toHaveLength(3);
-    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', intent: 'build' } }, seen, []);
+    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam' } }, seen, []);
     expect(wrongWonder?.current).toBe(1);
     expect(view.turn).toBeGreaterThan(0);
   });
@@ -636,46 +616,12 @@ describe('one decision at a time', () => {
     const heldSite = site(held, 'GreatLibrary', 0);
     city.detail!.options.push(site(planned, 'GreatLibrary', 0), heldSite, site(other, 'MaribDam', 90));
     const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Wonder', tile: planned, building: 'GreatLibrary' } };
-    const steps = () => advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, ['welcome', 'tileImprovements'], [])?.steps;
+    const steps = () => advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), placingBuild: { city: city.id, building: 'GreatLibrary' } }, ['welcome', 'tileImprovements'], [])?.steps;
     // With no progress on this wonder, the plan's tile stands (another wonder's progress doesn't count).
     expect(steps()?.[2].target).toEqual({ kind: 'tile', hex: planned });
     Object.assign(heldSite, { production_stored: 60, production_banked: 60 });
     expect(steps()?.[1].target).toMatchObject({ name: 'build', value: `w:GreatLibrary:${held.q},${held.r}` });
     expect(steps()?.[2].target).toEqual({ kind: 'tile', hex: held });
-  });
-
-  it('on the phone shell, walks a terrain improvement with several free tiles through its tile aim', async () => {
-    const { city, ctx } = await opening();
-    const base = city.detail!.options[0];
-    const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
-    const farmHex = { q: city.pos.q + 1, r: city.pos.r };
-    const otherHex = { q: city.pos.q, r: city.pos.r + 1 };
-    const farm = (tile: typeof farmHex) => ({ kind: 'Improvement' as const, tile, improvement: 'Farm' as const });
-    city.detail!.options = city.detail!.options.filter((o) => o.item.kind !== 'Improvement');
-    city.detail!.options.push(
-      { ...base, item: farm(farmHex), improvement: { tile: farmHex, resource: null, gain: { ...zeroYields, food: 1 }, repair: false } },
-      { ...base, item: farm(otherHex), improvement: { tile: otherHex, resource: null, gain: { ...zeroYields, food: 1 }, repair: false } },
-    );
-    const seen = ['welcome', 'tileImprovements'];
-    const order: Order = { type: 'SetProduction', city: city.id, item: farm(farmHex) };
-    const shell = { touch: true, phone: true, shell: true };
-    // Desktop keeps two steps; the shell adds the marked tile, as for a wonder.
-    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [order]), seen, [])?.steps).toHaveLength(2);
-    const before = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell }, seen, []);
-    expect(before?.steps).toHaveLength(3);
-    expect(before?.current).toBe(1);
-    const placing = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell, placingBuild: { city: city.id, building: null, intent: 'build', improvement: 'Farm' } }, seen, []);
-    expect(placing).toMatchObject({ id: `city:${city.id}`, current: 2 });
-    expect(placing?.steps[2]).toEqual({ instruction: 'Tap the marked tile.', target: { kind: 'tile', hex: farmHex } });
-    const previewed = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell, placingBuild: { city: city.id, building: null, intent: 'buy', improvement: 'Farm' }, placePreview: farmHex }, seen, []);
-    expect(previewed).toMatchObject({ current: 3 });
-    expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Buy.', target: { kind: 'control', name: 'buyConfirm' } });
-    // Another improvement in hand is not this build.
-    const other = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell, placingBuild: { city: city.id, building: null, intent: 'build', improvement: 'Mine' } }, seen, []);
-    expect(other?.current).toBe(1);
-    // One free tile left: the build goes straight there, so no tile step.
-    city.detail!.options = city.detail!.options.filter((o) => !(o.item.kind === 'Improvement' && o.item.tile.r === otherHex.r && o.item.tile.q === otherHex.q));
-    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell }, seen, [])?.steps).toHaveLength(2);
   });
 
   it('skips one suggestion for the turn without changing orders', async () => {
@@ -771,25 +717,6 @@ describe('one decision at a time', () => {
     view.barbarian_camps = [{ pos: to, visible: true }];
     view.units = [soldier, { ...soldier, id: 9999, owner: 255, pos: to }];
     expect(why()).not.toBe(reason);
-  });
-
-  it("once the shell's forecast strip is open on the step's target, the last step rings its button", async () => {
-    const { view, unit, plan, ctx } = await opening();
-    const rival = view.players.find((p) => p.team !== view.team)!;
-    const to = neighbors(unit.pos)[0];
-    view.units.push({ ...unit, id: 9999, kind: 'Horseman', owner: rival.id, pos: to });
-    const advise = (order: Order, stripAim: AdvisorContext['stripAim']) =>
-      advisorSuggestion({ ...ctx([plan[0], plan[2]], { kind: 'unit', id: unit.id }, [order]), touch: true, shell: true, phone: true, stripAim }, ['welcome', 'autoExplore'], []);
-    const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
-    const charge: Order = { type: 'MoveUnit', unit: unit.id, to };
-    const open = { unit: unit.id, target: to };
-    const ranged = advise(shot, open)!;
-    expect(ranged.current).toBe(2);
-    expect(ranged.steps[2]).toEqual({ instruction: 'Tap Ranged Attack, or tap the Horseman again.', target: { kind: 'control', name: 'stripOrder' } });
-    expect(advise(charge, open)!.steps.at(-1)).toEqual({ instruction: 'Tap Attack, or tap the Horseman again.', target: { kind: 'control', name: 'stripOrder' } });
-    // Open on another tile, or not open: the usual steps.
-    expect(advise(shot, { unit: unit.id, target: unit.pos })!.steps.at(-1)?.instruction).toBe('Tap the Horseman.');
-    expect(advise(charge, null)!.steps.at(-1)?.instruction).toBe('Tap the Horseman, then tap it again.');
   });
 
   it('counts a War declared this turn: the outcome on a target at Peace is the forecast with that War (#2099, issue 2142)', async () => {

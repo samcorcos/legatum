@@ -132,29 +132,13 @@ describe('feature discovery', () => {
       resource_blocker: null,
       improvement: { tile: terrainTile, resource: null, gain: { food: 0, production: 1, gold: 0, science: 0 }, repair: false },
     };
-    const before = discoverySuggestion(ctx, seen, [], {});
-    expect(before).toMatchObject({
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({
       id: 'tileImprovements',
       current: 0,
       steps: [{ target: { kind: 'control', name: 'build' } }],
     });
     // Active wonder placement suppresses discovery lessons.
-    expect(discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, [], {})).toBeNull();
-    // On the phone shell a second free tile opens the tile aim: the lesson walks the marked tile and the aim's button.
-    const lesson = before!.steps[0].target as { value?: string };
-    const advised = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker)!;
-    if (advised.item.kind === 'Improvement' && advised.improvement && !advised.improvement.resource && !advised.improvement.repair) {
-      const at = advised.item.tile, second = { q: at.q, r: at.r + 1 };
-      d.options.push({ ...advised, item: { ...advised.item, tile: second }, improvement: { ...advised.improvement, tile: second } });
-      const shell = { ...ctx, touch: true, phone: true, shell: true };
-      const kind = advised.item.improvement;
-      expect(discoverySuggestion(shell, seen, [], {})?.steps).toHaveLength(2);
-      const placing = discoverySuggestion({ ...shell, placingBuild: { city: city.id, building: null, intent: 'build', improvement: kind } }, seen, [], {});
-      expect(placing).toMatchObject({ id: 'tileImprovements', current: 1, steps: [{ target: { value: lesson.value } }, { instruction: 'Tap the marked tile.', target: { kind: 'tile', hex: at } }] });
-      const previewed = discoverySuggestion({ ...shell, placingBuild: { city: city.id, building: null, intent: 'build', improvement: kind }, placePreview: at }, seen, [], {});
-      expect(previewed).toMatchObject({ current: 2, steps: [{}, {}, { instruction: 'Tap Build.', target: { kind: 'control', name: 'buyConfirm' } }] });
-      d.options.pop();
-    } else throw new Error('the fixture advises no terrain improvement');
+    expect(discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: 'GreatLibrary' } }, seen, [], {})).toBeNull();
     d.producing = { kind: 'Building', building: 'Granary' }; d.production_queue = [];
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'productionQueue', steps: [{ target: { name: 'queueBuild' } }] });
     // The instruction names the control the player has: Shift+click with a mouse, + Queue when a touch screen is there too.
@@ -676,11 +660,6 @@ describe('feature discovery', () => {
     // Touch phrasing avoids "Click ... leader ribbon".
     expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})!.steps[0].instruction).toContain('Tap');
 
-    // Phone phrasing routes through the shell's Victory race page.
-    const phoneAdvice = discoverySuggestion({ ...ctx, touch: true, phone: true }, seen, [], {});
-    expect(phoneAdvice?.id).toBe('diplomacy');
-    expect(phoneAdvice!.steps[0].instruction).toContain('Victory race');
-
     // Suppressed when a unit/city is selected, when seen/skipped, or once a diplomatic order is queued.
     expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: view.units[0].id } }, seen, [], {})?.id).not.toBe('diplomacy');
     expect(discoverySuggestion(ctx, [...seen, 'diplomacy'], [], {})?.id).not.toBe('diplomacy');
@@ -721,8 +700,6 @@ describe('feature discovery', () => {
       id: 'foodTrade', why: expect.stringContaining('30 turns'),
       steps: [{ instruction: expect.stringContaining('Make a deal'), target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } }],
     });
-    expect(discoverySuggestion({ ...ctx, phone: true, touch: true }, known, [], {})!.steps[0].instruction)
-      .toContain('Tap the Victory race');
     // Their own offer waits: a new one would end it, so the lesson waits too.
     d.proposals = [{ id: 1, from: rival.team, to: view.team, proposer: rival.id, kind: 'OpenBorders', created_turn: view.turn, respond_by: view.turn + 1, relation_version: 0 }];
     expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
@@ -888,9 +865,6 @@ describe('feature discovery', () => {
     expect(advice!.why).toContain('set the amount of Food');
     expect(advice!.steps[0].instruction).toContain('open Quick deals');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
-    // The phone's race page calls the tab Deals (RacePage.tsx).
-    const onPhone = discoverySuggestion({ ...ctx, touch: true, phone: true, canSuggestDeal: true }, afterDeals, [], {})!;
-    expect(onPhone).toMatchObject({ title: 'Compare prices in Deals', steps: [{ instruction: 'Tap the Victory race, then Deals.' }] });
 
     // Guard: requires quote support and deals enabled.
     expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');

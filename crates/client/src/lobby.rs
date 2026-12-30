@@ -1,11 +1,10 @@
 //! The game setup ("lobby") as plain data: seats and game settings, and the GameSetup they produce. A port of
-//! `app/src/lobby.ts` and `app/src/lobbySeats.ts` (and the phone's `opponentsSummary`), kept in step by
-//! `app/src/lobby.wasm.test.ts`. The native phone screens build their New game page from it, and the web routes
+//! `app/src/lobby.ts` and `app/src/lobbySeats.ts`, kept in step by `app/src/lobby.wasm.test.ts`. The web routes
 //! lobby creation, edits, and setup construction (`newLobby`, `setSlot`, `setDifficulty`, `addSlot`, `removeSlot`,
 //! `setMapSize`, `setBlitz`, `buildSetup`) through `lobby_call`.
 //!
 //! Owned-faction filtering for random human seats (`owned`) and Training's `search` flag (`search` / `allow_search`)
-//! are optional request parameters that default to everything-owned and `false` for native callers.
+//! are optional request parameters that default to everything-owned and `false`.
 use legatum_core::state::{GameSetup, PlayerSetup};
 use legatum_core::{AiDifficulty, Faction, TeamId};
 use serde::{Deserialize, Serialize};
@@ -794,97 +793,7 @@ pub fn build_setup_with(
     Ok(setup)
 }
 
-// The phone's seat helpers (`lobbySeats.ts`, `OpponentsPage.tsx::opponentsSummary`).
-
-/// Teams are on when any two empires share one.
-pub fn shared_teams(l: &Lobby) -> bool {
-    team_order(l).len() < l.slots.len()
-}
-
-/// Team ids in order of first appearance.
-fn team_order(l: &Lobby) -> Vec<u32> {
-    let mut order = Vec::new();
-    for s in &l.slots {
-        if !order.contains(&s.team) {
-            order.push(s.team);
-        }
-    }
-    order
-}
-
-/// The number a team is shown with: 1, 2, 3 in order of first appearance.
-pub fn team_label(l: &Lobby, team: u32) -> usize {
-    let order = team_order(l);
-    order
-        .iter()
-        .position(|t| *t == team)
-        .map_or(order.len() + 1, |i| i + 1)
-}
-
-/// Every seat is an AI: the player watches.
-pub fn watching_all(l: &Lobby) -> bool {
-    l.slots.first().is_some_and(|s| s.kind != SlotKind::You)
-}
-
-/// The teams seat `seat` can join, in display order, then one unused id as a new team (`sheetTeams`).
-pub fn sheet_teams(l: &Lobby, seat: usize) -> Vec<(u32, bool)> {
-    let mut order = team_order(l);
-    let mut fresh = 0u32;
-    while order.contains(&fresh) {
-        fresh += 1;
-    }
-    if (fresh as usize) < MAX_PLAYERS {
-        order.push(fresh);
-    }
-    let used = |team: u32| l.slots.iter().any(|s| s.team == team);
-    let own = l.slots.get(seat).map(|s| s.team);
-    order
-        .into_iter()
-        .filter(|&t| {
-            used(t)
-                || l.slots
-                    .iter()
-                    .enumerate()
-                    .any(|(i, s)| i != seat && Some(s.team) == own)
-        })
-        .map(|t| (t, !used(t)))
-        .collect()
-}
-
-fn faction_name(f: Faction) -> &'static str {
-    legatum_core::data::faction_name(f)
-}
-
-/// "5 random peoples", "Sparta, Rome and 3 random", with " · 3 teams" when teams are shared.
-pub fn opponents_summary(l: &Lobby) -> String {
-    let mut named = Vec::new();
-    let mut random = 0;
-    for s in l.slots.iter().skip(1) {
-        match s.faction {
-            FactionChoice::Random => random += 1,
-            FactionChoice::Is(f) => named.push(faction_name(f)),
-        }
-    }
-    let base = if named.is_empty() {
-        format!(
-            "{random} random {}",
-            if random == 1 { "people" } else { "peoples" }
-        )
-    } else if random == 0 {
-        match named.split_last() {
-            Some((last, [])) => (*last).to_string(),
-            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
-            None => String::new(),
-        }
-    } else {
-        format!("{} and {random} random", named.join(", "))
-    };
-    if shared_teams(l) {
-        let n = team_order(l).len();
-        return format!("{base} · {n} {}", if n == 1 { "team" } else { "teams" });
-    }
-    base
-}
+// The seat helpers (`lobbySeats.ts`).
 
 /// The Blitz rule in two lines (`score.ts::blitzCardLines`).
 pub fn blitz_lines() -> Vec<String> {
@@ -914,20 +823,6 @@ pub fn page(l: &Lobby) -> Value {
     standard.blitz = false;
     let mut blitz = l.clone();
     blitz.blitz = true;
-    let seats: Vec<Value> = l
-        .slots
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            json!({
-                "teamLabel": team_label(l, s.team),
-                "teams": sheet_teams(l, i)
-                    .into_iter()
-                    .map(|(team, fresh)| json!({ "team": team, "label": team_label(l, team), "isNew": fresh }))
-                    .collect::<Vec<_>>(),
-            })
-        })
-        .collect();
     json!({
         "lobby": l,
         "standardLine": game_line(&standard),
@@ -937,11 +832,6 @@ pub fn page(l: &Lobby) -> Value {
         "problems": problems(l),
         "empires": active_count(l),
         "mapLabel": l.map_size.label(),
-        "opponents": opponents_summary(l),
-        "sharedTeams": shared_teams(l),
-        "teamCount": team_order(l).len(),
-        "watching": watching_all(l),
-        "seats": seats,
         "maxPlayers": MAX_PLAYERS,
         "minSeats": MIN_SEATS,
     })
@@ -1044,7 +934,7 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
     }
 }
 
-/// The lobby's JSON calls, for the native screens, web lobby, and parity tests:
+/// The lobby's JSON calls, for the web lobby and parity tests:
 /// - `{"m":"new","mode":"solo","seed":"…","level":"Hard","search":false}` → page
 /// - `{"m":"apply","lobby":{…},"change":{"m":"set_map_size","size":"Small"}}` → page
 /// - `{"m":"setup","lobby":{…},"owned":[…],"allow_search":false}` → GameSetup, its seed as text
@@ -1128,7 +1018,7 @@ mod tests {
             ..Default::default()
         };
         let watch = set_slot(&solo(), 0, &ai);
-        assert!(watch.observer && watching_all(&watch));
+        assert!(watch.observer);
         // Two empires share a team: the targets differ.
         let team = SlotPatch {
             team: Some(watch.slots[0].team),

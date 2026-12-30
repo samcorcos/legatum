@@ -410,6 +410,12 @@ export function eligibleUpgradeTarget(
   return plan.cost !== null && gold >= plan.cost ? plan.to : null;
 }
 
+function otherProcessors(producing: Map<number, ProductionItem | null>, city: number, item: ProductionItem) {
+  let count = 0;
+  for (const [id, build] of producing) if (id !== city && sameItem(build, item)) count++;
+  return count;
+}
+
 /** Core `rules/mod.rs::resolve_turn`: unit orders (including Siege and land upgrades),
  * `cities::apply_city_orders` in list order, then `air::resolve_ranged_phase` upgrades by plane id.
  * Prices come only from the core view's quotes, never from copied game rules. */
@@ -754,15 +760,16 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     }
     effectiveProducing.set(cityId, nextItem);
   };
-  const chipBlocker = (releaseMachines: number) => {
+  const chipBlocker = (releaseMachines: number, extraFabs = 0) => {
     const iv = view.industry;
     if (!iv) return null;
-    return projectMicrochips(iv, {
+    const projection = projectMicrochips(iv, {
       chips: runningMicrochipsDelta, deployed: phase0MicrochipsEnd, machines: runningMachinesDelta - releaseMachines,
       steel: runningSteelDemand - runningSteelDelta,
-      factories: runningFactories.size - factoryIds.size, fabs: runningChipFabs.size - (iv.chip_fab_cities?.length ?? 0),
+      factories: runningFactories.size - factoryIds.size, fabs: runningChipFabs.size - (iv.chip_fab_cities?.length ?? 0) + extraFabs,
       oil: runningAdded.get('Oil'), silicon: runningAdded.get('Silicon'),
-    }).blocker;
+    });
+    return extraFabs ? projection.fabBlocker : projection.blocker;
   };
   const canStartQueued = (c: CityView, item: ProductionItem): boolean => {
     const opt = c.detail?.options.find((o) => sameItem(o.item, item));
@@ -841,7 +848,9 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       }
     }
     if (industry && itemMicrochipsNeed(item) && chipBlocker(0)) return false;
-    if (isMunitions) {
+    if (industry && item.kind === 'Building' && item.building === 'ChipFab') return !chipBlocker(0, 1 + otherProcessors(effectiveProducing, c.id, item));
+    const newWorks = industry && item.kind === 'Building' && item.building === 'MunitionsWorks';
+    if (isMunitions || newWorks) {
       const iv = view.industry;
       const niterView = view.supply?.find((e) => e.resource === 'Niter');
       const coalView = view.supply?.find((e) => e.resource === 'Coal');
@@ -853,6 +862,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       if (availNiter <= 0 || availCoal <= 0) return false;
       if (iv) {
         const availMw = runningMunitionsWorks.size * MUNITIONS_PER_WORKS - (iv.munitions_used ?? 0) - (iv.munitions_reserved ?? 0) - runningMunitionsDelta;
+        if (newWorks) return Math.min(availNiter, availCoal) > availMw + otherProcessors(effectiveProducing, c.id, item) * MUNITIONS_PER_WORKS;
         if (availMw <= 0) return false;
       }
     }
@@ -1841,11 +1851,13 @@ function liveSupplyBlocker(
   const isChip = industry && itemMicrochipsNeed(option.item);
   const isMunitions = industry && itemMunitionsNeed(option.item);
   const isMachines = industry && itemMachinesNeed(option.item);
+  const newWorks = industry && option.item.kind === 'Building' && option.item.building === 'MunitionsWorks';
+  const newFab = industry && option.item.kind === 'Building' && option.item.building === 'ChipFab';
   const needs = optionNeeds(view, option, option.item);
   // Under Industry, Munitions governs Niter+Coal jointly and Machines governs Steel+Oil jointly;
   // shared Chip Fab inputs are checked once per batch, independently of Munitions.
   const checkedNeeds = needs.filter((r) => !(isMachines && r === 'Oil') && !(isMunitions && (r === 'Niter' || r === 'Coal')));
-  if (!isSteel && !isChip && !isMunitions && !isMachines && !checkedNeeds.length) return baseBlocker;
+  if (!newWorks && !newFab && !isSteel && !isChip && !isMunitions && !isMachines && !checkedNeeds.length) return baseBlocker;
 
   const buildCreditFor = (need: Resource): number => {
     if (mode.kind === 'build') return itemNeedsFor(view, curItem).includes(need) ? 1 : 0;
@@ -1881,7 +1893,7 @@ function liveSupplyBlocker(
     || startSteelRelease !== curSteelRelease
     || ownBuyCredit > 0
   );
-  const munitionsChanged = isMunitions && (
+  const munitionsChanged = (isMunitions || newWorks) && (
     pending.munitionsDelta !== 0
     || pending.boughtMunitionsWorksCities.size > 0
     || startMunitionsCredit !== curMunitionsCredit
@@ -1893,10 +1905,10 @@ function liveSupplyBlocker(
     || (pending.net.get('Coal') ?? 0) !== 0
     || (pending.supplyAdded.get('Coal') ?? 0) !== 0
   );
-  const machinesChanged = (isMachines || isChip) && (
+  const machinesChanged = (isMachines || isChip || newFab) && (
     pending.microchipsDelta !== 0
     || startChipCredit !== curChipCredit
-    || (isChip && (pending.boughtChipFabCities.size > 0 || (pending.supplyAdded.get('Silicon') ?? 0) !== 0))
+    || ((isChip || newFab) && (pending.boughtChipFabCities.size > 0 || (pending.supplyAdded.get('Silicon') ?? 0) !== 0))
     || pending.machinesDelta !== 0
     || pending.steelSupplyDelta !== 0
     || pending.steelDemandDelta !== 0
@@ -1914,7 +1926,10 @@ function liveSupplyBlocker(
     || startBuildCreditFor(need) !== buildCreditFor(need)
     || ownBuyCredit > 0,
   );
-  if (!steelChanged && !munitionsChanged && !machinesChanged && !needsChanged) return baseBlocker;
+  const pendingProcessors = newWorks || newFab ? otherProcessors(pending.effectiveProducing, city.id, option.item) : 0;
+  const processorChanged = (newWorks || newFab) && view.cities.some((c) => c.owner === view.me && c.id !== city.id
+    && sameItem(c.detail?.producing ?? null, option.item) !== sameItem(pending.effectiveProducing.get(c.id) ?? null, option.item));
+  if (!processorChanged && !steelChanged && !munitionsChanged && !machinesChanged && !needsChanged) return baseBlocker;
 
   // Once any relevant balance changes, recheck EVERY requirement (never skip an unchanged shortage).
   if (isSteel && view.industry) {
@@ -1929,19 +1944,21 @@ function liveSupplyBlocker(
         : 'No Steel to spare after your queued orders.';
     }
   }
-  if (isChip && view.industry) {
+  if ((isChip || newFab) && view.industry) {
     const iv = view.industry;
-    const chips = pending.microchipsDelta - curChipCredit - ownBuyCredit;
+    const chips = pending.microchipsDelta - curChipCredit - (newFab ? 0 : ownBuyCredit);
+    const fabs = pending.boughtChipFabCities.size + (newFab ? pendingProcessors + 1 - ownBuyCredit : 0);
     const batches = chipBatches(currentChips) - chipBatches(startingChips + chips);
-    const { blocker } = projectMicrochips(iv, {
+    const { blocker, fabBlocker } = projectMicrochips(iv, {
       chips, deployed: pending.deployedChipDelta, machines: pending.machinesDelta - directMachineCredit - batches,
       steel: pending.steelDemandDelta - pending.steelSupplyDelta - curSteelRelease - curSteelCredit,
-      factories: pending.boughtFactoryCities.size, fabs: pending.boughtChipFabCities.size,
+      factories: pending.boughtFactoryCities.size, fabs,
       oil: pending.supplyAdded.get('Oil'), silicon: pending.supplyAdded.get('Silicon'),
     });
+    if (newFab) return fabBlocker;
     if (blocker) return blocker;
   }
-  if (isMunitions && view.industry) {
+  if ((isMunitions || newWorks) && view.industry) {
     const iv = view.industry;
     const mwCap = ((iv.munitions_cities?.length ?? 0) + pending.boughtMunitionsWorksCities.size) * MUNITIONS_PER_WORKS;
     const mwAvail = mwCap - (iv.munitions_used ?? 0) - (iv.munitions_reserved ?? 0) - pending.munitionsDelta + curMunitionsCredit + ownBuyCredit;
@@ -1949,6 +1966,12 @@ function liveSupplyBlocker(
     const coalView = view.supply?.find((entry) => entry.resource === 'Coal');
     const niterAvail = (niterView?.spare ?? 0) + (pending.supplyAdded.get('Niter') ?? 0) - (pending.net.get('Niter') ?? 0) + curNiterBuildCredit + ownBuyCredit;
     const coalAvail = (coalView?.spare ?? 0) + (pending.supplyAdded.get('Coal') ?? 0) - (pending.net.get('Coal') ?? 0) + curCoalBuildCredit + ownBuyCredit;
+    if (newWorks) {
+      // Both raw balances and unused Works capacity include the same Munitions orders.
+      const slots = mwAvail + (pendingProcessors - ownBuyCredit) * MUNITIONS_PER_WORKS;
+      if (niterAvail <= slots) return coalAvail <= slots ? 'Needs 1 spare Niter and 1 spare Coal' : 'Needs 1 spare Niter';
+      return coalAvail <= slots ? 'Needs 1 spare Coal' : null;
+    }
     if (mwAvail <= 0) {
       return baseBlocker?.includes('Munitions') ? baseBlocker : 'No Munitions to spare after your queued orders: build another Munitions Works.';
     }

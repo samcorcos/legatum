@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assaultText, forecastHeadline, forecastModel, forecastStrip, targetTag } from './forecastModel';
+import { assaultText, forecastHeadline, forecastModel } from './forecastModel';
 import { addCity, addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, CityAssaultForecast } from './types';
 
@@ -48,49 +48,10 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
   });
 });
 
-describe('the phone: target tags and the forecast strip read the same model as the desktop card (issue 2112)', () => {
+describe('the forecast of a capture', () => {
   const fight = (over: Partial<BattleForecast> = {}): BattleForecast => ({
     attacker_strength: { total: 48, parts: [] }, defender_strength: { total: 30, parts: [] }, win_chance: 0, loss_chance: 0,
     expected_damage_to_attacker: 0, expected_damage_to_defender: 38, attacker_hp: 100, defender_hp: 100, ranged: true, ...over,
-  });
-
-  it('tags a hit with its damage, a kill in ink with ✕, a lost fight in red, and a stopped strike', async () => {
-    const v = await arenaView('Mongols');
-    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
-    const foe = addUnit(v, 2, 'Spearman', { q: 8, r: 5 });
-    const m = (f: BattleForecast) => forecastModel(f, true, v, archer, foe.pos, []);
-    expect(targetTag(fight(), m(fight()))).toEqual({ text: '−38', tone: 'hit' });
-    const kill = fight({ win_chance: 100, expected_damage_to_defender: 44 });
-    expect(targetTag(kill, m(kill))).toEqual({ text: '−44 ✕', tone: 'kill' });
-    const lost = fight({ ranged: false, loss_chance: 100, expected_damage_to_attacker: 100, expected_damage_to_defender: 12 });
-    expect(targetTag(lost, forecastModel(lost, false, v, archer, foe.pos, []))).toEqual({ text: '−12', tone: 'loss' });
-    const met = fight({ air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } });
-    // A strike the plane survives is stopped, not lost: no ▼.
-    expect(targetTag(met, m(met))).toEqual({ text: 'Stopped', tone: 'stopped' });
-    const downed = fight({ loss_chance: 100, air_defence: { interceptor_strength: 90, striker_strength: 40, expected_damage_to_attacker: 100, loss_chance: 100 } });
-    expect(targetTag(downed, m(downed))).toEqual({ text: 'Stopped', tone: 'loss' });
-    // Both destroyed: the kill and the loss, drawn as ▼ −44 ✕.
-    const both = fight({ ranged: false, win_chance: 100, loss_chance: 100, expected_damage_to_attacker: 100, expected_damage_to_defender: 44 });
-    expect(targetTag(both, forecastModel(both, false, v, archer, foe.pos, []))).toEqual({ text: '−44 ✕', tone: 'loss' });
-    // Rules 141: an empty camp, or a city's last population, is destroyed.
-    expect(targetTag(fight({ bombard: { population: 0, population_lost: 0, destroys: false, camp: true } }), null)).toEqual({ text: '✕', tone: 'kill' });
-  });
-
-  it('tags a walled city by its Walls while the hit does not reach its health', async () => {
-    const v = await arenaView('Mongols');
-    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
-    const city = addCity(v, 2, 'Geneva', { q: 8, r: 5 });
-    const f = fight({ defender_hp: 200, expected_damage_to_defender: 28, walls: { tier: 1, covered: 0, percent: 100, hp: 200, max_hp: 200, expected_damage: 28, break_chance: 0 } });
-    expect(targetTag(f, forecastModel(f, true, v, archer, city.pos, []))).toEqual({ text: 'Walls −28', tone: 'hit' });
-    // Through the Walls, the tag is the health lost, the number on the strip's health bar.
-    const through = fight({ defender_hp: 200, expected_damage_to_defender: 222, walls: { tier: 1, covered: 0, percent: 100, hp: 100, max_hp: 200, expected_damage: 100, break_chance: 100 } });
-    expect(targetTag(through, forecastModel(through, true, v, archer, city.pos, []))).toEqual({ text: '−122', tone: 'hit' });
-    // Pooled assault on a walled city: the map tag matches the strip's pooled Walls / health scope (#2159).
-    const lone = fight({ defender_hp: 200, expected_damage_to_defender: 15, walls: { tier: 1, covered: 0, percent: 100, hp: 100, max_hp: 100, expected_damage: 15, break_chance: 0 } });
-    const pooledWallsBreak = { attacks: 3, city_hp: 200, city_hp_after: 200, walls_hp: 100, walls_hp_after: 0, can_capture: false, capture_chance: 0 } as CityAssaultForecast;
-    expect(targetTag(lone, forecastModel(lone, true, v, archer, city.pos, [], pooledWallsBreak))).toEqual({ text: 'Walls −100', tone: 'hit' });
-    const pooledPastWalls = { attacks: 3, city_hp: 200, city_hp_after: 165, walls_hp: 100, walls_hp_after: 0, can_capture: false, capture_chance: 0 } as CityAssaultForecast;
-    expect(targetTag(lone, forecastModel(lone, true, v, archer, city.pos, [], pooledPastWalls))).toEqual({ text: '−35', tone: 'hit' });
   });
 
   it('a Celtic ranged aim says the city is sacked when a queued melee attack takes it (#2131)', async () => {
@@ -114,64 +75,27 @@ describe('the phone: target tags and the forecast strip read the same model as t
     expect(forecastModel(take, false, v, melee, city.pos, []).sackGold).toBe(240);
     const pool = { ...assault, sack_gold: 180 };
     expect(forecastModel(take, false, v, melee, city.pos, orders, pool).sackGold).toBe(180);
-    const aimed = forecastModel(shot, true, v, archer, city.pos, [], pool);
-    expect(forecastStrip(shot, aimed, { ranged: true }).line).toBe('The city burns: +180 Gold.');
+    expect(forecastModel(shot, true, v, archer, city.pos, [], pool)).toMatchObject({ sackGold: 180, takenNow: true });
     // An original capital cannot burn.
     city.original_capital = true;
     expect(assaultText(forecastModel(shot, true, v, archer, city.pos, [], assault), v)!.capture).toBe('Geneva is captured this turn.');
   });
 
-  it('the strip gives both health lines, the Walls first at a city, the strengths and one order', async () => {
+  it('a capture that sacks the city warns of no occupation lock; one that keeps it does', async () => {
     const v = await arenaView('Mongols');
-    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
-    const foe = addUnit(v, 2, 'Spearman', { q: 8, r: 5 }, { hp: 41 });
-    const kill = fight({ win_chance: 100, expected_damage_to_defender: 44, defender_hp: 41 });
-    const s = forecastStrip(kill, forecastModel(kill, true, v, archer, foe.pos, []), { ranged: true });
-    expect(s).toMatchObject({ mark: 'win', tone: 'good', verb: 'Ranged Attack', strength: [48, 30] });
-    expect(s.you).toMatchObject({ hp: 100, after: 100, lost: false });
-    expect(s.them).toMatchObject({ hp: 41, lost: true, walls: null });
     const city = addCity(v, 2, 'Geneva', { q: 7, r: 4 });
-    const siege = fight({ defender_hp: 200, expected_damage_to_defender: 38, walls: { tier: 1, covered: 0, percent: 100, hp: 200, max_hp: 200, expected_damage: 38, break_chance: 0 } });
-    const c = forecastStrip(siege, forecastModel(siege, true, v, archer, city.pos, []), { ranged: true });
-    expect(c.them).toMatchObject({ name: 'Geneva', walls: { hp: 200, after: 162, max: 200 }, lost: false });
-    expect(forecastStrip(siege, forecastModel(siege, true, v, archer, city.pos, []), { ranged: true, air: true }).verb).toBe('Strike');
     // A Celtic capture sacks the city (the core sends no sack_gold for an original capital, rules 160).
     const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });
     const take = fight({ ranged: false, win_chance: 100, defender_hp: 0, expected_damage_to_defender: 0, sack_gold: 120 });
     city.occupation_lock = 2;
     v.players.find((p) => p.id === 2)!.cities = 2;
     const capture = { attacks: 1, city_hp: 0, city_hp_after: 0, can_capture: true, capture_chance: 100 } as CityAssaultForecast;
-    const sackModel = forecastModel(take, false, v, spear, city.pos, [], { ...capture, sack_gold: 120 });
-    const sacked = forecastStrip(take, sackModel, { ranged: false });
-    expect(sacked.line).toBe('The city burns: +120 Gold.');
-    expect(sacked.title).toBe('You will sack Geneva');
+    const sacked = forecastModel(take, false, v, spear, city.pos, [], { ...capture, sack_gold: 120 });
+    expect(sacked).toMatchObject({ sackGold: 120, headline: { title: 'You will sack Geneva' } });
     // A sacked city is gone: no garrison stays, so there is no occupation lock to warn about.
-    expect(sackModel.lockWarning).toBeNull();
-    // The sack's Gold switched off (rule experiment): the city still burns, for nothing.
-    const bare = { ...take, sack_gold: 0 };
-    expect(forecastStrip(bare, forecastModel(bare, false, v, spear, city.pos, [], { ...capture, sack_gold: 0 }), { ranged: false }).line).toBe('The city burns.');
-    const held = { ...take, sack_gold: undefined };
-    const heldModel = forecastModel(held, false, v, spear, city.pos, [], capture);
-    expect(forecastStrip(held, heldModel, { ranged: false })).toMatchObject({ line: null, title: 'You will capture Geneva' });
-    expect(heldModel.lockWarning).toMatch(/^Your .+ stays as .+'s garrison until Peace\.$/);
-    // A city you founded comes home whole (#2105): with the capture, or "If you take it" while it holds.
-    city.founder = 0;
-    city.occupation_lock = null as never;
-    expect(forecastStrip(held, forecastModel(held, false, v, spear, city.pos, [], capture), { ranged: false }).line).toBe('It keeps its full population (you founded it).');
-    const holds = { ...held, win_chance: 0, defender_hp: 100, expected_damage_to_defender: 30 };
-    const holding = { ...capture, city_hp: 100, city_hp_after: 70, capture_chance: 0 };
-    expect(forecastStrip(holds, forecastModel(holds, false, v, spear, city.pos, [], holding), { ranged: false }).line).toBe('If you take it, Geneva keeps its full population (you founded it).');
-    // A shot never takes a city: no homecoming line.
-    expect(forecastStrip(siege, forecastModel(siege, true, v, archer, city.pos, []), { ranged: true }).line).toBeNull();
-  });
-
-  it('a melee route that lands on a later turn promises no fight, and its order only confirms the move', async () => {
-    const v = await arenaView('Mongols');
-    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });
-    const foe = addUnit(v, 2, 'Spearman', { q: 9, r: 5 });
-    const f = fight({ ranged: false });
-    const s = forecastStrip(f, forecastModel(f, false, v, spear, foe.pos, []), { ranged: false, reachTurns: 2 });
-    expect(s).toMatchObject({ mark: 'later', verb: 'Move', you: null, them: null, strength: null });
-    expect(s.line).toContain('next turn');
+    expect(sacked.lockWarning).toBeNull();
+    const held = forecastModel({ ...take, sack_gold: undefined }, false, v, spear, city.pos, [], capture);
+    expect(held.headline.title).toBe('You will capture Geneva');
+    expect(held.lockWarning).toMatch(/^Your .+ stays as .+'s garrison until Peace\.$/);
   });
 });
