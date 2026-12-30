@@ -12460,7 +12460,7 @@ mod coastal_fish_tests {
         ];
         let known: Vec<_> = line
             .into_iter()
-            .filter_map(|u| data::unit_stats(u).requires)
+            .filter_map(|u| legatum_core::data::unit_stats(u).requires)
             .collect();
         let mut v = ViewBuilder::new(28, 18)
             .faction(Faction::Germany)
