@@ -398,7 +398,7 @@ fn idle_research_and_production_do_not_flag_completion_turns() {
     assert_eq!(r.map_size, [20, 14]);
     assert!(!r.finished, "a stopped tape is not a lost game");
     assert!(!r.has_winner);
-    assert_eq!(r.seats[0].difficulty, AiDifficulty::Normal);
+    assert_eq!(r.seats[0].difficulty, AiDifficulty::Hard);
 }
 
 #[test]

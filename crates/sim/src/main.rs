@@ -164,7 +164,7 @@ struct Cli {
     #[arg(long)]
     barbarians: Option<bool>,
     /// Difficulty of the scripted AI opponents in a Proxy benchmark, or of every seat otherwise.
-    #[arg(long, default_value = "hard", value_parser = parse_difficulty)]
+    #[arg(long, default_value = "hard", conflicts_with = "difficulty_rotation", value_parser = parse_difficulty)]
     difficulty: legatum_core::AiDifficulty,
     /// Hard+Search: scripted Hard seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
     /// (any subset; `omniscient` adds the diagnostic upper bound that reads the true state).
@@ -664,9 +664,6 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
     if cli.proxy.is_some() && cli.brain != BrainMode::Scripted {
         return Err("--proxy requires --brain scripted".into());
     }
-    if cli.difficulty_rotation.is_some() && cli.difficulty != legatum_core::AiDifficulty::Hard {
-        return Err("--difficulty conflicts with --difficulty-rotation".into());
-    }
     let params = cli.ai_params.as_deref().map(load_params).transpose()?;
     let opponent = cli
         .opponent_params
@@ -949,7 +946,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         min_entropy: cli.diversity_min_entropy,
         min_matchup_games: cli.diversity_min_matchup_games,
     });
-    let first_setup = runner::setup_for(cli.seed, &opts);
+    let first_setup = runner::first_setup(cli.seed, &opts);
     let meta = RunMeta {
         label: label.clone(),
         date: clock::date(started_secs),
@@ -2205,7 +2202,7 @@ mod tests {
         assert_eq!(cli.brain, BrainMode::Mixed);
         assert_eq!(cli.players, 8);
         assert_eq!(cli.map_size, lobby::MapSize::Medium);
-        assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Normal);
+        assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Hard);
         assert_eq!(cli.barbarians, Some(true));
         assert!(cli.industry, "repin.sh must pass --industry explicitly");
         assert!(cli.deals, "repin.sh must pass --deals explicitly");

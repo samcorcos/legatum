@@ -47,6 +47,13 @@ pub struct PlayerSetup {
     pub experimental: bool,
 }
 
+impl PlayerSetup {
+    /// The lobby's Training level: a Hard seat with `search`. An easier seat's `search` does nothing.
+    pub fn is_training(&self) -> bool {
+        self.search && self.difficulty == AiDifficulty::Hard
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameSetup {
     #[serde(

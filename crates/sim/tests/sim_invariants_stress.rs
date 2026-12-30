@@ -378,12 +378,9 @@ fn thread_count_determinism_paired_mirrored_h2h_and_search_rotation() {
 
     // 3) Mirrored --difficulty-rotation (both offsets 1 and 2) + --search --search-rotation
     // across 2 pairs (indices 0, 1 -> seed 552001; indices 2, 3 -> seed 552002) with
-    // candidate/opponent params: every game in every pair must have a live Hard+search seat,
+    // candidate/opponent params: every game in every pair must have a live search seat,
     // reverse cleanly on mirror, match 1 vs 4 threads, and document mirrored seats in Markdown.
-    for (offset, unmirrored_diffs, unmirrored_hard_seat) in [
-        ("1", ["Normal", "Hard"], 1usize),
-        ("2", ["Hard", "Easy"], 0usize),
-    ] {
+    for (offset, unmirrored_diffs) in [("1", ["Normal", "Hard"]), ("2", ["Hard", "Easy"])] {
         let run_mixed_search = |threads: &str| {
             let out_dir = tmp
                 .path()
@@ -430,8 +427,10 @@ fn thread_count_determinism_paired_mirrored_h2h_and_search_rotation() {
                 && md1.contains(&format!("[Easy, Normal, Hard][(1 - s + {offset}) % 3]")),
             "mirrored difficulty rotation formula missing for offset {offset}:\n{md1}"
         );
-        let mirrored_hard_seat = 1 - unmirrored_hard_seat;
         for pair in 0..2 {
+            // The search seat rotates over both levels, one pair at a time.
+            let search_seat = pair;
+            let mirrored_search_seat = 1 - search_seat;
             let a = &ms1["games"][pair * 2];
             let b = &ms1["games"][pair * 2 + 1];
             let expected_seed = (552001 + pair).to_string();
@@ -446,28 +445,28 @@ fn thread_count_determinism_paired_mirrored_h2h_and_search_rotation() {
             assert_eq!(b["players"][0]["difficulty"], unmirrored_diffs[1]);
             assert_eq!(b["players"][1]["difficulty"], unmirrored_diffs[0]);
             assert!(
-                a["players"][unmirrored_hard_seat]["brain"]
+                a["players"][search_seat]["brain"]
                     .as_str()
                     .unwrap()
                     .starts_with("scripted+search:"),
                 "offset {offset} pair {pair} unmirrored: {a}"
             );
             assert!(
-                a["players"][1 - unmirrored_hard_seat]["brain"]
+                a["players"][1 - search_seat]["brain"]
                     .as_str()
                     .unwrap()
                     .starts_with("scripted@"),
                 "offset {offset} pair {pair} unmirrored non-search: {a}"
             );
             assert!(
-                b["players"][mirrored_hard_seat]["brain"]
+                b["players"][mirrored_search_seat]["brain"]
                     .as_str()
                     .unwrap()
                     .starts_with("scripted+search:"),
                 "offset {offset} pair {pair} mirrored: {b}"
             );
             assert!(
-                b["players"][1 - mirrored_hard_seat]["brain"]
+                b["players"][1 - mirrored_search_seat]["brain"]
                     .as_str()
                     .unwrap()
                     .starts_with("scripted@"),

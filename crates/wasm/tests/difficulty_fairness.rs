@@ -1,11 +1,17 @@
 //! Pillar 6: an AI level does nothing but handicap an AI empire (`legatum_core::handicap`, tested
 //! there). On a human seat, which has no handicap, the same orders must have the same consequences
-//! at every level, so no other rule may read the level.
+//! at every level, so no other rule may read the level. An AI seat starts with the same empire,
+//! sight, prices and choices at every level; only what the handicap touches differs.
 use legatum_core::{
     AiDifficulty, GameSetup, GameState, PlayerView, ai_view, new_game, player_view_with,
     public_view, resolve_turn,
 };
 use legatum_wasm::session::{BrainKind, make_brain_with_hard_search};
+use serde_json::Value;
+use std::collections::BTreeSet;
+
+/// What an easier AI level changes in the players' first views.
+const ALLOWED: [&str; 0] = [];
 
 fn views_for(state: &GameState) -> Vec<PlayerView> {
     let public = public_view(state);
@@ -23,14 +29,19 @@ fn assert_same_rules_and_views(
 ) {
     // The level is saved setup metadata, so raw state hashes intentionally differ. Normalize only
     // that; the public view displays it too. All resources, prices, visibility and rules stay compared.
+    // Build each view first: normalizing the state would hide a view that reads the level.
+    let views = views_for(alternative);
     let mut normalized = alternative.clone();
     for p in &mut normalized.setup.players {
         p.difficulty = AiDifficulty::Hard;
     }
     assert_eq!(&normalized, reference);
-    let alt_public = public_view(&normalized);
-    for (p, expected) in reference.players.iter().zip(reference_views) {
-        assert_eq!(player_view_with(&normalized, p.id, &alt_public), *expected);
+    for (mut view, expected) in views.into_iter().zip(reference_views) {
+        for (p, seat) in view.players.iter_mut().zip(&alternative.setup.players) {
+            assert_eq!(p.difficulty, seat.difficulty);
+            p.difficulty = AiDifficulty::Hard;
+        }
+        assert_eq!(view, *expected);
     }
 }
 
@@ -122,4 +133,52 @@ fn a_level_changes_nothing_but_the_ai_handicap() {
             .any(|t| legatum_core::eras::era_of_tech(*t) >= 5)),
         "exercise the late eras"
     );
+}
+
+/// Every path at which two views differ, with list positions written `[]`.
+fn differences(a: &Value, b: &Value, path: &str, out: &mut BTreeSet<String>) {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            for key in x.keys().chain(y.keys()).collect::<BTreeSet<_>>() {
+                let (l, r) = (&x.get(key), &y.get(key));
+                let path = format!("{path}.{key}");
+                match (l, r) {
+                    (Some(l), Some(r)) => differences(l, r, &path, out),
+                    _ => drop(out.insert(path)),
+                }
+            }
+        }
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+            for (l, r) in x.iter().zip(y) {
+                differences(l, r, &format!("{path}[]"), out);
+            }
+        }
+        _ if a != b => drop(out.insert(path.to_owned())),
+        _ => {}
+    }
+}
+
+#[test]
+fn an_easier_ai_starts_equal_but_for_the_handicap() {
+    let game = |difficulty| {
+        let mut setup = GameSetup::all_ai(930001);
+        for p in &mut setup.players {
+            p.difficulty = difficulty;
+        }
+        new_game(&setup)
+    };
+    let hard = game(AiDifficulty::Hard);
+    for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
+        let easier = game(level);
+        let mut same_level = easier.clone();
+        same_level.setup = hard.setup.clone();
+        assert_eq!(same_level, hard, "{level:?} starts with the same world");
+        let mut changed = BTreeSet::new();
+        for (l, r) in views_for(&easier).iter().zip(&views_for(&hard)) {
+            let json = |v: &PlayerView| serde_json::to_value(v).unwrap();
+            differences(&json(l), &json(r), "", &mut changed);
+        }
+        let allowed: BTreeSet<String> = ALLOWED.iter().map(|p| p.to_string()).collect();
+        assert_eq!(changed, allowed, "{level:?}");
+    }
 }

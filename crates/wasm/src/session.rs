@@ -50,7 +50,7 @@ fn is_hard_search_seat(state: &GameState, player: PlayerId, kind: BrainKind) -> 
             .setup
             .players
             .get(player.0 as usize)
-            .is_some_and(|p| !p.is_human && !p.search)
+            .is_some_and(|p| !p.is_human && !p.is_training())
 }
 
 fn player_faction(state: &GameState, player: PlayerId) -> legatum_core::Faction {
@@ -78,8 +78,8 @@ pub fn make_brain_with_hard_search(
         BrainKind::Scripted => {
             let base = ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard);
             let setup = state.setup.players.get(player.0 as usize);
-            // Training (`search`) keeps plain Hard here; its battle study runs beside the brain.
-            if setup.is_some_and(|p| p.search) {
+            // Training keeps plain Hard here; its battle study runs beside the brain.
+            if setup.is_some_and(|p| p.is_training()) {
                 Box::new(base)
             } else {
                 hard_with_search(base, hard_search)
@@ -118,7 +118,7 @@ pub fn make_tuned_brain_with_hard_search(
     hard_search: legatum_ai::search::SearchConfig,
 ) -> Box<dyn Brain> {
     let setup = state.setup.players.get(player.0 as usize);
-    let training = setup.is_some_and(|p| p.search);
+    let training = setup.is_some_and(|p| p.is_training());
     let base = ScriptedBrain::with_params(
         player_faction(state, player),
         brain_seed(state.setup.seed, player),
@@ -471,7 +471,7 @@ impl Session {
                 .setup
                 .players
                 .get(player.0 as usize)
-                .is_some_and(|p| p.search && p.difficulty == AiDifficulty::Hard && !p.is_human)
+                .is_some_and(|p| p.is_training() && !p.is_human)
     }
 
     pub fn has_training(&self) -> bool {
@@ -2126,12 +2126,14 @@ mod tests {
     }
 
     #[test]
-    fn set_hard_search_spec_applies_to_hard_seats_and_leaves_easy_normal_training_untouched() {
+    fn every_level_runs_the_same_search_and_only_training_goes_without() {
         let mut setup = GameSetup::all_ai(7_100_041);
         setup.players.truncate(5);
         setup.players[0].is_human = true;
         setup.players[0].difficulty = AiDifficulty::Hard;
         setup.players[1].difficulty = AiDifficulty::Easy;
+        // Only Hard has Training: the flag on an easier seat must not cost it the search.
+        setup.players[1].search = true;
         setup.players[2].difficulty = AiDifficulty::Normal;
         setup.players[3].difficulty = AiDifficulty::Hard;
         setup.players[3].search = false;
@@ -2139,47 +2141,41 @@ mod tests {
         setup.players[4].search = true;
 
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
-        let easy_before = session.brain(PlayerId(1)).unwrap().plan_profile().unwrap();
-        let normal_before = session.brain(PlayerId(2)).unwrap().plan_profile().unwrap();
-        let training_before = session.brain(PlayerId(4)).unwrap().plan_profile().unwrap();
-        assert_eq!(easy_before.search, None);
-        assert_eq!(normal_before.search, None);
+        let profile = |s: &Session, seat| s.brain(PlayerId(seat)).unwrap().plan_profile().unwrap();
+        // The three levels think alike (only their faction may differ), whoever builds the brain.
+        let assert_levels_search = |s: &Session, want| {
+            for seat in [1, 2, 3] {
+                assert_eq!(profile(s, seat).search, Some(want), "seat {seat}");
+            }
+        };
+        let training_before = profile(&session, 4);
         assert_eq!(training_before.search, None);
-        assert_eq!(
-            session
-                .brain(PlayerId(3))
-                .unwrap()
-                .plan_profile()
-                .unwrap()
-                .search,
-            Some(legatum_ai::search::SearchConfig::live_hard())
-        );
+        assert_levels_search(&session, legatum_ai::search::SearchConfig::live_hard());
+        for seat in 1..5 {
+            let tuned = make_tuned_brain(
+                &session.state,
+                PlayerId(seat),
+                &legatum_ai::AiParams::builtin(),
+            );
+            assert_eq!(
+                tuned.plan_profile().unwrap().search,
+                profile(&session, seat).search
+            );
+        }
+        let mut same_people = setup.clone();
+        for p in &mut same_people.players {
+            p.faction = legatum_core::Faction::Rome;
+        }
+        let same_people = Session::new(&same_people, |_| BrainKind::Scripted);
+        assert_eq!(profile(&same_people, 1), profile(&same_people, 3));
+        assert_eq!(profile(&same_people, 2), profile(&same_people, 3));
 
         let spec = "fast";
         let expected_cfg = legatum_ai::search::SearchConfig::fast_hard();
         let label = session.set_hard_search_spec(spec).unwrap();
         assert_eq!(label, expected_cfg.label());
-        assert_eq!(
-            session
-                .brain(PlayerId(3))
-                .unwrap()
-                .plan_profile()
-                .unwrap()
-                .search,
-            Some(expected_cfg)
-        );
-        assert_eq!(
-            session.brain(PlayerId(1)).unwrap().plan_profile().unwrap(),
-            easy_before
-        );
-        assert_eq!(
-            session.brain(PlayerId(2)).unwrap().plan_profile().unwrap(),
-            normal_before
-        );
-        assert_eq!(
-            session.brain(PlayerId(4)).unwrap().plan_profile().unwrap(),
-            training_before
-        );
+        assert_levels_search(&session, expected_cfg);
+        assert_eq!(profile(&session, 4), training_before);
         assert!(!session.is_ai(PlayerId(0)));
 
         let live_label = session.set_hard_search_spec("live").unwrap();
@@ -2187,29 +2183,13 @@ mod tests {
             live_label,
             legatum_ai::search::SearchConfig::live_hard().label()
         );
-        assert_eq!(
-            session
-                .brain(PlayerId(3))
-                .unwrap()
-                .plan_profile()
-                .unwrap()
-                .search,
-            Some(legatum_ai::search::SearchConfig::live_hard())
-        );
+        assert_levels_search(&session, legatum_ai::search::SearchConfig::live_hard());
 
         let op_spec = "k=3,h=8,d=1,r=3,z,jt,jtd=2,vf,wp,rc=full";
         let op_cfg = legatum_ai::search::SearchConfig::parse(op_spec).unwrap();
         let op_label = session.set_hard_search_spec(op_spec).unwrap();
         assert_eq!(op_label, op_cfg.label());
-        assert_eq!(
-            session
-                .brain(PlayerId(3))
-                .unwrap()
-                .plan_profile()
-                .unwrap()
-                .search,
-            Some(op_cfg)
-        );
+        assert_levels_search(&session, op_cfg);
     }
 
     #[test]
@@ -2374,11 +2354,11 @@ mod tests {
         control.step(&want_orders);
         assert_eq!(session.state_hash(), control.state_hash());
 
-        // Mixed-difficulty lobby (Normal seat 0 + Hard seat 1): partial `plan_ahead()` plans
-        // Normal seat 0 first, mutating its `OpponentMemory`; `set_hard_search_spec` must still
-        // restore seat 0's pre-plan memory when resetting `ai_plan` to `Idle`.
+        // Mixed lobby (Training seat 0 + Hard seat 1): partial `plan_ahead()` plans Training
+        // seat 0 first, mutating its `OpponentMemory`; `set_hard_search_spec` skips that seat but
+        // must still restore its pre-plan memory when resetting `ai_plan` to `Idle`.
         let mut mixed_state = neighboring_hard_session().state;
-        mixed_state.setup.players[0].difficulty = AiDifficulty::Normal;
+        mixed_state.setup.players[0].search = true;
         let mut mixed = Session::from_state(mixed_state, |_| BrainKind::Scripted);
         mixed.history = None;
         let mixed_pre_save = mixed.save_json();
@@ -2393,7 +2373,7 @@ mod tests {
         assert_ne!(
             b0.opponent_memory().unwrap(),
             mixed_pre_mem0,
-            "mixed fixture must mutate Normal seat 0 OpponentMemory during partial plan_ahead"
+            "mixed fixture must mutate Training seat 0 OpponentMemory during partial plan_ahead"
         );
 
         mixed.set_hard_search_spec(spec).unwrap();
@@ -2403,7 +2383,7 @@ mod tests {
         assert_eq!(
             b0.opponent_memory().unwrap(),
             mixed_pre_mem0,
-            "set_hard_search_spec must restore Normal seat 0 pre-plan memory on Idle reset"
+            "set_hard_search_spec must restore Training seat 0 pre-plan memory on Idle reset"
         );
         assert_eq!(mixed.save_json(), mixed_pre_save);
     }

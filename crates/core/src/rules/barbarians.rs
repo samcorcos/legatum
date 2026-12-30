@@ -713,6 +713,11 @@ fn melee_odds(state: &GameState, u: &crate::state::Unit, d: &crate::state::Unit)
                 def_made_by,
                 d.kind,
                 combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
+            )
+            + crate::handicap::strength_change(
+                crate::handicap::of(state, d.owner).strength,
+                crate::data::unit_stats_made_by_rules(off, def_faction, def_made_by, d.kind)
+                    .strength,
             );
     (combat::base_damage(atk, def), combat::base_damage(def, atk))
 }

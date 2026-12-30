@@ -293,16 +293,13 @@ pub(crate) fn validate_objective_window(
     Ok(end_turn)
 }
 
-/// Whether the prepared scenario has at least one non-seat, non-rusher scripted Hard AI rival
+/// Whether the prepared scenario has at least one non-seat, non-rusher scripted AI rival
 /// that `--rival-search` will actually apply to.
-fn has_hard_rival_seat(start: &GameState, file: &ScenarioFile) -> bool {
+fn has_rival_seat(start: &GameState, file: &ScenarioFile) -> bool {
     let rusher = file.rusher.as_ref().map(|r| r.player.0 as usize);
-    start
-        .setup
-        .players
-        .iter()
-        .enumerate()
-        .any(|(i, p)| i != file.seat.0 as usize && rusher != Some(i) && !p.is_human && !p.search)
+    start.setup.players.iter().enumerate().any(|(i, p)| {
+        i != file.seat.0 as usize && rusher != Some(i) && !p.is_human && !p.is_training()
+    })
 }
 
 /// Play one baseline run: every empire, the seat included, is the scripted AI.
@@ -313,18 +310,15 @@ pub fn play(
     decision_turns: u32,
     opts: SeatOptions,
 ) -> Result<RunResult, String> {
-    if opts.seat_search.is_some() && difficulty != AiDifficulty::Hard {
-        return Err("--search requires --difficulty hard".into());
-    }
     if opts.seat_search.is_some_and(|c| c.omniscient)
         || opts.rival_search.is_some_and(|c| c.omniscient)
     {
         return Err("omniscient search is not supported in legatum-sim scenario".into());
     }
     let mut start = file.prepare()?;
-    if opts.rival_search.is_some() && !has_hard_rival_seat(&start, file) {
+    if opts.rival_search.is_some() && !has_rival_seat(&start, file) {
         return Err(
-            "--rival-search requires at least one eligible Hard rival seat in this scenario".into(),
+            "--rival-search requires at least one eligible AI rival seat in this scenario".into(),
         );
     }
     let end_turn = validate_objective_window(&start, file.seat, &file.objective)?;
@@ -868,15 +862,12 @@ pub fn run(cli: &Cli) -> Result<(), String> {
     if cli.runs == 0 {
         return Err("--runs must be at least 1".into());
     }
-    if cli.search.is_some() && cli.difficulty != AiDifficulty::Hard {
-        return Err("--search requires --difficulty hard".into());
-    }
     if cli.search.is_some_and(|c| c.omniscient) || cli.rival_search.is_some_and(|c| c.omniscient) {
         return Err("omniscient search is not supported in legatum-sim scenario".into());
     }
-    if cli.rival_search.is_some() && !has_hard_rival_seat(&start, &file) {
+    if cli.rival_search.is_some() && !has_rival_seat(&start, &file) {
         return Err(
-            "--rival-search requires at least one eligible Hard rival seat in this scenario".into(),
+            "--rival-search requires at least one eligible AI rival seat in this scenario".into(),
         );
     }
     let pool = rayon::ThreadPoolBuilder::new()
@@ -1470,22 +1461,21 @@ mod tests {
             }
         }
 
-        // Non-Hard --difficulty with --search and omniscient specs are cleanly rejected.
+        // Every level can search; omniscient specs are cleanly rejected.
         let file =
             ScenarioFile::parse_fixture(include_str!("../../../scenarios/opening-race.json"))
                 .unwrap();
-        let non_hard = play(
-            &file,
-            AiDifficulty::Normal,
-            0,
-            5,
-            SeatOptions {
-                seat_search: Some(legatum_ai::search::SearchConfig::live_hard()),
+        let live = Some(legatum_ai::search::SearchConfig::live_hard());
+        for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let opts = SeatOptions {
+                seat_search: live,
+                rival_search: live,
                 ..SeatOptions::default()
-            },
-        )
-        .unwrap_err();
-        assert!(non_hard.contains("--difficulty hard"), "{non_hard}");
+            };
+            let mut easier = file.clone();
+            easier.difficulty = level;
+            play(&easier, level, 0, 5, opts).unwrap();
+        }
 
         let omni = legatum_ai::search::SearchConfig::parse("k=1,h=4,d=1,omniscient").unwrap();
         for opts in [
@@ -1501,22 +1491,6 @@ mod tests {
             let err = play(&file, AiDifficulty::Hard, 0, 5, opts).unwrap_err();
             assert!(err.contains("omniscient"), "{err}");
         }
-
-        // Silent no-op --rival-search on a scenario with zero Hard rival seats is rejected.
-        let mut normal_rivals = file.clone();
-        normal_rivals.difficulty = AiDifficulty::Normal;
-        let err = play(
-            &normal_rivals,
-            AiDifficulty::Hard,
-            0,
-            5,
-            SeatOptions {
-                rival_search: Some(legatum_ai::search::SearchConfig::live_hard()),
-                ..SeatOptions::default()
-            },
-        )
-        .unwrap_err();
-        assert!(err.contains("Hard rival seat"), "{err}");
     }
 
     #[test]

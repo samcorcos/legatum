@@ -1348,7 +1348,31 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use legatum_core::{GameSetup, Hex, PlayerId, Terrain, view};
+    use legatum_core::{AiDifficulty, GameSetup, Hex, PlayerId, Terrain, handicap, view};
+
+    /// A battle plan must reckon with the strengths its own turn will use.
+    #[test]
+    fn determinize_keeps_every_seats_handicap() {
+        let mut setup = GameSetup::all_ai(42);
+        let levels = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard];
+        for (p, level) in setup.players.iter_mut().zip(levels.into_iter().cycle()) {
+            p.difficulty = level;
+        }
+        setup.players[3].is_human = true;
+        let real = game::new_game(&setup);
+        for me in &real.players {
+            let pv = view::player_view(&real, me.id);
+            let sampled = determinize(&pv, &prior_map(&pv, 7), 7);
+            for p in &real.players {
+                assert_eq!(handicap::of(&sampled, p.id), handicap::of(&real, p.id));
+            }
+        }
+        assert_eq!(handicap::of(&real, PlayerId(3)), handicap::Handicap::NONE);
+        assert_ne!(
+            handicap::of(&real, PlayerId(0)),
+            handicap::of(&real, PlayerId(1))
+        );
+    }
 
     #[test]
     fn determinize_keeps_fog_boundary_river_edges_symmetric_for_wet_and_dry_known_sides() {
