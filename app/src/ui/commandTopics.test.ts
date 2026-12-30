@@ -217,11 +217,11 @@ it('says all of what an Industry building does, and what aircraft need', () => {
   load(true);
   expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/\+2 Food per working Farm/);
   for (const name of ['Haber–Bosch Plant', 'Haber Bosch', 'Bosch']) expect(find(name)[0], name).toMatchObject({ label: 'Haber–Bosch Plant' });
-  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/Makes 2 Niter each turn instead of 1 Steel.*road support stop/);
+  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/Makes 2 Niter each turn instead of 1 Steel.*sends no Production by road/);
   for (const industry of [false, true]) {
     load(industry);
     const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
-    expect(stealth).toContain(industry ? 'Neither upgrade costs materials' : '10 Silicon instead of Oil');
+    expect(stealth).toContain(industry ? 'Neither upgrade costs any resource' : '10 Silicon instead of Oil');
   }
 });
 
@@ -240,7 +240,7 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(told('banks')).toContain('Universities, Banks, Stock Exchanges and Research Labs cost no resource.');
   expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
   expect(told('munitions')).toContain('Munitions Works');
-  expect(told('steam power')).toContain('Each improved Iron deposit gives +2 more Iron a turn');
+  expect(told('steam power')).toContain('Each improved Iron deposit gives 2 more Iron a turn');
   const fusion = () => find('fusion power')[0]!.text!.join(' ');
   expect(fusion()).not.toMatch(/Coal|Oil|Stock Exchanges|Labs/);
   load();

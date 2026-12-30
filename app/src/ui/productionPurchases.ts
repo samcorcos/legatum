@@ -1,3 +1,4 @@
+import { isOccupied } from '../limitedWars';
 import type { GameClient } from '../client';
 import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, itemKey, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
 import { isAircraft } from '../airText';
@@ -154,13 +155,13 @@ export function eligibleUpgradeTarget(unit: UnitView, view: PlayerView, gold: nu
   const tech = unitRequires(plan.to, isIndustryMode(view));
   if (tech && !view.research.known.includes(tech)) return null;
   const noGold = isNoGoldPlayer(view, unit.owner);
-  const inUnannexedOutpost = view.cities.some(
+  const inOccupied = view.cities.some(
     (c) => c.owner === unit.owner
-      && c.detail?.disposition != null && c.detail.disposition !== 'Annexed'
+      && isOccupied(c)
       && ((c.pos.q === unit.pos.q && c.pos.r === unit.pos.r)
-        || c.detail.territory.some((h) => h.q === unit.pos.q && h.r === unit.pos.r)),
+        || c.detail?.territory.some((h) => h.q === unit.pos.q && h.r === unit.pos.r)),
   );
-  if (inUnannexedOutpost) return null;
+  if (inOccupied) return null;
   const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
   if (!(noGold ? inOwnCity : inTerritory)) return null;
@@ -386,15 +387,11 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
       if (nextFocus && o.picked) {
         effectiveAutoQueued.set(o.city, tail.length > 0 && sameItem(tail[tail.length - 1]!, o.picked) ? o.picked : null);
       }
-    } else if (o.type === 'SetCityDisposition' && o.disposition === 'Occupy') {
-      effectiveAutoQueued.set(o.city, null);
-      effectiveQueue.set(o.city, []);
-      switchCityBuild(o.city, null, i);
     } else if (o.type === 'BuyItem' && affordableSpend.has(i)) {
       const c = cityById.get(o.city)!;
       if (o.item.kind === 'Building' || o.item.kind === 'Wonder') installBuilding(c.id, o.item.building);
       if (o.item.kind === 'Building' && o.item.building === 'Factory' && !c.detail?.resistance
-        && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) runningFactories.add(c.id);
+        && !isOccupied(c)) runningFactories.add(c.id);
       if (!isConstructedItem(o.item)) return;
       const wasActive = sameItem(effectiveProducing.get(o.city) ?? null, o.item);
       const tail = effectiveQueue.get(o.city) ?? [];

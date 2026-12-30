@@ -140,10 +140,9 @@ impl Tape {
                                     | "BuyCity"
                                     | "Coalition"
                                     | "PursueMission"
-                                    | "SetProvinceSeat"
-                                    | "SetProvinceProgramme"
-                                    | "SetCityProvinceOverride"
-                                    | "SetCityDisposition"
+                                    | "SetProvinceFocus"
+                                    | "RunByHand"
+                                    | "DeclineForge"
                             )
                         );
                         if !known {
@@ -673,22 +672,14 @@ mod tests {
                 route: 3,
                 city: Some(CityId(34)),
             },
-            Order::SetProvinceSeat {
-                city: CityId(34),
-                active: true,
+            Order::SetProvinceFocus {
+                province: 1,
+                focus: legatum_core::ProvinceFocus::Industry,
             },
-            Order::SetProvinceProgramme {
-                seat: CityId(34),
-                programme: legatum_core::ProvinceProgramme::Industrialize,
+            Order::RunByHand {
+                city: Some(CityId(35)),
             },
-            Order::SetCityProvinceOverride {
-                city: CityId(35),
-                manual: true,
-            },
-            Order::SetCityDisposition {
-                city: CityId(36),
-                disposition: legatum_core::CityDispositionChoice::Occupy,
-            },
+            Order::DeclineForge { city: CityId(36) },
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
@@ -697,7 +688,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 46;
+    const ORDER_VARIANTS: usize = 45;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -739,14 +730,13 @@ mod tests {
             Order::Coalition { .. } => 34,
             Order::PromoteUnit { .. } => 35,
             Order::RenameUnit { .. } => 36,
-            Order::SetProvinceSeat { .. } => 37,
-            Order::SetProvinceProgramme { .. } => 38,
-            Order::SetCityProvinceOverride { .. } => 39,
-            Order::SetCityDisposition { .. } => 40,
+            Order::SetProvinceFocus { .. } => 37,
+            Order::RunByHand { .. } => 38,
+            Order::DeclineForge { .. } => 39,
             Order::PursueMission { .. } => 42,
             Order::RemoveSiege { .. } => 43,
-            Order::ProposeSettlement { .. } => 44,
-            Order::SetReserve { .. } => 45,
+            Order::ProposeSettlement { .. } => 40,
+            Order::SetReserve { .. } => 44,
         }
     }
 

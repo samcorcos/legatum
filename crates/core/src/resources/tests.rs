@@ -977,3 +977,24 @@ fn reservation_and_refusal_text_use_the_faction_name_of_the_item() {
     assert_eq!(item_name_for(Faction::Rome, wall), "Castrum");
     assert_eq!(item_name_for(Faction::Athens, wall), "Walls");
 }
+
+#[test]
+fn a_deposit_that_pays_nothing_says_why() {
+    let (mut s, city, iron) = iron_game();
+    let name = s.cities[&city].name.clone();
+    assert!(iron_view(&s).hint.starts_with("Bring another Iron deposit"));
+    let raider = spawn_unit(&mut s, P1, UnitKind::Spearman, iron);
+    s.diplomacy = None;
+    assert_eq!(
+        iron_view(&s).hint,
+        format!("Clear the enemy from the Iron deposit near {name} to use its Iron.")
+    );
+    s.units.remove(&raider);
+    s.setup.rule_experiments.limited_wars = true;
+    s.cities.get_mut(&city).unwrap().occupied_from = Some(P1);
+    assert_eq!(iron_view(&s).income.total, 0);
+    assert_eq!(
+        iron_view(&s).hint,
+        format!("You occupy {name}. Its Iron is yours only if you keep the city at Peace.")
+    );
+}

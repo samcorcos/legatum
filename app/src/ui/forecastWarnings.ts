@@ -14,7 +14,8 @@ import { empireIfMet, factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empir
 import { returnsHome } from '../foreignCity';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
-import { provinceWillScheduleBuild } from '../provinces';
+import { isOccupied } from '../limitedWars';
+import { runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
 import { shortKind } from '../stockpile';
@@ -464,18 +465,12 @@ export function waitingTag(detail: CityDetail): string | null {
   return resource ? `waiting for ${resource}` : 'waiting';
 }
 
-/** An unannexed city (`Pending` or `Occupied` under Provinces Beta) cannot start production. */
-export function isUnannexedOutpost(city: Pick<CityView, 'detail'>): boolean {
-  const d = city.detail?.disposition;
-  return d === 'Pending' || d === 'Occupied';
-}
-
 /** A queued replacement should not inherit the old item's stall or an idle warning. */
 export function cityProductionWarning(city: CityView, orders: Order[] = [], faction?: Faction, view?: PlayerView): string | null {
   const detail = city.detail;
   if (!detail) return null;
-  // A frozen or unannexed outpost city has nothing to choose: never ask for production it cannot start.
-  if (city.occupation_lock != null || isUnannexedOutpost(city)) return null;
+  // A frozen or occupied city has nothing to choose: never ask for production it cannot start.
+  if (city.occupation_lock != null || isOccupied(city)) return null;
   const producing = effectiveProduction(orders, city.id, detail.producing);
   if (!sameItem(producing, detail.producing) && (producing || detail.producing)) return null;
   if (view && cityAutomationPreview(view, orders)?.unchosen_cities.includes(city.id)) return AUTOMATION_NO_CHOICE;
@@ -486,7 +481,7 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
   const focus = view ? cityAutomationFocus(city.id, view, orders) : detail.build_automation;
   const stall = productionStallText(detail.production_stall, producing, faction);
   if (stall) return stall;
-  return focus || (view && provinceWillScheduleBuild(view, city, orders)) ? null : idleProductionWarning(detail);
+  return focus || (view && runsItself(view, city)) ? null : idleProductionWarning(detail);
 }
 
 /** Bring the city wasting the most production to the front of the Choose production CTA. */
@@ -496,7 +491,7 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   const unchosen = new Set(cityAutomationPreview(view, orders)?.unchosen_cities ?? []);
   // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isUnannexedOutpost(c) && !provinceWillScheduleBuild(view, c, orders) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
+  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isOccupied(c) && !runsItself(view, c) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
     .sort((a, b) => (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);
 }

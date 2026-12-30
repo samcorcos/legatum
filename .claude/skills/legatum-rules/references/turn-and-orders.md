@@ -14,7 +14,7 @@ diplomacy (`DeclareWar{against,breach}`, `BreakTreaty` = leave an Alliance or Op
 `MoveUnitPath{to,path,stop_on_block}`, `SleepUnit{until_healed}`, `SkipUnit`,
 `FoundCity`, `Pillage`, `DisbandUnit`, `RangedAttack`, `UpgradeUnit`, `UpgradeSiege`, `RemoveSiege`, plus free actions `PromoteUnit{unit,perk}`, `RenameUnit{unit,name}`); aircraft (`AirStrike`, `AirHeal`, `AirRecon`, `Rebase`,
 `UpgradeAircraft{plane,to}`, `DisbandUnit`; see `air.md`); city (`SetProduction`, `SetProductionQueue`, `BuyItem`, `BuyTile{city,tile}`,
-`Raze{city,razing}`, `SetCityAutomation`, plus `RuleExperiments::provinces` orders `SetProvinceSeat{city,active}`, `SetProvinceProgramme{seat,programme}`, `SetCityProvinceOverride{city,manual}`, and `SetCityDisposition{city,disposition}`); research (`SetResearch`, `SetResearchQueue`, `SetResearchGoal`,
+`Raze{city,razing}`, `SetCityAutomation`, plus `RuleExperiments::provinces` orders `SetProvinceFocus{province,focus}`, `RunByHand{city}` and `DeclineForge{city}`); research (`SetResearch`, `SetResearchQueue`, `SetResearchGoal`,
 `SetScienceConversion` after the last technology; `SetReserve{kind,keep}`, what the works leave of a material);
 Byzantium's city purchase (`BuyCity{city}`, rules 85, `buy_city`: factions.md "Buy a city and the fall of Constantinople"; validated after the turn's city orders, Gold reserved in step 1 after city orders and actions at the start-of-turn quoted price, and settled once at the end of the turn after diplomacy with full refund if blocked);
 and **one-time empire actions** through a single variant, `Action { action }` (`orders.rs::Action`,

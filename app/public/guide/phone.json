@@ -162,7 +162,7 @@
     },
     {
      "k": "p",
-     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **strategic resources**. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon that no build in progress has set aside, once both sides have revealed it. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
+     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **strategic resources**. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon once both sides have revealed it. You can’t sell what a build in progress has set aside or another open offer of yours promises. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
     },
     {
      "k": "p",
@@ -560,7 +560,7 @@
     },
     {
      "k": "p",
-     "t": "Some buildings turn resources into goods at the end of every turn, by themselves. They always leave you 10 of each resource they use, and any you have offered in a deal, so you can still build with it or sell it. To save up more, open the resource’s chip and raise what works leave. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
+     "t": "Some buildings turn resources into goods at the end of every turn. They leave you 10 of each resource or good they use. They also leave what you have offered in a deal. To change the 10, open its chip in the top bar. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
     },
     {
      "k": "p",
@@ -620,7 +620,11 @@
     },
     {
      "k": "p",
-     "t": "**Provinces & Outposts (Beta).** Once you know Feudalism and have Roadworks (or Inca Tambos), a city can become a Provincial Seat. A Seat can manage cities within six tiles, or ten with Railways. Choose Develop, Industrialize or Fortify at the Seat. Member cities build locally to match its Pattern. Turn on Manage city manually to choose a member’s builds yourself. Freshly conquered cities choose Annex, Occupy or Raze. An Occupied outpost has no upkeep and keeps its roads and deposits active while your military unit garrisons it. You can Annex or Raze an outpost later."
+     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. Governors never build units, Walls or wonders, and they ask you before they build a Forge."
+    },
+    {
+     "k": "p",
+     "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you lose a city you run, you may choose a neighbouring province city to run in its place."
     },
     {
      "k": "h",
@@ -1050,7 +1054,7 @@
     },
     {
      "k": "p",
-     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Neither upgrade costs materials. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn. The turn report says when a Fighter met a strike."
+     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Neither upgrade costs any resource. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn. The turn report says when a Fighter met a strike."
     },
     {
      "k": "p",

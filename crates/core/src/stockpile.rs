@@ -7,7 +7,7 @@
 //!   progress sets its materials aside and pays when it finishes, so switching away returns them.
 //! - **No upkeep.** Nothing that stands uses anything.
 //! - **Works.** Forges, Munitions Works, Factories and Chip Fabs turn materials into goods each
-//!   turn, after deals are signed. They leave [`KEPT`] of each material alone, and what the empire's
+//!   turn, after deals are signed. They leave [`KEPT`] of each material alone, or what the player set ([`reserve`]), and what the empire's
 //!   open offers promise, so there is always something to build with or sell.
 //! - **Trade.** A deal moves a lump once, when it is signed (`diplomacy::add_deal_resources`).
 
@@ -143,7 +143,7 @@ pub(crate) fn add(state: &mut GameState, p: PlayerId, kind: SupplyKind, amount: 
 }
 
 /// The first rules with stockpiles.
-pub const SINCE_RULES: u64 = 203;
+pub const SINCE_RULES: u64 = 204;
 
 /// Stockpiles for a position saved before there were any (tooling and test positions; the game
 /// refuses old saves): what its builds in progress set aside, and ten turns of deposit income,
@@ -250,6 +250,31 @@ fn item_check<R: Reason>(
         .or_else(|| input_shortage(state, p, item, except, rows))
 }
 
+/// What a Factory, Munitions Works or Chip Fab uses in a turn when nothing runs short.
+pub fn works_take(
+    rules: RuleExperiments,
+    techs: &KindSet<TechId>,
+    item: ProductionItem,
+) -> Vec<(SupplyKind, i32)> {
+    if !rules.industry {
+        return Vec::new();
+    }
+    let (good, runs) = match item {
+        ProductionItem::Building {
+            building: BuildingKind::Factory,
+        } => (SupplyKind::Machines, industry::MACHINES_PER_FACTORY),
+        ProductionItem::Building {
+            building: BuildingKind::MunitionsWorks,
+        } => (SupplyKind::Munitions, industry::MUNITIONS_PER_WORKS),
+        ProductionItem::Building {
+            building: BuildingKind::ChipFab,
+        } => (SupplyKind::Microchips, 1),
+        _ => return Vec::new(),
+    };
+    let (_, inputs, _) = recipe_parts(techs, good);
+    inputs.into_iter().map(|(k, n)| (k, n * runs)).collect()
+}
+
 /// What a new Factory, Munitions Works or Chip Fab works with. None of them costs materials, and
 /// none may be started or bought before it has every input (#3967, #4158). A Factory waits only for
 /// Steel: it adds Production before Combustion gives its Oil a use. A Forge costs Iron already.
@@ -258,29 +283,57 @@ pub fn works_inputs(
     techs: &KindSet<TechId>,
     item: ProductionItem,
 ) -> Vec<SupplyKind> {
-    if !rules.industry {
-        return Vec::new();
-    }
-    let good = match item {
-        ProductionItem::Building {
-            building: BuildingKind::Factory,
-        } => return vec![SupplyKind::Steel],
-        ProductionItem::Building {
-            building: BuildingKind::MunitionsWorks,
-        } => SupplyKind::Munitions,
-        ProductionItem::Building {
-            building: BuildingKind::ChipFab,
-        } => SupplyKind::Microchips,
-        _ => return Vec::new(),
+    let factory = ProductionItem::Building {
+        building: BuildingKind::Factory,
     };
-    let (_, inputs, _) = recipe_parts(techs, good);
-    inputs.into_iter().map(|(kind, _)| kind).collect()
+    let take = works_take(rules, techs, item).into_iter();
+    take.map(|(kind, _)| kind)
+        .filter(|&kind| item != factory || kind == SupplyKind::Steel)
+        .collect()
 }
 
-/// Whether new works have an input: more of it than works leave alone, or some coming in each turn
-/// after the works that stand have taken theirs.
-pub fn has_input(free: i32, income: i32) -> bool {
-    free > KEPT || income > 0
+/// Whether new works have an input: what comes in each turn, or what is free above the
+/// [`KEPT`] that works leave alone, is more than the works that stand or are being built take in
+/// a turn (`claimed`).
+pub fn has_input(free: i32, gross: i32, claimed: i32) -> bool {
+    (free - KEPT).max(gross) > claimed
+}
+
+/// What comes in each turn before any works take from it.
+pub fn gross(income: &Breakdown) -> i32 {
+    income.parts.iter().map(|&(_, n)| n.max(0)).sum()
+}
+
+/// What the works that stand take of `kind` in a turn when nothing runs short.
+fn standing_take(state: &GameState, p: PlayerId, kind: SupplyKind) -> i32 {
+    if !state.setup.rule_experiments.industry {
+        return 0;
+    }
+    let player = state.player(p);
+    GOODS
+        .into_iter()
+        .filter(|&good| good != SupplyKind::Steel)
+        .flat_map(|good| {
+            let recipe = recipe(player, good);
+            let uses = recipe.inputs.into_iter().find(|&(k, _)| k == kind);
+            uses.map(|(_, n)| n * runs(state, p, good))
+        })
+        .sum()
+}
+
+/// What works take of `kind` in a turn: those that stand, and those being built outside `except`.
+fn claimed(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+    let rules = state.setup.rule_experiments;
+    let techs = &state.player(p).techs;
+    let building: i32 = state
+        .cities_of(p)
+        .filter(|c| Some(c.id) != except)
+        .filter_map(|c| c.producing)
+        .flat_map(|item| works_take(rules, techs, item))
+        .filter(|&(k, _)| k == kind)
+        .map(|(_, n)| n)
+        .sum();
+    standing_take(state, p, kind) + building
 }
 
 fn input_shortage<R: Reason>(
@@ -290,8 +343,18 @@ fn input_shortage<R: Reason>(
     except: Option<CityId>,
     rows: Option<&[StockpileView]>,
 ) -> Option<R> {
-    let mut low = works_inputs(state.setup.rule_experiments, &state.player(p).techs, item);
-    low.retain(|&kind| !has_input(free(state, p, kind, except), 0));
+    // (material, free, claimed) for the inputs that the stock alone doesn't cover.
+    let low: Vec<_> = works_inputs(state.setup.rule_experiments, &state.player(p).techs, item)
+        .into_iter()
+        .map(|kind| {
+            (
+                kind,
+                free(state, p, kind, except),
+                claimed(state, p, kind, except),
+            )
+        })
+        .filter(|&(_, free, claimed)| !has_input(free, 0, claimed))
+        .collect();
     if low.is_empty() {
         return None;
     }
@@ -303,22 +366,24 @@ fn input_shortage<R: Reason>(
             &own
         }
     };
-    let row = rows
-        .iter()
-        .find(|row| low.contains(&row.kind) && row.income.total <= 0)?;
-    Some(R::word(|| {
-        input_text(row.kind, free(state, p, row.kind, except), &row.hint)
-    }))
+    let (row, free, claimed) = rows.iter().find_map(|row| {
+        let &(_, free, claimed) = low.iter().find(|(kind, ..)| *kind == row.kind)?;
+        (!has_input(free, gross(&row.income), claimed)).then_some((row, free, claimed))
+    })?;
+    Some(R::word(|| input_text(row.kind, free, claimed, &row.hint)))
 }
 
-/// "Needs more Niter: you have 4 free. Bring a Niter deposit inside your borders." Shared with the
+/// "Needs more than 10 Niter: you have 4 free. Bring a Niter deposit inside your borders." When
+/// other works take it: "Needs more Niter: your other buildings take 2 a turn. …" Shared with the
 /// client.
-pub fn input_text(kind: SupplyKind, free: i32, hint: &str) -> String {
-    format!(
-        "Needs more {}: you have {} free. {hint}",
-        kind.name(),
-        free.max(0)
-    )
+pub fn input_text(kind: SupplyKind, free: i32, claimed: i32, hint: &str) -> String {
+    let kind = kind.name();
+    if claimed > 0 {
+        format!("Needs more {kind}: your other buildings take {claimed} a turn. {hint}")
+    } else {
+        let free = free.max(0);
+        format!("Needs more than {KEPT} {kind}: you have {free} free. {hint}")
+    }
 }
 
 /// Why the empire can't pay for the upgrade, worded like production. `rows`: see
@@ -410,6 +475,9 @@ fn source_hint(state: &GameState, p: PlayerId, kind: SupplyKind, deposits: &[Dep
         if !resources::known_to(rules, r, &player.techs) {
             let tech = resources::revealed_by(rules, r).map_or("", crate::data::tech_name);
             return format!("{tech} reveals {} on the map.", kind.name());
+        }
+        if let Some(advice) = resources::inactive_advice(state, r, deposits) {
+            return advice;
         }
         return resources::fix_clause(
             r,
@@ -616,6 +684,9 @@ pub struct StockpileView {
     pub set_aside_by: Vec<SetAside>,
     /// What the works leave alone ([`reserve`]).
     pub keep: i32,
+    /// What the works that stand take in a turn when nothing runs short.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub works_take: i32,
     /// The change at the end of this turn as things stand.
     pub income: Breakdown,
     /// How to earn it, or more of it.
@@ -663,6 +734,7 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
                     .map(|(city, item)| SetAside { city, item })
                     .collect(),
                 keep: reserve(player, kind),
+                works_take: standing_take(state, p, kind),
                 income: income.remove(&kind).unwrap_or_default(),
                 hint: source_hint(state, p, kind, &deposits),
                 deposits: resource.map_or_else(Vec::new, |r| {

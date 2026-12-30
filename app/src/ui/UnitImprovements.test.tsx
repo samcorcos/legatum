@@ -81,7 +81,7 @@ it('counts what an earlier upgrade spends in the requirement list', async () => 
   expect(upgradeCheck(unit, view, 100)?.blocker).toBeNull();
   const check = upgradeCheck(unit, view, 100, [stockRow('Iron', 4, { income: 2 })]);
   expect(check?.blocker).toBe('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
-  expect(check?.needs.at(-1)).toEqual({ label: '10 Iron (you have 4)', met: false });
+  expect(check?.needs.at(-1)).toEqual({ label: '10 Iron (you have 4 free)', met: false });
 });
 
 it('requires an own city for Inca Mit’a upgrades and allows them inside the city', async () => {
@@ -123,43 +123,18 @@ it('requires an own city for Inca Mit’a upgrades and allows them inside the ci
   expect(ablated?.needs.find((n) => n.label === 'in your territory')?.met).toBe(true);
 });
 
-it('names the occupied outpost restriction instead of unmet territory in the multi-requirement checklist', async () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+it('refuses an upgrade in an occupied city, which is not your territory yet', async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Switzerland', 'Germany', 'Ada', 'Bo'));
-  const view = client.view(0);
-  const city = view.cities.find((c) => c.owner === view.me)!;
-  city.detail!.disposition = 'Occupied';
+  const view = client.view(0), city = view.cities.find((c) => c.owner === view.me)!;
+  city.occupied_from = 1;
   const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Spearman')!;
   unit.pos = { ...city.pos };
-  unit.upgrade_need = 'Iron';
-  unit.upgrade_supply_blocker = 'Needs 10 Iron: you have 0. How to earn Iron.';
   unit.upgrade_breakdown = { total: 60, parts: [['Upgrade', 60]] };
   view.research.known.push('Mathematics', 'IronWorking');
-  view.tiles[tileIndex(unit.pos, view.width, view.height)].owner = view.me;
-  view.stockpiles = [stockRow('Iron', 0)];
-
   const check = upgradeCheck(unit, view, 200)!;
-  expect(check.blocker).toBe('Units cannot upgrade in an occupied outpost.');
-  expect(check.needs.some((n) => n.label === 'in your territory')).toBe(false);
-  expect(check.needs.find((n) => n.label === 'outside an occupied outpost')?.met).toBe(false);
-  expect(check.needs.find((n) => n.label.startsWith('10 Iron'))?.met).toBe(false);
-  // Limited wars: a city held until Peace is no outpost.
-  city.occupied_from = 1;
-  expect(upgradeCheck(unit, view, 200)!.blocker).toBe('Units cannot upgrade in an occupied city.');
-  delete city.occupied_from;
-
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(container);
-  try {
-    act(() => root.render(<UnitImprovements unit={unit} view={view} gold={200} siegeGold={200} check={check} primary={null} />));
-    expect(container.textContent).toContain('outside an occupied outpost');
-    expect(container.textContent).not.toContain('in your territory');
-  } finally {
-    act(() => root.unmount());
-    container.remove();
-    vi.unstubAllGlobals();
-  }
+  expect(check.blocker).toBe('Units can’t upgrade in an occupied city.');
+  expect(check.needs.find((n) => n.label === 'outside an occupied city')?.met).toBe(false);
 });
 
 it('honors engine upgrade_supply_blocker even when upgrade_need is null (Industry Machines)', async () => {
@@ -225,7 +200,7 @@ it('lists Gold and each material when both are short, and enables the upgrade on
     show(0, short);
     expect(container.querySelector<HTMLButtonElement>('.improve-row button.act')?.disabled).toBe(true);
     expect([...container.querySelectorAll('.act-needs .unmet')].map((el) => el.textContent?.trim())).toEqual([
-      expect.stringContaining('160 Gold'), expect.stringContaining('10 Machines (you have 4)')]);
+      expect.stringContaining('160 Gold'), expect.stringContaining('10 Machines (you have 4 free)')]);
 
     view.stockpiles = [stockRow('Machines', 10)];
     Object.assign(unit, { upgrade_supply_blocker: null, upgrade_cost: 160 });

@@ -60,7 +60,7 @@ it.each([
   [{ tech: true, owned: true, gold: 59 }, 'Needs 60 Gold (you have 59)', ['Mathematics ✓', 'in your territory ✓', '60 Gold ✗', '10 Iron ✓']],
   [{ tech: true, owned: true, gold: 60 }, null, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', '10 Iron ✓']],
   // The material comes after the Gold, as in the engine.
-  [{ tech: true, owned: true, gold: 60, iron: 4 }, NO_IRON, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', '10 Iron (you have 4) ✗']],
+  [{ tech: true, owned: true, gold: 60, iron: 4 }, NO_IRON, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', '10 Iron (you have 4 free) ✗']],
 ])('names the exact upgrade blocker and every requirement (%o)', async (setup, blocker, needs) => {
   const { view, unit } = await spearman(setup);
   const check = upgradeCheck(unit, view, view.economy.gold)!;
@@ -209,7 +209,7 @@ it('shows marked requirements beside the row when more than one is unmet', async
   expect(reason.textContent).toContain('in your territory');
   const marks = [...reason.querySelectorAll('.act-needs .ui-mark[aria-label], .act-needs .not-met-mark')].map((m) => m.getAttribute('aria-label'));
   expect(marks).toEqual(['done', 'missing', 'done', 'missing']);
-  expect(reason.textContent).toContain('10 Iron (you have 4)');
+  expect(reason.textContent).toContain('10 Iron (you have 4 free)');
   const info = container.querySelector<HTMLButtonElement>('.improve-row .tip-info')!;
   act(() => info.click());
   // The Needs line under the row is the one place that lists them: the ⓘ card has the stats and the price.

@@ -1712,28 +1712,6 @@ mod nitrogen {
     }
 
     #[test]
-    fn a_garrison_protects_deposits_but_cannot_run_an_outpost_ammonia_plant() {
-        use crate::provinces::CityDisposition::{Annexed, Occupied, Pending};
-
-        let mut s = fixture();
-        s.setup.rule_experiments.provinces = true;
-        let pos = s.cities[&FIELDS].pos;
-        spawn_unit(&mut s, OWNER, UnitKind::Spearman, pos);
-        put_deposit(&mut s, OWNER, FIELDS, pos.neighbors()[0], Resource::Coal);
-        let coal = income(&s, OWNER, SupplyKind::Coal);
-        assert!(coal > 0);
-        install(&mut s, FIELDS, BuildingKind::Factory);
-        install(&mut s, FIELDS, BuildingKind::HaberBoschPlant);
-        stock(&mut s, OWNER, &[(SupplyKind::Iron, 20)]);
-        for (disposition, niter) in [(Annexed, 2), (Pending, 0), (Occupied, 0), (Annexed, 2)] {
-            s.cities.get_mut(&FIELDS).unwrap().disposition = disposition;
-            assert_eq!(income(&s, OWNER, SupplyKind::Coal), coal);
-            assert_eq!(income(&s, OWNER, SupplyKind::Niter), niter);
-            assert_eq!(income(&s, OWNER, SupplyKind::Steel), 1);
-        }
-    }
-
-    #[test]
     fn captured_plant_only_supplies_new_owner_after_resistance() {
         let mut s = fixture();
         let captor = PlayerId(1);

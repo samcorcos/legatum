@@ -27,6 +27,7 @@ import { MAX_LEVEL, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } fro
 import { Star } from '../brand/ornaments';
 import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
+import { joinsNote } from '../provinces';
 import { coloniaSiteKnown } from '../settlement';
 import { COLONIA_REACH, COLONIA_SITE_LEAD, isColoniaFounder } from '../goalCities';
 import { UnitImprovements } from './UnitImprovements';
@@ -174,6 +175,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               disabled={!!foundBlocked} reason={foundBlocked ?? undefined}
               tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
           )}
+          {readyToFound && !foundBlocked && joinsNote(view, unit.pos) && <div className="prod-upkeep" data-testid="found-city-joins">{joinsNote(view, unit.pos)}</div>}
           {readyToFound && cityUpkeepForecast(view) && <div className="prod-upkeep paid" data-testid="found-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></div>}
           {unit.pillage && (() => {
             const p = unit.pillage;

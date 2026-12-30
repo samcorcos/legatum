@@ -1342,9 +1342,9 @@ pub fn tech_card_effects_in(
     match tech {
         TechId::SteamPower => {
             effects.push(if faction == Faction::Germany {
-                "Each improved Iron deposit gives +4 more Iron a turn"
+                "Each improved Iron deposit gives 4 more Iron a turn"
             } else {
-                "Each improved Iron deposit gives +2 more Iron a turn"
+                "Each improved Iron deposit gives 2 more Iron a turn"
             });
         }
         TechId::FusionPower => {

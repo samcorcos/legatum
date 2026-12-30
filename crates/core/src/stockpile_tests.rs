@@ -351,7 +351,7 @@ fn new_works_need_every_input_in_stock_or_coming_in() {
     let why = |s: &GameState| stockpile::start_blocker(s, &s.cities[&a], item);
     let first = why(&s).expect("no Niter and no Coal");
     assert!(
-        first.starts_with("Needs more Niter: you have 0 free. "),
+        first.starts_with("Needs more than 10 Niter: you have 0 free. "),
         "{first}"
     );
     // Ten is what works leave alone, so ten is not enough to run on.
@@ -364,7 +364,10 @@ fn new_works_need_every_input_in_stock_or_coming_in() {
         let said = why(&s);
         assert_eq!(said.is_none(), short.is_none(), "{said:?}");
         if let (Some(said), Some(short)) = (said, short) {
-            assert!(said.starts_with(&format!("Needs more {short}:")), "{said}");
+            assert!(
+                said.starts_with(&format!("Needs more than 10 {short}:")),
+                "{said}"
+            );
         }
         assert_eq!(
             stockpile::buy_blocker(&s, &s.cities[&a], item).is_none(),
@@ -376,6 +379,59 @@ fn new_works_need_every_input_in_stock_or_coming_in() {
     s.players[0].stock.clear();
     let (after, _) = play(&s, &[]);
     assert_eq!(after.cities[&a].producing, Some(item));
+}
+
+/// Works that stand and works being built elsewhere have first call on the inputs (#4158).
+#[test]
+fn new_works_need_more_than_the_other_works_take() {
+    let works_item = ProductionItem::Building {
+        building: BuildingKind::MunitionsWorks,
+    };
+    let take = industry::MUNITIONS_PER_WORKS;
+    let refusal = format!("Needs more Niter: your other buildings take {take} a turn. ");
+    let check = |s: &GameState, id: CityId, starts: bool, case: &str| {
+        for said in [
+            stockpile::start_blocker(s, &s.cities[&id], works_item),
+            stockpile::buy_blocker(s, &s.cities[&id], works_item),
+        ] {
+            assert_eq!(said.is_none(), starts, "{case}: {said:?}");
+            assert!(said.is_none_or(|said| said.starts_with(&refusal)), "{case}");
+        }
+    };
+    for standing in [true, false] {
+        let (mut s, a) = works(&[]);
+        let b = s.cities_of(P0).find(|c| c.id != a).unwrap().id;
+        let other = s.cities.get_mut(&b).unwrap();
+        if standing {
+            economy::install_building(other, BuildingKind::MunitionsWorks);
+        } else {
+            other.producing = Some(works_item);
+        }
+        for (niter, starts) in [(KEPT + take, false), (KEPT + take + 1, true)] {
+            stock(&mut s, P0, &[(Niter, niter), (Coal, 50)]);
+            check(
+                &s,
+                a,
+                starts,
+                &format!("standing {standing}, {niter} Niter"),
+            );
+        }
+        // With the stock too low for any works to run, the income still belongs to the first.
+        stock(&mut s, P0, &[(Niter, 0), (Coal, 50)]);
+        deposit(&mut s, hex(5, 4), Resource::Niter);
+        let gain = income(&s, P0, Niter);
+        assert!(gain > 0);
+        check(&s, a, gain > take, &format!("standing {standing}, +{gain}"));
+    }
+    // A city that switches its own build to works doesn't compete with itself.
+    let (mut s, a) = works(&[]);
+    s.cities.get_mut(&a).unwrap().producing = Some(works_item);
+    stock(&mut s, P0, &[(Niter, KEPT + 1), (Coal, KEPT + 1)]);
+    assert_eq!(
+        stockpile::start_blocker(&s, &s.cities[&a], works_item),
+        None
+    );
+    assert_eq!(stockpile::buy_blocker(&s, &s.cities[&a], works_item), None);
 }
 
 #[test]

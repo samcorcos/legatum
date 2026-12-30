@@ -18,9 +18,9 @@ import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
 import { pluralName, verbFor } from './plural';
 import { withThe } from './resources';
-import { hasAnsweredDisposition, isUnannexedOutpost } from './provinces';
+import { isOccupied } from './limitedWars';
 
-export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number; disposition?: true } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
+export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
   | { kind: 'treasury'; target: { kind: 'unit' | 'city'; id: number } | null };
 /** `issue`: why the unit's queued order fails; `fix`: that as one sentence naming the unit. */
 /** `healed`: a unit whose Heal order ended at full health in the turn that just resolved. */
@@ -132,17 +132,6 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
   const unchosen = new Set(cityAutomationPreview(view, valid)?.unchosen_cities ?? []);
-  const pendingDispositionDecisions: PendingDecision[] = view.rule_experiments?.provinces
-    ? view.cities
-      .filter((c) => c.owner === view.me && c.detail?.disposition === 'Pending' && !hasAnsweredDisposition(c, valid))
-      .sort((a, b) => a.id - b.id)
-      .map((c): PendingDecision => ({
-        kind: 'city',
-        id: c.id,
-        disposition: true,
-        label: `Decide conquered city: ${c.name} (Annex, Occupy, or Raze)`,
-      }))
-    : [];
   const idleCityDecisions: PendingDecision[] = idleCitiesNeedingProduction(view, valid)
     .filter((c) => !unchosen.has(c.id)).sort((a, b) => a.id - b.id)
     .flatMap((c): PendingDecision[] => {
@@ -165,7 +154,6 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
         label: `Call to arms: ${withThe(teamName(view, c.ally))} ${verbFor(teamName(view, c.ally), 'ask')} you to join ${pluralName(teamName(view, c.ally)) ? 'their' : 'its'} war on ${withThe(teamName(view, c.target))} · answer by turn ${c.respond_by}` })),
     // A rival's broadcast left free technologies to choose: the prompt persists until they are chosen.
     ...siegeDecisions(view, local?.siegeSeen?.[view.me]),
-    ...pendingDispositionDecisions,
     ...(view.actions?.free_techs && !valid.some((o) => o.type === 'Action' && o.action.action === 'ChooseFreeTechs')
       ? [{ kind: 'freeTechs' as const, label: `Choose ${freeTechTarget(view)} free ${freeTechTarget(view) === 1 ? 'technology' : 'technologies'}` }] : []),
     ...view.units
@@ -184,7 +172,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
         return { kind: 'promotion', id: a.id, label: `Promote ${name}: choose an air specialization` };
       }),
     ...[treasuryDecision(view, valid)].filter((d): d is PendingDecision => d !== null),
-    ...view.cities.filter((c) => c.owner === view.me && unchosen.has(c.id) && !isUnannexedOutpost(c) && !tombOnAfterOrders(view, valid)).sort((a, b) => a.id - b.id)
+    ...view.cities.filter((c) => c.owner === view.me && unchosen.has(c.id) && !isOccupied(c) && !tombOnAfterOrders(view, valid)).sort((a, b) => a.id - b.id)
       .map((c): PendingDecision => ({ kind: 'city', id: c.id, label: `Choose what ${c.name} builds · ${AUTOMATION_NO_CHOICE}` })),
     // The founding decision is already made: the first playable choice is the capital's build.
     ...(view.turn === 1 ? idleCityDecisions : []),

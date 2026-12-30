@@ -363,18 +363,18 @@ pub fn city_has_working_forge(state: &GameState, city: &City) -> bool {
 /// Whether `city` currently operates a working `MunitionsWorks`.
 pub fn city_has_working_munitions_works(state: &GameState, city: &City) -> bool {
     city.resistance == 0
-        && !crate::provinces::buildings_dormant(state, city)
+        && !crate::limited_wars::is_occupied(state, city)
         && city.buildings.has_building(BuildingKind::MunitionsWorks)
 }
 
 pub fn city_has_working_chip_fab(state: &GameState, city: &City) -> bool {
     city.resistance == 0
-        && !crate::provinces::buildings_dormant(state, city)
+        && !crate::limited_wars::is_occupied(state, city)
         && city.buildings.has_building(BuildingKind::ChipFab)
 }
 
-/// Whether `city` currently operates a working `Factory` (it isn't resisting or in a dormant
-/// province).
+/// Whether `city` currently operates a working `Factory` (it isn't resisting or occupied in
+/// a limited war).
 pub fn city_has_working_factory(state: &GameState, city: &City) -> bool {
     resources::building_is_working(state, city, BuildingKind::Factory)
 }

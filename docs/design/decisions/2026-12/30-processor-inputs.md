@@ -4,4 +4,4 @@ In Industry, starting or buying a Munitions Works needs one spare Niter and one 
 
 This applies the ruling in #3967 to buildings with no lower tier (#4158). Losing supply does not cancel construction. Buying still checks current supply. Only actual demand consumes inputs.
 
-The rule was restated for stockpiles the same day ([30-stockpiles.md](30-stockpiles.md)): each input must be coming in each turn, or more than 10 of it must be in stock.
+The rule was restated for stockpiles the same day ([30-stockpiles.md](30-stockpiles.md)): for each input, the income a turn or the free stock above 10 must be more than the other works take in a full turn. Works that stand and works under construction in other cities still both count.

@@ -3,6 +3,7 @@
 // production list shows (`ProductionOption.turns`, which already counts banked progress), or from
 // the research preview (`TechUnlock.cities`) for an item not yet researched. This module only picks
 // the right figure per city, words the reasons plainly and chooses the fastest.
+import { playerQueue } from './provinces';
 import { isGreatWork, itemName, sameItem } from './data';
 import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuild, setProductionQueue } from './orders';
 import { tombOnAfterOrders } from './goalCities';
@@ -272,9 +273,9 @@ export function siteOffers(w: WhereToBuild, s: BuildSite): { build: boolean; que
  * a site in the list: the orders after it.
  */
 export function whereOrders(orders: Order[], view: PlayerView, cityId: number, item: ProductionItem, mode: 'build' | 'queue'): Order[] {
-  const d = view.cities.find((c) => c.id === cityId)?.detail;
+  const city = view.cities.find((c) => c.id === cityId), d = city?.detail;
   if (!d) return orders;
   const queue = productionQueue(orders, cityId, d.producing, d.production_queue);
   const next = mode === 'build' ? queueAfterBuild(queue, effectiveProduction(orders, cityId, d.producing), item) : [...queue, item];
-  return setProductionQueue(orders, cityId, next);
+  return setProductionQueue(orders, cityId, playerQueue(city, queue, next));
 }

@@ -444,7 +444,7 @@ describe('situational tips', () => {
     expect(buy).toMatchObject({ id: 'tip:resource:Iron', title: `Buy the Iron tile near ${city.name}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'buyTile' } }, { target: { kind: 'tile', hex: spot.pos } }] });
     // With Buy a tile open in that city, the last step rings the tile itself.
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id }, [], city.id)?.current).toBe(2);
-    expect(buy!.why).toBe(`You have too little Iron: some units and buildings cost 10. ${city.name} can buy it for 75 Gold; then improve it.`);
+    expect(buy!.why).toBe(`Some units and buildings cost 10 Iron, and you don’t have enough. ${city.name} can buy it for 75 Gold; then improve it.`);
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id })?.current).toBe(1);
     // Not when the treasury is short, the city can't buy, or the tile is already ordered: then settle instead.
     v.economy.gold = 74;
@@ -598,7 +598,10 @@ describe('siege tip', () => {
     // for Iron, instead of sending the unit home for nothing.
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
     v.stockpiles = [stockRow('Iron', 4, { income: 2 })];
-    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' }] });
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Wait for more Iron. Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' }] });
+    v.diplomacy.deals = true;
+    expect(strategyTip(v, {})?.steps[0].instruction).toBe('Wait, or buy Iron in a deal. Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
+    v.diplomacy.deals = false;
     v.stockpiles = [stockRow('Iron', 10)];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
     // A nearer city that you only occupy (Limited wars) refuses Siege.
@@ -609,7 +612,7 @@ describe('siege tip', () => {
     expect(strategyTip(v, {})!.steps[1].target).toEqual({ kind: 'tile', hex: city.pos });
     // With the beta off the tip is as it was.
     v.diplomacy = plain;
-    Object.assign(v.cities.at(-1)!, { occupied_from: undefined, detail: { ...city.detail, disposition: 'Pending' } });
+    Object.assign(v.cities.at(-1)!, { occupied_from: undefined });
     expect(strategyTip(v, {})!.steps[1].target).toEqual({ kind: 'tile', hex: unit.pos });
     city.pos = unit.pos;
     v.cities.pop();
@@ -716,6 +719,10 @@ describe('upgrade and buy tips follow the Hard plan', () => {
     const option = city.detail!.options.find((o) => o.item.kind === 'Building' && !o.resource_blocker)!;
     const plan: Order[] = [{ type: 'BuyItem', city: city.id, item: option.item }];
     const name = itemName(option.item, 'Athens');
+    // The city can start it but not buy it: no purchase is named.
+    option.buy_blocker = 'Needs 10 Iron: you have 4.';
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what the city needs most.' }] });
+    option.buy_blocker = null;
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:gold', title: 'Spend your Gold',
       why: `You have 300 Gold. Buy ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name} in ${city.name} instead of saving it.`,
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } }] });
@@ -1085,43 +1092,5 @@ describe('tip rationing state machine', () => {
       untilTurn: 10 + TIP_GAP,
     });
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP)).toEqual({ status: 'ready' });
-  });
-
-  it('inserts Manage city manually before Build on strategy tips for province-managed members', async () => {
-    const v = await game(6);
-    v.rule_experiments = { ...v.rule_experiments, provinces: true };
-    const city = v.cities.find((c) => c.owner === v.me)!;
-    const seat = { ...city, id: 902, name: 'Delhi', detail: { ...city.detail!, province_seat: true, province_of: null } };
-    city.name = 'Agra';
-    city.population = 3;
-    city.detail!.yields = { ...city.detail!.yields, total: { ...city.detail!.yields.total, food: 4 } };
-    city.detail!.province_seat = false;
-    city.detail!.province_of = seat.id;
-    city.detail!.province_manual_override = false;
-    v.cities = [seat, city];
-    v.provinces = [{
-      seat: seat.id,
-      name: 'Delhi',
-      programme: 'Develop',
-      members: [city.id],
-      pattern: [],
-      remaining_pattern_production: 0,
-      estimated_turns: null,
-      manual_overrides: [],
-    }];
-
-    const managedTip = strategyTip(v, {}, false, { kind: 'city', id: city.id }, []);
-    expect(managedTip?.id).toBe(`tip:food:${city.id}`);
-    expect(managedTip?.current).toBe(1);
-    expect(managedTip?.steps[1]).toEqual({
-      instruction: 'Click Manage city manually.',
-      target: { kind: 'control', name: 'provinceOverride' },
-    });
-    expect(managedTip?.steps[2]?.target).toMatchObject({ kind: 'control', name: 'build' });
-
-    const manualTip = strategyTip(v, {}, false, { kind: 'city', id: city.id }, [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }]);
-    expect(manualTip?.id).toBe(`tip:food:${city.id}`);
-    expect(manualTip?.current).toBe(1);
-    expect(manualTip?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
   });
 });

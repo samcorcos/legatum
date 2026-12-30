@@ -188,7 +188,7 @@ A commercial path uses linked road tiles. Unowned land and territory at peace wi
 
 Standalone Trade and economic terms on treaties require a route, except that Peace can carry lump Gold without one. Treaty offers without economic terms and direct `GiveGold` gifts do not require roads (`diplomacy.rs::requires_route`). Offers and acceptance use known routes, and resolution rechecks the actual map.
 
-Gold and strategic trade can use any city at either end outside resistance, razing and unannexed outposts (`roads.rs::commercial_connected`). Food must reach the actual supplying network. When the last route closes, recurring trade pauses and the term continues to run. Reconnection allows remaining deliveries. Direct war between trading partners cancels the contracts.
+Gold and strategic trade can use any city at either end outside resistance, razing and occupied cities (`roads.rs::commercial_connected`). Food must reach the actual supplying network. When the last route closes, recurring trade pauses and the term continues to run. Reconnection allows remaining deliveries. Direct war between trading partners cancels the contracts.
 
 You are told whether your own running deals arrive (user, 2026-12-28, #3695). The true map is read once, on the state the turn starts from (`core::deal_start::DealStart`, carried only by the copy a view or a plan works on): Gold and Food forecasts drop what doesn’t arrive, and `DiplomacyView::blocked_partners` lists the partners no open road reaches. It doesn’t say what blocks the road, whose it is or where. A plan is then judged by that result and by the roads you know, never by the true map again, so trying orders out can’t find the blocked road: a plan also sees no farther than the turn’s start does (a bought tile shows nothing new). When several of your networks could take or send the Food, the total is the true one but the cities follow the roads you know, or any road city when those don’t explain it. A Gold deal shows both sides what is really paid, the payer’s Production sent to its other cities left out. New offers (`commercial_partners`), the checks on them and other empires’ deals still use the viewer’s known roads, and turn resolution is unchanged. The offer table limits what you can send to what you have and what the roads you know allow (`spare_supply`, `exportable_food`, `offer_gpt_cap`). Accept (its action’s `blocked_reason`) checks only the roads you know, so a deal can still fall through at turn end if a shipment is missing.
 
@@ -235,7 +235,7 @@ says whether it is on.
   The AI (`crates/ai/src/deals.rs`) values GPT at an **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`), tracks cumulative same-turn
   commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
   visible `gpt_deals` during search determinization.
-- **Strategic resources & standalone Trade (rules 107, #1008; lumps since rules 203, #4200).** `TreatyKind::Trade` allows standalone
+- **Strategic resources & standalone Trade (rules 107, #1008; lumps since rules 204, #4200).** `TreatyKind::Trade` allows standalone
   deals between met living teams not at War (at least one non-zero Gold, GPT, Food or resource term; no diplomatic-state
   change; 5-turn `DEAL_OFFER_COOLDOWN_TURNS` on rejection). `Order::ProposeTreaty::resources` and `PeaceProposal::resources`
   (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE` = 999 either way) move a lump of a raw strategic

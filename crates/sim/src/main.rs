@@ -93,8 +93,7 @@ struct Cli {
     /// Play the pre-Industry economy for controlled comparisons.
     #[arg(long, conflicts_with_all = ["industry", "replay", "replay_export", "tape_in"])]
     no_industry: bool,
-    /// Enable Provinces (#3333), standing programmes, paid Pattern
-    /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
+    /// Enable Provinces (#4107): five cities run by hand, governors for the rest.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     provinces: bool,
     /// Enable Limited wars (#4041): occupation until Peace, conquest backlash and war weariness.

@@ -264,7 +264,7 @@ export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
   if (food) out.push({ tone: food > 0 ? 'gain' : 'cost', text: `You ${food > 0 ? 'get' : 'supply'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`, icon: 'yield-food' });
   for (const r of resourcesForViewer(view, p)) {
     if (r.amount > 0) out.push({ tone: 'gain', text: `You get ${r.amount} ${r.resource}.` });
-    else if (r.amount < 0) out.push({ tone: 'cost', text: `You send ${-r.amount} ${r.resource}.` });
+    else if (r.amount < 0) out.push({ tone: 'cost', text: `You give ${-r.amount} ${r.resource}.` });
   }
   return out;
 }

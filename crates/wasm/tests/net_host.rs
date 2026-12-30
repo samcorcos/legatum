@@ -907,11 +907,8 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
                     founded_turn: 1,
                     resistance: 0,
                     razing: false,
-                    province_seat: false,
-                    province_programme: None,
-                    province_pattern: Vec::new(),
-                    province_manual_override: false,
-                    disposition: legatum_core::provinces::CityDisposition::Annexed,
+                    governor_pick: None,
+                    forge_declined: false,
                 },
             );
             for h in at.within(1) {
@@ -1477,11 +1474,8 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
                         founded_turn: 1,
                         resistance: 0,
                         razing: false,
-                        province_seat: false,
-                        province_programme: None,
-                        province_pattern: Vec::new(),
-                        province_manual_override: false,
-                        disposition: legatum_core::provinces::CityDisposition::Annexed,
+                        governor_pick: None,
+                        forge_declined: false,
                     },
                 );
                 for h in at.within(1) {
@@ -2045,11 +2039,8 @@ fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
                     founded_turn: 1,
                     resistance: 0,
                     razing: false,
-                    province_seat: false,
-                    province_programme: None,
-                    province_pattern: Vec::new(),
-                    province_manual_override: false,
-                    disposition: legatum_core::provinces::CityDisposition::Annexed,
+                    governor_pick: None,
+                    forge_declined: false,
                 },
             );
             for h in at.within(1) {

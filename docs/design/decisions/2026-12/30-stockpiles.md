@@ -14,12 +14,12 @@
 
 - Whatever used 1 supply costs 10 of that material once. An upgrade pays only for materials the old unit did not use.
 - A build sets its materials aside when it starts, spends them when it finishes, and returns them if you switch away. Purchases and upgrades pay at once.
-- Finished units and buildings use nothing, so nothing goes idle or fights unsupplied.
+- Finished units and buildings use nothing, so nothing goes idle or fights unsupplied. This also follows the 2026-10-18 decision that Iron and Coal may pile up with no unit upkeep.
 - Steel, Munitions, Machines and Microchips pile up too. Works leave 10 of each material in stock, so there is always something to build with or sell. The player can set a higher or lower amount for each material; without that, Factories would use up all Steel above 10 and nobody could save it for units.
-- Removing Siege returns its 10 Steel, so the order still does something.
+- Removing Siege returns its 10 Steel, so the order still does something. Upgrading a unit with Siege into an Industrial one, which has Siege built in, returns nothing: the Steel was spent on Siege the unit has used since.
 - A Factory needs Steel coming in, or more than 10 in stock. It does not wait for Oil, because it adds Production before Combustion.
 - An open offer does not stop you spending what it promises. The deal then fails when it is due, and the report says why.
-- A Munitions Works or Chip Fab can be started or bought only when each of its inputs is coming in each turn, or more than 10 of it is in stock. This is the ruling in #3967 (no processing capacity ahead of its inputs) in stockpile form; it covers #4158. Running out after work starts does not cancel the build.
+- A Munitions Works or Chip Fab can be started or bought only when it has spare inputs. For each input, the income a turn or the free stock above 10 must be more than the empire's other works take in a full turn, counting works still being built. A Factory's Steel follows the same rule. This is the ruling in #3967 (no processing capacity ahead of its inputs) in stockpile form; it covers #4158. Running out after work starts does not cancel the build.
 - A deal moves a lump once, when it is signed. It still needs a trade road. The 30-turn resource leases are gone; Food and Gold a turn stay per turn.
 
 **What it costs.** Losing a deposit no longer weakens an army that already stands. It stops you replacing what you lose. That is softer than Principle 4 of the economy charter ("let shortages hurt"), and it follows from the request. A seller also has no hold on a buyer once the lump is delivered (Principle 6), and a stockpile cannot be raided or captured (Principle 5).
