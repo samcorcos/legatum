@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-26 (decided by the user, superseding the Colab-approval clause of [2026-12-08](../2026-12.md) and updating [26-hard-ai-asymmetric-compute-and-operations.md](26-hard-ai-asymmetric-compute-and-operations.md))
 
+> **Partly replaced on 2026-12-30:** Colab is now for GPU jobs only. The CPU, TPU and heavy self-play sweep parts below are history; see [30-colab-is-for-gpu-jobs-only.md](30-colab-is-for-gpu-jobs-only.md).
+
 **Decision (user).**
 - Agents may use prepaid Google Colab compute units (CPU, GPU, and TPU via `colab --auth=adc`) without per-issue permission for Legatum AI training, heavy self-play counterfactual sweeps, and experiments.
 - Use prepaid subscription credits only; never incur overage charges or buy extra units without the maintainer's approval. Use `colab run` for short jobs, or the skill's `ssh` workflow with its cleanup trap for long ones, and confirm your own session is gone on exit.

@@ -178,7 +178,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // Rules 141: at 0 health with nobody inside, every hit kills population.
   const observerActive = useGame(isReadOnlyObserver);
   const godView = useGame(isGodView);
-  const reader = observerActive ? unseated(view) : contactView;
+  // Apply contact limits before removing the watched seat’s identity.
+  const landmarks = hideUnmetLandmarks(contactView);
+  const reader = observerActive ? unseated(landmarks) : landmarks;
   const exposed = cityExposedLine(reader, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
@@ -333,13 +335,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>}
       {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
-      {cityMissionLines(hideUnmetLandmarks(view, contactView), city.id, orders).map(({ text, slot }) => {
+      {cityMissionLines(reader, city.id, orders).map(({ text, slot }) => {
         const line = <><Icon name={MISSION_ICON} size={16} /><span className="cp-mission-text">{text}</span></>;
         return slot ? <button key={text} type="button" className="cp-capital cp-goal-city cp-mission" data-testid="city-mission" onClick={() => { openMissions({ slot }); feel.select(); }}>{line}<span aria-hidden="true">›</span></button>
           : <div key={text} className="cp-capital cp-goal-city" data-testid="city-mission">{line}</div>;
       })}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
-      {goalCitiesAt(hideUnmetLandmarks(view, contactView), city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
+      {goalCitiesAt(reader, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
       </div>)}
       {tombStopped && (() => {

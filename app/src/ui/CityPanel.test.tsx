@@ -52,6 +52,44 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   return { client, city: c, view };
 }
 
+it('names the watched empire on mission and goal lines without offering mission buttons', async () => {
+  const { city, view } = await renderCity('Egypt');
+  const watched: PlayerView = { ...view, missions: [
+    { player: 0, chapter: 1, route: 1, status: 'active', targets: [{ city: city.id, name: city.name, owner: 0 }] },
+    { player: 0, chapter: 2, route: 1, status: 'active', city: city.id },
+    { player: 0, chapter: 4, route: 1, status: 'scored', city: city.id },
+  ], royal_tombs: [{ of: 0, holder: 0, city: city.id, name: city.name, at: city.pos }] };
+  act(() => {
+    useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
+    root.render(<CityPanel city={city} view={watched} />);
+  });
+  const lines = [...container.querySelectorAll('[data-testid="city-mission"]')].map((e) => e.textContent);
+  expect(lines).toEqual([expect.stringContaining('A mission of Egypt names this city'), expect.stringMatching(/^Mission of Egypt:/),
+    expect.stringMatching(/^Mission of Egypt: .*1 VP for holding this city/)]);
+  expect(container.querySelector('button[data-testid="city-mission"]')).toBeNull();
+  expect(container.querySelector('[data-testid="city-goal-tomb"]')!.textContent).toContain("Egypt's Royal Tomb");
+});
+
+it('keeps the player’s mission button and hides the mission and tomb of an unmet empire', async () => {
+  const { city, view } = await renderCity();
+  const target = { city: city.id, name: city.name, owner: 0 };
+  // The first two seats are teammates in the standard setup.
+  const unseen: PlayerView = { ...view,
+    players: view.players.map((p) => p.id === 2 ? { ...p, faction: 'Egypt' } : p),
+    diplomacy: { ...view.diplomacy, met: [view.team], relations: [] },
+    missions: [0, 2].map((player) => ({ player, chapter: 1, route: 1, status: 'active', targets: [target] })),
+    royal_tombs: [{ of: 2, holder: 2, city: city.id, name: city.name, at: city.pos }] };
+  act(() => root.render(<CityPanel city={city} view={unseen} />));
+  expect(container.querySelectorAll('[data-testid="city-mission"]')).toHaveLength(1);
+  expect(container.querySelector('button[data-testid="city-mission"]')!.textContent).toContain('Your mission names this city');
+  expect(container.querySelector('[data-testid="city-goal-tomb"]')).toBeNull();
+
+  const met = { ...unseen, diplomacy: { ...unseen.diplomacy, met: unseen.players.map((p) => p.team) } };
+  act(() => root.render(<CityPanel city={city} view={met} />));
+  expect(container.querySelectorAll('[data-testid="city-mission"]')).toHaveLength(2);
+  expect(container.querySelector('[data-testid="city-goal-tomb"]')!.textContent).toContain("Egypt's Royal Tomb");
+});
+
 it("a rival city's header says 'the' before a people", async () => {
   const { city, view } = await renderCity();
   const header = (faction: Faction) => {
