@@ -508,6 +508,14 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       if (o.city === null) return `${now?.city !== undefined ? `${city(now.city)}: ` : ''}stop ${name}`;
       return `${city(o.city)}: ${now ? 'move' : 'begin'} ${name}${now ? ' here' : ''}`;
     }
+    case 'SetCampaign': {
+      const target = view.cities.find((c) => c.id === o.city);
+      const name = target?.name ?? view.campaigns?.find((g) => g.city === o.city)?.name ?? city(o.city);
+      if (!o.members.length) return `End the campaign for ${name}`;
+      const units = o.members.length === 1 ? '1 unit' : `${o.members.length} units`;
+      if (!target) return `Assign ${units} to the campaign for ${name}`;
+      return `Assign ${units} to ${target.owner === view.me ? 'defend' : 'take'} ${name}`;
+    }
     case 'SetProvinceFocus':
       return `${view.provinces?.provinces.find((p) => p.id === o.province)?.name ?? 'Province'}: focus on ${o.focus === 'Balanced' ? 'everything' : o.focus}`;
     case 'RunByHand':
