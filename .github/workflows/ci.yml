@@ -530,7 +530,9 @@ jobs:
     # runners lack: there Chromium's software one loses the device on the second picture.
     # Two jobs, because GitHub runs at most 5 macOS jobs at once for this account: with four, one CI run at a time got
     # its Macs and the next one waited (issue 3623).
-    needs: [changes, wasm-engine, wasm-map]
+    # They start after the Linux tests pass, so a run that is going to fail does not hold a Mac (issue 4385).
+    # Never add gates, render-3d or art-distinct here: they are skipped in some runs, and GitHub then skips this job too.
+    needs: [changes, wasm-engine, wasm-map, lint, rust-test, app-test, app-build, e2e-smoke]
     if: needs.changes.outputs.code == 'true'
     runs-on: macos-26
     timeout-minutes: 40
