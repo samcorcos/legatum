@@ -43,6 +43,8 @@ export interface FxShot {
   to: Pt;
   launch: number;
   flight: number;
+  /** A known Field Cannon firing its own gun on the 3D table. Cities and siege bombards also fire balls. */
+  fieldCannon?: true;
   /** It did damage (a red spark on impact); a miss still lands. */
   hit: boolean;
   /** Fired by a city's walls. */
@@ -344,10 +346,11 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     const shooter = unitOf(id);
     const fromHex = e.attacker_at ?? shooter?.pos ?? city?.pos ?? null;
     const atCity = e.defender.kind === 'City' || after.cities.some((c) => hexEq(c.pos, e.at));
+    const siege = shooter && atCity ? siegePropFor(before ?? after, shooter) : null;
     let kind: ShotKind;
     if (city) kind = cityShotKind(eraOf(city.owner));
     else if ((id != null && aircraft.has(id)) || e.air_strike) kind = 'bombs';
-    else if (shooter) kind = shotKindFor(shooter.kind as UnitKind, unitEraTier(shooter.kind as UnitKind), siegePropFor(before ?? after, shooter), atCity);
+    else if (shooter) kind = shotKindFor(shooter.kind as UnitKind, unitEraTier(shooter.kind as UnitKind), siege, atCity);
     else kind = cityShotKind(eraOf(e.attacker_owner));
     const n = shots.length;
     const seed = 1 + i * 31 + (id ?? 0) * 7;
@@ -362,7 +365,8 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
       const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
       from = { x: from.x + (to.x - from.x) / d * HEX_SIZE * 0.55, y: from.y + (to.y - from.y) / d * HEX_SIZE * 0.55 };
     }
-    shots.push({ kind, from, to, launch, flight, hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: asCraft(craftOf.get(id ?? -1), rivalStrikeCraft(e, before, after)), owner: e.attacker_owner, struck: e.defender.owner } : {}) });
+    const fieldCannon = pace.solid && kind === 'ball' && !city && !siege && shooter?.kind === 'FieldCannon';
+    shots.push({ kind, from, to, launch, flight, ...(fieldCannon && { fieldCannon: true }), hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: asCraft(craftOf.get(id ?? -1), rivalStrikeCraft(e, before, after)), owner: e.attacker_owner, struck: e.defender.owner } : {}) });
     impact.set(i, launch + flight);
     firstAt(e.at, launch + flight);
   });
@@ -514,6 +518,19 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     ghosts.set(e.unit, u);
     firstAt(e.at, t + LOSS_DELAY_MS);
   });
+
+  // Fire later so the faster ball still hits on the original clock. Work backwards: in a crowded
+  // volley allow a longer flight if delaying the gun would crowd the next release or outlive its crew.
+  let nextRelease = Infinity;
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const s = shots[i]!;
+    if (s.fieldCannon) {
+      const hit = s.launch + s.flight, fall = deaths.find(d => d.unit.id === s.shooter);
+      s.launch = Math.max(s.launch, Math.min(hit - s.flight / 2, nextRelease - Math.min(150, shotGap), (fall?.t ?? Infinity) - 1));
+      s.flight = hit - s.launch;
+    }
+    nextRelease = Math.min(nextRelease, s.launch);
+  }
 
   // Captures: when the taker's unit arrives in the city (else at the end of the moves).
   const captures: FxCapture[] = [];

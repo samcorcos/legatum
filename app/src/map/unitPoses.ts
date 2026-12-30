@@ -3,7 +3,7 @@ import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
-import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
@@ -558,7 +558,8 @@ const slotOffset = (m: Member, plan: CombatPlan, t: number, slot: number | undef
   slot === undefined ? { x: 0, y: 0 } : (towns.has(hexKey(whereabouts(m, plan, t))) ? townStack : pieceOffset)(slot);
 
 type Side = 'attacker' | 'defender';
-type ContactCache = Map<FxClash, Partial<Record<Side, (Pt & { home: number }) | null>>>;
+type Contact = Pt & { home: number; kind?: UnitKind };
+type ContactCache = Map<FxClash | FxShot, Partial<Record<Side, Contact | null>>>;
 interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [ContactCache, ContactCache]> }
 const fightCache = new WeakMap<PlayerView, WeakMap<CombatPlan, Map<number | null, FightContext>>>();
 function fightContext(view: PlayerView, plan: CombatPlan, plane: UnitView | null): FightContext {
@@ -644,28 +645,29 @@ function slipAt(member: Member, view: PlayerView, plan: CombatPlan, t: number, a
   }
 }
 
-/** Where either piece stands in world coordinates at contact (`clash.t`), including stack, slide, lunge and giving-way offsets, so the smoke and dirt stay where they started. */
-export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, clash: FxClash, role: Side = 'attacker'): (Pt & { home: number }) | null {
-  const { view } = input, plan = input.fx?.plan, id = clash[role];
+/** Where either piece stands in world coordinates at contact, including stack, slide, lunge and giving-way offsets, so the smoke and dirt stay where they started. */
+export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, blow: FxClash | FxShot, role: Side = 'attacker'): Contact | null {
+  const { view } = input, plan = input.fx?.plan, id = 'target' in blow ? blow.target : blow[role];
   if (!plan || id == null || plan.seat !== view.me || plan.turn !== view.turn) return null;
-  const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t: clash.t } } as RenderInput, true));
+  const t = 'target' in blow ? blow.launch + blow.flight : blow.t;
+  const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t } } as RenderInput, true));
   const airUnit = shownPlane({ view, selectedAir: input.selectedAir } as RenderInput, true);
   const airKey = airUnit?.id ?? null;
   let pair = ctx.places.get(airKey);
   if (!pair) ctx.places.set(airKey, pair = [new Map(), new Map()]);
   const cache = pair[Number(!!input.reducedMotion)]!;
-  let places = cache.get(clash);
-  if (!places) cache.set(clash, places = {});
+  let places = cache.get(blow);
+  if (!places) cache.set(blow, places = {});
   if (places[role] !== undefined) return places[role];
   const member = ctx.all.find(m => m.unit.id === id);
-  if (!member || member.death !== undefined && clash.t >= member.death + fallTimes(plan).gone) { places[role] = null; return null; }
-  const t = clash.t, steps = plan.moves.get(member.unit.id);
+  if (!member || member.death !== undefined && t >= member.death + fallTimes(plan).gone) { places[role] = null; return null; }
+  const steps = plan.moves.get(member.unit.id);
   const base = locateMember(member, view, plan, t, slotsAt(ctx.all, plan, t, ctx.allied), ctx.towns, unitPiece(view, member.unit), waitsOf(plan), {
     unitPos: steps?.length ? stepPos(steps, Math.min(t, member.death ?? t)) : undefined, unitShift: fxUnits(plan, t).shift.get(member.unit.id),
   });
   const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, view, plan, t, ctx.all, ctx.allied, ctx.towns, airUnit);
   const { x, y, home } = finishPlace(base, slip, member, view, plan, t, ctx.all, ctx.allied, ctx.small, ctx.giving, ctx.rooms, beatsOf(plan).get(member.unit.id) ?? []);
-  const place = { x, y, home };
+  const place = { x, y, home, ...('target' in blow && { kind: member.unit.kind as UnitKind }) };
   places[role] = place;
   return place;
 }
