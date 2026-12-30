@@ -2156,7 +2156,7 @@ fn a_peace_carries_materials_only_while_no_city_is_occupied() {
         gold_per_turn: 0,
         food_per_turn: 0,
         resources: vec![crate::diplomacy::ResourceTerm {
-            resource: crate::resources::Resource::Iron,
+            resource: crate::SupplyKind::Iron,
             amount: 10,
         }],
     };
