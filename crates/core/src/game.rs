@@ -58,6 +58,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             free_techs_pool: Default::default(),
             veterans_retired: 0,
             stock: Default::default(),
+            reserve: Default::default(),
             cities_bought: 0,
             wild_called_turn: None,
         })

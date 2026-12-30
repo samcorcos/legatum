@@ -106,6 +106,7 @@ fn encode(order: &Order) -> Vec<i32> {
         // Player plans use the standard JSON tape rather than this AI-only codec.
         Order::SetResearchQueue { .. }
         | Order::SetResearchGoal { .. }
+        | Order::SetReserve { .. }
         | Order::MoveUnitPath { .. } => {
             panic!("variable-length plans require the standard JSON tape format")
         }

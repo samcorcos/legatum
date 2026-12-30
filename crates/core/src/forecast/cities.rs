@@ -117,6 +117,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 free_techs_pool,
                 veterans_retired,
                 stock,
+                reserve,
                 cities_bought,
                 wild_called_turn,
             } = p;
@@ -160,6 +161,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 free_techs_pool: free_techs_pool.clone(),
                 veterans_retired: *veterans_retired,
                 stock: stock.clone(),
+                reserve: reserve.clone(),
                 cities_bought: *cities_bought,
                 wild_called_turn: *wild_called_turn,
             }
