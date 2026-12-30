@@ -595,8 +595,14 @@ mod tests {
         let tips: Value = serde_json::from_str(&tips.unwrap()).unwrap();
         let tip = iron(&tips, |t| &t["chip"]["kind"]);
         assert_eq!(tip["chip"]["free"], 14);
-        assert_eq!(tip["have"], "You have 24");
-        assert_eq!(tip["set_aside"], "10 set aside for builds in progress");
+        assert_eq!(
+            tip["held"],
+            json!([
+                ["You have", 24],
+                ["Set aside for builds", -10],
+                ["Free to spend", 14]
+            ])
+        );
     }
 
     #[test]

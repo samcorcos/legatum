@@ -145,7 +145,10 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     // version (rules 104 four-way card splits; rules 111 Currency -> Sailing embarkation).
     if !check_version {
         legatum_core::eras::grant_split_techs_for_version(&mut state, version);
-        if version.is_some_and(|n| n < stockpile::SINCE_RULES) {
+        // A position from before stockpiles holds nothing; any played since then does.
+        if version.is_some_and(|n| n < u64::from(legatum_core::RULES_VERSION))
+            && state.players.iter().all(|p| p.stock.is_empty())
+        {
             stockpile::open_older_state(&mut state);
         }
     }
