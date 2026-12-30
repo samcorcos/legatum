@@ -3,7 +3,7 @@
 // the turn report, Civ 6 style; lighter versions cover an ally's war, a treaty broken against you
 // and a lost city. Presentation only: every sentence about a rule comes from the turn report's own
 // line for the event (format.ts), so the same rule reads the same on every surface.
-import { cityChangedHands } from '../cityChanges';
+import { cityChangedHands, cityReturn } from '../cityChanges';
 import { itemName, pluralUnit } from '../data';
 import { bearing, empireHeadName, empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { andList, NEAR_VP } from '../rivalWin';
@@ -205,12 +205,13 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
         out.push({ kind: 'breach', team: e.betrayal.by, events: [i], line: line(e), broke: line(e), allianceBreach: wasAllied });
       }
     } else if (cityChangedHands(e, events)) {
-      const lost = teamOf(e.from) === me && teamOf(e.to) !== me;
+      const outcome = cityReturn(e, events) ?? e;
+      const lost = teamOf(e.from) === me && teamOf(outcome.to) !== me;
       const city = [...after.cities, ...(before?.cities ?? [])].find((c) => c.id === e.city);
-      const team = teamOf(e.to);
+      const team = teamOf(outcome.to);
       if (lost && city && team !== undefined) {
         const vpLost = vpLostWith(events, e.city, e.from);
-        out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { returned: e.type === 'CityLiberated', name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost } : {}) });
+        out.push({ kind: 'cityLost', team, events: [i], line: line(outcome), city: { returned: outcome.type === 'CityLiberated', name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost } : {}) });
       }
     }
   });

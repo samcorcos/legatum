@@ -263,7 +263,9 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const taken: Event = { type: 'CityCaptured', city: city.id, from: rival.id, to: 0 };
   const founder = city.founder;
   city.founder = rival.id;
-  expect(map([taken, { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos }])).toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/) }]);
+  expect(map([taken, { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos }])).toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/), lore: 'The garrison died and no replacement arrived.' }]);
+  const [freed] = map([{ type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos, by: rival.id }]);
+  expect(freed).toMatchObject({ loss: true, lore: expect.stringMatching(/ freed it\.$/) });
   const [gain] = map([taken]);
   expect(gain).toMatchObject({ tier: 'major', title: city.name, effect: `Captured from ${empireOfPlayer(view, rival.id)}`, kicker: 'A city taken', at: city.pos });
   expect(gain.loss).toBeUndefined();
@@ -770,4 +772,19 @@ it('names a returned city in playback and the Losses card and keeps the capital 
   expect(map(back)).toEqual([]);
   expect(fightLabel(back, 0, view, view)).not.toContain('Lost');
   expect(map([death, ...back])[0].losses).toHaveLength(1);
+});
+
+it('keeps the previous occupier’s loss when a third empire receives the city', () => {
+  const city = view.cities.find((c) => c.owner === 0)!;
+  const [captor, legal] = view.players.filter((p) => p.team !== view.team);
+  const changes: Event[] = [
+    { type: 'CityCaptured', city: city.id, from: 0, to: captor.id },
+    { type: 'CityLiberated', city: city.id, from: captor.id, to: legal.id, at: city.pos },
+  ];
+  expect(fightLabel(changes, 0, view, view)).toBe(`Lost ${city.name}`);
+  expect(map([...changes, { type: 'CapitalLost', player: 0, capital: city.id, name: city.name }]))
+    .toMatchObject([{ title: city.name, vpLost: 1, loss: true, effect: `−1 VP · Returned to ${withThe(empireOfPlayer(view, legal.id))}` }]);
+  const asCaptor = { ...view, me: captor.id, team: captor.team };
+  expect(momentsForTurn(changes, captor.id, asCaptor, asCaptor))
+    .toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/) }]);
 });
