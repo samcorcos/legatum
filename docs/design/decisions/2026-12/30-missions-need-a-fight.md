@@ -19,20 +19,20 @@ Issue [#4022](https://github.com/samcorcos/legatum/issues/4022), pull request [#
 
 11. **Every difficulty pays the Gold its own missions ask for.** Only Hard did, so on master no Normal or Easy game was ever won on VP.
 
-**Measured before merging** (six players drawn from all peoples, hosted benchmark, master `a51dc78a` against this branch):
+**Measured before merging** (six players drawn from all peoples, hosted benchmark, master against this branch):
 
 | | Master | This change |
 |---|---|---|
-| Hard, 1,000 games (seeds 1100001 on): average length | 269 turns | 289 turns |
-| Hard: games that reach turn 500 | 0.1% | 2.6% |
-| Hard: best people's win rate over the worst's | 6.1 | 1.9 |
+| Hard, 2,000 games (seeds 1100001 and 1210001 on): average length | 268 turns | 288 turns |
+| Hard: games not won on VP or capitals by turn 500 | 0% | 2.4% |
+| Hard: best people's win rate over the worst's | 5.2 | 2.3 |
 | Hard: wins without destroying a rival's unit or taking its city | not recorded | 0 |
 | Normal, 400 games: average length, games that reach turn 500 | 500 turns, 100% | 295 turns, 4.5% |
 | Easy, 400 games: average length, games that reach turn 500 | 500 turns, 100% | 328 turns, 11% |
 
 - On Hard an empire finishes 36% of the missions to destroy units that open to it, 14% of those to take a city and 51% of the rest. Cities taken a game stay at about 13.5.
-- Two more runs of 1,000 Hard games, on the seeds used for tuning and on other new ones, gave spreads of 1.9 and 2.2.
-- **Still short of the goal:** the spread should be 1.5 at most. The Inca win 23% of the games they play, the Byzantines and the Celts 12%. On Normal it is 9.8 and on Easy 13.4 (#4284).
+- Single runs of 1,000 Hard games gave spreads from 1.9 to 2.7, so a run of 1,000 is too short to judge one.
+- **Still short of the goal:** the spread should be 1.5 at most. The Inca win 26% of the games they play, the Byzantines 12% and the Celts 11% (#4294). On Normal it is 9.8 and on Easy 13.4 (#4284).
 - **Accepted:** games are about 20 turns longer, inside the 250 to 300 we aim for, and about 1 in 40 on Hard now runs to the turn limit.
 
 **Studied:** mission files of Europa Universalis IV for the Teutonic Order, the Mongols, Portugal, Byzantium and Ethiopia. We took: fix the target when the mission opens and print the replacement rule; give a conquest a use; make the two branches different methods; let peaceful missions prepare the next war.
