@@ -1,0 +1,3 @@
+# Addresses that moved (Cloudflare Pages reads this file from the site root).
+# The first teaser's address is linked from old posts: it goes to the current trailer (docs/media/README.md).
+/media/legatum-teaser.mp4 TRAILER_URL 302

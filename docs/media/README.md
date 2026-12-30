@@ -48,11 +48,42 @@ The store folder is `$LEGATUM_STORE_DIR`, or `~/LegatumData/media-masters/store`
 
 ### README clips
 
-CLIPS_TABLE
+Filmed from the running game by `app/e2e/media/launch.media.ts`, one test per clip, and cut to length by `docs/media/src/loops.sh`. Each is an animated AVIF at 60 frames a second plus a JPEG still with the same name. A clip with panels is out of date when that panel or the top bar changes. A clip of the map is out of date when the 3D map, its units or its lighting visibly change.
+
+| File in `docs/media/` | Recorded clip | Shows | Starts from | Staged for the camera |
+| --- | --- | --- | --- | --- |
+| `loop-land` | `land` | the living map from low down | T203 | no |
+| `loop-opening` | `opening` | a new game's first turns, fog lifting | a new game | no |
+| `loop-battle` | `battle` | armies fighting on a front | T203 | more units on both sides |
+| `loop-siege` | `siege` | walls breached, a city taken | T203 | a weakened city, more units |
+| `loop-era` | `era` | a new era's full-screen card | T117 | research about to finish |
+| `loop-world` | `world` | from one city out to the whole map | T203 | no |
+| `loop-race` | `race` | the public score | T203 | finished missions, which the save predates |
+| `loop-forecast` | `forecast` | the forecast, then the attack | T203 | no |
+| `loop-factions` | `factions` | the people picker | the main menu | no |
+| `loop-diplomacy` | `diplomacy` | a rival's answer and its reasons | T117 | no |
+| `loop-city` | `city` | choosing what a city builds | T203 | no |
+| `loop-research` | `research` | comparing technologies | T203 | no |
+
+T117 and T203 are two points of one real game with eight empires (`app/e2e/saves/sidebar-mid-t117` and `p892-race-panel-t203`). The game engine works out every fight and every number, in staged clips too.
+
+Recorded for the videos only: `growth-a` to `growth-d` (one city through the ages), `air`, `battle-ancient`, `battle-gunpowder` and `victory`.
 
 ### Videos
 
-VIDEOS_TABLE
+Cut by `docs/media/src/video.mjs` from the recorded clips. Each has a storyboard in `docs/media/src/boards/` that lists its shots, captions and music. A video is out of date when a clip in it is, or when the key art on its end card changes.
+
+| Video | Length | Shows | Music | Used in |
+| --- | --- | --- | --- | --- |
+| `trailer` | 60 s | the whole game: explore, expand, build, compete, win | "Eclipse Legion" | README; the old teaser's address |
+| `battle` | 24 s | war through the ages | "Eclipse Legion" | not posted yet |
+| `ages` | 30 s | one place from first town to modern city | Mahler, Adagietto | not posted yet |
+| `first-turns` | 30 s | playing, with the interface on | "Eclipse Legion" | not posted yet |
+| `short` | 15 s | a clip for social posts, wide and vertical | "Eclipse Legion" | not posted yet |
+
+`docs/media/trailer-poster.jpg` is the picture in the README that links to the trailer. The builder draws it with the trailer.
+
+VIDEO_ADDRESSES
 
 ### Words
 
@@ -63,6 +94,23 @@ VIDEOS_TABLE
 | Repository description and topics | GitHub repository settings (`gh repo edit`) | the README's opening lines |
 
 ## How to refresh
+
+You need a machine with a graphics chip. A Mac takes about 75 ms to record each 2560x1440 frame. On a shared machine, take its graphics queue first.
+
+1. **Read the tables above** and list what is out of date. After a change to the top bar, that is every clip with panels and every video.
+2. **Record and cut:** `docs/media/src/refresh.sh` does every clip, README loop and video. For a few clips, `MEDIA_ONLY=race,city docs/media/src/refresh.sh`, then `node docs/media/src/video.mjs <name>` for each video that uses them. The top of each script lists its options.
+3. **Look at the result, frame by frame.** Check for a stutter, a half-loaded picture, a wrong number, a unit through a wall, and a jump where the loop restarts. `video.mjs <name> --sheet` prints the frames around every cut. Listen to the music joins.
+4. **Key art:** only when the look of the game has moved on. Edit the prompt files and the painting, archive the new master, then run `node docs/media/src/banner.mjs all`.
+5. **Publish the videos.** Take the file's SHA-256 and upload it:
+   ```
+   npx wrangler r2 object put legatum-cinematics/marketing/<name>/<sha256>.mp4 --remote --file <file> \
+     --content-type video/mp4 --cache-control 'public, max-age=31536000, immutable'
+   ```
+   Download it again from `https://cinematics.playlegatum.com/marketing/<name>/<sha256>.mp4` and compare the SHA-256. Then change the address in this page, in `README.md` and in `app/hosted/_redirects`.
+6. **Check the words** in the table above against the game, then run `python3 tools/gates/check.py <branch> --base origin/master`.
+7. **Look at the README on GitHub** on the pushed branch, in light and dark mode.
+8. **By hand, by the maintainer:** the repository's preview image (GitHub settings), and the Steam, X, YouTube and Discord pages.
+9. Add a row to "Last full refresh".
 
 ## Where files live
 
