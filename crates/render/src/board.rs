@@ -466,8 +466,9 @@ impl Pose {
         })
     }
 
-    /// How far a fallen piece so high, on a base so wide, has gone down into the ground or the sea: slowly at first, so that it is
-    /// seen to lie there, and at last out of sight on a slope too. It keeps its size, or it would shrink like a toy.
+    /// How far a lost boat or siege gear so high, on a base so wide, has gone down into the sea or the ground: slowly at first, so
+    /// that it is seen to lie there, and at last out of sight on a slope too. Every other piece fades where it lies, all of it at
+    /// once: sunk by degrees, its stand goes first, and legs, shields and spears stick out last.
     fn sunk(&self, high: f32, base: f32) -> f32 {
         self.fade * self.fade * (high + base / 2.)
     }
@@ -2644,7 +2645,8 @@ impl Board {
             }
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
-                let down = p.sunk(model.high, base);
+                let sinks = piece == "ship";
+                let down = if sinks { p.sunk(model.high, base) } else { 0. };
                 let at = [x, y, at[2] - down];
                 room.push(scatter::Stand {
                     at: [x, y],
@@ -2662,6 +2664,9 @@ impl Board {
                     owner: [r, g, b, part],
                     ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
                 };
+                if !sinks {
+                    body.tint[3] = models::shows(1. - p.fade);
+                }
                 if gait.is_some() {
                     [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
                 } else if belts {
@@ -3406,7 +3411,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fallen_piece_lies_a_moment_and_then_goes_under() {
+    fn a_lost_boat_lies_a_moment_and_then_goes_under() {
         let down = |fade| {
             let row = [
                 1., 0., 0., 0., 0., 0., 4., 1., 1., 0., fade, 0., 0., 0., 0., 0., 0.,

@@ -30,7 +30,7 @@ pub struct Stand {
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
     /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`). The last says from 128 up to
-    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`).
+    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`) or of one who fell ([`shows`]).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
@@ -62,6 +62,11 @@ impl Stand {
     pub fn fades(&self) -> bool {
         (128..255).contains(&self.tint[3])
     }
+}
+
+/// The last of [`Stand::tint`] for a piece in sight of which this share shows.
+pub fn shows(share: f32) -> u8 {
+    128 + (127. * share.clamp(0., 1.)).round() as u8
 }
 
 /// Some rows of a pack's poses that play as one movement.

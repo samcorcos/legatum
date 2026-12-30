@@ -2257,62 +2257,63 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
     }
 }
 
-/// In the air it shows without its stone, half gone the land behind it shows through by half, and gone it leaves nothing.
+/// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Half
+/// gone every part of it shows by half, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
 #[test]
-fn an_aircraft_in_the_air_fades_over_the_land() {
+fn an_aircraft_and_the_fallen_fade_over_the_land() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-    let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
-    let mut board = small_board(&gpu, &land.to_string(), shore);
-    let units = r#"[0,[{"id":1,"kind":"JetBomber","color":[20,80,100,255]}]]"#;
-    board.update_units(units).unwrap();
-    gpu.packs(&mut board);
-    let home = SIZE[0] * 4 + 5;
-    let [x, y] = middle(home);
-    board
-        .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
-        .unwrap();
-    let mut draw = |clip: f32, gone: f32| {
-        let row = [
-            0.,
-            home as f32,
-            x,
-            y,
-            0.,
-            1.,
-            clip,
-            0.,
-            12.,
-            0.,
-            gone,
-            x,
-            y,
-            x,
-            y,
-            0.,
-            0.,
-        ];
-        assert_eq!(board.pose_units(&row), [1]);
-        gpu.picture_at(&mut board, [320, 240], 0.)
-    };
-    let [gone, half, whole] = [1., 0.5, 0.].map(|gone| draw(8., gone));
-    let (mut seen, mut off) = (0, 0.);
-    for ((a, b), c) in gone.pixels().zip(half.pixels()).zip(whole.pixels()) {
-        for i in 0..3 {
-            let [a, b, c] = [a, b, c].map(|p| f32::from(p.0[i]));
-            if (a - c).abs() > 60. {
-                seen += 1;
-                off += (b - a) / (c - a);
+    for (kind, clip) in [
+        ("JetBomber", 8.),
+        ("Spearman", 4.),
+        ("Horseman", 4.),
+        ("Tank", 4.),
+        ("MechanisedInfantry", 4.),
+    ] {
+        let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
+        let mut board = small_board(&gpu, &land.to_string(), shore);
+        let unit = serde_json::json!({"id": 1, "kind": kind, "color": [20, 80, 100, 255]});
+        board
+            .update_units(&serde_json::json!([0, [unit]]).to_string())
+            .unwrap();
+        gpu.packs(&mut board);
+        let home = SIZE[0] * 4 + 5;
+        let [x, y] = middle(home);
+        board
+            .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
+            .unwrap();
+        let mut draw = |gone: f32| {
+            // An aircraft's height stands where the others have the length of their walk, and a fall is over.
+            let (done, total) = if clip == 8. { (0., 12.) } else { (1., 1.) };
+            let home = home as f32;
+            let row = [
+                0., home, x, y, 0., 1., clip, done, total, 0., gone, x, y, x, y, 0., 0.,
+            ];
+            assert_eq!(board.pose_units(&row), [1]);
+            gpu.picture_at(&mut board, [320, 240], 0.)
+        };
+        let [gone, half, whole] = [1., 0.5, 0.].map(&mut draw);
+        let (mut seen, mut off, mut even) = (0, 0., 0);
+        for ((a, b), c) in gone.pixels().zip(half.pixels()).zip(whole.pixels()) {
+            for i in 0..3 {
+                let [a, b, c] = [a, b, c].map(|p| f32::from(p.0[i]));
+                if (a - c).abs() > 60. {
+                    let share = (b - a) / (c - a);
+                    seen += 1;
+                    off += share;
+                    even += usize::from((0.25..0.85).contains(&share));
+                }
             }
         }
+        assert!(seen > 500, "{kind}: {seen}");
+        let share = off / seen as f32;
+        eprintln!("drew a {kind}: {seen} values differ, half gone shows {share}, {even} alike");
+        assert!((0.35..0.65).contains(&share), "{kind}: {share}");
+        assert!(even * 100 > seen * 90, "{kind}: {even} of {seen}");
     }
-    assert!(seen > 500, "{seen}");
-    let share = off / seen as f32;
-    eprintln!("drew an aircraft: {seen} values differ, half gone shows {share}");
-    assert!((0.35..0.65).contains(&share), "{share}");
 }
 
 /// A blow rolls a boat as far on a stopped clock and too far off for the swell as it does on the swell.
