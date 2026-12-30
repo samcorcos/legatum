@@ -7,7 +7,7 @@ use std::f32::consts::TAU;
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gait {
-    /// Rounds of the `march` clip to a hex: a half for one step of two feet, one for all four feet of an animal.
+    /// Rounds of the `march` clip per hex. A half means the clip spans two hexes. The chariot team takes one full round per hex.
     #[serde(default = "once")]
     pub cycles: f32,
     /// While a foot bears weight, the clip draws it back over the stone under the body, so that each leads in turn. Nothing is held.

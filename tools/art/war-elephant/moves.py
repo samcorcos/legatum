@@ -2,7 +2,7 @@
 
 Used by build.py (rest, march, strike and fall) and by tools/art/tabletop/idle.py (the standing clip). Pack axes: x to its left,
 y ahead, z up. A leg or an arm is two bones between a joint that its body carries and an end that is told where to be, so a foot
-that bears weight stays flat on the stone and a hand never leaves what it holds.
+that bears weight never leaves its place on the stone and a hand never leaves what it holds.
 """
 
 import json
@@ -152,7 +152,7 @@ def held(who, place, way, chest):
     return m
 
 
-def rows_of(men, animal=None, feet=None, *, walking=False):
+def rows_of(men, animal=None, feet=None):
     """One row. `animal` holds turns by bone and `body`, a matrix; `men` what each man does; `feet` each foot's shift and tip."""
     animal, feet = animal or {}, feet or {}
     out = {"stone": np.eye(4)}
@@ -168,11 +168,7 @@ def rows_of(men, animal=None, feet=None, *, walking=False):
         # The hind knee points ahead, the fore one back, as an elephant's wrist does when the foot leaves the ground.
         pole = body[:3, :3] @ unit(rest[1] - (rest[0] + rest[2]) / 2 + [0, 0.0, 0])
         way = np.array([0, 1.0 if "hind" in name else -1.0, 0])
-        if walking:
-            # Keep the knee on the same side as the foot passes under the hip.
-            pole = way
-        elif carried is None:
-            pole = unit(pole + 3 * way * ease(np.linalg.norm(shift), 0, 1.5))
+        pole = pole if carried is not None else unit(pole + 3 * way * ease(np.linalg.norm(shift), 0, 1.5))
         knee, end = bend(hip, ankle, np.linalg.norm(rest[1] - rest[0]), np.linalg.norm(rest[2] - rest[1]), pole)
         out[name + ".upper"], out[name + ".lower"] = chained(rest, np.stack([hip, knee, end]))
         out[name + ".foot"] = foot
@@ -364,36 +360,27 @@ def fall(count):
 
 # When each foot leaves the ground, as a share of the round: a hind foot, then the fore foot of the same side. An elephant keeps this
 # order at every speed and never trots (Hutchinson and others 2006, https://doi.org/10.1242/jeb.02443); its fore feet are down longer.
-# Half a round a hex gives each side a full half-second to take its two steps.
-ORDER = {"hind.left": 0.0, "fore.left": 0.25, "hind.right": 0.50, "fore.right": 0.75}
-SWING = {"hind": 0.35, "fore": 0.30}
+ORDER = {"hind.left": 0.04, "fore.left": 0.29, "hind.right": 0.54, "fore.right": 0.79}
+SWING = {"hind": 0.29, "fore": 0.25}
 
 
 def march(count):
-    """The feet pass under the shoulders and hips. Reach is limited by the leg length and the back edge of the stone."""
+    """A slow walk. The stone travels, so a foot that bears weight keeps its place on it; the one in the air folds, reaches and is set
+    down. The weight goes over to the side that carries it, and the men ride with it."""
     rows = []
     for t in np.arange(count) / count:
         feet = {}
         for name, start in ORDER.items():
-            phase, swing = (t - start) % 1, SWING[name[:4]]
-            hind = name.startswith("hind")
-            # The sculpt stands with one foot ahead. Centre each stride under its own hip instead.
-            hip, _, ankle = LEGS[name]
-            ahead = hip[1] - ankle[1]
-            lift = tip = 0.
-            if phase < swing:
-                s = phase / swing
-                ahead += 4.2 * (2 * ease(s, 0, 1) - 1)
-                lift = np.sin(np.pi * s) ** 1.5
-                tip = (14 if hind else 19) * np.sin(2 * np.pi * s) * lift
-            else:
-                ahead += 4.2 - 8.4 * (phase - swing) / (1 - swing)
-            feet[name] = ((0, ahead, (2.7 if hind else 3.1) * lift), tip, None)
-        t += 0.05  # Keep the sway and nod in time with the left hind foot.
+            s = (t - start) % 1 / SWING[name[:4]]
+            if s < 1:
+                lift = np.sin(np.pi * s**0.85) ** 1.5
+                ahead = np.interp(s, [0, 0.3, 0.72, 1], [0, -1.5, 1.4, 0]) * ease(s, 0, 0.12) * ease(s, 1, 0.86)
+                hind = name.startswith("hind")
+                feet[name] = ((0, ahead, (2.5 if hind else 2.9) * lift), (17 if hind else 24) * np.sin(2 * np.pi * min(s * 0.95, 1)) * lift, None)
         # Two sways a round would be a trot's; the weight goes from one side to the other once.
         side = -np.sin(2 * np.pi * (t - 0.06))  # to its right while the left feet are up
         nod = np.cos(4 * np.pi * (t - 0.30))
-        body = hung(np.eye(4), np.array([0, -7.0, 10.0]), [("y", -1.7 * side), ("z", 1.1 * wave(t, 1, 0.12)), ("x", 0.5 * nod)], (0.55 * side, 0, 0.12 * nod - 0.93))
+        body = hung(np.eye(4), np.array([0, -7.0, 10.0]), [("y", -1.7 * side), ("z", 1.1 * wave(t, 1, 0.12)), ("x", 0.5 * nod)], (0.55 * side, 0, 0.16 * nod - 0.2))
         lag = lambda late: wave(t, 1, late)  # noqa: E731, B023
         animal = {
             "body": body,
@@ -410,7 +397,7 @@ def march(count):
             "mahout": {"lean": [("y", 2.6 * side), ("x", 1.6 * np.cos(4 * np.pi * (t - 0.38))), ("z", 2 * lag(0.1))], "head": [("y", -1.6 * side), ("x", -1.5 * np.cos(4 * np.pi * (t - 0.42)))], "hand": [("x", 4 * lag(0.3))]},
             "warrior": {"lean": [("y", 2.9 * np.sin(-2 * np.pi * (t - 0.11))), ("x", 1.8 * np.cos(4 * np.pi * (t - 0.42)))], "head": [("y", -1.8 * side), ("z", 5 * lag(0.4))], "hand": [("x", -1.2 * lag(0.3))]},
         }
-        rows.append(rows_of(men, animal, feet, walking=True))
+        rows.append(rows_of(men, animal, feet))
     return np.array(rows)
 
 

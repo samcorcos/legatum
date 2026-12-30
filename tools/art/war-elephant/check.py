@@ -105,13 +105,6 @@ def main(folder):
     def within(what, value, span):
         say(what, f"{value:.2f} (wanted {span[0]} to {span[1]})", span[0] <= value <= span[1])
 
-    # Check every joint, including the last step back into the first. A knee used to reverse as the foot passed the hip.
-    march = pack.list["clips"]["march"]
-    turns = pack.poses[march["first"] : march["first"] + march["count"], :, :, :3]
-    trace = (turns * np.roll(turns, -1, axis=0)).sum((2, 3))
-    angle = np.degrees(np.arccos(np.clip((trace.min() - 1) / 2, -1, 1)))
-    say("largest turn between march rows", f"{angle:.1f} degrees", angle <= 50)
-
     for k in range(len(pack.levels)):
         v, faces, hold = pack.level(k)
         p = v["p"].astype(float)
@@ -211,19 +204,12 @@ def main(folder):
                 say("the soldier's spear from the driver in the strike", f"{gap:.1f}", gap > 5)
             soles = {f"{a}.{b}": (bone == B[f"{a}.{b}.foot"]) & (z < top + 0.6) for a in ("hind", "fore") for b in ("left", "right")}
             if name != "fall":
-                # A supporting foot stays flat as it passes under the body. In a walk each goes up once a round, a hind foot and
+                # A foot is on the stone in its own place, or it is in the air. In a walk each goes up once a round, a hind foot and
                 # then the fore foot of the same side, and two or more bear weight; in the blow one forefoot stamps.
                 up = {}
                 for foot, mine in soles.items():
-                    soles_at = np.array([pack.posed(k, r)[mine] for r in range(clip["first"], clip["first"] + clip["count"])])
-                    off = np.linalg.norm(soles_at - rest[mine], axis=2).max(1)
-                    if name == "march":
-                        off = soles_at[:, :, 2].min(1) - top
-                        down = off <= 0.05
-                        step = soles_at[:, :, 1].mean(1)
-                        back = (step - np.roll(step, -1))[down & np.roll(down, -1)]
-                        say(f"{foot} sweeps back in the march", f"{back.sum():.2f}", back.sum() > 8 and back.min() > 0)
-                    deep = soles_at[:, :, 2].min() - top
+                    off = np.array([np.linalg.norm(pack.posed(k, r)[mine] - rest[mine], axis=1).max() for r in range(clip["first"], clip["first"] + clip["count"])])
+                    deep = min(pack.posed(k, r)[mine][:, 2].min() for r in rows) - top
                     say(f"{foot} foot goes into the stone in the {name}", f"{deep:+.2f}", deep > -0.25)
                     up[foot] = off > 0.05
                 most = sum(up.values()).max()

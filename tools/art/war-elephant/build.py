@@ -933,7 +933,7 @@ def write(b, folder):
         },
         "format": 1,
         # A hind foot, then the fore foot of the same side: how the renderer knows which foot bears weight.
-        "gait": {"cycles": 0.5, "passes": True, "feet": [{"bones": [B[f"{name}.{k}"] for k in ("upper", "lower", "foot")], "lift": lift, "swing": moves.SWING[name[:4]]} for name, lift in moves.ORDER.items()]},
+        "gait": {"cycles": 1, "feet": [{"bones": [B[f"{name}.{k}"] for k in ("upper", "lower", "foot")], "lift": lift, "swing": moves.SWING[name[:4]]} for name, lift in moves.ORDER.items()]},
         "models": {"elephant": {"high": round(high, 3), "levels": levels, "radius": round(reach, 3)}},
         "paint": {"quality": 81, "size": [b.sheet.wide, b.sheet.high]},
         "poses": len(bend),
