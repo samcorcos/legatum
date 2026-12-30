@@ -194,7 +194,7 @@ if __name__ == '__main__':
             sys.exit(f'{unit} is not a foot soldier')
         folder = PACKS / f'unit-{unit}'
         listed, poses, vertices, holds = read(folder)
-        if check or 'gait' in listed:
+        if check or any(f.get('twice') for f in listed.get('gait', {}).get('feet', [])):
             verify(unit, listed, poses, vertices, holds)
             continue
         stride, drop = solve(unit, listed, poses, vertices, holds)
