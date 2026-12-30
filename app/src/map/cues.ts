@@ -96,8 +96,8 @@ interface TableCueLayout {
   now?: Point;
 }
 /** A 3D loss stays beside the base, with the fallen unit's symbol, even when the winner enters.
- * Other figures sit just below their base. Keep clear of banners first, then of bodies and resources.
- * If a ring of units leaves no clear spot, take the least covered one. */
+ * Keep each result nearer to its own unit than to a bystander. Try below the base, then just above
+ * the banner. In a crowd the result may cross a body but must leave the banners clear. */
 export function tableCueSpot(front: Point, piece: Box, width: number, size: number, w: number, h: number,
   banners: readonly Box[], { bodies = [], markers = [], loss, travel = { x: 0, y: 0 }, now = front }: TableCueLayout = {}) {
   if (now.x < 0 || now.x > w || now.y < 0 || now.y - piece.h > h) return;
