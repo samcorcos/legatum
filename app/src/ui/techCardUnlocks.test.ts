@@ -121,7 +121,7 @@ describe('faction-accurate tech cards', () => {
     expect(techHasBenefit('Mongols', 'Masonry')).toBe(true);
     // The Nile: Egypt has no Production, so Bronze Working's Workshop does nothing for it: Egypt skips it.
     // Chivalry lost the Castle to Walls levels (rules 58); the Aztecs cannot ride, so they skip it until it gets an Aztec benefit (asked Sam, 2026-11-25).
-    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Egypt AssemblyLine', 'Aztecs Chivalry', 'Inca Currency', 'Inca Banking']);
+    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Aztecs Chivalry', 'Inca Currency', 'Inca Banking']);
     // Egypt's cards drop the lines that only add Production.
     expect(techCardUnlocks(research, 'Masonry', 'Egypt')).toEqual([]);
     // ...and its building and wonder tiles drop their Production yield (the Marib Dam' +1 Production).
@@ -129,7 +129,8 @@ describe('faction-accurate tech cards', () => {
       yields: { food: 0, production: 1, gold: 0, science: 0 }, city_strength: 0, unit_strength: 0, upgrade_cost: null }] } as unknown as ResearchView;
     expect(techCardUnlocks(pyramids, 'Masonry', 'Egypt')[0].yields).toEqual([]);
     expect(techCardUnlocks(pyramids, 'Masonry', 'India')[0].yields).toEqual([['production', 1]]);
-    expect(techCardUnlocks(research, 'Guilds', 'Egypt').map((u) => u.label)).not.toContain('+1 Production for each Workshop, Forge and Factory');
+    expect(techCardUnlocks(research, 'Guilds', 'Egypt').map((u) => u.label)).toContain('+1 Gold for each Market and Bank');
+    expect(techCardUnlocks(research, 'AssemblyLine', 'Egypt').map((u) => u.label)).toContain('+1 Gold for each Bank and Stock Exchange');
     for (const faction of FACTIONS) for (const tech of TECHS) expect(techHasBenefit(faction, tech), `${faction} ${tech}`).toBe(!noBenefit.has(`${faction} ${tech}`));
     // Industry (Beta) has its own tree: Egypt needs Workshops for their goods, and Fusion Power is Production only.
     const noIndustryBenefit = new Set<string>(['Egypt FusionPower', 'Aztecs Chivalry', 'Inca Currency', 'Inca Banking']);

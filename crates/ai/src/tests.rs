@@ -1790,6 +1790,7 @@ fn late_campaign_prioritizes_reachable_vp_leader_and_keeps_garrison() {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
         TeamStanding {
             team: TeamId(3),
@@ -1797,6 +1798,7 @@ fn late_campaign_prioritizes_reachable_vp_leader_and_keeps_garrison() {
             vp: 4,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
     ]
     .into();

@@ -25,6 +25,12 @@ game against the result on a plain static server (`npm run e2e:hosted` in `app/`
 project if it does not exist, and deploys `app/dist` as the production deployment. It never runs for pull requests.
 Without the two secrets it passes with a notice and deploys nothing, so forks stay green.
 
+When nothing the engine or the 3D map is built from has changed since an earlier deploy (`scripts/wasm-cache-key.py` lists
+every input), the workflow reuses that deploy's finished engine or 3D map instead of building it again, which saves about
+5 minutes. It saves one only after the browser tests pass with it. A reused engine still reports the commit it was built
+from (`engine_commit` in game records), so use `versions.json` or the title screen for the commit the site is on. A manual
+run always builds both from source.
+
 ### One-time setup
 
 1. Create a Cloudflare account (the free plan is enough) and note the **Account ID** (dashboard → Workers &

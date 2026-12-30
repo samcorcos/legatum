@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  DEFAULT_DECADENCE_SLOPE, ERA_NAMES, FACTIONS, ageName, BUILDING_KINDS, BUILDING_STATS, RULES, buildingStatsFor, itemSummary, decadenceCurveText, decadencePercent, decadenceRules, isProductionBuilding, itemName, pluralUnit,
+  DEFAULT_DECADENCE_SLOPE, ERA_NAMES, FACTIONS, ageName, BUILDING_KINDS, BUILDING_STATS, RULES, buildingStatsFor, itemDescription, itemSummary, decadenceCurveText, decadencePercent, decadenceRules, isProductionBuilding, itemName, pluralUnit,
 } from './data';
 
 it('writes unit plurals the way the turn report and alarms say them', () => {
@@ -100,6 +100,16 @@ it('an Age is named once: the Machine Age era is not the "Machine Age Age"', () 
   expect(ageName('Machine Age')).toBe('Machine Age');
   expect(ERA_NAMES).toContain('Machine Age');
   for (const era of ERA_NAMES) expect(ageName(era)).not.toMatch(/Age Age/);
+});
+
+it('shows Egypt’s base Gold on both trade cards and descriptions', () => {
+  for (const [building, gold] of [['Market', 2], ['Bank', 3]] as const) {
+    for (const industry of [false, true]) {
+      const item = { kind: 'Building', building } as const;
+      expect(itemSummary(item, 'Egypt', industry)).toContain(`+${gold} Gold`);
+      expect(itemDescription(item, 'Egypt', industry)).toContain(`+${gold} Gold`);
+    }
+  }
 });
 
 it("says each faction's own building yields on its build card, not the standard building's", () => {

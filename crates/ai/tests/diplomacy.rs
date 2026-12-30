@@ -1552,6 +1552,7 @@ fn alliance_exit_hysteresis_blocks_5_turns_symmetrically_with_victory_hold_escap
             cost: 0,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
             effective_turn: t + 1,
             new_wars: Vec::new(),
             calls: Vec::new(),
@@ -1567,6 +1568,7 @@ fn alliance_exit_hysteresis_blocks_5_turns_symmetrically_with_victory_hold_escap
             cost: 0,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
             effective_turn: t + 1,
             new_wars: Vec::new(),
             calls: Vec::new(),
@@ -2208,6 +2210,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
     let mut s_hold = s.clone();
     relation_mut(&mut s_hold, 0, 1).effective_turn = 40; // age = 20
     s_hold.vp_holds.insert(TeamId(1), 2);
+    s_hold.fought.insert(TeamId(1));
     let (quote_hold, first_hold) = assert_monotone(&s_hold, "active rival VictoryHold age 20");
     assert_eq!(
         quote_hold,

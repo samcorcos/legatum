@@ -134,6 +134,7 @@ fn switzerland_invest_until_the_treasury_goal_wins_then_save_except_to_prevent_a
         vp: 8,
         target: 10,
         victory_hold: None,
+        fought: true,
     });
     assert!(
         !orders(&v)

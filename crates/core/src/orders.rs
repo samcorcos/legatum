@@ -137,7 +137,7 @@ pub enum Order {
     },
     /// Toggle voluntary razing on or off for a captured city. While enabled, the city pauses
     /// growth and loses 1 population each turn after combat and ownership changes, paying 10 Gold
-    /// per population removed (0 for no-Gold empires) and destroying the city at 0 population.
+    /// per population removed (the same amount of Food for the Inca) and destroying the city at 0 population.
     Raze {
         city: CityId,
         #[serde(default = "crate::orders::default_true")]
