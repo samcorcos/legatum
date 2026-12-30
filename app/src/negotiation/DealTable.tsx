@@ -1,6 +1,5 @@
 // The deal table: what you get, what they get, the agreement both sign, and their live answer. With an open offer of theirs
-// it opens on those terms to accept or decline; change anything and it is a counter-offer. The draft is `dealDraft.ts`,
-// shared with the phone's deal page.
+// it opens on those terms to accept or decline; change anything and it is a counter-offer. The draft is `dealDraft.ts`.
 import { useEffect, useRef } from 'react';
 import { isNoGoldPlayer } from '../data';
 import { ROAD_REQUIRED, type DealForecast } from '../deals';

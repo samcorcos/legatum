@@ -66,7 +66,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
 
 // The portrait comparison sheet: the same two crops (a junction of empires at normal zoom, the middle
 // of the map zoomed out) for the current look and A, B, C, then the seat palette as colour-blind
-// players see it. Shot at 2x so the lines read on a phone.
+// players see it. Shot at 2x so the lines read clearly.
 const SHEET = process.env.BORDERS_SHEET;
 const LABELS: Record<BorderVariant, [string, string]> = {
   current: ['Now', 'Wash 0.07, a pale hairline in a toned-down seat colour'],

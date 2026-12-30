@@ -19,11 +19,6 @@ import { programmeSummary, provinceWillScheduleBuild } from '../provinces';
 import { handleGameKey } from '../screens/gameKeyHandler';
 import { pendingDecisions } from '../turnFlow';
 import { cityProductionWarning, idleCitiesNeedingProduction } from './forecastWarnings';
-import { decisionRows } from '../mobile/sheets/turnRows';
-import { cityList, needYou } from '../mobile/pages/empireLists';
-import { CityPage } from '../mobile/pages/CityPage';
-import { CityTray } from '../mobile/trays/CityTray';
-import { cityNow } from '../mobile/trays/cityCards';
 import type { CityView, Order, PlayerView } from '../types';
 
 let container: HTMLDivElement;
@@ -265,10 +260,6 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
     act(() => root.render(<CityList view={view} />));
     expect(container.querySelector('.city-list-production')!.textContent).toBe('Occupied');
-    act(() => root.render(<CityTray city={city} view={view} act={{} as never} onDetail={() => {}} onPage={() => {}} />));
-    expect(container.querySelector('[data-testid="city-tray-title"]')!.textContent).toBe(`${city.name} · occupied`);
-    expect(container.textContent).toContain('Occupied until Peace');
-    expect(container.textContent).not.toMatch(/outpost|annex/i);
   });
 
   it('requires inline Raze loss confirmation with Keep it focus, Escape cancel, and Undo on both Pending and Occupied cards', async () => {
@@ -503,7 +494,7 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(automatedIds).not.toContain(pending.id);
   });
 
-  it('routes Pending conquered cities to disposition copy in EndTurnConfirmation, Advisor, and Mobile turnRows + CityPage', async () => {
+  it('routes Pending conquered cities to disposition copy in EndTurnConfirmation and Advisor', async () => {
     const { view, city } = await setupView();
     city.is_capital = false;
     city.original_capital = false;
@@ -526,28 +517,6 @@ describe('Provinces & Conquest Disposition UI', () => {
     );
     expect(tip?.title).toBe('Decide what to do with Smyrna');
     expect(tip?.why).toContain('Annex, Occupy');
-
-    const mRows = decisionRows(view, decisions, []);
-    const cityRow = mRows.find((r) => r.subject === 'Smyrna');
-    expect(cityRow?.rest).toBe('conquered');
-    expect(cityRow?.sub).toBe('Choose Annex, Occupy, or Raze');
-
-    // Phone CityPage offers Annex, Occupy, and Raze (with loss confirmation) and hides build/automate controls.
-    const actStub = { producing: null, queue: [], stop: vi.fn(), moveUp: vi.fn(), remove: vi.fn(), resume: vi.fn(), build: vi.fn(), automate: vi.fn(), cancelBuy: vi.fn(), buyTile: vi.fn() } as never;
-    const renderPhone = () => act(() => root.render(<CityPage city={city} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
-    renderPhone();
-    expect(container.querySelector('[data-testid="conquest-disposition-card"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="city-page-production"]')).toBeNull();
-    expect(container.querySelector('[data-testid="disposition-annex"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="disposition-occupy"]')).not.toBeNull();
-    // Clicking Raze opens phone confirmation instead of committing directly.
-    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="disposition-raze"] button')!.click(); });
-    renderPhone();
-    expect(useGame.getState().orders[0]).toEqual([]);
-    expect(container.querySelector('[data-testid="raze-confirm"]')).not.toBeNull();
-    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="raze-confirm-go"]')!.click(); });
-    renderPhone();
-    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetCityDisposition', city: city.id, disposition: 'Raze' }]);
   });
 
   it('drops redundant empty queue when cancelling a pending build on an idle province member, respects genuine edits, and suppresses contradictory waste warning', async () => {
@@ -607,7 +576,7 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(cityProductionWarning(member, returnOrders, 'Germany', view)).toBeNull();
   });
 
-  it('shows accurate phone Cities status and count before and after Occupy, and blocks the I shortcut on outposts', async () => {
+  it('blocks the I shortcut on outposts and province-managed cities', async () => {
     const { view, city } = await setupView();
     const seat: CityView = {
       ...city,
@@ -654,21 +623,6 @@ describe('Provinces & Conquest Disposition UI', () => {
       manual_overrides: [],
     }];
 
-    // Phone Cities before choosing Smyrna's disposition: only Smyrna needs attention.
-    const before = cityList(view, [], 'build');
-    expect(needYou(before)).toBe(1);
-    expect(before.find((r) => r.row.name === 'Smyrna')?.doing).toMatchObject({ text: 'Choose disposition', bad: true });
-    expect(before.find((r) => r.row.name === 'Agra')?.doing).toMatchObject({ text: 'Province', bad: false });
-    expect(before.find((r) => r.row.name === 'Nicaea')?.doing).toMatchObject({ text: 'Outpost', bad: false });
-
-    // After queuing Occupy on Smyrna: 0 cities need attention.
-    const afterOrders: Order[] = [{ type: 'SetCityDisposition', city: pending.id, disposition: 'Occupy' }];
-    const after = cityList(view, afterOrders, 'build');
-    expect(needYou(after)).toBe(0);
-    expect(after.find((r) => r.row.name === 'Smyrna')?.doing).toMatchObject({ text: 'Occupy', bad: false });
-    expect(after.find((r) => r.row.name === 'Agra')?.doing).toMatchObject({ text: 'Province', bad: false });
-    expect(after.find((r) => r.row.name === 'Nicaea')?.doing).toMatchObject({ text: 'Outpost', bad: false });
-
     // Pressing I on Occupied Nicaea or Pending Smyrna queues nothing; pressing I on annexed Delhi queues Economy.
     useGame.setState({ screen: 'game', orders: [[]], selection: { kind: 'city', id: occupied.id } });
     const press = (key: string) => {
@@ -693,9 +647,9 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetCityAutomation', city: seat.id, focus: 'Economy' }]);
   });
 
-  it('clears Economy automation on Return to province, and keeps phone tray/page from asking managed cities for a build', async () => {
+  it('clears Economy automation on Return to province', async () => {
     const { view, city } = await setupView();
-    // 1. Returning a manually overridden member that had Economy automation clears SetCityAutomation.
+    // Returning a manually overridden member that had Economy automation clears SetCityAutomation.
     const seat: CityView = {
       ...city,
       id: 90,
@@ -735,23 +689,9 @@ describe('Provinces & Conquest Disposition UI', () => {
     act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-override-toggle"]')!.click(); });
     expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityProvinceOverride', city: member.id, manual: false });
     expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityAutomation', city: member.id, focus: null });
-
-    // 2. Phone CityTray and CityPage on province-managed Agra say "Delhi picks at turn end", never "Choose what Agra builds".
-    member.detail!.province_manual_override = false;
-    member.detail!.build_automation = null;
-    useGame.setState({ orders: [[]] });
-    const actStub = { producing: null, queue: [], stop: vi.fn(), moveUp: vi.fn(), remove: vi.fn(), resume: vi.fn(), build: vi.fn(), automate: vi.fn(), cancelBuy: vi.fn(), buyTile: vi.fn() } as never;
-    act(() => root.render(<CityTray city={member} view={view} act={actStub} onDetail={vi.fn()} onPage={vi.fn()} />));
-    expect(container.querySelector('[data-testid="city-tray-title"]')?.textContent).toBe('Agra · province');
-    expect(container.querySelector('[data-testid="city-province-status"]')?.textContent).toBe('Delhi picks at turn end');
-
-    act(() => root.render(<CityPage city={member} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
-    expect(container.querySelector('[data-testid="city-page-production"]')?.textContent).toContain('Delhi picks at turn end');
-    expect(container.querySelector('[data-testid="city-page-production"]')?.textContent).not.toContain('Choose what Agra builds');
-    expect(container.querySelector('[data-testid="city-automate"]')).toBeNull();
   });
 
-  it('ignores saved Economy automation on province-managed members for map, decisions, and phone surfaces both with and without a legal provincial pick', async () => {
+  it('ignores saved Economy automation on province-managed members for map and decisions both with and without a legal provincial pick', async () => {
     const { view, city } = await setupView();
     const seat: CityView = {
       ...city,
@@ -796,14 +736,6 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(cityProductionWarning(member, [], 'Germany', view)).toContain('15 Production');
     expect(bannerMeters(member, 'Germany', cityAutomationFocus(member.id, view, []), null, null, undefined, false))
       .toEqual(expect.arrayContaining([expect.objectContaining({ text: 'Build', bad: true })]));
-    expect(cityNow({ view, city: member, orders: [] }, !!cityAutomationFocus(member.id, view, []))).toMatchObject({
-      choose: true,
-      provinceSeatName: null,
-    });
-    expect(cityList(view, [], 'build').find((r) => r.row.id === member.id)?.doing).toMatchObject({
-      text: 'Idle',
-      bad: true,
-    });
 
     // Case B: Saved Economy focus on managed member WITH a legal provincial pick -> Province wins, never Auto!
     member.detail!.province_scheduled_programmes = ['Develop', 'Industrialize'];
@@ -812,14 +744,6 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(cityProductionWarning(member, [], 'Germany', view)).toBeNull();
     expect(bannerMeters(member, 'Germany', cityAutomationFocus(member.id, view, []), null, null, undefined, true))
       .toEqual(expect.arrayContaining([expect.objectContaining({ text: 'Province', paused: true })]));
-    expect(cityNow({ view, city: member, orders: [] }, !!cityAutomationFocus(member.id, view, []))).toMatchObject({
-      choose: false,
-      provinceSeatName: 'Delhi',
-    });
-    expect(cityList(view, [], 'build').find((r) => r.row.id === member.id)?.doing).toMatchObject({
-      text: 'Province',
-      bad: false,
-    });
   });
 
   it('resolves the active desktop advisor target to a live DOM button before and after Manage city manually on an idle managed member', async () => {
@@ -897,7 +821,7 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(buildBtn?.className).toContain('prod');
   });
 
-  it('uses honest Annex, Occupy, and Mongol Fortify wording with zero provinces, and exposes phone Seat + manual override controls', async () => {
+  it('uses honest Annex, Occupy, and Mongol Fortify wording with zero provinces, and exposes Seat + manual override controls', async () => {
     const { view, city } = await setupView();
     // Fortify never promises Walls to the Mongols.
     expect(programmeSummary('Fortify', 'Mongols')).toBe('Builds available defences, then matches the Seat’s Pattern.');
@@ -939,28 +863,8 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(dispTarget).toEqual({ kind: 'control', name: 'conquestDisposition', value: undefined });
     expect(dispTarget?.kind === 'control' ? targetElement(dispTarget) : null).not.toBeNull();
 
-    // Phone CityTray before page opens -> conquestDisposition resolves to tray link; once CityPage opens -> choice list.
-    const actStub = {
-      producing: null, queue: [], flash: null, full: false,
-      build: vi.fn(), append: vi.fn(), buy: vi.fn(), cancelBuy: vi.fn(),
-      place: vi.fn(), placeImprovement: vi.fn(),
-      stop: vi.fn(), remove: vi.fn(), moveUp: vi.fn(), resume: vi.fn(),
-      automate: vi.fn(), buyTile: vi.fn(),
-    };
-    act(() => root.render(<CityTray city={pending} view={view} act={actStub} onDetail={vi.fn()} onPage={vi.fn()} />));
-    const trayTarget = dispTarget?.kind === 'control' ? targetElement(dispTarget) : null;
-    expect(trayTarget).toBeInstanceOf(HTMLButtonElement);
-    expect(trayTarget?.closest('[data-testid="city-disposition-prompt"]')).not.toBeNull();
-
-    act(() => root.render(<CityPage city={pending} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
-    expect(container.querySelector('[data-testid="disposition-annex"]')?.textContent).toContain('Becomes a full city after resistance ends.');
-    expect(container.querySelector('[data-testid="disposition-annex"]')?.textContent).not.toContain('nearby Province');
-    expect(container.querySelector('[data-testid="disposition-occupy"]')?.textContent).toContain('No upkeep. Your military unit keeps roads and deposits active here.');
-    const pageTarget = dispTarget?.kind === 'control' ? targetElement(dispTarget) : null;
-    expect(pageTarget?.getAttribute('data-testid')).toBe('conquest-disposition-card');
-
     // Choosing Occupy clears the conquest disposition prompt immediately.
-    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="disposition-occupy"] button')!.click(); });
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="disposition-occupy"]')!.click(); });
     const afterOccupy = advisorSuggestion(
       { view, orders: useGame.getState().orders[0], errors: [], selection: { kind: 'city', id: pending.id }, humans: 1, touch: false },
       ['welcome', 'report', 'howToWin'],
@@ -968,7 +872,7 @@ describe('Provinces & Conquest Disposition UI', () => {
     );
     expect(afterOccupy?.id).not.toBe(`city:${pending.id}`);
 
-    // Phone CityPage Seat programme & member persistent manual override controls + mounted provinceProgramme target!
+    // Seat programme and the member's persistent manual override.
     const seat: CityView = {
       ...city,
       id: 91,
@@ -996,24 +900,20 @@ describe('Provinces & Conquest Disposition UI', () => {
     }];
     useGame.setState({ views: [view], seat: 0, orders: [[]], errors: [[]], selection: { kind: 'city', id: seat.id } });
 
-    // Desktop Seat: mounted provinceProgramme target resolves to programme picker.
+    // The mounted provinceProgramme target resolves to the programme picker, and switching queues SetProvinceProgramme.
     act(() => root.render(<CityPanel city={seat} view={view} />));
-    expect(targetElement({ kind: 'control', name: 'provinceProgramme' })?.getAttribute('data-testid')).toBe('province-programme-picker');
-
-    // Phone CityPage Seat: mounted provinceProgramme target resolves to picker & switching queues SetProvinceProgramme.
-    act(() => root.render(<CityPage city={seat} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
     expect(targetElement({ kind: 'control', name: 'provinceProgramme' })?.getAttribute('data-testid')).toBe('province-programme-picker');
     act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-programme-industrialize"]')!.click(); });
     expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetProvinceProgramme', seat: seat.id, programme: 'Industrialize' });
 
-    // Phone CityPage member: Manage city manually switch queues persistent SetCityProvinceOverride.
+    // Member: Manage city manually queues a persistent SetCityProvinceOverride.
     useGame.setState({ orders: [[]], selection: { kind: 'city', id: member.id } });
-    act(() => root.render(<CityPage city={member} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
+    act(() => root.render(<CityPanel city={member} view={view} />));
     act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-override-toggle"]')!.click(); });
     expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityProvinceOverride', city: member.id, manual: true });
   });
 
-  it('lets eligible province members become Seats on phone, supports Undo Seat, and reverses Seat retirement cleanly', async () => {
+  it('lets eligible province members become Seats, supports Undo Seat, and reverses Seat retirement cleanly', async () => {
     const { view, city } = await setupView();
     view.research.known = [...view.research.known, 'Feudalism'];
     const seat: CityView = {
@@ -1058,39 +958,27 @@ describe('Provinces & Conquest Disposition UI', () => {
       estimated_turns: 4,
       manual_overrides: [],
     }];
-    const actStub = {
-      producing: null, queue: [], flash: null, full: false,
-      build: vi.fn(), append: vi.fn(), buy: vi.fn(), cancelBuy: vi.fn(),
-      place: vi.fn(), placeImprovement: vi.fn(),
-      stop: vi.fn(), remove: vi.fn(), moveUp: vi.fn(), resume: vi.fn(),
-      automate: vi.fn(), buyTile: vi.fn(),
-    };
-
-    // 1. Eligible member inside Delhi's province can be promoted to a Seat on phone, then Undo Seat clears the order.
+    // 1. Eligible member inside Delhi's province can be promoted to a Seat, then Undo Seat clears the order.
     useGame.setState({ views: [view], seat: 0, orders: [[]], errors: [[]], selection: { kind: 'city', id: member.id } });
-    const renderMember = () => act(() => root.render(<CityPage city={member} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
+    const renderMember = () => act(() => root.render(<CityPanel city={member} view={view} />));
     renderMember();
-    expect(container.querySelector('[data-testid="province-make-seat"]')).not.toBeNull();
-    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-make-seat"] button')!.click(); });
+    expect(container.querySelector('[data-testid="province-establish-seat"]')).not.toBeNull();
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-establish-seat"]')!.click(); });
     renderMember();
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceSeat', city: member.id, active: true }]);
     expect(container.querySelector('[data-testid="province-retire-seat"]')?.textContent).toContain('Undo Seat');
-    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-retire-seat"] button')!.click(); });
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-retire-seat"]')!.click(); });
     renderMember();
     expect(useGame.getState().orders[0]).toEqual([]);
 
-    // 2. Existing Seat shows honest overlap copy on Retire Seat, and restoring it leaves zero leftover orders.
+    // 2. Existing Seat can retire, and restoring it leaves zero leftover orders.
     useGame.setState({ orders: [[]], selection: { kind: 'city', id: seat.id } });
-    const renderSeat = () => act(() => root.render(<CityPage city={seat} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
+    const renderSeat = () => act(() => root.render(<CityPanel city={seat} view={view} />));
     renderSeat();
-    const retireRow = container.querySelector('[data-testid="province-retire-seat"]')!;
-    expect(retireRow.textContent).toContain('At turn end, another nearby Seat can take over.');
-    expect(retireRow.textContent).not.toContain('return to manual builds');
-    act(() => { retireRow.querySelector<HTMLButtonElement>('button')!.click(); });
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-retire-seat"]')!.click(); });
     renderSeat();
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceSeat', city: seat.id, active: false }]);
-    expect(container.querySelector('[data-testid="province-make-seat"]')?.textContent).toContain('Restore Provincial Seat');
-    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-make-seat"] button')!.click(); });
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-establish-seat"]')!.click(); });
     renderSeat();
     expect(useGame.getState().orders[0]).toEqual([]);
   });

@@ -84,7 +84,7 @@ export function leaderPortraitUrl(faction: string, small = false): string | null
 }
 
 const largePortraits = import.meta.glob<string>('../assets/art/people-*-512.png', { eager: true, query: '?url', import: 'default' });
-/** The 512 px portrait (served as WebP), for art shown wide on a dense phone screen: the phone faction sheet's banner. */
+/** The 512 px portrait (served as WebP), for art shown large: the leaders at the negotiating table. */
 export function largePortraitUrl(faction: string): string | null {
   return pick(largePortraits, faction);
 }

@@ -1,6 +1,6 @@
-# One negotiating table for every deal on desktop (2026-12-29)
+# One negotiating table for every deal (2026-12-29)
 
-Sam rejected the old desktop peace table: "this view feels more like a prototype than a final product". Issue #4141 replaces every desktop negotiation screen with one table: trades, Open Borders, Alliances, offers you receive, counter-offers, ending a war, asking for a city and Impose Peace. A call to arms and a War declaration use the same frame. The phone keeps its own pages.
+Sam rejected the old desktop peace table: "this view feels more like a prototype than a final product". Issue #4141 replaces every negotiation screen with one table: trades, Open Borders, Alliances, offers you receive, counter-offers, ending a war, asking for a city and Impose Peace. A call to arms and a War declaration use the same frame.
 
 **Decided.**
 

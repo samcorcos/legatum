@@ -10,7 +10,6 @@ type Offer = ArmyOffer;
 type Row = ArmyUnitRow;
 type SortKey = 'name' | 'class' | 'era' | 'hp' | 'status';
 
-/** The rows and their upgrade offers are shared with the phone's Army list (armyUpgrades.ts). */
 export { armyRows };
 
 export function ArmyOverview({ view, orders, errors, readOnly }: { view: PlayerView; orders: Order[]; errors: OrderError[]; readOnly: boolean }) {

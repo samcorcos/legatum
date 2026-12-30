@@ -4,7 +4,6 @@
 //! all new setup/save/view fields are omitted when off).
 //!
 //! Core mechanics when `industry` is enabled:
-//! - Uneven contested borderland Coal & Oil fields (`resources::placement`).
 //! - Building supply simplification: `University`, `Bank`, `StockExchange`, `ResearchLab`, and
 //!   `Factory` consume no direct raw strategic supply; `Forge` (`180` Prod, Pop 3) uses `1 Iron`
 //!   and supplies `1 Steel`; `FertilizerWorks` uses `1 Niter`.
@@ -530,7 +529,73 @@ pub struct FabInputs {
     pub nuclear: bool,
 }
 
+pub fn is_processor(item: ProductionItem) -> bool {
+    matches!(
+        item,
+        ProductionItem::Building {
+            building: BuildingKind::MunitionsWorks | BuildingKind::ChipFab
+        }
+    )
+}
+
+/// Existing Works get first call on pairs of inputs, even when their slots are empty.
+pub fn works_blocker(niter: i32, coal: i32, capacity: i32) -> Option<&'static str> {
+    match (niter <= capacity, coal <= capacity) {
+        (true, true) => Some("Needs 1 spare Niter and 1 spare Coal"),
+        (true, false) => Some("Needs 1 spare Niter"),
+        (false, true) => Some("Needs 1 spare Coal"),
+        _ => None,
+    }
+}
+
+pub(crate) fn processor_blocker(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    except: Option<CityId>,
+    supply: Option<&resources::ViewSupply>,
+) -> Option<&'static str> {
+    let s = supply_summary_with_supply(state, city.owner, except, supply);
+    // Construction counts against future capacity, never against current unit supply.
+    let pending = state
+        .cities_of(city.owner)
+        .filter(|c| c.id != city.id && c.producing == Some(item))
+        .count() as i32;
+    if matches!(
+        item,
+        ProductionItem::Building {
+            building: BuildingKind::MunitionsWorks
+        }
+    ) {
+        works_blocker(
+            s.niter_supply - s.direct_niter_used - s.direct_niter_reserved,
+            s.coal_available,
+            s.munitions_capacity + pending * MUNITIONS_PER_WORKS,
+        )
+    } else {
+        s.fab_inputs(0).new_fab_blocker(pending)
+    }
+}
+
 impl FabInputs {
+    /// Test a whole additional batch without reserving it or displacing a direct user.
+    pub fn new_fab_blocker(mut self, pending: i32) -> Option<&'static str> {
+        self.fabs += pending;
+        if self.silicon <= self.fabs {
+            Some("Needs 1 spare Silicon")
+        } else if self.factories.min(self.steel) <= self.fabs {
+            Some("Needs spare Machines from a working Factory with Steel")
+        } else if self.oil < (self.fabs + 1) * oil_per_batch(self.nuclear) {
+            Some(if self.nuclear {
+                "Needs 1 spare Oil for Machines"
+            } else {
+                "Needs 2 spare Oil, 1 for Machines and 1 for the Chip Fab"
+            })
+        } else {
+            None
+        }
+    }
+
     /// Undo existing batch costs, then protect direct Machines users. These
     /// inputs cover the whole projected chip demand, including existing users.
     fn for_chips(mut self, chips: i32, machines: i32) -> Self {

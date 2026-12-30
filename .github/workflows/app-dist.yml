@@ -1,8 +1,7 @@
 name: App build
 
-# The web build as the installed apps carry it (tools/release/app-dist.sh: the website build, less the files only a
-# web host needs, with every cinematic packed in), uploaded as the `app-dist` artifact. Called by the iPhone
-# (ios-testflight.yml) and desktop (desktop.yml) workflows, so both apps get the same files the same way (issue 2270).
+# The web build as the desktop app carries it (tools/release/app-dist.sh: the website build, less the files only a
+# web host needs, with every cinematic packed in), uploaded as the `app-dist` artifact. Called by desktop.yml.
 # No secrets: it builds and uploads only.
 
 on:

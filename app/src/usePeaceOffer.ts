@@ -1,8 +1,6 @@
-// Which incoming offer, call to arms or manual diplomacy takeover opens now, shared by the desktop plate
-// (negotiation/PeaceTalks.tsx) and the phone's (mobile/pages/race/RaceLayer.tsx). The turn's story owns the screen first;
+// Which incoming offer, call to arms or manual diplomacy takeover opens now, for negotiation/PeaceTalks.tsx. The turn's story owns the screen first;
 // each pending Peace offer then opens once for this seat, unless a war prompt, Diplomacy or another dialog is up.
-// Valid manually shown offers (both desktop/phone `diplomacyTakeover` and phone `OfferSheet` via `markPeaceOfferSeen`)
-// are recorded in the shared seen set for this seat so deferring/closing them does not immediately trigger an automatic
+// Valid manually shown offers (`diplomacyTakeover`) are recorded in the shared seen set for this seat so deferring/closing them does not immediately trigger an automatic
 // reopen, while still allowing deliberate manual reopening. A new game, seat switch, or new turn clears active
 // takeovers, and an offer request whose offer has gone is dropped.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +12,6 @@ import type { CityId, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKin
 
 type RemoteLike = GameClient & { gameId?: string | null };
 
-// Shared across desktop `PeaceTalks`, phone `PeaceTalksLayer`, and phone `RaceLayer` (`OfferSheet`).
 // Keyed weakly by `client` (and remote `gameId` inside the key) so a new game or replacement online game starts fresh.
 const seenByClient = new WeakMap<object, Set<string>>();
 const fallbackClientKey = {};
@@ -46,18 +43,6 @@ function pendingOffers(
   if (!view || view.finished) return [];
   const pending = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors });
   return incomingOffers(view).filter((p) => pending.some((d) => d.kind === 'diplomacy' && d.id === p.id));
-}
-
-/**
- * Record a valid pending Peace offer shown through an explicit phone sheet (`OfferSheet`) in the shared seen set,
- * so closing the sheet and Diplomacy does not immediately auto-open the full-screen peace plate while deliberate
- * reopening still works.
- */
-export function markPeaceOfferSeen(offerId: number): void {
-  const { client, views, seat, orders, errors, humans } = useGame.getState();
-  const view = views?.[seat];
-  if (!pendingOffers(view, seat, orders, errors, humans).some((p) => p.id === offerId && isPeaceOffer(p))) return;
-  seenSetFor(client).add(seenOfferKey(client, seat, offerId));
 }
 
 /** Explicit arbitration between manual `diplomacyTakeover` requests and automatic incoming Peace offers. */

@@ -80,11 +80,6 @@ pub fn resource_users_in(r: Resource, faction: Option<Faction>, industry: bool) 
     Some(users.replacen("Forges", &forges_name(faction), 1))
 }
 
-/// TS `resourceUsersThisEra`: the units and key building newly using this resource in the era (0-based).
-pub fn resource_users_this_era(r: Resource, era: u8, faction: Option<Faction>) -> String {
-    resource_users_this_era_in(r, era, faction, false)
-}
-
 /// Rule-aware `resource_users_this_era` (mirrors TS `resourceUsersThisEra(..., industry)`).
 pub fn resource_users_this_era_in(
     r: Resource,
@@ -248,16 +243,6 @@ pub enum SupplyTarget {
     Unit { id: u32, hex: Hex },
     Air { id: u32, hex: Hex },
     City { id: u32, hex: Hex },
-}
-
-impl SupplyTarget {
-    pub fn hex(&self) -> Hex {
-        match *self {
-            SupplyTarget::Unit { hex, .. }
-            | SupplyTarget::Air { hex, .. }
-            | SupplyTarget::City { hex, .. } => hex,
-        }
-    }
 }
 
 /// TS `IdleEntry`.
@@ -592,11 +577,6 @@ pub fn is_missing(view: &PlayerView, s: &SupplyView) -> bool {
     s.used.total > 0 || !s.held.is_empty() || blocked_upgrade(view, s.resource)
 }
 
-/// TS `missingText`.
-pub fn missing_text(r: Resource, faction: Option<Faction>) -> String {
-    missing_text_in(r, faction, false)
-}
-
 pub fn missing_text_in(r: Resource, faction: Option<Faction>, industry: bool) -> String {
     format!(
         "Missing {}: {} need it.",
@@ -638,11 +618,6 @@ pub fn holders_text(view: &PlayerView, r: Resource) -> String {
     } else {
         parts.join(" ")
     }
-}
-
-/// TS `supplyFraction`: "1/6".
-pub fn supply_fraction(s: &SupplyView) -> String {
-    format!("{}/{}", s.spare.max(0), s.supplied.total)
 }
 
 /// TS `inactiveDepositAdvice`: advice naming an owned deposit currently supplying 0
@@ -720,11 +695,6 @@ fn inactive_deposit_advice(s: &SupplyView, view: Option<&PlayerView>) -> Option<
     }
 
     None
-}
-
-/// TS `supplySummary`: the one line, without its last period.
-pub fn supply_summary(s: &SupplyView, view: Option<&PlayerView>) -> String {
-    supply_summary_with_pending(s, view, 0, 0)
 }
 
 /// TS `supplySummary` with counts of orders queued and freed this turn.
@@ -861,16 +831,6 @@ fn as_choice(list: &str) -> String {
         Some((i, _)) => format!("{} or {}", &list[..i], &list[i + 5..]),
         None => list.into(),
     }
-}
-
-/// TS `spareText`: what the spare can still pay for, or the fix.
-pub fn spare_text(
-    s: &SupplyView,
-    era: Option<u8>,
-    faction: Option<Faction>,
-    view: Option<&PlayerView>,
-) -> String {
-    spare_text_in(s, era, faction, view.is_some_and(is_industry), view)
 }
 
 pub fn spare_text_in(
@@ -2470,6 +2430,37 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     return false;
                                 }
                             }
+                            let pending = || {
+                                out.effective_producing
+                                    .iter()
+                                    .filter(|(id, item)| **id != c.id && **item == Some(q))
+                                    .count() as i32
+                            };
+                            if industry && q == MUNITIONS_WORKS_ITEM {
+                                let Some(iv) = &view.industry else {
+                                    return false;
+                                };
+                                let available = |r| {
+                                    view.supply
+                                        .iter()
+                                        .find(|s| s.resource == r && s.revealed)
+                                        .map_or(0, |sv| {
+                                            sv.spare + running_added.get(&r).copied().unwrap_or(0)
+                                                - running_net.get(&r).copied().unwrap_or(0)
+                                        })
+                                };
+                                let spare = (running_munitions_works.len() as i32 + pending())
+                                    * MUNITIONS_PER_WORKS
+                                    - iv.munitions_used
+                                    - iv.munitions_reserved
+                                    - running_munitions_delta;
+                                return industry::works_blocker(
+                                    available(Resource::Niter),
+                                    available(Resource::Coal),
+                                    spare,
+                                )
+                                .is_none();
+                            }
                             if is_munitions {
                                 if let Some(iv) = &view.industry {
                                     let mw_spare = running_munitions_works.len() as i32
@@ -2494,7 +2485,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     }
                                 }
                             }
-                            if industry && industry::item_microchips_need(q) {
+                            if industry && (industry::item_microchips_need(q) || q == CHIP_FAB_ITEM)
+                            {
                                 let Some(iv) = &view.industry else {
                                     return false;
                                 };
@@ -2513,6 +2505,9 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     running_added.get(&Resource::Silicon).copied().unwrap_or(0);
                                 inputs.oil +=
                                     running_added.get(&Resource::Oil).copied().unwrap_or(0);
+                                if q == CHIP_FAB_ITEM {
+                                    return inputs.new_fab_blocker(pending()).is_none();
+                                }
                                 if inputs.capacity()
                                     <= iv.microchips_used
                                         + iv.microchips_reserved
@@ -3193,11 +3188,6 @@ fn blocker_blames_resource(blocker: &str, need: Option<Resource>, target: Resour
     need == Some(target)
 }
 
-/// TS `supplyChip`.
-pub fn supply_chip(view: &PlayerView, s: &SupplyView) -> SupplyChip {
-    supply_chip_with_orders(view, s, &[], &[])
-}
-
 /// TS `supplyChip` accounting for pending orders queued this turn.
 pub fn supply_chip_with_orders(
     view: &PlayerView,
@@ -3374,11 +3364,6 @@ pub struct SupplyTip {
     pub rule: String,
 }
 
-/// TS `SupplyTip`'s content for one revealed supply.
-pub fn supply_tip(view: &PlayerView, s: &SupplyView) -> SupplyTip {
-    supply_tip_with_orders(view, s, &[], &[])
-}
-
 /// TS `SupplyTip`'s content for one revealed supply, accounting for pending orders this turn.
 pub fn supply_tip_with_orders(
     view: &PlayerView,
@@ -3468,18 +3453,6 @@ mod tests {
         assert_eq!(
             supply_rule_text(Resource::Iron, Some(Faction::Germany)),
             "Each Iron deposit inside your borders supplies 4 Iron, 6 with a Mine."
-        );
-        let leased: SupplyView = serde_json::from_str(
-            r#"{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{"total":0,"parts":[["Iron near Bern",2],["Exported to Rome (20 turns)",-2]]},"used":{"total":0,"parts":[]},"spare":0}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            supply_summary(&leased, None),
-            "Iron: all of it is leased out"
-        );
-        assert_eq!(
-            spare_text(&leased, None, None, None),
-            fix_clause(Resource::Iron, true, None)
         );
         assert_eq!(empire_holds(&["Mongols".into()]), "The Mongols hold");
         assert_eq!(empire_holds(&["Switzerland".into()]), "Switzerland holds");

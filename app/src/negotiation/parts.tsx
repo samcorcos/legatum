@@ -74,7 +74,7 @@ export function Answer({ tone, head, children, testId }: { tone?: 'yes' | 'no'; 
   </div>;
 }
 
-/** A deal's live answer (`dealDraft.ts::dealVerdict`, shared with the phone's deal page). */
+/** A deal's live answer (`dealDraft.ts::dealVerdict`). */
 export function Verdict({ verdict, retry }: { verdict: DealVerdict | null; retry(): void }) {
   if (!verdict) return null;
   const tone = verdict.tone === 'muted' ? undefined : verdict.tone;

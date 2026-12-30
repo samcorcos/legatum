@@ -36,7 +36,7 @@ export function GuideDialog() {
     el.scrollTop = target.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
   }, [section, open, heading]);
 
-  // On a phone the chapters are one sideways row: keep the open chapter's tab in view (it can start off-screen when
+  // In a narrow window the chapters are one sideways row: keep the open chapter's tab in view (it can start off-screen when
   // How to Play opens at a later chapter, or a link inside a chapter jumps to another).
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -79,7 +79,7 @@ export function GuideDialog() {
           <GuideContent section={section} />
         </div>
       </div>
-      {/* Key hints only where there is a keyboard (playtest-6: the phone showed "? Guide · Esc Return"). */}
+      {/* Key hints only where there is a keyboard. */}
       {!touch && <footer className="guide-foot"><span><kbd>?</kbd> How to Play &nbsp; <kbd>Esc</kbd> Return</span></footer>}
     </dialog>
   );

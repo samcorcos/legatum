@@ -1,4 +1,4 @@
-// Ending the turn: every Ready / End turn entry point (desktop turn bar, phone shell, keys) goes through these.
+// Ending the turn: every Ready / End turn entry point (turn bar, console, keys) goes through these.
 import { awayPlayers } from './awayPlayers';
 import { readySelected } from './commands';
 import { feel } from './feel';

@@ -1,7 +1,7 @@
 //! Shaded relief for Mountains and Hills: a procedural height field per connected highland, lit from the
 //! north-west and stood up in the towns' oblique view, baked into an RGBA patch per highland. A port of the web
-//! map's `app/src/map/relief.ts`; it must stay in step with it until the web map uses this Rust code
-//! (plans/native-client.md phase 3). Maths runs in f64 and buffers in f32, as the JS does, so the pixels match.
+//! map's `app/src/map/relief.ts`; it must stay in step with it until the web map uses this Rust code.
+//! Maths runs in f64 and buffers in f32, as the JS does, so the pixels match.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};

@@ -4,11 +4,11 @@ The maintainer approved the direction on 2026-12-16; this is the order to build 
 
 ## Rules for the build
 
-1. **One layer, behind a flag.** New code lives in `app/src/desktop/` (kit, console, rail, books, plates), turned on by `?desk=1` until it is the default. `GameScreen` has one branch, as the phone shell does.
+1. **One layer, behind a flag.** New code lives in `app/src/desktop/` (kit, console, rail, books, plates), turned on by `?desk=1` until it is the default. `GameScreen` has one branch.
 2. **Every increment is playable.** Each pull request leaves a build where a whole game can be played with the flag on; screens not rebuilt yet show the current UI inside the new frame.
 3. **Each pull request deletes what it replaces** once the flag is the default for that surface. A boundary test counts `max-height: 700px` blocks (30 today) and distinct `z-index` values, negatives included (35 today) and fails if either goes up.
 4. **Floors in e2e.** `e2e/desk-clear-map.spec.ts` asserts the clear-map floors at 1000×600 and 1440×900 from the first increment: turn 75%, unit 65%, city 55%.
-5. **Shared logic stays shared.** `unitLead`, the decision list, the forecast model, the build list model and the deal model are already separate from their panels or become so; desktop and phone read the same models.
+5. **Shared logic stays shared.** `unitLead`, the decision list, the forecast model, the build list model and the deal model are already separate from their panels or become so.
 6. **Review.** Each pull request runs `legatum-ui-reviewer` at 1000×600 and 1440×900 and, where the advisor's targets move, `legatum-advisor-reviewer`.
 
 ## Increments
@@ -29,7 +29,7 @@ Increments 5 to 8 do not depend on each other and can run in parallel lanes afte
 
 ## Time
 
-Wall-clock, agent-driven, with review rounds as the bottleneck: increment 1 in about a day including its review; 2 and 3 about a day each; 4 half a day; 5 to 8 in parallel, about two days together; 9 half a day. About six days end to end if each increment's review and peer merge turn around the same day, so around 2026-12-22 from an approval on 2026-12-16. The phone shell (PR 2017) touches `GameScreen` and `MapCanvas` too; increment 1 should land after it or be rebased on it.
+Wall-clock, agent-driven, with review rounds as the bottleneck: increment 1 in about a day including its review; 2 and 3 about a day each; 4 half a day; 5 to 8 in parallel, about two days together; 9 half a day. About six days end to end if each increment's review and peer merge turn around the same day, so around 2026-12-22 from an approval on 2026-12-16.
 
 ## Risks
 

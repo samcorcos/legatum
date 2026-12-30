@@ -21,9 +21,8 @@ export function eraArt(era: number): { era: string; small: string; large: string
 }
 
 /**
- * The era a plate paints (0-based): the empire's own era, or the latest Age when the world is further on. Every phone
- * plate and the desktop end reveal, first-contact and alarm plates use it. The
- * core keeps an empire's era at the first era with a technology it does not know, so a late empire that skipped one
+ * The era a plate paints (0-based): the empire's own era, or the latest Age when the world is further on. The end
+ * reveal, first-contact and alarm plates use it. The core keeps an empire's era at the first era with a technology it does not know, so a late empire that skipped one
  * old technology would otherwise get the Ancient painting. `ownEra` (1-based) defaults to the viewer's.
  */
 export function worldEra(view: { me: number; players: { id: number; era?: number }[]; world_age?: number } | null, ownEra?: number): number {

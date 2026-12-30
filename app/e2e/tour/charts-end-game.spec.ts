@@ -1,8 +1,5 @@
 // Screen tour, the charts during play and End game: a late eight-empire save whose player has not met three rivals.
-// Shots land in test-results/screen-tour/<size>/charts-end-game/ (desktop) and test-results/charts-end-game/ (phone).
-import { mkdir } from 'node:fs/promises';
-import path from 'node:path';
-import type { Page } from '@playwright/test';
+// Shots land in test-results/screen-tour/<size>/charts-end-game/.
 import { test, expect } from '../fixtures';
 import { openSave, readSaveFile } from '../autosave';
 import { openRivals } from '../rivalsDrawer';
@@ -61,45 +58,6 @@ for (const size of SIZES) test.describe(`charts ${size.name}`, () => {
     await expect(report.getByRole('tab')).toHaveCount(4);
     await shot(page, size, '7-ended-report');
     await page.locator('.pg-actions .btn.primary').click();
-    await expect(page.getByRole('button', { name: /^(Single Player|New game)/ })).toBeVisible();
-  });
-});
-
-for (const viewport of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) test.describe(`charts phone ${viewport.width}`, () => {
-  test.use({ viewport, hasTouch: true, isMobile: true });
-  const snap = async (page: Page, name: string) => {
-    const dir = path.resolve('test-results/charts-end-game');
-    await mkdir(dir, { recursive: true });
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: path.join(dir, `${name}-${viewport.width}.png`) });
-  };
-  const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-
-  test('Charts from the Victory race, then End game', async ({ page }) => {
-    test.setTimeout(180_000);
-    await openSave(page, save(), { phone: true, waitTurn: false });
-    await page.locator('.m-race').tap();
-    await snap(page, '1-race');
-    await page.getByTestId('race-charts').tap();
-    const charts = page.getByTestId('charts-page');
-    await expect(charts).toBeVisible();
-    await snap(page, '2-charts');
-    expect(await sideways(page)).toBeLessThanOrEqual(0);
-    for (const [i, tab] of (await charts.getByRole('tab').all()).entries()) { await tab.tap(); await snap(page, `3-charts-part-${i}`); }
-    await charts.getByRole('button', { name: 'Back to the Victory race' }).tap();
-    await expect(charts).toHaveCount(0);
-    await page.keyboard.press('Escape');
-
-    await page.getByTestId('menu-medallion').tap();
-    const end = page.getByTestId('menu-end');
-    // A double tap only arms it.
-    await end.evaluate((el: HTMLElement) => { el.click(); });
-    await end.evaluate((el: HTMLElement) => { el.click(); });
-    await expect(end).toContainText('Tap again to end the game');
-    await snap(page, '4-menu-armed');
-    await page.waitForTimeout(400);
-    await end.tap();
-    await expect(page.getByText('Game ended on turn 172')).toBeVisible();
-    await snap(page, '5-ended');
+    await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
   });
 });

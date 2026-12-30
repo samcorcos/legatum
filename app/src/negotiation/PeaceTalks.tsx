@@ -1,4 +1,4 @@
-// Which negotiating table is open: the desktop's one screen for every deal, offer, call to arms and declaration of War.
+// Which negotiating table is open: one screen for every deal, offer, call to arms and declaration of War.
 import { queueDiplomacy } from '../diplomacy';
 import { useCelebration } from '../celebrate/MomentLane';
 import { settlementFront, warFront } from '../limitedWars';
@@ -9,8 +9,7 @@ import { DealTable } from './DealTable';
 import { PeaceTable } from './PeaceTable';
 import { CallTable, WarPlate } from './WarTables';
 
-/** The turn story owns the screen first; each pending Peace offer then opens once for this seat via shared `usePeaceOffer`.
- * The phone shell has its own plates (mobile/pages/race/), so this mounts only on the desktop layouts. */
+/** The turn story owns the screen first; each pending Peace offer then opens once for this seat via `usePeaceOffer`. */
 export function PeaceTalks() {
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);

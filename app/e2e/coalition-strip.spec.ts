@@ -123,7 +123,7 @@ async function stageNear(page: Page) {
   });
 }
 
-for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]] as const) test(`the War plate says a shared upkeep waiver once at ${width}x${height}`, async ({ page }) => {
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`the War plate says a shared upkeep waiver once at ${width}x${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await open(page);
   // gate-allow: part of the name stageNear, not the removed tip
@@ -284,40 +284,6 @@ test('the War declared row says when the War starts', async ({ page }) => {
   await page.mouse.move(5, 5);
   await chip.hover();
   await expect(tip.filter({ hasText: 'Your declaration of War.' })).toContainText(`It starts on turn ${later}.`);
-});
-
-for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width}: the race pill's countdown opens the race page, whose dock yields to the war plate`, async ({ page }) => {
-  await page.setViewportSize({ width, height });
-  await open(page);
-  const { leader, enemy } = await stage(page);
-  await page.evaluate(({ leader, enemy }) => {
-    const store = (window as unknown as GameWindow).legatum, s = store.getState();
-    const v = structuredClone(s.views![s.seat]!);
-    const row = v.standings.find((x) => x.team === leader)!;
-    row.vp = row.target;
-    const war = v.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === leader && !a.blocked_reason)!;
-    const ally = v.standings.find((x) => x.team !== leader && x.team !== enemy && x.team !== v.team)!;
-    war.calls = [{ team: ally.team, enemy: leader }];
-    row.victory_hold = { turns_held: 5, turns_needed: 10 };
-    store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
-  }, { leader, enemy });
-  // The shell (#2178): the race pill counts down, the race page's dock holds the coalition move, the war plate confirms.
-  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-  const pill = page.locator('.m-race');
-  await expect(pill).toContainText(/wins in 5 turns$/);
-  await pill.click();
-  const dock = page.getByTestId('race-dock');
-  await expect(dock).toBeInViewport();
-  await dock.getByTestId('join-coalition').click();
-  const plate = page.getByTestId('war-plate');
-  await expect(plate).toBeVisible();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-confirm.png` });
-  await expect(page.getByTestId('war-keep')).toBeFocused();
-  for (const button of [page.getByTestId('war-declare'), page.getByTestId('war-keep')]) {
-    await expect(button).toBeInViewport({ ratio: 1 });
-    await button.click({ trial: true });
-  }
-  expect((await orders(page)).some((o) => o.type === 'DeclareWar')).toBe(false);
 });
 
 for (const width of [1000, 900, 720]) for (const [waived, gold, twin] of [[true, 0], [false, 0], [true, 250], [false, 250, true]] as const) test(`the Alliance card shows its whole upkeep line with eight empires at ${width}x600 (${waived ? 'waived' : 'due'}${gold ? ', with deal Gold' : ''}${twin ? ' and a shared people' : ''})`, async ({ page }) => {

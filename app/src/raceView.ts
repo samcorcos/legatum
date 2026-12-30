@@ -1,18 +1,16 @@
-// The Victory race in words, for every surface that draws it (the desktop race panel and Score ledger, the phone's
-// Race page): an empire's relation as its race row says it, the hold countdown's wording, and what each empire scores
+// The Victory race in words, for every surface that draws it (the race panel and Score ledger): an empire's relation as its race row says it, the hold countdown's wording, and what each empire scores
 // with, one line per way to score. Pure: no JSX, no store.
-import { MISSION_ICON } from './missions/model';
 import { relationWith, warDeclaration } from './diplomacy';
 import { declaredWarTeams, UNKNOWN_EMPIRE } from './empires';
 import { pluralName, upperFirst } from './plural';
 import { withThe } from './resources';
 import type { Order, OrderError, PlayerView } from './types';
-import { type VpEmpire, type VpModel, type VpRow } from './vpModel';
+import { type VpRow } from './vpModel';
 
 /** What a race row says about the relation with its empire: a pin on the roundel, the words in its tooltip and name. */
 export interface RowRelation { kind: 'war' | 'peace' | 'alliance'; declared?: boolean; isNew?: boolean; text: string; title: string }
 
-/** A seat's relation with a rival team, as both the desktop race row and the phone's race rows show it. */
+/** A seat's relation with a rival team, as its race row shows it. */
 export function rowRelation(
   view: PlayerView,
   row: VpRow,
@@ -59,28 +57,6 @@ export function holdWords(row: VpRow): string {
 /** The countdown with the fact first, for a narrow strip that must never cut it: "Wins in 7 turns", "You win in 1 turn". */
 export function holdHeadline(row: VpRow): string {
   return `${row.isMine ? (row.members.length > 1 ? 'Your team wins' : 'You win') : 'Wins'} ${holdWhen(row.hold!.left)}`;
-}
-
-/** One way an empire scores, in words: its icon, what it is, what it holds or has done, its VP, and your own progress. */
-export interface LedgerLine {
-  key: string;
-  kind: 'capital' | 'mission';
-  icon: string;
-  label: string;
-  value: string;
-  vp: number;
-}
-
-/** Each way an empire scores, as lines: its missions and the rival capitals it holds. An unmet empire has none: only its VP is public. */
-export function ledgerLines(model: VpModel, e: VpEmpire): LedgerLine[] {
-  if (e.unmet) return [];
-  const lines: LedgerLine[] = [];
-  const missions = model.missions.filter((s) => s.owners.includes(e.id));
-  for (const s of missions) lines.push({ key: s.id, kind: 'mission', icon: s.icon, label: s.name, value: [s.facts[0]?.label, s.terms].filter(Boolean).join(' · '), vp: s.vp });
-  if (!missions.length) lines.push({ key: 'missions', kind: 'mission', icon: MISSION_ICON, label: 'Missions', value: 'None scored yet', vp: 0 });
-  const caps = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
-  lines.push({ key: 'caps', kind: 'capital', icon: 'city', label: 'Rival capitals', value: caps.length ? caps.join(', ') : 'None held', vp: caps.length });
-  return lines;
 }
 
 /** An army this many times yours or more reads red (cf. Civ 6's rival list: a threat is visible at a glance). */

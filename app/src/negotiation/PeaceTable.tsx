@@ -1,7 +1,6 @@
-// Limited wars (Beta): the desktop peace table. At War the only deal is a Peace, and what it settles is cities: each one
-// waits on its rightful owner's tray until a click puts it in the deal, where it changes hands. It is the same draft the
-// phone uses (settlementDraft.ts). With an offer of theirs open it is your counter-offer; with no free city left to them, it
-// imposes Peace.
+// Limited wars (Beta): the peace table. At War the only deal is a Peace, and what it settles is cities: each one
+// waits on its rightful owner's tray until a click puts it in the deal, where it changes hands (settlementDraft.ts).
+// With an offer of theirs open it is your counter-offer; with no free city left to them, it imposes Peace.
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { answerWindow, backlashText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, noDealText, offerBacklash, offerClaims, ours, type Backlash } from '../limitedWars';
 import { settlementVerdict, useSettlementDraft } from '../settlementDraft';
@@ -55,7 +54,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   /** Opened from an ordinary Peace to ask for a city, though none is occupied. */ asking?: boolean; /** That city. */ ask?: CityId; /** Go on to the next offer after answering. */ chain?: boolean; close(): void }) {
   const team = front.enemy;
   // A plain Peace offer moves no city: the table opens on that, as it does on any offer of theirs.
-  const d = useSettlementDraft(view, front, offer && !offer.settlement ? { ...offer, settlement: { claims: [], cities: [] } } : offer, { first, whole: true });
+  const d = useSettlementDraft(view, front, offer && !offer.settlement ? { ...offer, settlement: { claims: [], cities: [] } } : offer, first);
   const name = empireTitle(view, team), them = withThe(name), They = upperFirst(them);
   // Their offer is read from the offer itself: it can ask for a free city of yours, which no draft of yours can hold.
   const claims = useMemo(() => (offer ? offerClaims(view, offer) : []), [view, offer]);
