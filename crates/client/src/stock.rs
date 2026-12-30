@@ -557,6 +557,8 @@ mod tests {
     fn an_order_the_gold_cannot_pay_for_spends_no_materials() {
         let (mut s, [a, b], [u, v]) = fixture();
         stock(&mut s, 0, &[(SupplyKind::Iron, 50)]);
+        // Only an explored tile can be bought.
+        legatum_core::visibility::reveal_all_to_team(&mut s, ME);
         let tile = view_of(s.clone(), 0)
             .cities
             .iter()
