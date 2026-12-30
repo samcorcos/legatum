@@ -79,15 +79,12 @@ pub(super) const TREE: Tree = Tree {
                 history: "Sultan al-Salih Ayyub bought slaves, trained them as cavalry, freed them and housed them on a Nile island. In 1260 Egypt’s Mamluk horsemen beat a Mongol army at Ain Jalut in Galilee. By then such former slaves ruled Egypt themselves.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Muster {
-                        class: Mounted,
-                        units: 2,
-                    },
                     Rout {
-                        units: 3,
-                        by: None,
+                        units: 2,
+                        by: Some(Mounted),
                         place: Place::Anywhere,
                     },
+                    Veterans { level: 1, units: 1 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,

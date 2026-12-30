@@ -33,7 +33,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Mounted,
-                        units: 2,
+                        units: 1,
                     },
                     Friends(1),
                 ],
@@ -93,10 +93,6 @@ pub(super) const TREE: Tree = Tree {
                         by: None,
                         place: Place::TheirLand,
                     },
-                    Muster {
-                        class: Mounted,
-                        units: 1,
-                    },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
@@ -119,14 +115,15 @@ pub(super) const TREE: Tree = Tree {
                 history: "Mysore cased its war rockets in iron, so they flew farther than paper ones. In 1780 it destroyed a British force at Pollilur when the ammunition carts blew up, though whether a rocket hit them is disputed. Mysore then took Arcot.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Muster {
-                        class: Ranged,
-                        units: 2,
-                    },
                     Take {
                         aim: Aim::River,
                         cities: 1,
                         terms: Terms::Taken,
+                    },
+                    Rout {
+                        units: 2,
+                        by: Some(Ranged),
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {

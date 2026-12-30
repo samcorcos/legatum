@@ -280,9 +280,9 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             count(n, "rival team", "rival teams")
         ),
         Deed::Take { aim, cities, terms } => take(whose, faction, aim, cities, terms),
-        Deed::Ring(n) => format!(
-            "Before it falls, have units on {n} land tiles beside it, or on all if fewer"
-        ),
+        Deed::Ring(n) => {
+            format!("Before it falls, have units on {n} land tiles beside it, or on all if fewer")
+        }
         Deed::Rout { units, by, place } => {
             let n = count(units as i32, "rival military unit", "rival military units");
             let with = match by {

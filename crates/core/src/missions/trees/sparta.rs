@@ -29,9 +29,9 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Melee,
-                        units: 3,
+                        units: 2,
                     },
-                    Veterans { level: 2, units: 2 },
+                    Veterans { level: 1, units: 2 },
                 ],
                 prize: Prize::Building {
                     building: Roadworks,
@@ -156,15 +156,12 @@ pub(super) const TREE: Tree = Tree {
                 history: "When Greece went to war with the Ottoman Empire in 1912, thousands of Greeks came home from America to fight. In 1913 the Greek army broke through at the fort of Bizani and took Ioannina, which became part of Greece.",
                 site: &[Frontier(7)],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
                     Take {
                         aim: Aim::Heights,
                         cities: 1,
-                        terms: Terms::Keep,
+                        terms: Terms::Hold(3),
                     },
+                    Voyage(8),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Artillery,

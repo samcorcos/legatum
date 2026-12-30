@@ -101,13 +101,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Kings will not unite this country. Raise volunteers, and put them ashore far from home.",
                 history: "In May 1860 Garibaldi landed at Marsala in Sicily with about a thousand volunteers. They won at Calatafimi and took Palermo after three days of fighting. When peasants later rose against the landowners, his government put them down harshly.",
                 site: &[Coastal],
-                deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
-                    Voyage(8),
-                ],
+                deeds: &[Voyage(8), Raid(2)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -116,14 +110,15 @@ pub(super) const TREE: Tree = Tree {
                 history: "On 20 September 1870 Italian guns broke the ancient wall of Rome beside Porta Pia, and troops went in. The pope lost the city, which became Italy’s capital. He excommunicated everyone who took part and never accepted it.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Muster {
-                        class: Ranged,
-                        units: 1,
-                    },
                     Take {
                         aim: Aim::Nearest,
                         cities: 1,
                         terms: Terms::Hold(3),
+                    },
+                    Rout {
+                        units: 2,
+                        by: Some(Ranged),
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {
@@ -183,16 +178,10 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Free the bay yourselves",
-                why: "Your people are being marched off to forced labour. Arm this city and hold its streets.",
+                why: "Your people are being marched off to forced labour. Fortify this city and hold its streets.",
                 history: "In September 1943, after the German army ordered men into forced labour, the people of Naples rose. About a thousand fought, joined by Italian soldiers, and some 300 died. Allied troops arriving on 1 October found the city free.",
                 site: &[Coastal, Provincial],
-                deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
-                    Garrison { units: 3, turns: 5 },
-                ],
+                deeds: &[Garrison { units: 3, turns: 5 }, Fortify(1)],
                 prize: Prize::Gold { amount: 1000 },
             },
         ],

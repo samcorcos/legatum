@@ -44,16 +44,10 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Swear the oath",
-                why: "Alone, each valley is small. Raise your pikes, then bind yourselves to your friends.",
+                why: "Alone, each valley is small. Wall this one, then bind yourselves to your friends.",
                 history: "Three valleys pledged mutual aid in 1291. In November 1315 the men of Schwyz and their allies beat an Austrian army at Morgarten, and in December the three renewed their pact. Historians still dispute where the battle took place.",
                 site: &[Highland, Provincial],
-                deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
-                    Friends(1),
-                ],
+                deeds: &[Friends(1), Fortify(1)],
                 prize: Prize::Gold { amount: 400 },
             },
             Mission {
@@ -94,10 +88,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "The Swiss put Massimiliano Sforza in power in Milan, and he was to pay them 40,000 ducats a year. In 1513 they beat a French army for him at Novara. He was a puppet duke, and the war was fought in his people’s country.",
                 site: &[Distant(5)],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
+                    Veterans { level: 1, units: 2 },
                     Abroad { units: 2, turns: 4 },
                 ],
                 prize: Prize::Gold { amount: 500 },
@@ -168,15 +159,11 @@ pub(super) const TREE: Tree = Tree {
                 history: "In May and June 1940 Swiss pilots and gunners fought aircraft, mostly German, that crossed the border. Under German pressure General Guisan then banned air combat. In July he ordered the army into the Alps, which left the people of the lowlands unprotected.",
                 site: &[Highland, Distant(5)],
                 deeds: &[
-                    Fortify(2),
+                    Fortify(1),
                     Rout {
                         units: 2,
                         by: None,
                         place: Place::Home,
-                    },
-                    Muster {
-                        class: Ranged,
-                        units: 2,
                     },
                 ],
                 prize: Prize::Units {

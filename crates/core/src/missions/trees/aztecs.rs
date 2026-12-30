@@ -112,15 +112,12 @@ pub(super) const TREE: Tree = Tree {
                 history: "On 5 May 1862 French troops attacked the hill forts at Puebla. Farmers from the mountains to the north, armed mostly with machetes, were first to face them. The French failed to take the hill, but took the city a year later.",
                 site: &[Highland, Frontier(6)],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
                     Rout {
                         units: 2,
                         by: Some(Melee),
                         place: Place::Anywhere,
                     },
+                    Fortify(1),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,

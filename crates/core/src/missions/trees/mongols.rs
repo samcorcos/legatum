@@ -130,15 +130,12 @@ pub(super) const TREE: Tree = Tree {
                 history: "On 18 March 1921 a few hundred Mongolian partisans under Sükhbaatar attacked the border town of Kyakhta from several sides and drove out a much larger Chinese garrison. Fires then burned much of the town. A new Mongolian government began there.",
                 site: &[Distant(6)],
                 deeds: &[
-                    Muster {
-                        class: Mounted,
-                        units: 1,
-                    },
                     Take {
                         aim: Aim::Nearest,
                         cities: 1,
                         terms: Terms::Hold(3),
                     },
+                    Raid(2),
                 ],
                 prize: Prize::Units {
                     unit: EarlyTank,
@@ -147,33 +144,20 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Raise the partisans",
-                why: "A warlord’s men hold your capital. Find a friend, and raise riders to meet him.",
+                why: "A warlord’s men hold your capital. Find a friend, and ride far to rally your people.",
                 history: "Baron Ungern, a Russian warlord, ruled from Urga, now Ulaanbaatar, and forced Mongolians into his army. When he marched north in 1921, Sükhbaatar’s cavalry broke his advance force. The Red Army helped defeat him, and in July they entered Urga together.",
                 site: &[Frontier(5)],
-                deeds: &[
-                    Friends(1),
-                    Muster {
-                        class: Mounted,
-                        units: 1,
-                    },
-                    Voyage(8),
-                ],
+                deeds: &[Friends(1), Voyage(8)],
                 prize: Prize::Building { building: Factory },
             },
         ],
         [
             Mission {
                 name: "Pay for a tank brigade",
-                why: "Your friend is fighting for its life and you are not. Send money, and raise riders.",
+                why: "Your friend is fighting for its life and you are not. Send money, and put a city to work for it.",
                 history: "During the Second World War Mongolia’s herders sold the Soviet Union nearly 485,000 horses and gave 32,000 more. Mongolians also raised the money for 53 tanks. The Soviet brigade that received them was named Revolutionary Mongolia.",
                 site: &[Provincial],
-                deeds: &[
-                    Subsidy(500),
-                    Muster {
-                        class: Mounted,
-                        units: 2,
-                    },
-                ],
+                deeds: &[Subsidy(300), Work(Gold, 4)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },

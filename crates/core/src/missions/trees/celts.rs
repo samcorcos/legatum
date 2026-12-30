@@ -30,13 +30,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They took your land and called you slaves. Burn the towns they built on it.",
                 history: "Romans flogged Boudica, widow of the Icenian king, and raped her daughters. Around AD 60 her army burned Colchester, London and St Albans. Tacitus says it took no prisoners and killed almost 70,000 people before the Romans crushed the revolt.",
                 site: &[River],
-                deeds: &[
-                    Raid(1),
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
-                ],
+                deeds: &[Raid(2)],
                 prize: Prize::Gold { amount: 400 },
             },
         ],
@@ -98,10 +92,7 @@ pub(super) const TREE: Tree = Tree {
                         by: Some(Ranged),
                         place: Place::Anywhere,
                     },
-                    Muster {
-                        class: Ranged,
-                        units: 2,
-                    },
+                    Garrison { units: 2, turns: 3 },
                 ],
                 prize: Prize::Units {
                     unit: Arquebusier,
@@ -144,15 +135,12 @@ pub(super) const TREE: Tree = Tree {
                 history: "At Easter 1916 armed rebels seized parts of Dublin and declared an Irish republic. British troops shelled the centre and ended the rising within a week, and over 180 civilians died. Few people had supported it, but opinion changed when 16 leaders were executed.",
                 site: &[Provincial],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
                     Take {
                         aim: Aim::Port,
                         cities: 1,
                         terms: Terms::Taken,
                     },
+                    Garrison { units: 2, turns: 3 },
                 ],
                 prize: Prize::Units {
                     unit: Howitzer,

@@ -81,12 +81,9 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::Lost,
                         cities: 1,
-                        terms: Terms::Keep,
+                        terms: Terms::Taken,
                     },
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
+                    Veterans { level: 1, units: 2 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
@@ -143,10 +140,7 @@ pub(super) const TREE: Tree = Tree {
                         cities: 1,
                         terms: Terms::Hold(3),
                     },
-                    Muster {
-                        class: Mounted,
-                        units: 2,
-                    },
+                    Raid(2),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::TrenchInfantry,

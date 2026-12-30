@@ -65,19 +65,16 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Win back Moscow",
-                why: "Foreign soldiers hold your city. Raise an army of townsmen and win it back.",
+                why: "Foreign soldiers hold your city. Have a town pay for an army, and win it back.",
                 history: "In 1611, with a Polish garrison in Moscow, a butcher named Kuzma Minin persuaded the townspeople of Nizhny Novgorod to pay for an army. Prince Pozharsky commanded it and besieged Moscow. The garrison surrendered in October 1612.",
                 site: &[Distant(4)],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
                     Take {
                         aim: Aim::Lost,
                         cities: 1,
                         terms: Terms::Hold(3),
                     },
+                    Work(Gold, 4),
                 ],
                 prize: Prize::Units {
                     unit: Arquebusier,
@@ -166,17 +163,10 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Hold the ruined city",
-                why: "Do not give up another street. Put every soldier you can find into this city.",
+                why: "Do not give up another street. Hold it, feed it and build up its walls.",
                 history: "At Stalingrad in 1942 soldiers fought over single houses while civilians hid in the cellars. German bombing may have killed 40,000 people. In November Soviet armies met behind the Germans and trapped about 220,000 men, the last of whom surrendered in February.",
                 site: &[River],
-                deeds: &[
-                    Garrison { units: 3, turns: 4 },
-                    Fortify(1),
-                    Muster {
-                        class: Melee,
-                        units: 1,
-                    },
-                ],
+                deeds: &[Garrison { units: 3, turns: 4 }, Fortify(1), Work(Food, 3)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
