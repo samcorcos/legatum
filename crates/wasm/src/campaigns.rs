@@ -137,10 +137,18 @@ fn plan(v: &PlayerView, explicit: &[Order], p: &mut Preview) -> &'static str {
     p.turns = plan.turns;
     p.losses = plan.losses;
     p.orders = plan.orders;
-    for o in &p.orders {
-        if let Order::SkipUnit {unit} = o && old.is_some_and(|o|o.members.contains(unit))
-            && !explicit.iter().any(|o|matches!(o,Order::SetCampaign{city,members} if *city==g.city && !members.contains(unit))) {
-            g.recovering.push(*unit);
+    for unit in plan.rests {
+        let continuous = old.is_some_and(|o| o.members.contains(&unit))
+            && !explicit.iter().any(|o| {
+                matches!(o,
+                Order::SetCampaign {city,members} if *city == g.city && !members.contains(&unit))
+            });
+        if continuous
+            && active
+                .iter()
+                .any(|u| u.id == unit && u.pos.distance(g.at) <= campaigns::RADIUS)
+        {
+            g.recovering.push(unit);
         }
     }
     if !c.visible {
@@ -272,6 +280,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Recorded German war comparison. Run with --ignored --nocapture."]
     fn campaign_order_count() {
         let (mut s, turns) = recorded();
         s.setup.rule_experiments.campaigns = true;
@@ -314,7 +323,11 @@ mod tests {
                 v.turn,
                 original.len(),
                 count,
-                session.last_orders()[&ME].len().saturating_sub(count + 1),
+                session.last_orders()[&ME]
+                    .iter()
+                    .skip(count)
+                    .filter(|o| order_unit(o).is_some())
+                    .count(),
                 plans.iter().map(|p| p.reason).collect::<Vec<_>>()
             );
         }

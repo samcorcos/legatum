@@ -4,6 +4,8 @@ use super::*;
 #[derive(Debug)]
 pub struct Plan {
     pub orders: Vec<Order>,
+    /// Deliberate holds before legality checks. A failed move or shot is never rest.
+    pub rests: Vec<UnitId>,
     pub alternatives: usize,
     pub losses: Option<(usize, usize)>,
     pub turns: Option<u32>,
@@ -156,6 +158,7 @@ pub fn plan(
         }
         return Some(Plan {
             orders: march,
+            rests: Vec::new(),
             alternatives: 0,
             losses: None,
             turns: None,
@@ -312,6 +315,7 @@ pub fn plan(
     // The locked guard is outside the roster, so the member loss budget
     // alone cannot recognise a lethal volley against the occupation.
     let needs_relief = defend
+        && view.rule_experiments.limited_wars
         && city.occupation_lock.is_some()
         && view.units.iter().any(|u| {
             u.owner == me
@@ -358,6 +362,13 @@ pub fn plan(
     let mut alternatives = 0;
     let mut tried = Vec::new();
     for (name, mut orders) in options {
+        let rests = orders
+            .iter()
+            .filter_map(|o| match *o {
+                Order::SkipUnit { unit } | Order::SleepUnit { unit, .. } => Some(unit),
+                _ => None,
+            })
+            .collect();
         let mut claimed = reserved.clone();
         for o in &mut orders {
             // The local reconstruction can see remembered defenders. Never fire
@@ -495,6 +506,7 @@ pub fn plan(
             best = Some((
                 rank,
                 Plan {
+                    rests,
                     orders: orders
                         .iter()
                         .map(|o| match o {
