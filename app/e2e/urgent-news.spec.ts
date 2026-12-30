@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
-import type { Event } from '../src/types';
+import type { Event, TurnResult } from '../src/types';
 import { openSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import { dismissInterstitials, endPlanning } from './turnActions';
@@ -34,10 +34,15 @@ async function openWithNews(page: Page, width: number, height: number, kinds: ('
       { type: 'EraEntered', player: rival.id, era: 5, first: false },
       ...wanted.map((k) => news[k]),
     ];
+    const withNews = (result: TurnResult): TurnResult => {
+      const mine = result.events_by_player?.[me];
+      return { ...result, events: [...result.events, ...events], ...(mine && { events_by_player: { ...result.events_by_player, [me]: [...mine, ...events] } }) };
+    };
     const real = client.endTurnAsync!.bind(client);
-    client.endTurnAsync = async (...args) => {
-      const out = await real(...args), mine = out.result.events_by_player?.[me];
-      return { ...out, result: { ...out.result, events: [...out.result.events, ...events], ...(mine && { events_by_player: { ...out.result.events_by_player, [me]: [...mine, ...events] } }) } };
+    // The turn's report is worked out in a `prepare` step, before the reply lands: both must see the added news.
+    client.endTurnAsync = async (orders, options) => {
+      const out = await real(orders, options && { ...options, prepare: options.prepare?.map((step) => (result, views) => step(withNews(result), views)) });
+      return { ...out, result: withNews(out.result) };
     };
   }, kinds);
 }

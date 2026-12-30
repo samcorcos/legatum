@@ -2508,7 +2508,7 @@
     },
     {
      "k": "dd",
-     "t": "Open or close the Turn report (also Turn report in This Turn). While it is open, \\[ and \\] (or its ◀ ▶) step through the last 20 turns. Lines are marked ▲ good or ▼ bad for you. Click a combat line to centre the map on it, with an arrow from the attacker when you saw where it came from."
+     "t": "Open or close the Turn report (also Turn report in This Turn). While it is open, \\[ and \\] (or its ◀ ▶) step through the last 20 turns. Lines are marked ▲ good or ▼ bad for you. This Turn names the most urgent news from last turn, such as a captured Settler or a failed order. Click a combat line to centre the map on it, with an arrow from the attacker when you saw where it came from."
     },
     {
      "k": "dt",
