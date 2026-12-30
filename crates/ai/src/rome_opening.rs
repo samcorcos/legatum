@@ -80,7 +80,7 @@ impl Planner<'_> {
         let ranged_garrison = v
             .units
             .iter()
-            .any(|u| u.owner == city.owner && u.pos == city.pos && u.military && u.ranged > 0);
+            .any(|u| u.ranged > 0 && crate::analysis::defends_city(v, u, city));
         if ranged_garrison {
             if staged_close < 3 {
                 return false;
@@ -467,6 +467,17 @@ mod tests {
         archer.pos = off(10, 8);
         view.units.push(archer);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        planner.difficulty = AiDifficulty::Hard;
+        planner.choose_rome_opening();
+        assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
+
+        // The same Archer of the city owner's ally, at War with Rome, counts the same.
+        let mut ally = view.clone();
+        ally.units.iter_mut().find(|u| u.id.0 == 99).unwrap().owner = PlayerId(3);
+        let mut war = ally.diplomacy.relations[0].clone();
+        war.b = TeamId(3);
+        ally.diplomacy.relations.push(war);
+        let mut planner = Planner::new(&ally, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
         planner.difficulty = AiDifficulty::Hard;
         planner.choose_rome_opening();
         assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));

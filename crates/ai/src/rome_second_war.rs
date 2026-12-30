@@ -67,7 +67,8 @@ impl Planner<'_> {
             .units
             .iter()
             .filter(|unit| {
-                unit.owner == city.owner && unit.military && unit.pos.distance(city.pos) <= 4
+                (unit.owner == city.owner && unit.military && unit.pos.distance(city.pos) <= 4)
+                    || crate::analysis::defends_city(self.view(), unit, city)
             })
             .count()
     }
@@ -395,7 +396,7 @@ impl Planner<'_> {
             .view()
             .units
             .iter()
-            .any(|unit| unit.pos == pos && unit.military && unit.owner == owner);
+            .any(|unit| crate::analysis::defends_city(self.view(), unit, city));
         if self.faction == Faction::Rome && hp > 40 && wing.len() == 1 && wing[0].4 > 15 {
             return;
         }
