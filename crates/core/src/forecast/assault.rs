@@ -675,11 +675,7 @@ fn exposed_after_capture(view: &PlayerView, city: &CityView, att: &UnitView, hp:
     if hp <= 0
         || city.occupation_lock.is_none()
         || super::sacks_city(view, city)
-        || (!view.rule_experiments.limited_wars
-            && view
-                .players
-                .iter()
-                .any(|p| p.id == city.owner && p.cities == 1))
+        || !view.rule_experiments.limited_wars
     {
         return false;
     }
@@ -817,7 +813,8 @@ pub(super) fn project(
     let can_capture = !ranged || others.iter().any(|h| !h.ranged);
     let liberated_to = garrison
         .filter(|u| {
-            u.owner == city.owner
+            view.rule_experiments.limited_wars
+                && u.owner == city.owner
                 && out.garrison == Some(0)
                 && out.supporters.iter().all(|hp| *hp == 0)
                 && !out.captured
