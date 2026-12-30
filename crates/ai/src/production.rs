@@ -6259,7 +6259,22 @@ impl Planner<'_> {
         } else {
             0
         };
+        // The Silk Road: Gold for each Mongol city these roads would newly join to another.
+        let silk_road = if self.faction == Faction::Mongols
+            && !off.contains(legatum_core::experiments::FactionRule::MongolsSilkRoad)
+        {
+            let me = self.view().me;
+            let own = |o: &CityView| o.owner == me && near(o.pos);
+            let unpaid = |o: &CityView| o.detail.as_ref().is_some_and(|d| !d.silk_road);
+            let cities = &self.view().cities;
+            let joined = cities.iter().filter(|o| own(o) && unpaid(o)).count() as i32;
+            let here = i32::from(unpaid(c) && cities.iter().any(own));
+            30 * data::SILK_ROAD_GOLD * (joined + here)
+        } else {
+            0
+        };
         30 + 10 * others.min(6)
+            + silk_road
             + self.knobs.military
             + warlike_value
             + tambos_bonus

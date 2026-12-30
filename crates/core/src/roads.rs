@@ -448,6 +448,47 @@ pub fn commercial_components_from(
     components
 }
 
+/// Whether roads join `city` to another working city of its empire. The roads alone count, as in
+/// `CommercialSight::physical_components`: War, borders and raiders don't break the link.
+pub fn joined_to_own_city(state: &GameState, city: &crate::state::City) -> bool {
+    let map = &state.map;
+    if !map.is_road(city.pos) {
+        return false;
+    }
+    let active = |c: &crate::state::City| {
+        !c.razing && c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c)
+    };
+    let goals: Vec<Hex> = state
+        .cities_of(city.owner)
+        .filter(|c| c.id != city.id && map.is_road(c.pos) && active(c))
+        .map(|c| c.pos)
+        .collect();
+    if goals.is_empty() || !active(city) {
+        return false;
+    }
+    let mut seen = crate::bitset::BitSet::new(map.len());
+    let mut pending = std::collections::VecDeque::from([city.pos]);
+    seen.set(map.index(city.pos).expect("a city stands on the map"));
+    while let Some(h) = pending.pop_front() {
+        let road = map.get(h).map_or(0, |t| t.road);
+        for (d, next) in h.neighbors().into_iter().enumerate() {
+            if road & (1 << d) == 0 {
+                continue;
+            }
+            if goals.contains(&next) {
+                return true;
+            }
+            if let Some(i) = map.index(next)
+                && !seen.get(i)
+            {
+                seen.set(i);
+                pending.push_back(next);
+            }
+        }
+    }
+    false
+}
+
 /// Gold and strategic goods can use any active city at either end.
 pub fn commercial_connected(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
     commercial_connected_inner(state, a, b, None)

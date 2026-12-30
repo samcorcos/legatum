@@ -963,6 +963,9 @@ pub struct CityDetail {
     /// Net Food change from the road network, included in yields.
     #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
     pub shared_food: i32,
+    /// The Mongols' Silk Road pays here this turn (`economy::silk_road`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silk_road: bool,
     /// The owner took this city from another founder, so a Raze control is relevant.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub captured: bool,
@@ -3134,6 +3137,7 @@ enum BuildMode {
 fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
     CityDetail {
         shared_food: 0,
+        silk_road: false,
         captured: c.founder != c.owner,
         original_capital: c.original_capital,
         former_owner: (c.founder != c.owner).then(|| crate::rules::cities::former_owner(state, c)),
@@ -5088,6 +5092,7 @@ fn city_detail(
     };
     CityDetail {
         shared_food,
+        silk_road: economy::silk_road(state, c),
         captured: c.founder != c.owner,
         original_capital: crate::rules::cities::is_original_capital(state, c),
         former_owner: (c.founder != c.owner).then(|| crate::rules::cities::former_owner(state, c)),

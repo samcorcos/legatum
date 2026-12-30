@@ -580,6 +580,7 @@ fn ui_rules_match_core() {
         },
         "mountedMoves": data::MOUNTED_MOVES,
         "mongolWallsReason": data::MONGOL_WALLS_REASON,
+        "silkRoadGold": legatum_core::data::SILK_ROAD_GOLD,
         "mongolsHorseCostPercent": legatum_core::economy::MONGOLS_HORSE_COST_PERCENT,
         "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
         "russiaConscriptionCostPercent": data::RUSSIA_CONSCRIPTION_COST_PERCENT,

@@ -418,7 +418,7 @@ ALWAYS_ON = {
     "swiss_unit_upkeep", "swiss_capture_bounty", "india_food", "india_network", "india_close_cities",
     "india_corruption", "byzantium_tagmatic",
     "celts_barbarian_peace", "mongols_moves",
-    "mongols_commerce", "mongols_keshig", "mongols_no_terrain",
+    "mongols_silk_road", "mongols_keshig", "mongols_no_terrain",
     "sparta_veterans", "sparta_no_wounds", "sparta_phalanx", "sparta_premium",
     "athens_lyceum", "athens_ruins", "athens_weak_markets", "aztecs_flower_wars",
     "aztecs_no_horses",
