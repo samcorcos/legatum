@@ -499,9 +499,9 @@ fn a_city_freed_on_the_last_turn_is_not_kept() {
     assert!(s.units_at(at).any(|u| u.owner == C), "the guard stays");
 }
 
-/// Guns destroy an occupied city instead of freeing it, so an ally's guns do too: a conquest.
+/// An ally's guns neither free an occupied city nor destroy it: they stop at its last population.
 #[test]
-fn an_allys_guns_can_still_destroy_it() {
+fn an_allys_guns_leave_its_last_population() {
     let mut w = beaten();
     let city = w.b[1];
     let _ = relief(&mut w.s, city);
@@ -517,6 +517,6 @@ fn an_allys_guns_can_still_destroy_it() {
         target: at,
     };
     let (s, _) = turn(&w.s, &[(C, shot)]);
-    assert!(!s.cities.contains_key(&city));
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 1);
+    assert_eq!(s.cities[&city].population, 1);
+    assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 0);
 }
