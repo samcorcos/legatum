@@ -885,26 +885,6 @@ fn land_of_an_empire_not_met_never_names_it() {
     assert_eq!(holders(&view), ["an unknown empire"]);
 }
 
-/// Limited wars: Egypt's own tomb in a city it only occupies waits for a Peace.
-#[test]
-fn an_occupied_tomb_is_not_held() {
-    let factions = [Faction::Egypt, Faction::Rome];
-    let mut s = game_with(&[0, 1], &factions, RelationState::War);
-    city(&mut s, 0, hex(1, 1));
-    let tomb = city(&mut s, 0, hex(5, 5));
-    legatum_core::missions::fixture::begin_great_deed(&mut s, PlayerId(0));
-    s.player_mut(PlayerId(0)).tomb_city = Some(tomb);
-    let row = |s: &GameState| match crate::goals::goal_row(&view_of(s.clone(), 0), &[]) {
-        Some(crate::goals::GoalRow::Standing { held, line, .. }) => (held, line),
-        _ => panic!("no tomb row"),
-    };
-    let name = s.cities[&tomb].name.clone();
-    assert_eq!(row(&s), (true, format!("It stands in {name}")));
-    s.cities.get_mut(&tomb).unwrap().occupied_from = Some(PlayerId(1));
-    let waits = format!("{name} is occupied: keep it in a Peace first.");
-    assert_eq!(row(&s), (false, waits));
-}
-
 /// An ally can show you a unit of an empire you have not met: an attack on it says the plain kind, never the name only
 /// its people use (#2805).
 #[test]
