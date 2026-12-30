@@ -305,7 +305,7 @@ impl OpponentAssessments {
 }
 
 fn unit_power(unit: &UnitView) -> i32 {
-    crate::supply::power(unit)
+    crate::threat::unit_power(unit)
 }
 
 /// One inexpensive flood fill per rival per refresh. This certifies only known land routes;

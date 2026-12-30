@@ -705,7 +705,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (upgradeIdx >= 0) {
         spend ??= pendingSpend(view, orders, orderErrors ?? []);
         const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, upgradeIdx);
-        const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines, bal.steel, bal.munitions, bal.microchips);
+        const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.stock);
         if (upgradeSaves(view, u, liveTarget)) continue;
       }
       ids.add(u.id);
@@ -935,11 +935,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   // On the 3D table, switching animations on or off ends a glide under way, and otherwise leaves the view where the player has it.
   const focused = useRef<typeof focus>(null);
+  const manuallyFramed = useRef(false);
   // The shimmer on the city a mission's button leads to: which request it answers, and when it was first drawn.
   const shimmer = useRef({ seq: 0, at: -Infinity });
   useEffect(() => {
     if (!focus || (cam.current.table && focused.current === focus)) return;
     focused.current = focus;
+    manuallyFramed.current = false;
     const start = startCamera();
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');
@@ -1018,6 +1020,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // A click can open the left panel over its own unit. Once selection/focus motion settles,
   // reveal the unit and its adjacent destinations; resize follows the same measured HUD bounds.
   useEffect(() => {
+    manuallyFramed.current = false;
     if (!selection || !view) return;
     const at = selection.kind === 'unit' ? view.units.find((u) => u.id === selection.id)?.pos
       : view.cities.find((c) => c.id === (selection.kind === 'air'
@@ -1080,10 +1083,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // layout change must not recenter a wheel gesture or a return to 2D.
     let inspection = canvas.hasAttribute('data-inspection');
     const observer = new ResizeObserver(entries => {
+      // The 3D buttons resize the minimap and sometimes the selection dock too.
+      // Keep the player's framing across panel changes, but adapt to a new viewport.
+      const resized = entries.some(e => e.target === canvas);
       const changed = inspection !== canvas.hasAttribute('data-inspection');
       inspection = canvas.hasAttribute('data-inspection');
-      if (changed && !entries.some(e => e.target === canvas)) cancelPending();
-      else schedule();
+      if (changed && !resized) cancelPending();
+      else if (resized || !manuallyFramed.current) schedule();
     });
     observer.observe(canvas);
     for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses')) observer.observe(el);
@@ -1256,6 +1262,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const unregister = registerMapCamera({
       viewport: () => ({ ...visibleCamera(), w: size.current.w, h: size.current.h }),
       center: (x, y, smooth) => {
+        manuallyFramed.current = true;
         const from = startCamera();
         if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled) || Math.hypot(x - from.x, y - from.y) < 1) {
           jumpTo({ x, y });
@@ -1903,6 +1910,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // A held key displaced by another driver (e.g. snap or pointer takeover) must not reclaim
       // the camera on OS auto-repeat; require a fresh keydown press instead.
       if (e.repeat || held.has(k)) return;
+      manuallyFramed.current = true;
       takeOver(way, e.timeStamp);
       if (!cameraDriver.is(keyToken)) {
         counted = e.timeStamp;
@@ -2036,6 +2044,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
+    manuallyFramed.current = true;
     if (cam.current.table && !tableStill()) {
       const c = cam.current, seen = { ...startCamera(), table: visibleCamera().table ?? c.table }, now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
       // It takes over from a glide or a held key where the player sees the view, and holds the ground they see under the pointer.
@@ -2192,6 +2201,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // Only a camera that moved needs a redraw: a plain mouse move over the map changes nothing drawn by itself.
     const c = cam.current;
     if (result.camera.x !== c.x || result.camera.y !== c.y || result.camera.zoom !== c.zoom) {
+      manuallyFramed.current = true;
       Object.assign(c, result.camera);
       dirty.current = true;
     }

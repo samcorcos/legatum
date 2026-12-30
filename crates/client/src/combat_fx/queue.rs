@@ -271,9 +271,18 @@ fn engagements(
                 }
             }
             Event::CityCaptured { from, to: by, .. }
-            | Event::CityLiberated { from, to: by, .. }
+            | Event::CityLiberated {
+                from, by: Some(by), ..
+            }
+            | Event::CityLiberated {
+                from,
+                to: by,
+                by: None,
+                ..
+            }
             | Event::CityRazed { from, by, .. } => {
                 g.mine |= team.contains(from) || team.contains(by);
+                g.mine |= matches!(e, Event::CityLiberated { to, .. } if team.contains(to));
                 g.loss |= team.contains(from) && !team.contains(by);
                 // The unit that walks in to take it plays in its beat.
                 g.units.extend(events.iter().filter_map(|m| match m {

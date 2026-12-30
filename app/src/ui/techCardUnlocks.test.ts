@@ -30,9 +30,9 @@ describe('tech card effect icons', () => {
     expect(fusion.join()).not.toMatch(/Coal|Oil|Stock Exchanges|Research Labs/);
 
     const steamIndia = techCardUnlocks(research, 'SteamPower', 'India', true).map((e) => e.label);
-    expect(steamIndia).toContain('Improved Iron deposits supply +2 Iron');
+    expect(steamIndia).toContain('Each improved Iron deposit gives 2 more Iron a turn');
     const steamGermany = techCardUnlocks(research, 'SteamPower', 'Germany', true).map((e) => e.label);
-    expect(steamGermany).toContain('Improved Iron deposits supply +4 Iron');
+    expect(steamGermany).toContain('Each improved Iron deposit gives 4 more Iron a turn');
   });
 
   it('Fusion Power card shows and explains the Coal and Oil waiver for Stock Exchanges', () => {
@@ -121,7 +121,7 @@ describe('faction-accurate tech cards', () => {
     expect(techHasBenefit('Mongols', 'Masonry')).toBe(true);
     // The Nile: Egypt has no Production, so Bronze Working's Workshop does nothing for it: Egypt skips it.
     // Chivalry lost the Castle to Walls levels (rules 58); the Aztecs cannot ride, so they skip it until it gets an Aztec benefit (asked Sam, 2026-11-25).
-    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Egypt AssemblyLine', 'Aztecs Chivalry', 'Inca Currency', 'Inca Banking']);
+    const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Aztecs Chivalry', 'Inca Currency', 'Inca Banking']);
     // Egypt's cards drop the lines that only add Production.
     expect(techCardUnlocks(research, 'Masonry', 'Egypt')).toEqual([]);
     // ...and its building and wonder tiles drop their Production yield (the Marib Dam' +1 Production).
@@ -129,7 +129,8 @@ describe('faction-accurate tech cards', () => {
       yields: { food: 0, production: 1, gold: 0, science: 0 }, city_strength: 0, unit_strength: 0, upgrade_cost: null }] } as unknown as ResearchView;
     expect(techCardUnlocks(pyramids, 'Masonry', 'Egypt')[0].yields).toEqual([]);
     expect(techCardUnlocks(pyramids, 'Masonry', 'India')[0].yields).toEqual([['production', 1]]);
-    expect(techCardUnlocks(research, 'Guilds', 'Egypt').map((u) => u.label)).not.toContain('+1 Production for each Workshop, Forge and Factory');
+    expect(techCardUnlocks(research, 'Guilds', 'Egypt').map((u) => u.label)).toContain('+1 Gold for each Market and Bank');
+    expect(techCardUnlocks(research, 'AssemblyLine', 'Egypt').map((u) => u.label)).toContain('+1 Gold for each Bank and Stock Exchange');
     for (const faction of FACTIONS) for (const tech of TECHS) expect(techHasBenefit(faction, tech), `${faction} ${tech}`).toBe(!noBenefit.has(`${faction} ${tech}`));
     // Industry (Beta) has its own tree: Egypt needs Workshops for their goods, and Fusion Power is Production only.
     const noIndustryBenefit = new Set<string>(['Egypt FusionPower', 'Aztecs Chivalry', 'Inca Currency', 'Inca Banking']);
@@ -149,21 +150,21 @@ describe('a tech card states a unit once', () => {
   const cardOf = (tech: Parameters<typeof techCardUnlocks>[1], faction: Faction) =>
     techCardUnlocks({ unlocks: unitsOf(tech).map((unit) => unlockOf(tech, unit, faction)) } as ResearchView, tech, faction);
 
-  it('gives the same supply on the Tank row and hover, under the active rules', () => {
+  it('gives the same cost on the Tank row and hover, under the active rules', () => {
     const tech = 'ArmouredWarfare';
     const view = { unlocks: [unlockOf(tech, 'Tank', 'India')] } as ResearchView;
     for (const industry of [false, true]) {
       const row = techCardUnlocks(view, tech, 'India', industry).find((u) => u.label === 'Tank')!;
-      expect(row.supply).toBe(industry ? 'Uses 1 Machines' : 'Uses 1 Oil');
-      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? expect.stringMatching(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/) : row.supply });
+      expect(row.supply).toBe(industry ? 'Costs 10 Machines' : 'Costs 10 Oil');
+      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? 'Costs 10 Machines. Build in a city with a working Factory.' : row.supply });
     }
   });
 
-  it('keeps both supplies apart from the aircraft’s own rule', () => {
+  it('keeps the cost apart from the aircraft’s own rule', () => {
     const tech = 'StealthTechnology';
     const view = { unlocks: [unlockOf(tech, 'StealthFighter', 'India')] } as ResearchView;
     const row = techCardUnlocks(view, tech, 'India', true).find((u) => u.label === 'Stealth Fighter')!;
-    expect(row.supply).toBe('Uses 1 Microchip');
+    expect(row.supply).toBe('Costs 10 Microchips');
     expect(row.notes.join(' ')).not.toContain('Silicon');
     expect(unlockHover(row, 'India', true)).toMatchObject({
       supply: expect.stringContaining(row.supply!), rule: expect.any(String),
@@ -175,15 +176,16 @@ describe('a tech card states a unit once', () => {
     const ranged = (unit: UnitKind) => `${unitStatsFor('India', unit).ranged} ranged`;
     expect(card.map((u) => u.label)).toEqual(['Stealth Bomber', 'Stealth Fighter', 'Hangars hold 3 aircraft']);
     const row = (name: string) => card.find((u) => u.label === name)!;
-    expect([row('Stealth Fighter').strength, ...row('Stealth Fighter').notes]).toEqual([ranged('StealthFighter'), 'strikes 7 tiles, guards 7', 'uses Silicon']);
-    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes and scouts anywhere on the map; only Stealth Fighters stop it', 'uses Silicon']);
+    expect([row('Stealth Fighter').strength, ...row('Stealth Fighter').notes]).toEqual([ranged('StealthFighter'), 'strikes 7 tiles, guards 7']);
+    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes and scouts anywhere on the map; only Stealth Fighters stop it']);
+    expect([row('Stealth Fighter').supply, row('Stealth Bomber').supply]).toEqual(['Costs 10 Silicon', 'Costs 10 Silicon']);
     expect([row('Stealth Fighter').upgradeFrom, row('Stealth Bomber').upgradeFrom]).toEqual(['Jet Fighter', 'Jet Bomber']);
     expect(card.some((u) => /can upgrade/.test(u.label))).toBe(false);
   });
 
   it('keeps a rule with no unit on the card as a rule', () => {
     expect(techCardUnlocks(research, 'StealthTechnology', 'India').map((u) => u.label)).toEqual([
-      'Stealth aircraft use Silicon instead of Oil', 'Hangars hold 3 aircraft',
+      'Stealth aircraft cost Silicon instead of Oil', 'Hangars hold 3 aircraft',
       'Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city',
       'Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them',
     ]);

@@ -47,7 +47,7 @@ Legend: **P** = run freely in parallel · **C** = coordinate shared boundary · 
 | Loop pair | Mode | Coordination rule |
 | --- | :---: | --- |
 | **Loops 1 + 2 + 5 + 7** | **P** | Run these loops concurrently when capacity allows (isolated worktrees; coordinate GPU windows if Loop 6 is timing). |
-| **Loops 2 & 3** | **C** | Share `crates/ai/` and `crates/sim/tests/pins.json`. Claim individual files (diplomacy PRs often touch `crates/ai/src/search/win_plan.rs`) and serialize final merge and pin refresh. |
+| **Loops 2 & 3** | **C** | Share `crates/ai/`. Claim individual files (diplomacy PRs often touch `crates/ai/src/search/win_plan.rs`). |
 | **Loop 4 with Loops 2 or 3** | **B** | Prototype and test Loop 4 rules changes in parallel, then merge rules in **batches** (`RULES_VERSION` bump once per batch). Pause new Loop 2/3 confirmation baselines while a rules batch is landing, then re-baseline once on the merged batch. |
 | **Loop 6 with Loops 5 or 7** | **C** | Loop 6 needs exclusive **idle-GPU timing windows** on the measurement host. Do not run concurrent 3D renders (Loop 5) or headless Chromium screenshot suites (Loop 7) during a hardware timing run. |
 | **Within Loop 7** | **C** | Audit and fix disjoint UI surfaces in parallel (one ledger file per surface under `docs/status/ui-audit/` prevents ledger conflicts). Serialize edits to shared hubs (`app/src/ui/CityPanel.tsx`, `app/src/store.ts`, shared CSS). |
@@ -58,7 +58,7 @@ Legend: **P** = run freely in parallel · **C** = coordinate shared boundary · 
 When the maintainer asks *"I have a lot of tokens available, what loops can I run?"* (or similar), **do not guess from memory**. Inspect live repository state first, then answer in plain English with concrete outcomes and a recommended parallel batch:
 
 1. **Check live state (run in parallel):**
-   - Open PRs and active `lane:*` / `claimed:*` labels (`gh pr list --state open`, checking especially whether a `lane:core` rules batch is currently landing).
+   - Open PRs and active `lane:*` / `claimed:*` labels (`gh pr list --state open`, and claimed issues with the files their ownership comments name, checking especially whether a `lane:core` rules batch is currently landing).
    - Recent `origin/master` commits (`git log -n 20 --oneline origin/master`) to see what just changed in rules, AI, UI, art, or perf.
    - Open high-priority issues and seed tickets (e.g. `Hard AI`, `Performance`, `lane:ui`, `needs-design-review`, and Loop 1 feeder tickets).
    - Current ledgers and status docs: [`docs/status/state-of-the-ai.md`](../../status/state-of-the-ai.md), [`docs/status/faction-ratchet-ledger.md`](../../status/faction-ratchet-ledger.md), [`docs/status/perf-surface.md`](../../status/perf-surface.md), and any `docs/status/ui-audit/` entries.
@@ -89,4 +89,4 @@ The lead of a long task with many parts ("keep working until...", "handle all th
 
 ## Retired review heartbeats
 
-Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28). The hourly [check-in](check-in.md) is different: it moves a thread's own task forward and does not look for other agents' work to review.
+Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a commit or RFC is ready, before a new PR opens; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28). The hourly [check-in](check-in.md) is different: it moves a thread's own task forward and does not look for other agents' work to review.

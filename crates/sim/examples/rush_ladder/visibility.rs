@@ -228,6 +228,8 @@ mod tests {
             by: PlayerId(2),
             at: legatum_core::Hex { q: 0, r: 0 },
             original_capital: false,
+            food: None,
+            bombed: false,
             sack_gold: None,
             camp: None,
             ordered,
@@ -259,6 +261,7 @@ mod tests {
         let mut after = before.clone();
         after.cities.get_mut(&id).unwrap().owner = PlayerId(2);
         let capture = Event::CityCaptured {
+            food: None,
             city: id,
             from: PlayerId(0),
             to: PlayerId(2),

@@ -29,6 +29,7 @@ fn standing(v: &mut PlayerView, vp: u32, target: u32) {
         vp,
         target,
         victory_hold: None,
+        fought: true,
     }]
     .into();
 }
@@ -120,8 +121,22 @@ fn veterans_retire_for_the_mission_that_asks_for_them_and_never_without_it() {
 #[test]
 fn retirement_retires_the_ready_veterans_as_they_arrive_and_takes_the_weakest() {
     let lv = RETIRE_LEVEL;
-    // Fewer veterans in total than owed: nothing is retired (a part-retired guard scores nothing).
+    // Fewer veterans than owed and nobody in training: nothing is retired yet.
     assert!(retired(&sparta(70, 15, 17, 0, &[lv, lv + 1])).is_empty());
+    // With a third soldier one level short, the two who qualify go now.
+    let mut v = sparta(70, 15, 17, 0, &[lv, lv + 1, lv - 1]);
+    v.actions
+        .retire
+        .as_mut()
+        .unwrap()
+        .veterans
+        .retain(|x| x.level >= lv);
+    let mut gone = retired(&v);
+    gone.sort();
+    assert_eq!(gone, vec![UnitId(10), UnitId(11)]);
+    // Without the mission under way nothing is kept, so nobody goes.
+    v.missions.clear();
+    assert!(retired(&v).is_empty());
     // Three veterans in total, three owed, only one standing in the shrine city: that one goes
     // now, the rest follow as they arrive.
     let mut v = sparta(70, 15, 17, 0, &[lv, lv, lv]);
@@ -679,6 +694,7 @@ fn with_rival(mut v: PlayerView, rival_vp: u32) -> PlayerView {
         vp: rival_vp,
         target: s[0].target,
         victory_hold: None,
+        fought: true,
     });
     v.standings = s.into();
     v
@@ -731,4 +747,101 @@ fn the_playbook_keeps_settling_after_the_call_unless_the_goal_decides_the_hold()
     let mut p = planner(&at_target);
     p.decisions.celts_playbook = wild;
     assert!(!p.wild_allows_settling());
+}
+
+#[test]
+fn the_forecast_for_retiring_counts_the_experience_still_missing() {
+    let lv = RETIRE_LEVEL;
+    let turns = |levels: &[u8], xp: Option<u32>, agoge: bool| {
+        let mut v = sparta(70, 15, 17, 0, levels);
+        for u in v.units.iter_mut().filter(|u| u.level + 1 >= lv) {
+            u.xp = xp;
+        }
+        if !agoge {
+            v.actions.retire.as_mut().unwrap().shrines.clear();
+        }
+        retire_turns(&v, |_| false).unwrap()
+    };
+    let ready = turns(&[lv, lv, lv], Some(90), true);
+    let near = turns(&[lv - 1, lv - 1, lv - 1], Some(80), true);
+    let far = turns(&[lv - 1, lv - 1, lv - 1], Some(46), true);
+    assert!(ready < near && near < far, "{ready} {near} {far}");
+    // A qualified veteran needs no more training, whatever we know of his experience.
+    assert_eq!(turns(&[lv, lv, lv], None, true), ready);
+    // Two veterans and nobody behind them: the third starts from the Agoge.
+    assert_eq!(turns(&[lv, lv], Some(90), true), far);
+    // Soldiers can train while the Agoge is built; a recruit has to wait for it.
+    assert_eq!(turns(&[lv - 1, lv - 1, lv - 1], Some(46), false), far);
+    assert_eq!(turns(&[lv, lv], Some(90), false), far + AGOGE_BUILD_TURNS);
+}
+
+/// One qualified veteran in city 1 and two soldiers one level short with `xp` each.
+fn one_ready(xp: u32) -> PlayerView {
+    let lv = RETIRE_LEVEL;
+    let mut v = sparta(70, 15, 17, 0, &[lv, lv - 1, lv - 1]);
+    for u in v.units.iter_mut().filter(|u| u.level + 1 == lv) {
+        u.xp = Some(xp);
+    }
+    let r = v.actions.retire.as_mut().unwrap();
+    r.veterans.retain(|x| x.level >= lv);
+    v
+}
+
+#[test]
+fn a_veteran_retires_first_only_while_the_others_can_still_follow() {
+    let mut v = one_ready(80);
+    v.turn_limit = Some(v.turn + 20);
+    assert_eq!(retired(&v), [UnitId(10)]);
+    // Too far from level 3 for the turns left: he would be spent for nothing.
+    let mut v = one_ready(46);
+    v.turn_limit = Some(v.turn + 20);
+    assert!(retired(&v).is_empty());
+    // Soldiers learn far more slowly at Peace, so the same class needs more turns.
+    let at_peace = |turns: u32| {
+        let mut v = one_ready(80);
+        v.diplomacy.legacy = false;
+        v.turn_limit = Some(v.turn + turns);
+        retired(&v)
+    };
+    assert!(at_peace(20).is_empty());
+    assert_eq!(at_peace(60), [UnitId(10)]);
+}
+
+#[test]
+fn hard_sparta_keeps_a_last_defender_until_retiring_him_wins() {
+    let hard = |v: &PlayerView| {
+        crate::goal_actions::goal_actions_hard(v)
+            .into_iter()
+            .filter(|o| {
+                matches!(
+                    o,
+                    Order::Action {
+                        action: Action::RetireVeteran { .. }
+                    }
+                )
+            })
+            .count()
+    };
+    let threatened = |mut v: PlayerView| {
+        v.units.retain(|u| u.id != UnitId(90));
+        for u in v.units.iter_mut().filter(|u| u.id.0 == 11 || u.id.0 == 12) {
+            u.pos = off(3, 10);
+        }
+        ViewBuilder { view: v }
+            .unit(50, ENEMY, UnitKind::Spearman, off(5, 3))
+            .build()
+    };
+    let v = threatened(one_ready(80));
+    assert_eq!(hard(&v), 0);
+    // Two retired already, and this one takes us to the target.
+    let mut v = threatened(one_ready(80));
+    v.actions.retire.as_mut().unwrap().retired = 2;
+    standing(&mut v, 16, 17);
+    for d in v.missions.iter_mut().flat_map(|m| &mut m.deeds).skip(1) {
+        d.done = true;
+    }
+    assert_eq!(hard(&v), 1);
+    // The same mission, but its points do not reach the target: he stays.
+    standing(&mut v, 16, 30);
+    assert_eq!(hard(&v), 0);
 }

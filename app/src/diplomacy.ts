@@ -99,6 +99,17 @@ export function peacefulAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owne
   return null;
 }
 
+/** The ally's city at a hex (never a teammate's). Allied units pass through it and can't stop there. */
+export function allyCityAt(v: PlayerView, h: Hex) {
+  return v.cities.find((c) => hexEq(c.pos, h) && relationWith(v, v.players.find((p) => p.id === c.owner)?.team ?? -1)?.state === 'Alliance') ?? null;
+}
+
+/** Why a move can't end in the ally's city at a hex (core `units.rs::allied_city_destination`). Attacking an ally stays a choice made in Diplomacy. */
+export function allyCityRefusal(v: PlayerView, h: Hex): string | null {
+  const city = allyCityAt(v, h);
+  return city && `Allied units can pass through ${city.name} but can't stop there.`;
+}
+
 /**
  * A military unit or city of another team at Peace (or under a treaty) that a ranged attack could
  * hit once War is declared. Lone civilians can't be shot, so they never prompt a declaration.

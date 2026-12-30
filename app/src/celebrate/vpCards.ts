@@ -94,7 +94,7 @@ export function vpNext(view: PlayerView): VpNext | null {
     .flatMap((city) => mine.map((m) => ({ city, from: m.name, d: distance(m.pos, city.pos) })))
     .sort((a, b) => a.d - b.d)[0];
   const owner = (id: PlayerId) => unmetTeam(view, view.players.find((p) => p.id === id)?.team ?? -1) ? UNKNOWN_EMPIRE : empireOfPlayer(view, id);
-  return { eyebrow: 'Rival capitals', worth: '1 VP each', title: view.diplomacy?.limited ? 'Keep a rival’s original capital at Peace' : 'Take a rival’s original capital',
+  return { eyebrow: 'Rival capitals', worth: '1 VP each', title: 'Keep a rival’s original capital at Peace',
     rule: near ? `Nearest known: ${near.city.name} (${owner(near.city.original_capital_of!)}), ${near.d} ${near.d === 1 ? 'tile' : 'tiles'} from your city ${near.from}.`
       : 'No rival capital on your map yet: explore to find them.' };
 }

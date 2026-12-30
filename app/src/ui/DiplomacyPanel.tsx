@@ -336,9 +336,9 @@ export function DiplomacyPanel() {
                 {/* Where it is (nearest city, Show on map) sits on its own page, not on every row of the list. */}
                 {/* Our recent offers it turned down or let lapse, for a few turns after. */}
                 {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}{o.why && <><br />{o.why}</>}</p>)}
-                {/* Public record: an empire that broke an alliance, and how long its victim refuses it. */}
+                {/* Show who committed a betrayal and how long the other team refuses an Alliance. */}
                 {betrayalsBy(view, s.team).filter((b) => isTeamAlive(view, b.against)).map((b) => <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
-                  Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won't ally until turn {b.until}
+                  Betrayal on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won't ally until turn {b.until}
                 </p>)}
               </li>;
             })}
@@ -404,22 +404,9 @@ export function DiplomacyPanel() {
               {relationText(relation, view).map((line) => <p key={line} className={line.startsWith('Protected until') ? 'diplomacy-protected' : undefined}><Amounts text={line} /></p>)}
               {!unmet && relation?.state !== 'War' && tradeRoadLines(view, team).map((line) => <p key={line} data-testid="trade-road-missing">{line}</p>)}
               {activeFoodLines(view, team).map((line, i) => <p key={`food-${i}`} data-testid="active-food-deal"><Amounts text={line} /></p>)}
-              {activeTradeLines(view, team).map(({ sending, kind, text, renewable }, i) =>
-                <p key={`${kind}-${i}`} className={`diplomacy-gpt-deal ${sending ? 'cost' : 'gain'}`} data-testid={`active-${kind}-deal`}>
+              {activeTradeLines(view, team).map(({ sending, text }, i) =>
+                <p key={`gpt-${i}`} className={`diplomacy-gpt-deal ${sending ? 'cost' : 'gain'}`} data-testid="active-gpt-deal">
                   <span className="for-you-mark" aria-hidden="true">{sending ? '−' : '+'}</span>{' '}<Amounts text={text} />
-                  {renewable && !view.finished && dealsOn(view) && relation.state !== 'War' && (
-                    <>
-                      {' '}
-                      <button
-                        type="button"
-                        className="link"
-                        data-testid="active-deal-renew"
-                        onClick={() => openDeal(team, 'Trade', null, 0, [{ resource: renewable.resource, amount: -renewable.amount }])}
-                      >
-                        Renew
-                      </button>
-                    </>
-                  )}
                 </p>)}
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}
               {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, withThe(empireTitle(view, team)))}</p>}

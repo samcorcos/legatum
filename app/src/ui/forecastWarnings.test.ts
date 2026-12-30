@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
-import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
+import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, guardLine, liberationLine, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
+import { withThe } from '../resources';
 import { damage, exactOdds, siegeCover, wallDamagePercent } from '../combat';
 import { attacksInMelee, BUILT_IN_SIEGE_NOTE, builtInSiege, itemName, UNIT_KINDS, unitStatsFor } from '../data';
 import { forecastModel } from './ForecastCard';
@@ -56,20 +57,22 @@ beforeEach(async () => {
   city.detail!.idle_production_waste = 3;
 });
 
-it('warns of an empire’s last city, and under Limited wars only when a Celtic sack takes it', () => {
+it('warns of an empire’s last city only when a Celtic sack takes it', () => {
   const foe = view.players.find((p) => p.team !== view.team)!;
-  const target = { ...city, id: 900, owner: foe.id, founder: foe.id, original_capital: false, occupied_from: undefined } as CityView;
+  const target = { ...city, id: 900, owner: foe.id, founder: foe.id, original_capital: false, occupied_from: undefined, last_city: false } as CityView;
   view.cities.push(target);
-  foe.cities = 1;
-  expect(lastCityWarning(view, target)).toContain('eliminates');
-  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
-  expect(lastCityWarning(view, target)).toBeNull();
+  expect(lastCityWarning(view, { ...target, last_city: true })).toBeNull();
   view.players.find((p) => p.id === view.me)!.faction = 'Celts';
-  expect(lastCityWarning(view, target)).toContain('eliminates');
-  expect(lastCityWarning(view, { ...target, original_capital: true })).toBeNull();
-  // It still owns a city that another army holds.
-  view.cities.push({ ...target, id: 901, owner: view.me, occupied_from: foe.id });
+  // The core says whether it is the last one its owner has by law, seen or not.
   expect(lastCityWarning(view, target)).toBeNull();
+  expect(lastCityWarning(view, { ...target, last_city: true })).toContain('eliminates');
+  expect(lastCityWarning(view, { ...target, last_city: true, original_capital: true })).toBeNull();
+  // Another army holds it: its owner by law is the one that falls.
+  const holder = view.players.find((p) => p.team !== view.team && p.team !== foe.team)!;
+  for (const p of [foe, holder]) view.diplomacy.met = [...(view.diplomacy.met ?? []), p.team];
+  view.diplomacy.legacy = true;
+  const held = lastCityWarning(view, { ...target, last_city: true, owner: holder.id, occupied_from: foe.id });
+  expect(held).toContain(`eliminates ${withThe(ownerName(view, foe.id))}`);
 });
 
 describe('bankruptcy warnings', () => {
@@ -544,7 +547,7 @@ it('knows which captures are Celtic sacks: not a city the Celts founded, not an 
   expect(celticSack(celts, { founder: 1 }, me)).toBe(true);
   expect(celticSack(celts, { founder: me }, me)).toBe(false);
   expect(celticSack(celts, { founder: 1, original_capital: true }, me)).toBe(false);
-  // Limited wars: one freed for an owner you are not at War with goes home whole.
+  // Limited wars: a city freed for an owner you are not at War with goes home whole.
   expect(celticSack(celts, { founder: 1, occupied_from: me }, me)).toBe(false);
   const rival = view.players.find((p) => p.team !== view.team)!;
   const relation = (state: 'War' | 'Peace') => ({ ...celts, diplomacy: { ...celts.diplomacy, legacy: false, relations: [{ a: view.team, b: rival.team, state }] } }) as unknown as PlayerView;
@@ -552,6 +555,24 @@ it('knows which captures are Celtic sacks: not a city the Celts founded, not an 
   expect(celticSack(relation('Peace'), { founder: 1, occupied_from: rival.id }, me)).toBe(false);
   const others = { ...view, players: view.players.map((p) => (p.id === me ? { ...p, faction: 'Rome' as const } : p)) };
   expect(celticSack(others, { founder: 1 }, me)).toBe(false);
+});
+
+it('says whom a freed city goes back to, and that its guard cannot return (#4135)', () => {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const base = view.cities[0]!;
+  const city = { ...base, owner: rival.id, name: 'Bern', freed_for: null as number | null };
+  expect(liberationLine(view, 'Bern', view.me, true)).toBe('You free Bern. It returns to you.');
+  expect(liberationLine(view, 'Bern', view.me)).toBe('Bern returns to you unless a replacement arrives.');
+  const unit = { ...view.units.find((u) => u.owner === view.me)!, pos: base.pos };
+  const related = (state: 'Peace' | 'Alliance') => ({ ...view, cities: [city], diplomacy: { ...view.diplomacy, relations: [{ a: view.team, b: rival.team, state }], limited: { target: 3, memory: 20, gold_percent: 0 } } }) as unknown as PlayerView;
+  const held = related('Alliance');
+  expect(guardLine({ ...held, diplomacy: view.diplomacy } as unknown as PlayerView, { ...unit, military: true })).toBeNull();
+  expect(guardLine(held, { ...unit, military: true })).toMatch(/^Guards Bern until it leaves or .+ replaces? it\. Once out, it can't come back\.$/);
+  // Only an ally's city has a guard, and only a soldier guards.
+  expect(guardLine(related('Peace'), { ...unit, military: true })).toBeNull();
+  expect(guardLine(held, { ...unit, military: false })).toBeNull();
+  expect(guardLine({ ...held, cities: [{ ...city, owner: view.me }] } as unknown as PlayerView, { ...unit, military: true })).toBeNull();
+  expect(guardLine(held, { ...unit, military: true, owner: rival.id })).toBeNull();
 });
 
 it('says who does what in a pooled city assault, air strikes included (#2106)', () => {
@@ -756,19 +777,18 @@ describe('occupation lock experiment', () => {
     expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();
   });
 
-  it('a capture of an empire\'s last city warns that its army turns rebel', () => {
+  it('a sack of an empire\'s last city warns that its army turns rebel', () => {
     const rival = view.players.find((p) => p.team !== view.team)!;
+    view.players.find((p) => p.id === view.me)!.faction = 'Celts';
     const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
     const target = { q: city.pos.q + 5, r: city.pos.r };
-    const enemy = { ...city, id: city.id + 200, owner: rival.id, name: 'Lastholt', pos: target, hp: 0, occupation_lock: null as never };
+    const enemy = { ...city, id: city.id + 200, owner: rival.id, founder: rival.id, name: 'Lastholt', pos: target, hp: 0, original_capital: false, last_city: true, occupation_lock: null as never };
     view.cities.push(enemy);
     const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 12, parts: [] },
       win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 0, attacker_hp: 100, defender_hp: 0, ranged: false };
     const taken = { attacks: 1, city_hp: 0, city_hp_after: 0, capture_chance: 100, can_capture: true };
-    const cities = rival.cities;
-    rival.cities = 1;
     const known = { ...view, diplomacy: { ...view.diplomacy, met: [rival.team] } };
-    expect(forecastModel(f, false, known, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    expect(forecastModel(f, false, known, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian, but leaves the Celts alone.`);
     // An empire not met yet stays unnamed (#2805).
     const strangers = { ...view, diplomacy: { ...view.diplomacy, met: [], relations: [] } };
     expect(forecastModel(f, false, strangers, attacker, target, [], taken).rebelWarning).toMatch(/^Taking Lastholt eliminates an unknown empire\. /);
@@ -781,9 +801,8 @@ describe('occupation lock experiment', () => {
     enemy.occupation_lock = rival.id as never;
     expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();
     expect(forecastModel(f, false, view, attacker, target, [], { ...taken, can_capture: false }).rebelWarning).toBeNull();
-    rival.cities = 2;
+    enemy.last_city = false;
     expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBeNull();
-    rival.cities = cities;
   });
 });
 

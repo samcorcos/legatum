@@ -17,6 +17,18 @@ function declarable(v: PlayerView, team: number) {
   v.diplomacy = { ...v.diplomacy!, actions: [...v.diplomacy!.actions.filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === team)), declare] };
 }
 
+it('warns before declaring war on a former ally, including through an attack', async () => {
+  const v = await arenaView('Mongols');
+  const team = v.players.find((p) => p.id === 2)!.team;
+  declarable(v, team);
+  v.diplomacy.actions.at(-1)!.betrayal = true;
+  for (const attackText of [undefined, 'Your Spearman attacks this turn.']) {
+    const { lines } = warPlateTerms(v, team, { attackText });
+    expect(lines.filter((line) => line.startsWith('Betrayal:'))).toHaveLength(1);
+    expect(lines.join(' ')).not.toContain('The Alliance ends');
+  }
+});
+
 it('the war plate says what the attack that starts the War does', async () => {
   const v = await arenaView('Mongols');
   const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });

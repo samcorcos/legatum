@@ -23,10 +23,10 @@ import type { Event, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { isDogfight, isFighter } from '../airText';
 import { attackerUnit } from '../types';
 import { distance, hexToPixel, hexEq, neighbors, tileIndex } from '../hex';
-import { unitClass, unitEraTier } from '../data';
+import { isWaterTerrain, unitClass, unitEraTier } from '../data';
 import { siegePropFor } from '../siegeProps';
 import { HEX_SIZE } from './grid';
-import { isArmourKind } from './gunKind';
+import { isArmourKind, isGunKind } from './gunKind';
 
 export interface Pt { x: number; y: number }
 
@@ -82,6 +82,8 @@ export interface FxClash {
   /** Armoured vehicles (tanks and autonomous armour): fire a tank gun, not small arms, and have no hooves. */
   armour?: boolean;
   atCity: boolean;
+  /** On the 3D map: an attacker on foot or mounted, with no water on either hex, who walks in after a kill (`waitsOf` in unitPoses.ts). */
+  walksIn?: true;
   hit: boolean;
   seed: number;
   /** The round length of the plan it came from (an engagement in the queue keeps its own); else the plan's. */
@@ -442,7 +444,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   }
 
   // Melee: the clash lands mid-step of its round.
-  const clashes: FxClash[] = [];
+  const clashes: FxClash[] = [], wet = (h: Hex | null) => !!h && isWaterTerrain(after.tiles?.[tileIndex(h, after.width, after.height)]?.terrain);
   events.forEach((e, i) => {
     if (e.type !== 'Battle' || e.ranged || isInterception(e)) return;
     const r = battleRound.get(i) ?? 0;
@@ -461,6 +463,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
       lunge: !steppedIn && !vehicle, mounted: !vehicle && !!kind && unitClass(kind) === 'Mounted', guns: !!kind && unitEraTier(kind) >= 3, rifles: !!kind && unitEraTier(kind) >= 4,
       armour, ...(vehicle ? { vehicle: steppedIn ? 'advance' : 'stay' } : {}),
       atCity: e.defender.kind === 'City', hit: e.damage_to_defender > 0 || e.damage_to_attacker > 0, seed: 7 + i * 13,
+      ...(pace.solid && kind && !isGunKind(kind) && !wet(e.at) && !wet(fromHex) && { walksIn: true as const }),
     });
     impact.set(i, t);
     firstAt(e.at, t);
@@ -561,7 +564,9 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     const pos = e.type === 'CityCaptured' ? c?.pos : e.at;
     if (!pos) continue;
     const taker = e.type === 'CityRazed' ? e.by : e.to;
-    const arrive = steps.filter((s) => hexEq(s.to, pos) && unitOf(s.unit)?.owner === taker).map((s) => marches + s.round * stepMs + stepMs * 0.94);
+    // A freed city flies its owner's flag when the liberator's unit walks in.
+    const mover = e.type === 'CityLiberated' ? e.by ?? taker : taker;
+    const arrive = steps.filter((s) => hexEq(s.to, pos) && unitOf(s.unit)?.owner === mover).map((s) => marches + s.round * stepMs + stepMs * 0.94);
     captures.push({ city: e.city, at: world(pos), t: arrive.length ? Math.min(...arrive) : Math.max(volley, endMoves), owner: taker,
       razed: e.type === 'CityRazed', orderedRaze: e.type === 'CityRazed' && !!e.ordered });
   }
@@ -764,8 +769,8 @@ function engagements(events: Event[], before: PlayerView | null, after: PlayerVi
       g.units.add(e.unit);
       if (team.has(e.owner)) g.mine = g.loss = true;
     } else if (e.type === 'CityCaptured' || e.type === 'CityLiberated' || e.type === 'CityRazed') {
-      const taker = e.type === 'CityRazed' ? e.by : e.to;
-      g.mine ||= team.has(e.from) || team.has(taker);
+      const taker = e.type === 'CityRazed' ? e.by : e.type === 'CityLiberated' ? e.by ?? e.to : e.to;
+      g.mine ||= team.has(e.from) || team.has(taker) || (e.type === 'CityLiberated' && team.has(e.to));
       if (team.has(e.from) && !team.has(taker)) g.loss = true;
       // The unit that walks in to take it plays in its beat.
       const pos = at;
