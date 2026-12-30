@@ -238,15 +238,15 @@ function stateText(relation: Relation, view: PlayerView, { security = true }: { 
   const { breachCost } = allianceTerms(ownedCityCount(view));
   const s = relation.security;
   const waiver = upkeepWaiver(view, other);
-  const upkeep = noGold ? '.' : waiver ? `. ${waiver.replace(/^none/, 'No upkeep')}.` : '; you pay 1 Gold a turn for each of your own cities.';
+  const upkeep = noGold ? '.' : waiver ? ` (${waiver.replace(/^none/, 'no upkeep')}).` : '; you pay 1 Gold a turn for each of your own cities.';
   const lines = [`Shared sight, open borders and mutual defence${upkeep}`];
   if (s && security) {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.
     lines.push(view.turn + 1 < s.protected_until
       ? (noGold
-          ? `Protected until turn ${s.protected_until}: leaving is unavailable until then. Declaring war on an ally is a betrayal.`
-          : `Protected until turn ${s.protected_until}: leaving before then costs ${breachCost} Gold and is a betrayal. Declaring war on an ally is a betrayal.`)
-      : 'Leaving now costs no Gold. Declaring war on an ally is a betrayal.');
+          ? `Protected until turn ${s.protected_until}: leaving is unavailable until then, and declaring War is a betrayal.`
+          : `Protected until turn ${s.protected_until}: leaving before then costs ${breachCost} Gold and, like declaring War, is a betrayal.`)
+      : 'You can leave now at no cost, but declaring War is a betrayal.');
   }
   if (relation.guarantee_until > view.turn) {
     lines.push(`Peace truce with ${withThe(empireTitle(view, other))} remains guaranteed through turn ${relation.guarantee_until - 1}, even if this Alliance ends.`);

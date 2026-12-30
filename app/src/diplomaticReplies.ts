@@ -30,6 +30,7 @@ export const SCORE_LINES: Record<string, { name: string; up?: string; down?: str
   'Alliance with the leader': { name: 'They see you as the main threat', down: 'They see you as the main threat.' },
   'Upkeep cost': { name: 'Alliance upkeep', down: 'An Alliance would cost them too much Gold.' },
   'Alliances held or committed': { name: 'Their other Alliances and offers', down: 'They have other Alliances or open offers.' },
+  'Their mission names our city': { name: 'Your mission names their city', down: 'Your mission is to take one of their cities.' },
   'Alliance size': { name: 'Size of the Alliance', down: 'The Alliance would have too many empires.' },
   'Ally against a runaway leader': { name: 'Stopping the empire that is pulling ahead', up: 'You both want to stop the empire that is pulling ahead.' },
   'Coalition against a runaway leader': { name: 'The same strong empire worries you both', up: 'The same strong empire worries you both.' },

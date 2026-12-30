@@ -58,7 +58,8 @@ struct Stand {
 // Kept to six locations: with seven or more, Intel Gen12 (UHD 770) draws occasional triangles nondeterministically
 // across identical frames.
 struct Solid {
-    @builtin(position) clip: vec4f,
+    // The same to the last bit in both draws of what is half there (`Models::draw_fading`).
+    @invariant @builtin(position) clip: vec4f,
     @location(0) p: vec3f,
     @location(1) n: vec4f,
     @location(2) uv: vec2f,
@@ -234,27 +235,45 @@ fn tipped(p: vec3f, tip: vec2f) -> vec3f {
 // A place counted from its foot, as `lean.rs` has it. The stone and what is planted on it stay.
 fn leant(p: vec3f, s: Stand) -> vec3f {
     let way = u32(s.tint.z*255.+.5);
-    if way > 3u { return tipped(p,s.tip); }
-    if way == 3u {
+    if way > 127u { return tipped(p,s.tip); }
+    if (way&3u) == 3u {
         // It turns about the end of its rod.
         let much = s.tip*smoothstep(8.,15.,p.z);
         return vec3(p.xy-much*(p.z-20.),p.z+dot(much,p.xy));
     }
     let high = max(p.z-2.8,0.);
     // A body gives at the waist and above, hardly at the knees. A vehicle keeps its shape, and rocks over wheels that stay on the ground.
-    if way == 1u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
+    if (way&3u) == 1u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
     return vec3(p.xy-s.tip*high,p.z+dot(s.tip,p.xy)*smoothstep(1.,7.,high));
 }
 fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.turn),s); }
 fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
-    v.packed.y = pack4x8unorm(vec4(vec3(128./255.),s.tint.w));
+    // A lost machine is black (`lean::char`): in patches, and its stone and its ring only a little.
+    let way = u32(s.tint.z*255.+.5);
+    var burnt = 0.;
+    if way < 128u {
+        let patchy = sin(c.p.x*.9+c.p.z*.7)*sin(c.p.y*.8-c.p.z*.5);
+        burnt = f32(way>>2u)/31.*mix(.2,.76+.1*patchy,smoothstep(2.4,3.2,c.p.z));
+    }
+    v.packed.y = pack4x8unorm(vec4(vec3(128./255.*(1.-burnt)),s.tint.w));
     return v;
 }
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
     var v = ridden(bent(h,s),c,s);
     v.uv -= run(h,s);
+    let shown = (s.tint.w*255.-128.)/127.;
+    if shown >= 0. && shown < 1. && s.tint.z < .5 {
+        // Contact shade goes by depth alone (finish.wgsl), and would keep the print of one who is gone. So as he fades he goes back
+        // from the eye, each place along its own line of sight, till he is all but flat on the ground, half gone. Nothing moves
+        // on the screen. He may not go slower: the shade under a leg is as dark over a small gap as over a wide one. He keeps a
+        // little of it, or no part of him would hide the parts behind it, and they would be laid over one another.
+        let ground = board.eye+(v.p-board.eye)*max((s.at.z+.5-board.eye.z)/(v.p.z-board.eye.z),1.);
+        let up = max(2.*shown-1.,0.);
+        let flat_on = board.view*vec4(ground,1.);
+        v.clip.z = mix(flat_on.z/flat_on.w*v.clip.w,v.clip.z,max(up*up,.03));
+    }
     return v;
 }
 @vertex fn bending_simply(c: Corner, h: Hold, s: Stand) -> Solid { return ridden(bent_simply(h,s),c,s); }

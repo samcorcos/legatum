@@ -8,7 +8,7 @@ a hex. A tank or a gun gives three tenths of that,
 and a piece in a town or beside a partner about a third, so that the blow doesn't drive it into a house or over the other.
 What counts is where it stands when the blow lands, whether or not it walks on. The shudder of the painted token goes on under it.
 
-**A lost machine goes down slowly.** It starts to sink at 0.35 of the fall, a man at 0.66, and both are gone at the same moment as before. A
+**A lost machine goes down slowly** (until 2026-12-30: now it fades like everyone, `30-3d-the-fallen-lie-and-fade.md`)**.** It starts to sink at 0.35 of the fall, a man at 0.66, and both are gone at the same moment as before. A
 low ring of dust in the ground's own colour covers the moment its stand goes under (3D art director).
 
 **What stays the same.** When a blow lands comes from the one plan (`app/src/map/combatFx.ts`), and the 2D map is untouched. With animations off

@@ -210,7 +210,9 @@ pub mod rules;
 /// 202: Blitz is removed (#4223): `GameSetup::blitz`, `RuleExperiments::score_victory`, `EmpireHistory::score` and `PlayerPublic::score` are gone, and VP alone decides a game that reaches the turn limit. A standard game plays as in 201.
 /// 203: Provinces (Beta, #4107) replaces Provinces & Outposts: five cities run by hand, governors for the rest, no Annex/Occupy/Raze choice. Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and loses the old beta's city fields.
 /// 204: Campaigns (Beta, #4171) saves private city objectives and applies host-planned recovery.
-pub const RULES_VERSION: u32 = 204;
+/// 205: New mission trees (#4022, `missions::EDITION` 3): each people needs a fight to win, `Take` names rival cities (`MissionRecord::targets`), and the deeds `Take`, `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour` are new. `MissionRecord::taken` gives way to `Player::mission_cities` and `MissionRecord::travellers` is new, each omitted when empty. A chapter also opens an Age later, whatever was finished.
+/// Later changes each add one entry under `crates/core/rules-changes/`.
+pub const RULES_VERSION: u32 = include!(concat!(env!("OUT_DIR"), "/rules_version.rs"));
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

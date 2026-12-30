@@ -1348,9 +1348,9 @@ mod tests {
 
     /// A 1v1 on a small map: seat 0 plain Hard, seat 1 Hard (+Search when `search`). The seed is
     /// one where the search seat searches early; AI changes can move that, so this seed was
-    /// rechecked after the 2026-10-07 Sparta campaign valuation change.
+    /// rechecked after the 2026-12-30 mission trees.
     fn duel_setup(search: bool) -> GameSetup {
-        let mut setup = GameSetup::all_ai(7_100_010);
+        let mut setup = GameSetup::all_ai(7_100_024);
         setup.players.truncate(2);
         (setup.width, setup.height) = (40, 26);
         for p in &mut setup.players {

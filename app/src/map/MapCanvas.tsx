@@ -948,11 +948,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         const origin = { x: r.width / 2, y: r.height / 2 };
         const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
         const roomy = Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24);
-        const withBanner = bannerRoom(focus.hex, zoom, roomy);
-        // A small window's clear band can be too short for the roomy margin: the tile itself in view still beats none.
-        const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
+        // In the gap beside a report, give up the extra space around the tile before its banner.
+        const tight = HEX_SIZE * zoom + 8;
+        const withBanner = (room: number) => {
+          const margin = bannerRoom(focus.hex, zoom, room);
+          return margin && visibleTilePoint(origin, margin, bounds, obstacles);
+        };
+        const visible = withBanner(roomy) ?? withBanner(tight)
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
-          ?? visibleTilePoint(origin, HEX_SIZE * zoom + 8, bounds, obstacles);
+          ?? visibleTilePoint(origin, tight, bounds, obstacles);
         if (visible) p = panned({ ...start, ...p }, { w: r.width, h: r.height }, origin, visible);
       }
     }
@@ -1017,7 +1021,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const at = selection.kind === 'unit' ? view.units.find((u) => u.id === selection.id)?.pos
       : view.cities.find((c) => c.id === (selection.kind === 'air'
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
-    const canvas = canvasRef.current, game = canvas?.closest('.game');
+    const canvas = canvasRef.current, game = canvas?.closest<HTMLElement>('.game');
     if (!at || !canvas || !game) return;
     let cancelPending = () => {};
     let glideToken = 0;
@@ -1093,14 +1097,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       aimFrom ??= { x: e.clientX, y: e.clientY };
       if (Math.hypot(e.clientX - aimFrom.x, e.clientY - aimFrom.y) > 8) cancel();
     };
-    canvas.addEventListener('pointermove', aim);
+    // The unit panel can open under the pointer and receive every move on the way to the next tile.
+    game.addEventListener('pointermove', aim, true);
     canvas.addEventListener('pointerdown', cancel);
     canvas.addEventListener('wheel', cancel);
     canvas.addEventListener('keydown', cancel);
     schedule();
     return () => {
       cancel(); observer.disconnect();
-      canvas.removeEventListener('pointermove', aim);
+      game.removeEventListener('pointermove', aim, true);
       canvas.removeEventListener('pointerdown', cancel);
       canvas.removeEventListener('wheel', cancel);
       canvas.removeEventListener('keydown', cancel);

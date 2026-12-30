@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
 import type { Ground, TableView } from './combatFxTable';
-import type { UnitView } from '../types';
+import type { PlayerView, UnitView } from '../types';
+import { attacksInMelee, landMilitary, unitEraTier, UNIT_KINDS } from '../data';
+import { clashStart, type HandStrike } from './tableMarks';
 
 const brush = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) });
@@ -15,6 +17,7 @@ vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
 vi.mock('../unitArt', async (real) => ({ ...await real<object>(), airPlanImage: () => ({ naturalWidth: 100, naturalHeight: 60 }) }));
 const { drawTableFx } = await import('./combatFxTable');
 const { rnd, INTERCEPT_FALL_MS } = await import('./combatFx');
+const { MACHINES } = await import('./unitPoses');
 
 const KINDS: ShotKind[] = ['arrows', 'bolts', 'shot', 'stone', 'ball', 'shell', 'rocket', 'drone', 'bombs'];
 const shot = (kind: ShotKind, at: Partial<FxShot> = {}): FxShot => ({ kind, from: { x: 100, y: 200 }, to: { x: 260, y: 200 }, launch: 1000, flight: 700, hit: true, city: false, atCity: false, target: 2, shooter: 1, seed: 7, ...at });
@@ -30,7 +33,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { defender?: Pt; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -38,7 +41,7 @@ function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number
   });
   const flat = (q: Pt) => ({ x: q.x, y: q.y * 0.77 });
   drawTableFx(ctx as unknown as CanvasRenderingContext2D, p, t, {
-    toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
+    defender: () => over.defender ?? null, reducedMotion: over.reducedMotion, badges: over.badges, toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
     hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }), muzzle: () => over.muzzle ?? null, ...(over.plane && { plane: typeof over.plane === 'function' ? over.plane : () => over.plane as Plane }),
   }, () => ({ x: 260, y: 200 }));
   return out;
@@ -170,6 +173,18 @@ it('throws up the ground of what is struck, and the dust of the approach from th
   expect(sprites(clash(), 1600, 1700, { ground, far: true })).toEqual(new Set(['air-snow', 'shadow']));
 });
 
+it('raises dust at the landing pose on both fall clocks', () => {
+  for (const kind of ['Spearman', 'Cuirassier', 'Tank']) {
+    for (const atContact of [true, undefined] as const) {
+      const p = plan({ solid: true, deaths: [{ unit: { id: 2, kind } as UnitView, t: 1700, seed: 9, atContact }] });
+      const delay = kind === 'Tank' ? (atContact ? 164 : 260) : (atContact ? 340 : 430);
+      const dust = (dt: number) => sprites(p, 1700 + dt, 1700 + dt).has('air-earth');
+      expect(dust(delay - 1)).toBe(false);
+      expect(dust(delay + 1)).toBe(true);
+    }
+  }
+});
+
 it('tells a fallen man, a burning machine and a sinking boat apart, near and far', () => {
   const lost = (kind: string, over: Parameters<typeof calls>[2]) => sprites(plan({ deaths: [{ unit: { id: 2, kind } as UnitView, t: 1700, seed: 9 }] }), 1700, 2600, over);
   for (const far of [false, true]) {
@@ -177,6 +192,67 @@ it('tells a fallen man, a burning machine and a sinking boat apart, near and far
     expect([...lost('Spearman', { far })].filter((k) => k.startsWith('air'))).toEqual([far ? 'air-smoke' : 'air-earth']);
     for (const kind of ['Spearman', 'FieldCannon', 'Tank']) expect([...lost(kind, { far, wet: true })].filter((k) => k.startsWith('air')), kind).toEqual(['air-water']);
   }
+});
+
+/** What is drawn `ms` after a machine is lost at (260, 154) on screen. */
+const pyre = (kind: string, ms: number, lost = 1, seed = 9) => calls(plan({ solid: true, deaths: Array.from({ length: lost }, (_, i) => ({ unit: { id: 2 + i, kind } as UnitView, t: 1700, seed: seed + i * 31 })) }), 1700 + ms).filter((c) => c.name === 'drawImage');
+const puffs = (of: ReturnType<typeof pyre>, tone: string) => of.filter((c) => keys.get(c.args[0])?.startsWith(tone) && c.alpha > 0.15).map((c) => ({ left: c.args[1]!, right: c.args[1]! + c.args[3]!, y: c.args[2]! + c.args[4]! / 2 }));
+
+it('blows a machine up past its base with torn metal, and raises a column of smoke over its own hex', () => {
+  // A hex is 78 wide here, its base about 52, at 154 down.
+  for (const seed of [1, 9, 40, 77]) {
+    const fire = puffs(pyre('Tank', 150, 1, seed), 'table-air-fire');
+    expect(Math.min(...fire.map((p) => p.left)), `${seed}`).toBeLessThan(260 - 32);
+    expect(Math.max(...fire.map((p) => p.right)), `${seed}`).toBeGreaterThan(260 + 32);
+    for (const kind of MACHINES) {
+      const at = `${kind} ${seed}`;
+      expect(pyre(kind, 100, 1, seed).some((c) => keys.get(c.args[0])?.includes('metal')), at).toBe(true);
+      // The smoke is all over the middle of the base, which leaves the usual place of "Destroyed" below it free. Even a gun's is wider than the base.
+      const dark = puffs(pyre(kind, 800, 1, seed), 'table-air-soot');
+      expect(Math.max(...dark.map((p) => p.y)), at).toBeLessThan(154);
+      const middles = dark.map((p) => (p.left + p.right) / 2), wide = Math.max(...dark.map((p) => p.right)) - Math.min(...dark.map((p) => p.left));
+      expect(wide, at).toBeGreaterThan(52);
+      // It stays over its own hex.
+      for (const x of middles) expect(Math.abs(x - 260), at).toBeLessThan(39 + 6);
+    }
+  }
+});
+
+it('burns every machine from its loss on, and has cleared the air soon after the word is gone', () => {
+  // A turn never waits for the smoke: combatFxPacing.test.ts holds a real plan to this.
+  for (const kind of MACHINES) {
+    expect(pyre(kind, 1), kind).not.toEqual([]);
+    for (const ms of [200, 400, 600]) expect(puffs(pyre(kind, ms), 'table-air-fire'), `${kind} at ${ms}`).not.toEqual([]);
+    expect(puffs(pyre(kind, 900), 'table-air-soot'), kind).not.toEqual([]);
+    // The word "Destroyed" is gone 1140 ms after the loss, and the smoke with it but for a trace.
+    for (const c of pyre(kind, 1140).filter((c) => keys.get(c.args[0])?.startsWith('table-air-soot'))) expect(c.alpha, kind).toBeLessThan(0.15);
+    for (let ms = 1260; ms < 2000; ms += 20) expect(pyre(kind, ms), `${kind} at ${ms}`).toEqual([]);
+  }
+});
+
+it('burns a rocket truck hardest, then leaves a flame small enough to see its wreck past', () => {
+  const wide = (kind: string, ms: number) => { const fire = puffs(pyre(kind, ms), 'table-air-fire'); return Math.max(...fire.map((p) => p.right)) - Math.min(...fire.map((p) => p.left)); };
+  expect(wide('RocketArtillery', 100)).toBeGreaterThan(wide('Tank', 100));
+  // Its base is about 52 wide. The burst is over by 430 ms.
+  for (const ms of [450, 550, 650]) expect(wide('RocketArtillery', ms), `${ms}`).toBeLessThan(26);
+});
+
+it('keeps the badge of a neighbour readable through the smoke of a lost machine', () => {
+  const p = plan({ solid: true, deaths: [{ unit: { id: 2, kind: 'RocketArtillery' } as UnitView, t: 1700, seed: 9 }] });
+  // On the hex behind, right in the column.
+  const rect = { x: 250, y: 100, w: 20, h: 18 }, mid = { x: 260, y: 109 };
+  /** How much of the badge's middle still shows, if each picture were solid out to two thirds of its half-width. */
+  const shows = (t: number, badges: TableView['badges']) => calls(p, t, { badges }).filter((c) => c.name === 'drawImage' && c.args.length === 5)
+    .filter(({ args: [, x, y, w, h] }) => Math.hypot(x! + w! / 2 - mid.x, y! + h! / 2 - mid.y) < Math.min(w!, h!) / 3).reduce((left, c) => left * (1 - c.alpha), 1);
+  const times = Array.from({ length: 110 }, (_, i) => 1700 + i * 16);
+  expect(Math.min(...times.map((t) => shows(t, [])))).toBeLessThan(0.2);
+  expect(times.filter((t) => shows(t, [{ rect }]) < 0.6).length * 16).toBeLessThan(300);
+});
+
+it('thins the smoke when many machines are lost at once, and draws a bounded number of pictures for each', () => {
+  const thick = (lost: number) => Math.max(...pyre('Tank', 700, lost).filter((c) => keys.get(c.args[0])?.startsWith('table-air-soot')).map((c) => c.alpha));
+  expect(thick(6)).toBeLessThan(thick(1) * 0.7);
+  for (let ms = 0; ms < 1800; ms += 25) expect(pyre('RocketArtillery', ms).length, `${ms}`).toBeLessThanOrEqual(75);
 });
 
 it('draws a bounded number of small pictures for one blow, on a unit or on a town', () => {
@@ -300,6 +376,128 @@ it('follows the solid aircraft of an interception with its smoke and fire, and p
   }
   // What this seat may not see leaves no trace.
   expect(draw(1560, { solid: true, share: 0, at }).filter((c) => c.name === 'lineTo')).toEqual([]);
+});
+
+it('matches every gunpowder-era melee effect to the weapon used in its 3D strike', () => {
+  const view = { tiles: [{ terrain: 'Grassland' }] } as unknown as PlayerView;
+  const roster = UNIT_KINDS.filter(k => landMilitary(k) && attacksInMelee(k) && unitEraTier(k) >= 3);
+  const weapons = Object.fromEntries(roster.map(kind => [kind, clashStart(view, { kind } as UnitView, 'Russia', 0).strike ?? 'gun']));
+  expect(weapons).toEqual({
+    Cavalry: 'cut', TrenchInfantry: 'thrust', Infantry: 'throw',
+    Cuirassier: 'gun', Musketman: 'gun', Rifleman: 'gun', MechanisedInfantry: 'gun', HunterKiller: 'gun',
+    EarlyTank: 'gun', Tank: 'gun', MainBattleTank: 'gun', AutonomousArmour: 'gun',
+  });
+  for (const kind of roster) {
+    const { strike } = clashStart(view, { kind } as UnitView, 'Russia', 0);
+    const muzzle = { x: 150, y: 120, strike }, p = clash({ guns: true, mounted: kind === 'Cavalry' });
+    const marks = sprites(p, 1600, 2050, { muzzle });
+    expect(marks.has('tongue'), kind).toBe(!strike);
+    expect(marks.has('air-smoke'), kind).toBe(!strike);
+    expect(marks.has('air-earth'), kind).toBe(true);
+    const glint = calls(p, 1600, { muzzle, reducedMotion: true }).find(c => keys.get(c.args[0]) === 'table-glint');
+    if (strike === 'cut' || strike === 'thrust') {
+      expect(glint!.args[1] + glint!.args[3] / 2).toBe(muzzle.x);
+      expect(glint!.args[2] + glint!.args[4] / 2).toBe(muzzle.y);
+    } else expect(glint, kind).toBeUndefined();
+  }
+  expect(sprites(clash({ guns: true }), 1480, 1540, { muzzle: { x: 150, y: 120, strike: 'cut' } })).toEqual(new Set(['air-earth']));
+});
+
+it('keeps a straight mark on the spearhead and clears it within 70 ms', () => {
+  const muzzle = { x: 150, y: 120, strike: 'thrust' as const }, p = clash({ guns: false });
+  const trace = (dt: number, over: Parameters<typeof calls>[2] = {}) =>
+    calls(p, 1600 + dt, { muzzle, ...over }).find(c => keys.get(c.args[0]) === 'table-thrust');
+  expect(trace(-1)).toBeUndefined();
+  expect(trace(0, { far: true })).toBeUndefined();
+  expect(trace(0, { reducedMotion: true })).toBeUndefined();
+  expect(trace(0, { muzzle: undefined })).toBeUndefined();
+  expect(trace(0, { muzzle: { ...muzzle, strike: 'cut' } })).toBeUndefined();
+  expect(trace(0, { plates: [{ x: 140, y: 112, w: 20, h: 20 }] })).toBeUndefined();
+  expect(trace(0)).toBeDefined();
+  expect(trace(35)!.args[3]).toBeLessThan(trace(0)!.args[3]);
+  expect(trace(35)!.alpha).toBeCloseTo(0.5);
+  expect(trace(70)).toBeUndefined();
+  for (const dt of [0, 34, 67, 70, 100, 109, 110, 125, 166, 170]) {
+    const draws = (reducedMotion: boolean) => calls(p, 1600 + dt, { muzzle, reducedMotion }).filter(c => c.name === 'drawImage').length;
+    expect(draws(false)).toBeLessThanOrEqual(draws(true));
+  }
+});
+
+it('puts a charging Keshig’s flash at the defender, away from his bow hand', () => {
+  const v = { tiles: [{ terrain: 'Grassland' }] } as unknown as PlayerView;
+  const { tail, strike } = clashStart(v, { kind: 'Cataphract' } as UnitView, 'Mongols', 0);
+  expect(tail).toBe(true);
+  expect(strike).toBeUndefined();
+  const fight = clash({ guns: false, mounted: true });
+  const marks = calls(fight, 1600, { muzzle: { x: 115, y: 110, tail, strike } });
+  const flash = marks.find(c => keys.get(c.args[0]) === 'table-glint')!;
+  expect(flash.args[1] + flash.args[3] / 2).toBeCloseTo(160 - 45 / 3);
+  expect(flash.args[2] + flash.args[4] / 2).toBeCloseTo(200 * 0.77 - 45 * 0.36);
+});
+
+it('puts a melee hit on the near wall of a town, clear of the houses', () => {
+  const town = clash({ atCity: true, defender: null, guns: false, mounted: false });
+  const wall = 160 - 45 * 0.62;
+  for (const strike of ['thrust', 'cut'] as const) {
+    const marks = calls(town, 1600, { defender: { x: 177, y: 196 }, muzzle: { x: 155, y: 121, strike } });
+    const dust = marks.filter(c => keys.get(c.args[0])?.includes('lump-stone'));
+    expect(dust).toHaveLength(7);
+    for (const c of dust) expect(c.args[1] + c.args[3] / 2).toBeCloseTo(wall);
+    const flash = marks.find(c => keys.get(c.args[0]) === 'table-glint');
+    const point = flash ? flash.args[1] + flash.args[3] / 2 : marks.findLast(c => c.name === 'translate')!.args[0];
+    expect(point).toBeCloseTo(wall);
+  }
+});
+
+it('puts dirt and the fallback flash at the struck stand, even when attacking from water', () => {
+  const defender = { x: 177, y: 196 }, deck = { x: 136, y: 135 };
+  for (const sign of [-1, 1]) for (const reducedMotion of [false, true]) {
+    const p = clash({ mounted: false, from: { x: 160 - sign * 80, y: 200 } });
+    const marks = calls(p, 1600, { defender, reducedMotion, muzzle: deck, ground: at => at === p.clashes[0]!.from ? 'water' : 'earth' });
+    const hit = marks.filter(c => keys.get(c.args[0])?.includes('lump-earth') || keys.get(c.args[0]) === 'table-glint');
+    expect(hit).toHaveLength(8);
+    for (const c of hit) expect(c.args[1] + c.args[3] / 2).toBeCloseTo(defender.x - sign * 15);
+    const flash = hit.find(c => keys.get(c.args[0]) === 'table-glint')!;
+    expect(flash.args[2] + flash.args[4] / 2).toBeCloseTo(defender.y * 0.77 - 45 * 0.36);
+  }
+});
+
+it('throws clods from the near side of the defender away from the attacker, east and west', () => {
+  for (const sign of [-1, 1]) {
+    const p = clash({ mounted: false, from: { x: 160 - sign * 80, y: 200 } });
+    const earth = (dt: number) => calls(p, 1600 + dt).filter(c => keys.get(c.args[0])?.includes('lump')).map(c => c.args[1]! + c.args[3]! / 2);
+    expect(earth(0)).toHaveLength(7);
+    for (const x of earth(0)) expect(x).toBeCloseTo(160 - sign * 15);
+    for (const x of earth(160)) expect(sign * (x - 160) + 15).toBeGreaterThan(0);
+  }
+});
+
+it('backs a crowded stroke towards the hand by at most a third and keeps the ordinary glint if it cannot fit', () => {
+  const muzzle = { x: 150, y: 120, strike: 'thrust' as const };
+  const fight = clash({ guns: true });
+  const shifted = calls(fight, 1600, { muzzle, badges: [{ rect: { x: 149, y: 114, w: 12, h: 12 } }] });
+  const index = shifted.findIndex(c => keys.get(c.args[0]) === 'table-thrust');
+  expect(index).toBeGreaterThan(0);
+  const [x, y] = shifted.slice(0, index).findLast(c => c.name === 'translate')!.args;
+  expect(x).toBeLessThan(muzzle.x);
+  expect(x).toBeGreaterThanOrEqual(muzzle.x - 20.25 / 3);
+  expect(y).toBe(muzzle.y);
+  const blocked = calls(fight, 1600, { muzzle, badges: [{ rect: { x: 137, y: 105, w: 26, h: 25 } }] });
+  expect(blocked).toEqual(calls(fight, 1600, { muzzle, reducedMotion: true }));
+  const late = calls(fight, 1690, { muzzle, badges: [{ rect: { x: 137, y: 105, w: 26, h: 25 } }] });
+  expect(late.some(c => keys.get(c.args[0]) === 'table-glint')).toBe(true);
+  expect(late).toEqual(calls(fight, 1690, { muzzle, reducedMotion: true }));
+});
+
+it('uses one of the gun hit dust dabs for a short flash, without adding a draw', () => {
+  const shot = clash({ guns: true, mounted: false });
+  const muzzle = { x: 150, y: 120 };
+  expect(sprites(shot, 1640, 1650, { muzzle })).toContain('glow');
+  expect(sprites(shot, 1640, 1650)).not.toContain('glow');
+  expect(sprites(shot, 1640, 1650, { muzzle, reducedMotion: true })).not.toContain('glow');
+  expect(sprites(shot, 1700, 1800, { muzzle })).not.toContain('glow');
+  const draws = (hit: boolean) => calls(clash({ hit, guns: true, mounted: false }), 1640, { muzzle }).filter(c => c.name === 'drawImage').length;
+  expect(draws(true)).toBe(draws(false));
 });
 
 it('fires a melee gun flash at contact, not before, and starts its smoke at the projected muzzle', () => {

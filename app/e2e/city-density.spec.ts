@@ -10,6 +10,7 @@ import { test, expect } from './fixtures';
 import { openGame, seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { AUTOMATION_NO_CHOICE } from '../src/automation';
+import { beginWonder } from '../src/test/fixtureEngine';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
 import { improvementCity } from '../src/test/improvementsFixture';
@@ -334,6 +335,7 @@ test.describe('wonder placement', () => {
     test('the advisor stays in one row and map banners cannot show through the HUD', async ({ page }) => {
       const fixture = improvementCity({ techs: ['Masonry', 'IronWorking'] });
       fixture.turn = 85;
+      beginWonder(fixture, 0);
       await loadFixture(page, coreFixture(fixture), fixture.turn, true);
       await page.evaluate(() => {
         const s = (window as unknown as GameWindow).legatum.getState();
@@ -348,7 +350,7 @@ test.describe('wonder placement', () => {
 
       const strip = page.locator('.advisor-card.in-placement');
       const dismiss = strip.getByRole('button', { name: 'Not now' });
-      await expect(strip).toContainText('Click the marked tile.');
+      await expect(strip).toContainText('Click the ringed tile.');
       await page.evaluate(() => document.fonts.ready);
       const action = (await dismiss.boundingBox())!;
       for (const part of [strip.locator(':scope > .advisor-seal'), strip.locator('.advisor-step')]) {

@@ -227,7 +227,7 @@ impl Gait {
     }
 }
 
-/// Foot soldiers take one step per hex. A horse needs the full cycle to
+/// Foot soldiers take one step per hex unless their pack says otherwise (`Gait::cycles`). A horse needs the full cycle to
 /// bring its hind legs through. Both blend over the outer quarter-step.
 pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
     let steps = if bones == 32 { 2. * steps } else { steps };
@@ -389,7 +389,8 @@ mod tests {
     fn passes_under(name: &str, pack: &pack::Pack, clip: &Clip, gait: &Gait) {
         let b = pack.bend.as_ref().unwrap();
         let (width, count) = (b.bones as usize * 12, usize::from(clip.count));
-        let high = pack.manifest["base"]["high"].as_f64().unwrap() as f32;
+        let stone = |what: &str| pack.manifest["base"][what].as_f64().unwrap() as f32;
+        let high = stone("high");
         // The middle of a sole, its height over the stone and its reach, at a half row of the march.
         let sole = |half: usize, foot: &Foot| {
             let bone = foot.bones[foot.bones.len() - 1];
@@ -418,7 +419,7 @@ mod tests {
                 let limit = if gait.feet.len() > 2 {
                     20.
                 } else if bears(i) {
-                    9.5
+                    stone("radius") - 0.3 // Never near the rim.
                 } else {
                     10.8
                 };
@@ -535,12 +536,25 @@ mod tests {
         }
     }
 
-    /// The Spearman's feet pass under him. Each leads in turn, level on the stone while it bears weight, and no joint opens.
+    /// The feet of these pass under them. Each leads in turn, level on the stone while it bears weight, and no joint opens.
     #[test]
     fn a_man_whose_feet_pass_under_him_stays_whole() {
+        let mut walkers = 0;
+        for piece in cast::PIECES {
+            let name = format!("unit-{piece}");
+            let gait = pack::Pack::read(&pack::files(&name)).unwrap().manifest["gait"].clone();
+            if gait["passes"] == true && gait["feet"].as_array().unwrap().len() == 2 {
+                stays_whole(&name);
+                walkers += 1;
+            }
+        }
+        assert!(walkers >= 2, "only {walkers} walk so");
+    }
+
+    fn stays_whole(name: &str) {
         use glam::{DMat3, DVec3, dvec3};
         type Part = (DMat3, DVec3);
-        let mut pack = pack::Pack::read(&pack::files("unit-foot")).unwrap();
+        let mut pack = pack::Pack::read(&pack::files(name)).unwrap();
         let read = |what: &serde_json::Value| what.to_string();
         let gait: Gait = serde_json::from_str(&read(&pack.manifest["gait"])).unwrap();
         let [march, idle]: [Clip; 2] = ["march", "idle"]
@@ -581,19 +595,29 @@ mod tests {
         for (i, row) in walk.iter().enumerate() {
             for k in gait.feet.iter().map(foot) {
                 let (now, next) = (row[k].0, walk[(i + 1) % count][k].0);
-                assert!(bent(&now) < 1e-4, "row {i}: foot {k} is out of shape");
-                assert!((now.determinant() - 1.).abs() < 1e-4, "row {i}: foot {k}");
+                assert!(
+                    bent(&now) < 1e-4,
+                    "{name} row {i}: foot {k} is out of shape"
+                );
+                assert!(
+                    (now.determinant() - 1.).abs() < 1e-4,
+                    "{name} row {i}: foot {k}"
+                );
                 let turn = now.transpose() * next;
                 let trace = turn.x_axis.x + turn.y_axis.y + turn.z_axis.z;
                 let angle = ((trace - 1.) / 2.).clamp(-1., 1.).acos().to_degrees();
-                assert!(angle < 20., "row {i}: foot {k} turns by {angle}");
+                assert!(angle < 20., "{name} row {i}: foot {k} turns by {angle}");
             }
         }
 
         // All that a move draws: between two rows, and as he sets off and stops, from any moment of his standing.
         let mut drawn: Vec<Vec<Part>> = walk.to_vec();
-        for (steps, tick) in [1., 2.].iter().flat_map(|s| (0..=240).map(move |t| (s, t))) {
-            let (phase, rest) = step(tick as f32 / 240., *steps, 21);
+        for (steps, tick) in [1., 2.]
+            .map(|hexes| 2. * gait.cycles * hexes)
+            .into_iter()
+            .flat_map(|s| (0..=240).map(move |t| (s, t)))
+        {
+            let (phase, rest) = step(tick as f32 / 240., steps, 0);
             let ([a, z], part) = march.at(phase);
             let on = f64::from(part) / 255.;
             let moving = mix(&all[usize::from(a)], &all[usize::from(z)], on);
@@ -623,12 +647,12 @@ mod tests {
                 (turn * joint + way).length()
             };
             let most = drawn.iter().map(gap).fold(0., f64::max);
-            assert!(most < 0.01, "his {what} parts by {most}");
+            assert!(most < 0.01, "{name}: his {what} parts by {most}");
         }
         // Halfway between two turns a bone is a little short.
         for k in gait.feet.iter().map(foot) {
             let least = (drawn.iter().map(|r| r[k].0.determinant())).fold(1., f64::min);
-            assert!(least > 0.95, "foot {k} shrinks to {least}");
+            assert!(least > 0.95, "{name}: foot {k} shrinks to {least}");
         }
     }
 
