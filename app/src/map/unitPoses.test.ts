@@ -910,12 +910,14 @@ it('turns a machine back as it slows down, and never slides it sideways', () => 
 
 it('has a winning machine turned back by the end of the replay, without sliding it sideways', () => {
   // How long the replay goes on after he stops (ms).
-  for (const over of [410, 660]) for (const to of [38, 53, 52, 36, 20, 21]) {
+  for (const drives of [false, true]) for (const over of [410, 660]) for (const to of [38, 53, 52, 36, 20, 21]) {
     const duelled = duel(), step = { ...duelled.moves.get(1)![0]!, path: [pt(37), pt(to)], from: pt(37), to: pt(to) }, fallen = unit(2, 'Spearman', 1, to);
     const p: CombatPlan = { ...duelled, clashes: [{ ...duelled.clashes[0]!, from: pt(37), to: pt(to) }],
       deaths: [{ ...duelled.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]), moves: new Map([[1, [step]]]) };
+    // Or he waits for nobody, and drives the whole way at once.
+    if (drives) { p.deaths = []; p.ghosts = new Map(); p.clashes = []; p.moves = new Map([[1, [{ ...step, t0: 1700 + 730, t1: 1700 + 1438 }]]]); }
     const f = frame(p, 0, v => { v.units = [unit(1, 'Tank', 0, to)]; }), run = player();
-    let ends = 1700;
+    let ends = 2400;
     while (Math.hypot(one(f.at(ends), 1)!.x - pt(to).x, one(f.at(ends), 1)!.y - pt(to).y) > 0.01) ends += 10;
     expect(ends - 1700).toBeGreaterThan(1100);
     p.total = ends + over;

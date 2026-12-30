@@ -776,7 +776,7 @@ export function unitPoser() {
         const fighting = beat && (!wait || t < wait.until || (wait.strike && t === wait.end && beat !== wait.strike));
         const water = isWaterTerrain(view.tiles[home]?.terrain), rolls = !water && !input.reducedMotion && DIPS[u.kind as UnitKind] !== undefined;
         // How much of its way is left, in hexes of the clock. It stops there, unless a blow or another step comes at once.
-        const ends = step ? wait?.end ?? step.t1 : 0, left = !leg || wait && t < wait.until ? Infinity : (step ? (ends - t) / (step.t1 - step.t0) : 1 - walk!.elapsed) * (road!.length - 1);
+        const ends = step ? wait?.end ?? step.t1 : 0, left = !leg || wait && t < wait.until ? Infinity : step ? (ends - t) / Math.min(SOLID_PACE.step, (step.t1 - step.t0) / (road!.length - 1)) : (1 - walk!.elapsed) * (road!.length - 1);
         const stays = !step || !own.some(b => b.to > t && starts(b, steps) < ends + TURNS_BACK_MS) && !steps!.some(s => s.t0 >= ends && s.t0 < ends + TURNS_BACK_MS);
         let clip = Clip.Rest, progress = 0, total = 0, fade = 0;
         if (leg && !fighting) {
@@ -860,8 +860,8 @@ export function unitPoser() {
         }
         if (input.reducedMotion) m.turn = facing === undefined ? 0 : 1;
         else if (rolls && !fighting && !fallen && (facing === undefined || stays && left < (wait ? TURNS_FROM * 0.7 : TURNS_FROM))) {
-          // A winner who had to wait for the fallen stops late. He is done turning when the replay ends.
-          if (leg) m.back ??= wait ? Math.max(RETURN_MS, Math.min(TURNS_BACK_MS, fx!.plan.total - t)) : TURNS_BACK_MS;
+          // One who stops late in a replay, such as a winner who moves in, is done turning when it ends.
+          if (leg) m.back ??= step ? Math.max(RETURN_MS, Math.min(TURNS_BACK_MS, fx!.plan.total - t)) : TURNS_BACK_MS;
           m.turn = clamp(m.turn - Math.max(dt, went) / (m.back ?? TURNS_BACK_MS));
         } else if (facing !== undefined) {
           m.back = undefined;
