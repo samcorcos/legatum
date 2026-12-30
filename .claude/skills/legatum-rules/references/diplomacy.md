@@ -325,9 +325,12 @@ says whether it is on.
     pay for while losing on an active non-pact-target front (up to a third of its free Gold, at most 300; on Easy, Normal and Hard, an incoming
     Peace offer sent on turn T arrives on T+1 with `created_turn == turn`. When the AI replies on arrival or
     one turn later, it allows 10% extra on its Gold cap (at least 2 Gold, limited by available Gold),
-    `price / 20` on winning tribute (at least 2 Gold), and 5 extra points on the score. Only an actual
-    reply gets these allowances. For the redeclaration check, each rival military unit within three tiles
-    of a home city now or on the previous turn counts once for 15 pressure, even after a visible retreat.
+    `price / 20` on winning tribute (at least 2 Gold), and 5 extra points on the score. Those points are
+    worth up to 50 Gold when the score sets the price. For example, an AI quoting 200 Gold can accept
+    150 on arrival and refuse 149. Only an actual reply gets these allowances. For the redeclaration
+    check, each rival military unit within three tiles
+    of a home city now or on the previous turn counts once for 15 pressure. This preserves the pressure
+    at quote time even if a unit retreated or died during resolution. It does not imply the unit is still alive.
     The AI also remembers whether the front was active on the previous turn, so a retreat alone does
     not cancel a losing AI's willingness to pay (#2239, #4101, #4125)), or on Hard when fighting 2+ living rivals and
     buying peace with a secondary rival (`pragmatic_two_front_tribute_ok`: 0 GPT, not `winning_war`, not the routed
