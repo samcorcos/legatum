@@ -33,7 +33,7 @@
 
 ## See it
 
-Everything here is recorded from the running game.
+Everything here is recorded from the running game. The close-up shots hide the labels and border lines.
 
 <p align="center">
   <picture>
