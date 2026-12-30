@@ -1310,7 +1310,7 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
             0.,
             0.,
             1.,
-            rolled * 1.05, // Distance on the board for this many units of the original pack.
+            rolled * 1.1, // Distance on the board for this many units of the original pack.
             0.,
             x,
             y,

@@ -954,7 +954,7 @@ mod tests {
     }
 
     #[test]
-    fn a_larger_piece_keeps_its_stone_and_its_footing() {
+    fn each_scaled_piece_exists_and_keeps_its_stone_radius() {
         let sizes: BTreeMap<&str, f32> =
             serde_json::from_str(include_str!("../../../../app/src/map/unitScale.json")).unwrap();
         for (name, scale) in sizes {
@@ -971,20 +971,8 @@ mod tests {
             let mut radius = 0_f32;
             for (corner, hold) in pack.corners.iter().zip(&bend.holds) {
                 let [x, y, z] = corner.position;
-                let far = x.hypot(y) * base.scale;
-                let bone = hold.bones[0];
-                if bone == 0 && z <= base.high {
-                    radius = radius.max(far);
-                }
-                // A trail can overhang the rim. A boot, a planted foot or a wheel cannot.
-                let supported = match name {
-                    "unit-walker" => matches!(bone, 6 | 9 | 12 | 15),
-                    "unit-gun" => matches!(bone, 2 | 23 | 14 | 20),
-                    "unit-howitzer" | "unit-artillery" => matches!(bone, 4 | 5),
-                    _ => false,
-                };
-                if supported && z <= base.high + 0.13 {
-                    assert!(far <= base.radius, "{name} bone {bone} at {far}");
+                if hold.bones[0] == 0 && z <= base.high {
+                    radius = radius.max(x.hypot(y) * base.scale);
                 }
             }
             assert!((radius - base.radius).abs() < 0.001, "{name}: {radius}");

@@ -13,12 +13,12 @@ Artillery grow by 40%. The Main Battle Tank grows by 34% so its barrel
 clears a neighbour. Both it and the Panzer aim five degrees to their
 right so their barrels pass each other when they fight.
 
-Keep feet and wheels on the stone. The Hunter-Killer grows by 3%,
-the Field Cannon by 10%, Artillery by 7% and the Howitzer by 5%.
+More than half of each planted foot or tyre must rest on the stone,
+including the coloured rim. The Hunter-Killer and Artillery grow by 12%,
+the Howitzer by 10%, the Field Cannon by 9% and the chariot by 7%.
 Artillery faces slightly farther south to keep its trail clear of a Settler.
-Combat Drones grow by 20%. The War Elephant already stands taller than
-every rider. The chariot horses reach the rim during a stride. Both keep
-their sizes.
+Combat Drones grow by 20%. The War Elephant keeps its size because it
+already stands taller than every rider.
 
 The renderer and the combat effects share the factors in
 `app/src/map/unitScale.json`. The 2D map stays as it was.
