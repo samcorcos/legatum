@@ -563,7 +563,8 @@ mod tests {
             target: 10,
             victory_hold: None,
             fought: false,
-        }];
+        }]
+        .into();
         let mut fallen = enemy.clone();
         fallen.hp = 0;
         let price = |v: &PlayerView, c| planner(v, 1).capital_race_vp(c);
