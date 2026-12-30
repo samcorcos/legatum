@@ -1575,3 +1575,52 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
         );
     }
 }
+
+/// What the search plays on from says what each War has cost and when it ends, as the view does.
+#[test]
+fn a_rollout_starts_from_the_wars_as_they_stand() {
+    let mut w = world();
+    let held = w.b[1];
+    take(&mut w.s, held, A);
+    let turn = w.s.turn;
+    let claims = limited_wars::occupations(&w.s, TeamId(0), TeamId(1));
+    assert_eq!(claims.len(), 1);
+    let limited = &mut w.s.diplomacy.as_mut().unwrap().limited;
+    let toll = &mut limited.tolls[0];
+    (toll.since, toll.units_lost, toll.cities_destroyed) = (turn - 10, [3, 14], [1, 0]);
+    toll.countdown = Some(limited_wars::Countdown {
+        ends_turn: turn,
+        tired: TeamId(1),
+        held: claims,
+    });
+    // One conquest is forgotten next turn, the other later.
+    let conquest = |turn, points| Conquest {
+        team: TeamId(0),
+        turn,
+        points,
+    };
+    limited.conquests = vec![
+        conquest(turn + 1 - limited_wars::CONQUEST_TURNS, 1),
+        conquest(turn - 5, 2),
+    ];
+    for me in [A, B] {
+        let view = player_view(&w.s, me);
+        let prior = legatum_ai::search::prior_map(&view, 3);
+        let sample = legatum_ai::search::determinize(&view, &prior, 5);
+        let sampled = player_view(&sample, me);
+        let (real, guess) = (
+            view.diplomacy.limited.as_ref().unwrap(),
+            sampled.diplomacy.limited.as_ref().unwrap(),
+        );
+        let (r, g) = (&real.wars[0], &guess.wars[0]);
+        assert_eq!((g.mine, g.theirs), (r.mine, r.theirs), "{me:?}");
+        assert_eq!(g.ends_turn, Some(turn), "{me:?}");
+        assert_eq!(guess.gold_percent, real.gold_percent, "{me:?}");
+        assert_eq!(guess.conquests, real.conquests, "{me:?}");
+        // The War ends this turn, and the city held since before it was announced is kept.
+        let (after, _) = resolve_turn(&sample, &BTreeMap::new());
+        assert!(!after.at_war(A, B), "{me:?}");
+        let c = &after.cities[&held];
+        assert_eq!((c.owner, c.occupied_from), (A, None), "{me:?}");
+    }
+}

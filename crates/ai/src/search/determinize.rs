@@ -19,9 +19,10 @@
 use crate::winchance::WinFacts;
 use legatum_core::bitset::BitSet;
 use legatum_core::data;
-use legatum_core::diplomacy::DiplomacyState;
+use legatum_core::diplomacy::{DiplomacyState, RelationState, pair};
 use legatum_core::flat_map::FlatMap;
 use legatum_core::kind_set::KindSet;
+use legatum_core::limited_wars::{self, Conquest, Countdown, LimitedWars, Stormed, WarToll};
 use legatum_core::rng::Rng;
 use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
@@ -42,6 +43,94 @@ const UNKNOWN_CITY: CityId = CityId(u32::MAX);
 pub struct Prior {
     pub map: Map,
     pub starts: Vec<Hex>,
+}
+
+/// What the Wars have cost and how close each is to its end, rebuilt from what the seat is told.
+/// `state` holds the sampled cities. Another two teams' War is known only by when it began.
+fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
+    let mut record = LimitedWars::default();
+    let Some(known) = view.diplomacy.limited.as_ref() else {
+        return record;
+    };
+    let wars = (view.diplomacy.relations.iter()).filter(|r| r.state == RelationState::War);
+    for (a, b, began) in wars.map(|r| (r.a, r.b, r.effective_turn)) {
+        let mut toll = WarToll {
+            a,
+            b,
+            since: began,
+            units_lost: [0; 2],
+            cities_destroyed: [0; 2],
+            countdown: None,
+        };
+        let front = known
+            .wars
+            .iter()
+            .find(|w| pair(view.team, w.enemy) == (a, b));
+        if let Some(w) = front {
+            let sides = if a == view.team {
+                [&w.mine, &w.theirs]
+            } else {
+                [&w.theirs, &w.mine]
+            };
+            let count = |n: i32| u32::try_from(n).unwrap_or(0);
+            let held = limited_wars::occupations(state, a, b);
+            toll.since = view.turn - count(sides[0].turns / limited_wars::WEARY_PER_TURN);
+            toll.units_lost = sides.map(|s| count(s.units / limited_wars::WEARY_PER_UNIT));
+            // The weariness counts cities held as well as destroyed; the map says which are held.
+            for (i, team) in [a, b].into_iter().enumerate() {
+                let taken = held.iter().filter(|c| state.team_of(c.legal) == team);
+                toll.cities_destroyed[i] = count(sides[i].cities / limited_wars::WEARY_PER_CITY)
+                    .saturating_sub(taken.count() as u32);
+            }
+            toll.countdown = w.ends_turn.map(|ends_turn| Countdown {
+                ends_turn,
+                tired: if sides[0].total >= limited_wars::WEARY {
+                    a
+                } else {
+                    b
+                },
+                held: (held.into_iter())
+                    .filter(|h| (w.cities.iter()).any(|c| c.city == h.city && (c.kept || c.waived)))
+                    .collect(),
+            });
+        }
+        record.tolls.push(toll);
+    }
+    record.tolls.sort_by_key(|t| (t.a, t.b));
+    // The view says when its own team's conquests are forgotten, and which of another team's are in
+    // the next two turns; the rest of those count as new.
+    for c in &known.conquests {
+        let forgotten_on = |turn: u32| turn.saturating_sub(limited_wars::CONQUEST_TURNS);
+        let ledger = if c.fades.is_empty() {
+            vec![
+                (forgotten_on(view.turn + 1), c.points - c.at_signing),
+                (forgotten_on(view.turn + 2), c.at_signing - c.at_answer),
+                (view.turn, c.at_answer),
+            ]
+        } else {
+            (c.fades.iter())
+                .map(|(t, points)| (forgotten_on(*t), *points))
+                .collect()
+        };
+        for (turn, points) in ledger {
+            if points > 0 {
+                record.conquests.push(Conquest {
+                    team: c.team,
+                    turn,
+                    points,
+                });
+            }
+        }
+    }
+    // A city held now was halved when it fell: taking it back costs no more people.
+    record.stormed = (state.cities.values())
+        .filter(|c| c.occupied_from.is_some())
+        .map(|c| Stormed {
+            city: c.id,
+            by: state.team_of(c.owner),
+        })
+        .collect();
+    record
 }
 
 /// The sampled planet for unexplored tiles: a fresh map of the same size and setup.
@@ -860,6 +949,7 @@ pub(crate) fn determinize_with(
             }
         }
         s.contacts = Some(met);
+        s.limited = war_record(&state, view);
         state.diplomacy = Some(s);
     }
 
