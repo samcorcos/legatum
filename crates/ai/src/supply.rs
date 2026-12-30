@@ -1729,6 +1729,16 @@ mod tests {
         ]
         .into();
 
+        // The first Works already covers two pairs. Buying another uses the last
+        // possible expansion, even though no soldier has drawn Munitions yet.
+        let buy = |city| Order::BuyItem {
+            city: CityId(city),
+            item: ProductionItem::Building {
+                building: legatum_core::BuildingKind::MunitionsWorks,
+            },
+        };
+        assert_eq!(within_budget(&view, vec![buy(2), buy(3)]), vec![buy(2)]);
+
         // 1. Two cities ordering Knights on 1 Steel: only the first stays in budget.
         let knights = vec![
             Order::SetProduction {

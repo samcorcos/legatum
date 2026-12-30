@@ -1548,22 +1548,47 @@ impl SimSupply {
             batches * industry::oil_per_batch(self.nuclear_fission);
     }
 
-    fn processor_blocked(&self, item: ProductionItem) -> bool {
-        if matches!(
+    fn processor_blocked(
+        &self,
+        item: ProductionItem,
+        replaced: Option<ProductionItem>,
+        returns_forge: bool,
+    ) -> bool {
+        let (blocked, inputs) = if matches!(
             item,
             ProductionItem::Building {
                 building: BuildingKind::MunitionsWorks
             }
         ) {
-            industry::works_blocker(
-                self.spare[Resource::Niter as usize],
-                self.spare[Resource::Coal as usize],
-                self.munitions_capacity - self.munitions_used - self.munitions_reserved,
+            // Releasing a Munitions user frees a Works slot and a pair together.
+            let niter = i32::from(matches!(
+                replaced,
+                Some(ProductionItem::Building {
+                    building: BuildingKind::FertilizerWorks
+                })
+            ));
+            (
+                industry::works_blocker(
+                    self.spare[Resource::Niter as usize] + niter,
+                    self.spare[Resource::Coal as usize],
+                    self.munitions_capacity - self.munitions_used - self.munitions_reserved,
+                )
+                .is_some(),
+                [Resource::Niter, Resource::Coal],
             )
-            .is_some()
         } else {
-            self.fab_inputs(0, 0).new_fab_blocker().is_some()
+            let machine = i32::from(replaced.is_some_and(industry::item_machines_need));
+            let steel = i32::from(replaced.is_some_and(industry::item_steel_need))
+                + i32::from(returns_forge) * industry::STEEL_PER_FORGE;
+            (
+                self.fab_inputs(machine, steel).new_fab_blocker().is_some(),
+                [Resource::Oil, Resource::Silicon],
+            )
+        };
+        for r in inputs {
+            self.record_check(r, !blocked);
         }
+        blocked
     }
 
     fn fab_inputs(&self, release_machine: i32, release_steel: i32) -> industry::FabInputs {
@@ -1957,7 +1982,7 @@ impl SimSupply {
             return true;
         }
         if self.has_industry && industry::is_processor(item) {
-            return !self.processor_blocked(item);
+            return !self.processor_blocked(item, None, false);
         }
         if self.has_industry && item == industry::PLANT {
             return sim.has_working_factory(view, techs)
@@ -3855,16 +3880,12 @@ fn sim_start_supply_blocked(
     supply: &SimSupply,
 ) -> bool {
     if supply.has_industry && supply.has_supply && industry::is_processor(item) {
-        let mut next = supply.clone();
-        if let Some(old) = sim.producing {
-            next.release_item(
-                rules,
-                known_techs,
-                old,
-                sim.can_divert_factory_steel(view, known_techs),
-            );
-        }
-        return next.processor_blocked(item);
+        return supply.processor_blocked(
+            item,
+            sim.producing,
+            sim.producing == Some(industry::PLANT)
+                && sim.can_divert_factory_steel(view, known_techs),
+        );
     }
     if supply.has_industry && item == industry::PLANT {
         if !sim.has_working_factory(view, known_techs) {
