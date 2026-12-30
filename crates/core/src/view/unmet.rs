@@ -48,9 +48,12 @@ pub fn hide_unmet(view: &mut PlayerView) {
 
     let guess = Guess::from_known(view.players.iter().filter(|p| p.alive && !hidden(p.team)));
     let mut unmet: Vec<PlayerId> = Vec::new();
+    let cities = &view.cities;
     for p in view.players.iter_mut().filter(|p| hidden(p.team)) {
         unmet.push(p.id);
-        *p = guess.stand_in(p);
+        // Explored land shows its cities through fog, without contact: it has at least those.
+        let seen = cities.iter().filter(|c| c.owner == p.id).count() as u32;
+        *p = guess.stand_in(p, seen);
     }
     let of_unmet = |p: PlayerId| unmet.contains(&p);
 
@@ -152,7 +155,7 @@ impl Guess {
     }
 
     /// The public record of an unmet empire: what every screen shows of `p`, and the guess for the rest.
-    fn stand_in(&self, p: &PlayerPublic) -> PlayerPublic {
+    fn stand_in(&self, p: &PlayerPublic, seen_cities: u32) -> PlayerPublic {
         let living = |x: i32| if p.alive { x } else { 0 };
         PlayerPublic {
             // Shown: the seat, whether a person plays it, whether it lives, its VP and its score.
@@ -171,7 +174,11 @@ impl Guess {
             vp_sources: Vec::new(),
             capitals_taken: Vec::new(),
             capital_stands: p.alive,
-            cities: if p.alive { self.cities } else { 0 },
+            cities: if p.alive {
+                self.cities.max(seen_cities)
+            } else {
+                0
+            },
             faction_goal_done: false,
             tomb_work: false,
             tomb_turns: 0,
