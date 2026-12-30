@@ -1237,3 +1237,660 @@ fn ally_deterrence_new_war_terms_prices_near_ally_and_omits_distant_ally() {
         "distant defensive ally (>16 hexes) must omit 'defensive allies' term: {far_terms:?}"
     );
 }
+
+/// Helper for R3 Lane B1 arrival-aware defensive-ally deterrence tests.
+fn make_arrival_view(
+    my_faction: legatum_core::Faction,
+    ally_faction: legatum_core::Faction,
+    customize: impl FnOnce(ViewBuilder) -> ViewBuilder,
+) -> legatum_core::PlayerView {
+    let ally_player = legatum_core::PlayerId(3);
+    let b = ViewBuilder::new(40, 30)
+        .faction(my_faction)
+        .city(1, ME, off(4, 15), 3)
+        .city(2, ENEMY, off(28, 15), 3)
+        .unit(1, ME, UnitKind::Spearman, off(1, 25));
+    let mut v = customize(b).build();
+    for p in v.players.iter_mut() {
+        if p.id == ENEMY {
+            p.faction = legatum_core::Faction::Athens;
+        } else if p.id == ally_player {
+            p.faction = ally_faction;
+        }
+    }
+    let me = v.team;
+    let rival = v.team_of(ENEMY);
+    let ally = v.team_of(ally_player);
+    v.diplomacy.legacy = false;
+    v.diplomacy.met = vec![rival, ally];
+    v.diplomacy.relations = vec![legatum_core::diplomacy::Relation {
+        a: rival,
+        b: ally,
+        state: legatum_core::diplomacy::RelationState::Alliance,
+        effective_turn: 5,
+        guarantee_until: 0,
+        version: 2,
+        security: None,
+        war_id: None,
+        declarers: Vec::new(),
+    }];
+    v.standings = [(me, ME, 2), (rival, ENEMY, 3), (ally, ally_player, 2)]
+        .map(|(team, member, vp)| legatum_core::view::TeamStanding {
+            team,
+            members: vec![member],
+            vp,
+            target: 10,
+            victory_hold: None,
+        })
+        .to_vec()
+        .into();
+    v.diplomacy
+        .actions
+        .push(legatum_core::diplomacy::DiplomaticAction {
+            new_wars: vec![legatum_core::diplomacy::NewWar {
+                team: ally,
+                enemy: me,
+            }],
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            order: Order::DeclareWar {
+                against: rival,
+                breach: false,
+            },
+            effective_turn: v.turn,
+            cost: 0,
+            blocked_reason: None,
+            upkeep: 0,
+            betrayal: false,
+        });
+    crate::fixture::set_armies(&mut v, &[(ME, 100), (ENEMY, 100), (ally_player, 100)]);
+    v
+}
+
+fn make_hard_arrival_planner(
+    v: &legatum_core::PlayerView,
+    faction: legatum_core::Faction,
+) -> crate::scripted::Planner<'_> {
+    let mut p = crate::scripted::Planner::new(v, Knobs::for_faction(faction), faction, 7);
+    p.difficulty = AiDifficulty::Hard;
+    p.decisions.ally_deterrence = 1;
+    p
+}
+
+#[test]
+fn arrival_deterrence_lone_scout_gives_zero_arrival() {
+    let ally_player = legatum_core::PlayerId(3);
+    // Ally has a distant city (>14 hexes) and only a Scout 4 hexes from our city.
+    let v = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally_player, off(32, 15), 3)
+                .unit(2, ally_player, UnitKind::Scout, off(8, 15))
+        },
+    );
+    let rival = v.team_of(ENEMY);
+    let ally = v.team_of(ally_player);
+    let p = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    assert_eq!(p.defender_arrival_reach(ally), 0);
+    assert_eq!(
+        p.war_retaliation_permille(rival, &[]),
+        p.retaliation_permille(rival, &[]),
+        "lone Scout must contribute 0 arrival permille"
+    );
+}
+
+#[test]
+fn arrival_deterrence_terrain_and_border_connectivity() {
+    let ally_player = legatum_core::PlayerId(3);
+    let neutral_player = legatum_core::PlayerId(4);
+    let neutral_team = legatum_core::TeamId(4);
+
+    // 1. Mountain wall separating ally staging city (dist 8) from our city:
+    //    - Non-Swiss ally (Rome) is blocked even when WE are Switzerland -> 0 arrival.
+    //    - Swiss ally (Alpine Passes) crosses Mountains -> positive staging arrival (60%).
+    let mountain_wall = |b: ViewBuilder| -> ViewBuilder {
+        let mut b = b.city(3, ally_player, off(12, 15), 3);
+        for row in 0..30 {
+            b = b.terrain(off(9, row), legatum_core::Terrain::Mountains);
+        }
+        b
+    };
+    let v_non_swiss = make_arrival_view(
+        legatum_core::Faction::Switzerland,
+        legatum_core::Faction::Rome,
+        mountain_wall,
+    );
+    let rival = v_non_swiss.team_of(ENEMY);
+    let ally = v_non_swiss.team_of(ally_player);
+    let p_non_swiss = make_hard_arrival_planner(&v_non_swiss, legatum_core::Faction::Switzerland);
+    assert_eq!(
+        p_non_swiss.defender_arrival_reach(ally),
+        0,
+        "non-Swiss ally behind Mountains must have 0 arrival reach even if we are Swiss"
+    );
+    assert_eq!(
+        p_non_swiss.war_retaliation_permille(rival, &[]),
+        p_non_swiss.retaliation_permille(rival, &[])
+    );
+
+    let v_swiss = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Switzerland,
+        mountain_wall,
+    );
+    let p_swiss = make_hard_arrival_planner(&v_swiss, legatum_core::Faction::Rome);
+    assert_eq!(
+        p_swiss.defender_arrival_reach(ally),
+        60,
+        "Swiss ally behind Mountains must cross Alpine Passes at conservative 60% staging reach"
+    );
+    assert_eq!(p_swiss.war_retaliation_permille(rival, &[]), 60);
+
+    // 2. Water channel (Coast) separating ally staging city -> 0 arrival even for Switzerland.
+    let v_water = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Switzerland,
+        |b| {
+            let mut b = b.city(3, ally_player, off(12, 15), 3);
+            for row in 0..30 {
+                b = b.terrain(off(9, row), legatum_core::Terrain::Coast);
+            }
+            b
+        },
+    );
+    let p_water = make_hard_arrival_planner(&v_water, legatum_core::Faction::Rome);
+    assert_eq!(
+        p_water.defender_arrival_reach(ally),
+        0,
+        "water-blocked staging city must give 0 arrival reach"
+    );
+    assert_eq!(p_water.war_retaliation_permille(rival, &[]), 0);
+
+    // 3. Disconnected outpost behind unexplored fog band -> 0 arrival.
+    let mut v_fog = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| b.city(3, ally_player, off(12, 15), 3),
+    );
+    let w = v_fog.width as usize;
+    for row in 0..30usize {
+        v_fog.tiles[row * w + 9].explored = false;
+        v_fog.tiles[row * w + 9].visible = false;
+    }
+    let p_fog = make_hard_arrival_planner(&v_fog, legatum_core::Faction::Rome);
+    assert_eq!(
+        p_fog.defender_arrival_reach(ally),
+        0,
+        "fog-disconnected outpost must give 0 arrival reach"
+    );
+    assert_eq!(p_fog.war_retaliation_permille(rival, &[]), 0);
+
+    // 4. Closed neutral third-party borders blocking land corridor -> 0 arrival.
+    let mut v_neutral = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            let mut b = b.city(3, ally_player, off(12, 15), 3);
+            for row in 0..30 {
+                b = b.owner(off(9, row), neutral_player);
+            }
+            b
+        },
+    );
+    let mut p4 = v_neutral.players[3].clone();
+    p4.id = neutral_player;
+    p4.team = neutral_team;
+    p4.faction = legatum_core::Faction::India;
+    v_neutral.players.push(p4);
+    let p_neutral = make_hard_arrival_planner(&v_neutral, legatum_core::Faction::Rome);
+    assert_eq!(
+        p_neutral.defender_arrival_reach(ally),
+        0,
+        "closed neutral borders must block arrival reach"
+    );
+    assert_eq!(p_neutral.war_retaliation_permille(rival, &[]), 0);
+}
+
+#[test]
+fn arrival_deterrence_staging_city_vs_combat_unit_and_no_double_count() {
+    let ally_player = legatum_core::PlayerId(3);
+
+    // 1. Open land bare staging city at dist 8 -> conservative 60% reach -> 60 permille.
+    let v_city = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| b.city(3, ally_player, off(12, 15), 3),
+    );
+    let rival = v_city.team_of(ENEMY);
+    let ally = v_city.team_of(ally_player);
+    let p_city = make_hard_arrival_planner(&v_city, legatum_core::Faction::Rome);
+    assert_eq!(p_city.defender_arrival_reach(ally), 60);
+    assert_eq!(p_city.war_retaliation_permille(rival, &[]), 60);
+
+    // 2. Reachable non-scout combat unit at dist 10 (7..=14 band) -> full distance-scaled curve
+    //    (100 * (16 - 10) / 8 = 75 > 60 bare city).
+    let v_unit10 = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally_player, off(24, 15), 3).unit(
+                2,
+                ally_player,
+                UnitKind::Spearman,
+                off(14, 15),
+            )
+        },
+    );
+    let p_unit10 = make_hard_arrival_planner(&v_unit10, legatum_core::Faction::Rome);
+    assert_eq!(p_unit10.defender_arrival_reach(ally), 75);
+    assert_eq!(p_unit10.war_retaliation_permille(rival, &[]), 75);
+    assert!(
+        p_unit10.war_retaliation_permille(rival, &[]) > p_city.war_retaliation_permille(rival, &[]),
+        "reachable combat unit at dist 10 must outscore conservative bare staging city at dist 8"
+    );
+
+    // 3. Reachable non-scout combat unit at dist 8 inside ally borders -> full 100% reach -> 100.
+    let v_unit8 = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally_player, off(12, 15), 3).unit(
+                2,
+                ally_player,
+                UnitKind::Spearman,
+                off(12, 15),
+            )
+        },
+    );
+    let p_unit8 = make_hard_arrival_planner(&v_unit8, legatum_core::Faction::Rome);
+    assert_eq!(p_unit8.defender_arrival_reach(ally), 100);
+    assert_eq!(p_unit8.war_retaliation_permille(rival, &[]), 100);
+
+    // 4. Never double-counts units already <= 6 hexes: when visible retaliation >= raw_arrival,
+    //    war_retaliation_permille equals base + visible exactly (0 extra arrival added).
+    let v_close = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally_player, off(12, 15), 3)
+                .unit(2, ally_player, UnitKind::Spearman, off(5, 15))
+                .unit(3, ally_player, UnitKind::Spearman, off(4, 16))
+                .unit(4, ally_player, UnitKind::Spearman, off(5, 16))
+                .unit(5, ally_player, UnitKind::Spearman, off(3, 15))
+        },
+    );
+    let p_close = make_hard_arrival_planner(&v_close, legatum_core::Faction::Rome);
+    let visible = p_close.retaliation_permille(ally, &[]);
+    assert!(
+        visible > 100,
+        "close ally army must produce strong visible retaliation ({visible})"
+    );
+    assert_eq!(
+        p_close.war_retaliation_permille(rival, &[]),
+        p_close.retaliation_permille(rival, &[]) + visible,
+        "units already <=6 hexes must never be double-counted on top of visible retaliation"
+    );
+
+    // 5. Committing own units away reduces our_home (floored at 20% of our_total), raising arrival.
+    let v_commit = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally_player, off(12, 15), 3).unit(
+                2,
+                ally_player,
+                UnitKind::Spearman,
+                off(12, 15),
+            )
+        },
+    );
+    let p_commit = make_hard_arrival_planner(&v_commit, legatum_core::Faction::Rome);
+    let uncommitted = p_commit.war_retaliation_permille(rival, &[]);
+    let committed = p_commit.war_retaliation_permille(rival, &[legatum_core::UnitId(1)]);
+    assert!(
+        committed > uncommitted,
+        "committing home units away must raise arrival permille ({committed} vs {uncommitted})"
+    );
+}
+
+#[test]
+fn arrival_deterrence_expanded_leader_exemptions_tested_individually() {
+    let ally_player = legatum_core::PlayerId(3);
+    let base = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally_player, off(12, 15), 3).unit(
+                2,
+                ally_player,
+                UnitKind::Spearman,
+                off(12, 15),
+            )
+        },
+    );
+    let me = base.team;
+    let rival = base.team_of(ENEMY);
+    let ally = base.team_of(ally_player);
+
+    // Sanity: ordinary non-leader rival has `[ally]` joining and positive arrival permille.
+    let p_base = make_hard_arrival_planner(&base, legatum_core::Faction::Rome);
+    assert_eq!(p_base.defensive_allies_joining(rival), vec![ally]);
+    assert_eq!(p_base.war_retaliation_permille(rival, &[]), 100);
+
+    // 1. contain_leader() ONLY: rival at 3/10 VP (strict VP leader with public economic
+    //    runaway signs `lead_percent = 90` -> `economic_signs = 22 >= 20`, so
+    //    `contain_leader_percent` drops to 30%), NOT diplomatic_target(), NOT rival_hold_of,
+    //    NOT urgent_vp_contender (<40%), NOT within NEAR_VICTORY_VP (3 + 2 < 10).
+    let mut v_contain = base.clone();
+    for p in v_contain.players.iter_mut() {
+        if p.id == ENEMY {
+            p.lead_percent = 90;
+        }
+    }
+    let p_contain = make_hard_arrival_planner(&v_contain, legatum_core::Faction::Rome);
+    assert_eq!(p_contain.contain_leader(), Some(rival));
+    assert_ne!(p_contain.diplomatic_target(), Some(rival));
+    assert!(crate::hold::rival_hold_of(&v_contain, rival).is_none());
+    assert!(
+        v_contain
+            .standings
+            .iter()
+            .find(|s| s.team == rival)
+            .is_some_and(|s| s.vp * 5 < s.target * 2
+                && s.vp + legatum_core::scoring::NEAR_VICTORY_VP < s.target)
+    );
+    assert!(
+        p_contain.defensive_allies_joining(rival).is_empty(),
+        "contain_leader() alone must exempt rival from defensive-ally deterrence"
+    );
+    assert_eq!(p_contain.war_retaliation_permille(rival, &[]), 0);
+
+    // 2. urgent_vp_contender() ONLY: ME leads 6/10, rival is 5/10 (>=40% and within 2 of highest),
+    //    ally is 2/10. Rival is NOT diplomatic_target, NOT hold, NOT contain_leader (ME leads),
+    //    NOT near_victory (5 + 2 < 10).
+    let mut v_urgent = base.clone();
+    v_urgent.standings = [(me, ME, 6), (rival, ENEMY, 5), (ally, ally_player, 2)]
+        .map(|(team, member, vp)| legatum_core::view::TeamStanding {
+            team,
+            members: vec![member],
+            vp,
+            target: 10,
+            victory_hold: None,
+        })
+        .to_vec()
+        .into();
+    let p_urgent = make_hard_arrival_planner(&v_urgent, legatum_core::Faction::Rome);
+    assert_ne!(p_urgent.diplomatic_target(), Some(rival));
+    assert!(crate::hold::rival_hold_of(&v_urgent, rival).is_none());
+    assert_ne!(p_urgent.contain_leader(), Some(rival));
+    assert!(
+        p_urgent.defensive_allies_joining(rival).is_empty(),
+        "urgent_vp_contender() alone must exempt rival from defensive-ally deterrence"
+    );
+    assert_eq!(p_urgent.war_retaliation_permille(rival, &[]), 0);
+
+    // 3. NEAR_VICTORY_VP ONLY: ally leads 9/10 on a VictoryHold (so ally is diplomatic_target,
+    //    contain_leader, AND urgent_vp_contender), while rival is 8/10 with NO hold (8 + 2 >= 10).
+    let mut v_near = base.clone();
+    v_near.standings = [
+        (me, ME, 8, None),
+        (rival, ENEMY, 8, None),
+        (
+            ally,
+            ally_player,
+            9,
+            Some(legatum_core::view::VictoryHold {
+                turns_held: 2,
+                turns_needed: 10,
+            }),
+        ),
+    ]
+    .map(
+        |(team, member, vp, victory_hold)| legatum_core::view::TeamStanding {
+            team,
+            members: vec![member],
+            vp,
+            target: 10,
+            victory_hold,
+        },
+    )
+    .to_vec()
+    .into();
+    let p_near = make_hard_arrival_planner(&v_near, legatum_core::Faction::Rome);
+    assert_ne!(p_near.diplomatic_target(), Some(rival));
+    assert!(crate::hold::rival_hold_of(&v_near, rival).is_none());
+    assert_ne!(p_near.contain_leader(), Some(rival));
+    assert!(
+        p_near.defensive_allies_joining(rival).is_empty(),
+        "NEAR_VICTORY_VP alone must exempt rival from defensive-ally deterrence"
+    );
+    assert_eq!(p_near.war_retaliation_permille(rival, &[]), 0);
+}
+
+#[test]
+fn arrival_deterrence_unmet_defender_gives_zero_arrival() {
+    let ally_player = legatum_core::PlayerId(3);
+    let mut v = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally_player, off(12, 15), 3).unit(
+                2,
+                ally_player,
+                UnitKind::Spearman,
+                off(12, 15),
+            )
+        },
+    );
+    let rival = v.team_of(ENEMY);
+    let ally = v.team_of(ally_player);
+    crate::fixture::set_armies(&mut v, &[(ME, 100), (ENEMY, 100), (ally_player, 500)]);
+
+    // Remove `ally` from met teams (#4157: never inspect unmet defender's army/wars).
+    v.diplomacy.met.retain(|&t| t != ally);
+    let p_unmet = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    assert_eq!(p_unmet.defender_arrival_reach(ally), 0);
+    assert_eq!(
+        p_unmet.war_retaliation_permille(rival, &[]),
+        p_unmet.retaliation_permille(rival, &[]),
+        "unmet defensive ally must contribute 0 arrival permille"
+    );
+
+    // Once met, arrival deterrence activates immediately.
+    v.diplomacy.met.push(ally);
+    let p_met = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    assert_eq!(p_met.defender_arrival_reach(ally), 100);
+    assert_eq!(p_met.war_retaliation_permille(rival, &[]), 200);
+}
+
+#[test]
+fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
+    let ally1_player = legatum_core::PlayerId(3);
+    let ally2_player = legatum_core::PlayerId(4);
+    let ally2_team = legatum_core::TeamId(4);
+
+    // 1. Two strong paper allies each producing raw_arrival = 200 (visible = 0):
+    //    aggregate additional arrival must cap at +250 (not +400).
+    let mut v = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally1_player, off(12, 15), 3).unit(
+                2,
+                ally1_player,
+                UnitKind::Spearman,
+                off(12, 15),
+            )
+        },
+    );
+    let rival = v.team_of(ENEMY);
+    let ally1 = v.team_of(ally1_player);
+    let mut p4 = v.players[3].clone();
+    p4.id = ally2_player;
+    p4.team = ally2_team;
+    p4.faction = legatum_core::Faction::Celts;
+    p4.army = 400;
+    v.players.push(p4);
+    let mut ally2_city = v
+        .cities
+        .iter()
+        .find(|c| c.owner == ally1_player)
+        .unwrap()
+        .clone();
+    ally2_city.id = CityId(4);
+    ally2_city.owner = ally2_player;
+    ally2_city.pos = off(12, 18);
+    v.cities.push(ally2_city);
+    let mut ally2_unit = v
+        .units
+        .iter()
+        .find(|u| u.owner == ally1_player)
+        .unwrap()
+        .clone();
+    ally2_unit.id = legatum_core::UnitId(3);
+    ally2_unit.owner = ally2_player;
+    ally2_unit.pos = off(12, 18);
+    v.units.push(ally2_unit);
+    crate::fixture::set_armies(&mut v, &[(ME, 100), (ENEMY, 100), (ally1_player, 400)]);
+    v.diplomacy.met.push(ally2_team);
+    v.standings.push(legatum_core::view::TeamStanding {
+        team: ally2_team,
+        members: vec![ally2_player],
+        vp: 2,
+        target: 10,
+        victory_hold: None,
+    });
+    v.diplomacy.actions[0]
+        .new_wars
+        .push(legatum_core::diplomacy::NewWar {
+            team: ally2_team,
+            enemy: v.team,
+        });
+    let p_cap = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    assert_eq!(
+        p_cap.war_retaliation_permille(rival, &[]),
+        250,
+        "two strong paper allies must stay capped at +250 aggregate additional arrival permille"
+    );
+
+    // 2. d_wars discount `1 + min(d_wars, 2)` counting only living met enemies.
+    let mut v_wars = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally1_player, off(12, 15), 3).unit(
+                2,
+                ally1_player,
+                UnitKind::Spearman,
+                off(12, 15),
+            )
+        },
+    );
+    crate::fixture::set_armies(&mut v_wars, &[(ME, 100), (ENEMY, 100), (ally1_player, 180)]);
+    for (idx, tid) in [(4u8, 4u8), (5, 5), (6, 6)] {
+        let mut p = v_wars.players[3].clone();
+        p.id = legatum_core::PlayerId(idx);
+        p.team = legatum_core::TeamId(tid);
+        p.faction = legatum_core::Faction::India;
+        p.army = 100;
+        v_wars.players.push(p);
+        v_wars.standings.push(legatum_core::view::TeamStanding {
+            team: legatum_core::TeamId(tid),
+            members: vec![legatum_core::PlayerId(idx)],
+            vp: 2,
+            target: 10,
+            victory_hold: None,
+        });
+    }
+    let add_war = |view: &mut legatum_core::PlayerView, other: legatum_core::TeamId| {
+        view.diplomacy
+            .relations
+            .push(legatum_core::diplomacy::Relation {
+                a: ally1,
+                b: other,
+                state: legatum_core::diplomacy::RelationState::War,
+                effective_turn: 10,
+                guarantee_until: 0,
+                version: 2,
+                security: None,
+                war_id: Some(other.0 as u32),
+                declarers: vec![ally1],
+            });
+    };
+
+    // 0 wars -> 180 / 1 = 180.
+    assert_eq!(
+        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+            .war_retaliation_permille(rival, &[]),
+        180
+    );
+
+    // 1 UNMET living war -> NOT counted (#4157), still 180.
+    add_war(&mut v_wars, legatum_core::TeamId(4));
+    assert_eq!(
+        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+            .war_retaliation_permille(rival, &[]),
+        180,
+        "unmet enemy war must not discount defender army"
+    );
+
+    // Meet Team 4 -> 1 met war -> 180 / 2 = 90.
+    v_wars.diplomacy.met.push(legatum_core::TeamId(4));
+    assert_eq!(
+        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+            .war_retaliation_permille(rival, &[]),
+        90
+    );
+
+    // 2 met wars -> 180 / 3 = 60.
+    v_wars.diplomacy.met.push(legatum_core::TeamId(5));
+    add_war(&mut v_wars, legatum_core::TeamId(5));
+    assert_eq!(
+        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+            .war_retaliation_permille(rival, &[]),
+        60
+    );
+
+    // 3 met wars -> divisor capped at 1 + min(3, 2) = 3 -> still 60.
+    v_wars.diplomacy.met.push(legatum_core::TeamId(6));
+    add_war(&mut v_wars, legatum_core::TeamId(6));
+    assert_eq!(
+        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+            .war_retaliation_permille(rival, &[]),
+        60
+    );
+}
+
+#[test]
+fn arrival_deterrence_keeps_direct_retaliation_permille_unchanged() {
+    let ally_player = legatum_core::PlayerId(3);
+    let v = make_arrival_view(
+        legatum_core::Faction::Rome,
+        legatum_core::Faction::Rome,
+        |b| {
+            b.city(3, ally_player, off(12, 15), 3).unit(
+                2,
+                ally_player,
+                UnitKind::Spearman,
+                off(12, 15),
+            )
+        },
+    );
+    let rival = v.team_of(ENEMY);
+    let p_on = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    let mut p_off = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    p_off.decisions.ally_deterrence = 0;
+
+    // Direct retaliation_permille (used by contain_candidates, peace_would_be_broken,
+    // quiet_candidate) stays 0 regardless of rival's defensive ally.
+    assert_eq!(p_on.retaliation_permille(rival, &[]), 0);
+    assert_eq!(p_off.retaliation_permille(rival, &[]), 0);
+    assert_eq!(p_on.war_retaliation_permille(rival, &[]), 100);
+    assert_eq!(p_off.war_retaliation_permille(rival, &[]), 0);
+    assert_eq!(
+        p_on.peace_would_be_broken(rival),
+        p_off.peace_would_be_broken(rival),
+        "peace_would_be_broken must stay unaffected by defensive-ally arrival deterrence"
+    );
+}
