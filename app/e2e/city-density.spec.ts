@@ -348,7 +348,7 @@ test.describe('wonder placement', () => {
 
       const strip = page.locator('.advisor-card.in-placement');
       const dismiss = strip.getByRole('button', { name: 'Not now' });
-      await expect(strip).toContainText('Click the marked tile.');
+      await expect(strip).toContainText('Click the ringed tile.');
       await page.evaluate(() => document.fonts.ready);
       const action = (await dismiss.boundingBox())!;
       for (const part of [strip.locator(':scope > .advisor-seal'), strip.locator('.advisor-step')]) {
