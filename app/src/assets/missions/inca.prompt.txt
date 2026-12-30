@@ -93,11 +93,17 @@ Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined
 ### inca-2-1: Carry off the goldsmiths
 Chan Chan near the north coast of Peru circa 1470. A small file of displaced Chimú goldsmiths, backs turned, carrying bundles of simple tools and a shallow beaten gold bowl, led away by two distant Inca guards with long spears and simple square woven shields. Knee-length Andean woven tunics, narrow headbands and sandals. Tall tapering ochre adobe enclosure walls bearing shallow repeated fish reliefs and diamond lattice. Desert sand, low grey Pacific coastal fog. No stone terraces, pyramids, feathers, weapons raised or triumph.
 
+Edit of the 768×512 painting, without the shared suffix:
+Edit only the two open pouches carried by the men in blue and green. Remove every protruding tool and handle from both bags, closing both pouches with drawstrings and showing only soft brown woven cloth. Preserve everything else including the bowl. No lettering or signatures. Full bleed 3:2.
+
 ### inca-3-2: Flood the plain
 Ollantaytambo in Peru, 1530s. Three Spanish cavalrymen in simple early sixteenth-century steel helmets and quilted jackets, seen from behind on dark horses wading belly-deep through a flooded field of muddy water. A struggling horse turns back, splashing, its rider pulling the reins. Above them rise immense regular ranks of narrow green agricultural terraces supported by grey stone retaining walls up a steep Andean mountainside, tiny distant defenders on top. Cool overcast light, no gunfire, no falling or drowning men.
 
 ### inca-4-2: Join the last battle
 The high plain at Quinua near Ayacucho, Peru, 9 December 1824. A line of Peruvian and Colombian republican infantry in dark blue short uniform jackets with red collars, white crossed straps and white trousers, black shakos, marching away diagonally across tawny open grassland with long flintlock muskets on their shoulders. Opposing lines small in the distance at the base of broad barren brown Condorcunca ridge. Luminous high altitude clouds. Quiet moment before battle, no firing, no standards or banners.
+
+Edit of the 768×512 painting, without the shared suffix:
+Correct the musket carry throughout this 1824 Peruvian oil painting. Show every soldier with right elbow bent sharply, right hand raised gripping the long walnut stock of his flintlock musket level with his chest, wood butt visible extending down behind the elbow near the waist. Each barrel pointed skyward, resting on the right shoulder. No dangling right hands. Preserve the landscape, colours, shakos, marching formation and period uniforms. No text or flags or signature. Landscape 3:2.
 
 ### inca-5-2: Roll down the rocks
 Central Peruvian highlands near Acostambo, May 1882. Looking steeply down past two distant Andean villagers in dark woven wool ponchos, plain felt hats, trousers and sandals, crouching beside a great loose boulder at the edge of a rocky mountain slope. One holds a loose braided wool sling with a woven pouch in his hand. Far below a tiny column of troops on a winding dirt road in a dry steep gorge. Cold muted light. No attack, no celebration, no victims.
