@@ -13,6 +13,10 @@ Finished 2026-12-30.
 - **Count triangles that cross, not only corners inside.** A shaft or a shield has few corners. One version had 2 corners in the wrong place by the
   corner count, while the spear cut his chest, shield and arm for five rows, and the Knight's shield cut his chest as he lay. Check every pair
   of parts, in half rows, at each level of detail, against the pack it replaces. In a search, put samples along every long triangle.
+- **A part held by two bodies stretches when they part.** The stirrup straps were weighted half to the horse and half to the leg. The falls shipped
+  before this drew them to twice their length, and this one, which parts man and horse, to four times. Every check of points and crossings passed;
+  a film of the running board showed it. Each strap now goes with the leg alone, and `riderFall.test.ts` fails when any edge that both horse
+  and rider hold grows by 1.5 units in any clip. Before moving a rider off his mount, list the pieces that share bones with it.
 - **One set of keys can serve different riders.** Seats 1 unit apart, a wider horse, and legs without knees were no obstacle. What differed was
   small: extra thigh angles where there is no knee, and a 55-unit lance that has to be let go.
 - **Search with real gradients.** With the horse's fall as a grid of distances for each row, some 200 numbers settle in minutes. Guessing each

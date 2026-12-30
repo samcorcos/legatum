@@ -1533,6 +1533,16 @@ def dress_knight(sheet, levels, line):
     return joints(right, left)
 
 
+def strap(parts, bones_):
+    """Each stirrup strap goes with his leg alone. Held by the horse too, it would stretch between them once he is out of the saddle."""
+    horse = bones_['barrel']
+    for m in parts:
+        for leg in (bones_.get(f'{s}.calf', bones_[f'{s}.thigh']) for s in 'lr'):
+            held = {int(b) for b in np.unique(m.h[:, :4][m.h[:, 4:] > 0])}
+            if held == {horse, leg}:
+                m.h[:] = (leg, 0, 0, 0, 255, 0, 0, 0)
+
+
 DRESS = {'horseman': dress_horseman, 'cataphract': dress_cataphract, 'rider': dress_knight}
 
 # --- Files -------------------------------------------------------------------------
@@ -1744,7 +1754,7 @@ def fall(rig, t):
         face, up = (norm(v - way * (way @ v)) for v in (m[:, :3] @ rig.J['faces'], UP))
         angle = np.arctan2(way @ np.cross(face, up), face @ up)
         row['l.fore'] = R.about(R.turned(way * angle * R.smooth(t, .3, .62)) @ m[:, :3], end, R.at(m, end))
-    drop = R.smooth(t, .1, .3)
+    drop = R.smooth(t, 0, .16)  # At once: his hand flies up, and would draw them out.
     row.reins(drop)
     if rig.kind == 'horseman':  # They come to rest on the crest of its neck.
         hand, crest = R.at(row['l.fore'], rig.J['l.grip']), R.at(row['neck'], rig.J['l.grip'] + CREST)
@@ -1845,6 +1855,9 @@ def build(unit, folder):
     line = shaft(weapon(levels[0], 26 if unit == 'rider' else 30)[1])
     UNITS[unit](sheet, levels)
     arms = DRESS[unit](sheet, levels, line)
+    if unit != 'horseman':  # He has no stirrups.
+        for parts in levels:
+            strap(parts, R.KNIGHT if unit == 'rider' else R.MOST)
     poses = moves(unit, source['poses'], arms, source['manifest']['clips'])
     meshes = [K.join(parts) for parts in levels]
     listed, model = source['manifest'], source['manifest']['models'][unit]
