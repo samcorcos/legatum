@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Film every README and launch clip from the running game, and encode the README loops, in one command (macOS or Linux):
-#   docs/media/src/refresh.sh                        film all clips, then encode all loops
+# Film every README and launch clip from the running game, encode the README loops and cut the videos, in one command (macOS or
+# Linux):
+#   docs/media/src/refresh.sh                        film all clips, encode all loops, cut all videos
 #   MEDIA_ONLY=land,battle docs/media/src/refresh.sh  only those clips, and the loops made from them
 #   docs/media/src/refresh.sh --film                 film only
 #   docs/media/src/refresh.sh --loops                encode only, from the masters already filmed
@@ -80,3 +81,7 @@ loop() {
 }
 # shellcheck source=/dev/null
 . "$here/loops.sh"
+
+# A full refresh also cuts every video (docs/media/src/boards/) and draws the trailer's poster. They go beside the masters,
+# not into git: docs/media/README.md says how to publish them.
+if [ $# = 0 ] && [ -z "${MEDIA_ONLY:-}" ]; then node "$here/video.mjs" all --masters "$MEDIA_OUT" --sheet; fi

@@ -1,0 +1,8 @@
+{
+  "note": "The end card of every video. art = the painting behind it, a path in the repository or beside the masters folder; focus = the point of the painting kept in view and pushed towards; words = the centre of the words, all [x, y] from 0 to 1. wide and tall = the two shapes of video. zoom = the slow push over the card.",
+  "wide": { "art": "art/marketing-keyart-wide.png", "focus": [0.6, 0.45], "words": [0.315, 0.47] },
+  "tall": { "art": "art/marketing-keyart-tall.png", "focus": [0.62, 0.6], "words": [0.5, 0.27] },
+  "zoom": [1.0, 1.05],
+  "tagline": ["Empires rise and fall.", "Some are remembered."],
+  "foot": "PLAYLEGATUM.COM"
+}
