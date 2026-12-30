@@ -14,6 +14,8 @@ Issue [#4022](https://github.com/samcorcos/legatum/issues/4022), pull request [#
 6. **No two peoples share a set of deeds**, across all 208 missions. A test enforces it.
 7. **Units are prizes for fighting missions only.** The rest give a building or Gold (Food for the Inca).
 8. **A mission to destroy units names a class or a place, not both.** With both, almost none of an empire's fights counted (a winner destroyed about 235 rival units in a game and still failed them).
+9. **In nearly every Age one mission needs a fight and the other does not.** At most one Age in a tree has two that fight. In 200 Hard games, an empire finished at least one of the pair in 38% of the Ages where both needed a fight, against 68% where one did, and games ran long. After the change 183 of 200 games ended on VP, up from 156, and the average fell from 363 turns to 323.
+10. **The source files no longer list each mission's trade-off.** Those lines repeated the deeds and went stale with every change of number.
 
 **Studied:** mission files of Europa Universalis IV for the Teutonic Order, the Mongols, Portugal, Byzantium and Ethiopia. We took: fix the target when the mission opens and print the replacement rule; give a conquest a use; make the two branches different methods; let peaceful missions prepare the next war.
 

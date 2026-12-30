@@ -10,15 +10,11 @@ The commentary on the Great Chronicle of Ceylon tells of the boy who ate the cen
 
 **Disputed** It is a legend, and Rhys Davids compares it with King Alfred’s cakes. A Jain version has a bowl of hot gruel. The card says legend.
 
-**Trade-off** The nearest city is rarely the one you want, and the guards you leave cannot march on.
-
 ### Make peace for elephants
 
 Seleucus gave land to Sandrocottus “in consequence of a marriage contract, and received in return five hundred elephants”. [Strabo 15.2.9, tr. Hamilton and Falconer](https://www.gutenberg.org/cache/epub/44886/pg44886.txt). They fought until they “contracted a marriage relationship”. [Appian, Syrian Wars 55](https://web.archive.org/web/2023/https://www.livius.org/sources/content/appian/appian-the-syrian-wars/appian-the-syrian-wars-11/). Elephants fought for his side at Ipsus. [Wikipedia, Battle of Ipsus](https://en.wikipedia.org/wiki/Battle_of_Ipsus).
 
 **Disputed** The marriage may have been a royal match or a right for Greeks and Indians to marry. How much land changed hands is also debated.
-
-**Trade-off** Raise riders on the border, then make a friend of the neighbour they were meant for.
 
 ## Medieval Age
 
@@ -28,15 +24,11 @@ Except in the rainy season he was “incessantly on the move”, in a “travell
 
 **Disputed** The account rests on Harsha’s court poet and on Xuanzang, his guest, and both admired him.
 
-**Trade-off** One unit is always on the road, and the Gold goes to somebody else.
-
 ### Put down the sword
 
 100,000 were killed and 150,000 deported, and Ashoka felt “deep remorse”. He told peoples beyond the border to live without fear of him and had herbs for humans and animals grown there. [Dhammika, The Edicts of King Asoka](https://www.cs.colostate.edu/~malaiya/ashoka.html). Kalinga was the strip of coast on the Bay of Bengal, it stayed part of the empire, and he fought no more aggressive wars. [History of India, edited by A. V. Williams Jackson, volume 2, chapter 6](https://ibiblio.org/britishraj/Jackson2/chapter06.html).
 
 **Disputed** These are the king’s own words. The same edict warns the forest peoples that he can still punish them, and he did not give Kalinga back.
-
-**Trade-off** You keep the city, then leave your army idle while your neighbours join against you.
 
 ## Renaissance Age
 
@@ -46,15 +38,11 @@ In 1579 and 1580 yearly assessments gave way to one based on the average of ten 
 
 **Disputed** Smith credits Shah Mansur with the settlement, while others name Todar Mal, so the card names neither. How severe the tax was depends on how one line of Abul Fazl is read.
 
-**Trade-off** Every city, however poor, needs a Revenue Office before the Diwan, which rivals can then capture. You also save 300 Gold.
-
 ### Raid by the rules
 
 No women or children captured, no cows taken, and the whole army searched at the frontier. [Sabhasad, tr. Surendranath Sen, Siva Chhatrapati](https://archive.org/stream/sivachhatrapatib00sensuoft/sivachhatrapatib00sensuoft_djvu.txt). Coming home from Surat in October 1670 he was met by Daud Khan near Vani and Dindori. The battle “neutralised the Mughal power” for more than a month, and Daud Khan marched off with “the broken remnant of his army”. [Sarkar, Shivaji and His Times, pages 205 to 207](https://en.wikisource.org/wiki/Page:Shivaji_and_His_Times.djvu/227). Shivaji as founder of an independent Maratha kingdom: [EBSCO, Sivaji](https://www.ebsco.com/research-starters/history/sivaji).
 
 **Disputed** Rules are not proof of conduct. Sarkar thought private looting could not be stopped, and the same rules allow men to be captured. Mughal guns also drove the Marathas back that day.
-
-**Trade-off** Riders loaded with loot must turn and fight, and you need the rival alive to pay you.
 
 ## Industrial Age
 
@@ -64,15 +52,11 @@ The Nizam left Delhi in October 1737 to expel the Marathas. Bajirao besieged him
 
 **Disputed** Sardesai admires Bajirao. The card says promised, because the page does not show that the money was handed over.
 
-**Trade-off** Your army sits in hostile land taking nothing, and the rival chooses when to pay.
-
 ### Fire the iron rockets
 
 Hyder Ali used iron cylinders, which gave more thrust than paper. [Britannica, Rocket and missile system](https://web.archive.org/web/2023/https://www.britannica.com/technology/rocket-and-missile-system). At Pollilur in September 1780 two tumbrils of ammunition blew up and silenced Baillie’s guns. [Vibart, Military History of the Madras Engineers 1](https://archive.org/stream/militaryhistoryo01viba/militaryhistoryo01viba_djvu.txt). Hyder Ali then gained Arcot, on the south side of the Palar. [Encyclopædia Britannica 1842, Arcot](https://jimclifford.ca/early_encyclopedia_britannica/articles/1842/eb_7th_1842_001922.html).
 
 **Disputed** Some accounts say a rocket set off the ammunition, others name the French officer Lally’s guns. The card says it is disputed.
-
-**Trade-off** New guns must be made and then marched away from the border they could guard.
 
 ## Machine Age
 
@@ -82,15 +66,11 @@ Britain’s Salt Act forbade Indians to collect or sell salt. The police had cru
 
 **Disputed** Whether he reached the salt on 5 or 6 April differs between sources, so the card gives only the year. The police said they used force only when nothing else worked.
 
-**Trade-off** A unit walks from city to city while you may fight nobody, and your rivals know it.
-
 ### Charge the harbour town
 
 The Jodhpur Lancers changed direction under machine gun fire, forced the defile and “charged straight into and through the town”. One squadron rode along the lower slopes of Mount Carmel, the Mysore Lancers came by the beach, and fighting continued in the streets. [Massey, Allenby’s Final Triumph, pages 191 to 193](https://archive.org/stream/cu31924027811573/cu31924027811573_djvu.txt).
 
 **Disputed** The number of prisoners differs between sources, so the card gives none. These were troops of Indian princes, serving an empire that ruled India.
-
-**Trade-off** Horses against guns: wait too long and the enemy digs in, go too soon and you lose them.
 
 ## World War Age
 
@@ -100,15 +80,11 @@ Nehru opened the power house in 1961. A fifth of Bilaspur went under the reservo
 
 **Disputed** How many villages and families had to leave differs widely between sources. Nehru’s words on temples are reported in several forms.
 
-**Trade-off** A Factory and a wonder go to a hill town in place of an army.
-
 ### Hold the hill road
 
 The Japanese cut the road between Imphal and Kohima on 29 March 1944. About 2,500 held Kohima against some 15,000, on ground that shrank to 350 metres square. The road was open again on 22 June. An Indian National Army division fought on the Japanese side. [National Army Museum](https://www.nam.ac.uk/explore/battle-imphal).
 
 **Disputed** Many of the 2,500 were not fighting troops. How much the Indian National Army did in the battle is argued over.
-
-**Trade-off** Three units and a road are tied to one hill town while the enemy may strike elsewhere.
 
 ## Modern Age
 
@@ -120,15 +96,11 @@ The first votes of the first general election were cast there. [1951–52 Indian
 
 **Disputed** None on these points.
 
-**Trade-off** A small hill town that adds little yet must grow and be joined to others.
-
 ### End the last colonies
 
 On the night of 17 December 1961 an estimated 30,000 Indian troops marched into Goa, Damao and Diu, and the Portuguese surrendered on 19 December. The United States called it a breach of the Charter, and a resolution asking India to withdraw was vetoed by the Soviet Union. [US State Department, Foreign Relations 1961 to 1963, volume 19, document 76](https://history.state.gov/historicaldocuments/frus1961-63v19/d76). India’s letter to the Council spoke of repression in the Portuguese pockets. [United Nations, S/5020](https://digitallibrary.un.org/record/632002) (search extract).
 
 **Disputed** Whether it was liberation or aggression. The card gives both views. The wars with Pakistan are left out on purpose, because Kashmir is still fought over.
-
-**Trade-off** Two ports in four turns needs two armies ready at once, and nothing left at home.
 
 ## Future Age
 
@@ -138,15 +110,11 @@ A software glitch made the 2019 lander veer off course within five kilometres of
 
 **Disputed** How near the pole counts as “near” is argued over. The card says near, as the sources do.
 
-**Trade-off** A small city studies for eight turns and grows when a war may be near.
-
 ### Bring the world to court
 
 Around 200 meetings were held in 60 cities under India’s presidency, and the African Union’s permanent membership was accepted by all. [Press Information Bureau, September 2023](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2023/sep/doc2023925255601.pdf). The presidency ran from 1 December 2022 to 30 November 2023. [G20 Research Group, University of Toronto](https://g20.utoronto.ca/2023/231130-synopsis.html) (search extract).
 
 **Disputed** The count of meetings is the government’s own.
-
-**Trade-off** Two rivals must stay friendly in the last Age, when one of them may be close to winning.
 
 ## Weakest links between story and deed
 

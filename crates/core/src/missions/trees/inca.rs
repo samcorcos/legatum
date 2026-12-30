@@ -167,10 +167,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1932 Bolivia, whose highlands the Inca once ruled, fought Paraguay for the hot plains of the Chaco. Most of its soldiers were Indigenous people from the Andes. At Boquerón they held out for about three weeks, ran out of water and surrendered.",
                 site: &[Distant(6)],
                 deeds: &[
-                    Garrison { units: 3, turns: 6 },
+                    Garrison { units: 3, turns: 4 },
                     Muster {
                         class: Ranged,
-                        units: 2,
+                        units: 1,
                     },
                 ],
                 prize: Prize::Food { amount: 1000 },
@@ -184,7 +184,7 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::Lost,
                         cities: 1,
-                        terms: Terms::Keep,
+                        terms: Terms::Hold(3),
                     },
                     Improve(Farm, 4),
                 ],
@@ -200,7 +200,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The world’s laboratories hold your seeds. Ask for them back and plant them.",
                 history: "In 2004 six Quechua communities near Pisac signed an agreement with the International Potato Center in Lima. More than 400 native varieties went from its collection back to village fields.",
                 site: &[Highland, Distant(5)],
-                deeds: &[GreatDeed, Improve(Farm, 4), Grow(3)],
+                deeds: &[GreatDeed, Improve(Farm, 4), Grow(2)],
                 prize: Prize::Food { amount: 500 },
             },
             Mission {
@@ -226,7 +226,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Save the last rains in the hills, and every city on your road will eat in the dry months.",
                 history: "About 1,400 years ago, before the Inca, people at Huamantanga cut canals that lead wet-season water into the hillside. It comes out of springs weeks or months later. Villagers have restored the system, and scientists think more like it could help Lima in dry months.",
                 site: &[Provincial],
-                deeds: &[Improve(Farm, 5), Link(3), Grow(3)],
+                deeds: &[Improve(Farm, 5), Link(3), Grow(2)],
                 prize: Prize::Food { amount: 1500 },
             },
         ],

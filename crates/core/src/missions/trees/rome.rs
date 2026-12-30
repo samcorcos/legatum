@@ -50,7 +50,7 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::Heights,
                         cities: 1,
-                        terms: Terms::Hold(3),
+                        terms: Terms::Taken,
                     },
                 ],
                 prize: Prize::Units {
@@ -104,7 +104,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Melee,
-                        units: 3,
+                        units: 2,
                     },
                     Voyage(8),
                 ],
@@ -123,7 +123,7 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::Nearest,
                         cities: 1,
-                        terms: Terms::Keep,
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Units {
@@ -165,15 +165,15 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Rise in the north",
-                why: "Cut the roads, rise in two cities at once, and have them free before help arrives.",
+                why: "Burn what feeds their army, then rise and free the city before help arrives.",
                 history: "In April 1945 partisans across northern Italy rose against the German army and Mussolini’s Fascists. In Genoa a German general surrendered to them on 25 April, two days before Allied troops entered. They also freed Milan and Turin.",
                 site: &[Provincial],
                 deeds: &[
                     Raid(2),
                     Take {
                         aim: Aim::Nearest,
-                        cities: 2,
-                        terms: Terms::Within(8),
+                        cities: 1,
+                        terms: Terms::Taken,
                     },
                 ],
                 prize: Prize::Units {
@@ -212,7 +212,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Rome once made nations kneel. Now ask them here to sign as equals and feed each other.",
                 history: "In 1957 six countries signed the Treaty of Rome on the Capitoline Hill. It began what is now the European Union and promised a common farm policy. The printing was late, so most of the pages they signed were blank.",
                 site: &[Provincial],
-                deeds: &[Friends(2), Improve(Farm, 4), Peace(8)],
+                deeds: &[Friends(1), Improve(Farm, 4), Peace(8)],
                 prize: Prize::Gold { amount: 1200 },
             },
         ],
@@ -222,7 +222,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You cannot dig a hole in Rome without finding Rome. Build the new, and keep the old.",
                 history: "Builders of a metro line in Rome struck an army barracks from Hadrian’s time, nine metres down. It had 39 rooms, some with mosaic floors. The station, Porta Metronia, opened in December 2025 with panels showing what was found.",
                 site: &[Capital],
-                deeds: &[Work(Science, 6), Grow(3), Treasury(700)],
+                deeds: &[Work(Science, 6), Grow(2), Treasury(700)],
                 prize: Prize::Building {
                     building: AirDefence,
                 },

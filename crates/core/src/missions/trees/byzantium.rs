@@ -235,7 +235,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "What was taken from your city may come back. Ask as a friend, and guard it when it does.",
                 history: "In 2004 the patriarch of Constantinople flew to Rome, and the pope gave him relics of two saints. The Orthodox Church says crusaders took them in 1204. The Vatican says one saint’s bones reached Rome centuries earlier, with Byzantine monks.",
                 site: &[Capital],
-                deeds: &[Friends(2), Voyage(10), Garrison { units: 2, turns: 5 }],
+                deeds: &[Friends(1), Voyage(10), Garrison { units: 2, turns: 5 }],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],

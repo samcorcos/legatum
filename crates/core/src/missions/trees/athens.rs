@@ -192,22 +192,22 @@ pub(super) const TREE: Tree = Tree {
                 why: "Send someone to ask a friend for your lost treasures, and bring them home.",
                 history: "In 2023 Pope Francis gave Athens three pieces of the Parthenon that the Vatican had held for about two hundred years. They joined the Acropolis Museum. Greece has also asked for the many sculptures in the British Museum, which Britain has not returned.",
                 site: &[Capital],
-                deeds: &[Abroad { units: 1, turns: 4 }, Voyage(10)],
+                deeds: &[Abroad { units: 1, turns: 2 }, Voyage(10)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
                 name: "Launch the fleet again",
-                why: "Your power began in these harbours, so take the ports across the water once more.",
+                why: "Your power began in these harbours, so take a port across the water once more.",
                 history: "By 2012 archaeologists had uncovered ancient ship sheds in the harbours of Piraeus. They think some held ships that beat Persia at Salamis in 480 BC. Athens later used its navy to force other Greek cities to pay and obey.",
                 site: &[Coastal],
                 deeds: &[
                     Take {
                         aim: Aim::Port,
-                        cities: 2,
-                        terms: Terms::Within(10),
+                        cities: 1,
+                        terms: Terms::Hold(3),
                     },
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Ranged),
                         place: Place::Anywhere,
                     },

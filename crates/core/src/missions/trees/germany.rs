@@ -204,7 +204,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They have closed every road. Prove that a city can live on what friends fly in.",
                 history: "In 1948 the Soviets blocked the way into West Berlin, and the Western Allies flew in food and coal. To land more planes, 19,000 people built an airport at Tegel in three months. The French blew up two Soviet-run radio towers that stood too close.",
                 site: &[Frontier(5)],
-                deeds: &[Friends(2), Work(Food, 6), Grow(3)],
+                deeds: &[Friends(2), Work(Food, 6), Grow(2)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -212,7 +212,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The old name is disgraced. Start again far from the capital, and earn back trust.",
                 history: "After the war the Americans wanted to dissolve Germany’s main research society, which had stood close to the Nazis. The British saved it by naming it after the physicist Max Planck. In 1948 it was refounded in the clubhouse of an aerodynamics testing ground.",
                 site: &[Provincial],
-                deeds: &[Build(ResearchLab), Link(2), Grow(3)],
+                deeds: &[Build(ResearchLab), Link(2), Grow(2)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -232,7 +232,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Win over the powers that can say no, then join the two halves together again.",
                 history: "In October 1989 some 70,000 people marched through Leipzig, chanting “No violence”, and a month later the Berlin Wall opened. Britain, France and the Soviet Union had doubts, but agreed to one Germany. East and West were united on 3 October 1990.",
                 site: &[Distant(5)],
-                deeds: &[Friends(2), Link(3), Grow(3)],
+                deeds: &[Friends(1), Link(3), Grow(2)],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],

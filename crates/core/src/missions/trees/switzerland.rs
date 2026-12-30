@@ -96,7 +96,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Melee,
-                        units: 3,
+                        units: 2,
                     },
                     Abroad { units: 2, turns: 4 },
                 ],

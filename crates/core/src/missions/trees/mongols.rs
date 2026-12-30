@@ -126,18 +126,18 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Win back Kyakhta",
-                why: "A foreign garrison holds your border town. Come at it from every side and keep it.",
+                why: "A foreign garrison holds your border town. Come at it with your riders and hold it.",
                 history: "On 18 March 1921 a few hundred Mongolian partisans under Sükhbaatar attacked the border town of Kyakhta from several sides and drove out a much larger Chinese garrison. Fires then burned much of the town. A new Mongolian government began there.",
                 site: &[Distant(6)],
                 deeds: &[
                     Muster {
                         class: Mounted,
-                        units: 2,
+                        units: 1,
                     },
                     Take {
                         aim: Aim::Nearest,
                         cities: 1,
-                        terms: Terms::Keep,
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Units {
@@ -154,7 +154,7 @@ pub(super) const TREE: Tree = Tree {
                     Friends(1),
                     Muster {
                         class: Mounted,
-                        units: 2,
+                        units: 1,
                     },
                     Voyage(8),
                 ],
@@ -203,7 +203,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your last wild horses live in foreign zoos. Go and bring them home.",
                 history: "The takhi, Mongolia’s wild horse, was last seen free in the 1960s and lived on only in captivity. In June 1992 a first small herd was flown from Europe to Hustai. By 2018 more than 500 roamed free in Mongolia.",
                 site: &[Provincial],
-                deeds: &[Voyage(10), Grow(3)],
+                deeds: &[Voyage(10), Grow(2)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -211,7 +211,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Two giants surround you. Make friends further off and show them your country.",
                 history: "In 1990, after a democratic revolution, Mongolia wanted friends beyond Russia and China. The American secretary of state, James Baker, spoke of a “third neighbour”. He came back in 1991, addressed parliament and went out to the Gobi Desert.",
                 site: &[Provincial],
-                deeds: &[Friends(2), Tour(2)],
+                deeds: &[Friends(1), Tour(2)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },

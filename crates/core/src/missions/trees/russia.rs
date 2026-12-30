@@ -92,7 +92,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Mounted,
-                        units: 2,
+                        units: 1,
                     },
                     Gift(100),
                 ],
@@ -170,7 +170,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "At Stalingrad in 1942 soldiers fought over single houses while civilians hid in the cellars. German bombing may have killed 40,000 people. In November Soviet armies met behind the Germans and trapped about 220,000 men, the last of whom surrendered in February.",
                 site: &[River],
                 deeds: &[
-                    Garrison { units: 4, turns: 6 },
+                    Garrison { units: 3, turns: 4 },
                     Fortify(1),
                     Muster {
                         class: Melee,
@@ -201,7 +201,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your best minds are crowded into one capital. Give them a forest and a laboratory.",
                 history: "In 1958 the mathematician Mikhail Lavrentyev went to live in a woodman’s cabin in Wolf Ravine, to found a town for scientists in the Siberian forest. His young researchers slept in bunkhouses that froze through by morning. The next summer they renamed it Golden Valley.",
                 site: &[Provincial],
-                deeds: &[Build(ResearchLab), Work(Science, 6), Grow(3)],
+                deeds: &[Build(ResearchLab), Work(Science, 6), Grow(2)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {

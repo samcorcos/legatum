@@ -307,6 +307,39 @@ impl Planner<'_> {
             .unwrap_or(0)
     }
 
+    /// The unit of this class and of our era or later that `tech` unlocks, if we hold what it needs.
+    fn muster_unit(
+        &self,
+        tech: legatum_core::TechId,
+        class: legatum_core::missions::UnitClass,
+    ) -> Option<UnitKind> {
+        let v = self.view();
+        UnitKind::ALL.into_iter().find(|&u| {
+            data::unit_stats(u).requires == Some(tech)
+                && missions::qualifies_for_muster(u, class, v.era_of(v.me))
+                && legatum_core::resources::unit_need_in(v.rule_experiments, u)
+                    .is_none_or(|r| self.remaining_spare_resource(r) > 0)
+        })
+    }
+
+    /// Whether a mission under way waits for troops that only `tech` lets us train.
+    pub(crate) fn mission_wants_unit_tech(&self, tech: legatum_core::TechId) -> bool {
+        self.plays_missions()
+            && active(self.view()).any(|(m, d, p)| {
+                let Deed::Muster { class, .. } = d else {
+                    return false;
+                };
+                let host = self.ctx.own_cities.iter().find(|c| Some(c.id) == m.city);
+                let trains = host.and_then(|c| c.detail.as_ref()).is_some_and(|detail| {
+                    detail.options.iter().any(|o| {
+                        matches!(o.item, Item::Unit { unit } if missions::qualifies_for_muster(unit, class, self.view().era_of(self.view().me)))
+                            && o.resource_blocker.is_none()
+                    })
+                });
+                !p.done && !trains && self.muster_unit(tech, class).is_some()
+            })
+    }
+
     /// `(slot_key, remaining_gold)` of our active unfinished `Deed::Gift` mission with the
     /// largest remaining gift need, or `None` when no `Deed::Gift` deed currently needs Gold.
     pub(crate) fn active_gift_mission(&self) -> Option<(u8, i32)> {
@@ -720,7 +753,7 @@ impl Planner<'_> {
                     0
                 }
                 Deed::Muster { class, .. } => {
-                    let cost = detail
+                    let ready = detail
                         .options
                         .iter()
                         .filter(|o| {
@@ -728,9 +761,23 @@ impl Planner<'_> {
                                 && o.resource_blocker.is_none()
                         })
                         .map(|o| o.cost)
-                        .min()?;
-                    production += cost * n;
-                    0
+                        .min();
+                    let (cost, study) = match ready {
+                        Some(cost) => (cost, 0),
+                        // The technology for this era's unit comes first.
+                        None => v
+                            .research
+                            .available
+                            .iter()
+                            .filter_map(|t| {
+                                let unit = self.muster_unit(t.tech, class)?;
+                                Some((data::unit_stats(unit).cost, t.turns.unwrap_or(20)))
+                            })
+                            .min_by_key(|&(_, turns)| turns)?,
+                    };
+                    // The army needs new troops anyway, so they are not all a cost.
+                    production += cost * n / 2;
+                    study
                 }
                 Deed::Improve(kind, _) => {
                     let mut prices:Vec<_>=detail.options.iter()

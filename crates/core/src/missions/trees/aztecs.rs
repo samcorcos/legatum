@@ -192,7 +192,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your people’s oldest farms still feed the city. Keep them from being abandoned.",
                 history: "The old lake farms of Mexico City are still worked, mostly for vegetables, maize and flowers. In 2019 a United Nations study counted about 20,900 of these beds, called chinampas. Only about 3,600 were still farmed.",
                 site: &[Provincial],
-                deeds: &[Improve(Farm, 5), Grow(3)],
+                deeds: &[Improve(Farm, 5), Grow(2)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -220,7 +220,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "It took centuries to drain. Feed the city from farms that leave room for the water.",
                 history: "The Spaniards began draining the lakes around Mexico City in 1607. In 2018 voters rejected a new airport, already partly built on the dry bed of Lake Texcoco. A park with wetlands and lagoons opened there in 2024.",
                 site: &[Capital],
-                deeds: &[Work(Food, 6), Peace(8), Grow(3)],
+                deeds: &[Work(Food, 6), Peace(8), Grow(2)],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],

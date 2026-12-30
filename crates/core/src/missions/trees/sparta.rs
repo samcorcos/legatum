@@ -216,7 +216,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "People you once held down now rule themselves. Help their walls stand, and make friends.",
                 history: "Thebes broke Sparta’s army, then built the walled city of Messene in 369 BC for the Messenians, many of whom had been helots. This ended Spartan rule over them. Since 1986 archaeologists have uncovered its theatre, stadium and walls.",
                 site: &[Conquered],
-                deeds: &[Fortify(2), Friends(1), Grow(3)],
+                deeds: &[Fortify(2), Friends(1), Grow(2)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {

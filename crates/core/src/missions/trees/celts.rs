@@ -34,7 +34,7 @@ pub(super) const TREE: Tree = Tree {
                     Raid(1),
                     Muster {
                         class: Melee,
-                        units: 3,
+                        units: 2,
                     },
                 ],
                 prize: Prize::Gold { amount: 400 },
@@ -221,7 +221,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They say your language is dead. Visit every town and record the people who speak it.",
                 history: "In 1948 an Irish recording van toured the Isle of Man and recorded eight of the last native speakers of Manx. In 2009 UNESCO listed the language as extinct. Pupils at a Manx school wrote to complain, in Manx, and the listing was changed.",
                 site: &[Small(10)],
-                deeds: &[Tour(3), Grow(3)],
+                deeds: &[Tour(3), Grow(2)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
