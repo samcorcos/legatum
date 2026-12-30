@@ -1,6 +1,8 @@
 .small-screen { display: none; }
 /* A phone held upright or sideways, or a very narrow window. */
 @media (max-width: 699px), (max-height: 480px) and (pointer: coarse) {
+  /* An open dialog sits above any z-index, so everything else is hidden, not covered. */
+  body :not(.small-screen, .small-screen *) { visibility: hidden !important; }
   .small-screen {
     position: fixed;
     inset: 0;

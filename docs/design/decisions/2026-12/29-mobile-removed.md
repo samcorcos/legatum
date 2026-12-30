@@ -1,7 +1,8 @@
 # Mobile is removed: Legatum is for desktop web and the desktop app (2026-12-29)
 
 **Decision:** The native iPhone app and the phone web layout are deleted (issue 4149). The game is for desktop web and the
-desktop app. A window under 700 px wide says the game needs a bigger screen. Touch on tablets and touchscreen laptops stays.
+desktop app. A window under 700 px wide, or a touch screen 480 px tall or less, says the game needs a bigger
+screen. Touch on tablets and touchscreen laptops stays.
 
 **Why:** The maintainer decided that mobile is a distraction now: almost nobody plays that way, and a lot of time went into it.
 Every screen was built, reviewed and tested two or three times. We don't keep code we aren't using.
