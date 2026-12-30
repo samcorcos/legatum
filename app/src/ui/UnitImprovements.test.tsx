@@ -91,6 +91,7 @@ it('requires an own city for Inca Mit’a upgrades and allows them inside the ci
   const city = view.cities.find((c) => c.owner === view.me)!;
   const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Archer')!;
   view.research.known.push('Engineering');
+  view.stockpiles = [stockRow('Iron', 10)];
   unit.upgrade_need = null;
   unit.upgrade_supply_blocker = null;
   unit.upgrade_breakdown = { total: 0, parts: [["Mit'a: free upgrade", 0]] };
@@ -207,6 +208,7 @@ it('lists Gold and each material when both are short, and enables the upgrade on
   const unit = view.units.find((u) => u.owner === view.me)!;
   view.research.known.push('CompositeArmour');
   view.stockpiles = [stockRow('Machines', 4, { income: 1 })];
+  view.economy.gold = 0;
   Object.assign(unit, { kind: 'Cavalry', pos: { ...city.pos }, upgrade_to: 'MainBattleTank', upgrade_need: null, upgrade_supply_needs: ['Machines'],
     upgrade_cost: null, upgrade_breakdown: { total: 160, parts: [['Base upgrade Gold', 160]] }, upgrade_supply_blocker: MACHINES_SHORT });
   const short = upgradeCheck(unit, view, 0);

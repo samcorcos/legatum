@@ -80,15 +80,15 @@ it('answers a name typed as a question, and a word from the start only', () => {
   expect(find('orders').some((r) => r.label === 'Borders')).toBe(false);
 });
 
-it('answers what a supply is for, however it is asked', () => {
+it('answers what a material is for, however it is asked', () => {
   load(true);
   for (const query of ['what are munitions for', 'What are munitions used for?', 'what do munitions do', 'why do I need munitions', 'how do I get munitions', 'what is munitions good for ?']) {
     expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry material' });
-    expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1\.$/);
+    expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions\.$/);
   }
   const works = find('what are munitions works for')[0]!;
   expect(works.label).toBe('Munitions Works');
-  expect(works.text!.join(' ')).toMatch(/1 Niter \+ 1 Coal → 1 Munitions.*up to 2 per Works.*Unlocked by Gunpowder/);
+  expect(works.text!.join(' ')).toMatch(/1 Niter \+ 1 Coal → 1 Munitions.*up to 2 times each turn.*Unlocked by Gunpowder/);
   expect(find('what are riflemen for')[0]!.label).toBe('Rifleman');
   // The thing itself comes before Claude's row, unlike a question that only shares its word.
   expect(asksWhatIs('What are munitions for?', find('munitions')[0])).toBe(true);
@@ -215,13 +215,13 @@ it('answers the words players bring from other games', () => {
 
 it('says all of what an Industry building does, and what aircraft need', () => {
   load(true);
-  expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/1 Niter → \+2 Food.*Losing Niter/);
+  expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/\+2 Food per working Farm/);
   for (const name of ['Haber–Bosch Plant', 'Haber Bosch', 'Bosch']) expect(find(name)[0], name).toMatchObject({ label: 'Haber–Bosch Plant' });
-  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/1 Steel → 2 Niter.*ends road support/);
+  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/Makes 2 Niter each turn instead of 1 Steel.*road support stop/);
   for (const industry of [false, true]) {
     load(industry);
     const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
-    expect(stealth).toContain(industry ? 'Each keeps its 1 Microchip' : '1 Silicon instead of Oil');
+    expect(stealth).toContain(industry ? 'Neither upgrade costs materials' : '10 Silicon instead of Oil');
   }
 });
 
@@ -237,7 +237,7 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(told('niter banks')).toContain('Cuirassiers and Banks');
   expect(told('oil howitzers')).toContain('Machine Age · Oil · Trench Infantry, Howitzers');
   load(true);
-  expect(told('banks')).toContain('Universities, Banks, Stock Exchanges and Research Labs need no strategic supply.');
+  expect(told('banks')).toContain('Universities, Banks, Stock Exchanges and Research Labs cost no resource.');
   expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
   expect(told('munitions')).toContain('Munitions Works');
   expect(told('steam power')).toContain('Improved Iron deposits supply +2 Iron');

@@ -47,7 +47,7 @@ it("a busy unit's tray keeps Fortify and Skip turn; a blocked order is no orb on
   render(<UnitPage unit={unit} view={v} onClose={() => {}} />);
   // Move first, then what did not fit; the Siege it cannot take yet is not offered, and the rules text says why.
   expect(orbs(document.querySelector('[data-testid="unit-more-orders"]')!)).toEqual(['move', 'explore']);
-  expect(document.querySelector('[data-testid="unit-rules"]')?.textContent).toMatch(/Siege: \w/);
+  expect(document.querySelector('[data-testid="unit-rules"]')?.textContent).toContain('Siege needs 10 Iron');
 });
 
 it("the page names Siege once in the reason it can't be added", () => {

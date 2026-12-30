@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll, connectForTrade } from '../test/fixtureEngine';
+import { stockRow } from '../test/stockFixture';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
@@ -239,6 +240,7 @@ it('Sell tab sorts highest-paying AI offers first, supports Lump vs GPT toggle, 
   const t2 = view.players.find((p) => p.team === 2)!.id;
   const patchedView = {
     ...view,
+    stockpiles: [stockRow('Iron', 20)],
     diplomacy: {
       ...view.diplomacy,
       spare_supply: {
@@ -298,6 +300,7 @@ it('Buy tab lists rivals with the resource cheapest-first and Customize opens De
   const t2 = view.players.find((p) => p.team === 2)!.id;
   const patchedView = {
     ...view,
+    stockpiles: [stockRow('Iron', 0)],
     diplomacy: {
       ...view.diplomacy,
       spare_supply: {
@@ -341,6 +344,7 @@ it('shows replacement notice for different resource or opposite-direction Trade,
   const t1 = view.players.find((p) => p.team === 1)!.id;
   const patchedView = {
     ...view,
+    stockpiles: [stockRow('Iron', 20), stockRow('Coal', 20)],
     diplomacy: {
       ...view.diplomacy,
       spare_supply: {
@@ -388,7 +392,7 @@ it('says when a one-click resource offer would end their waiting offer', async (
   const prev = useGame.getState().client!;
   useGame.setState({
     client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold: () => ({ acceptable: true, gold: -40, affordable: true }) }),
-    views: [{ ...view, diplomacy: { ...view.diplomacy, proposals, spare_supply: { [view.me]: { Iron: 20 }, [t1]: { Iron: 10 } } } }],
+    views: [{ ...view, stockpiles: [stockRow('Iron', 20)], diplomacy: { ...view.diplomacy, proposals, spare_supply: { [view.me]: { Iron: 20 }, [t1]: { Iron: 10 } } } }],
     orders: [[]],
   });
   render(true);
@@ -406,6 +410,7 @@ it('blocks selling what an open outgoing proposal promises before quoting, and q
   const patchedView = {
     ...view,
     players: [...view.players, team1SecondSeat],
+    stockpiles: [stockRow('Iron', 10)],
     diplomacy: {
       ...view.diplomacy,
       commercial_partners: [...(view.diplomacy.commercial_partners ?? []), team1SecondSeat.id],
@@ -474,6 +479,7 @@ it('online games price Sell and Buy from the host, in lump Gold and Gold a turn'
   const prev = useGame.getState().client!;
   const patched = {
     ...view,
+    stockpiles: [stockRow('Iron', 20)],
     diplomacy: { ...view.diplomacy, spare_supply: { [view.me]: { Iron: 20 }, [t1]: { Iron: 10 }, [t2]: { Iron: 0 } } },
   };
   useGame.setState({
@@ -557,11 +563,11 @@ it('Find Oil pre-filters Buy to Oil even with 0 sellers, hides unmet deposit own
   };
   useGame.setState({ views: [patched], diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: 'Oil' });
   render(true);
-  // Oil stays pre-selected as a pill (0 free) instead of silently falling back to Iron.
+  // Oil stays pre-selected as a pill (none for sale) instead of silently falling back to Iron.
   const oilPill = container.querySelector<HTMLButtonElement>('[data-testid=trade-res-oil]')!;
   expect(oilPill).toBeTruthy();
   expect(oilPill.getAttribute('aria-pressed')).toBe('true');
-  expect(oilPill.textContent).toContain('0 free');
+  expect(oilPill.textContent).toContain('None for sale');
   // Known Oil deposits list Unclaimed and hide unmet empire names (Opus #4).
   const deposits = container.querySelector('[data-testid=trade-known-deposits]')!;
   expect(deposits).toBeTruthy();
@@ -589,6 +595,7 @@ it('re-quotes the selected quantity, preserves queued sales and shows conflictin
   const t1 = view.players.find((p) => p.team === 1)!.id;
   const t2 = view.players.find((p) => p.team === 2)!.id;
   view.diplomacy.exportable_food = [[t1, 4], [t2, 5]];
+  view.stockpiles = [stockRow('Coal', 40)];
   view.diplomacy.spare_supply = { [view.me]: { Coal: 40 }, [t1]: { Coal: 0 }, [t2]: { Coal: 0 } };
   const suggestTradeGold = vi.fn((_me, to, _kind, _gpt, resources, food) => ({
     acceptable: true, gold: food ? -51 : resources[0].amount === 10 ? -10 : to === t1 ? -13 : -18, affordable: true,

@@ -409,11 +409,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     a.buildings = ['University'];
     a.producing = null;
     b.producing = null;
-    // The Research Lab uses Oil and the Musketman Niter (and the Pikeman's upgrade into it): one deposit of each inside A's border.
-    s.resource = s.terrain.map(() => null);
-    const [niter, oil] = within(a.pos, 1).filter((h) => !hexEq(h, a.pos));
-    s.resource[idxOf(s, niter)] = 'Niter';
-    s.resource[idxOf(s, oil)] = 'Oil';
+    // The Research Lab costs 10 Oil, the Pikeman’s upgrade 10 Niter, and the Musketman 10 for the build and 10 for the one bought beside it.
+    s.players[0].stock = { Niter: 30, Oil: 10 };
     const infantry = spawnUnit(s, 0, 'Pikeman', b.pos, false);
     const coreItem = { kind: 'Building', building: 'ResearchLab' } as const;
     const assault = { kind: 'Unit', unit: 'Musketman' } as const;
@@ -458,6 +455,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     a.population = 8; a.producing = null; b.producing = null;
     a.buildings = ['Mill', 'Factory', 'Bank', 'ResearchLab', 'Library', 'GreatLibrary'];
     spawnUnit(s, 0, 'Pikeman', b.pos, false);
+    // The view quotes a price only for an upgrade the empire can pay for.
+    s.players[0].stock = { Iron: 10, Niter: 10, Oil: 10 };
     for (let i = 0; i < 6; i++) spawnUnit(s, 0, 'Scout', fromOffset(5 + i, 7), false);
     const check = () => {
       const core = makeCore(); core.load(coreFixture(s));

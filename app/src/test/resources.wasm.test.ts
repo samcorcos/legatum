@@ -180,22 +180,26 @@ describe.skipIf(!available)('WASM resource behavior', () => {
     expect(turn(client, {})).toContainEqual(expect.objectContaining({ type: 'ProductionCompleted', item: PIKEMAN }));
   });
 
-  it('buying a Pikeman spends 10 Iron at once, its own build’s first', () => {
+  it('buying a Pikeman spends 10 Iron at once, and never the Iron a build has set aside', () => {
     const { s, a, b } = fixture({ Iron: 9 });
     put(s, fromOffset(5, 4), null);
     let client = start(s);
     const buy: Order[] = [{ type: 'BuyItem', city: a.id, item: PIKEMAN }];
     expect(client.validate(0, buy)[0].message).toMatch(/Needs 10 Iron: you have 9\./);
 
-    // B sets the 10 Iron aside for its build: buying that build is allowed, buying one in A is not.
+    // B sets 10 Iron aside for its build: no city can buy a Pikeman with it, not even B.
     s.players[0].stock = { Iron: 10 };
     client = start(s);
     turn(client, { 0: [{ type: 'SetProduction', city: b.id, item: PIKEMAN }] });
     expect(client.validate(0, buy)[0].message).toMatch(/Needs 10 Iron: you have 10, with 10 set aside for builds in progress\./);
-    const buyOwn: Order[] = [{ type: 'BuyItem', city: b.id, item: PIKEMAN }];
-    expect(client.validate(0, buyOwn)).toEqual([]);
-    turn(client, { 0: buyOwn });
-    expect(stockOf(client.view(0), 'Iron').held).toBe(0);
+    expect(client.validate(0, [{ type: 'BuyItem', city: b.id, item: PIKEMAN }])[0].message).toMatch(/with 10 set aside for builds in progress\./);
+
+    const more = structuredClone(client.debugState());
+    more.players[0].stock = { Iron: 20 };
+    client = start(more);
+    expect(client.validate(0, buy)).toEqual([]);
+    turn(client, { 0: buy });
+    expect(stockOf(client.view(0), 'Iron')).toMatchObject({ held: 10, set_aside: 10 });
   });
 
   it('Pikeman to Musketman upgrades spend Niter in list order', () => {

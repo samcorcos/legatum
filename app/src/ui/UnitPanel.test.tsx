@@ -231,7 +231,8 @@ it('puts Gold and material costs beside the benefit, keeping the treasury foreca
 it('names Siege once when only Siege is short of Iron', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, iron: 4 });
   unit.siege_offer = { price: { total: 160, parts: [] }, blocker: 'Siege: needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' };
-  unit.upgrade_need = null;
+  // This upgrade costs no Iron.
+  Object.assign(unit, { upgrade_need: null, upgrade_supply_needs: [], upgrade_supply_blocker: null, upgrade_cost: 60 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
@@ -732,13 +733,13 @@ it('a unit outside any city has no Open city line', async () => {
 
 it('says why the upgrade stops short of the newest researched unit', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 200 });
-  unit.upgrade_held_back = { to: 'Pikeman', need: 'Niter', reason: 'Needs 1 Niter: you have none yet.' };
+  unit.upgrade_held_back = { to: 'Pikeman', need: 'Niter', reason: 'Needs 10 Niter: you have 0. Bring a Niter deposit inside your borders.' };
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const button = [...container.querySelectorAll<HTMLButtonElement>('button.act')].find((b) => b.textContent?.startsWith('Upgrade to Phalangite'))!;
   expect(button.disabled).toBe(false);
   // One quiet line under the upgrade row names the newer unit and the resource it needs.
-  expect(container.querySelector('.upgrade-held-back')?.textContent).toBe('Pikeman needs Niter');
+  expect(container.querySelector('.upgrade-held-back')?.textContent).toBe('Pikeman needs 10 Niter');
 });
 
 it('shows Harrying on pre-Modern mounted unit cards and descriptions, never on foot infantry or tanks', async () => {

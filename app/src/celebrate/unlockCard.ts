@@ -110,7 +110,7 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
       case 'FertilizerWorks':
         return `Build a Fertilizer Works in a city with a Mill and a working Farm. ${summary}`;
       case 'HaberBoschPlant':
-        return `Build a Haber–Bosch Plant. ${summary}`;
+        return `Build a Haber–Bosch Plant in a city with a working Factory. ${summary}`;
       case 'ChipFab':
         return `Build a Chip Fab in a city of ${minPopulation} or more. ${summary}`;
       case 'MunitionsWorks':

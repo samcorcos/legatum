@@ -7,6 +7,7 @@ import { fireEvent } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll, connectForTrade } from '../test/fixtureEngine';
+import { stockRow } from '../test/stockFixture';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { canAskDealPrice, parseTermInput, termInputError } from '../celebrate/DealTable';
@@ -266,6 +267,7 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries su
   const ai = baseView.players.find((p) => p.team === 1)!;
   const viewWithSpare: PlayerView = {
     ...baseView,
+    stockpiles: [stockRow('Iron', 25)],
     diplomacy: {
       ...baseView.diplomacy,
       spare_supply: {
@@ -396,6 +398,7 @@ it('caps resource inputs and error ranges at MAX_DEAL_RESOURCE (999) on both sid
   const ai = baseView.players.find((p) => p.team === 1)!;
   const viewWith1000: PlayerView = {
     ...baseView,
+    stockpiles: [stockRow('Iron', 1000)],
     diplomacy: {
       ...baseView.diplomacy,
       spare_supply: {

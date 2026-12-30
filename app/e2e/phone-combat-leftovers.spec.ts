@@ -328,7 +328,7 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await expect(page.locator('[data-testid="air-wing"]')).toHaveCount(0);
     expect(await wing.getByTestId('air-stat-tiles').locator('.m-tile').count()).toBeGreaterThanOrEqual(4);
     await expect(wing.getByTestId('air-rules')).toContainText('tiles from Astra');
-    // Supply is a cost: −1 Oil. Each tile's icon keeps its 4 px from the number, as on the unit page.
+    // Each tile’s icon keeps its 4 px from the number, as on the unit page.
     await expect(wing.getByTestId('air-stat-tiles').locator('.m-tile').last()).toContainText('−1');
     for (const gap of await wing.getByTestId('air-stat-tiles').locator('.m-tile-num').evaluateAll((els) => els.map((e) => {
       const icon = e.firstElementChild!.getBoundingClientRect(), num = e.querySelector('b')!.getBoundingClientRect();

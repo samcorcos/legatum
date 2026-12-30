@@ -147,7 +147,7 @@ describe('purchase previews', () => {
     view.economy.gold = 1000;
     view.stockpiles = [stockRow('Iron', 30), stockRow('Silicon', 10)];
     view.units.find((u) => u.id === unit.id)!.siege_offer = { price: { total: 70, parts: [['Siege', 70]] }, blocker: null };
-    view.units.push({ ...view.units[0], id: 99, upgrade_cost: 120, kind: 'Spearman', upgrade_to: 'Pikeman', upgrade_steps: ['Pikeman'], upgrade_breakdown: { total: 120, parts: [['Upgrade', 120]] } });
+    view.units.push({ ...view.units[0], id: 99, upgrade_cost: 120, upgrade_supply_blocker: null, kind: 'Spearman', upgrade_to: 'Pikeman', upgrade_steps: ['Pikeman'], upgrade_breakdown: { total: 120, parts: [['Upgrade', 120]] } });
     view.aircraft = [{ id: 900, owner: 0, kind: 'Fighter', city: 1, hp: 100, upgrade_cost: 200, upgrade_options: [{ via: 'StealthFighter', to: 'StealthFighter', cost: 200 }] }];
     const buyCost = view.cities[1].detail!.options.find((o) => sameItem(o.item, spearman))!.buy_cost!;
     const orders: Order[] = [

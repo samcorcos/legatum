@@ -146,11 +146,11 @@
     },
     {
      "k": "p",
-     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **30-turn strategic resource leases**. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can lease spare Iron, Niter, Coal, Oil or Silicon once both sides have revealed them. When a strategic resource lease has 5 turns or fewer left, the same two empires can renew it. Any spare supply adds new units first, and the rest replaces the expiring lease with a fresh 30-turn deal. Gold now moves when the deal starts. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
+     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **strategic resources**. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon that no build in progress has set aside, once both sides have revealed it. Resources and Gold now move once, when the deal starts. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
     },
     {
      "k": "p",
-     "t": "Trade needs a road between the two empires. Trading does not change your diplomatic relations. You can still sign treaties without payments or goods, and Gold paid up front for Peace needs no road. If the last route closes, trade deliveries and payments pause. The 30 turns keep counting down. Reopen a route before the deal expires to resume trade."
+     "t": "Trade needs a road between the two empires. Trading does not change your diplomatic relations. You can still sign treaties without payments or goods, and Gold paid up front for Peace needs no road. If the last route closes, Food and Gold a turn pause. The 30 turns keep counting down. Reopen a route before the deal expires to resume trade."
     },
     {
      "k": "p",
@@ -432,7 +432,7 @@
     },
     {
      "k": "h",
-     "t": "Resources: strategic supply begins with Iron"
+     "t": "Resources: strategic resources begin with Iron"
     },
     {
      "k": "p",
@@ -444,7 +444,7 @@
     },
     {
      "k": "p",
-     "t": "The Ancient era has no resource requirements. Raw deposits feed converter buildings: Forges make Steel, Munitions Works make Munitions, Factories make Machines and Chip Fabs make Microchips. Fertilizer Works use Niter."
+     "t": "The Ancient era has no resource requirements. From the Classical era on, most new units cost Steel, Munitions, Machines or Microchips. Your Forges, Munitions Works, Factories and Chip Fabs make them from strategic resources."
     },
     {
      "k": "row",
@@ -456,55 +456,55 @@
     },
     {
      "k": "row",
-     "t": "Classical · **Iron** · Forges (1 Iron → 1 Steel); Siege uses Steel. Phalangites, Composite Archers and Cataphracts need nothing · Iron Working"
+     "t": "Classical · **Iron** · Forges, which turn Iron into Steel. Siege costs Steel. Phalangites, Composite Archers and Cataphracts cost no resource · Iron Working"
     },
     {
      "k": "row",
-     "t": "Medieval · **Iron** · Forges supply Steel for Crossbowmen and Knights. Pikemen need nothing. Machinery reveals Coal for the next era · Iron Working (Iron continues)"
+     "t": "Medieval · **Iron** · Crossbowmen and Knights cost Steel. Pikemen cost no resource. Machinery reveals Coal for the next era · Iron Working (Iron continues)"
     },
     {
      "k": "row",
-     "t": "Renaissance · **Niter** · Musketmen and Arquebusiers use Munitions made from Niter and Coal. Cuirassiers use Steel · Gunpowder"
+     "t": "Renaissance · **Niter** · Musketmen and Arquebusiers cost Munitions, made from Niter and Coal. Cuirassiers cost Steel · Gunpowder"
     },
     {
      "k": "row",
-     "t": "Industrial · **Coal** · Riflemen and Field Cannons use Munitions. Cavalry use Steel. Fertilizer Works use Niter · Machinery"
+     "t": "Industrial · **Coal** · Riflemen and Field Cannons cost Munitions. Cavalry cost Steel. Fertilizer Works cost Niter · Machinery"
     },
     {
      "k": "row",
-     "t": "Machine Age · **Oil** · Factories (1 Steel + 1 Oil → 1 Machines) for Early Tanks and Biplanes. Trench Infantry and Howitzers use Munitions · Combustion"
+     "t": "Machine Age · **Oil** · Early Tanks and Biplanes cost Machines, made from Steel and Oil. Trench Infantry and Howitzers cost Munitions · Combustion"
     },
     {
      "k": "row",
-     "t": "World War · **Oil** · Tanks and Fighters use Machines. Infantry and Artillery use Munitions. Bombers use both · Combustion"
+     "t": "World War · **Oil** · Tanks and Fighters cost Machines. Infantry and Artillery cost Munitions. Bombers cost both · Combustion"
     },
     {
      "k": "row",
-     "t": "Modern · **Silicon** · Mechanised Infantry and Main Battle Tanks use Machines. Jets and Rocket Artillery use Microchips. Jet Bombers and Rocket Artillery also use Munitions · Semiconductors"
+     "t": "Modern · **Silicon** · Mechanised Infantry and Main Battle Tanks cost Machines. Jets and Rocket Artillery cost Microchips. Jet Bombers and Rocket Artillery also cost Munitions · Semiconductors"
     },
     {
      "k": "row",
-     "t": "Future · **Silicon** · Combat Drones, Autonomous Armour and stealth aircraft use Microchips. Stealth Bombers also use Munitions. Hunter-Killers use Machines · Semiconductors"
+     "t": "Future · **Silicon** · Combat Drones, Autonomous Armour and stealth aircraft cost Microchips. Stealth Bombers also cost Munitions. Hunter-Killers cost Machines · Semiconductors"
     },
     {
      "k": "p",
-     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can supply, and pays the sum of each step’s Gold price. Upgrades keep any supply the new unit still needs and free the rest. A Pikeman needs 1 spare Munitions to become a Musketman. That same supply carries over to a Rifleman. A Biplane keeps its Machines when it upgrades. Choosing a Bomber adds 1 Munitions, which later bomber upgrades keep. A Factory city uses Iron for its Forge and needs no Coal."
+     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can pay for, and pays the sum of each step’s Gold price. It also costs 10 of each resource the new unit needs and the old one didn’t. A Pikeman costs 10 Munitions to become a Musketman, and a Musketman costs none to become a Rifleman. A Biplane costs no more Machines to become a Fighter, but a Bomber adds 10 Munitions."
     },
     {
      "k": "p",
-     "t": "Iron Working reveals Iron on the map. Later deposits appear with Machinery (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each deposit inside your borders supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits supply twice as much: 4, or 6 improved. The improvement also adds its tile's yield. Nothing is stored: supply is what your deposits give you right now."
+     "t": "Iron Working reveals Iron on the map. Later deposits appear with Machinery (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each deposit inside your borders gives 2 of its resource every turn, whether or not you work it. Improved, it gives 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits give twice as much: 4, or 6 improved. The improvement also adds its tile's yield."
     },
     {
      "k": "p",
-     "t": "Each building or unit that needs a resource uses 1 supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more. You can still queue the item behind other work. A queued item starts by itself as soon as the supply is spare."
+     "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each unit, building, upgrade or Siege that needs a resource costs 10 of it, once. Nothing uses any after that, and losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. Buying, upgrading and equipping Siege pay at once. Disbanding a unit gives nothing back."
     },
     {
      "k": "p",
-     "t": "Supply is counted at the end of every turn. When your buildings and units need more than your deposits supply, the newest go idle until supply returns. An idle building stops yielding. You can’t start or buy an upgrade while the building is idle. If the upgrade is already underway, you can keep building it or finish it with Gold. An idle unit fights 25% weaker. Losing a deposit, or having it taken, can idle your army. Winning one can set it right."
+     "t": "If you have too little, the build list says how much you have and when you will have enough. You can still queue the item behind other work. It starts by itself as soon as you can pay."
     },
     {
      "k": "p",
-     "t": "Each revealed strategic resource has a coin under the top bar showing its spare supply. A red mark means it is short or missing. Tap a coin to see what uses that supply, and tap a row to see it on the map. If something of yours needs a resource you have none of, its page names who holds the deposits you have seen. Show on map then goes to the nearest one you could take."
+     "t": "Each revealed strategic resource has a coin under the top bar with what you can spend now. Tap it to see where it comes from. A red mark means something you chose is waiting for it."
     },
     {
      "k": "p",
@@ -520,39 +520,39 @@
     },
     {
      "k": "p",
-     "t": "Raw deposits feed converter buildings that supply Steel, Munitions, Machines and Microchips. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
+     "t": "Some buildings turn resources into goods at the end of every turn, by themselves. They always leave you 10 of each resource they use, so you can still build with it or sell it. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
     },
     {
      "k": "p",
-     "t": "**Steel, Munitions, Machines and Microchips.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Cuirassiers and Cavalry. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany)."
+     "t": "**Steel, Munitions, Machines and Microchips.** A **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) turns **1 Iron into 1 Steel** each turn, and keeps doing so as a Factory. A Forge itself costs 10 Iron. Siege, Crossbowmen, Knights, Cuirassiers and Cavalry each cost 10 Steel. Steam Power adds 2 Iron a turn to each improved Iron deposit (4 for Germany)."
     },
     {
      "k": "p",
-     "t": "Machinery reveals Coal, the fuel for your Munitions Works. Gunpowder reveals Niter and unlocks the **Munitions Works** (200 Production, population 4). Each Works supplies up to 2 Munitions on demand at **1 Niter + 1 Coal → 1 Munitions**. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1 Munitions."
+     "t": "Machinery reveals Coal, and Gunpowder reveals Niter. Gunpowder also unlocks the **Munitions Works** (200 Production, population 4). Each turn it turns **1 Niter and 1 Coal into 1 Munitions**, up to 2 times. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions."
     },
     {
      "k": "p",
-     "t": "A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Early Tanks, Biplanes, Tanks, Fighters, Bombers, Mechanised Infantry, Main Battle Tanks and Hunter-Killers each use 1 Machines. Only cities with a working Factory can build or buy them. Aircraft can upgrade at any base."
+     "t": "Once you know Combustion, a **Factory** turns **1 Steel and 1 Oil into 1 Machines** each turn. Early Tanks, Biplanes, Tanks, Fighters, Bombers, Mechanised Infantry, Main Battle Tanks and Hunter-Killers each cost 10 Machines. Only cities with a working Factory can build or buy them. Aircraft can upgrade at any base."
     },
     {
      "k": "p",
-     "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). Each Fab supplies up to two units anywhere in your empire. The first takes **1 Machines + 1 Oil + 1 Silicon → 2 Microchips**. The second needs no more inputs. Nuclear Fission removes the extra Oil cost. Machines still need Oil."
+     "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). Each turn it turns **1 Machines, 1 Oil and 1 Silicon into 2 Microchips**. Nuclear Fission removes the Oil."
     },
     {
      "k": "p",
-     "t": "Rocket Artillery, Jet Fighters, Jet Bombers, Autonomous Armour, Combat Drones, Stealth Fighters and Stealth Bombers each use 1 Microchip. Rocket Artillery and bombers also use 1 Munitions. A Bomber upgrading to a Jet Bomber keeps its Munitions. Its Chip Fab can use the Machines the Bomber frees."
+     "t": "Rocket Artillery, Jet Fighters, Jet Bombers, Autonomous Armour, Combat Drones, Stealth Fighters and Stealth Bombers each cost 10 Microchips. Rocket Artillery and bombers also cost 10 Munitions."
     },
     {
      "k": "p",
-     "t": "**Egypt.** Egypt researches Bronze Working and Assembly Line like everyone else. Its cities still pay in Food to build Workshops, Forges, Munitions Works and Factories. Those buildings give 0 Production, but supply Steel, Munitions, Machines, armour and aircraft."
+     "t": "**Egypt.** Egypt researches Bronze Working and Assembly Line like everyone else. Its cities still pay in Food to build Workshops, Forges, Munitions Works and Factories. Those buildings give 0 Production, but make Steel, Munitions and Machines, and let Egypt build armour and aircraft."
     },
     {
      "k": "p",
-     "t": "**Niter and fertilizer.** After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It commits 1 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12. Losing Niter stops the bonus."
+     "t": "**Niter and fertilizer.** After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It costs 10 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12."
     },
     {
      "k": "p",
-     "t": "With Mass Mobilisation, build a **Haber–Bosch Plant** to switch a working Factory’s Forge permanently from 1 Steel to 2 Niter. Construction reserves the Steel immediately. You lose its road support and have 1 less Steel for equipment and Machines. The plant supplies your own farms, Munitions Works and army while the Factory runs. You can lease only mined Niter to other empires."
+     "t": "With Mass Mobilisation, a **Haber–Bosch Plant** makes a working Factory give 2 Niter each turn instead of 1 Steel, for good. The Steel and the city’s road support stop as soon as construction starts."
     },
     {
      "k": "p",
@@ -560,7 +560,7 @@
     },
     {
      "k": "p",
-     "t": "**Road corridors.** A working Factory city that is idle or running a project with spare Steel sends its Production along an open road. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
+     "t": "**Road corridors.** A working Factory city that is building nothing or running a project can send its Production along an open road. Each 10 Steel you have free lets one city do this, and none of it is spent. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
     },
     {
      "k": "p",
@@ -596,7 +596,7 @@
     },
     {
      "k": "p",
-     "t": "**Pillaging and occupying tiles:** While an enemy military unit or barbarian sits on one of your non-city tiles, that tile yields nothing and supplies no strategic resource. A land military unit (not a Scout or locked garrison) on an at-War rival’s improved land tile can **Pillage**. Coastal Fishing Boats and Aquaculture cannot be pillaged. Pillaging uses the unit’s turn, clears resting defence, and happens after combat if the unit survives. Pillaging a Farm or Pasture restores 50 health (up to 100). Pillaging a Quarry, Mine, Lumber Mill, Saltpetre Works, Oil Well or Quartz Mine pays instant Gold scaled by your era (25 × era). The Inca get that much Food in their nearest city instead. A pillaged tile loses its improvement yield bonus and improved strategic supply bonus until the owning city repairs it at half cost."
+     "t": "**Pillaging and occupying tiles:** While an enemy military unit or barbarian sits on one of your non-city tiles, that tile gives no yields and no strategic resource. A land military unit (not a Scout or locked garrison) on an at-War rival’s improved land tile can **Pillage**. Coastal Fishing Boats and Aquaculture cannot be pillaged. Pillaging uses the unit’s turn, clears resting defence, and happens after combat if the unit survives. Pillaging a Farm or Pasture restores 50 health (up to 100). Pillaging a Quarry, Mine, Lumber Mill, Saltpetre Works, Oil Well or Quartz Mine pays instant Gold scaled by your era (25 × era). The Inca get that much Food in their nearest city instead. A pillaged tile loses what its improvement adds until the owning city repairs it at half cost."
     },
     {
      "k": "h",
@@ -970,7 +970,7 @@
     },
     {
      "k": "p",
-     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 1 of the new era’s resource where the new unit needs it. The Inca upgrade only in their own cities, and pay no Gold. Select the unit: Upgrade, in its tray or on its page (More), shows the price, or why it cannot upgrade. The page adds up the price step by step."
+     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 10 of a resource the new unit needs and the old one didn’t. The Inca upgrade only in their own cities, and pay no Gold. Select the unit: Upgrade, in its tray or on its page (More), shows the price, or why it cannot upgrade. The page adds up the price step by step."
     },
     {
      "k": "h",
@@ -978,7 +978,7 @@
     },
     {
      "k": "p",
-     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Biplanes, Fighters and Bombers use 1 Machines each. Jets use 1 Microchip each. Every bomber also needs 1 Munitions. Aircraft keep their supply while waiting in a city’s hangar. You need all its supplies to start building one. Missing one or more makes its strikes and interceptions 25% weaker until supply returns. You build aircraft like units, but they live in a city's hangar (2 per city). A city’s page lists its aircraft; tap one to open its air wing page. Under Strike it lists the targets in reach with what each strike would do, then Scout, Move to another city and Upgrade. Pick one, then tap the button at the bottom right. Choose on the map shows its range: tap a target for the forecast, then tap it again to strike. Any aircraft with a target in reach is a decision for the turn button. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you move them to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city."
+     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Biplanes, Fighters and Bombers cost 10 Machines each. Jets and stealth aircraft cost 10 Microchips each. Every bomber also costs 10 Munitions. You build aircraft like units, but they live in a city's hangar (2 per city). A city’s page lists its aircraft; tap one to open its air wing page. Under Strike it lists the targets in reach with what each strike would do, then Scout, Move to another city and Upgrade. Pick one, then tap the button at the bottom right. Choose on the map shows its range: tap a target for the forecast, then tap it again to strike. Any aircraft with a target in reach is a decision for the turn button. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you move them to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city."
     },
     {
      "k": "p",
@@ -986,7 +986,7 @@
     },
     {
      "k": "p",
-     "t": "**Disband.** Open the aircraft from its city’s page and tap Disband, then Disband again to confirm. If it already has an order this turn, tap Cancel order first. To keep it after all, tap Cancel order before you end the turn. The aircraft leaves when the turn ends. You can buy or move another aircraft into its slot that turn. Any supply it used goes back to you."
+     "t": "**Disband.** Open the aircraft from its city’s page and tap Disband, then Disband again to confirm. If it already has an order this turn, tap Cancel order first. To keep it after all, tap Cancel order before you end the turn. The aircraft leaves when the turn ends. You can buy or move another aircraft into its slot that turn."
     },
     {
      "k": "p",
@@ -1014,7 +1014,7 @@
     },
     {
      "k": "p",
-     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Each keeps its 1 Microchip. A Stealth Bomber also keeps its 1 Munitions. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn."
+     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Neither upgrade costs materials. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn."
     },
     {
      "k": "p",
@@ -1070,7 +1070,7 @@
     },
     {
      "k": "p",
-     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits supply your empire as usual. Normal city upkeep and Settler costs apply."
+     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits add to your stockpile as usual. Normal city upkeep and Settler costs apply."
     },
     {
      "k": "p",
@@ -1154,7 +1154,7 @@
     },
     {
      "k": "p",
-     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It uses 1 Steel supply until you remove it. Short of supply, the newest units go idle and fight 25% weaker. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Steel supply. The unit keeps it until you remove it in your own territory, which frees the Steel. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
+     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It costs 10 Steel. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs 10 Steel. The unit keeps it until you remove it, which gives nothing back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
     },
     {
      "k": "p",
@@ -1162,7 +1162,7 @@
     },
     {
      "k": "p",
-     "t": "From the Industrial era, guns break walls: a Rifleman, Cavalry, Field Cannon and every later land unit has Siege built in, without equipping anything or using Steel. In the Future era it does full damage up to level VIII, so a level IX city still slows the attack. A Siege unit that upgrades into one keeps the effect and frees its Steel."
+     "t": "From the Industrial era, guns break walls: a Rifleman, Cavalry, Field Cannon and every later land unit has Siege built in, without equipping anything or paying Steel for it. In the Future era it does full damage up to level VIII, so a level IX city still slows the attack. A Siege unit that upgrades into one keeps the effect."
     },
     {
      "k": "p",
@@ -1866,7 +1866,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Your strategic deposits supply twice as much."
+     "t": "**Strength:** Your strategic deposits give twice as much."
     },
     {
      "k": "p",

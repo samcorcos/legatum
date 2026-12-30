@@ -46,7 +46,7 @@ it('separates agreed terms from current deliveries when a road is cut', async ()
   act(() => root.render(<RaceLayer view={{ ...view, diplomacy }} />));
   expect($('trade-road-missing')?.textContent).toMatch(/^The road to .+ is blocked\. Deliveries and payments pause until a road is open\.$/);
   expect($('active-gpt-deal')?.textContent).toBe('They agreed to send 3 Gold a turn (7 turns left).');
-  expect($('active-resource-deal')?.textContent).toBe('You agreed to send 2 Iron (1 turn left).');
+  expect($('active-food-deal')?.textContent).toBe('You agreed to send 2 Food a turn (1 turn left).');
   // The other way: the deal passes by a road never seen, so nothing pauses; only a new deal has no known road.
   act(() => root.render(<RaceLayer view={{ ...view, diplomacy: { ...diplomacy, commercial_partners: [], blocked_partners: [] } }} />));
   expect($('trade-road-missing')?.textContent).toMatch(/^No known road for a new deal\./);
