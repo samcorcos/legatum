@@ -318,13 +318,60 @@ it('gives the 3D map one pace, with and without a fight, that never outruns the 
     const path = Array.from({ length: hexes }, (_, i) => moved(8, { q: 3 + i, r: 4 }, { q: 4 + i, r: 4 }));
     for (const queue of [false, true]) {
       const plan = buildCombatPlan([...path, battle({ attacker: 8, ranged: false })], before, before, { queue, pace: SOLID_PACE })!;
-      expect(plan.clashes[0].stepMs ?? plan.stepMs).toBe(stepMs);
+      // Only the march to your own fight is a little quicker, to leave time for the blow.
+      expect(plan.clashes[0].stepMs ?? plan.stepMs).toBe(queue ? Math.min(433, stepMs!) : stepMs);
     }
   }
   // One hex takes a hex's time beside a march of four, and then he stands.
   const { duration, stepMs } = plainMoves(4, SOLID_PACE);
   expect(plainGlide(1, stepMs!, duration, stepMs)).toEqual({ k: 1, e: 1 });
   expect(plainGlide(4, stepMs! * 2, duration, stepMs)).toEqual({ k: 0.5, e: 0.5 });
+});
+
+describe.each([['3D', SOLID_PACE], ['2D', FLAT_PACE]] as const)('a unit that marches and then fights, on the %s map', (_name, pace) => {
+  const A = { q: 2, r: 3 }, B = { q: 3, r: 3 }, C = { q: 4, r: 3 }, D = { q: 5, r: 3 };
+  const you = view([{ id: 8, owner: 0, kind: 'Spearman', pos: A }, { id: 9, owner: 2, kind: 'Spearman', pos: C }, { id: 7, owner: 0, kind: 'Archer', pos: { q: 4, r: 5 } }]);
+  const hits = (over = {}) => battle({ attacker: 8, attacker_at: B, at: C, ranged: false, ...over });
+  const kills = [moved(8, A, B), hits(), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at: C } as Event, moved(8, B, C)];
+  const beat = (events: Event[]) => { const plan = buildCombatPlan(events, you, you, { queue: true, pace })!; return { plan, b: plan.queue!.beats[0], one: plan.queue!.beats[0].plan }; };
+  const at = (p: ReturnType<typeof beat>['one'], id: number, t: number) => stepPos(p.moves.get(id)!, t);
+  const ms = Math.min(433, pace.step);
+
+  it('arrives beside his enemy first, and then strikes', () => {
+    const { b, one } = beat([moved(8, A, B), hits()]), blow = one.clashes[0];
+    expect(blow.lunge).toBe(true);
+    expect(at(one, 8, blow.t)).toEqual(world(B));
+    expect(one.moves.get(8)![0].t1).toBeLessThan(blow.t);
+    expect(blow.t).toBeCloseTo(ms * 1.5);
+    // The march begins while the camera is on its way: the blow lands no later than when both shared a round.
+    expect(b.lead + blow.t).toBeCloseTo(BEAT_LEAD_MS + Math.max(0, blow.t - b.early));
+    expect(b.lead).toBeLessThan(BEAT_LEAD_MS);
+  });
+
+  it('makes a step of its own out of the way in, once he has killed', () => {
+    const { one } = beat(kills), blow = one.clashes[0];
+    expect(blow.lunge).toBe(false);
+    expect(one.moves.get(8)!.map((s) => s.path)).toEqual([[world(A), world(B)], [world(B), world(C)]]);
+    // Half-way in.
+    expect(Math.abs(at(one, 8, blow.t).x - (world(B).x + world(C).x) / 2)).toBeLessThan(5);
+  });
+
+  it('may march while others shoot, but not before a shot at him has landed', () => {
+    const free = beat([battle({ attacker: 7, attacker_at: { q: 4, r: 5 }, at: D, defender: { kind: 'City', city: 1, owner: 2 } as never }), moved(8, A, B), hits()]).one;
+    expect(free.moves.get(8)![0].t0).toBeLessThan(free.shots[0].launch + free.shots[0].flight);
+    expect(at(free, 8, free.clashes[0].t)).toEqual(world(B));
+    const shot = beat([battle({ attacker: 9, attacker_owner: 2, attacker_at: C, at: A, defender: { kind: 'Unit', unit: 8, owner: 0, unit_kind: 'Spearman' } }), moved(8, A, B), hits()]).one;
+    expect(shot.moves.get(8)![0].t0).toBeGreaterThanOrEqual(shot.shots[0].launch + shot.shots[0].flight - 1e-6);
+    expect(at(shot, 8, shot.clashes[0].t)).toEqual(world(B));
+  });
+
+  it('keeps the order when the fights are skipped or replayed', () => {
+    const { plan, b } = beat(kills);
+    for (const p of [replayPlan(b), ...[0, 50, 300, 700].map((t) => skipQueue(plan, b.start + t))]) {
+      expect(Math.abs(at(p, 8, p.clashes[0].t).x - (world(B).x + world(C).x) / 2)).toBeLessThan(5);
+    }
+    expect(replayPlan(b).queue!.end).toBeGreaterThan(b.plan.clashes[0].t + CUE_MIN_MS - 1);
+  });
 });
 
 it('keeps its pace when the fights are skipped or replayed', () => {
