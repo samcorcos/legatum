@@ -57,11 +57,9 @@ export function coreFixture(s: MState): string {
         ...(p.missions && Object.keys(p.missions).length ? { missions: p.missions } : {}),
         great_work_completed: p.greatWorkCompleted ?? null,
         ...(p.greatWorkHolder !== undefined ? { great_work_holder: p.greatWorkHolder } : {}),
-        // Core omits an empty supply record list and a false `idle`.
-        ...(p.supply?.length ? { supply: p.supply.map((r) => ({
-          user: r.user.kind === 'Building' ? { kind: 'building', city: r.user.city, building: r.user.building } : { kind: 'unit', unit: r.user.unit },
-          resource: r.resource, since: r.since, ...(r.idle ? { idle: true } : {}),
-        })) } : {}),
+        // Core leaves out a kind with none.
+        ...(p.reserve ? { reserve: p.reserve } : {}),
+        ...(p.stock ? { stock: Object.fromEntries(Object.entries(p.stock).filter(([, n]) => n)) } : {}),
       };
     }),
     cities: Object.fromEntries(s.cities.map((c) => [c.id, {

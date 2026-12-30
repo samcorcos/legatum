@@ -112,8 +112,7 @@ enum Request {
     },
     /// What the music is for (`legatum_client::music::music_for_view`).
     Music,
-    /// Each supply chip's tip: the chip, what uses it and where, the spare and the deposits
-    /// (`legatum_client::supply::supply_tip_with_orders`), and every revealed supply's chip (`supply_chip_with_orders`).
+    /// Each stockpile chip with its tip, after the queued orders (`legatum_client::supply::stockpile_tips`).
     Supply {
         #[serde(default)]
         orders: Vec<Order>,
@@ -360,12 +359,11 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
             }
         }
         Request::Music => json!(legatum_client::music::music_for_view(view)),
-        Request::Supply { orders, errors } => json!(
-            legatum_client::supply::chip_supplies(view)
-                .into_iter()
-                .map(|s| legatum_client::supply::supply_tip_with_orders(view, s, &orders, &errors))
-                .collect::<Vec<_>>()
-        ),
+        Request::Supply { orders, errors } => {
+            json!(legatum_client::supply::stockpile_tips(
+                view, &orders, &errors
+            ))
+        }
         Request::Look {
             orders,
             attacker,
@@ -561,6 +559,50 @@ mod tests {
                 assert!(text.starts_with(starts), "anchor={:?}: {text}", obs.me);
             }
         }
+    }
+
+    /// The view the app reads carries the stockpiles, and the `supply` call gives a tip for each chip, less what the
+    /// queued orders spend.
+    #[test]
+    fn stockpiles_reach_the_app_in_the_view_and_the_supply_call() {
+        use legatum_core::{TechId, industry::SupplyKind};
+        let setup = GameSetup::standard(7, [Faction::Switzerland, Faction::Mongols]);
+        let map = Map::new(setup.width, setup.height, Terrain::Grassland);
+        let mut s = game::blank_game(&setup, map);
+        let me = PlayerId(0);
+        let settler = game::spawn_unit(&mut s, me, UnitKind::Settler, Hex::from_offset(2, 2));
+        let city =
+            legatum_core::rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap();
+        let p = s.player_mut(me);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.stock.insert(SupplyKind::Iron, 24);
+        legatum_core::visibility::update_explored(&mut s);
+        let game = Game::from_save_json(&crate::json::state_to_json(&s)).unwrap();
+        let view = game.view_json(0).unwrap();
+        let parsed: Value = serde_json::from_str(&view).unwrap();
+        let iron = |rows: &Value, key: fn(&Value) -> &Value| -> Value {
+            let rows = rows.as_array().unwrap();
+            rows.iter().find(|r| key(r) == "Iron").unwrap().clone()
+        };
+        assert_eq!(iron(&parsed["stockpiles"], |r| &r["kind"])["held"], 24);
+
+        let build = json!({ "type": "SetProduction", "city": city,
+            "item": { "kind": "Unit", "unit": "Phalangite" } });
+        let tips = client_call(
+            &view,
+            &json!({ "m": "supply", "orders": [build] }).to_string(),
+        );
+        let tips: Value = serde_json::from_str(&tips.unwrap()).unwrap();
+        let tip = iron(&tips, |t| &t["chip"]["kind"]);
+        assert_eq!(tip["chip"]["free"], 14);
+        assert_eq!(
+            tip["held"],
+            json!([
+                ["You have", 24],
+                ["Set aside for builds", -10],
+                ["Free to spend", 14]
+            ])
+        );
     }
 
     #[test]

@@ -290,7 +290,7 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     expect(clientHead.validate(0, useGame.getState().orders[0])).toEqual([]);
   });
 
-  it('allows removing and stopping two Tanks when a city has no Factory or an idle Factory', async () => {
+  it('allows removing and stopping two Tanks when a city has no Factory', async () => {
     const spear = { kind: 'Unit', unit: 'Spearman' } as const;
     const scout = { kind: 'Unit', unit: 'Scout' } as const;
     const tank = { kind: 'Unit', unit: 'Tank' } as const;
@@ -322,34 +322,30 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: cityNoFac.id, queue: [scout] }]);
     expect(clientNoFac.validate(0, useGame.getState().orders[0])).toEqual([]);
 
-    // Case 2: Factory is built but idle (no Iron), queue [Spearman, Tank, Tank, Scout].
-    const setupIdle = wallsFixture();
-    const fIdle = setupIdle.fixture;
-    Object.assign(fIdle.setup, { industry: true, rule_experiments: { industry: true } });
-    fIdle.players[0].techs = tankTechs;
-    fIdle.resource = fIdle.terrain.map(() => null);
-    Object.assign(fIdle.cities.find((c) => c.id === setupIdle.own)!, {
-      population: 8, buildings: ['Granary', 'Workshop', 'Forge', 'Factory'], producing: spear, prod: 0, productionQueue: [tank, tank, scout],
+    // Case 2: a Spearman under way there, queue [Tank, Tank, Scout].
+    const setupBusy = wallsFixture();
+    const fBusy = setupBusy.fixture;
+    Object.assign(fBusy.setup, { industry: true, rule_experiments: { industry: true } });
+    fBusy.players[0].techs = tankTechs;
+    Object.assign(fBusy.cities.find((c) => c.id === setupBusy.own)!, {
+      population: 8, buildings: ['Granary', 'Workshop', 'Forge'], producing: spear, prod: 0, productionQueue: [tank, tank, scout],
     });
-    const clientIdle = makeClient();
-    clientIdle.load(coreFixture(fIdle));
-    // Run one turn so the engine's supply pass marks the unsupplied Forge and Factory idle.
-    clientIdle.endTurn({});
-    const viewIdle = clientIdle.view(0);
-    const cityIdle = viewIdle.cities.find((c) => c.id === setupIdle.own)!;
-    expect(cityIdle.detail!.buildings).toContain('Factory');
-    expect(cityIdle.detail!.producing).toEqual(spear);
-    expect(cityIdle.detail!.production_queue).toEqual([tank, tank, scout]);
-    expect(cityIdle.detail!.unavailable.some((u) => u.item.kind === 'Unit' && u.item.unit === 'Tank' && u.reason === 'Needs a working Factory')).toBe(true);
+    const clientBusy = makeClient();
+    clientBusy.load(coreFixture(fBusy));
+    const viewBusy = clientBusy.view(0);
+    const cityBusy = viewBusy.cities.find((c) => c.id === setupBusy.own)!;
+    expect(cityBusy.detail!.producing).toEqual(spear);
+    expect(cityBusy.detail!.production_queue).toEqual([tank, tank, scout]);
+    expect(cityBusy.detail!.unavailable.some((u) => u.item.kind === 'Unit' && u.item.unit === 'Tank' && u.reason === 'Needs a working Factory')).toBe(true);
 
-    useGame.setState({ client: clientIdle, humans: [0], views: [viewIdle], seat: 0, orders: [[]], errors: [[]], ready: [false] });
-    act(() => root.render(<CityPanel city={cityIdle} view={viewIdle} />));
+    useGame.setState({ client: clientBusy, humans: [0], views: [viewBusy], seat: 0, orders: [[]], errors: [[]], ready: [false] });
+    act(() => root.render(<CityPanel city={cityBusy} view={viewBusy} />));
 
-    // Moving Tank up explains the idle Factory accurately rather than claiming the city lacks a Factory.
+    // Moving Tank up says what the city needs.
     const moveUp = button('Move Tank up');
     expect(moveUp.getAttribute('aria-disabled')).toBe('true');
     act(() => moveUp.click());
-    expect(container.querySelector('[data-testid="queue-edit-notice"]')?.textContent).toContain('needs a working Factory');
+    expect(container.querySelector('[data-testid="queue-edit-notice"]')?.textContent).toBe('Tank needs Factory first.');
 
     // Both Remove Tank buttons stay enabled and reach a legal queue accepted by the engine.
     const tankRemoves = () => [...container.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove Tank from queue"]')];
@@ -358,7 +354,7 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     act(() => tankRemoves()[0]!.click());
     expect(tankRemoves()).toHaveLength(1);
     act(() => tankRemoves()[0]!.click());
-    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: cityIdle.id, queue: [spear, scout] }]);
-    expect(clientIdle.validate(0, useGame.getState().orders[0])).toEqual([]);
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: cityBusy.id, queue: [spear, scout] }]);
+    expect(clientBusy.validate(0, useGame.getState().orders[0])).toEqual([]);
   });
 });

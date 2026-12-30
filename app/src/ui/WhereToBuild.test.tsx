@@ -107,18 +107,18 @@ it('shows a blocked city with a readable reason', async () => {
 
 it('a city short of the resource names it, and offers Queue only behind another build', async () => {
   const { view, item, cityIds } = await fixture();
-  for (const city of view.cities) for (const o of city.detail?.options ?? []) if (sameItemForTest(o.item, item)) Object.assign(o, { supply_need: 'Oil', resource_blocker: 'Needs 1 Oil: you have none yet.' });
+  for (const city of view.cities) for (const o of city.detail?.options ?? []) if (sameItemForTest(o.item, item)) Object.assign(o, { supply_need: 'Oil', resource_blocker: 'Needs 10 Oil: you have 0. Bring an Oil deposit inside your borders.' });
   const [idle, busy, waiting] = cityIds.map((id) => view.cities.find((c) => c.id === id)!.detail!);
   const market: ProductionItem = { kind: 'Building', building: 'Market' };
   Object.assign(idle, { producing: null, production_queue: [] });
   Object.assign(busy, { producing: market, production_queue: [] });
   Object.assign(waiting, { producing: market, production_queue: [item] });
   const list = render(view, item);
-  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city can build it now: you need Oil');
+  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city can build it now: you need 10 Oil');
   const row = (id: number) => list.querySelector<HTMLElement>(`[data-testid="wtb-row"][data-city="${id}"]`)!;
   const acts = (id: number) => [...row(id).querySelectorAll('.wtb-act')].map((b) => b.textContent);
   expect(cityIds.map(acts)).toEqual([[], ['Queue here'], []]);
-  expect(cityIds.map((id) => [...row(id).querySelectorAll('.wtb-what > *')].map((x) => x.textContent))).toEqual([['Needs Oil'], ['Needs Oil'], ['Needs Oil', 'queued #2']]);
+  expect(cityIds.map((id) => [...row(id).querySelectorAll('.wtb-what > *')].map((x) => x.textContent))).toEqual([['Needs 10 Oil'], ['Needs 10 Oil'], ['Needs 10 Oil', 'queued #2']]);
 });
 
 it('marks a once-per-empire building that is already being built elsewhere', async () => {
@@ -186,9 +186,9 @@ it('the hovercard lists the cities only when they differ', async () => {
   };
   expect(hover().querySelectorAll('li')).toHaveLength(cityIds.length);
   for (const city of view.cities.filter((c) => cityIds.includes(c.id))) {
-    Object.assign(city.detail!.options.find((o) => sameItemForTest(o.item, item))!, { supply_need: 'Oil', resource_blocker: 'Needs 1 Oil: you have none yet.' });
+    Object.assign(city.detail!.options.find((o) => sameItemForTest(o.item, item))!, { supply_need: 'Oil', resource_blocker: 'Needs 10 Oil: you have 0. Bring an Oil deposit inside your borders.' });
   }
-  expect(hover().querySelector('p')!.textContent).toBe('No city can build it now: you need Oil');
+  expect(hover().querySelector('p')!.textContent).toBe('No city can build it now: you need 10 Oil');
   expect(hover().querySelectorAll('li')).toHaveLength(0);
   // One city without it: the line names that city, so the rest would only say "Already built".
   const own = view.cities.filter((c) => cityIds.includes(c.id));

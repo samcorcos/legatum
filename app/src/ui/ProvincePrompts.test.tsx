@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { FORGE } from '../provinces';
 import { FixtureClient } from '../test/fixtureEngine';
+import { stockRow } from '../test/stockFixture';
 import type { CityView, PlayerView, ProductionItem } from '../types';
 import { ProvincePrompts } from './ProvincePrompts';
 
@@ -18,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
-/** Two province cities that each ask for a Forge, with one Iron to spare. */
+/** Two province cities that each ask for a Forge, with Iron for one. */
 async function show(change: (view: PlayerView, a: CityView, b: CityView) => void = () => {}) {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Rome', 'India', 'Ada', 'Bo'));
@@ -29,7 +30,7 @@ async function show(change: (view: PlayerView, a: CityView, b: CityView) => void
     detail: { ...structuredClone(base.detail!), producing: LIBRARY, production_queue: [], governed: true, province: 1, asks_forge: true, options: [option] } });
   const a = make(501, 'Lugdunum'), b = make(502, 'Vienna');
   view.cities.push(a, b);
-  view.supply = [{ resource: 'Iron', revealed: true, revealed_by: null, supplied: { total: 1, parts: [] }, used: { total: 0, parts: [] }, spare: 1, idle: [], deposits: [] } as never];
+  view.stockpiles = [stockRow('Iron', 10)];
   view.rule_experiments = { ...view.rule_experiments, provinces: true };
   view.provinces = { hand_run: [base.id], provinces: [{ id: 1, name: 'Gallia Narbonensis', focus: 'Balanced', cities: [501, 502] }], next_name: null, replacements: [], offer: false };
   change(view, a, b);
@@ -47,7 +48,7 @@ it('lists every city that asks, and a yes puts the Forge first without ordering 
   expect(host.textContent).toContain('Gallia Narbonensis');
   act(() => button('Build a Forge in Lugdunum').click());
   expect(orders()).toEqual([{ type: 'SetProductionQueue', city: 501, queue: [FORGE] }]);
-  // The one Iron is spoken for: the other city says so.
+  // The Iron is spoken for: the other city says so.
   expect(button('Build a Forge in Vienna').disabled).toBe(true);
   expect(host.querySelector('[data-city="502"] .pv-ask-why')!.textContent).toContain('Iron');
 });

@@ -1095,7 +1095,7 @@ dialog.settings-modal {
 :is(.topbar[data-compact~='tomb'] .tomb-readout, .tomb-readout.is-short) .tomb-long { display: none; }
 .tomb-readout { position: relative; padding-bottom: 4px; }
 .tomb-readout::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(to right, var(--gilt, #8f6f1c) var(--tomb-done, 0%), var(--rule-2, #cbbd9c) var(--tomb-done, 0%)); }
-/* Strategic supply: one chip per revealed resource after Science, spare / supplied. */
+/* Strategic resources: one chip per material after Science, what is free now with its income beside it. */
 .supplies { display: flex; align-items: center; height: 100%; gap: 2px; }
 .supply-stat.supply-era { box-shadow: inset 0 -3px var(--gilt); }
 .supply-stat.supply-short { box-shadow: inset 0 -3px var(--bad); padding-inline: 6px; }
@@ -1119,8 +1119,12 @@ dialog.settings-modal {
   /* The icon pays for itself: the counter's padding narrows by more than the icon takes. */
   .topbar[data-compact~='counts'] .population-counter { padding: 0 3px; gap: 2px; }
   .topbar[data-compact~='names'] .supply-name { display: none; }
+  /* With the name gone, a chip's income goes under its figure. */
+  .topbar[data-compact~='names'] .supply-figures { flex-direction: column; align-items: flex-end; gap: 1px; }
   .topbar[data-compact~='warning'] .gold-warning .gw-long { display: none; }
-  .topbar[data-compact~='incomes'] :is(.gold-stat, .supply-stat) > :is(.pos, .muted, .supply-idle) { display: none; }
+  .topbar[data-compact~='incomes'] .gold-stat { display: inline-grid; grid-template-columns: auto auto; align-content: center; justify-items: end; row-gap: 1px; }
+  .topbar[data-compact~='incomes'] .gold-stat > .icon { grid-row: 1 / 3; align-self: center; }
+  .topbar[data-compact~='incomes'] .gold-stat > :is(.pos, .neg, .muted) { grid-column: 2; font-size: 12px; line-height: 1; }
   .topbar[data-compact~='tight'] :is(.stat, .research-chip, .tb-nav) { padding-inline: 10px; }
   .topbar[data-compact~='tight'] .turn { padding-inline: 12px; }
   .topbar[data-compact~='erachip'] .turn-year { font-size: 19px; }
@@ -1133,12 +1137,11 @@ dialog.settings-modal {
   .topbar[data-compact~='hoard'] .gold-hoard-readout { display: none; }
   /* Keep painted art legible; narrow chips shed figures before art. */
   .topbar[data-compact~='art'] .supply-stat .supply-art { width: 24px; height: 24px; }
-  .topbar[data-compact~='erachip'] .supply-stat b { font-size: 0; }
-  .topbar[data-compact~='erachip'] .supply-stat b::after { content: attr(data-spare); font-size: 16px; }
-  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b { font-size: 16px; }
-  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b::after { content: none; }
-  /* Four revealed supplies and a treasury warning can share a laptop bar without clipping research. */
+  /* Four chips and a treasury warning can share a laptop bar without clipping research. */
   .topbar[data-compact~='erachip'] .supply-stat { padding-inline: 4px; }
+  /* Late in the game there are up to nine: they close up, so the art stays 24 px. */
+  .topbar[data-compact~='erachip'] .supplies.many .supply-stat { padding-inline: 3px; gap: 2px; }
+  .topbar[data-compact~='erachip'] .supplies.many .supply-stat b { font-size: 14px; }
   .topbar[data-compact~='erachip'] :is(.gold-stat, .science-stat, .turn) { padding-inline: 6px; }
   /* With every resource visible, the full research prompt can use two lines before clipping. */
   .topbar[data-compact~='erachip'] .research-chip.needs { gap: 4px; padding-inline: 4px; }
@@ -1162,6 +1165,12 @@ dialog.settings-modal {
   .topbar[data-compact~='marks'] .net { padding-inline: 4px; }
   .topbar[data-compact~='marks'] .gold-warning .amt-icon { display: none; }
   .topbar[data-compact~='year'] .turn-year { display: none; }
+  /* The very last step, below about 860 px with many materials: a chip's figure goes under its icon, and its income is in the tooltip. */
+  .topbar[data-compact~='chips'] .supply-income { display: none; }
+  .topbar[data-compact~='chips'] .supplies.many .supply-stat { flex-direction: column; justify-content: center; gap: 1px; min-width: 28px; padding-inline: 2px; position: relative; }
+  /* The alert sits on the icon's corner, so the figure keeps its place. */
+  .topbar[data-compact~='chips'] .supplies.many .supply-alert { position: absolute; top: 1px; right: 0; border-radius: 50%; background: var(--field); }
+  .topbar[data-compact~='chips'] .supplies.many .supply-stat b { font-size: 12px; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
   .topbar[data-compact~='cities'] .tb-nav-cities .tb-label { display: none; }
@@ -1171,38 +1180,23 @@ dialog.settings-modal {
 /* Painted art at 24 px: Iron and Coal read apart without their names. */
 .supply-stat .supply-art { display: block; flex: none; object-fit: contain; }
 .supply-glyph { font: 700 12px/1 var(--num-font); color: #b4533f; }
-/* A shortage is never colour alone: the alert mark and "N idle" come with the red fraction. */
-.supply-stat.supply-short b, .supply-stat.supply-short .supply-name, .supply-stat .supply-idle { color: var(--bad); }
+.supply-figures { display: inline-flex; align-items: baseline; gap: 5px; font-variant-numeric: lining-nums tabular-nums; }
+.supply-income { font: 600 12px/1 var(--sans); }
+/* Something you chose is waiting for this material. Never colour alone: the alert mark comes with it. */
+.supply-stat.supply-short b, .supply-stat.supply-short .supply-name { color: var(--bad); }
 .supply-stat .supply-alert, .supply-stat .supply-alert .icon { color: var(--bad); }
-.supply-stat .supply-idle { font: 700 12px/1 var(--sans); white-space: nowrap; }
-.supply-tip .supply-short-note { color: var(--bad); font-weight: 600; text-wrap: pretty; }
-.supply-tip .supply-idle-list ul { list-style: none; margin: 2px 0 0; padding: 0; }
-.supply-tip .supply-idle-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 1px 0; }
-.supply-tip .supply-show-map { flex: none; font-size: 12px; }
-.supply-tip .supply-totals { color: var(--bad); }
-/* The sum under the users is set off, so it never reads as another user. */
-.supply-tip .supply-used + .supply-totals { margin-top: 4px; border-top: 1px solid var(--frame); }
-.supply-tip .supply-missing-note { margin-bottom: 6px; }
-.supply-tip .supply-used { min-width: 0; }
-/* "2 of 2 Iron at work" is one title: both figures in the title's own face. */
-.supply-tip > .bd-title { gap: 0.25em; }
-.supply-tip > .bd-title .amt-n { font-family: inherit; font-weight: inherit; font-variant-numeric: inherit; }
-.supply-tip .supply-row-idle { font-weight: 600; white-space: nowrap; }
-.supply-tip .supply-user > .supply-count { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
-.supply-tip .supply-user > .supply-show-cell { flex: none; width: 112px; text-align: right; }
-/* The underline hangs below the row's line, so a row with a link is as tall as one without. */
-.supply-tip .supply-user .supply-show-map { font-size: 13px; margin-bottom: -3px; }
-/* A long name that wraps keeps its lines close, so it reads as one entry: a user, a held build or a deposit. */
+/* A long source name that wraps keeps its lines close, so it reads as one entry. */
 .supply-tip .bd-row:not(.bd-total) { padding-block: 3px; line-height: 18px; }
-.supply-tip .supply-held > span:first-child { font-style: italic; color: var(--ink-2); }
-.supply-tip .supply-spare-note { margin-top: 2px; }
+/* A line with no figure at its end has no dots leading to one. */
+.supply-tip .bd-row > span:only-child::after { content: none; }
+.supply-tip .stock-aside { padding-left: 12px; color: var(--muted); }
+.supply-tip .stock-keep { align-items: center; border-top: 1px solid var(--rule); margin-top: 4px; padding-top: 6px; }
+.supply-tip .stock-keep .gold-stepper { flex: none; }
 .resource-reason-link { color: var(--bad); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; }
 @media (max-width: 1180px) {
   .topbar .supply-name { display: none; }
-  .topbar .supply-stat b { font-size: 0; }
-  .topbar .supply-stat b::after { content: attr(data-spare); font-size: 16px; }
-  .topbar .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b { font-size: 16px; }
-  .topbar .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b::after { content: none; }
+  .topbar .supply-stat b { font-size: 16px; }
+  .topbar .supply-figures { flex-direction: column; align-items: flex-end; gap: 1px; }
   .topbar .supply-stat { padding-inline: 7px; gap: 4px; }
 }
 /* Four totals (Gold, Science, population, research) share a tablet-width bar:
@@ -1641,7 +1635,6 @@ dialog.settings-modal {
   height: 3px;
 }
 /* An idle unit's strength is what it fights with (red); the line under it says what it lost and why. */
-.up-strength-was { grid-column: 1 / -1; margin-top: -2px; font: 500 11px/1.2 var(--sans); text-align: right; }
 /* Health reads at a glance: a taller bar with an outlined empty track (colour from healthColor). */
 .up-stat .bar.hp-bar {
   height: 6px;
@@ -2178,7 +2171,11 @@ dialog.settings-modal {
 .prod.pending /* G11: an item waiting for its strategic resource says why and when (pillar 5). */
 .prod-effect.prod-blocked { color: var(--bad); }
 .prod[aria-disabled="true"] .prod-go { color: var(--muted, inherit); }
-.prod-supply-need { display: inline-block; margin-left: 8px; white-space: nowrap; color: var(--ink); font-weight: 600; }
+/* A space, so it goes when the materials wrap under the Production. */
+.prod-supply-gap { letter-spacing: 5px; }
+.prod-supply-need { display: inline-block; color: var(--ink); font-weight: 600; }
+/* Two materials take a line each when they don't fit beside the Buy button. */
+.prod-material { white-space: nowrap; }
 .prod-effect {
   font-style: normal;
   font-family: var(--sans);
@@ -2310,8 +2307,6 @@ dialog.settings-modal {
 .cp-foot > span {
   cursor: help;
 }
-.cp-foot .idle-building, .idle-building-note { color: var(--bad); font-weight: 600; }
-.idle-building-note { margin: 2px 0 6px; font-size: 12px; line-height: 1.35; }
 .cp-foot .lbl {
   display: inline-block;
   width: 72px;
@@ -4341,7 +4336,7 @@ dialog.gameover::backdrop {
 .upgrade-queue { flex: none; min-height: 26px; padding: 2px 6px; border: 1px solid var(--rule-2); background: var(--field); color: var(--accent); font: 600 10px/1.1 var(--sans); cursor: pointer; }
 .upgrade-reason { color: var(--ink-2); font: 500 11px/1.3 var(--sans); }
 .upgrade-queue[aria-disabled="true"], .upgrade-queue:disabled { cursor: not-allowed; color: var(--muted); border-style: dashed; background: transparent; opacity: .6; }
-.unit-better { margin: 0 0 2px 10px; padding-left: 8px; border-left: 1px solid var(--rule-2); }
+.unit-better { margin: 0 0 2px 10px; padding: 4px 0 4px 8px; border-left: 1px solid var(--rule-2); }
 .upgrade-children { margin-left: 9px; padding-left: 7px; border-left: 1px solid var(--rule); }
 .upgrade-queue:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
 .production-choice > .tip-trigger { min-width: 0; }

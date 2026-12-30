@@ -40,6 +40,8 @@ fn t243_response_survives_traffic_id_permutations_and_save_load() {
     // This pre-LOS archive saw Archer 68 through (0, 16). Keep that threat visible
     // under terrain sight so the traffic regression still includes its volley.
     original.map.get_mut(Hex::new(0, 16)).unwrap().terrain = Terrain::Plains;
+    // The archive predates stockpiles: its Pikeman under way needs Iron to finish.
+    original.player_mut(ME).stock.insert(SupplyKind::Iron, 10);
     for ids in [
         [6, 148, 162],
         [6, 162, 148],

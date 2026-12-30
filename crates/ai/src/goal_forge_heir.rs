@@ -104,20 +104,15 @@ impl Planner<'_> {
         LAST_FACTORY_VALUE_PER_VP * vp / missing
     }
 
-    /// One spare Iron has a goal payoff when the remaining Foundries need it.
-    /// The same share is the opportunity cost of spending that slot on another item.
+    /// Iron has a goal payoff while the remaining Foundries need more than is coming.
+    /// The same share is the opportunity cost of spending it on another item.
     pub(crate) fn factory_goal_supply_value(&self, resource: Resource) -> i32 {
         if !self.forge_open() || self.foundries_to_goal() == 0 || resource != Resource::Iron {
             return 0;
         }
         let need = (self.factories_missing() as i32).min(self.foundries_to_goal());
-        let spare = self
-            .view()
-            .supply
-            .iter()
-            .find(|s| s.resource == resource)
-            .map_or(0, |s| s.spare);
-        if need <= spare {
+        let stock = crate::supply::Stock::of(self.view());
+        if need <= stock.uses_soon(legatum_core::SupplyKind::Iron) {
             0
         } else {
             LAST_FACTORY_VALUE_PER_VP * self.great_deed_points() / self.foundries_to_goal()

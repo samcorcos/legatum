@@ -208,7 +208,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       { strength: 'Ruhr Foundry: +6 Production (a Forge gives +3).', strengthIcon: 'building-foundry', onCard: true },
       { price: 'Each of your Production buildings eats 1 Food a turn.', priceDetail: 'Each Production building in a German city costs 1 Food. An upgraded building keeps the cost of the ones it replaced.', priceIcon: 'yield-food' },
-      { strength: 'Your strategic deposits supply twice as much.', strengthIcon: 'resource-iron' },
+      { strength: 'Your strategic deposits give twice as much.', strengthIcon: 'resource-iron' },
       { strength: `Your Gold and Science projects turn ${GERMANY_PROJECT_GOLD_PERCENT}% and ${GERMANY_PROJECT_SCIENCE_PERCENT}% of a city’s Production into Gold and Science.`, strengthDetail: `Your Gold and Science projects turn ${GERMANY_PROJECT_GOLD_PERCENT}% and ${GERMANY_PROJECT_SCIENCE_PERCENT}% of a city’s Production into Gold and Science. Other empires get ${PROJECT_GOLD_PERCENT}% and ${PROJECT_SCIENCE_PERCENT}%.`, strengthIcon: 'yield-gold' },
       specialRow('Germany', 'unit-panzer'),
     ],

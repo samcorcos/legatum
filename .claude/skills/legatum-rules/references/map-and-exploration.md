@@ -107,4 +107,4 @@ is revealed (`event_visibility.rs::visible_events`).
 
 ### Colonies (Beta, #4035)
 
-Optional in Advanced settings for Standard games. The selected map is the home continent with its original starts. Twenty extra columns to the east hold deep water and a smaller continent rich in existing deposits. Usual reveal and supply rules apply. When barbarians are on, the first camp wave places up to one extra camp per five rows overseas, independently of the home cap. Cleared overseas camps do not replenish.
+Optional in Advanced settings for Standard games. The selected map is the home continent with its original starts. Twenty extra columns to the east hold deep water and a smaller continent rich in existing deposits. Usual reveal and income rules apply. When barbarians are on, the first camp wave places up to one extra camp per five rows overseas, independently of the home cap. Cleared overseas camps do not replenish.
