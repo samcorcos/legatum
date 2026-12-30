@@ -658,15 +658,13 @@ mod tests {
     /// What the works are told to leave changes how much Steel is made, not whether a Factory may start.
     #[test]
     fn a_changed_reserve_never_makes_the_plan_disagree_with_the_engine_about_a_factory() {
-        let (mut s, [a, b], _) = fixture();
+        let (mut s, [a, _], _) = fixture();
         s.setup.industry = true;
         s.setup = industry::apply(&s.setup);
         s.player_mut(ME).techs.extend(TechId::ALL);
-        s.cities.get_mut(&a).unwrap().population = 8;
-        for (city, building) in [(b, BuildingKind::Forge), (a, BuildingKind::Workshop)] {
-            let city = s.cities.get_mut(&city).unwrap();
-            legatum_core::economy::install_building(city, building);
-        }
+        let city = s.cities.get_mut(&a).unwrap();
+        city.population = 10;
+        legatum_core::economy::install_building(city, BuildingKind::Forge);
         let item = ProductionItem::Building {
             building: BuildingKind::Factory,
         };

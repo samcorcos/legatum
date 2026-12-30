@@ -353,11 +353,12 @@ fn a_new_factory_counts_steel_only_from_iron_that_comes_in() {
     stock(&mut s, P0, &[(Iron, 11)]);
     assert_eq!(income(&s, P0, Steel), 1);
     assert!(!starts(&s));
+    s.cities.get_mut(&a).unwrap().population = 10;
     deposit(&mut s, hex(5, 4), Resource::Iron);
     for (iron, keep) in [(11, KEPT), (11, 20), (0, KEPT)] {
         stock(&mut s, P0, &[(Iron, iron)]);
         let orders = [Order::SetReserve { kind: Iron, keep }, start(a, factory)];
-        assert_eq!(refused(&s, &orders), Vec::<usize>::new(), "{iron}, {keep}");
+        assert_eq!(validate_orders(&s, P0, &orders), [], "{iron}, {keep}");
         let (next, _) = play(&s, &orders);
         assert_eq!(next.cities[&a].producing, Some(factory), "{iron}, {keep}");
     }
