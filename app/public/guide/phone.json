@@ -1258,7 +1258,7 @@
     },
     {
      "k": "p",
-     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. Its banner shows the population left as small marks in the empty health bar. A unit inside takes the hits first, so move one in to protect the people. If the Walls bar is empty, an air strike that kills that unit with damage left over also kills 1 population, as does each later air strike that turn. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
+     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population, but never its last. To destroy the city, capture it with a melee unit and raze it. Original capitals can’t be razed. The hits earn no experience. Its banner shows the population left as small marks in the empty health bar. A unit inside takes the hits first, so move one in to protect the people. If the Walls bar is empty, an air strike that kills that unit with damage left over also kills 1 population, as does each later air strike that turn. An air strike on an empty city with 1 population is refused, because it can do nothing. A shot can still wait there for an enemy to move in. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
     },
     {
      "k": "p",
@@ -1364,7 +1364,7 @@
     },
     {
      "k": "p",
-     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
+     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
     },
     {
      "k": "h",
@@ -1432,7 +1432,7 @@
     },
     {
      "k": "p",
-     "t": "The first city an empire founds is its original capital. Hold a rival’s first capital: 1 VP while you hold it. The point moves with the city. Original capitals cannot be razed, even by the Celts. If anyone takes the city from you, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it again and the point comes back. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule."
+     "t": "The first city an empire founds is its original capital. Hold a rival’s first capital: 1 VP while you hold it. The point moves with the city. Original capitals cannot be razed, even by the Celts. If anyone takes the city from you, you lose the point that turn, and a victory hold it was part of can break. Take it again and the point comes back. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule."
     },
     {
      "k": "h",
