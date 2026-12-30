@@ -795,7 +795,6 @@ impl Planner<'_> {
             .filter(|p| p.proposer == v.me)
             .flat_map(|p| p.resources.iter())
             .filter(|t| t.resource == resource && t.amount < 0)
-            // Sum magnitudes: Rust 1.98.1 can get a sum of negations wrong on arm64 (#4199).
             .map(|t| t.amount.abs())
             .sum();
         let already_incoming = pending_imports
@@ -1196,7 +1195,6 @@ impl Planner<'_> {
             .proposals
             .iter()
             .filter(|p| p.proposer == v.me && p.food_per_turn < 0)
-            // Sum magnitudes, as in `resource_buy_gold` (#4199).
             .map(|p| p.food_per_turn.abs())
             .sum();
         let need: i32 = self
@@ -4001,7 +3999,6 @@ mod tests {
         let mut v = player_view(&s, PlayerId(0));
         let need = planner(&v).food_need();
         let mut pending = 0;
-        // Four or more items reach the unrolled loop that Rust 1.98.1 miscompiled on arm64.
         for food in 1..=5 {
             let mut request = peace_from_enemy(0);
             request.proposer = PlayerId(0);
@@ -4801,7 +4798,6 @@ mod tests {
         let mut request = peace_from_enemy(0);
         request.proposer = PlayerId(0);
         v.diplomacy.proposals.push(request);
-        // Four or more terms reach the unrolled loop that Rust 1.98.1 miscompiled on arm64.
         let mut requests = vec![vec![term(Resource::Iron); 4]];
         for slot in 0..Resource::STRATEGIC.len() {
             let mut terms = Resource::STRATEGIC.map(term);
