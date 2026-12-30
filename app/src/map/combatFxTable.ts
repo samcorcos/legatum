@@ -26,10 +26,10 @@ const SHADE = { x: 1.3, y: -0.7 };
 /** Heights in world units: a weapon in the hand, the middle of a struck figure, the top of a town's wall. */
 const HAND = 26, CHEST = 16, WALL = 10;
 
-type Thrown = Ground | 'wood';
+type Thrown = Ground | 'wood' | 'metal';
 const THROWN: Record<Thrown, readonly [string, string, string]> = {
   earth: ['#9c8c69', '#61543c', '#352d22'], sand: ['#e2c793', '#b8965f', '#7d6038'], snow: ['#ffffff', '#d5dee2', '#94a4ae'],
-  stone: ['#d2c6aa', '#968970', '#574c40'], water: ['#f4f8f6', '#bfd3d4', '#83a3aa'], wood: ['#b98d58', '#80592f', '#3d2817'],
+  stone: ['#d2c6aa', '#968970', '#574c40'], water: ['#f4f8f6', '#bfd3d4', '#83a3aa'], wood: ['#b98d58', '#80592f', '#3d2817'], metal: ['#8b867c', '#3f3b36', '#191614'],
 };
 /** What hangs in the air after a hit, from its lit side to its shaded one. */
 type Air = Ground | 'sunlit' | 'smoke' | 'soot' | 'fire';
@@ -65,6 +65,8 @@ function lump(kind: Thrown, variant: number): HTMLCanvasElement | null {
     const [light, body, dark] = THROWN[kind], n = 7;
     g.beginPath();
     if (kind === 'wood') for (const [x, y] of [[4, 38], [90 - variant * 8, 36], [94 - variant * 8, 52], [8, 58]]) g.lineTo(x, y);
+    // A torn plate, its corners bent.
+    else if (kind === 'metal') for (const [x, y] of [[8, 34 + variant * 9], [40 + variant * 9, 20], [90, 36], [74 - variant * 8, 70], [30, 62]]) g.lineTo(x, y);
     else for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2, r = 26 + rnd(variant, i + 500) * 18;
       g.lineTo(48 + Math.cos(a) * r, 48 + Math.sin(a) * r * 0.8);
@@ -159,6 +161,16 @@ const tongueSprite = () => cachedSprite('table-tongue', (g) => {
   for (let i = 0; i < 11; i++) washDab(g, 14 + i * 6.4, 48 + (rnd(5, i) - 0.5) * 7, 12, 16 * Math.sin(Math.PI * (0.22 + 0.72 * i / 11)), i < 7 ? '242,160,70' : '205,96,38', 0.5);
   for (let i = 0; i < 6; i++) washDab(g, 13 + i * 6, 48, 9, 7.5 - i * 0.7, '255,236,184', 0.75);
 });
+
+/** How much of a machine there is to burn: a gun has only its powder, a rocket truck its whole load. */
+const BLAZE: Readonly<Record<string, number>> = { FieldCannon: 0.62, CombatDrone: 0.68, Howitzer: 0.75, Artillery: 0.8, MainBattleTank: 1.08, AutonomousArmour: 1.08, RocketArtillery: 1.18 };
+/** Machines lost together share the air, or a turn with many losses would end in one cloud: how thick the smoke of each is. */
+const pyres = new WeakMap<CombatPlan, number>();
+function pyreOf(plan: CombatPlan): number {
+  let known = pyres.get(plan);
+  if (known === undefined) pyres.set(plan, known = 1 / (1 + 0.12 * Math.max(0, plan.deaths.filter((d) => MACHINES.has(d.unit.kind)).length - 1)));
+  return known;
+}
 
 /** Several blows on one hex share its smoke, so that a crowd of them doesn't bury the piece. */
 const shares = new WeakMap<CombatPlan, Map<FxShot | FxClash, number>>();
@@ -285,7 +297,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       const px = x + Math.cos(a) * d * k, py = y + Math.sin(a) * d * 0.6 * k, r = Math.max(1, mark * (0.026 + 0.075 * rnd(seed, i + 650) ** 2));
       const ly = py - 4 * high * k * (1 - k), show = (dt < lies ? 1 : (life - dt) / (life - lies)) * veil(px, ly, r);
       if (kind === 'water') turned(lump(kind, 0), px, ly, r * 1.25, Math.atan2(Math.sin(a) * d * 0.6 - 4 * high * (1 - 2 * k), Math.cos(a) * d), false, show);
-      else if (kind === 'wood') turned(lump(kind, i % 3), px, ly, mark * 0.09, a + k * 2, false, show);
+      else if (kind === 'wood' || kind === 'metal') turned(lump(kind, i % 3), px, ly, mark * (kind === 'wood' ? 0.09 : 0.075 + 0.055 * rnd(seed, i + 650)), a + k * (kind === 'wood' ? 2 : 5), false, show);
       else stamp(lump(kind, i % 3), px, ly, r, r, show);
     }
   };
@@ -508,13 +520,27 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       thrown('wood', d.seed + 3, d.t + 120, p.x, p.y, 0.45, 5);
       return;
     }
-    const lands = d.t + (machine ? 260 : LANDS);
-    air(on, d.seed + 2, lands, machine ? 900 : 480, p.x, p.y + hp * 0.06, machine ? 9 : 14, 0.09, machine ? 0.23 : 0.27, machine ? 0.6 : 0.8, 0.1, machine ? 0.75 : 1);
-    thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, machine ? 9 : 5, !machine);
-    if (!machine) return;
-    glow(d.t, p.x, p.y - hp * 0.2, hp * 0.55, 160);
-    air('fire', d.seed + 4, d.t, 620, p.x, p.y - hp * 0.12, 7, 0.08, 0.2, 0.16, 0.4, 0.95);
-    air('soot', d.seed, d.t + 60, 1450, p.x, p.y - hp * 0.05, 16, 0.13, 0.38, 0.2, 1.8, 0.75, { x: 0.28, y: -0.1 });
+    if (machine) { blaze(d, p, on); return; }
+    const lands = d.t + LANDS;
+    air(on, d.seed + 2, lands, 480, p.x, p.y + hp * 0.06, 14, 0.09, 0.27, 0.8, 0.1, 1);
+    thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, 5, true);
+  }
+
+  /** A machine blows up before anything of it breaks: fire and torn plates fly out past its base, it burns for as long as it lies there, and a
+   *  dark column, wider than the word over it, climbs and drifts off. All of it is gone before the plan is (`total` in combatFx.ts). */
+  function blaze(d: FxDeath, p: Pt, on: Ground) {
+    const big = BLAZE[d.unit.kind] ?? 1, thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies;
+    // The column stands behind the fire. It is fed while the wreck burns, and opens out as it climbs.
+    for (let i = 0; i < 4; i++) air('soot', d.seed + 20 + i * 7, d.t + 50 + i * 190, 920, p.x, p.y - hp * 0.12, 7, 0.17 * big, 0.46 * big, 0.62 * big, 1.75 * big, 0.85 * thick, { x: 0.34, y: -0.12 });
+    air(on, d.seed + 2, d.t + 40, 820, p.x, p.y + hp * 0.06, 12, 0.1 * big, 0.25 * big, 0.95 * big, 0.06, 0.8);
+    // The burst itself.
+    glow(d.t, p.x, p.y - hp * 0.15, hp * 0.95 * big, 240);
+    air('fire', d.seed + 4, d.t, 430, p.x, p.y - hp * 0.1, 13, 0.14 * big, 0.33 * big, 0.85 * big, 0.5 * big, 1);
+    thrown(on, d.seed, d.t + 30, p.x, p.y + hp * 0.05, 0.7 * big, 8);
+    thrown('metal', d.seed + 9, d.t + 20, p.x, p.y - hp * 0.1, 1.05 * big, Math.round(7 * big));
+    // Flames on the wreck, until it goes.
+    for (let i = 0; 160 + i * 95 < lies + 60; i++) air('fire', d.seed + 60 + i * 3, d.t + 160 + i * 95, 330, p.x + (rnd(d.seed, i + 90) - 0.5) * hp * 0.4 * big, p.y - hp * 0.06, 3, 0.09 * big, 0.19 * big, 0.14 * big, 0.42 * big, 0.95);
+    if (dt > 120 && dt < lies + 250) { const r = hp * 0.42 * big * (1 + 0.12 * Math.sin(dt / 37)); stamp(glowSprite(Math.floor(dt / 90) % 3), p.x, p.y - hp * 0.08, r, r * 0.8, 0.7 * Math.min(1, (lies + 250 - dt) / 250) * veil(p.x, p.y, r)); }
   }
 
   function intercept(x: FxIntercept) {
