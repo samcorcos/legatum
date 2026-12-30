@@ -30,6 +30,7 @@
 use crate::ScriptedBrain;
 pub use crate::arena::Arena;
 use crate::arena::Window;
+use crate::search::joint_tactics::relations_only;
 use legatum_core::data;
 use legatum_core::forecast::{AttackMode, forecast_attack_mode};
 use legatum_core::game::blank_game;
@@ -297,6 +298,7 @@ impl Arena {
             .filter(|c| sides.contains(&c.owner) && window.holds(c.pos))
             .collect();
         let kept: BTreeSet<CityId> = cities.iter().map(|c| c.id).collect();
+        let cities_at: BTreeSet<Hex> = cities.iter().map(|c| c.pos).collect();
         let mut map = Map::new(w, h, Terrain::Plains);
         for r in 0..h {
             for c in 0..w {
@@ -314,11 +316,13 @@ impl Arena {
         }
         map.roaded = map.tiles.iter().any(|t| t.road != 0);
         let mut setup = real.setup.clone();
-        setup.legacy_all_war = true;
+        let all_war = std::mem::replace(&mut setup.legacy_all_war, true);
         setup.barbarians = false;
         setup.width = w;
         setup.height = h;
+        // The arena drops the treaties, not the game's rule that a captured city is occupied.
         let mut s = blank_game(&setup, map);
+        s.setup.legacy_all_war = all_war;
         let fresh = std::mem::replace(&mut s.players, real.players.clone());
         let tiles = s.map.len();
         for (p, f) in s.players.iter_mut().zip(fresh) {
@@ -335,11 +339,15 @@ impl Arena {
             window.shift_city(&mut city);
             s.cities.insert(city.id, city);
         }
+        // Another empire's soldier in a city here fights beside it, or steps aside for an empire at
+        // Peace with it, as in the game.
         let units: BTreeSet<UnitId> = real
             .units
             .values()
             .filter(|u| {
-                sides.contains(&u.owner) && window.holds(u.pos) && !data::is_aircraft(u.kind)
+                (sides.contains(&u.owner) || is_military(u.kind) && cities_at.contains(&u.pos))
+                    && window.holds(u.pos)
+                    && !data::is_aircraft(u.kind)
             })
             .map(|u| u.id)
             .collect();
@@ -352,6 +360,14 @@ impl Arena {
         s.next_unit_id = real.next_unit_id;
         s.next_city_id = real.next_city_id;
         s.turn = real.turn;
+        // A city held from a third empire goes home or stays taken by that empire's treaties, and
+        // a guard fights or steps aside by its own.
+        let third = (s.cities.values())
+            .any(|c| c.occupied_from.is_some_and(|p| !sides.contains(&p)))
+            || s.units.values().any(|u| !sides.contains(&u.owner));
+        if let Some(d) = real.diplomacy.as_ref().filter(|_| third) {
+            s.diplomacy = Some(relations_only(&s, &d.relations));
+        }
         Arena { state: s, window }
     }
 }
@@ -3135,6 +3151,89 @@ mod tests {
         let defend = find_battles(&s, PlayerId(1), 3);
         assert_eq!(defend.len(), 1);
         assert_eq!(defend[0].kind, BattleKind::Defend);
+    }
+
+    /// Your own city in enemy hands comes back when its garrison falls, in the arena as in the game.
+    #[test]
+    fn the_arena_returns_an_occupied_city_when_its_garrison_falls() {
+        use legatum_core::diplomacy::{DiplomacyState, RelationState};
+        let (mut s, city) = siege();
+        s.setup.legacy_all_war = false;
+        let mut d = DiplomacyState::new([TeamId(0), TeamId(1)].into_iter());
+        d.meet(TeamId(0), TeamId(1));
+        for r in &mut d.relations {
+            r.state = RelationState::War;
+        }
+        s.diplomacy = Some(d);
+        let c = s.cities.get_mut(&city).unwrap();
+        (c.occupied_from, c.hp) = (Some(PlayerId(0)), 0);
+        let at = c.pos;
+        for u in s.units.values_mut().filter(|u| u.owner == PlayerId(1)) {
+            u.hp = 1;
+        }
+        let archer = s.units.values().find(|u| u.kind == UnitKind::Archer);
+        let archer = archer.unwrap().id;
+        let battle = find_battles(&s, PlayerId(0), 3).remove(0);
+        let arena = Arena::cut(&s, &battle);
+        let shoot = |s: &GameState, target: Hex| {
+            let shot = Order::RangedAttack {
+                unit: archer,
+                target,
+            };
+            let orders = BTreeMap::from([(PlayerId(0), vec![shot])]);
+            resolve_tactical_turn(s, &orders).0.cities[&city].owner
+        };
+        assert_eq!(shoot(&s, at), PlayerId(0), "the game");
+        let there = arena.to_arena(at).expect("inside");
+        assert_eq!(shoot(&arena.state, there), PlayerId(0), "the arena");
+    }
+
+    /// The Celts burn what they take, but a third empire's city goes back to it if they are at Peace.
+    #[test]
+    fn the_arena_keeps_a_third_empires_city_the_celts_free() {
+        use legatum_core::diplomacy::{DiplomacyState, RelationState, pair};
+        let (base, city) = siege();
+        let mut setup = base.setup.clone();
+        setup.players = GameSetup::all_ai(7).players;
+        setup.players.truncate(3);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+            p.faction = [legatum_core::Faction::Celts, legatum_core::Faction::India][i.min(1)];
+        }
+        let mut s = blank_game(&setup, base.map.clone());
+        (s.cities, s.units) = (base.cities, base.units);
+        (s.next_city_id, s.next_unit_id) = (base.next_city_id, base.next_unit_id);
+        s.setup.legacy_all_war = false;
+        let c = s.cities.get_mut(&city).unwrap();
+        (c.founder, c.occupied_from, c.hp) = (PlayerId(2), Some(PlayerId(2)), 0);
+        (c.is_capital, c.population) = (false, 1);
+        let at = c.pos;
+        s.units.retain(|_, u| u.owner == PlayerId(0));
+        let spear = s.units.values().find(|u| u.kind == UnitKind::Spearman);
+        let spear = spear.unwrap().id;
+        s.units.get_mut(&spear).unwrap().pos = at.neighbor(3);
+        for (third, kept) in [(RelationState::Peace, true), (RelationState::War, false)] {
+            let mut d = DiplomacyState::new((0..3).map(TeamId));
+            for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+                d.meet(TeamId(a), TeamId(b));
+            }
+            for r in &mut d.relations {
+                let ours = pair(r.a, r.b) == pair(TeamId(0), TeamId(2));
+                r.state = if ours { third } else { RelationState::War };
+            }
+            s.diplomacy = Some(d);
+            let battle = find_battles(&s, PlayerId(0), 3).remove(0);
+            let arena = Arena::cut(&s, &battle);
+            let storm = |s: &GameState, to: Hex| {
+                let step = Order::MoveUnit { unit: spear, to };
+                let orders = BTreeMap::from([(PlayerId(0), vec![step])]);
+                let (after, _) = resolve_tactical_turn(s, &orders);
+                after.cities.contains_key(&city)
+            };
+            assert_eq!(storm(&s, at), kept, "the game");
+            let there = arena.to_arena(at).expect("inside");
+            assert_eq!(storm(&arena.state, there), kept, "the arena");
+        }
     }
 
     #[test]

@@ -211,6 +211,7 @@ mod tests {
     }
     fn capture(city: CityId) -> Event {
         Event::CityCaptured {
+            food: None,
             city,
             from: PlayerId(1),
             to: PlayerId(0),

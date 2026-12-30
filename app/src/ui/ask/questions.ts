@@ -20,6 +20,7 @@ import { effectiveProduction, effectiveResearchQueue, pendingUnitOrder, producti
 import type { State } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
+import { FIGHT_RULE, FIGHT_TO_WIN, hasFought } from '../../vp';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget, Suggestion } from '../advisorModel';
 import { adviceLines, adviceQuestion, framing, settlerErrand } from './advice';
@@ -177,8 +178,7 @@ function siege(c: AskContext): Answer {
 function capture({ view: v }: AskContext): Answer {
   const text = ['Attack until its health is 0, then move a melee or horse unit in. Archers and other ranged units can’t take a city. If it has Walls, they take the hits first.'];
   text.push(factionOf(v) === 'Celts' ? 'You burn captured cities, except original capitals and cities you founded.'
-    : v.diplomacy.limited ? 'A captured city loses half its people. You occupy it until Peace settles who owns it, and it makes nothing until then.'
-      : 'A captured city loses half its people. One you founded keeps them all. It makes nothing for 6 turns.');
+    : 'A city loses half its people the first time it falls in a War. You occupy it until Peace settles who owns it, and it makes nothing until then. One you founded keeps its people.');
   const foes = v.cities.filter((c) => c.owner !== v.me && c.visible && atWar(v, c.owner)).sort((x, y) => x.hp - y.hp || x.id - y.id);
   if (foes[0]) text.push(`You are at War with the owner of ${foes[0].name}. It has ${foes[0].hp} health${foes[0].walls ? ' and Walls' : ' and no Walls'}.`);
   return { text, show: foes[0] && openCity(foes[0]), next: ['siege', 'war', 'heal'] };
@@ -283,6 +283,7 @@ function win({ view: v }: AskContext): Answer {
   const rule = holdRule(mine?.target ?? 0, mine?.victory_hold?.turns_needed ?? HOLD_TURNS), hold = holdOf(v, v.team);
   const text = [...(mine ? [rule] : []), missionsOpen(v) ? 'Missions and rival capitals score VP.' : 'Rival capitals score VP now. Missions open in the Classical Age.'];
   if (mine) text.push(`You have ${mine.vp} of ${mine.target} VP.${lead ? ` The best rival has ${lead.vp} of ${lead.target}.` : ''}`);
+  if (mine && !hasFought(mine)) text.push(`${FIGHT_TO_WIN} ${FIGHT_RULE}`);
   if (hold) text.push(`You have held your target for ${counted(hold.held, 'turn')} of ${hold.needed}.`);
   return { text, show: race, next: ['next', 'capture', 'settle'] };
 }

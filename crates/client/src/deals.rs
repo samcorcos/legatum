@@ -534,6 +534,7 @@ pub fn propose_action(
         cost: 0,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
         new_wars: Vec::new(),
         calls: Vec::new(),
         also_agree: Vec::new(),

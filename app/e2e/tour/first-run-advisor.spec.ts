@@ -238,9 +238,9 @@ test.describe('locked garrison lesson 1000x600', () => {
       await expect(advisor).not.toHaveAttribute('data-advisor-id', id!);
     }
     await expect(card).toBeVisible();
-    await expect(card).toContainText('It cannot leave or shoot until Peace with Switzerland or their elimination.');
+    await expect(card).toContainText('it isn’t yours until Peace with Switzerland gives it to you');
     // With Rivals closed, the Advisor says to open it and points at the control that reveals Diplomacy.
-    await expect(card).toContainText('Open Rivals, then make Peace with Switzerland in Diplomacy to free your garrison.');
+    await expect(card).toContainText('Open Rivals, then offer Peace to Switzerland in Diplomacy and choose who keeps ');
     const rivals = page.getByTestId('leader-ribbon-toggle');
     const ring = page.getByTestId('advisor-ring');
     await expect(rivals).toBeVisible();
