@@ -57,7 +57,7 @@ interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: num
 interface Member { unit: UnitView; death?: number; atContact?: boolean }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
-interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
+interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto. */ enters?: Pt; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -219,18 +219,20 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   const waits = new Map<FxStep, Wait>();
   const { enter, entered, lies, gone } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), atContact: d.atContact, fell: d.t, until: d.t + enter, end: d.t + entered }));
   for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
+    const won = (b: typeof bodies[number]) => !!b.atContact && plan.clashes.some(c => !c.lunge && c.attacker === id && c.defender === b.id && c.t === b.fell && c.t >= s.t0);
     const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
-      .sort((a, b) => b.end - a.end)[0];
-    // Someone who marches on soon, or falls there himself, hurries over the rest, or has no time to wait at all.
+      .sort((a, b) => b.end - a.end || Number(won(b)) - Number(won(a)))[0];
+    // Someone who marches on soon hurries over the rest, or has no time to wait at all.
     if (!body) return;
-    const soon = Math.min(steps[i + 1]?.t0 ?? Infinity, plan.deaths.find(d => d.unit.id === id && d.t > body.fell)?.t ?? Infinity);
-    let end = Math.min(body.end, soon);
+    const next = steps[i + 1]?.t0 ?? Infinity;
+    let end = Math.min(body.end, next);
     let until = body.until;
     let strike: Beat | undefined;
-    if (body.atContact && plan.clashes.some(c => !c.lunge && c.attacker === id && c.defender === body.id && c.t === body.fell && c.t >= s.t0)) {
+    if (won(body)) {
       // About a quarter of the body remains this far into the smooth fade.
       const sets = body.fell + lies + (gone - lies) * 0.68;
-      end = Math.min(sets + STEP_IN_MS, soon);
+      // He is there before he goes on, or falls there himself.
+      end = Math.min(sets + STEP_IN_MS, next, plan.deaths.find(d => d.unit.id === id && d.t > body.fell)?.t ?? Infinity);
       // Only the winner draws back his weapon while he waits. Leave a later strike its full wind-up.
       for (const b of beatsOf(plan).get(id) ?? []) if (b.clip === Clip.Strike) {
         if (b.at === body.fell) strike = b;
@@ -588,17 +590,19 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
   const wait = step && waits?.get(step), road = step ? step.path : opts.walk && opts.walk.share > 0 && opts.walk.share < 1 ? opts.walk.path : undefined;
   const leg = step ? legOf(step.path, shareOf(step, wait, t)) : road && legOf(opts.walk!.path.map(world), opts.walk!.share);
   const held = wait && leg && { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share };
-  const moved = opts.ghost ?? held ?? opts.unitPos, at = moved ? { x: moved.x, y: moved.y } : world(u.pos);
+  // A winner who falls later in the turn walks in like any other until then. His ghost knows only the road.
+  const ghost = wait?.strike ? undefined : opts.ghost;
+  const moved = ghost ?? held ?? opts.unitPos, at = moved ? { x: moved.x, y: moved.y } : world(u.pos);
   const middle = { ...at }, here = hexKey(pixelToHex(at.x, at.y, HEX_SIZE)), town = towns.has(here);
   // One who waits for his step, or has made it, shares a hex like anyone else.
-  const slot = !moved || opts.ghost || steps && !step ? slots.get(u.id) : undefined, stacked = slot !== undefined;
+  const slot = !moved || ghost || steps && !step ? slots.get(u.id) : undefined, stacked = slot !== undefined;
   if (stacked) { const o = (town ? townStack : pieceOffset)(slot); at.x += o.x; at.y += o.y; }
   // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
   const under = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
     : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : footing(view, u.pos);
   const elephant = !stacked && elephantWithGear(view, piece, home);
   if (elephant) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
-  const still = { ...at }, shift = opts.ghost ? undefined : opts.unitShift;
+  const still = { ...at }, shift = ghost ? undefined : opts.unitShift;
   if (shift) { at.x += shift.x; at.y += shift.y; }
   // A charge ends as deep in the next hex as any rider's, though this one starts nearer. What else moves it, such as a blow it takes, stays whole.
   if (elephant) for (const c of plan?.clashes ?? []) if (c.lunge && c.attacker === u.id) {
@@ -745,8 +749,11 @@ export function unitPoser() {
         const state = `${!!moved}${slot}${stacked && town}${elephant}`;
         if (was && was.state !== state) {
           const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
-          m.slip = input.reducedMotion || Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
+          // A winner cut off on his way in has up to half a hex to go, and then to his place beside another.
+          const arrives = was.enters && Math.hypot(middle.x - was.enters.x, middle.y - was.enters.y) < 1;
+          m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
         }
+        m.enters = wait?.strike && step!.to;
         const keep = Math.exp(-Math.max(dt, went) / SLIP_MS);
         m.slip = Math.hypot(m.slip.x, m.slip.y) * keep < 0.05 ? { x: 0, y: 0 } : { x: m.slip.x * keep, y: m.slip.y * keep };
         m.state = state;

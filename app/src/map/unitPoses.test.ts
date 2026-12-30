@@ -1304,6 +1304,76 @@ it('gives only a man on foot two steps over the last half hex, and one if he has
   expect(steps('Spearman', p => p.moves.get(1)!.push({ t0: next, t1: next + 470, path, from: path[0]!, to: path[1]! }))).toBe(1);
 });
 
+it('walks a winner in the same way when he falls later in the turn, and brings him there first', () => {
+  const far = pt(34).x - pt(33).x;
+  for (const kind of ['Spearman', 'Cuirassier']) {
+    const drawn = (dies?: number) => {
+      const p = duel(), winner = unit(1, kind, 0, 34);
+      if (dies !== undefined) {
+        p.clashes.push({ ...p.clashes[0]!, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + dies });
+        p.deaths.push({ unit: winner, t: 1700 + dies, seed: 2, atContact: true }); p.ghosts.set(1, winner);
+      }
+      const f = frame(p, 0, v => { killed(34)(v); v.units[0] = winner; v.units = v.units.filter(u => u.id !== 9 && (dies === undefined || u.id !== 1)).concat(unit(9, 'Spearman', 1, 35)); });
+      return (dt: number) => one(f.at(1700 + dt), 1)!;
+    };
+    const lives = drawn(), late = drawn(1500), soon = drawn(1000);
+    // Until the blow is on its way he does what a survivor does.
+    for (let dt = 0; dt < 1250; dt += 25) {
+      const [a, b] = [late(dt), lives(dt)];
+      expect(a.x, `${kind} ${dt}`).toBeCloseTo(b.x, 3);
+      expect([a.clip, a.progress, a.total]).toEqual([b.clip, b.progress, b.total]);
+    }
+    expect(pt(34).x - late(1188).rest.x).toBeCloseTo(far / 4, 1);
+    expect(late(1438).rest.x).toBeCloseTo(pt(34).x, 2);
+    // With less time he stays at the edge as long, and hurries.
+    expect(pt(34).x - soon(760).rest.x).toBeGreaterThan(far * 0.49);
+    expect(pt(34).x - soon(881).rest.x).toBeCloseTo(far / 4, 1);
+    expect(soon(999.9).rest.x).toBeCloseTo(pt(34).x, 1);
+    // The blow itself moves him a little.
+    expect(Math.abs(pt(34).x - soon(1001).rest.x)).toBeLessThan(0.5);
+  }
+});
+
+it('keeps the times of a turn from the 2D map for a winner who falls later', () => {
+  pace = PACES[2]!;
+  const p = duel(), winner = unit(1, 'Spearman', 0, 34);
+  p.clashes.push({ ...p.clashes[0]!, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + 620 });
+  p.deaths.push({ unit: winner, t: 1700 + 620, seed: 2 }); p.ghosts.set(1, winner);
+  const f = frame(p, 0, v => { killed(34)(v); v.units = v.units.filter(u => u.id !== 1); });
+  for (const dt of [550, 600]) expect(one(f.at(1700 + dt), 1)!.clip, `${dt}`).toBe(WALK);
+});
+
+it('waits for the one he killed when two bodies lie there', () => {
+  const step = (first: boolean) => {
+    const p = duel(), other = unit(8, 'Settler', 1, 34);
+    p.deaths[first ? 'unshift' : 'push']({ unit: other, t: 1700, seed: 3 }); p.ghosts.set(8, other);
+    const row = one(frame(p, 0, killed(34)).at(1700 + 1188), 1)!;
+    return [row.clip, row.progress, row.total];
+  };
+  expect(step(true)).toEqual(step(false));
+  expect(step(true)).toEqual([WALK, 1, 2]);
+});
+
+it('brings a winner cut off on his way to his place beside another', () => {
+  for (const city of [false, true]) for (const cut of [1000, 1100, 1200, 1400]) {
+    const f = frame(duel(), 0, v => {
+      killed(34)(v); v.units.push(unit(7, 'Settler', 0, 34));
+      if (city) v.cities = [{ id: 1, owner: 0, pos: hex(34), population: 5, visible: true, buildings: [], districts: [] }] as never;
+    }), p = player();
+    let last = { x: 0, y: 0 };
+    for (let t = 1700; t <= 1700 + cut; t += 1000 / 60) last = p.show(f.at(t), 1000 / 60).get(1)!;
+    const quietly = { ...f.at(0), fx: undefined, ghosts: undefined, unitPos: new Map(), unitShift: undefined } as unknown as RenderInput;
+    const place = one(quietly, 1)!;
+    for (let k = 0; k < 60; k++) {
+      const row = p.show(quietly, 1000 / 60).get(1)!;
+      expect(Math.hypot(row.x - last.x, row.y - last.y), `${city} ${cut} ${k}`).toBeLessThan((pt(34).x - pt(33).x) * 0.15);
+      last = row;
+    }
+    expect(last.x).toBeCloseTo(place.x, 1);
+    expect(last.y).toBeCloseTo(place.y, 1);
+  }
+});
+
 it('never jumps a winner on his way in, whoever strikes or kills him then', () => {
   const far = pt(34).x - pt(33).x;
   for (const mounted of [false, true]) for (const fatal of [false, true]) for (let dt = 400; dt <= 1700; dt += 50) {

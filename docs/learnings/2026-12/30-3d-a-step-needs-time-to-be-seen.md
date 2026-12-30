@@ -4,5 +4,7 @@
   and out again. He was more in the walk than in the stance for about 195 ms, six frames of a film. Three blind judges saw no step.
 - **Half a hex is half a step of a march.** One step there slides 93% of the way on the Spearman's pack, about as much as over a whole hex (96%). Two steps slide 61%.
   They need 500 ms: in 262 ms they would be 458 a minute. A horse's one round (30.7 units) fits the half hex (31.2).
-- **A unit killed on its way falls where its road ends, not where it is drawn.** `deathPos` knows nothing of a wait at a body, so the winner jumped to the middle of the hex.
-  He now arrives before he dies (`waitsOf` in `unitPoses.ts`).
+- **A unit that dies later in the turn is drawn from its ghost from the first frame.** The ghost knows the road, not the wait at a body. So a winner who was to
+  fall later stood in the middle of the hex 220 ms after his blow, then walked on the spot. `locateMember` in `unitPoses.ts` now uses the wait for him too.
+- **Test where a unit is drawn, not only that it moves evenly.** A test for jumps between frames passed with that fault. Comparing him with a winner who survives found it.
+- **A skip can leave more than the 0.95 hex radii that easing allows.** Half a hex plus a place beside another unit is more, so he jumped. A winner on his way in now always eases.
