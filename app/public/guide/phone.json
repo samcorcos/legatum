@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Easy, Normal or Hard: how well the AI empires play. A higher level plans better and never gets extra yields."
+     "t": "**AI level.** Every level plays the same way. Easy and Normal hold the AI empires back: on Easy their cities make 40% less Production, Gold and Science and their units lose 15% of their strength before bonuses. On Normal the cuts are 20% and 5%. The strength lost is rounded to the nearest point. Hard plays by the same rules as you. No level gets a bonus."
     },
     {
      "k": "p",
@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "The game ends at turn 500, when the team with the most VP wins. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the team with the most VP wins. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",
