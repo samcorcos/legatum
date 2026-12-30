@@ -8,13 +8,11 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 - **Balance the two subscriptions (user, 2026-10-31):** "the more we can offload to chatgpt the better." While Codex has headroom against its reset:
   - **Codex:** AI audit rounds, implementation, landing prep (master merges, conflict fixes, repins), sims and analysis (Sol; Astra for the hardest work). The merge into master stays with Claude, behind the docs gate.
   - **Claude:** design calls, Chromium UI checks, the final review before merge, and talking with the user.
-
-  The ops supervisor checks both budgets each run and says which way to lean.
 The lead judges the model for every task, delivered or requested, to maximise token efficiency without losing quality. Both the Claude and Codex budgets are limited. Default routing:
 
 | Work | Model |
 |---|---|
-| Design, rules and faction decisions; merge decisions; talking with the user; novel architecture (e.g. the goal-driven AI's value function); hard root-cause debugging; the ops supervisor (user asked for Opus) | Claude Opus 5.5 ($4/$20 per MTok) |
+| Design, rules and faction decisions; merge decisions; talking with the user; novel architecture (e.g. the goal-driven AI's value function); hard root-cause debugging; the constraint loop | Claude Opus 5.6 |
 | **Default for agent work** (Sonnet 5.5, current since 2026-10; $2/$10, half Opus's price, positioned for everyday coding and agent work): implementing well-specified features and rules changes, landing agents, UI work with Playwright verification, code review, routine fixes, resuming a spec'd task | Claude Sonnet 5.5 (the Agent tool's `sonnet`) |
 | **Cheap tier, plenty of credit (user 2026-10-17: "you can use haiku 5.5 and luna on codex for tasks that don't need peak intelligence and we have way more credits for that")**: log or status sweeps, file moves, scripted checks, summarising sim reports, running sims and reporting numbers, simple copy and UI tweaks with a clear spec, docs | Claude Haiku 5.5 (the Agent tool's `haiku`) or Codex Luna, or a plain script with no model |
 | Implementation, AI changes, analysis | Codex Sol where the sandbox allows it (user 2026-10-23: "we have a lot of ChatGPT credits right now... sol is a good model... use your judgment"); otherwise Claude Sonnet 5.5 |

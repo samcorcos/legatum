@@ -13,14 +13,50 @@ use std::collections::BTreeMap;
 pub const THREAT_MEMORY_TURNS: u32 = 12;
 pub const MAX_THREAT_OBSERVATIONS: usize = 128;
 
-/// Whether an ordinary enemy unit is visible because it attacked this team last turn.
-pub fn attack_revealed_to(state: &GameState, team: TeamId, unit: &Unit) -> bool {
-    unit.attack_revealed_turn == state.turn.checked_sub(1)
-        && unit.attack_revealed_to.contains(&team)
+/// The tiles this turn's planning shows because an enemy on them attacked last turn, with the teams it attacked.
+fn attack_sights(state: &GameState) -> impl Iterator<Item = (usize, &Unit)> {
+    state
+        .units
+        .values()
+        .filter(|u| {
+            u.attack_revealed_turn
+                .is_some_and(|t| t.checked_add(1) == Some(state.turn))
+        })
+        .filter_map(|u| Some((state.map.index(u.attack_revealed_at?)?, u)))
 }
 
-/// End of a turn's resolution: an attack reveal lasts one planning turn, then it is dropped.
-pub fn expire_attack_reveals(state: &mut GameState) {
+/// A team that was attacked sees the attacker's own tile, whatever hides it, for the next planning turn.
+fn add_attack_sight(state: &GameState, team: TeamId, visible: &mut BitSet) {
+    for (index, unit) in attack_sights(state) {
+        if unit.attack_revealed_to.contains(&team) {
+            visible.set(index);
+        }
+    }
+}
+
+/// End of a turn's resolution: fix where this turn's attackers stand, and drop reveals that have run out.
+/// `remember` also explores each tile for the attacked team; a playout that records nothing skips it.
+pub fn settle_attack_reveals(state: &mut GameState, remember: bool) {
+    let mut unexplored = Vec::new();
+    for u in state.units.values_mut() {
+        if u.attack_revealed_turn != Some(state.turn) {
+            continue;
+        }
+        u.attack_revealed_at = Some(u.pos);
+        if !remember {
+            continue;
+        }
+        for p in &state.players {
+            if u.attack_revealed_to.contains(&p.team)
+                && state.map.index(u.pos).is_some_and(|i| !p.explored.get(i))
+            {
+                unexplored.push((p.id, u.pos));
+            }
+        }
+    }
+    for (player, at) in unexplored {
+        reveal_map(state, player, at, 0);
+    }
     let stale_attack_reveals: Vec<_> = state
         .units
         .values()
@@ -33,6 +69,7 @@ pub fn expire_attack_reveals(state: &mut GameState) {
     for id in stale_attack_reveals {
         let unit = state.units.get_mut(&id).expect("attack reveal");
         unit.attack_revealed_turn = None;
+        unit.attack_revealed_at = None;
         unit.attack_revealed_to.clear();
     }
 }
@@ -334,6 +371,13 @@ fn native_sight_by_team(state: &GameState, teams: &[TeamId]) -> BTreeMap<TeamId,
                 if let Some(index) = state.map.index(hex) {
                     sights[slot].set(index);
                 }
+            }
+        }
+    }
+    for (index, unit) in attack_sights(state) {
+        for team in &unit.attack_revealed_to {
+            if let Some(slot) = teams.iter().position(|t| t == team) {
+                sights[slot].set(index);
             }
         }
     }
@@ -642,6 +686,7 @@ pub fn native_visible_tiles(state: &GameState, team: TeamId) -> BitSet {
     add_territory_sight(state, team, &mut visible);
     add_air_sight(state, team, &mut visible);
     add_recon_sight(state, team, &mut visible);
+    add_attack_sight(state, team, &mut visible);
     visible
 }
 
@@ -1230,11 +1275,50 @@ mod tests {
             .into(),
         );
         let view = crate::player_view(&next, P0);
-        assert!(!view.tile(shooter).unwrap().visible);
+        let lit = |view: &crate::view::PlayerView, at| view.tile(at).is_some_and(|t| t.visible);
+        assert!(!lit(&crate::player_view(&state, P0), shooter));
+        assert!(lit(&view, shooter) && view.tile(shooter).unwrap().explored);
+        assert!(
+            shooter
+                .neighbors()
+                .iter()
+                .any(|&h| !lit(&view, h) && next.map.index(h).is_some()),
+            "only its own tile"
+        );
         assert!(
             view.units.iter().any(|unit| unit.id == attacker),
             "events: {events:#?}"
         );
+        assert!(
+            crate::rules::battle::check_visible(&next, P0, shooter, &mut None).is_ok(),
+            "it may be shot back at"
+        );
+        // Range and line of sight still apply: a forest stops an Archer, not a Howitzer with Steel.
+        let mut answer = next.clone();
+        for h in shooter.neighbors() {
+            answer.map.get_mut(h).unwrap().terrain = Terrain::Forest;
+        }
+        answer.player_mut(P0).techs.insert(crate::TechId::Steel);
+        let gun = spawn_unit(&mut answer, P0, UnitKind::Howitzer, Hex::new(20, 13));
+        let bow = spawn_unit(&mut answer, P0, UnitKind::Archer, Hex::new(20, 12));
+        let shot = |state: &GameState, unit| {
+            let order = Order::RangedAttack {
+                unit,
+                target: shooter,
+            };
+            crate::validate_orders(state, P0, &[order])
+        };
+        assert_eq!(shot(&answer, gun), vec![]);
+        assert!(!shot(&answer, bow).is_empty());
+        answer.units.get_mut(&attacker).unwrap().attack_revealed_at = None;
+        assert!(!shot(&answer, gun).is_empty(), "only the reveal shows it");
+        // The sight stays on the tile it attacked from: where it goes next is not shown.
+        let mut moved = next.clone();
+        let away = Hex::new(26, 12);
+        moved.units.get_mut(&attacker).unwrap().pos = away;
+        let after = crate::player_view(&moved, P0);
+        assert!(lit(&after, shooter) && !lit(&after, away));
+        assert!(!after.units.iter().any(|unit| unit.id == attacker));
         let report = crate::event_visibility::visible_events(
             &events,
             &crate::player_view(&state, P0),
@@ -1246,6 +1330,7 @@ mod tests {
             }) if *at == shooter
         )));
         let (later, _) = crate::resolve_turn(&next, &Default::default());
+        assert!(!lit(&crate::player_view(&later, P0), shooter));
         assert!(
             !crate::player_view(&later, P0)
                 .units

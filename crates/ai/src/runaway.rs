@@ -718,6 +718,23 @@ impl Planner<'_> {
         if self.difficulty != AiDifficulty::Hard {
             return None;
         }
+        // Suppress unreachable late joiners ONLY when the pact has already launched, OR the
+        // target is on a Victory Hold and at least 1 standing member is already in the pact
+        // (Hold launches with 1 standing member, so an unreachable joiner adds zero launch
+        // capacity). Pre-launch pledges and already-warring members are preserved.
+        let has_standing_member = if pact.parts.is_empty() {
+            !pact.members.is_empty()
+        } else {
+            pact.parts.iter().any(|part| part.counted)
+        };
+        let late_join_without_launch_value = pact.launched.is_some()
+            || (crate::hold::rival_hold_of(v, pact.target).is_some() && has_standing_member);
+        if late_join_without_launch_value
+            && !v.teams_at_war(v.team, pact.target)
+            && !self.can_strike_war_target(pact.target)
+        {
+            return None;
+        }
         let chance = (self.wariness(v.team, pact.target) / 2).clamp(0, 100);
         let key = (u64::from(pact.target.0) << 32) | u64::from(v.turn);
         self.wary_draw(7, key, chance).then_some(Order::Coalition {
