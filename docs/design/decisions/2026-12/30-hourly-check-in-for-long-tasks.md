@@ -1,0 +1,7 @@
+# 2026-12-30: Long tasks get an hourly check-in
+
+- **Decision (user, 2026-12-30):** he proposed that whenever he gives an agent a task with a long time horizon and many parts, or says "keep working on this until...", the agent also sets a 60-minute check-in with the relevant commands. He asked for it to be written into the repository as well as memory, and whether every loop should have one.
+- **What it is:** [the check-in](../../../ops/loops/check-in.md). It is one timer in the lead agent's own thread. Each run looks at the goal, what changed, stuck agents and spare capacity, and starts more work before it reports.
+- **Why:** agents act only when something wakes them. On 2026-12-30 a thread told to resolve as many open issues as possible, in parallel, ran one agent for about five hours while other work could have started. The 3D units loop, which has had an hourly check, kept going.
+- **All loops:** the lead of a running improvement loop sets one unless its file gives another interval. Diplomacy already has its own wake-up and a strategy check at least every four hours. Jobs that run once on a schedule don't need one.
+- **What does not change:** the review sweeps and agent heartbeats retired on 2026-12-27 stay retired. Those looked for other agents' work to review. This one only keeps a thread's own task moving, and it stops when the task is finished or has nothing left to start.
