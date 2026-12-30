@@ -150,10 +150,10 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.keyboard.press('Escape');
     await expect(cities).toHaveCount(0);
 
-    // An occupied city waits for Peace: no build list and no Raze.
+    // An occupied city waits for Peace: no build list, but it can be razed.
     await select(page, 'city', fix.taken);
     await expect(page.getByTestId('occupied-city-card')).toBeVisible();
-    await expect(page.getByTestId('city-raze')).toHaveCount(0);
+    await expect(page.getByTestId('city-raze')).toBeVisible();
     await shot(page, info, `occupied-${tag}`);
   });
 
