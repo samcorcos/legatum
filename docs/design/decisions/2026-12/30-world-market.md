@@ -1,6 +1,6 @@
 # A world market for strategic resources and goods
 
-**Date:** 2026-12-30 (maintainer, [#4202](https://github.com/samcorcos/legatum/issues/4202)). It follows stockpiles ([#4200](https://github.com/samcorcos/legatum/issues/4200)). Built: the rules, points 1 to 8 below, in `crates/core` ("How the rules were built" at the end). Being built: the AI (point 9) and the screens. Nothing in point 10 has been measured yet.
+**Date:** 2026-12-30 (maintainer, [#4202](https://github.com/samcorcos/legatum/issues/4202)). It follows stockpiles ([#4200](https://github.com/samcorcos/legatum/issues/4200)). Built: points 1 to 9 below and the screens ("How it was built" at the end). Nothing in point 10 has been measured yet.
 
 **Decided by the maintainer:**
 
@@ -43,7 +43,7 @@
 - If the order is filled in part, the turn report says so first, with the reason and the next step: "You got 80 of 100 Machines. Athens bought too, and 100 would have cost more than your limit. Buy 20 more."
 - An objective that needs the material keeps showing what is still missing.
 
-## How the rules were built
+## How it was built
 
 The design left these open. The agents settled them while building, and the maintainer has not ruled on any of them. How it works in detail: `.claude/skills/legatum-rules/references/economy-and-purchases.md`, "World market".
 
@@ -54,5 +54,6 @@ The design left these open. The agents settled them while building, and the main
 5. **A standing sale that sells nothing sends no report.** The market view shows that it is waiting.
 6. **Gold from the market counts toward missions that hoard Gold.** Gold from a direct deal still does not.
 7. **A good needs the technology of the building that makes it,** and goods exist only with Industry. The same rule now decides which goods may be put in a direct deal.
+8. **The AI's limits.** It trades at most 30 of a material at a time and holds at most 30 it bought and has not used. It never sells below half the starting price, keeps at least four turns of army upkeep in Gold, and pays an empire it sees as a threat at most 80% of the market price. In four smoke games raw materials settled at about 25% to 65% of their starting price, because the AIs sell more than they buy.
 
 Also: an empire gives one order by hand, buy or sell, for each material a turn, and nothing trades once the game is over.
