@@ -7164,6 +7164,7 @@ mod multifront_tests {
                     vp: 3,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 },
                 TeamStanding {
                     team: enemy_t,
@@ -7171,6 +7172,7 @@ mod multifront_tests {
                     vp: 3,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 },
                 TeamStanding {
                     team: third_t,
@@ -7178,6 +7180,7 @@ mod multifront_tests {
                     vp: 3,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 },
             ]
             .into();
@@ -7409,6 +7412,7 @@ mod multifront_tests {
         // Exemption 4b: we are pact.target.
         let mut v41_pact = v41.clone();
         v41_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: v41_pact.team,
             members: vec![enemy_t, third_t],
             launched: None,
@@ -7545,6 +7549,7 @@ mod multifront_tests {
         let mut v_pt = v41.clone();
         v_pt.turn = 47;
         v_pt.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: third_t,
             members: vec![v_pt.team, enemy_t],
             launched: Some(46),
