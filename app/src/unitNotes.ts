@@ -1,5 +1,4 @@
-// A unit's rules text in plain words, shared by the desktop unit card (ui/UnitPanel.tsx) and the phone's unit page
-// (mobile/pages/UnitPage.tsx), so they say the same thing.
+// A unit's rules text in plain words (ui/UnitPanel.tsx).
 import { siegeTier } from './combat';
 import { builtInSiege, CLASS_NAME, CLASS_NOTE, NO_CLASS_BONUS, RULES, unitClass, unitEraTier, wallLevelLabel } from './data';
 import type { PlayerView, Terrain, UnitKind, UnitView } from './types';

@@ -136,7 +136,7 @@ export function Side({ title, crest, lead, gold, gpt, food, resources, addableRe
   </section>;
 }
 
-/** Their answer to the terms on the table (`dealDraft.ts::dealVerdict`, shared with the phone's deal page). */
+/** Their answer to the terms on the table (`dealDraft.ts::dealVerdict`). */
 export function Verdict({ verdict, retry }: { verdict: DealVerdict | null; retry(): void }) {
   if (!verdict) return null;
   return <p className={`dt-verdict ${verdict.tone}`} role="status" data-testid="deal-verdict" data-verdict={verdict.tone === 'muted' ? undefined : verdict.tone}>

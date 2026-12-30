@@ -134,7 +134,7 @@ for (const size of SIZES) test.describe(`wall levels UI ${size.name}`, () => {
       await card.click();
       await expect(page.locator('.tree-inspector .benefit-ledger')).toContainText('Siege');
       await page.mouse.move(2, 2);
-      await shot(page, size, `tech-card-${tech.toLowerCase()}`);
+      await shot(page, size, `tech-card-${tech.toLowerCase()}`); // gate-allow: a screenshot name
     }
   });
 

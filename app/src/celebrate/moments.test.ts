@@ -268,7 +268,7 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   expect(gain).toMatchObject({ tier: 'major', title: city.name, effect: `Captured from ${empireOfPlayer(view, rival.id)}`, kicker: 'A city taken', at: city.pos });
   expect(gain.loss).toBeUndefined();
   expect(gain.details.join(' ')).not.toMatch(/Population|resistance/);
-  // Resistance is in the effect, which every window shows; the detail lines are hidden on short windows and phones.
+  // Resistance is in the effect, which every window shows; the detail lines are hidden on short windows.
   const resisting = structuredClone(view);
   resisting.cities.find((c) => c.id === city.id)!.detail!.resistance = 3;
   const [held] = momentsForTurn([taken], 0, view, resisting);
@@ -705,7 +705,7 @@ describe('the Losses card (#2097)', () => {
     const a = { q: 4, r: 4 }, b = { q: 5, r: 4 };
     const [card] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, b), destroyed(32, 'Tank', b)], 0, twins, twins).filter((m) => m.losses);
     expect(card.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} to air strikes from ${who}`);
-    // Two kinds lost: the empire alone, never nobody, so the phone's two lines still hold it.
+    // Two kinds lost: the empire alone, never nobody.
     const [two] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, a), destroyed(32, 'Tank', a),
       strike(33, rival.id, b), destroyed(33, 'RocketArtillery', b), strike(34, rival.id, b), destroyed(34, 'RocketArtillery', b)], 0, twins, twins).filter((m) => m.losses);
     expect(two.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} and 2 ${pluralUnit(name('RocketArtillery'))} to ${withThe(empireOfPlayer(twins, rival.id))}`);

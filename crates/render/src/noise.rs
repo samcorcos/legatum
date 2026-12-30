@@ -1,6 +1,6 @@
 //! Integer hashes and offset-grid helpers shared by the map art (relief, forests). A port of the web map's
 //! `app/src/map/noise.ts` (`hash3`, `rnd`) and `app/src/map/grid.ts` (centres, nearest tile, neighbours); it must
-//! stay in step with them until the web map uses this Rust code (plans/native-client.md phase 3).
+//! stay in step with them until the web map uses this Rust code.
 
 /// A hex's radius in world units.
 pub const HEX_SIZE: f64 = 36.0;

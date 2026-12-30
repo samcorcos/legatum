@@ -1114,8 +1114,6 @@ export interface DiplomacyView {
   peace_cooldowns: { from: TeamId; to: TeamId; retry_turn: number; kind?: TreatyKind }[];
   /** Other teams this team has met (core `DiplomacyView::met`): an Alliance needs contact. */
   met?: TeamId[];
-  /** Set by the app, never by core: teams still not met, on a view that counts a War you are only asked about (`warAttackOutcome`). */
-  strangers?: TeamId[];
   /** Public: every team pair (lower id first) with Open Borders. Omitted when none. */
   open_borders?: [TeamId, TeamId][];
   /** Active Gold-per-turn obligations involving this team. Omitted when none. */
@@ -1846,7 +1844,7 @@ export interface BattleForecast {
   city_hp_percent?: number | null;
   /** An air strike on a city with an Air Defence: the strike is met and does not land (core `forecast::AirDefenceForecast`); absent for a Stealth Bomber, which passes it. */
   air_defence?: AirDefenceForecast;
-  /** Set by the app, not the core (map/targetTags.ts `warForecast`): the city's Air Defence meets another strike of yours, so this one passes it. */
+  /** Set by the app, not the core (map/warForecast.ts `warForecast`): the city's Air Defence meets another strike of yours, so this one passes it. */
   air_defence_spent?: true;
   /** Set by the app beside either of the two above: a teammate's older aircraft in reach could meet the Air Defence first, and the view never shows their orders. */
   air_defence_teammate?: true;

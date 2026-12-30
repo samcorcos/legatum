@@ -23,7 +23,7 @@ import { RecordTally } from './TallyMarks';
 import { recordLine } from '../battleRecord';
 import { perkName, perkSummary } from '../promotion';
 import { ImproveRow } from './UnitImprovements';
-import { warForecast } from '../map/targetTags';
+import { warForecast } from '../map/warForecast';
 import { RelationBadge, RingMedallion } from './ringMedallion';
 import { relationKindOf } from '../diplomacy';
 import { useConnectionOver } from './turnLead';
@@ -43,7 +43,6 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
  * (lit tiles on the map), keeping a Fighter on guard, and a rebase to another city of yours with room. One order per aircraft per turn; a
  * Fighter that strikes has used its turn and does not intercept.
  */
-/** What a strike that lands does (shared with the phone's target list: forecastModel.ts). */
 export { strikeOutcome };
 
 export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerView; planeId: number }) {
@@ -71,7 +70,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const why = errorsWhere(orders, errors, (o) => airOrderPlane(o) === plane.id);
   const range = strikeRange(plane.kind);
   const shown = !observerActive && air.plane === plane.id ? air.what : null;
-  // What it can be told and which answer leads (airWing.ts::airChoices, shared with the phone's air tray).
+  // What it can be told and which answer leads (airWing.ts::airChoices).
   const { state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, answered, rebases, canRebase, reconWhy,
     healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary, status, refused, stopped, holdSleeps } = airChoices(view, city, plane, orders, errors, held, shown, observerActive);
   const name = itemName({ kind: 'Unit', unit: plane.kind }, faction);
@@ -117,7 +116,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const togglePick = (what: AirPick) => shown === what ? setAir(null, null) : setAir(plane.id, what);
   const toggleHold = () => holdSleeps ? sleepAir(plane.id) : holdAir(plane.id);
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
-  // One row per line it can upgrade along (airWing.ts::airUpgrades, shared with the phone's air wing page).
+  // One row per line it can upgrade along (airWing.ts::airUpgrades).
   const { options: upgrades, gold: goldBefore } = airUpgrades(view, plane, state, orders, errors);
   return <section aria-label="Aircraft unit card" data-testid="air-wing" className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: playerInk(plane.owner) }}
     data-selected-plane={planeId} data-plane={plane.id} data-air-state={state.kind}>

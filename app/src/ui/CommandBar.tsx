@@ -5,9 +5,7 @@ import { useAdvisor } from './advisorModel';
 import { actions, type MenuAction } from './commandActions';
 import { asksWhatIs, destinations, mustPick, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
 import { Amounts } from './Amounts';
-import { AskRing } from './ask/AskRing';
 import { useSettingRows } from './commandSettings';
-import { topics } from './commandTopics';
 import { useModalDialog } from './useModalDialog';
 import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, useAskClaude, type Said } from './ask/askClaude';
 import { ASK_EVENT, chatOf, NO_CHAT, show, useAsk, useChat, type Chat } from './ask/askState';
@@ -76,10 +74,10 @@ function idsOf(rows: Destination[]): string[] {
   });
 }
 
-/** `places`: the desktop's screens, settings and names. Without it (a phone) the bar only answers questions. */
-export function CommandBar({ close, places, ask = null }: { close(): void; ask?: string | null; places?: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void; actions?: readonly MenuAction[] } }) {
+/** `places`: the game's screens, settings and names. */
+export function CommandBar({ close, places, ask = null }: { close(): void; ask?: string | null; places: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void; actions?: readonly MenuAction[] } }) {
   const input = useRef<HTMLInputElement>(null);
-  const { dialogProps } = useModalDialog({ onClose: close, initialFocus: places ? input : undefined, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
+  const { dialogProps } = useModalDialog({ onClose: close, initialFocus: input, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
   const [query, setQuery] = useState('');
   // The row the player moved to. Rows come and go under it (the Guide arrives, another tab turns Claude off), and Enter must not take another.
   const [picked, setPicked] = useState<string | null>(null);
@@ -95,28 +93,27 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const chat = useChat((c) => c.of === chatOf(state) ? c : NO_CHAT);
   const { past, asked, typed: typedAsk, kept } = talking ? chat : NO_CHAT;
   const context = useAskContext();
-  const menu = places?.menu, sidebar = places?.sidebar;
-  const rows = useMemo(() => menu && sidebar ? destinations(state, menu, sidebar) : [], [state, menu, sidebar]);
-  const settings = useSettingRows(() => menu?.('settings'));
+  const { menu, sidebar } = places;
+  const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar]);
+  const settings = useSettingRows(() => menu('settings'));
   // After the places, so Enter in a bar just opened never ends the turn. Read from the card on the screen, so after it is drawn.
   const [doing, setDoing] = useState<Destination[]>([]);
-  useLayoutEffect(() => { if (places) setDoing(actions(useGame.getState(), places.actions ?? [])); },
-    [state.views?.[state.seat], state.selection, state.orders[state.seat], places?.actions?.map((a) => a.label).join()]);
+  useLayoutEffect(() => setDoing(actions(useGame.getState(), places.actions ?? [])),
+    [state.views?.[state.seat], state.selection, state.orders[state.seat], places.actions?.map((a) => a.label).join()]);
   // The Guide's text is a large file of its own: it arrives while the player types.
   const [guide, setGuide] = useState<Destination[] | null>(null);
   useEffect(() => {
-    if (!places) return;
     let shown = true;
     import('./guideIndex').then((m) => { if (shown) setGuide(m.guideTopics()); }, () => {});
     return () => { shown = false; };
-  }, [!places]);
+  }, []);
   // The switches' rows are new on each draw, but change only when a label does: moving the highlight searches nothing again.
   const switches = settings.map((r) => r.label).join();
   const all = useMemo(() => [
     ...rows.map((r) => r.detail === 'Guide' ? { ...guide?.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
     ...doing, ...(guide ?? []).filter((g) => g.detail !== 'Guide'), ...settings], [rows, doing, guide, switches]);
-  /** The thing a question asks about by name, in its card's own words. A phone, which has no places, still explains it. */
-  const things = useMemo(() => (places ? all : topics(state)).filter((r) => r.topic), [all, state.views?.[state.seat], !places]);
+  /** The thing a question asks about by name, in its card's own words. */
+  const things = useMemo(() => all.filter((r) => r.topic), [all]);
   const cardOf = (words: string) => searchDestinations(things, words).find((r) => asksWhatIs(words, r));
   const questions = (ids: string[]): Destination[] => ids.flatMap((id) => QUESTIONS.filter((q) => q.id === id)).map((q) => ({
     label: q.ask(context!), detail: 'Ask', aliases: '', stays: true, go: () => {
@@ -158,20 +155,12 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const question = card ? undefined : context && QUESTIONS.find((q) => q.id === (reply === null ? matchQuestions(typedAsk!.text)[0] : asked));
   const answer: Answer | undefined = reply?.answer
     ? { text: [reply.answer], show: QUESTIONS.find((q) => q.id === reply.show)?.answer(context!).show, next: reply.next } : card ? { text: card.text!, show: { label: 'Show me', go: card.go }, next: [] } : question?.answer(context!);
-  const found = useMemo(() => places ? searchDestinations(all, query) : query.trim() ? [cardOf(query)].flatMap((r) => r ?? []) : [], [all, things, query, !places]);
+  const found = useMemo(() => searchDestinations(all, query), [all, query]);
   // A Guide paragraph that only mentions the words comes after everything named by them.
   // Asked in a question, a thing is explained here, and the chat can go on from it. By its name alone it is a place to go.
-  const named = found.filter((r) => !r.mention).map((r) => r.topic && r.text && (!places || isQuestion(query)) && asksWhatIs(query, r)
+  const named = found.filter((r) => !r.mention).map((r) => r.topic && r.text && isQuestion(query) && asksWhatIs(query, r)
     ? { ...r, stays: true, go: () => { next({ typed: { text: query, reply: null } }); } } : r), mentions = found.filter((r) => r.mention);
   const typed = context && query.trim() ? questions(matchQuestions(query)) : [];
-  // A phone's forecast lives on the city page, over the tray: open it, as an advisor step that needs it does.
-  const waiting = asked === 'production' && !places && !context?.production;
-  useEffect(() => {
-    if (!waiting) return;
-    const open = () => document.querySelector('.m-city-host')?.dispatchEvent(new Event('advisor-expand'));
-    const again = window.setInterval(open, 50), stop = window.setTimeout(() => clearInterval(again), 2000);
-    return () => { clearInterval(again); clearTimeout(stop); };
-  }, [waiting]);
   /** Claude can follow on from what is on show, so typing leaves it there. */
   const canFollow = claude.allowed !== false && canAskClaude(state);
   const chatting = talking && !!(asked || typedAsk), waits = !!typedAsk && reply === undefined;
@@ -203,7 +192,7 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
     // A named thing asked for by name comes first; Claude comes before a Guide paragraph that only mentions the words.
     : chatting || isQuestion(query) && !asksWhatIs(query, named[0]) ? [...toClaude, ...typed, ...named, ...mentions] : [...named, ...toClaude, ...typed, ...mentions];
   // Without the Guide, a word it explains looks unknown: that is no reason to send it.
-  const unsure = !!places && !guide && !isQuestion(query) && matches[0] === toClaude[0];
+  const unsure = !guide && !isQuestion(query) && matches[0] === toClaude[0];
   // Questions offered in place of an answer are not one, and a yes must be meant: Enter takes one only once it is picked.
   const mustChoose = unanswered || !!consent || !!query && (draft.changes !== claude.changes || draft.can !== canAskClaude(state)) || unsure || mustPick(query, matches);
   const ids = idsOf(matches);
@@ -232,9 +221,9 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
       </svg>
-      <input ref={input} role="combobox" aria-label={places ? 'Ask a question, or find anything in the game' : 'Ask a question'} aria-controls="destinations" aria-expanded="true"
+      <input ref={input} role="combobox" aria-label="Ask a question, or find anything in the game" aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
-        placeholder={chatting && canFollow ? 'Ask a follow-up' : places ? 'Ask a question, or find or do anything' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
+        placeholder={chatting && canFollow ? 'Ask a follow-up' : 'Ask a question, or find or do anything'} value={query} autoComplete="off" spellCheck={false}
         maxLength={MAX_QUESTION} onChange={(e) => {
           const { allowed, changes } = choiceNow(), can = canAskClaude(state);
           if (!query) setDraft({ allowed, changes, can });
@@ -250,7 +239,7 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
             if (matches.length) pick((Math.max(active, e.key === 'ArrowDown' ? -1 : 0) + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
           }
         }} />
-      <button onClick={close} aria-label="Close command bar">{places ? 'Esc' : 'Close'}</button>
+      <button onClick={close} aria-label="Close command bar">Esc</button>
     </div>
     <div className="command-answer" role="status" ref={talk}>
       {!consent && past.length > 0 && <div className="command-past" aria-live="off">{past.map((p, i) => <div key={i}>
@@ -274,17 +263,11 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
       </div>)}
     </div>
     {text && <div className="command-text" id="destination-text">{text.map((line, i) => <p key={i}><Amounts text={line} /></p>)}</div>}
-    {places && <footer>↑ ↓ Move　 Enter Choose　 {chatting || consent ? 'Backspace Back　 ' : ''}Esc Close</footer>}
+    <footer>↑ ↓ Move　 Enter Choose　 {chatting || consent ? 'Backspace Back　 ' : ''}Esc Close</footer>
   </dialog>;
 }
 
 const BY_CLAUDE = <p className="command-by">Answered by Claude. It can be wrong.</p>;
 
-/** The phone's way in: no screens or settings, only questions. */
-export function AskBar() {
-  const bar = useCommandBar(noMenu);
-  return <>{bar.visible && <CommandBar close={bar.close} ask={bar.ask} />}<AskRing /></>;
-}
-const noMenu = () => {};
 /** The question as typed is already the heading, so its written twin is not repeated. */
 const plain = (t = '') => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

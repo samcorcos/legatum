@@ -45,15 +45,7 @@
 /* A hover card can't be clicked, so it offers nothing to click. */
 .tip-hover .ask-link { display: none; }
 .ask-city { margin: 6px 14px; align-self: flex-start; }
-.m-city-page .ask-city { margin-inline: 0; }
 .unit-panel > .ask-link { margin: 2px 14px; }
 .ask-top { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; margin-right: 6px; padding: 0 9px; border: 1px solid var(--rule-2); border-radius: 4px; background: var(--panel); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .ask-top:hover { border-color: var(--accent); }
-.m-shell .command-bar { margin-top: 24px; }
-.m-shell .command-search { padding-block: 10px; }
-.m-shell .command-bar [role=option] { min-height: 44px; }
-/* A phone's answer is read whole; the follow-ups take what is left. */
-.m-shell .command-answer:not(:empty) { max-height: 61dvh; }
-.m-shell .command-answer:not(:empty) + [role=listbox] { max-height: calc(12px + round(down, 18dvh, 44px)); }
-.m-shell .command-search button, .m-city-page .ask-link { min-height: 44px; }
 .command-bar [role=listbox]:empty { display: none; }

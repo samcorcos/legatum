@@ -12,12 +12,11 @@ import { inspectionFrame } from './inspectionFrame';
 import { nearestWithRoom, visibleTilePoint } from '../celebrate/visibleTile';
 import { pieceRise } from './tableMarks';
 import { visibleTimeout } from './visibleTimeout';
-import { attacksInMelee } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { knownBounds } from './knownBounds';
 import { isReadOnlyObserver, useGame } from '../store';
-import type { Hex, Order, PlayerView, UnitView } from '../types';
-import { distance, hexEq, hexToPixel, tileIndex, within } from '../hex';
+import type { Hex, PlayerView, UnitView } from '../types';
+import { hexEq, hexToPixel, tileIndex, within } from '../hex';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { bannerReach, draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type SurfaceFrameReason, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
@@ -30,7 +29,7 @@ import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
 import { onWaterArtLoad } from './groundTerrain';
-import { enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, moveSelected, rangedSelected, selectedOwnUnit, addWaypointSelected, routeStops } from '../commands';
+import { enemyAt, moveSelected, rangedSelected, selectedOwnUnit, addWaypointSelected, routeStops } from '../commands';
 import { pointerIntent } from './intent';
 import { MapLensBar, useSettleCard } from './MapLensBar';
 import { MAP_ARIA_LABEL } from './mapLabel';
@@ -57,7 +56,7 @@ import { missionsLaid } from '../missions/model';
 import { airOrderLines, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { CompassRose } from './CompassRose';
 import { MapStopped } from './MapStopped';
-import { COMPASS_CLIMB, COMPASS_R, compassCovered, placeCompass as compassPlace, type CompassObstacle, type Rect } from './compass';
+import { COMPASS_R, compassCovered, placeCompass as compassPlace, type Rect } from './compass';
 import { clearMiddle, observeHudLayout } from './hudObserver';
 import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { useReducedMotion } from '../ui/useReducedMotion';
@@ -69,11 +68,11 @@ import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
-import { atWar, queuedWarTeams, relationKindOf, warQueuedLater, withQueuedWars } from '../diplomacy';
+import { atWar, relationKindOf } from '../diplomacy';
 import { hideUnmetLandmarks, withDeclaredWars } from '../empires';
 
 import { clampCamera, emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, MAX_ZOOM, INSPECTION_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
-import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
+import { sameOrderContext, tapOrder, type TapOrder } from './tapOrders';
 import { deskShellOn } from '../desktop/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
@@ -86,7 +85,6 @@ import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
-import { strikeTags, unitTags, warForecast, type DrawnTag } from './targetTags';
 import { MapCards, useHoverReady, useMapPreview, useTouchDismiss } from './MapCards';
 import { clearTouch, useMapTouch, type TouchInfo } from './mapTouch';
 
@@ -162,19 +160,6 @@ interface Hover {
   hex: Hex;
 }
 
-
-/** A tap with your military unit on a unit or city of an empire at Peace (no War queued on it): the phone shell opens
- * the war plate for it at once. `shot`: a unit that fights only at range, with the target in range (or aiming a shot);
- * `attack`: any other. A War declared this turn already counts as War. */
-function peaceTapAsksWar(v: PlayerView, orders: Order[], unit: UnitView, hex: Hex, aiming: boolean): 'shot' | 'attack' | null {
-  const wv = withQueuedWars(v, queuedWarTeams(v, orders));
-  const inRange = unit.ranged > 0 && distance(unit.pos, hex) <= unit.range && !rangedEnemyAt(wv, hex);
-  const shoots = aiming || (inRange && !attacksInMelee(unit.kind));
-  const peace = shoots ? (inRange ? peacefulRangedAt(wv, hex) : null) : peacefulAt(wv, hex);
-  if (!peace || warQueuedLater(v, orders, peace.team)) return null;
-  return shoots ? 'shot' : 'attack';
-}
-
 // Keep the clip of a pulse-only repaint. Never retain an image from an
 // earlier camera or player. The live WebGPU canvas is the only source.
 function compositeGround(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement) {
@@ -189,12 +174,9 @@ function compositeGround(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement
   }
 }
 
-/** `shell`: drawn under the phone-native shell (GameScreen passes it; every phone gets the shell). */
-export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: Hex | null; shell?: boolean }) {
-  // Every phone draws the shell, so a phone's map rules and the shell's are one.
-  const phone = shell;
+export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // The desktop-native frame (GameScreen chooses it the same way): the lens is one label on the minimap.
-  const desk = !useGame((st) => isReadOnlyObserver(st) || st.spectator.unlocked) && !phone && deskShellOn();
+  const desk = !useGame((st) => isReadOnlyObserver(st) || st.spectator.unlocked) && deskShellOn();
   const reducedMotion = useReducedMotion();
   const combatFx = useCombatFx();
   const still = motionStill(reducedMotion, combatFx.enabled);
@@ -224,7 +206,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     return () => observer.disconnect();
   }, [celebration.active]);
   const compassRef = useRef<HTMLDivElement>(null);
-  const panels = useRef<CompassObstacle[]>([]);
+  const panels = useRef<Rect[]>([]);
   const panelFaces = useRef<Rect[]>([]);
   /** On the 3D table: the compass for labels to keep clear of. */
   const compassFace = useRef<Rect | undefined>(undefined);
@@ -321,18 +303,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const gesture = useRef(emptyGesture());
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef<Tap | null>(null);
-  const previewTap = useRef<PreviewTap | null>(null);
   const lastPointerType = useRef('mouse');
   const lastTouchUp = useRef<{ x: number; y: number; at: number } | null>(null);
   // The waiting tap and the open touch card: in a store, so the Rust map's cards read the same (mapTouch.ts).
   const tapPreview = useMapTouch((s) => s.tapPreview);
   const touchInfo = useMapTouch((s) => s.touchInfo);
-  const resetTouch = () => {
-    previewTap.current = null;
-    clearTouch();
-  };
-  const setTouch = (nextInfo: TouchInfo | null, nextPreview: TapOrder | null = null, nextTap: PreviewTap | null = null) => {
-    previewTap.current = nextTap;
+  const setTouch = (nextInfo: TouchInfo | null, nextPreview: TapOrder | null = null) => {
     useMapTouch.setState({ tapPreview: nextPreview, touchInfo: nextInfo });
   };
   const inspectorRef = useRef<HTMLElement>(null);
@@ -408,10 +384,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Internal opt-in only. The match, camera, animation clock and event targets
   // belong to this map for the lifetime of both surfaces.
   // Nothing is drawn or loaded under the opening film, which covers the whole map and must not stutter.
-  const filmUp = useOpeningFilmUp() && !shell;
+  const filmUp = useOpeningFilmUp();
   const filmUpRef = useRef(filmUp);
   filmUpRef.current = filmUp;
-  const requested3d = useMapDisplay(s => s.enabled) && !shell && !filmUp;
+  const requested3d = useMapDisplay(s => s.enabled) && !filmUp;
   const failed = useMapDisplay(s => s.failed);
   const starting = useMapDisplay(s => s.starting);
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
@@ -687,23 +663,23 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const marking = pingMode || pinning;
   const { inspectedSite, blockedSiteNote } = useSettleCard(view, mapLens, touchInfo?.hex ?? (tileHoverReady ? hover?.hex : null), hover?.hex);
   // Desktop: the Settle site card stands beside the inspected hex (settleInspector.ts); the draw loop re-places it as the camera moves.
-  const placeInspector = useSettleInspector({ phone, hex: touchInfo?.hex ?? null, open: !!inspectedSite, inspectorRef, wrapRef, toScreen: (h) => toScreen(h), zoom: () => cam.current.zoom });
-  const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode: marking, hover, dragTarget, shell });
+  const placeInspector = useSettleInspector({ hex: touchInfo?.hex ?? null, open: !!inspectedSite, inspectorRef, wrapRef, toScreen: (h) => toScreen(h), zoom: () => cam.current.zoom });
+  const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode: marking, hover, dragTarget });
   const { activePreview, aim, intent, previewTarget, reachFrom, previewDoomed, pathInfo, pathAttack } = preview;
   useEffect(() => {
     if (!inspectRequest) return;
     setHover(null);
-    setTouch({ hex: inspectRequest, context: true, placement: phone ? 'bottom' : 'top' });
+    setTouch({ hex: inspectRequest, context: true, placement: 'top' });
   }, [inspectRequest]);
   useEffect(() => {
     cancelPointerGesture();
-    resetTouch();
+    clearTouch();
   }, [seat, view?.turn, busy]);
   useTouchDismiss(wrapRef);
   useEffect(() => {
     const stop = () => {
       cancelPointerGesture();
-      resetTouch();
+      clearTouch();
     };
     window.addEventListener('blur', stop);
     return () => {
@@ -870,18 +846,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const { placeOverlay, placeNote, placeRefusal, placeLost } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, marking);
 
-  // The phone shell: tags on what the selected unit (or an aircraft aiming a strike) can hit, worked out once per
-  // selection and order change (map/targetTags.ts); and the attack a tap aimed goes to the shell's forecast strip.
-  const airPick = useGame((s) => s.air);
-  const targetTags = useMemo((): DrawnTag[] | null => {
-    if (!shell || !client || !view || marking || view.finished) return null;
-    // A War declared this turn opens before the attacks resolve, so its targets are tagged too (#2099).
-    const w = warForecast(client, view, orders ?? [], orderErrors);
-    const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast, w.assault)
-      : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast, w.assault, mode === 'ranged') : [];
-    return tags.length ? tags : null;
-  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, orderErrors, mode, marking, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Everything the draw loop reads, kept in a ref so the loop never re-subscribes.
   const frame = useRef({
     anchoringPreview: !!activePreview,
@@ -907,7 +871,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     improveOverlay,
     placeOverlay,
     airOverlay,
-    targetTags,
     goalPreview,
     hover,
     hoverSelect: false,
@@ -928,7 +891,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -950,10 +913,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // The seat bar is measured by its two groups: its own box is a tall column down the right, open map and all.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
-    // In the phone shell: its floating parts (.m-fl) and the advisor's line, which stays in its slot there.
     // The transparent VP and turn dock wrappers span much more than their controls.
     const rails = inspecting ? '.leader-ribbon, .sidebar-scroll, .hud-bottom-right' : '.vp, .seatbar > *';
-    return [...game.querySelectorAll(`.moment-lane, .report, ${rails}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot`), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
+    return [...game.querySelectorAll(`.moment-lane, .report, ${rails}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -968,24 +930,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const reach = (px: number) => Math.max(room, px + slack);
     return { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
   };
-
-  // The shell's chrome over the map, measured when target tags appear (and on a resize): tags keep out from under it.
-  const tagKeepOut = useRef<{ left: number; top: number; right: number; bottom: number }[]>([]);
-  useEffect(() => {
-    if (!targetTags) { tagKeepOut.current = []; return; }
-    const measure = () => {
-      const canvas = canvasRef.current, game = canvas?.closest('.game');
-      if (!canvas || !game) return;
-      const r = canvas.getBoundingClientRect();
-      const stats = [...game.querySelectorAll('.m-extras .stat')].map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
-        .map((b) => ({ left: b.left - r.left, right: b.right - r.left, top: b.top - r.top, bottom: b.bottom - r.top }));
-      tagKeepOut.current = [...hudObstacles(canvas, game).map((b) => ({ left: b.left + 6, right: b.right - 6, top: b.top + 6, bottom: b.bottom - 6 })), ...stats];
-      dirty.current = true;
-    };
-    const raf = requestAnimationFrame(measure);
-    window.addEventListener('resize', measure);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', measure); };
-  }, [targetTags]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   // On the 3D table, switching animations on or off ends a glide under way, and otherwise leaves the view where the player has it.
@@ -1005,7 +949,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
         const roomy = Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24);
         const withBanner = bannerRoom(focus.hex, zoom, roomy);
-        // A small phone's clear band can be too short for the roomy margin: the tile itself in view still beats none.
+        // A small window's clear band can be too short for the roomy margin: the tile itself in view still beats none.
         const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
           ?? visibleTilePoint(origin, HEX_SIZE * zoom + 8, bounds, obstacles);
@@ -1092,9 +1036,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         canvas.hasAttribute('data-inspection') && placed?.view === frame.current.view && !!placed?.modeledCities?.has(index);
       const obstacles = hudObstacles(canvas, game, inspecting);
       const tile = visibleTilePoint(origin, HEX_SIZE * camera.zoom + 12, bounds, obstacles);
-      // A phone tap selects what is under the finger. While that tile is in view, keep it there, so the next tap
-      // at the same spot reaches it again (a garrison first, then its city).
-      if (phone && tile?.x === origin.x && tile.y === origin.y) return;
       const roomy = Math.max(100, HEX_SIZE * camera.zoom * 2.5);
       // A city: its banner and the tiles around it, or else its banner and its own tile.
       const banner = (room: number) => {
@@ -1140,15 +1081,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       else schedule();
     });
     observer.observe(canvas);
-    for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses, .m-tray')) observer.observe(el);
-    // The phone shell swaps its bottom surface for the same selection (the unit tray for the taller promotion tray,
-    // later the forecast strip): watch the new tray too, and reveal again once it is in place.
-    const shell = game.querySelector('.m-shell');
-    const swaps = new MutationObserver(() => {
-      for (const el of game.querySelectorAll('.m-tray')) observer.observe(el);
-      schedule();
-    });
-    if (shell) swaps.observe(shell, { childList: true, attributes: true, attributeFilter: ['data-bottom'] });
+    for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses')) observer.observe(el);
     // Explicit map navigation wins over an outstanding layout nudge.
     const cancel = () => {
       cancelPending();
@@ -1166,13 +1099,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     canvas.addEventListener('keydown', cancel);
     schedule();
     return () => {
-      cancel(); observer.disconnect(); swaps.disconnect();
+      cancel(); observer.disconnect();
       canvas.removeEventListener('pointermove', aim);
       canvas.removeEventListener('pointerdown', cancel);
       canvas.removeEventListener('wheel', cancel);
       canvas.removeEventListener('keydown', cancel);
     };
-  }, [selection?.kind, selection?.id, phone]);
+  }, [selection?.kind, selection?.id]);
 
   // Legendary moments keep their tile clear of the banner/report and live controls,
   // including after fonts or viewport sizes change.
@@ -1224,50 +1157,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (glideToken) cameraDriver.cancelIf(glideToken);
     };
   }, [celebration.active, celebration.holding, focus, still]);
-
-  // On a phone the tapped tile's card (Confirm move, attack) always stands in one place, at the foot above the turn
-  // bar where the thumb is; the map glides once so the tapped tile stays in view above it, never under it.
-  const touchKey = phone && touchInfo ? `${touchInfo.hex.q},${touchInfo.hex.r}` : null;
-  useEffect(() => {
-    if (!touchKey || !touchInfo) return;
-    const world = hexToPixel(touchInfo.hex, HEX_SIZE);
-    const navGen = cameraDriver.generation;
-    let glideToken = 0;
-    const frameId = requestAnimationFrame(() => {
-      if (cameraDriver.generation !== navGen) return;
-      const canvas = canvasRef.current, game = canvas?.closest('.game'), card = inspectorRef.current;
-      // The phone shell shows an aimed attack on its forecast strip, not this card: the strip is among the HUD's obstacles.
-      if (!canvas || !game) return;
-      const r = canvas.getBoundingClientRect(), b = card?.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const start = startCamera();
-      const origin = worldToScreen(start, r.width, r.height, world.x, world.y);
-      const obstacles = [...hudObstacles(canvas, game), ...(b ? [{ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }] : [])];
-      const visible = visibleTilePoint(origin, HEX_SIZE * start.zoom + 8, { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles);
-      if (!visible) return;
-      const target = panned(start, { w: r.width, h: r.height }, origin, visible);
-      if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
-      const t0 = performance.now();
-      glideToken = cameraDriver.enterGlide('touch', (tok, setRaf, done) => {
-        const step = (t: number) => {
-          if (!cameraDriver.is(tok)) return;
-          const k = still || (cam.current.table && tableStill()) ? 1 : Math.min(1, (t - t0) / 300);
-          const ease = glideShare(k, !!cam.current.table);
-          cam.current.x = start.x + (target.x - start.x) * ease;
-          cam.current.y = start.y + (target.y - start.y) * ease;
-          dirty.current = true;
-          if (k < 1) setRaf(requestAnimationFrame(step));
-          else done();
-        };
-        step(t0);
-      });
-    });
-    return () => {
-      cancelAnimationFrame(frameId);
-      if (glideToken) cameraDriver.cancelIf(glideToken);
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [touchKey]);
 
   // Resize.
   useEffect(() => {
@@ -1350,8 +1239,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       /** Planned air orders as last drawn: the strike, recon and rebase lines from each base, and each wing's badge. */
       get airOrders() { const f = frame.current; return { lines: f.pendingLines.filter((l) => l.air).map((l) => ({ from: l.from, to: l.to, air: l.air })), wings: Object.fromEntries(f.wingMarks) }; },
       get air() { const a = frame.current.airOverlay; return a ? { center: a.center, rings: a.rings.map((r) => [r.radius, r.label]), pick: a.pickKind, candidates: a.candidates } : null; },
-      /** The phone shell's target tags as last built (map/targetTags.ts): each target's hex, text and tone, or null. */
-      get targetTags() { return frame.current.targetTags; },
       camera: cam.current,
       /** The last frame shown can trail a drag while the GPU queue is full. */
       get visibleCamera() { const { x, y, zoom } = visibleCamera(); return { x, y, zoom }; },
@@ -1406,9 +1293,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const el = compassRef.current;
     const bounds = navigation.current;
     if (!el || !bounds) return;
-    // The phone shell's Turn medallion and notices hold the corner: the rose may step up past them a short way (#2131).
-    const shell = !!el.closest('.game')?.querySelector('.m-shell');
-    const { x, y, covered } = compassPlace(bounds, visibleCamera(), size.current.w, size.current.h, [...panels.current, ...labels.current], undefined, shell ? COMPASS_CLIMB : 0);
+    const { x, y, covered } = compassPlace(bounds, visibleCamera(), size.current.w, size.current.h, [...panels.current, ...labels.current]);
     const rose = visibleCamera().table && !compassCovered(x, y, panels.current) ? { x: x - COMPASS_R, y: y - COMPASS_R, w: 2 * COMPASS_R, h: 2 * COMPASS_R } : undefined, was = compassFace.current;
     if (rose?.x !== was?.x || rose?.y !== was?.y) {
       compassFace.current = rose;
@@ -1424,20 +1309,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    // The phone shell's top row (.m-top) too: a range ring's label or the compass never sits under it. Its floating
-    // chrome (.m-fl) keeps the rose out from under it: the Turn medallion and a notice are corner pieces it may step up
-    // past; a tray or sheet fades it (#2131).
     // The seat bar by its two groups, as in `hudObstacles`.
-    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
+    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       const elements = [...document.querySelectorAll(selector)];
       panels.current = elements.map((e) => {
         const r = e.getBoundingClientRect();
-        return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height, climb: e.matches('.m-turn, .m-notes > *') };
+        return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
       });
       // Measure the visible panels for map notices. The sidebar itself is mostly clear map.
-      const faces = '.topbar, .report, .moment-lane, .advisor-card, .d-chrome, .minimap, .map-lenses, .leader-ribbon, .sidebar-scroll > *, .hud-bottom-right > *, .left-dock > *, .m-top, .m-shell .m-fl';
+      const faces = '.topbar, .report, .moment-lane, .advisor-card, .d-chrome, .minimap, .map-lenses, .leader-ribbon, .sidebar-scroll > *, .hud-bottom-right > *, .left-dock > *';
       panelFaces.current = [...document.querySelectorAll(faces)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height)
         // Above the bar along the top there is no screen: a notice is no better off there than under it.
         .map((r) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }))
@@ -1785,8 +1667,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         improve: f.improveOverlay,
         place: f.placeOverlay,
         air: f.airOverlay,
-        targetTags: f.targetTags,
-        tagKeepOut: f.targetTags ? tagKeepOut.current : undefined,
         unitPos,
         unitShift,
         unitMotion,
@@ -2198,7 +2078,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       return;
     }
     // Placing a wonder or buying a tile, an aircraft's target, a selected city's improvable tile.
-    if (pickerClick(h, shell)) return;
+    if (pickerClick(h)) return;
     if (!v.tiles[tileIndex(h, v.width, v.height)]?.explored) return;
     const here = v.units.filter((u) => hexEq(u.pos, h));
     const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
@@ -2227,7 +2107,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const u = selectedOwnUnit();
     const v = s.views?.[s.seat];
     if (!u || !v || s.busy || !sameOrderContext(order, { unit: u.id, seat: s.seat, turn: v.turn, mode: s.mode })) return;
-    resetTouch();
+    clearTouch();
     // The same command and validation pipeline as desktop right-click, including ranged mode.
     moveSelected(order.target);
   };
@@ -2242,17 +2122,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   };
 
   const touchHex = (point: Point, context: boolean) => {
-    // The phone shell: tapping the same spot again confirms the preview even after the map glided under the finger.
-    const again = !context && shell && tapPreview && retapsPreview(previewTap.current, point, cam.current);
-    const hex = again ? tapPreview.target : targetAtScreen(point.x, point.y);
+    const hex = targetAtScreen(point.x, point.y);
     const s = useGame.getState();
     const v = s.views?.[s.seat];
-    if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { resetTouch(); return; }
+    if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { clearTouch(); return; }
     if (pinning && !context) {
       const pinned = pinClick(hex);
       if (pinned) feel.select();
       // A tile that can't take a pin says why.
-      setTouch(pinned ? null : { hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
+      setTouch(pinned ? null : { hex, context, placement: point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       return;
     }
     const unit = selectedOwnUnit();
@@ -2264,19 +2142,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     setHover(null);
     if (result.action !== 'select') {
       lastTap.current = null;
-      // The phone shell: a tap on an empire at Peace asks about War at once, with the war plate (what it costs, who
-      // joins), never a tile card; the attack goes in with the declaration (02-spec.md, "Attack and the forecast").
-      const war = result.action === 'preview' && !context && shell && unit?.military ? peaceTapAsksWar(v, s.orders[s.seat] ?? [], unit, hex, s.mode === 'ranged') : null;
-      if (war) {
-        resetTouch();
-        // A unit that fights only at range shoots, as it would once the War is on (moveSelected's shootsOnTap rule).
-        if (war === 'shot') rangedSelected(hex); else confirmOrder(result.order);
-        return;
-      }
       if (result.action === 'confirm' && !context) confirmOrder(result.order);
       else {
         if (!context) feel.preview();
-        setTouch({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' }, result.order, { point, cam: { ...cam.current } });
+        setTouch({ hex, context, placement: point.y <= size.current.h / 2 ? 'bottom' : 'top' }, result.order);
       }
       return;
     }
@@ -2284,19 +2153,19 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // While a tile is being placed or bought, a second tap on the tile confirms it (tilePickers.ts): it never zooms.
     if (!context && !s.place && isDoubleTap(lastTap.current, tap)) {
       zoomAt(point.x, point.y, 1.5);
-      resetTouch();
+      clearTouch();
       lastTap.current = null;
       return;
     }
     lastTap.current = context ? null : tap;
     if (s.mode === 'normal' && lens === 'settle' && siteAt(hex)) {
       // Inspect occupied sites too, without cycling away from the selected Settler.
-      setTouch({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
+      setTouch({ hex, context, placement: point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       return;
     }
     // Long-press inspects without executing a ranged order or cycling away from the selected unit.
     if (!context) clickHex(hex, false);
-    setTouch(context || !phone ? { hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' } : null);
+    setTouch({ hex, context, placement: point.y <= size.current.h / 2 ? 'bottom' : 'top' });
   };
 
   const stepGesture = (event: GestureEvent) => {
@@ -2322,7 +2191,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     if (result.state.phase === 'pan' || result.state.phase === 'pinch') {
       lastTap.current = null;
-      resetTouch();
+      clearTouch();
       setHover(null);
     }
     if (result.state.phase === 'path') {
@@ -2344,12 +2213,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     } else if (intent.kind === 'mouse') {
       const hex = (mode === 'move' && ownSel ? orderAtScreen : targetAtScreen)(intent.point.x, intent.point.y);
       if (pinning) {
-        resetTouch();
+        clearTouch();
         pinClick(hex);
       } else if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
-        setTouch({ hex, context: false, placement: phone || intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
+        setTouch({ hex, context: false, placement: intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       } else {
-        resetTouch();
+        clearTouch();
         clickHex(hex, true, badgeAt(intent.point.x, intent.point.y)?.id);
       }
     } else touchHex(intent.point, false);
@@ -2455,7 +2324,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     stepGesture({ type: 'cancel', id: e.pointerId });
     lastTap.current = null;
     setDragTarget(null);
-    resetTouch();
+    clearTouch();
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
@@ -2469,7 +2338,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       return;
     }
     secondaryContextMenu.current = 'idle';
-    resetTouch();
+    clearTouch();
     // Pinning plans cities: no click on the map gives an order until it ends.
     if (pinning) return;
     const p = local(e);
@@ -2490,8 +2359,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey && e.deltaMode !== 0, e.ctrlKey);
   };
 
-  // A tap selects on pointerup, which can open the phone's unit sheet under the finger; the browser then sends that
-  // tap's own click to whatever now stands there (the sheet's handle or an order button). Swallow that one click (#1623).
+  // A tap selects on pointerup, which can open a panel under the finger; the browser then sends that
+  // tap's own click to whatever now stands there (an order button). Swallow that one click (#1623).
   useEffect(() => {
     const swallow = (e: MouseEvent) => {
       const up = lastTouchUp.current;
@@ -2565,8 +2434,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         // Safari/WKWebView can deliver a mouse move without a matching pointer move.
-        // A touch screen also sends a compatibility mouse move after a tap: only a real mouse hovers (on a phone the
-        // hover tile card stood over the tapped tile's own card).
+        // A touch screen also sends a compatibility mouse move after a tap: only a real mouse hovers (else the
+        // hover tile card stands over the tapped tile's own card).
         onMouseMove={(e) => { if (!gesture.current.contacts.length && !leaning.current && lastPointerType.current === 'mouse') updateMouseHover(local(e)); }}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
@@ -2579,8 +2448,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
       {starting && <p className="map-starting" role="status">Starting the 3D map</p>}
-      {previewEnabled && !shell && <MapStopped room={() => ({ w: wrapRef.current!.clientWidth, panels: panelFaces.current, plates: bannerHits.current.map((b) => b.cover) })} />}
-      <MapLensBar view={view} ownSel={ownSel} lens={mapLens} phone={phone} desk={desk} onInspect={() => setHover(null)} />
+      {previewEnabled && <MapStopped room={() => ({ w: wrapRef.current!.clientWidth, panels: panelFaces.current, plates: bannerHits.current.map((b) => b.cover) })} />}
+      <MapLensBar view={view} ownSel={ownSel} lens={mapLens} desk={desk} onInspect={() => setHover(null)} />
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} pinClick={pinning && hover ? (pinAt(hover.hex) ? 'remove' : 'add') : undefined} canPing={canPing}

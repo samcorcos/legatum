@@ -130,9 +130,11 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     // A long one-empire line, "An unknown empire wins in 7 turns", keeps to one line too.
     const setUnmet = (unmet: boolean) => page.evaluate((unmet) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
-      const rivals = v.standings.filter((r) => r.team !== v.team).map((r) => r.team);
-      v.diplomacy!.met = unmet ? [] : rivals;
-      v.diplomacy!.strangers = unmet ? rivals : [];
+      const rivals = v.standings.filter((r) => r.team !== v.team);
+      const holders = unmet ? rivals.filter((r) => r.victory_hold).map((r) => r.team) : [];
+      v.diplomacy!.met = rivals.map((r) => r.team).filter((t) => !holders.includes(t));
+      // A War names an empire too, so nobody is at War with a holder this seat has not met.
+      v.diplomacy!.relations = v.diplomacy!.relations.map((r) => holders.includes(r.a) || holders.includes(r.b) ? { ...r, state: 'Peace' as const, guarantee_until: 0 } : r);
       store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
     }, unmet);
     if (size.height === 600) {

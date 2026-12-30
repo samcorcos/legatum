@@ -1,6 +1,6 @@
-// A great deed's one-time action as both layouts show it: which action the viewer's faction has, whether it can be
-// ordered, the row that offers it and the confirm that orders it. The desktop draws it in ui/GoalActions.tsx (the
-// sidebar's row and GoalActionDialog); the phone as a This turn row and a plate (mobile/sheets/GoalPlate.tsx).
+// A great deed's one-time action as the sidebar shows it: which action the viewer's faction has, whether it can be
+// ordered, the row that offers it and the confirm that orders it. Drawn in ui/GoalActions.tsx (the
+// sidebar's row and GoalActionDialog).
 // No markup and no store here: every number comes from the view, the wording of the deed from `GREAT_DEED`.
 import { greatDeedOpen } from './missions/model';
 import { GREAT_DEED, greatDeed, itemName } from './data';
@@ -14,7 +14,7 @@ import type { GoalCityView, Hex, Order, PlayerView, UnitId } from './types';
 
 export type GoalKind = 'Broadcast' | 'CallTheWild' | 'Tomb';
 /** What the confirm weighs (the store's `goalDialog`). */
-export type GoalDialog = 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause';
+type GoalDialog = 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause';
 
 /** Which of the viewer's goal actions exists (the faction's) and whether it can be ordered. */
 export function goalActionState(view: PlayerView, orders: readonly Order[]): { kind: GoalKind; blocker: string | null; ordered: boolean } | null {

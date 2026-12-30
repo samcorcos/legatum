@@ -1,5 +1,4 @@
-// The art the Rust map paints with, under the names crates/render looks for: an art folder laid out as
-// tools/release/app-dist.sh lays one out for the installed apps. Loaded only behind the dev flag.
+// The art the Rust map paints with, under the names crates/render looks for. Loaded only behind the dev flag.
 import { WONDER_INFO } from '../wonders';
 
 const bundled = import.meta.glob<string>([

@@ -1,8 +1,7 @@
 // The first barbarian raid on one of your cities (a loot or a burn) plays a short film once per game, then the city's
 // own card says what was lost. "Seen" is kept per game scope (local campaign or online `gameId` via `filmScope.ts`) and
 // seat in browser storage, so a reload, a reopened report or a later raid never plays it again; a new local game or
-// online game starts a fresh record. Shared by the desktop film (`RaidFilm.tsx`) and the phone's
-// (`mobile/moments/PhoneMoment.tsx`). No JSX.
+// online game starts a fresh record. Drawn by `RaidFilm.tsx`. No JSX.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { observerAnimElapsedMs } from '../observer';
 import { useGame, type State } from '../store';
@@ -35,7 +34,7 @@ export function raidFilmWaitMs(anim: State['anim'], now: number): number {
   return left / Math.max(0.25, anim.rate ?? 1);
 }
 
-/** Shared wait/finish state machine for desktop `RaidFilm` and phone `RaidPlate`. */
+/** The wait/finish state machine behind `RaidFilm`. */
 export function useRaidFilm(dismiss: () => void, onFilmDone?: () => void): {
   src: string | null;
   phase: RaidFilmPhase;
