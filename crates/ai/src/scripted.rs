@@ -720,6 +720,7 @@ impl ScriptedBrain {
         p.supported_defence_orders();
         p.pass("guard_capital");
         p.guard_capital();
+        p.protect_occupations();
         p.enforce_purchase_generation();
         p.pass("finish_for_score");
         p.finish_for_score();

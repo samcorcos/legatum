@@ -1435,7 +1435,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </section>}
 
       {!d.colony && razeControl}
-      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.</p></> : provinceManaged ? null : <>
+      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.{view.diplomacy?.limited && ' In Limited Wars (Beta), if the garrison dies, replace it with your own military unit by the end of movement or lose the city.'}</p></> : provinceManaged ? null : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
         <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>

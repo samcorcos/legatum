@@ -434,13 +434,24 @@ fn check_references(state: &GameState) -> Result<(), String> {
         }
     }
     use crate::history::Chronicle;
+    if !crate::limited_wars::enabled(state)
+        && state
+            .history
+            .chronicle
+            .iter()
+            .any(|c| matches!(c, Chronicle::Liberated { .. }))
+    {
+        return fail("a garrison loss can return a city only in Limited Wars (Beta)");
+    }
     let chronicle_ok = |c: &Chronicle| match c {
         Chronicle::Founded { player: p, .. }
         | Chronicle::Era { player: p, .. }
         | Chronicle::GreatWork { player: p, .. }
         | Chronicle::Wonder { player: p, .. }
         | Chronicle::Eliminated { player: p, .. } => player_or_barbarian(*p),
-        Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } => {
+        Chronicle::Captured { by, from, .. }
+        | Chronicle::Liberated { by, from, .. }
+        | Chronicle::Razed { by, from, .. } => {
             player_or_barbarian(*by) && player_or_barbarian(*from)
         }
         _ => true,
@@ -465,6 +476,23 @@ mod tests {
         }
         check_state(&state).expect("a resolved game is a valid save");
         serde_json::to_value(&state).unwrap()
+    }
+
+    #[test]
+    fn garrison_returns_belong_only_to_limited_wars() {
+        let mut state = crate::new_game(&GameSetup::all_ai(11));
+        state
+            .history
+            .chronicle
+            .push(crate::history::Chronicle::Liberated {
+                turn: state.turn,
+                by: crate::PlayerId(0),
+                from: crate::PlayerId(1),
+                city: "Brasslock".into(),
+            });
+        assert!(check_state(&state).unwrap_err().contains("Limited Wars"));
+        state.setup.rule_experiments.limited_wars = true;
+        check_state(&state).unwrap();
     }
 
     fn first_key(v: &Value) -> String {

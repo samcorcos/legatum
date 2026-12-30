@@ -300,6 +300,23 @@ fn the_last_turn_is_not_too_late_and_the_clock_adds_nothing() {
     );
 }
 
+/// A garrison killed and not replaced frees its city before the terms are read (rules 198).
+#[test]
+fn a_slain_garrison_stops_it() {
+    let mut w = beaten();
+    let at = w.s.cities[&w.b[1]].pos;
+    let guard = w.s.units_at(at).next().unwrap().id;
+    w.s.units.get_mut(&guard).unwrap().hp = 1;
+    let archer = spawn_unit(&mut w.s, B, UnitKind::Archer, at.neighbor(2));
+    let shot = Order::RangedAttack {
+        unit: archer,
+        target: at,
+    };
+    let (s, events) = turn(&w.s, &[(A, impose(&w.s, B, &w.b[2..3])), (B, shot)]);
+    assert_eq!(owner(&s, w.b[1]), (B, None));
+    assert!(at_war(&s, A, B) && lapsed(&events, A) && imposed(&events) == 0);
+}
+
 /// Terms stopped on the War's last turn leave the deadline to end it, with the deadline's own terms.
 #[test]
 fn stopped_on_the_last_turn_the_deadline_still_brings_peace() {

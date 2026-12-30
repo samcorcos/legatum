@@ -1,3 +1,4 @@
+import { cityChangedHands, cityReturn } from '../cityChanges';
 import type { UnitIntroCard } from './unitIntroModel';
 import { upperFirst, verbFor } from '../plural';
 import type { NamingCard } from './naming';
@@ -652,7 +653,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           ] });
         break;
       }
+      case 'CityLiberated':
       case 'CityCaptured': {
+        if (!cityChangedHands(e, events, team.has(e.to) ? 'to' : 'from')) break;
+        const returned = cityReturn(e, events);
+        if (returned && (!team.has(e.from) || team.has(returned.to))) break;
         // The held capital point has its own Tier A card for every viewer.
         if (events.some((x) => x.type === 'CapitalTaken' && x.capital === e.city) && team.has(e.to)) break;
         // The fall of Constantinople is told once, by its own card, not once for each city it took.
@@ -665,7 +670,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const lost = events.flatMap((x) => x.type === 'GreatWorkLost' && x.player === e.from ? [x] : []);
         const here = (b: string) => after.tiles.some((t) => t.landmark?.city === e.city && t.landmark.building === b);
         const works = (team.has(e.to) && !team.has(e.from) ? taken : team.has(e.from) && !team.has(e.to) ? lost : []).filter((w) => here(w.building));
-        if (works.length) {
+        if (works.length && !returned) {
           const gain = team.has(e.to);
           const names = works.map((w) => BUILDING_NAME[w.building]);
           push(i, gain ? e.to : e.from, { tier: gain ? 'legendary' : 'major', at: city?.pos ?? null, title: names.join(' and '), kicker: gain ? 'World wonder regained' : 'World wonder lost', place: cityName(e.city),
@@ -687,8 +692,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         } else if (team.has(e.from) && !team.has(e.to)) {
           // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
           const point = events.some((x) => x.type === 'CapitalLost' && x.capital === e.city && x.player === e.from);
-          push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}Taken by ${nameOf(e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
-            lore: 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
+          push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}${returned ? 'Returned to' : 'Taken by'} ${nameOf(returned?.to ?? e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
+            lore: returned ? 'The garrison died and no replacement arrived.' : 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
             deltas: point ? [{ counter: 'vp', amount: -1 }] : [], loss: true, emblem: 'captured' });
         }
         break;

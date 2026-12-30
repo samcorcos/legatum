@@ -5,7 +5,7 @@ User, 29 December 2026: “The end-of-war negotiations are going to be really im
 **Decided.** When armies hold every city an enemy team owns, one of them yours, and your team still has a free city, you can impose Peace on it. It can’t refuse.
 
 - **You choose from what you hold.** Each city you occupy is yours to keep or give back. The other cities occupied by either side in this War go home. A city a third army holds stays occupied. You can't demand a city nobody took.
-- **It can be stopped.** The terms are checked again after that turn's battles. If the enemy wins back one city, from any army, or founds one, the imposed terms lapse. Normal offers and the War deadline still apply. Both sides are told: the winner that it may impose, the loser that retaking one city stops it, with the garrisons it can see.
+- **It can be stopped.** The terms are checked again after that turn's battles. If the enemy wins back one city, from any army, by storming it or by killing a garrison nobody replaces, or founds one, the imposed terms lapse. Normal offers and the War deadline still apply. Both sides are told: the winner that it may impose, the loser that retaking one city stops it, with the garrisons it can see.
 - **The price is the neighbours, not a score.** What stops a winner from keeping everything is the coalition it would unite. The table names the neighbours in reach, and says who is already at War, who is held by a truce and whether they would turn on an empire near victory first.
 - **It is always an explicit order.** An ordinary offer never becomes an ultimatum. Neither side may be holding its victory target.
 

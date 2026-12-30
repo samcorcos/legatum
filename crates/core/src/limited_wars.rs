@@ -578,8 +578,12 @@ pub(crate) fn restore_capital(state: &mut GameState, city: CityId) {
     }
 }
 
-fn send_home(state: &mut GameState, city: CityId, events: &mut Vec<Event>) -> Option<SettledCity> {
-    let c = state.cities.get(&city)?;
+pub(crate) fn send_home(
+    state: &mut GameState,
+    city: CityId,
+    events: &mut Vec<Event>,
+) -> Option<SettledCity> {
+    let c = state.cities.get(&city).filter(|c| is_occupied(state, c))?;
     let row = SettledCity {
         city,
         name: c.name.clone(),

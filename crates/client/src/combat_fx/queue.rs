@@ -194,6 +194,7 @@ fn engagements(
         Event::Battle { at, .. }
         | Event::UnitDestroyed { at, .. }
         | Event::CityRazed { at, .. }
+        | Event::CityLiberated { at, .. }
         | Event::CityLooted { at, .. } => Some(*at),
         Event::CityCaptured { city, .. } => city_pos(*city),
         _ => None,
@@ -222,6 +223,7 @@ fn engagements(
             Event::UnitDestroyed { unit, .. } => Side::Unit(*unit),
             Event::CityCaptured { city, .. }
             | Event::CityRazed { city, .. }
+            | Event::CityLiberated { city, .. }
             | Event::CityLooted { city, .. } => Side::City(*city),
             _ => continue,
         };
@@ -265,7 +267,9 @@ fn engagements(
                     g.loss = true;
                 }
             }
-            Event::CityCaptured { from, to: by, .. } | Event::CityRazed { from, by, .. } => {
+            Event::CityCaptured { from, to: by, .. }
+            | Event::CityLiberated { from, to: by, .. }
+            | Event::CityRazed { from, by, .. } => {
                 g.mine |= team.contains(from) || team.contains(by);
                 g.loss |= team.contains(from) && !team.contains(by);
                 // The unit that walks in to take it plays in its beat.
