@@ -267,7 +267,8 @@ export function noDealText(view: PlayerView, front: WarFront, draft?: readonly C
   }
   const most = Math.max(front.mine.total, front.theirs.total);
   const returns = !!draft && (front.cities ?? []).some((c) => c.holder !== c.legal && ours(view, c.holder) && !draft.includes(c.city));
-  return `At 100 weariness on either side (now ${most}), Peace comes two turns later. Each side keeps what it occupies${returns ? ', except what its open offer returns' : ''}.`;
+  // The Diplomacy panel lists both sides' weariness just above this line.
+  return `At 100 weariness${draft ? ` on either side (now ${most})` : ''}, Peace comes two turns later. Each side keeps what it occupies${returns ? ', except what its open offer returns' : ''}.`;
 }
 
 /** How long `them` can answer a Peace offered now ("the Spartans"): the War's own end moves the usual three turns. */

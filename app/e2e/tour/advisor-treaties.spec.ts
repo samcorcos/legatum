@@ -214,8 +214,8 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
   test('Gold for a partner at War with the race leader: from the tip to the queued gift', async ({ page }) => {
     test.setTimeout(180_000);
     await open(page, 'p892-race-panel-t203', 0, 205, 'aid', { later: 2, deals: true });
-    // Render only: empire 7 leads the race. Empire 1 really is at War with it, and the seat's Hard plan really sends the Gold.
-    const [leader, partner, amount] = [7, 1, 50];
+    // Render only: empire 7 leads the race. Empire 2 really is at War with it, and the seat's Hard plan really sends the Gold.
+    const [leader, partner, amount] = [7, 2, 50];
     await page.evaluate((leader) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState();
       const v: PlayerView = structuredClone(s.views![s.seat]);
