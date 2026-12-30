@@ -45,9 +45,10 @@ function hasInput(s: StockpileView): boolean {
 export function inputShortage(stock: readonly StockpileView[], inputs: readonly SupplyKind[]): string | null {
   const short = stock.find((s) => inputs.includes(s.kind) && !hasInput(s));
   if (!short) return null;
-  return short.works_take
-    ? `Needs more ${short.kind}: your other buildings take ${short.works_take} a turn. You keep ${short.keep} ${short.kind}. ${short.hint}`
-    : `Needs more than ${short.keep} ${short.kind}: you have ${Math.max(0, freeStock(short))} free. Your buildings only use ${short.kind} above ${short.keep}. ${short.hint}`;
+  const why = short.works_take
+    ? `Needs more ${short.kind}: your other buildings take ${short.works_take} a turn.`
+    : `Needs more than ${short.keep} ${short.kind}: you have ${Math.max(0, freeStock(short))} free.`;
+  return short.keep === 0 ? `${why} ${short.hint}` : `${why} Your buildings only use ${short.kind} above ${short.keep}. ${short.hint}`;
 }
 
 /** The material a refusal is short of: "Needs 10 Steel: you have 4…", "Needs more than 10 Steel: you have 4…" and "Needs more Steel: your other buildings take 1…" give Steel. Null for any other refusal. */

@@ -45,7 +45,7 @@ it('new works need more of each input than the other works take, coming in or fr
   expect(niter(14, { aside: 10 })).toMatch(/^Needs more than 10 Niter: you have 4 free/);
   // Standing works take 2 a turn: 2 coming in is all theirs, whatever the net is, and so is 12 in stock.
   const taken = { works_take: 2 };
-  expect(niter(12, taken)).toBe('Needs more Niter: your other buildings take 2 a turn. You keep 10 Niter. Trade for Niter.');
+  expect(niter(12, taken)).toBe('Needs more Niter: your other buildings take 2 a turn. Your buildings only use Niter above 10. Trade for Niter.');
   expect(niter(13, taken)).toBeNull();
   expect(niter(0, { ...taken, income: [['Niter near Bern', 2], ['Made into Munitions', -2]] })).toMatch(/^Needs more Niter: your other/);
   expect(niter(0, { ...taken, income: [['Niter near Bern', 3], ['Made into Munitions', -3]] })).toBeNull();

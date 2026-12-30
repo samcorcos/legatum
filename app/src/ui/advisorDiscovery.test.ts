@@ -324,7 +324,22 @@ describe('feature discovery', () => {
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe(saves('Steel'));
     for (const reason of ['Needs more than 10 Niter: you have 4 free. How to earn Niter.', 'Needs more Niter: your other buildings take 2 a turn. How to earn Niter.'])
       expect(why('Niter', reason, false, { kind: 'Building', building: 'MunitionsWorks' }))
-        .toBe('Your buildings only use Niter above 10. You can lower that amount or wait for more.');
+        .toBe('Your buildings only use Niter above 10. You can lower that amount or get more.');
+  });
+
+  it('protects the Steel a unit needs even when a Factory is also short', async () => {
+    const { ctx, view, city } = await fixture();
+    const option = city.detail!.options[0]!;
+    view.stockpiles = [stockRow('Steel', 4)];
+    ctx.selection = { kind: 'city', id: city.id };
+    city.detail!.producing = option.item;
+    city.detail!.options = [{ ...option, item: { kind: 'Building', building: 'Factory' }, resource_blocker: 'Needs more than 10 Steel: you have 4 free.' }];
+    const other = { ...structuredClone(city), id: 200 };
+    other.detail!.producing = null;
+    other.detail!.production_queue = [option.item];
+    other.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Steel: you have 4.' }];
+    view.cities.push(other);
+    expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.title).toBe('You need more Steel');
   });
 
   it('teaches raising what buildings leave when more waits for a resource than they leave', async () => {

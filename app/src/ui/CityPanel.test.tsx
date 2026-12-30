@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stockRow } from '../test/stockFixture';
 import { playerQueue } from '../provinces';
 import { bannerMeters } from '../map/render';
 import { CityPanel } from './CityPanel';
@@ -1968,6 +1969,21 @@ describe('a province city', () => {
     expect(text).toContain('The governor chose this: +10% Production.');
     expect(text).toContain('Library');
     expect(container.querySelector('[data-advisor-target="automate"]')).toBeNull();
+  });
+
+  it('explains why the governor skips a Factory and drops the stale forecast after a change', async () => {
+    const { city, view } = await governed();
+    const factory = { kind: 'Building', building: 'Factory' } as const;
+    const updated: CityView = { ...city, detail: { ...city.detail!, governor_next: factory,
+      options: [{ ...city.detail!.options[0]!, item: factory, resource_blocker: null }] } };
+    const game: PlayerView = { ...view, rule_experiments: { provinces: true, industry: true },
+      cities: view.cities.map((c) => c.id === city.id ? updated : c), stockpiles: [stockRow('Steel', 50)] };
+    act(() => {
+      useGame.setState({ views: [game], orders: [[{ type: 'SetReserve', kind: 'Steel', keep: 100 }]] });
+      root.render(<CityPanel city={updated} view={game} />);
+    });
+    expect(container.querySelector('[data-testid="city-province"]')?.textContent).toContain('The governor skips the Factory. You keep 100 Steel and have 50 free.');
+    expect(container.querySelector('[data-testid="governor-next"]')).toBeNull();
   });
 
   it('orders a focus, and takes the order back when the old one is chosen again', async () => {

@@ -3,7 +3,7 @@ import { openMissions } from '../missions/state';
 import { AskCity } from './ask/AskCity';
 import { bearing, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
+import { keptSteel, liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { cityUpkeepForecast } from './cityUpkeepForecast';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview, setCityAutomation } from '../automation';
@@ -44,7 +44,7 @@ import { otherWonderSite, yamRelayHint } from '../wonderLocks';
 import { captureBounty } from '../foreignCity';
 import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { plannedGrowth } from '../citiesOverview';
-import { COST, costText, shortKind } from '../stockpile';
+import { COST, costText, freeStock, shortKind } from '../stockpile';
 import { shortReason } from '../whereToBuild';
 import { cityAfterOrders, yieldsAfterTombOrder } from '../tombForecast';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
@@ -1179,7 +1179,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const enemy = view.players.find((p) => p.id === city.occupied_from)?.team;
   const held = isOccupied(city) && city.owner === view.me;
   const province = held || city.owner !== view.me ? undefined : provinceOf(view, city.id);
-  const factoryBlocker = province && industryMode && !(producing?.kind === 'Building' && producing.building === 'Factory') && listOptions.find((o) => o.item.kind === 'Building' && o.item.building === 'Factory')?.resource_blocker;
+  const choosing = !queue.length || (d.governed && !pendingQueue && queue.length === 1);
+  const steel = province && choosing && !missionNext && !missionNote && faction !== 'Egypt' && industryMode
+    && listOptions.some((o) => o.item.kind === 'Building' && o.item.building === 'Factory' && o.resource_blocker && shortKind(o.resource_blocker) === 'Steel')
+    ? keptSteel(view, spend, city) : null;
   const next = province ? governorNext(view, city, orders, queue) : null;
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   const nowBlock = <>
@@ -1349,7 +1352,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
         <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
         <FocusPicker province={province} orders={orders} disabled={observerActive || view.finished} />
-        {factoryBlocker && <p className="queue-empty">The governor skips the Factory. <Amounts text={factoryBlocker} /></p>}
+        {steel && <p className="queue-empty">The governor skips the Factory. You keep <Amount n={steel.keep} unit="Steel" /> and have {freeStock(steel)} free.</p>}
       </section>}
       {!held && nowBlock}
 

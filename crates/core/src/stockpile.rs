@@ -439,15 +439,16 @@ fn input_shortage<R: Reason>(
 /// Explain the amount kept and any earlier claim on this input. Shared with the client.
 pub fn input_text(kind: SupplyKind, free: i32, keep: i32, claimed: i32, hint: &str) -> String {
     let kind = kind.name();
-    if claimed > 0 {
-        format!(
-            "Needs more {kind}: your other buildings take {claimed} a turn. You keep {keep} {kind}. {hint}"
-        )
+    let why = if claimed > 0 {
+        format!("Needs more {kind}: your other buildings take {claimed} a turn.")
     } else {
         let free = free.max(0);
-        format!(
-            "Needs more than {keep} {kind}: you have {free} free. Your buildings only use {kind} above {keep}. {hint}"
-        )
+        format!("Needs more than {keep} {kind}: you have {free} free.")
+    };
+    if keep == 0 {
+        format!("{why} {hint}")
+    } else {
+        format!("{why} Your buildings only use {kind} above {keep}. {hint}")
     }
 }
 
