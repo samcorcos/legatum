@@ -825,7 +825,7 @@ impl Planner<'_> {
                 },
                 Deed::Friends(_) => n * 10,
 
-                Deed::GreatDeed => 20,
+                Deed::GreatDeed => self.retire_turns().unwrap_or(20),
                 Deed::Road | Deed::Link(_) => {
                     let hubs = self.road_hubs(c, d)?;
                     let cost = quote(building(B::Roadworks))

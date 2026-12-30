@@ -120,8 +120,22 @@ fn veterans_retire_for_the_mission_that_asks_for_them_and_never_without_it() {
 #[test]
 fn retirement_retires_the_ready_veterans_as_they_arrive_and_takes_the_weakest() {
     let lv = RETIRE_LEVEL;
-    // Fewer veterans in total than owed: nothing is retired (a part-retired guard scores nothing).
+    // Fewer veterans than owed and nobody in training: nothing is retired yet.
     assert!(retired(&sparta(70, 15, 17, 0, &[lv, lv + 1])).is_empty());
+    // With a third soldier one level short, the two who qualify go now.
+    let mut v = sparta(70, 15, 17, 0, &[lv, lv + 1, lv - 1]);
+    v.actions
+        .retire
+        .as_mut()
+        .unwrap()
+        .veterans
+        .retain(|x| x.level >= lv);
+    let mut gone = retired(&v);
+    gone.sort();
+    assert_eq!(gone, vec![UnitId(10), UnitId(11)]);
+    // Without the mission under way nothing is kept, so nobody goes.
+    v.missions.clear();
+    assert!(retired(&v).is_empty());
     // Three veterans in total, three owed, only one standing in the shrine city: that one goes
     // now, the rest follow as they arrive.
     let mut v = sparta(70, 15, 17, 0, &[lv, lv, lv]);
@@ -731,4 +745,22 @@ fn the_playbook_keeps_settling_after_the_call_unless_the_goal_decides_the_hold()
     let mut p = planner(&at_target);
     p.decisions.celts_playbook = wild;
     assert!(!p.wild_allows_settling());
+}
+
+#[test]
+fn the_forecast_for_retiring_counts_the_experience_still_missing() {
+    let lv = RETIRE_LEVEL;
+    let turns = |levels: &[u8], xp: u32| {
+        let mut v = sparta(70, 15, 17, 0, levels);
+        for u in v.units.iter_mut().filter(|u| u.level + 1 >= lv) {
+            u.xp = Some(xp);
+        }
+        crate::fixture::planner(&v, 1).retire_turns().unwrap()
+    };
+    let ready = turns(&[lv, lv, lv], 90);
+    let near = turns(&[lv - 1, lv - 1, lv - 1], 80);
+    let far = turns(&[lv - 1, lv - 1, lv - 1], 46);
+    assert!(ready < near && near < far, "{ready} {near} {far}");
+    // Two veterans and nobody behind them: the third starts from the Agoge.
+    assert_eq!(turns(&[lv, lv], 90), far);
 }
