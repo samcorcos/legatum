@@ -198,33 +198,35 @@ it('tells a fallen man, a burning machine and a sinking boat apart, near and far
 const pyre = (kind: string, ms: number, lost = 1, seed = 9) => calls(plan({ solid: true, deaths: Array.from({ length: lost }, (_, i) => ({ unit: { id: 2 + i, kind } as UnitView, t: 1700, seed: seed + i * 31 })) }), 1700 + ms).filter((c) => c.name === 'drawImage');
 const puffs = (of: ReturnType<typeof pyre>, tone: string) => of.filter((c) => keys.get(c.args[0])?.startsWith(tone) && c.alpha > 0.15).map((c) => ({ left: c.args[1]!, right: c.args[1]! + c.args[3]!, y: c.args[2]! + c.args[4]! / 2 }));
 
-it('blows a machine up past its base with torn metal, and raises a column of smoke wider than its base', () => {
+it('blows a machine up past its base with torn metal, and raises a column of smoke over its own hex', () => {
   // A hex is 78 wide here, its base about 52, at 154 down.
   for (const seed of [1, 9, 40, 77]) {
     const fire = puffs(pyre('Tank', 150, 1, seed), 'table-air-fire');
     expect(Math.min(...fire.map((p) => p.left)), `${seed}`).toBeLessThan(260 - 32);
     expect(Math.max(...fire.map((p) => p.right)), `${seed}`).toBeGreaterThan(260 + 32);
-    const smoke = puffs(pyre('Tank', 800, 1, seed), 'table-air-soot').filter((p) => p.y < 154 - 30);
-    expect(Math.min(...smoke.map((p) => p.left)), `${seed}`).toBeLessThan(260 - 50);
-    expect(Math.max(...smoke.map((p) => p.right)), `${seed}`).toBeGreaterThan(260 + 50);
     for (const kind of MACHINES) {
       const at = `${kind} ${seed}`;
       expect(pyre(kind, 100, 1, seed).some((c) => keys.get(c.args[0])?.includes('metal')), at).toBe(true);
       // The smoke is all over the middle of the base, which leaves the usual place of "Destroyed" below it free. Even a gun's is wider than the base.
       const dark = puffs(pyre(kind, 800, 1, seed), 'table-air-soot');
       expect(Math.max(...dark.map((p) => p.y)), at).toBeLessThan(154);
-      expect(Math.max(...dark.map((p) => p.right)) - Math.min(...dark.map((p) => p.left)), at).toBeGreaterThan(52);
+      const middles = dark.map((p) => (p.left + p.right) / 2), wide = Math.max(...dark.map((p) => p.right)) - Math.min(...dark.map((p) => p.left));
+      expect(wide, at).toBeGreaterThan(52);
+      // It stays over its own hex.
+      for (const x of middles) expect(Math.abs(x - 260), at).toBeLessThan(39 + 6);
     }
   }
 });
 
-it('burns every machine from its loss on, and has cleared the air before the plan is over', () => {
+it('burns every machine from its loss on, and has cleared the air soon after the word is gone', () => {
   // A turn never waits for the smoke: combatFxPacing.test.ts holds a real plan to this.
   for (const kind of MACHINES) {
     expect(pyre(kind, 1), kind).not.toEqual([]);
     for (const ms of [200, 400, 600]) expect(puffs(pyre(kind, ms), 'table-air-fire'), `${kind} at ${ms}`).not.toEqual([]);
-    expect(puffs(pyre(kind, 1250), 'table-air-soot'), kind).not.toEqual([]);
-    for (let ms = 1780; ms < 2000; ms += 20) expect(pyre(kind, ms), `${kind} at ${ms}`).toEqual([]);
+    expect(puffs(pyre(kind, 900), 'table-air-soot'), kind).not.toEqual([]);
+    // The word "Destroyed" is gone 1140 ms after the loss, and the smoke with it but for a trace.
+    for (const c of pyre(kind, 1140).filter((c) => keys.get(c.args[0])?.startsWith('table-air-soot'))) expect(c.alpha, kind).toBeLessThan(0.15);
+    for (let ms = 1260; ms < 2000; ms += 20) expect(pyre(kind, ms), `${kind} at ${ms}`).toEqual([]);
   }
 });
 

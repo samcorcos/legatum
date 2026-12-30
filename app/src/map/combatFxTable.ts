@@ -178,8 +178,8 @@ const tongueSprite = () => cachedSprite('table-tongue', (g) => {
 
 /** How much of a machine there is to burn: a gun has only its powder, a rocket truck its whole load. */
 const BLAZE: Readonly<Record<string, number>> = { FieldCannon: 0.62, CombatDrone: 0.68, Howitzer: 0.75, Artillery: 0.8, MainBattleTank: 1.08, AutonomousArmour: 1.08, RocketArtillery: 1.18 };
-/** How many puffs make its column of smoke. The last is gone 1.75 s after the loss, just before the plan ends. */
-const COLUMN = 22;
+/** How many puffs make its column of smoke, and when the last is gone (ms after the loss). */
+const COLUMN = 22, SMOKE_GONE = 1230;
 /** Machines lost together share the air, or a turn with many losses would end in one cloud: how thick the smoke of each is. */
 const pyres = new WeakMap<CombatPlan, number>();
 function pyreOf(plan: CombatPlan): number {
@@ -591,17 +591,19 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   }
 
   /** A machine blows up before anything of it breaks: fire and torn plates fly out past its base, it burns for as long as it lies there, and a
-   *  dark column climbs from it and drifts off. All of it is gone before the plan is (`total` in combatFx.ts). */
+   *  dark column climbs from it and clears as it goes. */
   function blaze(d: FxDeath, p: Pt, on: Ground, lands: number) {
     const big = BLAZE[d.unit.kind] ?? 1, thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies, badges = (v.badges ?? []).map((b) => b.rect);
-    // The column stands behind the fire. It is fed while the wreck burns, and opens out as it climbs. Each puff goes well aside of the last, in no
-    // pattern: three abreast showed as rows once the fire was out.
-    // It climbs over the hexes behind, and is only a breath over the badge of anyone there.
+    // The column stands behind the fire and mostly over its own hex. It is fed while the wreck burns, and clears with it and with the word
+    // "Destroyed" (`lossAlpha` in cues.ts). Its puffs go up in no pattern, of unlike sizes and shapes, or they show as rows of balls.
+    // Over the badge of anyone behind it is only a breath.
+    const clears = Math.min(1, (SMOKE_GONE - dt) / 430);
     for (let i = 0; i < COLUMN; i++) {
-      const born = 50 + i * 36, k = (dt - born) / (830 + 90 * rnd(d.seed, i + 100));
-      if (k < 0 || k >= 1) continue;
-      const e = 1 - (1 - k) ** 2.2, r = (0.2 + 0.34 * e) * big * mark, x = p.x + ((i * 0.618 + rnd(d.seed, 130)) % 1 - 0.5) * 1.7 * (0.35 + 0.75 * e) * big * mark + 0.3 * k * k * mark, y = p.y - (0.1 + (1.15 + 0.5 * rnd(d.seed, i + 160)) * e * big) * mark;
-      stamp(billow('soot', i % 3), x, y, r, r, 0.92 * thick * Math.min(1, (dt - born) / 70) * Math.min(1, (1 - k) / 0.6) * veil(x, y, r) * Math.max(0.1, clearOf(badges, x, y, r)));
+      const own = (n: number) => rnd(d.seed, i + n), born = 50 + i * 30, k = (dt - born) / (600 + 90 * own(100));
+      if (k < 0 || k >= 1 || clears <= 0) continue;
+      const e = 1 - (1 - k) ** 2.2, r = (0.15 + 0.25 * e) * (0.6 + 0.8 * own(190)) * big * mark, flat = own(220);
+      const x = p.x + ((i * 0.618 + rnd(d.seed, 130)) % 1 - 0.5) * (0.35 + 0.75 * e) * big * mark + 0.2 * k * k * mark, y = p.y - (0.1 + (0.85 + 0.5 * own(160)) * e * big) * mark;
+      stamp(billow('soot', i % 3), x, y, r * (0.85 + 0.4 * flat), r * (1.1 - 0.35 * flat), 0.62 * thick * clears * Math.min(1, (dt - born) / 70) * Math.min(1, (1 - k) / 0.6) * veil(x, y, r) * Math.max(0.1, clearOf(badges, x, y, r)));
     }
     // The dust rises as the wreck comes down.
     air(on, d.seed + 2, lands, 820, p.x, p.y + hp * 0.06, 12, 0.1 * big, 0.25 * big, 0.95 * big, 0.06, 0.8);
