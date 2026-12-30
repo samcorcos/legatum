@@ -178,10 +178,14 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Free the bay yourselves",
-                why: "Your people are being marched off to forced labour. Fortify this city and hold its streets.",
+                why: "Your people are being marched off to forced labour. Wall this city and hold it.",
                 history: "In September 1943, after the German army ordered men into forced labour, the people of Naples rose. About a thousand fought, joined by Italian soldiers, and some 300 died. Allied troops arriving on 1 October found the city free.",
                 site: &[Coastal, Provincial],
-                deeds: &[Garrison { units: 3, turns: 5 }, Fortify(1)],
+                deeds: &[
+                    Garrison { units: 3, turns: 4 },
+                    Fortify(1),
+                    Veterans { level: 1, units: 1 },
+                ],
                 prize: Prize::Gold { amount: 1000 },
             },
         ],

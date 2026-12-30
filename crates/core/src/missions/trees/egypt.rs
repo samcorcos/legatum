@@ -84,7 +84,7 @@ pub(super) const TREE: Tree = Tree {
                         by: Some(Mounted),
                         place: Place::Anywhere,
                     },
-                    Veterans { level: 1, units: 1 },
+                    Raid(1),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,

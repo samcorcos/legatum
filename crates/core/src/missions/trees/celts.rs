@@ -92,7 +92,7 @@ pub(super) const TREE: Tree = Tree {
                         by: Some(Ranged),
                         place: Place::Anywhere,
                     },
-                    Garrison { units: 2, turns: 3 },
+                    Road,
                 ],
                 prize: Prize::Units {
                     unit: Arquebusier,

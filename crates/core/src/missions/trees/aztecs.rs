@@ -117,7 +117,7 @@ pub(super) const TREE: Tree = Tree {
                         by: Some(Melee),
                         place: Place::Anywhere,
                     },
-                    Fortify(1),
+                    Garrison { units: 2, turns: 3 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,

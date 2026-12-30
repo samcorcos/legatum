@@ -154,7 +154,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Pay for a tank brigade",
-                why: "Your friend is fighting for its life and you are not. Send money, and put a city to work for it.",
+                why: "Your friend is fighting for its life and you are not. Send money, and earn more.",
                 history: "During the Second World War Mongolia’s herders sold the Soviet Union nearly 485,000 horses and gave 32,000 more. Mongolians also raised the money for 53 tanks. The Soviet brigade that received them was named Revolutionary Mongolia.",
                 site: &[Provincial],
                 deeds: &[Subsidy(300), Work(Gold, 4)],

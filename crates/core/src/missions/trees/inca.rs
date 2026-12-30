@@ -119,7 +119,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Join the last battle",
-                why: "The king’s last great army is in your mountains. Find an ally, and hold the heights for it.",
+                why: "The king’s last great army is in your mountains. Find an ally and hold on.",
                 history: "On 9 December 1824 Peruvian and Colombian troops under Antonio José de Sucre met the Spanish king’s army on a high plain near Ayacucho. They were outnumbered, but won and captured the viceroy. It was the last great battle for South America’s independence.",
                 site: &[Highland],
                 deeds: &[Friends(1), Garrison { units: 2, turns: 3 }],
@@ -157,10 +157,10 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Hold the dry fort",
-                why: "The fort is far from home, and the wells are failing. Hold it for as long as you can.",
+                why: "The fort is far from home, and the wells are failing. Build a road and hold it.",
                 history: "In 1932 Bolivia, whose highlands the Inca once ruled, fought Paraguay for the hot plains of the Chaco. Most of its soldiers were Indigenous people from the Andes. At Boquerón they held out for about three weeks, ran out of water and surrendered.",
                 site: &[Distant(6)],
-                deeds: &[Garrison { units: 3, turns: 4 }, Work(Food, 4)],
+                deeds: &[Garrison { units: 3, turns: 4 }, Road],
                 prize: Prize::Food { amount: 1000 },
             },
             Mission {

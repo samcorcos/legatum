@@ -18,7 +18,7 @@ pub(super) const TREE: Tree = Tree {
                         by: None,
                         place: Place::Home,
                     },
-                    Garrison { units: 2, turns: 3 },
+                    Raid(1),
                 ],
                 prize: Prize::Units {
                     unit: Phalangite,
@@ -122,10 +122,10 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Besiege the capital",
-                why: "Their capital sits behind great walls. Bring your friends, and end the war there.",
+                why: "Their capital sits behind great walls. Build the road for your guns, and end it there.",
                 history: "From September 1870 German armies surrounded Paris, and in January they shelled the city itself. The shells killed about 100 people, and hunger and cold killed many thousands more. Paris gave in after four months, and France gave up Alsace and part of Lorraine.",
                 site: &[Frontier(5)],
-                deeds: &[Encamp { units: 3, turns: 4 }, Friends(1)],
+                deeds: &[Encamp { units: 3, turns: 4 }, Road],
                 prize: Prize::Building { building: Factory },
             },
         ],

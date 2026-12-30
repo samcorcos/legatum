@@ -47,7 +47,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Alone, each valley is small. Wall this one, then bind yourselves to your friends.",
                 history: "Three valleys pledged mutual aid in 1291. In November 1315 the men of Schwyz and their allies beat an Austrian army at Morgarten, and in December the three renewed their pact. Historians still dispute where the battle took place.",
                 site: &[Highland, Provincial],
-                deeds: &[Friends(1), Fortify(1)],
+                deeds: &[Friends(1), Fortify(1), Grow(1)],
                 prize: Prize::Gold { amount: 400 },
             },
             Mission {
@@ -165,6 +165,7 @@ pub(super) const TREE: Tree = Tree {
                         by: None,
                         place: Place::Home,
                     },
+                    Garrison { units: 3, turns: 4 },
                 ],
                 prize: Prize::Units {
                     unit: Artillery,
