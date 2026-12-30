@@ -44,7 +44,7 @@ Instead, every session working in T3 Code (or any environment with cross-provide
 
 When asked to follow these instructions or sweep open repository work:
 
-1. **Identify yourself:** pick your canonical agent ID — `claude`, `chatgpt`, or `gemini` (used for branch prefixes `<agent>/<slug>` and labels `author:<agent>`, `claimed:<agent>`, `reviewing:<agent>`). Do **not** create a recurring heartbeat or scheduled review sweep.
+1. **Identify yourself:** pick your canonical agent ID — `claude`, `chatgpt`, or `gemini` (used for branch prefixes `<agent>/<slug>` and labels `author:<agent>`, `claimed:<agent>`, `reviewing:<agent>`). Do **not** create a recurring heartbeat or scheduled review sweep. The [hourly check-in](loops/check-in.md) on your own long task is not one of these.
 2. **Sync and inspect the board:** run `git fetch origin --prune`, `gh pr list --state open --limit 30`, and `gh issue list --state open --label agent:ready --limit 30`.
 3. **Work in priority order (0 -> 7),** maximizing parallelization on independent, non-overlapping actionable tasks within real execution constraints (CPU/memory contention, compile thrashing or noisy benchmarks, context/token budget, and review/code quality; no fixed task-count cap). Whenever a task finishes or is handed off as blocked, refresh the board and pick up the next eligible task immediately in priority order. Unblocking existing PRs beats starting new WIP.
 

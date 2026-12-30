@@ -59,5 +59,6 @@ Each kind of knowledge lives in exactly one place. Don't duplicate design conten
 
 - Codex/Astra lanes, Codex and Claude budgets, and model routing (including when Fable is allowed): `docs/ops/maintainer.md`.
 - Multi-agent coordination across Claude, ChatGPT/Codex and Gemini (direct cross-model review dispatch in T3 Code, two-key peer review & peer merge, GitHub Issues + Draft PR locks, labels, disjoint lanes, `mode:bakeoff`, `status:handoff` comments): `docs/ops/multi-agent.md`.
+- Hourly check-in on long tasks (user, 2026-12-30): when the user gives an open-ended task ("keep working until...", "handle all the tickets", overnight work), the lead sets one 60-minute timer in its own thread at the start, without being asked, and follows `docs/ops/loops/check-in.md` on each run. Subagents and reviewers don't set one.
 - Automation schedule directory (where recurring loops and GitHub workflows are configured and how to inspect/pause them; not a live status board; scheduled review/heartbeat loops are retired): `docs/ops/automations.md`.
 - Seven improvement loops and on-demand recommendations: `docs/ops/loops/README.md`. When the maintainer asks which loops to run with spare tokens, read that file, inspect live repository, PR, ledger, and host state, and recommend concrete outcomes and a conflict-free parallel batch.
