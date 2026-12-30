@@ -46,6 +46,16 @@ rm -rf app/src/map-gpu-pkg app/public/map-gpu
 if [ "$map" = 1 ]; then scripts/build-map-web.sh --stage; fi
 
 cd app
+# Verify even a reused engine before publishing the version used to find older builds.
+rules="$(node --input-type=module <<'JS'
+import { readFileSync } from 'node:fs';
+import { rulesVersion } from './rules-version.mjs';
+import { initSync, online_rules_version } from './src/wasm-pkg/legatum.js';
+initSync({ module: readFileSync('./src/wasm-pkg/legatum_bg.wasm') });
+if (online_rules_version() !== rulesVersion) throw new Error('Engine and UI rules differ. Rebuild WASM.');
+console.log(rulesVersion);
+JS
+)"
 [ -d node_modules ] || npm ci
 if [ "${LEGATUM_SKIP_LICENSES:-0}" = 1 ]; then
   [ -s public/THIRD_PARTY_LICENSES.txt ] || { echo "LEGATUM_SKIP_LICENSES=1 requires non-empty app/public/THIRD_PARTY_LICENSES.txt" >&2; exit 1; }
@@ -116,7 +126,6 @@ if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
   # build per RULES_VERSION for 30 days) so older saves open in a matching build.
   legacy_crawl=(); legacy_keep=()
   for spec in ${LEGATUM_KEEP_LEGACY:-}; do legacy_crawl+=(--crawl "${spec%%=*}"); legacy_keep+=(--legacy "$spec"); done
-  rules="$(node -p "/pub const RULES_VERSION: u32 = (\\d+);/.exec(require('fs').readFileSync('../crates/core/src/lib.rs','utf8'))[1]")"
   protocol="$(sed -n 's/^export const ONLINE_PROTOCOL = \([0-9]*\);.*/\1/p' src/platform/online.ts)"
   node ../tools/release/keep-builds.mjs dist --id "$LEGATUM_BUILD_ID" --rules "$rules" --protocol "$protocol" \
     --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \

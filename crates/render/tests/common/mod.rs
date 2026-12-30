@@ -13,7 +13,10 @@ pub fn view(save: &str) -> PlayerView {
         .join(format!("{save}.current.legatum"));
     let text = std::fs::read_to_string(path).unwrap();
     let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let game = legatum_wasm::Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap();
+    let game = legatum_wasm::Game::from_save_json(
+        &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
     serde_json::from_str(&game.view_json(0).unwrap()).unwrap()
 }
 
