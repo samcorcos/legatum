@@ -2,18 +2,6 @@
 
 How multiple independent coding agents (Claude, ChatGPT/Codex, Gemini) work on `samcorcos/legatum` at the same time — including **autonomous two-key peer review and peer merge** with **direct cross-model review dispatch in T3 Code** — without colliding or introducing bloat.
 
-## Web first
-
-[Web first](../../CONTRIBUTING.md#web-first) applies before every priority, including handoffs,
-reviews, retries and stale sweeps. Skip native iPhone-only work even on older ready issues or drafts.
-Do not start a helper, timer, Mac job or TestFlight run to catch up with web changes. A shared
-path or a grouped dependency update alone is no reason to create a ticket. Keep web work on
-mixed issues moving. Record any concrete native gap in a separate parked ticket and link it from
-the web PR. Web reviewers judge responsive browser behavior and shared checks independently.
-
-Only an explicit maintainer request for a separate iPhone session resumes this work. Reassess
-against current web behavior first. Preserve existing branches and other agents' claims.
-
 ## Core model
 
 - **GitHub is the shared board.** Issues, labels, branches, and Pull Requests in `samcorcos/legatum` are the durable coordination state between agents.
@@ -162,7 +150,6 @@ Split parallel work across disjoint lanes whenever possible:
 
 | Label | Meaning |
 | --- | --- |
-| `deferred:iphone` | Native follow-up parked as closed (not planned), without active workflow labels. Skip autonomous pickup and automatic reopening, including on new comments. |
 | `needs-design-review` | Issue has a short RFC/plan awaiting pre-implementation Design Review before heavy implementation starts. |
 | `design-review:fable` | Pre-implementation Design Review specifically requested from Fable (family `claude`); extensible to other named reviewers later if needed. |
 | `agent:ready` | Scoped and ready for any agent to claim. |
@@ -270,6 +257,7 @@ Because Claude, ChatGPT, and Gemini may authenticate via the same GitHub user, e
 Do **not** merge autonomously if a PR matches **any** of these. Complete permissible agent review and preparation first; apply `needs-human` and notify the maintainer only when the action is ready under the criteria above:
 - **Outside / fork PR that misses the outside-PR bar:** `headRepositoryOwner != samcorcos`, or the author is not `samcorcos`, and the PR does not meet every condition in [Outside pull requests](#outside-pull-requests-when-an-agent-may-merge) (any doubt counts as missing it). A same-repo branch outside the agent naming convention (`claude/*`, `chatgpt/*`, `gemini/*`) or with missing author labels is not an outside PR; it stays human-merged.
 - **Governance or security paths:** touches `.github/workflows/`, `tools/gates/`, `infra/`, `SECURITY.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `docs/ops/multi-agent.md` — **except** same-repo `dependabot[bot]` PRs that only bump SHA-pinned first-party (`actions/*`, `github/*`) `uses:` lines in existing `.github/workflows/*.yml` files to commits at least 7 days old (mechanically enforced by `is_dependabot_first_party_action_bump` in `tools/gates/peer_review.py`, #1879).
+- **Principles charters:** changes `docs/design/principles-of-*.md`, unless the PR quotes and dates the maintainer's own words approving that change and the reviewer confirms the edit says no more than they do.
 - **Unsettled design / new mechanic** that is not settled in the design doc (`docs/design/`) and has no Claude `legatum-design-reviewer` verdict or maintainer sign-off.
 - **`mode:bakeoff` PR:** leave comparison and winner selection to the maintainer (a third agent may post an objective comparison comment).
 
@@ -285,13 +273,13 @@ Any doubt on any of the three: do not merge. Swap to `needs-human` with the usua
 
 These always go to the maintainer (`needs-human`), however confident the review:
 - **A substantive gameplay change:** a new faction, unit, building, wonder, tech or mechanic, a change to victory or scoring, a balance lever, an AI default, map generation or pacing, or anything else that meaningfully changes how the game plays. A bug fix that makes the game do what the rules already say is not one.
-- **CI, build, dependency, network and security surfaces:** `.github/` (workflows, Dependabot, templates — except the narrow `dependabot[bot]` first-party `actions/*` / `github/*` SHA-pinned `uses:` bump carve-out with a 7-day commit cooldown enforced in `tools/gates/peer_review.py`, #1879), `.claude/` (agent config and hooks), `tools/` (gates, CI and every script agents run), `infra/`, `scripts/`, `docs/ops/`, `app/hosted/`, build scripts (`build.rs`, `*.sh`, Vite and Playwright configs), dependency and toolchain files (`Cargo.toml`, `Cargo.lock`, `package.json`, lock files, `rust-toolchain.toml`), network, relay, upload and telemetry code, `SECURITY.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and also `.cargo/`, `app/src/net/`, `app/src/platform/`, `.gitattributes`, `.gitmodules`, `.gitignore`, `.npmrc`, `Makefile`, `wrangler.toml`, `requirements*.txt`, `pyproject.toml`, and any file whose name contains `relay`, `socket`, `upload` or `telemetry`. The `peer-review` check enforces this list (`OUTSIDE_FENCE` in `tools/gates/peer_review.py`): an outside PR that touches one of these paths passes only with an explicit maintainer `human` PASS on top of the agent peer PASS (unless it satisfies `is_dependabot_first_party_action_bump`). A new network call or new dependency anywhere else is judged the same way by the reviewer.
+- **CI, build, dependency, network and security surfaces:** `.github/` (workflows, Dependabot, templates — except the narrow `dependabot[bot]` first-party `actions/*` / `github/*` SHA-pinned `uses:` bump carve-out with a 7-day commit cooldown enforced in `tools/gates/peer_review.py`, #1879), `.claude/` (agent config and hooks), `tools/` (gates, CI and every script agents run), `infra/`, `scripts/`, `docs/ops/`, `docs/design/principles-of-*.md`, `app/hosted/`, build scripts (`build.rs`, `*.sh`, Vite and Playwright configs), dependency and toolchain files (`Cargo.toml`, `Cargo.lock`, `package.json`, lock files, `rust-toolchain.toml`), network, relay, upload and telemetry code, `SECURITY.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and also `.cargo/`, `app/src/net/`, `app/src/platform/`, `.gitattributes`, `.gitmodules`, `.gitignore`, `.npmrc`, `Makefile`, `wrangler.toml`, `requirements*.txt`, `pyproject.toml`, and any file whose name contains `relay`, `socket`, `upload` or `telemetry`. The `peer-review` check enforces this list (`OUTSIDE_FENCE` in `tools/gates/peer_review.py`): an outside PR that touches one of these paths passes only with an explicit maintainer `human` PASS on top of the agent peer PASS (unless it satisfies `is_dependabot_first_party_action_bump`). A new network call or new dependency anywhere else is judged the same way by the reviewer.
 
 Repeat offenders on the moderation block list are still closed on sight, unreviewed. A fork's first CI run still needs the maintainer's **Approve and run** (Fork PR chain of custody above). The merge itself follows guardrails 4 and 5 and the merge command below, never with `--auto`. After merging, leave a short thank-you comment that says which checks it passed.
 
 ### 3. Adversarial Philosophy & Anti-Enshittification review (mandatory on every PR)
 Default stance is **skeptical**, never polite rubber-stamping. Read the **full diff** (`git diff origin/master...<branch>`), run `python3 tools/gates/check.py <branch> --base origin/master` (plus `--pr-comments` when specialized reviewers are required), and explicitly verify all four items in your review comment:
-1. **Philosophy & game alignment:** First, should this change exist at all, and what happens if the requirement is deleted (Pillar 1)? Then, does this fit `CLAUDE.md`'s 11 pillars, `.claude/agents/legatum-design-reviewer.md`, and `.claude/skills/legatum-design/SKILL.md` (no contradicted decisions or re-proposed rejected ideas; serves explore -> expand -> build -> compete)?
+1. **Philosophy & game alignment:** First, should this change exist at all, and what happens if the requirement is deleted (Pillar 1)? Then, does this fit the principles charters for its subject (`docs/design/principles-of-*.md`; cite the principle), `CLAUDE.md`'s 11 pillars, `.claude/agents/legatum-design-reviewer.md`, and `.claude/skills/legatum-design/SKILL.md` (no contradicted decisions or re-proposed rejected ideas; serves explore -> expand -> build -> compete)?
 2. **Code simplification & proportionality (80/20 senior-engineer pass; Pillar 1 / 3 / 9):** Write lazy code like a senior engineer — more code is not better. Before marking a PR Ready, authors must do a self-simplification pass: remove unjustified abstractions (speculative traits/wrappers/config structs/caches/flags, dead branches, and unnecessary indirection — keeping helpers that genuinely clarify an algorithm or isolate an invariant). During peer review, actively challenge implementation proportionality against the smallest credible approach (for example, *"Could a 10x smaller, direct implementation deliver ~99% of the value?"*). Reject over-engineered diffs, scope creep, and UI clutter even when functionally correct; prefer deleting or simplifying over adding layers or knobs.
 3. **Correctness & security:** Full diff checked for bugs, determinism violations (`crates/core`), missing tests (fail-before / pass-after), secrets/personal data, or unsafe patterns.
 4. **Gates & CI:** Confirm `ci-ok` is `SUCCESS` on the **exact** head commit SHA, and every reviewer required by `tools/gates/check.py` (docs, plain-language, UI, art, advisor, design) has a canonical `PASS` comment naming that exact head SHA. Confirm the required `peer-review` check passes before merging.

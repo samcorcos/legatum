@@ -10,9 +10,3 @@
 .trade-alert-tip .btn { margin-top: 6px; }
 /* On a resource's own tip it leads, in plain type, clear of the close button. */
 .supply-tip .supply-cut-note { margin: 0 20px 8px 0; font: 700 13px/1.3 var(--sans); color: var(--bad); }
-/* The phone's pill takes the alarm's place, or the row under it. */
-.m-trade-in { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.m-alarm + .m-trade-alert { margin-top: 50px; }
-/* Paper with a red edge, as the desktop card: a cut deal is not a second siege. */
-.m-alarm.m-trade-alert { background: var(--panel); border: 2px solid var(--bad); color: var(--bad); }
-.m-trade-alert::before { inset: 0; }

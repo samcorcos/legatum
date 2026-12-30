@@ -65,8 +65,8 @@ profile=$(mktemp -d /tmp/pt-profile-XXXXXXXXXX) || exit 1
 
 Use the full WebSocket URL printed after `DevTools listening on` as `PT_CDP_URL`. Each step attaches with `chromium.connectOverCDP(process.env.PT_CDP_URL)`, takes one player action on the rendered screen, waits for the screen to settle, and saves a screenshot that you inspect visually before deciding the next move.
 
-- **Desktop viewports (default):** `1000×600` (compact laptop) and `1440×900` (standard desktop), plus wide desktop when checking panel spacing. Evidence screenshots for desktop UI/art findings include both `1000×600` and `1440×900`.
-- **Phone viewports (only when a mobile session is explicitly requested):** run a dedicated Playwright `devices['iPhone 13']` (`390×844`) and `devices['iPhone SE']` (`375×667`) context with touch input only (`page.touchscreen.tap` / CDP touch events, never `page.mouse`) and verify the upload block on every context.
+- **Desktop viewports:** `1000×600` (compact laptop) and `1440×900` (standard desktop), plus wide desktop when checking panel spacing. Evidence screenshots for desktop UI/art findings include both `1000×600` and `1440×900`.
+- **Tablet touch (only when a finding needs it):** use Playwright's `devices['iPad Mini landscape']` with touch input only, and verify the upload block on that context too.
 - Known cloud noise: requests to `cinematics.playlegatum.com` may fail in restricted containers; that is not a finding.
 
 ## Saves

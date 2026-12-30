@@ -6,11 +6,10 @@ overrides the default, and `--archive-dir <directory>` overrides the environment
 The archive is private local data, outside the repository. Games played in the browser stay in that
 browser (below) until they are exported. Histories from the Mac app, before it was dropped on
 2026-11-22, are in the same `~/LegatumData/archive` on that Mac.
-When `LEGATUM_GAMES_URL` is configured, both the hosted web build and the native iPhone game screens
-(TestFlight builds) upload ordinary game recordings, every seat renamed to its default
+When `LEGATUM_GAMES_URL` is configured, the hosted web build uploads ordinary
+game recordings, every seat renamed to its default
 (`Recording::anonymized`, replayed so the hashes still match), to the R2 bucket behind
-`infra/games` (see `infra/games/README.md` and [README.md](../README.md#privacy); native iPhone
-game screens omit web performance telemetry).
+`infra/games` (see `infra/games/README.md` and [README.md](../README.md#privacy)).
 
 ## Automated browser playtests
 

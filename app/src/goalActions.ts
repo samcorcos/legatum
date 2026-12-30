@@ -133,6 +133,3 @@ export const freeTechAllowed = (view: PlayerView): TechId[] | null => {
 export function chooseFreeTechs(orders: readonly Order[], techs: readonly TechId[]): Order[] {
   return [...orders.filter((o) => !(o.type === 'Action' && o.action.action === 'ChooseFreeTechs')), { type: 'Action', action: { action: 'ChooseFreeTechs', techs: [...techs] } }];
 }
-
-/** "1 technology", "3 technologies". */
-export const techCount = (n: number): string => `${n} ${n === 1 ? 'technology' : 'technologies'}`;

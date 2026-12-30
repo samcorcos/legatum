@@ -25,13 +25,11 @@ export interface SeedGameOptions extends SeedStorageOptions {
 export interface OpenOptions {
   /** Navigation URL (default `'/?client=wasm'`). */
   url?: string;
-  /** Expected turn number or pattern in `[data-testid="turn-number"]` (or store turn when `phone: true`), or `false` to skip. */
+  /** Expected turn number or pattern in `[data-testid="turn-number"]`, or `false` to skip. */
   waitTurn?: number | RegExp | false;
   /** Timeout in ms for waiting on turn / loading-screen. */
   timeout?: number;
-  /** Phone shell mode: taps Continue, waits for `.m-shell`, and reads turn from the store if `waitTurn` is a number. */
-  phone?: boolean;
-  /** Use `.tap()` on Continue instead of `.click()` (implied by `phone: true`). */
+  /** Use `.tap()` on Continue instead of `.click()`. */
   tap?: boolean;
   /** Wait for `.loading-screen` to detach (default `true`). */
   waitLoaded?: boolean;
@@ -150,22 +148,14 @@ export async function seedSave(
 
 async function continueSeeded(
   page: Page,
-  { url = '/?client=wasm', waitTurn, timeout, phone = false, tap = phone, waitLoaded = true, fonts = false }: OpenOptions,
+  { url = '/?client=wasm', waitTurn, timeout, tap = false, waitLoaded = true, fonts = false }: OpenOptions,
 ) {
   await page.goto(url);
   const btn = page.getByRole('button', { name: /^Continue/ });
   if (tap) await btn.tap(); else await btn.click();
-  const waitOpt = timeout !== undefined ? { timeout } : (phone ? { timeout: 90_000 } : undefined);
-  if (phone) await expect(page.locator('.m-shell')).toBeAttached(waitOpt);
+  const waitOpt = timeout !== undefined ? { timeout } : undefined;
   if (waitTurn !== false && waitTurn !== undefined) {
-    if (phone && typeof waitTurn === 'number') {
-      await expect.poll(() => page.evaluate(() => {
-        const s = (window as unknown as { legatum?: { getState(): { seat: number; views?: { turn: number }[] } } }).legatum?.getState();
-        return s?.views?.[s.seat]?.turn ?? null;
-      }), waitOpt).toBe(waitTurn);
-    } else {
-      await expect(page.getByTestId('turn-number')).toHaveText(typeof waitTurn === 'number' ? String(waitTurn) : waitTurn, waitOpt);
-    }
+    await expect(page.getByTestId('turn-number')).toHaveText(typeof waitTurn === 'number' ? String(waitTurn) : waitTurn, waitOpt);
   }
   if (waitLoaded) await expect(page.locator('.loading-screen')).toHaveCount(0, waitOpt);
   if (fonts) await page.evaluate(() => document.fonts.ready.then(() => undefined));

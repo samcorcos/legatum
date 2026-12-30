@@ -93,8 +93,6 @@ export function inScoreOrder<T extends { team: number }>(rows: T[], scores: Pick
   return rows.map((r, i) => ({ r, i })).sort((a, b) => at(a.r) - at(b.r) || a.i - b.i).map((x) => x.r);
 }
 
-export const myScoreRow = (rows: ScoreRow[]): ScoreRow | undefined => rows.find((r) => r.isMine);
-
 const ORDINALS = ['th', 'st', 'nd', 'rd'];
 export const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ORDINALS[n % 10] ?? 'th'}`;
 export const thousands = (n: number): string => n.toLocaleString('en-US');
@@ -102,7 +100,7 @@ export const thousands = (n: number): string => n.toLocaleString('en-US');
 /** "1,240 · 2nd" for the chip. */
 export const scoreChip = (row: Pick<ScoreRow, 'score' | 'rank'>): string => `${thousands(row.score)} · ${ordinal(row.rank)}`;
 
-/** How Blitz works, short enough for a card (the lobby's Victory card, the phone lobby). Every number is from the rules file. */
+/** How Blitz works, short enough for a card (the lobby's Victory card). Every number is from the rules file. */
 export function blitzCardLines(): string[] {
   const b = RULES.blitz;
   const s = b.score;

@@ -15,7 +15,6 @@ Heavy work (engine builds) waits for mains power, the Mac's battery rule. Standa
 
 Usage: analyse_games.py poll [--home DIR] [--force] [--only KEY] [--no-review] [--dry-run]
        analyse_games.py telemetry [--hours N] [--limit N] [--min-turns N]  (numbers only, for agents; see telemetry_numbers)
-       analyse_games.py phone-funnel --start-date YYYY-MM-DD  (one UTC day, aggregate uploaded-game counts only)
        analyse_games.py workload SAVE_OR_RECORD [SAVE_OR_RECORD ...]  (local files only)
        analyse_games.py perf-report [--hours N] [--limit N] [--json] [--by-build]  (load/turn/frame p50/p90 by kind of device)
        analyse_games.py meta-report [--hours N] [--limit N] [--min-turns N] [--json] [RECORD ...]  (unit-class and first-tech counts)
@@ -482,70 +481,6 @@ def telemetry(args) -> int:
         build = {"engine": engine[:10]} if isinstance(engine, str) and ENGINE_RE.match(engine) else {}
         print(json.dumps({"game": key, **build, **numbers}, sort_keys=True))
         time.sleep(0.1)
-    return 0
-
-
-def utc_date(value: str) -> dt.date:
-    try:
-        date = dt.date.fromisoformat(value)
-        if date.isoformat() == value:
-            return date
-    except ValueError:
-        pass
-    raise argparse.ArgumentTypeError("expected a UTC date in YYYY-MM-DD format")
-
-
-def phone_funnel(args) -> int:
-    """Count unique uploaded games starting on one UTC date, using their latest stored records."""
-    date = args.start_date
-    first_ms = int(dt.datetime.combine(date, dt.time(), dt.timezone.utc).timestamp() * 1000)
-    end_ms = first_ms + 86_400_000
-    month_prefix = f"games/{date.isoformat()[:7]}/"
-    base = os.environ.get("LEGATUM_GAMES_URL", DEFAULT_URL).rstrip("/")
-    try:
-        token = read_token()
-        listing = list_games(base, token)
-    except (OSError, ValueError, TypeError, KeyError, RecursionError):
-        print("Could not read the uploaded-game listing", file=sys.stderr)
-        return 1
-
-    # The object key holds the start timestamp; R2's uploaded field is the latest upload time.
-    games = {}
-    for row in listing:
-        key = row.get("key") if isinstance(row, dict) else None
-        if (not isinstance(key, str) or not key.startswith(month_prefix)
-                or not key.isascii() or not GAME_KEY_RE.fullmatch(key)):
-            continue
-        game_id = key.removeprefix(month_prefix).removesuffix(".json.gz")
-        if first_ms <= int(game_id[4:17]) < end_ms:
-            games[key] = game_id
-
-    counts = dict(uploaded_games=len(games), phone_starts=0, phone_turn_one_completed=0,
-                  non_phone_starts=0, missing_start_flag=0, unreadable_games=0)
-    for key, game_id in games.items():
-        try:
-            record = json_or_gzip(get_patiently(game_url(base, key), token))
-        except (OSError, ValueError, EOFError, RecursionError, zlib.error):
-            counts["unreadable_games"] += 1
-        else:
-            metadata = record.get("metadata") if isinstance(record, dict) else None
-            turns = whole(metadata.get("turn_count"), 10_000) if isinstance(metadata, dict) else None
-            if turns is None or metadata.get("game_id") != game_id:
-                counts["unreadable_games"] += 1
-            else:
-                perf = record.get("perf")
-                load = perf.get("load") if isinstance(perf, dict) else None
-                started = load.get("startedAtPhoneWidth") if isinstance(load, dict) else None
-                if metadata.get("parent_game_id") is not None or type(started) is not bool:
-                    counts["missing_start_flag"] += 1
-                elif started:
-                    counts["phone_starts"] += 1
-                    counts["phone_turn_one_completed"] += int(turns >= 1)
-                else:
-                    counts["non_phone_starts"] += 1
-        time.sleep(0.1)
-
-    print(json.dumps({"start_date_utc": date.isoformat(), "observed_at_utc": now_iso(), **counts}, sort_keys=True))
     return 0
 
 
@@ -1590,9 +1525,6 @@ def main() -> int:
     t.add_argument("--hours", type=int, default=26, help="games uploaded in the last N hours")
     t.add_argument("--limit", type=int, default=500, help="at most this many games, newest first")
     t.add_argument("--min-turns", type=int, default=0, help="skip games shorter than this (most uploads never pass turn 1)")
-    funnel = sub.add_parser("phone-funnel", help="aggregate turn-one counts for uploaded games started on one UTC date")
-    funnel.add_argument("--start-date", required=True, type=utc_date, metavar="YYYY-MM-DD",
-                        help="select by game start date, regardless of subsequent checkpoint upload dates")
     workload = sub.add_parser("workload", help="per-turn input counts from local saves or game archives")
     workload.add_argument("records", nargs="+")
     pr = sub.add_parser("perf-report", help="load, turn, frame and memory p50/p90 by kind of device, from recent uploads")
@@ -1620,8 +1552,6 @@ def main() -> int:
         return exclude(args)
     if args.cmd == "telemetry":
         return telemetry(args)
-    if args.cmd == "phone-funnel":
-        return phone_funnel(args)
     if args.cmd == "perf-report":
         return perf_report(args)
     if args.cmd == "meta-report":

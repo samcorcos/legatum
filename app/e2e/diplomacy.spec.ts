@@ -314,53 +314,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 });
 
-// The same two calls on a phone, in the shell: the ally's empire page lists both, each answered on the offer sheet.
-test.describe('two calls 390×664', () => {
-  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
-  test('answers both calls from one ally on its empire page without skipping a decision', async ({ page }, testInfo) => {
-    await loadSave(page, callToArmsCoreSave(true), 16);
-    await expect(page.locator('.m-shell')).toBeVisible();
-    const ally = await page.evaluate(() => {
-      const s = (window as unknown as { legatum: { getState(): { views: { diplomacy: { calls: { ally: number }[] } }[]; seat: number; select(x: null): void } } }).legatum.getState();
-      s.select(null);
-      return s.views[s.seat].diplomacy.calls[0].ally;
-    });
-    await page.locator('.m-race').tap();
-    // Quick deals names the enemy, so two calls from one ally read apart (#2454). This save predates deals: turn them on in the view.
-    const deals = (on: boolean) => page.evaluate((on) => {
-      const st = (window as unknown as { legatum: { getState(): { views: { diplomacy: { deals?: boolean } }[]; seat: number; set(x: object): void } } }).legatum.getState();
-      st.set({ views: st.views.map((v, i) => (i === st.seat ? { ...v, diplomacy: { ...v.diplomacy, deals: on } } : v)) });
-    }, on);
-    await deals(true);
-    await page.getByTestId('race-tab-deals').tap();
-    const quick = page.getByTestId('deals-offer');
-    await expect(quick).toHaveCount(2);
-    for (const row of await quick.all()) await expect(row).toContainText(/calls? you to war with .+/);
-    expect(new Set(await quick.locator('b').allTextContents()).size).toBe(2);
-    await page.screenshot({ path: testInfo.outputPath('quick-deals-calls.png') });
-    await page.getByTestId('race-tab-race').tap();
-    await deals(false);
-    await page.getByTestId('race-page').locator(`button.m-vr-row[data-rival-team="${ally}"]`).tap();
-    const offers = page.getByTestId('empire-offer');
-    await expect(offers).toHaveCount(2);
-    await offers.first().getByTestId('empire-answer').tap();
-    await page.getByTestId('offer-decline').tap();
-    await expect(page.getByTestId('offer-sheet')).toHaveCount(0);
-    await expect(page.getByTestId('empire-answered')).toHaveCount(1);
-    await page.getByTestId('empire-answer').tap();
-    const join = page.getByTestId('offer-accept');
-    await expect(join).toHaveText('Join the war');
-    await expect(join).toBeInViewport({ ratio: 1 });
-    await page.screenshot({ path: testInfo.outputPath('second-call-phone.png') });
-    await join.tap();
-    // Answering the second kept the first: both answers stand, and nothing is left to answer.
-    await expect(page.getByTestId('empire-answered')).toHaveCount(2);
-    await expect(page.getByTestId('empire-answered').first()).toContainText(/Decline the war on .+: when you end the turn/);
-    await expect(page.getByTestId('empire-answered').last()).toContainText(/Join the war on .+: when you end the turn/);
-    await expect(page.getByTestId('empire-answer')).toHaveCount(0);
-  });
-});
-
 test.describe('relations overview, alliance loop, and alliance upkeep/betrayal', () => {
   type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
   const relShots = fileURLToPath(new URL('./__screenshots__/diplomacy-relations/', import.meta.url));

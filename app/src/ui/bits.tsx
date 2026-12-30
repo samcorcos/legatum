@@ -107,15 +107,15 @@ function CityDecadenceNote({ sources }: { sources: CityYields['sources'] }) {
 }
 
 /** `population`: a city whose people eat. Its Food table then ends in what is left over, the figure the city panel shows. */
-export function YieldSourceTable({ yields, k, context = true, title = true, focusNote = context, population }: { yields: CityYields; k: YieldKey; context?: boolean; title?: boolean; focusNote?: boolean; population?: number }) {
+export function YieldSourceTable({ yields, k, context = true, population }: { yields: CityYields; k: YieldKey; context?: boolean; population?: number }) {
   const rows = yields.sources.filter((s) => s.yields[k] !== 0);
   const eaten = k === 'food' ? 2 * (population ?? 0) : 0;
   return (
     <div className="bd">
-      {title && <div className="bd-title">
+      <div className="bd-title">
         <YieldIcon k={k} /> {YIELD_LABEL[k]}
-      </div>}
-      {focusNote && <TileFocusNote yields={yields} />}
+      </div>
+      {context && <TileFocusNote yields={yields} />}
       {rows.length === 0 && <div className="bd-row muted">No sources</div>}
       {rows.map((s, i) => {
         // A natural wonder's bonus is a named line of its own: its painting, "Grand Canyon +25%", the amount with its icon.

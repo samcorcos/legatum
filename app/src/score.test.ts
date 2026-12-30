@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RULES } from './data';
-import { scoreBreakdownText, ledgerName, blitzCardLines, blitzRuleLines, isScoreGame, myScoreRow, ordinal, partLabel, playerScore, scoreChip, scoreLines, teamScores } from './score';
+import { scoreBreakdownText, ledgerName, blitzCardLines, blitzRuleLines, isScoreGame, ordinal, partLabel, playerScore, scoreChip, scoreLines, teamScores } from './score';
 import type { PlayerPublic, ScorePart } from './types';
 
 const parts = (c: number, b: number, t: number, z: number, v: number): [ScorePart, number, number][] => {
@@ -40,7 +40,6 @@ describe('score helpers', () => {
     const rows = teamScores(view(players));
     expect(rows.map((r) => r.team)).toEqual([3, 1, 0, 4, 2]);
     expect(rows.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5]);
-    expect(myScoreRow(rows)?.team).toBe(0);
     expect(rows.at(-1)?.alive).toBe(false);
   });
 
