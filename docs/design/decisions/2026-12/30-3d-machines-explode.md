@@ -13,13 +13,12 @@ flew off, and the smoke was one thin puff behind the word "Destroyed" (issue 423
   alike (`lean::char`), because soot painted into a pack hardly showed. Its stone and its owner's ring keep most of their colour.
 - The wreck burns while it lies (0.7 s, `30-3d-the-fallen-lie-and-fade.md`).
 - A dark column of smoke climbs, about a hex and a half wide for a tank at normal zoom and narrower for a gun. Issue 4239 asked for smoke
-  wider than the word "Destroyed", which then stood over it. The word is now below the base, so nothing hides the smoke of a small machine. It drifts off and thins after the wreck has faded.
+  wider than the word "Destroyed", which then stood over it. The word now normally sits below
+  the base, clear of the smoke. Only where there is no room does it go above or beside the piece (`tableCueSpot` in `cues.ts`), and there smoke and
+  word can meet. A small machine's smoke may therefore be narrower than the word. It drifts off and thins after the wreck has faded.
 - The size fits the machine. A field cannon has only its powder; a rocket truck burns the most (`BLAZE` in `app/src/map/combatFxTable.ts`).
 - When several machines are lost in one turn, the smoke of each is thinner, so that the map stays readable.
 
 **What stays the same.** Turns take no longer: the last smoke is gone 1.75 s after the loss, and playback already ran 1.8 s. The marks are
 solid and painted, with no ink and no gore (`25-combat-marks-on-the-3d-table.md`). People, horses, boats and the 2D map
-don't change. Far out, the fire and smoke are as they were, but the wreck turns black there too, so that it is the same wreck at every zoom. This change does not move the word "Destroyed". Issue 3745's label work puts it just
-below the base, clear of the smoke and fire.
-- **The smoke keeps off badges.** It climbs over the hex behind, so it thins over the badge of anyone there, as it does over a town's plate. The
-  badge doesn't move. The puffs are scattered: three abreast showed as rows once the fire was out.
+don't change. Far out, the fire and smoke are as they were, but the wreck turns black there too, so that it is the same wreck at every zoom. This change does not move the word "Destroyed". Issue 3745's label work decides where it goes.
