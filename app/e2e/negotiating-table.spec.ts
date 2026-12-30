@@ -116,6 +116,8 @@ for (const { name: size, width, height } of SIZES) for (const [state, { game, ta
   // The sending button itself: one order, and the second click never reaches the screen behind the closed table.
   await page.evaluate(() => (window as unknown as { legatum: typeof useGame }).legatum.setState({ diplomacyTakeover: null, diplomacyOpen: true }));
   await expect(table).toHaveCount(0);
+  // Its code loads on first use: opened any later, it would stand over the table.
+  await expect(page.locator('dialog.diplomacy-takeover')).toBeVisible();
   await open(page);
   await page.evaluate(() => { const w = window as unknown as { clicks: number }; w.clicks = 0; document.addEventListener('click', () => { w.clicks++; }); });
   await page.mouse.dblclick(...(await middle(table.locator('[data-testid="answer-accept"], [data-testid$="-propose"]'))));

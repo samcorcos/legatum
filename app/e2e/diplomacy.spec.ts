@@ -166,6 +166,7 @@ test('Diplomacy: D declines the offer from the keyboard, and Z undoes it (G19)',
   // The keys are on the buttons.
   await expect(card.getByTestId('answer-accept').locator('.kbd')).toHaveText('A');
   await expect(card.getByTestId('answer-decline').locator('.kbd')).toHaveText('D');
+  await expect(card.getByTestId('answer-decline')).toBeEnabled();
   await page.keyboard.press('d');
   await expect(card).toHaveCount(0);
   const notice = page.locator('.decision-notice');
@@ -175,6 +176,7 @@ test('Diplomacy: D declines the offer from the keyboard, and Z undoes it (G19)',
   await expect(notice).toHaveCount(0);
   await expect(card.getByTestId('answer-accept')).toHaveClass(/primary/);
   // Return never accepts a costly offer: it decides later (G15).
+  await expect(card.getByRole('button', { name: 'Decide later' })).toBeEnabled();
   await page.keyboard.press('Enter');
   await expect(card).toHaveCount(0);
   await expect(respond).toBeVisible();

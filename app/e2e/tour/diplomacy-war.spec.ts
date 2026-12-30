@@ -458,6 +458,7 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     await loadFixture(page, JSON.stringify(peaceProposalSave()), 50);
     const card = page.getByTestId('peace-talks');
     await expect(card.getByRole('button', { name: 'Decide later' })).toBeFocused();
+    await expect(card.getByRole('button', { name: 'Decide later' })).toBeEnabled();
     await page.mouse.move(4, 4);
     await shot(page, size, 'initial-safe-focus');
     await page.keyboard.press('Enter');
@@ -468,6 +469,7 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     })).toEqual([]);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
     await expect(card.getByRole('button', { name: 'Decide later' })).toBeFocused();
+    await expect(card.getByRole('button', { name: 'Decide later' })).toBeEnabled();
     // Accept, Decline, Decide later: two steps back.
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
