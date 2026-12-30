@@ -522,8 +522,8 @@ def strike(share):
 DOCK, TAIL = np.array([0, -12.52, 24.9]), np.array([0, -15.22, 19.7])  # where the two bones of the tail hang
 REIN_HAND = np.array([-1.0, 4.4, 32.4])  # over the pommel
 REIN_ENDS = np.array([0.55, 5.2, 28.6])  # where the reins lie over the horse's neck while he has both hands on the bow
-# The low, tilted bow pointed at the camera on a south-east march. Carry it upright, outside his left knee.
-CARRY = dict(REST, yaw=14, lean=4, lift=4, spread=10, slack=SLACK, look=-42, hold=0.0, hand=REIN_HAND)
+# Carry the undrawn bow forward and left, below shoulder height. His right hand has the reins and the arrows stay in the quiver.
+CARRY = dict(REST, yaw=5, lean=4, lift=-10, cant=-4, slack=SLACK, look=-33, hold=0.0, arrow=0.0, hand=REIN_HAND)
 
 
 def stance():
@@ -584,8 +584,6 @@ def poses(cavalry):
         m, t = rows[MARCH][i], 4 * np.pi * i / 60
         bob = np.sin(t)
         ride(m, m[1] @ shift((0, 1.0, 1.7 - 0.45 * np.cos(t - 0.6))), dict(CARRY, lift=CARRY["lift"] + 1.6 * bob, lean=CARRY["lean"] + 1.5 * bob))
-        # His right hand has the reins. The arrow stays on the undrawn string, without taking its stretch.
-        m[ARROW] = m[BOW] @ shift(SLACK * ALONG)
         m[REINS] = drawn_up(m[3], at(m[RIGHT_HAND], FIST))
     for i in range(79):
         m, s = rows[STRIKE][i], i / 78
