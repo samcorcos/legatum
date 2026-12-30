@@ -97,6 +97,10 @@ if [ -z "$ENDPOINT" ]; then
   exit 1
 fi
 
+# Stop here if the runtime has no working CUDA GPU. Several trainers pick the CPU by themselves when CUDA is
+# missing, so also pass `--device cuda` to any script that has that option.
+"$COLAB" --auth=adc --config "$CFG" ssh -s "$SESSION" -- 'python3 -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() else \"No CUDA GPU: stopping\")"' </dev/null
+
 "$COLAB" --auth=adc --config "$CFG" upload -s "$SESSION" local_script.py /content/local_script.py </dev/null
 "$COLAB" --auth=adc --config "$CFG" ssh -s "$SESSION" -- 'python3 -u /content/local_script.py' </dev/null
 "$COLAB" --auth=adc --config "$CFG" download -s "$SESSION" /content/out.json ./out.json </dev/null

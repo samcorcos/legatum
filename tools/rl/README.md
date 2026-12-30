@@ -51,7 +51,7 @@ python3 tools/rl/bench_vec_env.py
 
 ## Google Colab Quickstart
 
-1. Open `tools/rl/Legatum_BC_Colab.ipynb` in Google Colab and select a **GPU** runtime (T4 / L4 / A100). Colab is for GPU jobs only: if no GPU is available, stop, and run CPU-only steps on a local host.
+1. Open `tools/rl/Legatum_BC_Colab.ipynb` in Google Colab and select a **GPU** runtime (T4 / L4 / A100). Colab is for GPU jobs only: Cell 1 stops with an error if there is no CUDA GPU, and training and inference in the notebook require CUDA. CPU training stays available on a local host (`train_bc.py --device cpu`).
 2. Run cells 1–6 in order. Cell 2 installs Rust (if needed) and builds `target/release/liblegatum_rl.so`.
 3. Point `SHARD_DIR` in Cell 4 to your `.lbc`/`.npz` shards (or keep `USE_SYNTHETIC_SHARD = True` to verify the full pipeline end-to-end).
 4. Cell 6 loads `best.pt`, resets `LegatumVecEnv`, infers masked `[N, 6, 56]` `int32` actions, steps the environment, and asserts turns advance cleanly.
