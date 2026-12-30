@@ -1017,7 +1017,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const at = selection.kind === 'unit' ? view.units.find((u) => u.id === selection.id)?.pos
       : view.cities.find((c) => c.id === (selection.kind === 'air'
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
-    const canvas = canvasRef.current, game = canvas?.closest('.game');
+    const canvas = canvasRef.current, game = canvas?.closest<HTMLElement>('.game');
     if (!at || !canvas || !game) return;
     let cancelPending = () => {};
     let glideToken = 0;
@@ -1093,14 +1093,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       aimFrom ??= { x: e.clientX, y: e.clientY };
       if (Math.hypot(e.clientX - aimFrom.x, e.clientY - aimFrom.y) > 8) cancel();
     };
-    canvas.addEventListener('pointermove', aim);
+    // The unit panel can open under the pointer and receive every move on the way to the next tile.
+    game.addEventListener('pointermove', aim, true);
     canvas.addEventListener('pointerdown', cancel);
     canvas.addEventListener('wheel', cancel);
     canvas.addEventListener('keydown', cancel);
     schedule();
     return () => {
       cancel(); observer.disconnect();
-      canvas.removeEventListener('pointermove', aim);
+      game.removeEventListener('pointermove', aim, true);
       canvas.removeEventListener('pointerdown', cancel);
       canvas.removeEventListener('wheel', cancel);
       canvas.removeEventListener('keydown', cancel);
