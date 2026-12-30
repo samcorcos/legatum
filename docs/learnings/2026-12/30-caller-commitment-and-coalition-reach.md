@@ -2,7 +2,7 @@
 
 Date: 2026-12-30  
 Issue: [#3937](https://github.com/samcorcos/legatum/issues/3937)  
-Mode A Design Review: Astra Mode A amended review summarized on [#3937](https://github.com/samcorcos/legatum/issues/3937) (Phase 1 exact replays and 2×2 ablations run on `ff30d0c3bb`; Phase 2 tests, pins, `human_bench`, 60-game `diplomacy_metrics.py`, and 1,200-seed Actions H2H verified on `dd1039c1da` vs `4cbecb0c58`; rebased cleanly onto `a51dc78a4d`)
+Mode A Design Review: Astra Mode A amended review summarized on [#3937](https://github.com/samcorcos/legatum/issues/3937) (Phase 1 exact replays and 2×2 ablations run on `ff30d0c3bb`; Phase 2 tests, pins, `human_bench`, 60-game `diplomacy_metrics.py`, and 1,200-seed Actions H2H verified on `dd1039c1da` vs `4cbecb0c58`; rebased cleanly onto `1d4cf70b1b` including `#4261` and `#4248`)
 
 ## Root Causes
 
@@ -24,7 +24,7 @@ All changes live in `crates/ai/src/{diplomacy,runaway,search/win_plan}.rs` (plus
    - `ally_recently_joined_age_in(v, against)`: finds the **earliest** `ally_war.effective_turn` across living direct allies fighting `against` with matching nonempty `ally_war.war_id == own_war.war_id && ally_war.war_id.is_some()` and `ally_war.effective_turn >= own_war.effective_turn`. Returns `Some(join_age)` while `join_age < FRESH_WAR_TURNS (5)` — capping caller commitment to a single 4-turn grace window on that `war_id` so successive allies joining later cannot renew it indefinitely.
    - `caller_commitment_active(v, against)` (`pending_outgoing_call_in || ally_recently_joined_age_in.is_some()`) feeds:
      - `fresh_war_peace_penalty`: non-stacking `own_pen.min(caller_pen)` (`-25` at `<= 2`, `-15` at `3`, `-10` at `4`, `0` at `>= 5`), exempting `caller_commitment_exempt` (`disengage_coalition`, `endangered_by`, `severe_war_reversal`, `collapsing`, `city_falling_to`, `own_hold`, `rome_walled_peace`, `rome_walled_no_siege_peace`).
-     - `settle_pull`: gated on `(chose_fresh_war(enemy) || caller_commitment_active(v, enemy)) && !collapsing()`.
+     - `settle_pull`: suppresses `settle_for_runaway` when `(chose_fresh_war(enemy) && !collapsing()) || (caller_commitment_active(v, enemy) && !caller_commitment_exempt(enemy, coalition_disengage(v, enemy)))`, so an endangered empire keeps `settle_pull` when a direct ally just joined.
      - `win_plan::refine_diplomacy` (`dogpile_peace` guard): preserves `byz_cap_threatened`, `ctx.my_hold`, and `own_cap_collapsing` escapes.
 
 3. **D4a — Strike-Reach Predicate (`crates/ai/src/diplomacy.rs::can_strike_war_target`):**
@@ -48,7 +48,7 @@ All changes live in `crates/ai/src/{diplomacy,runaway,search/win_plan}.rs` (plus
 
 ## Verification & Benchmarks
 
-### 1. Exact Saved-State Replay Check (3/3 Bullseye)
+### 1. Exact Saved-State Replay Check (all three replays matched)
 
 Verified directly on the three saved discovery states (`ff30d0c3bb`):
 - **`2200303` T150 P3 (Russia):** `D3=0` accepted Sparta Alliance (`ProposalId(132)`) AND emitted `ProposeTreaty { to: TeamId(0), kind: Peace }` in the same turn; `D3=1` accepted Sparta Alliance ONLY (no Peace offer to Germany).
@@ -77,7 +77,7 @@ Measured on `ff30d0c3bb` (6p Hard `--random-all-factions`, Standard+Industry+Mis
 | `01_D4` | 53 (24/14/15) | 142/68 | 26/76 (9) | 43/89 | 12/43 | 0/28 | 33 | 184/247 (74.5%) | 61 | `15.6 / T240 / 38% / 20t (never 4%)` |
 | `11_D3D4` | 47 (28/8/11) | 117/90 | 29/103 (15) | 47/106 | 22/47 | 0/21 | 29 | 190/265 (71.7%) | 38 | `14.5 / T251 / 30% / 25t (never 0%)` |
 
-On the 24-seed discovery split, `01_D4` preserved coalition launches (`53 -> 53`) while cutting zero-damage coalition wars (`30 -> 26`, post-launch `13 -> 9`), and `10_D3` cut caller abandonments `<= 4t` (`29 -> 22`) and `<= 4t` blinks (`62 -> 38`) while raising Strength launches (`24 -> 30`) and dropping `never` facing 2 enemies (`4% -> 0%`). Combined `11_D3D4` preserved the D3 caller-abandonment drop (`29 -> 21`) and D4 post-launch 0-damage reduction relative to `10_D3` (`20 -> 15`).
+On the 24-seed discovery split, `01_D4` preserved coalition launches (`53 -> 53`) while cutting zero-damage coalition wars (`30 -> 26`, post-launch `13 -> 9`), and `10_D3` cut caller abandonments `<= 4t` (`29 -> 22`) and `<= 4t` blinks (`62 -> 38`) while raising Strength launches (`24 -> 30`) and dropping `never` facing 2 enemies (`4% -> 0%`). Combined `11_D3D4` preserved the D3 caller-abandonment drop (`29 -> 21`) and D4 post-launch 0-damage reduction relative to `10_D3` (`20 -> 15`), while `joint_wars_secondary_helped` dipped on the 24-seed split (`74.3% -> 71.7%` with D3+D4; it rose `76.6% -> 80.9%` on the full 60-game run below).
 
 ### 3. Paired 60-Game Behavior & `diplomacy_metrics.py` Run (`2320001..2320060`)
 
@@ -91,7 +91,7 @@ Measured on exact rebased pair `dd1039c1da` (base) vs `4cbecb0c58` (cand), `60` 
 | Pre-launch / post-launch coalition joins | `335 / 197` | `336 / 196` | `+1 / -1` |
 | **Coalition 0-dmg wars (post-launch 0-dmg)** | `78/226 (34.5%)` (`43`) | **`58/209 (27.8%)` (`34`)** | **`-25.6%` (`-20.9%` post)** |
 | Call to Arms Join / Decline | `125 / 240` | `114 / 253` | `-11 / +13` |
-| Call 0-dmg wars | `42/125` | `43/114` | `+1` |
+| Call 0-dmg wars | `42/125 (33.6%)` | `43/114 (37.7%)` | `+1` (`+4.1 pp`) |
 | **Caller abandonments `0t / <=4t`** | `0 / 65` | **`0 / 47`** | **`-18` (`-27.7%`)** |
 | **Early abandonments** | `73` | **`61`** | **`-12` (`-16.4%`)** |
 | **`joint_wars_secondary_helped`** | `468/611 (76.6%)` | **`486/601 (80.9%)`** | **`+4.3 pp`** |
@@ -104,6 +104,7 @@ Measured on exact rebased pair `dd1039c1da` (base) vs `4cbecb0c58` (cand), `60` 
 - **Favourite converts:** `49% -> 47%` (favourite from median `T100 -> T90`)
 - **Second-enemy lag:** **`28t -> 25t`** (`within 20: 46% -> 48%`, `never: 2% -> 2%`)
 - **War scale:** facing 2 enemies `lose a city 33% -> 25%` (`n=171 -> 173`, `cities x1.00`); facing 3+ **`lose a city 37% -> 40%`** (`n=100 -> 100`, `cities x1.00`); eliminated `< T100`: `0.22 -> 0.20/g`; factions winning: **`12 -> 13`** (all 13 factions won).
+- **Tradeoffs on the 60-game run:** zero-damage Call to Arms wars rose slightly (`42/125 [33.6%] -> 43/114 [37.7%]`) despite D4c filtering unreachable calls (total accepted calls fell `125 -> 114`), total coalition launches shifted `128 -> 120` (with Strength launches `63 -> 64`), and facing-2-enemy city loss fell `33% -> 25%`.
 
 ### 4. Fresh 1,200-Seed (`2,400`-Game) Half-Roster Swap H2H on GitHub Actions (`ai-bench.yml`)
 

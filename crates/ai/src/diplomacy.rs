@@ -744,8 +744,10 @@ impl Planner<'_> {
     /// Gene `settle_for_runaway`: what ending a live war with `enemy` is worth because the war
     /// that matters is with a rival leader (`rival_leader_pull`'s leaders). None when the gene
     /// is off, no such leader exists, `enemy` is that leader's ally (a Peace with it frees
-    /// nothing against the leader), or we declared/voluntarily joined this war fewer than
-    /// `FRESH_WAR_TURNS` ago and are not collapsing.
+    /// nothing against the leader), we declared/voluntarily joined this war fewer than
+    /// `FRESH_WAR_TURNS` ago and are not collapsing, or caller commitment is active without a
+    /// `caller_commitment_exempt` escape (endangered, collapsing, city falling, war reversal,
+    /// own Hold, walled Rome, or coalition disengage).
     pub(crate) fn settle_pull(&self, enemy: TeamId) -> Option<i32> {
         let gene = self.decisions.settle_for_runaway;
         if gene <= 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
@@ -755,7 +757,9 @@ impl Planner<'_> {
         if !v.teams_at_war(v.team, enemy) {
             return None;
         }
-        if (self.chose_fresh_war(enemy) || caller_commitment_active(v, enemy)) && !self.collapsing()
+        if (self.chose_fresh_war(enemy) && !self.collapsing())
+            || (caller_commitment_active(v, enemy)
+                && !self.caller_commitment_exempt(enemy, coalition_disengage(v, enemy)))
         {
             return None;
         }
@@ -6326,8 +6330,8 @@ mod multifront_tests {
             );
         }
 
-        // 2. Negative control: unrelated ally war (different war_id Some(99), or None, or earlier
-        //    effective_turn < own_war.effective_turn) NEVER triggers caller commitment.
+        // 2. Negative control: unrelated ally war (different war_id Some(99), or None) NEVER
+        //    triggers caller commitment.
         for (label, ally_war) in [
             (
                 "different war_id",
@@ -6336,10 +6340,6 @@ mod multifront_tests {
             (
                 "none war_id",
                 rel(3, 2, RelationState::War, 100, None, &[3]),
-            ),
-            (
-                "earlier effective_turn",
-                rel(3, 2, RelationState::War, 75, Some(7), &[3]),
             ),
         ] {
             let v = make_view(
@@ -6361,6 +6361,92 @@ mod multifront_tests {
                 "{label} must not gate settle_pull"
             );
         }
+
+        // 2b. Earlier effective_turn (< own_war.effective_turn) within the 5-turn window:
+        //     ally joined at T99 (< own_war T100, where enemy declared so we are NOT chose_fresh_war),
+        //     evaluated at T101 (ally join_age = 2 < 5!). Removing `>=` in
+        //     `ally_recently_joined_age_in` fails both assertions below.
+        let v_earlier = make_view(
+            101,
+            vec![
+                rel(0, 2, RelationState::War, 100, Some(7), &[2]),
+                rel(0, 3, RelationState::Alliance, 70, None, &[]),
+                rel(3, 2, RelationState::War, 99, Some(7), &[3]),
+            ],
+        );
+        let p_earlier = make_hard(&v_earlier);
+        assert!(
+            !p_earlier.chose_fresh_war(TeamId(2)),
+            "victim of enemy declaration is not chose_fresh_war"
+        );
+        assert_eq!(
+            ally_recently_joined_age_in(&v_earlier, TeamId(2)),
+            None,
+            "ally war earlier than own_war.effective_turn must not qualify even when age < 5"
+        );
+        assert_eq!(
+            p_earlier.fresh_war_peace_penalty(TeamId(2), 1, false),
+            0,
+            "earlier ally war must not trigger caller penalty"
+        );
+        assert!(
+            p_earlier.settle_pull(TeamId(2)).is_some(),
+            "earlier ally war must not gate settle_pull"
+        );
+
+        // 2c. Survival escape in `settle_pull` (principle 5): an endangered empire (four enemy
+        //     Knights beside our city, not collapsing) keeps BOTH penalty == 0 AND `settle_pull`
+        //     and accepts Peace (`treaty_score >= 0`) even when a direct ally joined 1 turn ago.
+        let peace_probe = Order::ProposeTreaty {
+            to: TeamId(2),
+            kind: TreatyKind::Peace,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let mut v_endangered = make_view(
+            101,
+            vec![
+                rel(0, 2, RelationState::War, 80, Some(7), &[0]),
+                rel(0, 3, RelationState::Alliance, 70, None, &[]),
+                rel(3, 2, RelationState::War, 100, Some(7), &[3]),
+            ],
+        );
+        v_endangered = ViewBuilder { view: v_endangered }
+            .unit(20, PlayerId(2), UnitKind::Knight, off(5, 8))
+            .unit(21, PlayerId(2), UnitKind::Knight, off(4, 9))
+            .unit(22, PlayerId(2), UnitKind::Knight, off(3, 8))
+            .unit(23, PlayerId(2), UnitKind::Knight, off(4, 7))
+            .build();
+        let p_endangered = make_hard(&v_endangered);
+        assert!(
+            p_endangered.endangered_by(TeamId(2)),
+            "four enemy Knights beside our city must mark us endangered_by"
+        );
+        assert!(
+            !p_endangered.collapsing(),
+            "healthy city with garrison is endangered, not collapsing"
+        );
+        assert!(
+            p_endangered.settle_pull(TeamId(2)).is_some(),
+            "endangered empire must keep settle_pull even when an ally just joined"
+        );
+        assert_eq!(
+            p_endangered.fresh_war_peace_penalty(TeamId(2), 21, false),
+            0,
+            "endangered empire must be exempt from caller penalty"
+        );
+        let endangered_score = p_endangered.treaty_score(
+            TeamId(2),
+            TreatyKind::Peace,
+            &peace_probe,
+            &TreatyBudget::of(&v_endangered),
+        );
+        assert!(
+            endangered_score.is_some_and(|s| s >= 0),
+            "endangered empire must accept Peace (score >= 0) when ally joined 1t ago, got {endangered_score:?}"
+        );
 
         // 3. Anti-infinite-renewal cap: Ally 1 (Team 3) joins war_id 7 at T100, then Ally 2
         //    (Team 4) joins the SAME war_id 7 at T103. The grace window stays anchored to earliest
