@@ -1289,3 +1289,19 @@ it('leaves the winner time for the next wind-up', () => {
   expect([start.clip, start.progress]).toEqual([STRIKE, 0]);
   expect(one(f.at(next), 1)!.progress).toBe(Math.fround(0.35));
 });
+
+it('only aims at the visible defender, even beside a hidden one or after a cached lookup', () => {
+  const shot = { ...plan().shots[1]!, target: 4, to: pt(38), fieldCannon: true as const };
+  const f = frame(bare({ shots: [shot] }), shot.launch + shot.flight, view => {
+    view.units.push(unit(10, 'Tank', 1, 39));
+    view.tiles[39]!.visible = false;
+  });
+  const shown = player().show(f);
+  expect(shown.has(10)).toBe(false);
+  const input = { ...f, modeledUnits: shown };
+  const visible = contactPlace(input, shot, 'defender');
+  expect(visible?.x).toBeCloseTo(shown.get(4)!.x);
+  expect(contactPlace(input, { ...shot, target: 10 }, 'defender')).toBeNull();
+  expect(contactPlace({ ...input, modeledUnits: new Map() }, shot, 'defender')).toBeNull();
+  expect(contactPlace({ ...input, view: { ...f.view, me: 1 } }, shot, 'defender')).toBeNull();
+});

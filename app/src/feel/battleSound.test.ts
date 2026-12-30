@@ -70,3 +70,9 @@ describe('battle sound cues', () => {
     expect(cues.map((c) => c.t)).toEqual([...cues.map((c) => c.t)].sort((a, b) => a - b));
   });
 });
+
+it('sounds a Field Cannon hit once, leaving misses and other balls alone', () => {
+  const ball = { kind: 'ball', launch: 700, flight: 278, hit: true, seed: 1 };
+  expect(names(plan({ shots: [{ ...ball, fieldCannon: true }] }))).toEqual(['cannon@700', 'siegeHit@978']);
+  for (const s of [ball, { ...ball, fieldCannon: true, hit: false }]) expect(names(plan({ shots: [s] }))).toEqual(['cannon@700']);
+});

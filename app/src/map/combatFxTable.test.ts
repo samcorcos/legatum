@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
 import type { Ground, TableView } from './combatFxTable';
-import type { PlayerView, UnitView } from '../types';
+import type { PlayerView, UnitKind, UnitView } from '../types';
 import { attacksInMelee, landMilitary, unitEraTier, UNIT_KINDS } from '../data';
 import { clashStart, type HandStrike } from './tableMarks';
 
@@ -33,7 +33,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { defender?: Pt; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -41,7 +41,7 @@ function calls(p: CombatPlan, t: number, over: { defender?: Pt; reducedMotion?: 
   });
   const flat = (q: Pt) => ({ x: q.x, y: q.y * 0.77 });
   drawTableFx(ctx as unknown as CanvasRenderingContext2D, p, t, {
-    defender: () => over.defender ?? null, reducedMotion: over.reducedMotion, badges: over.badges, toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
+    defender: () => over.defender ?? null, previousT: over.previousT, reducedMotion: over.reducedMotion, badges: over.badges, toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
     hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }), muzzle: () => over.muzzle ?? null, ...(over.plane && { plane: typeof over.plane === 'function' ? over.plane : () => over.plane as Plane }),
   }, () => ({ x: 260, y: 200 }));
   return out;
@@ -534,4 +534,52 @@ it('fires a melee gun flash at contact, not before, and starts its smoke at the 
   // Far zoom still uses only the dust wave at contact, never a tongue.
   expect(has(203, 'table-tongue', muzzle)).toBe(true);
   expect(calls(shot, 203, { far: true, muzzle }).some((c) => c.name === 'drawImage' && keys.get(c.args[0]) === 'table-tongue')).toBe(false);
+});
+
+it('holds the ball on the struck side for one 30 Hz frame or two 60 Hz frames, including a skipped crossing', () => {
+  const p = plan({ shots: [shot('ball', { fieldCannon: true })] }), defender = { x: 275, y: 200 };
+  const balls = (t: number, previousT?: number) => calls(p, t, { defender, previousT }).filter(c => keys.get(c.args[0]) === 'table-ball');
+  for (const fps of [30, 60]) for (const phase of [0, 0.1, 0.75, 0.99]) {
+    const frames = Array.from({ length: 5 }, (_, i) => balls(1700 + (i + phase) * 1000 / fps)).flat();
+    expect(frames).toHaveLength(fps / 30);
+    for (const { args: a } of frames) {
+      expect(a[1] + a[3] / 2).toBeCloseTo(267.5);
+      expect(a[2] + a[4] / 2).toBeCloseTo(154 - 20 * 0.64);
+      expect(a[3] * 84 / 96).toBeCloseTo(6.7, 1);
+    }
+  }
+  expect(balls(1750, 1680)).toHaveLength(1);
+  expect(balls(1760, 1750)).toHaveLength(0);
+  expect(balls(1760, 0)).toHaveLength(0);
+});
+
+it('aims at the shield, rider, machine, ship or wall, leaving misses and unavailable defenders beside the base', () => {
+  const p = (at: Partial<FxShot>) => plan({ shots: [shot('ball', { fieldCannon: true, ...at })] });
+  const point = (at: Partial<FxShot>, opts: Parameters<typeof calls>[2]) => {
+    const a = calls(p(at), 1710, opts).find(c => keys.get(c.args[0]) === 'table-ball')!.args;
+    return [a[1] + a[3] / 2, a[2] + a[4] / 2];
+  };
+  for (const [kind, high] of [['Spearman', 20], ['Cavalry', 23], ['Tank', 13]] as const) {
+    for (const y of [170, 230]) {
+      const defender = { x: 275, y, kind };
+      expect(point({}, { defender })[1]).toBeCloseTo(y * 0.77 - high * 0.64);
+      expect(point({}, { defender, wet: true })[1]).toBeCloseTo(y * 0.77 - 9 * 0.64);
+      expect(point({ hit: false }, { defender })).toEqual(point({}, {}));
+    }
+  }
+  expect(point({ atCity: true }, {})[0]).toBeCloseTo(260 - 45 * 0.62);
+  expect(point({}, {})[0]).toBeCloseTo(260 - 45 * 0.36);
+});
+
+it('fans a compact burst from the hit and protects nearby badges', () => {
+  const p = plan({ shots: [shot('ball', { fieldCannon: true })] });
+  const dust = (badges: TableView['badges']) => calls(p, 1705, { defender: { x: 260, y: 200 }, badges })
+    .filter(c => keys.get(c.args[0])?.startsWith('table-air') && c.args[1] > 200);
+  const clouds = dust([]);
+  expect(clouds).toHaveLength(15);
+  for (const { args: a } of clouds.slice(0, 13)) {
+    expect(a[1] + a[3] / 2).toBeLessThan(252.5);
+    expect(Math.abs(a[2] + a[4] / 2 - 141.2)).toBeLessThan(2);
+  }
+  expect(dust([{ rect: { x: 229, y: 128, w: 42, h: 40 } }])).toHaveLength(0);
 });

@@ -7,7 +7,8 @@ import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, visibleAirAt, cachedSprite, dra
 import { airPlanImage } from '../unitArt';
 import { MACHINES } from './unitPoses';
 import type { Rect } from './compass';
-import type { Terrain } from '../types';
+import { unitClass } from '../data';
+import type { Terrain, UnitKind } from '../types';
 
 /** What goes up in flames where it lands. A stone, a ball and small shot only hit. */
 const BURSTS: ReadonlySet<ShotKind> = new Set(['shell', 'rocket', 'drone', 'bombs']);
@@ -20,7 +21,8 @@ export interface TableView extends FxView {
   /** The towns' plates: smoke thins out over them. */
   plates: readonly Rect[];
   /** The visible defender’s stand in world coordinates at the instant of the blow. */
-  defender?(c: FxClash): Pt | null;
+  defender?(c: FxClash | FxShot): (Pt & { kind?: UnitKind }) | null;
+  previousT?: number;
   badges?: readonly { rect: Rect }[];
   reducedMotion?: boolean;
 }
@@ -225,7 +227,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   // All round an explosion, or in a fan away from the attacker for a melee blow.
   const scatter = (share: number, away?: number) => away == null ? share * Math.PI * 2 : away + (share - 0.5) * 2.4;
   /** Puffs that set out from one place: each goes its own way out and up, quickly and then slower, swelling and thinning. Sizes in hexes. */
-  const air = (tone: Air, seed: number, t0: number, life: number, x: number, y: number, n: number, small: number, big: number, out: number, up: number, alpha: number, lean: Pt = STILL, away?: number, flash = false) => {
+  const air = (tone: Air, seed: number, t0: number, life: number, x: number, y: number, n: number, small: number, big: number, out: number, up: number, alpha: number, lean: Pt = STILL, away?: number, flash = false, guardBadges = false) => {
     const dt = t - t0;
     if (dt < 0 || dt > life * 1.2) return;
     for (let i = 0; i < n; i++) {
@@ -233,6 +235,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       if (k >= 1) continue;
       const a = scatter((i + rnd(seed, i * 5 + 2)) / n, away), e = 1 - (1 - k) ** 3, d = out * (0.5 + 0.5 * rnd(seed, i * 5 + 3)) * e * mark, h = up * (0.35 + 0.65 * rnd(seed, i * 5 + 4)) * (0.75 * e + 0.25 * k) * mark;
       const px = x + Math.cos(a) * d + lean.x * k * mark, py = y + Math.sin(a) * d * 0.55 - h + lean.y * k * mark, r = (small + (big - small) * easeOut(k)) * mark;
+      if (guardBadges && v.badges?.some(({ rect: b }) => px + r > b.x && px - r < b.x + b.w && py + r > b.y && py - r < b.y + b.h)) continue;
       const opacity = alpha * Math.min(1, dt / 40) * (1 - k) ** 1.2 * veil(px, py, r);
       const fleck = flash && tone !== 'water' && i === 0 && dt < 100;
       stamp(fleck ? glowSprite(seed % 3) : billow(tone, (seed + i) % 3), px, py, r, r, opacity);
@@ -292,9 +295,13 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   /** Something on its way from far away: no smaller than the eye can hold, and the light it leaves behind. Three arrows stand for a volley. They leave the
    *  weapon `held` one after another, and spread out on their way. Where nothing holds one, they start side by side over the middle of the hex. */
   const flying = (s: FxShot, a: Pt, b: Pt, held?: { tail?: boolean } | null) => {
-    const high = Math.hypot(b.x - a.x, b.y - a.y) * ARC[s.kind] * 4, volley = s.kind === 'arrows' || s.kind === 'bolts' ? s.kind : null;
+    const high = Math.hypot(b.x - a.x, b.y - a.y) * (s.fieldCannon ? 0.05 : ARC[s.kind]) * 4, volley = s.kind === 'arrows' || s.kind === 'bolts' ? s.kind : null;
     for (let j = 0; j < (volley ? 3 : 1); j++) {
       const k = (t - s.launch) / s.flight - j * 0.07, off = volley ? (j - 1) * hp * 0.2 : 0;
+      if (s.fieldCannon && holdBall(s)) {
+        const r = Math.max(1.8, hp * 0.11);
+        stamp(round(false), b.x, b.y, r, r, 1);
+      }
       if (k < 0 || k >= 1) continue;
       const path = (q: number) => { const out = off * (held ? 1 - (1 - q) ** 2 : 1); return { x: a.x + (b.x - a.x) * q + out * 0.5, y: a.y + (b.y - a.y) * q + out - high * q * (1 - q) }; };
       const p = path(k), r = Math.max(1.8, hp * 0.11), back = path(Math.max(0, k - 0.3)), long = Math.min(1, hp * 1.4 / (Math.hypot(p.x - back.x, p.y - back.y) || 1));
@@ -357,25 +364,39 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     air('smoke', seed, t0, 1150, x + dx * hp * 0.16 * size, y + dy * hp * 0.16 * size, size > 0.8 ? 10 : 6, 0.08 * size, 0.27 * size, 0.18 * size, 0.12, 0.8, { x: dx * 0.5 * size, y: dy * 0.5 * size - 0.12 });
   };
 
+  // The endpoint is also the origin of the burst. Hold it for one frame at 30 Hz or two at
+  // 60 Hz. If a slow frame skipped the hold, show it once as the flight crosses impact.
+  function holdBall(s: FxShot) {
+    const hit = s.launch + s.flight, last = v.previousT;
+    return t >= hit && (t < hit + 1000 / 30 || last != null && last >= s.launch && last < hit);
+  }
+
   function shot(s: FxShot) {
     const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
     const plane = s.kind === 'bombs' ? v.plane?.(s, 'striker', t) : undefined, solid = !!plane?.solid;
     // Bombs let go out of this seat's sight fall unseen, and the others all the way, wherever the aircraft goes meanwhile.
     const release = plane && v.plane?.(s, 'striker', s.launch), dropped = solid && release?.at, unseen = !!release && release.share <= 0;
+    const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1, sx = (b.x - a.x) / dist, sy = (b.y - a.y) / dist;
+    const target = s.fieldCannon && s.hit && !s.atCity ? v.defender?.(s) : null;
+    const height = on === 'water' ? 9 : target?.kind && MACHINES.has(target.kind) ? 13
+      : target?.kind && unitClass(target.kind) === 'Mounted' ? 23 : 20;
+    const struck = target && v.up(target, height);
+    const contact = struck ? { x: struck.x - sx * hp / 6, y: struck.y - sy * hp / 6 } : null;
     if (v.far) {
       // From the weapon, also where the piece stands beside the middle of its hex.
       const held = v.muzzle?.(s), out = held ?? { x: a.x, y: a.y - hp * 0.5 };
-      if (!unseen && (!solid || dropped)) flying(s, dropped || out, b, held);
+      if (!unseen && (!solid || dropped)) flying(s, dropped || out, contact ?? b, held);
       if (GUNPOWDER.has(s.kind)) speck('smoke', s.seed + 9, s.launch, 800, { x: out.x + (b.x - out.x) * 0.12, y: out.y + (b.y - out.y) * 0.12 + hp * 0.14 }, 3, 0.34, 0.2, 0.85);
       wave(on, s.seed, s.launch + s.flight, b, thick, s.hit && BURSTS.has(s.kind));
       return;
     }
-    const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1, sx = (b.x - a.x) / dist, sy = (b.y - a.y) / dist;
     // On screen, one unit of height at each end, and where its shadow falls. In between they change evenly enough.
     const rise = (p: Pt, g: Pt) => { const q = v.up(p, 10); return { x: (q.x - g.x) / 10, y: (q.y - g.y) / 10 }; };
     const shade = (p: Pt, g: Pt) => { const q = v.toScreen({ x: p.x + SHADE.x * 10, y: p.y + SHADE.y * 10 }); return { x: (q.x - g.x) / 10, y: (q.y - g.y) / 10 }; };
     const upA = rise(s.from, a), upB = rise(s.to, b), shA = shade(s.from, a), shB = shade(s.to, b);
-    const arc = ARC[s.kind] * Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y) + (s.kind === 'shot' ? 0 : 4), z0 = s.city ? WALL : HAND, z1 = s.atCity ? WALL * 0.6 : n > 1 || HEAVY.has(s.kind) ? 0 : CHEST;
+    const span = Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y);
+    const arc = s.fieldCannon ? 0.05 * span : ARC[s.kind] * span + (s.kind === 'shot' ? 0 : 4);
+    const z0 = s.city ? WALL : HAND, z1 = s.atCity ? WALL * 0.6 : n > 1 || HEAVY.has(s.kind) ? 0 : CHEST;
     // A shot leaves the weapon itself where the piece has one in its hands.
     const held = v.muzzle?.(s), slip = held ? { x: held.x - a.x - upA.x * z0, y: held.y - a.y - upA.y * z0 } : { x: 0, y: 0 };
     const mouth = { x: a.x + upA.x * z0 + slip.x, y: a.y + upA.y * z0 + slip.y };
@@ -400,8 +421,9 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       // Each missile leaves from across the shooter's figure (or along the wall) and lands across the target hex.
       const off = (rnd(s.seed, j + 12) - 0.5) * 2 * (s.city ? 0.42 : n > 1 && !held ? 0.22 : 0) * hp, bow = volley ? ((j * 2 + 1) / n - 1) * 0.3 * hp : 0, land = n > 1 ? 0.34 : 0.06, tall = arc * (0.9 + rnd(s.seed, j + 15) * 0.2);
       // One in three finds the piece itself: only the others are left standing in the ground.
-      const body = !!volley && s.hit && !s.atCity && j % 3 === 0, stop = body ? CHEST : z1;
-      const from = { x: -sy * off, y: sx * off }, about = (j + rnd(s.seed, j + 13)) / n * Math.PI * 2, wide = 0.42 + 0.3 * rnd(s.seed, j + 14), to = body ? { x: (rnd(s.seed, j + 13) - 0.5) * 0.16 * hp, y: 0 }
+      const body = !!volley && s.hit && !s.atCity && j % 3 === 0, stop = contact ? height : body ? CHEST : z1;
+      const from = { x: -sy * off, y: sx * off }, about = (j + rnd(s.seed, j + 13)) / n * Math.PI * 2, wide = 0.42 + 0.3 * rnd(s.seed, j + 14), to = contact ? { x: contact.x - b.x - upB.x * height, y: contact.y - b.y - upB.y * height }
+        : body ? { x: (rnd(s.seed, j + 13) - 0.5) * 0.16 * hp, y: 0 }
         // The rest go in round its base, so that it stays in sight between them. Bombs keep to its near side: their smoke would rise over its banner.
         : (volley || s.kind === 'bombs') && !s.atCity ? { x: Math.cos(about) * wide * hp, y: ((s.kind === 'bombs' ? Math.abs(Math.sin(about)) : Math.sin(about)) * wide * 0.62 + 0.06) * hp } 
         // A heavy one comes down beside the piece, on the side it came from, and against a town on the side that faces it: a ball or a stone at the wall itself.
@@ -416,9 +438,24 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       const path = (q: number) => { const p = ground(q, high(q), upA, upB), out = bow * 4 * q * (1 - q); return { x: p.x + slip.x * (1 - q) - sy * out, y: p.y + slip.y * (1 - q) + sx * out }; };
       const end = ground(1, 0, upA, upB);
       if (s.kind === 'rocket') trail(path, lj, fj);
-      if (HEAVY.has(s.kind)) {
-        const powder = BURSTS.has(s.kind);
-        burst(s.seed + j * 17, lj + fj, on, end.x, end.y, (s.kind === 'bombs' ? 0.85 : powder ? 1 : 0.8) * (s.atCity ? 1.25 : 1), powder, thick, { x: sx * (powder ? 0.08 : 0.3), y: 0 }, end.x < b.x ? -1 : 1);
+      if (s.fieldCannon && holdBall(s)) {
+        const p = path(1);
+        stamp(round(false), p.x, p.y, mark * 0.063, mark * 0.063, veil(p.x, p.y, mark * 0.063));
+      }
+      if (heavy && t >= lj + fj) {
+        if (s.fieldCannon && s.hit) {
+          const p = path(1), back = Math.atan2(-sy, -sx);
+          air(s.atCity ? 'stone' : 'earth', s.seed + 2, lj + fj, 520, p.x, p.y, 8, 0.08, 0.21, 0.4, 0.22, thick, STILL, back, false, true);
+          air('sunlit', s.seed + 1, lj + fj, 340, p.x, p.y, 5, 0.06, 0.16, 0.32, 0.17, thick, STILL, back, false, true);
+          if (target) {
+            const base = v.toScreen(target);
+            air(on, s.seed + 5, lj + fj, 360, base.x - sx * hp / 3, base.y - sy * hp / 3, 2, 0.032, 0.092, 0.1, 0.045, 0.58 * thick, STILL, back, false, true);
+          }
+        } else {
+          const powder = BURSTS.has(s.kind);
+          burst(s.seed + j * 17, lj + fj, on, end.x, end.y, (s.kind === 'bombs' ? 0.85 : powder ? 1 : 0.8) * (s.atCity ? 1.25 : 1), powder, thick, { x: sx * (powder ? 0.08 : 0.3), y: 0 }, end.x < b.x ? -1 : 1);
+        }
+        continue;
       }
       if (k >= 1) {
         const age = t - lj - fj;
@@ -459,8 +496,9 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         ctx.globalAlpha = 1;
         ctx.drawImage(img, p.x - w / 2, p.y + bob - h / 2, w, h);
       } else {
-        const r = mark * (s.kind === 'stone' ? 0.13 : s.kind === 'ball' ? 0.1 : s.kind === 'shell' ? 0.16 : 0.24);
-        stamp(softShadow(), under.x, under.y, hp * 0.16, hp * 0.08, 0.7);
+        const r = mark * (s.fieldCannon ? 0.063 : s.kind === 'stone' ? 0.13 : s.kind === 'ball' ? 0.1 : s.kind === 'shell' ? 0.16 : 0.24);
+        const shadow = hp * (s.fieldCannon ? 0.1 : 0.16);
+        stamp(softShadow(), under.x, under.y, shadow, shadow / 2, 0.7);
         if (s.kind === 'shell' || s.kind === 'rocket') {
           streak(path(Math.max(0, k - 0.12)), p, r * 0.42);
           if (s.kind === 'rocket') stamp(glowSprite(0), p.x - d.x * r, p.y - d.y * r, hp * 0.13, hp * 0.13, 0.95);

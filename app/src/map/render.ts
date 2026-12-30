@@ -60,7 +60,7 @@ export type { Camera } from './view';
 export { worldToScreen } from './view';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
-import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
+import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxShot, type FxUnitMotion, type Pt } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
 import { drawTableFx, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
@@ -329,7 +329,7 @@ export interface RenderInput {
   ghosts?: FxGhost[];
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
-  fx?: { plan: CombatPlan; t: number } | null;
+  fx?: { plan: CombatPlan; t: number; previousT?: number } | null;
   /** Idle life (idleLife.ts): glints on the water, at `time`. */
   idle?: boolean;
   /** Payoff moments (momentFx.ts) at `t` ms, and what the map holds back for them. */
@@ -1763,17 +1763,20 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const { solid, share, spot } = seenIn(plan, view, inp.flyers, of, which, t);
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
     };
-    const defender = (c: FxClash, gone = false) => {
-      if (!table || c.defender == null || !inp.modeledUnits || !gone && !inp.modeledUnits.has(c.defender)) return null;
+    const defender = (c: FxClash | FxShot, gone = false) => {
+      if (!table || !inp.modeledUnits) return null;
+      if ('defender' in c && (c.defender == null || !gone && !inp.modeledUnits.has(c.defender))) return null;
       const posed = contactPlace(inp, c, 'defender');
-      return posed && table.board.stand(cam, w, h, posed);
+      if (!posed) return null;
+      const stand = table.board.stand(cam, w, h, posed);
+      return posed.kind ? { ...stand, kind: posed.kind } : stand;
     };
     const fell = (d: FxDeath) => {
       // Landing dust starts on the same stand as the blow. Smoke can outlast the model.
       const blow = table && d.atContact && plan.clashes.find(c => c.defender === d.unit.id && c.t === d.t);
       return (blow && defender(blow, inp.fx!.t >= d.t + fallTimes(plan).gone)) || deathPos(plan, d);
     };
-    if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion, defender,
+    if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion, defender, previousT: inp.fx.previousT,
       ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;

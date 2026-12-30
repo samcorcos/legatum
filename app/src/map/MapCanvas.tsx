@@ -235,6 +235,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const tableStill = () => motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled);
   // The last frame's own time: what sets off between two frames has moved by the next.
   const frameAt = useRef(0);
+  const lastTableFx = useRef<RenderInput['fx']>(null);
   const size = useRef({ w: 800, h: 600, dpr: 1 });
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
@@ -1727,6 +1728,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, modeledWonders, flyers, paintedUnits, paintedWoods, ruinsOnTheirWay } = input;
         standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, modeledWonders, flyers, paintedUnits, paintedWoods, ruinsOnTheirWay } : null;
       } else if (underlay) Object.assign(input, standing.current);
+      // Only a presented frame counts when checking whether the shot crossed impact between frames.
+      if (underlay && input.fx && lastTableFx.current?.plan === input.fx.plan) input.fx.previousT = lastTableFx.current.t;
+      lastTableFx.current = underlay ? input.fx : null;
       const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
       if (!overlayOnly) {
         if (!underlay) retired3d.current = false;
