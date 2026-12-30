@@ -29,7 +29,7 @@ SCALE = sizes.MEASURE["rockets"][1]
 # Metres.
 R, HALF, TRACK = 0.63, 0.185, 1.0  # a wheel's radius, half its width, how far out its middle is
 AXLES = (2.475, -1.075, -2.475)
-HUB = [(0.6 * R, 0.15), (0.53 * R, 0.07), (0.36 * R, 0.08), (0.33 * R, 0.17), (0.2 * R, 0.2), (0.17 * R, 0.26), (0, 0.27)]
+HUB = [(0.6 * R, 0.15), (0.53 * R, 0.07), (0.36 * R, 0.08), (0.33 * R, 0.17), (0.2 * R, 0.2), (0.17 * R, 0.21), (0, 0.22)]
 PIVOT, RISE = np.array([0, -2.95, 2.1]), 33  # what the tubes turn about, and how far they are raised as it stands
 ACROSS, UP, BORE = 0.163, 0.172, 0.068
 TAIL, LIP, FRONT, LOW = -0.55, 1.5, 2.45, 0.2  # along the tubes from the pivot: the ends of the case and the mouths; the lowest row
@@ -119,7 +119,7 @@ def cab(b, fine):
         side.box((0.05, 0.05, 0.5), (0.885, COWL - 0.38, 2.3), fine, turn=turned(1, -9))
         # The mirror on its long arm.
         side.box((0.2, 0.025, 0.025), (1.06, COWL - 0.02, 2.17), fine, "steel", 0.006, turned(1, -25))
-        side.box((0.17, 0.04, 0.29), (1.2, COWL, 2.34), fine, "paint", 0.02)
+        side.box((0.17, 0.04, 0.29), (1.135, COWL, 2.34), fine, "paint", 0.02)
     both(b, side)
     b.box((0.06, 0.07, 0.52), (0, COWL - 0.13, 2.3), fine, turn=turned(0, lean))
     # The air intake on the right front corner, a pipe under a mushroom.
@@ -237,17 +237,17 @@ def chassis(b, lid, fine):
             b.round([(0, -0.24), (0.24, -0.1), (0.24, 0.1), (0, 0.24)], 8, (0, y, R), AHEAD, "dark")
     side = Metres()
     f = [(1.45, 0.7), (1.56, 0.92), (1.74, 1.27), (1.86, 1.43), (2.02, 1.52), (2.2, 1.55), (3.06, 1.52), (3.2, 1.49), (3.26, 1.44), (3.28, 1.39)]
-    side.take(guard(f if fine else [f[k] for k in (0, 2, 4, 5, 7, 9)], 0.57, 1.3, fine))
+    side.take(guard(f if fine else [f[k] for k in (0, 2, 4, 5, 7, 9)], 0.57, 1.22, fine))
     r = [(-3.46, 0.78), (-3.42, 1.05), (-3.25, 1.35), (-3.0, 1.53), (-2.75, 1.58), (-0.72, 1.58), (-0.45, 1.5), (-0.25, 1.28)]
-    side.take(guard(r if fine else [r[k] for k in (0, 2, 4, 5, 7)], 0.5, 1.3, fine, 0.1))
+    side.take(guard(r if fine else [r[k] for k in (0, 2, 4, 5, 7)], 0.5, 1.22, fine, 0.1))
     # The plate under the front mudguard, with the headlamp set back in it.
-    side.box((0.62, 0.05, 0.42), (0.92, 3.1, 1.24), fine, chart="front")
+    side.box((0.60, 0.05, 0.42), (0.92, 3.1, 1.24), fine, chart="front")
     lamp(side, (0.86, 3.16, 1.23), 0.125, fine)
     if fine:
         side.box((0.09, 0.05, 0.07), (1.13, 3.14, 1.29), fine, "red", 0.02, chart="front")
         side.box((0.14, 0.05, 0.1), (1.12, -3.47, 0.98), fine, "red", 0.02, chart="rear")
         # The flap behind the last wheel.
-    side.box((0.42, 0.04, 0.34), (1.05, -3.45, 0.72), fine, "dark", chart="black")
+    side.box((0.42, 0.04, 0.34), (1.01, -3.45, 0.72), fine, "dark", chart="black")
     # Two steps under the door, in a shaped skirt.
     side.box((0.34, 0.68, 0.4), (0.8, 1.44, 0.96), fine, taper=(1, 1))
     side.box((0.3, 0.62, 0.05), (1.02, 1.4, 0.74), fine)
@@ -255,10 +255,10 @@ def chassis(b, lid, fine):
         side.box((0.16, 0.62, 0.045), (0.98, 1.4, 0.96), fine)
     if whole:
         for y in np.arange(-2.7, -0.7, 0.34):
-            side.box((0.02, 0.03, 0.05), (1.3, y, 1.53), fine, "steel", 0.008)
+            side.box((0.02, 0.03, 0.05), (1.22, y, 1.53), fine, "steel", 0.008)
     both(b, side)
     # The bumper stands well ahead of the grille, with its hooks above it.
-    b.box((2.5, 0.12, 0.26), (0, 3.49, 1.02), fine, bevel=0.03)
+    b.box((2.42, 0.12, 0.26), (0, 3.49, 1.02), fine, bevel=0.03)
     for s in (-1, 1):
         b.box((0.1, 0.4, 0.14), (s * 0.41, 3.25, 1.0), fine, "dark")
         if fine:
@@ -288,17 +288,18 @@ def chassis(b, lid, fine):
     # The fuel tank on the left with two straps, the battery box on the right.
     n = NEAR if fine == NEAR else fine
     drum = plan(0, 0.33, -0.24, 0.24, 0.09, n)[:, [1, 0]]
-    b.loft([np.column_stack([0.93 + drum[:, 1], np.full(len(drum), y), 0.93 + drum[:, 0]]) for y in (-0.38, 0.92)][::-1], crease=50, wrap=True, ends=(True, True))
+    b.loft([np.column_stack([0.87 + drum[:, 1], np.full(len(drum), y), 0.93 + drum[:, 0]]) for y in (-0.38, 0.92)][::-1], crease=50, wrap=True, ends=(True, True))
     for y in (-0.05, 0.6) if fine else ():
-        b.loft([np.column_stack([0.93 + drum[:, 1] * 1.04, np.full(len(drum), y + d), 0.93 + drum[:, 0] * 1.05]) for d in (0.03, -0.03)], "steel", 50, True)
+        b.loft([np.column_stack([0.87 + drum[:, 1] * 1.04, np.full(len(drum), y + d), 0.93 + drum[:, 0] * 1.05]) for d in (0.03, -0.03)], "steel", 50, True)
     if whole:
         b.round([(0.08, 0), (0.08, 0.05), (0, 0.06)], 12, (1.0, 0.75, 1.17), mat="steel")
-    b.box((0.62, 0.78, 0.5), (-0.95, 0.1, 0.93), fine)
-    b.box((0.4, 0.4, 0.2), (-0.92, 0.72, 0.86), fine)
+    b.box((0.58, 0.78, 0.5), (-0.92, 0.1, 0.93), fine)
+    if fine:
+        b.box((0.4, 0.4, 0.2), (-0.92, 0.72, 0.86), fine)
     if whole:
         # Its lid is pressed in a cross.
         for t in (-32, 32):
-            b.box((0.02, 0.8, 0.03), (-1.265, 0.1, 0.93), fine, bevel=0.008, turn=turned(0, t))
+            b.box((0.02, 0.8, 0.03), (-1.215, 0.1, 0.93), fine, bevel=0.008, turn=turned(0, t))
     # The spare wheel stands upright behind the cab.
     spare(b, fine)
     cab(b, fine)
@@ -553,29 +554,24 @@ def poses():
     first, count = ROWS["fall"]
     for i in range(count):
         t = i / (count - 1)
-        # The blast lifts it and springs the hood; the front right tyre is gone, so it sags onto that corner while the tubes drop
-        # askew. The map fades a lost machine from a third of the way on, so most of this is over by the middle.
-        jump = 1.3 * math.sin(math.pi * min(t / 0.24, 1))
-        heel = 3 * ease(t, 0, 0.1) - 9 * ease(t, 0.1, 0.38) + 1.3 * sway(np.array(t - 0.38), 3, 7)
-        nose = 2.5 * ease(t, 0, 0.1) - 5.5 * ease(t, 0.1, 0.4) + 0.9 * sway(np.array(t - 0.4), 3, 7)
-        truck = spin(0, nose, seat, [0, 0, jump - 0.15 * ease(t, 0.2, 0.4)]) @ spin(1, heel, seat)
-        put(first + i, truck, 4 * ease(t, 0, 0.1) - 40 * ease(t, 0.1, 0.44) + 3 * sway(np.array(t - 0.44), 3, 8))
-        askew = spin(2, 9 * ease(t, 0.08, 0.44), pivot) @ spin(1, -5 * ease(t, 0.15, 0.46), pivot)
-        out[first + i, TUBES:ROLLS] = truck @ askew @ np.linalg.inv(truck) @ out[first + i, TUBES:ROLLS]
-        # The hood flies up past its stay, falls back on it and hangs a little crooked.
-        out[first + i, HOOD] = truck @ spin(2, 4 * ease(t, 0.02, 0.2), hinge) @ spin(0, 66 * ease(t, 0, 0.17) - 12 * ease(t, 0.17, 0.4) + 4 * sway(np.array(t - 0.4), 3, 7), hinge)
+        # The blast lifts the whole truck. The front right tyre bursts on landing. The rack drops about its own bearings,
+        # with a short rebound, while the bonnet springs open on the hinge under the windscreen.
+        jump = 1.12 * math.sin(math.pi * min(t / 0.24, 1))
+        flat = ease(t, 0.12, 0.36)
+        heel = 3 * ease(t, 0, 0.1) - 8 * flat + 1.3 * sway(t - 0.36, 3, 7)
+        nose = 2.5 * ease(t, 0, 0.1) - 4.75 * flat + 0.9 * sway(t - 0.36, 3, 7)
+        truck = spin(0, nose, seat, [0, 0, jump - 0.2 * flat]) @ spin(1, heel, seat)
+        put(first + i, truck, 4 * ease(t, 0, 0.1) - 35 * ease(t, 0.1, 0.44) + 3 * sway(t - 0.44, 3, 8))
+        out[first + i, HOOD] = truck @ spin(0, 54 * ease(t, 0, 0.17) - 24 * ease(t, 0.17, 0.4) + 4 * sway(t - 0.4, 3, 7), hinge)
         for k in range(6):
-            x, y = TRACK * (1, -1)[k % 2], AXLES[k // 2]
-            flat = float(ease(t, 0.04, 0.3))
-            foot = np.array([x, y, 0]) * SCALE + low
-            if k == BURST:
-                # Its rim comes down on the crushed tyre, which spreads, and the wheel is knocked aside.
-                spread = np.eye(4)
-                spread[0, 0] = 1 + 0.2 * flat
-                spread[0, 3] = -0.2 * flat * foot[0]
-                out[first + i, ROLLS + k] = spin(2, 13 * flat, foot, [0, 0, -1.15 * flat]) @ spin(1, -6 * flat, foot) @ spread
-            else:
-                out[first + i, ROLLS + k] = spin(1, (3, 0, 1, -2, 0, -2)[k] * flat, foot, [0, 0, -0.12 * flat])
+            hub = np.array([TRACK * (1, -1)[k % 2], AXLES[k // 2], R]) * SCALE + low
+            # The wheels follow their axles in the air. On landing the springs take up the difference in height.
+            at = truck[:3, :3] @ hub + truck[:3, 3]
+            squash = 0.45 * flat if k == BURST else 0
+            at[2] += flat * (hub[2] - R * SCALE * squash - at[2])
+            wheel = np.diag([1 + 0.3 * squash, 1, 1 - squash, 1])
+            wheel[:3, 3] = at - wheel[:3, :3] @ hub
+            out[first + i, ROLLS + k] = wheel
 
     first, count = ROWS["idle"]
     for i in range(count):
