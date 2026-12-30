@@ -129,7 +129,7 @@ pub(crate) fn add(state: &mut GameState, p: PlayerId, kind: SupplyKind, amount: 
 }
 
 /// The first rules with stockpiles.
-pub const SINCE_RULES: u64 = 200;
+pub const SINCE_RULES: u64 = 201;
 
 /// Stockpiles for a position saved before there were any (tooling and test positions; the game
 /// refuses old saves): what its builds in progress set aside, and ten turns of deposit income,

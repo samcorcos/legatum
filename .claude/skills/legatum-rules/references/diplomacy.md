@@ -234,7 +234,7 @@ says whether it is on.
   The AI (`crates/ai/src/deals.rs`) values GPT at an **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`), tracks cumulative same-turn
   commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
   visible `gpt_deals` during search determinization.
-- **Strategic resources & standalone Trade (rules 107, #1008; lumps since rules 200, #4200).** `TreatyKind::Trade` allows standalone
+- **Strategic resources & standalone Trade (rules 107, #1008; lumps since rules 201, #4200).** `TreatyKind::Trade` allows standalone
   deals between met living teams not at War (at least one non-zero Gold, GPT, Food or resource term; no diplomatic-state
   change; 5-turn `DEAL_OFFER_COOLDOWN_TURNS` on rejection). `Order::ProposeTreaty::resources` and `PeaceProposal::resources`
   (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE` = 999 either way) move a lump of a raw strategic
