@@ -154,8 +154,9 @@ const streakSprite = () => cachedSprite('table-streak', (g) => {
 });
 /** How many a volley shows here, how long one is (hexes), and how long it stays in the ground (ms). */
 const VOLLEY = { arrows: { n: 9, wall: 12, gap: 18, long: 0.43 }, bolts: { n: 5, wall: 7, gap: 30, long: 0.36 } }, STANDS = 950;
-/** How long after his death a man's body is on the ground (ms): the fall itself comes from unitPoses.ts. */
-const LANDS = 430;
+// The same landing poses on the two fall clocks. In unitPoses, k + k(1-k)² reaches
+// 430/700 at 340 ms for people and horses, and 260/700 at 164 ms for machines.
+const LANDS = { body: 430, machine: 260 }, MELEE_LANDS = { body: 340, machine: 164 };
 
 const glintSprite = () => cachedSprite('table-glint', (g) => { washDab(g, 48, 48, 44, 40, '255,238,196', 0.5); washDab(g, 48, 48, 17, 15, '255,253,244', 0.95); });
 // The spearhead and its brief steel underside share the glint's one draw.
@@ -568,7 +569,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       thrown('wood', d.seed + 3, d.t + 120, p.x, p.y, 0.45, 5);
       return;
     }
-    const lands = d.t + (machine ? 260 : LANDS);
+    const lands = d.t + (d.atContact ? MELEE_LANDS : LANDS)[machine ? 'machine' : 'body'];
     air(on, d.seed + 2, lands, machine ? 900 : 480, p.x, p.y + hp * 0.06, machine ? 9 : 14, 0.09, machine ? 0.23 : 0.27, machine ? 0.6 : 0.8, 0.1, machine ? 0.75 : 1);
     thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, machine ? 9 : 5, !machine);
     if (!machine) return;

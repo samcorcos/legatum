@@ -19,7 +19,9 @@ The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/sr
 - **It fades where it lies, all of it at once,** with its stand, as an aircraft does that leaves the air. Nothing is left over to stick out.
   Its shadow goes a little sooner, so that no dark patch shows through it.
   This replaces sinking (`27-3d-fallen-pieces-go-under.md`) for all but boats, which still go down into the sea, and siege gear.
-- **The banner fades with the body.** It is already half gone when the body lands.
+- **Dust rises at the same landing pose.** After a fatal melee hit this is 340 ms for people and horses and 164 ms for machines.
+  Other falls keep their respective delays of 430 and 260 ms.
+- **The banner fades with the body.** It is half gone by the end of the fall.
 - **The winner recovers while the loser falls.** The thrust stays extended for about a quarter second. He draws the weapon back until
   about a quarter of the body remains, then walks the last half hex. If another order follows sooner, he leaves time for it.
 - **No turn is longer.** Playback already ran 1.8 s past the last death. The next fight of a queue starts as before, 0.90 s after a fatal melee blow and as
