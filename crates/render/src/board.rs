@@ -396,6 +396,8 @@ struct Pose {
     rolled: f32,
     /// After a win the page counts individual steps, even for a pack taking two per hex.
     advancing: bool,
+    /// Milliseconds left until a blow interrupts this road.
+    closing: Option<f32>,
     /// Number of steps on this road.
     steps: f32,
     fade: f32,
@@ -446,9 +448,10 @@ impl Pose {
         });
         let clip = if air.is_some() { clip - ALOFT } else { clip };
         let advancing = clip == 6.; // 5 is also a strike. Air clips start at 8.
+        let closing = (clip == 7.).then_some(rolled);
         let (clip, share) = match clip {
             0. => (None, 0.),
-            1. | 6. if total > 0. && air.is_none() => (Some("march"), done / total),
+            1. | 6. | 7. if total > 0. && air.is_none() => (Some("march"), done / total),
             2. | 5. => (Some("strike"), done),
             3. => (Some("hit"), done),
             4. => (Some("fall"), done),
@@ -462,8 +465,9 @@ impl Pose {
             turned: turned.clamp(0., 1.),
             clip,
             share: share.clamp(0., 1.),
-            rolled,
+            rolled: if closing.is_some() { 0. } else { rolled },
             advancing,
+            closing,
             steps: total,
             fade: fade.clamp(0., 1.),
             gear: [gear_x, gear_y],
@@ -475,7 +479,9 @@ impl Pose {
 
     /// Match the road clock before computing either the bridge lift or the pose shared by the figure and its shadow.
     fn for_gait(mut self, gait: Option<&march::Gait>) -> Self {
-        if self.advancing && gait.is_some_and(|g| g.feet.first().is_some_and(|f| f.twice)) {
+        if !gait.is_some_and(|g| g.feet.first().is_some_and(|f| f.twice)) {
+            self.closing = None;
+        } else if self.advancing {
             self.steps *= 0.5;
         }
         self
@@ -2649,6 +2655,7 @@ impl Board {
                     // A pack that says how it walks has said how many steps that is.
                     let bones = if gait.is_some() { 0 } else { loaded.bones };
                     let (phase, rest) = march::step(p.share, steps, bones);
+                    let rest = p.closing.map_or(rest, |ms| march::close(rest, ms));
                     blend[0] = rest;
                     if let Some(idle) = loaded.idle {
                         blend = idle.under(unit.id, self.drawn, rest);
@@ -3612,6 +3619,14 @@ mod tests {
                 "{piece}"
             );
         }
+        let mut close = walk;
+        close[6] = 7.;
+        let ending = Pose::read(&close).unwrap();
+        assert_eq!(
+            (ending.clip, ending.closing, ending.rolled),
+            (Some("march"), Some(99.), 0.)
+        );
+        assert_eq!(ending.for_gait(None).closing, None);
         advance[6] += ALOFT;
         assert!(Pose::read(&advance).is_none());
         for (i, bad) in [
@@ -3619,7 +3634,7 @@ mod tests {
             (0, -1.),
             (1, 0.5),
             (2, f32::NAN),
-            (6, 7.),
+            (6, 7.5),
             (8, 0.),
         ] {
             let mut row = walk;

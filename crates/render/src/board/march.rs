@@ -253,6 +253,11 @@ pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
     (0.0625 + 0.5 * steps * share, (255. * rest).round() as u8)
 }
 
+/// A blow can start in mid-step. Keep the existing idle blend and ease what remains of the walk back to rest.
+pub fn close(rest: u8, ms: f32) -> u8 {
+    255 - (f32::from(255 - rest) * relief::smooth(0., 210., ms)).round() as u8
+}
+
 /// The packs walk on a treadmill. Keep their swing, but bring each chain back
 /// to its planted pose for support. Do this once, before uploading the poses.
 /// The gun has two extra bones ahead of its crew, the rider one fewer ahead
@@ -608,6 +613,56 @@ mod tests {
         let (first, count) = (usize::from(march.first), usize::from(march.count));
         let walk = &all[first..first + count];
         let foot = |f: &Foot| f.bones[0];
+
+        // A hit on the march used to put the Scout's feet back under him in a single frame (18 px).
+        // Check the approach as well as that last frame. East at 1.25x, 30 Hz, with eight frame offsets.
+        if gait.feet[0].twice {
+            let screen = |v: DVec3| {
+                let (s, c) = 50_f64.to_radians().sin_cos();
+                let f = 500. / 19.8_f64.to_radians().tan();
+                glam::dvec2(v.y, -v.x * s - v.z * c) * (f / (f / 1.25 + v.x * c - v.z * s))
+            };
+            let level = pack.models.values().next().unwrap().levels.last().unwrap();
+            for k in gait.feet.iter().map(foot) {
+                let soles: Vec<_> = level
+                    .corners
+                    .clone()
+                    .map(|i| i as usize)
+                    .filter(|&i| {
+                        share(&b.holds[i], &[k]) == 255 && pack.corners[i].position[2] < 3.802
+                    })
+                    .map(|i| DVec3::from(pack.corners[i].position.map(f64::from)))
+                    .collect();
+                assert!(!soles.is_empty(), "{name} foot {k}");
+                let standing = all[usize::from(idle.first)][k];
+                for end in [225., 250., 300., 375., 425.] {
+                    for offset in 0..8 {
+                        let mut last = standing;
+                        for tick in 0..=14 {
+                            let left = (tick as f32 - offset as f32 / 8.).max(0.) * 1000. / 30.;
+                            let (phase, rest) = step((end - left).max(0.) / 500., 1., 0);
+                            let ([a, b], part) = march.at(phase);
+                            let weight = f64::from(close(rest, left)) / 255.;
+                            let (a, b) = (all[usize::from(a)][k], all[usize::from(b)][k]);
+                            let t = f64::from(part) / 255.;
+                            let now = (
+                                (a.0 * (1. - t) + b.0 * t) * (1. - weight) + standing.0 * weight,
+                                a.1.lerp(b.1, t).lerp(standing.1, weight),
+                            );
+                            for p in &soles {
+                                let px = screen(last.0 * *p + last.1)
+                                    .distance(screen(now.0 * *p + now.1));
+                                assert!(
+                                    px < 5.,
+                                    "{name} foot {k}, interrupted at {end} ms: {px} px"
+                                );
+                            }
+                            last = now;
+                        }
+                    }
+                }
+            }
+        }
 
         for (i, row) in walk.iter().enumerate() {
             for k in gait.feet.iter().map(foot) {

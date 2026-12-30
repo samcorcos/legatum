@@ -79,7 +79,7 @@ function player() {
   };
 }
 const one = (input: RenderInput, id: number) => player().show(input).get(id);
-const REST = 0, WALK = 1, STRIKE = 2, HIT = 3, FALL = 4, ADVANCE = 6;
+const REST = 0, WALK = 1, STRIKE = 2, HIT = 3, FALL = 4, ADVANCE = 6, CLOSE = 7;
 
 /** Nobody fights: a quiet map, with whoever is walking. */
 function quiet(change: (view: RenderInput['view']) => void = () => {}) {
@@ -1757,6 +1757,26 @@ it('leaves a winner on the water his own times, as the turn is planned', () => {
       if (dt >= 250 && dt < 938) expect(row.progress, name).toBeCloseTo(0.48 + 0.52 * (dt - 250) / 688, 3);
       if (dt < 1438) expect(row.turned, name).toBe(1);
     }
+  }
+});
+
+it('closes the stride before a blow cuts an ordinary march short, without moving the blow', () => {
+  for (const kind of ['Scout', 'Cuirassier', 'FieldCannon']) for (const attacks of [true, false]) {
+    const p = plan(), path = [pt(33), pt(34)];
+    p.shots = [];
+    p.moves.set(1, [{ t0: 1000, t1: 1500, path, from: path[0]!, to: path[1]! }]);
+    // Strike gives way to the wind-up 45% of a hex before contact. A hit takes over at contact.
+    p.clashes = [{ ...p.clashes[0]!, attacker: attacks ? 1 : 9, defender: attacks ? 9 : 1, t: attacks ? 1475 : 1250 }];
+    const f = frame(p, 0, v => { v.units[0] = unit(1, kind, 0, 34); });
+    const row = (t: number) => one(f.at(t), 1)!;
+    expect(row(1039).clip).toBe(WALK);
+    for (const t of [1040, 1200, 1249]) {
+      const r = row(t);
+      expect(r.clip).toBe(kind === 'Scout' ? CLOSE : WALK);
+      if (kind === 'Scout') expect([r.rolled, r.total]).toEqual([1250 - t, 1]);
+    }
+    expect(row(1250).clip).toBe(attacks ? STRIKE : HIT);
+    if (attacks) expect(row(1475).progress).toBeCloseTo(.35);
   }
 });
 

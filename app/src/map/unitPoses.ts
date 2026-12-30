@@ -16,7 +16,7 @@ import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './u
 export interface Walk { path: readonly Hex[]; share: number; elapsed: number }
 
 /** crates/render/src/board.rs, `Pose::read`. */
-const enum Clip { Rest, Walk, Strike, Hit, Fall, Advance = 6 }
+const enum Clip { Rest, Walk, Strike, Hit, Fall, Advance = 6, Close = 7 }
 /** Added to the clip of an aircraft in the air, which has no stand. Its height is where the others have what they walk, and its bank where they have how far. */
 const ALOFT = 8;
 const IN_THE_AIR: Record<AirSpot['clip'], Clip> = { cruise: Clip.Rest, strike: Clip.Strike, fall: Clip.Fall };
@@ -1027,10 +1027,23 @@ export function unitPoser() {
         settling ||= !!m.eases || !fallen && facing === undefined && m.turn > 0 || !!heavy && (!!heavy.rises || heavy.puffs.length > 0) || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         const lean = leaning(own, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
+        let sent: Clip = clip, rolled = m.rolled;
+        if (clip === Clip.Walk && giveOf(base.piece) === 1 && !water) {
+          // A foot soldier counts individual steps after a win. Only the pack knows how many it takes per hex.
+          if (leg ? wait?.strike && t >= wait.until : turning) sent = Clip.Advance;
+          else if (step) {
+            // His next blow can cut a road short. Close the stride before it takes over, without moving the blow.
+            // A man on foot has no wheels. Send the remaining milliseconds in their place.
+            let stop = ends;
+            for (const beat of own) {
+              const at = starts(beat, steps);
+              if (at > t && at < stop) stop = at;
+            }
+            if (stop < ends && stop - t <= 210) { sent = Clip.Close; rolled = stop - t; }
+          }
+        }
         rows.push(index, home, x, y, heavy ? short(heavy.way) : m.facing, heavy ? Number(m.turn > 0) : smooth(m.turn),
-          // A foot soldier counts individual steps after a win. Only the loaded pack knows how many it takes per hex.
-          clip === Clip.Walk && (leg ? wait?.strike && t >= wait.until : turning) && giveOf(base.piece) === 1 && !water ? Clip.Advance : clip,
-          clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
+          sent, clip === Clip.Walk ? progress : clamp(progress), total, rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
         places.set(u.id, { x, y, home });
       });
       memory = next;
