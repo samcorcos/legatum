@@ -1179,6 +1179,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const enemy = view.players.find((p) => p.id === city.occupied_from)?.team;
   const held = isOccupied(city) && city.owner === view.me;
   const province = held || city.owner !== view.me ? undefined : provinceOf(view, city.id);
+  const factoryBlocker = province && industryMode && !(producing?.kind === 'Building' && producing.building === 'Factory') && listOptions.find((o) => o.item.kind === 'Building' && o.item.building === 'Factory')?.resource_blocker;
   const next = province ? governorNext(view, city, orders, queue) : null;
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   const nowBlock = <>
@@ -1348,6 +1349,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
         <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
         <FocusPicker province={province} orders={orders} disabled={observerActive || view.finished} />
+        {factoryBlocker && <p className="queue-empty">The governor skips the Factory. <Amounts text={factoryBlocker} /></p>}
       </section>}
       {!held && nowBlock}
 

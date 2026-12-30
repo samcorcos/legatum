@@ -209,7 +209,7 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   const rank = (order: SpendOrder, index: number): [number, number] => [phase(order), order.type === 'UpgradeAircraft' ? order.plane : index];
   const earlier = (ap: number, an: number, bp: number, bn: number) => ap < bp || (ap === bp && an < bn);
 
-  const rows = withReserves(view, orders, rejected);
+  let rows: Stock = view.stockpiles ?? [];
   const moves: Move[] = [];
   const pay = (order: SpendOrder, index: number, kinds: readonly SupplyKind[]) => {
     const [p, at] = rank(order, index);
@@ -380,6 +380,7 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   };
   orders.forEach((o, i) => {
     if (rejected.has(i)) return;
+    if (o.type === 'SetReserve') rows = rows.map((s) => s.kind === o.kind ? { ...s, keep: o.keep } : s);
     if (o.type === 'BuyItem' || o.type === 'BuyTile') {
       const finishes = o.type === 'BuyItem' && isConstructedItem(o.item) && sameItem(effectiveProducing.get(o.city) ?? null, o.item);
       payLate(o, i, finishes);
@@ -435,6 +436,7 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     .forEach(({ order, index }) => payLate(order, index));
 
   const gold = remaining;
+  rows = withReserves(view, orders, rejected);
   const stock = stockAfter();
   /** Gold and stockpiles when this action pays, after the queued ones that pay first. */
   const before = (order: SpendOrder, index = orders.length) => {
@@ -492,7 +494,7 @@ function liveShortage(view: PlayerView, city: CityView, option: ProductionOption
   const building = view.cities.flatMap((c) => (c.owner !== view.me || (credit.start && c.id === city.id) ? [] : [c.detail?.producing ?? null]));
   const before = given(withWorks(view, view.stockpiles ?? [], building), start, false);
   const after = given(withWorks(view, pending.stock, pending.otherWorks(credit.now ? city.id : null, credit.own)), now, credit.own !== undefined);
-  if (after.every((s, i) => freeStock(s) === freeStock(before[i]!) && s.works_take === before[i]!.works_take && s.comes_in === before[i]!.comes_in)) return base;
+  if (after.every((s, i) => s.keep === before[i]!.keep && freeStock(s) === freeStock(before[i]!) && s.works_take === before[i]!.works_take && s.comes_in === before[i]!.comes_in)) return base;
   return materialShortage(after, kinds) ?? inputShortage(after, inputs);
 }
 

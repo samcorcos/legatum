@@ -31,11 +31,11 @@ export function materialShortage(stock: readonly StockpileView[], kinds: readonl
 }
 
 /**
- * Whether new works have an input: what comes in each turn, or what is free above `KEPT`, is more than the other works
+ * Whether new works have an input: what comes in each turn, or what is free above the amount kept, is more than the other works
  * take (core `stockpile::has_input`).
  */
 function hasInput(s: StockpileView): boolean {
-  return Math.max(freeStock(s) - KEPT, s.comes_in ?? 0) > (s.works_take ?? 0);
+  return Math.max(freeStock(s) - s.keep, s.comes_in ?? 0) > (s.works_take ?? 0);
 }
 
 /**
@@ -46,8 +46,8 @@ export function inputShortage(stock: readonly StockpileView[], inputs: readonly 
   const short = stock.find((s) => inputs.includes(s.kind) && !hasInput(s));
   if (!short) return null;
   return short.works_take
-    ? `Needs more ${short.kind}: your other buildings take ${short.works_take} a turn. ${short.hint}`
-    : `Needs more than ${KEPT} ${short.kind}: you have ${Math.max(0, freeStock(short))} free. ${short.hint}`;
+    ? `Needs more ${short.kind}: your other buildings take ${short.works_take} a turn. You keep ${short.keep} ${short.kind}. ${short.hint}`
+    : `Needs more than ${short.keep} ${short.kind}: you have ${Math.max(0, freeStock(short))} free. Your buildings only use ${short.kind} above ${short.keep}. ${short.hint}`;
 }
 
 /** The material a refusal is short of: "Needs 10 Steel: you have 4…", "Needs more than 10 Steel: you have 4…" and "Needs more Steel: your other buildings take 1…" give Steel. Null for any other refusal. */

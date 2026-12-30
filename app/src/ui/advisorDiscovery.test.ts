@@ -324,7 +324,7 @@ describe('feature discovery', () => {
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe(saves('Steel'));
     for (const reason of ['Needs more than 10 Niter: you have 4 free. How to earn Niter.', 'Needs more Niter: your other buildings take 2 a turn. How to earn Niter.'])
       expect(why('Niter', reason, false, { kind: 'Building', building: 'MunitionsWorks' }))
-        .toBe('A Munitions Works uses Niter every turn. Earn more first.');
+        .toBe('Your buildings only use Niter above 10. You can lower that amount or wait for more.');
   });
 
   it('teaches raising what buildings leave when more waits for a resource than they leave', async () => {
