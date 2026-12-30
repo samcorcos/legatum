@@ -294,7 +294,9 @@ fn the_works_leave_ten_of_each_material() {
         building: BuildingKind::Forge,
     };
     let other = s.cities_of(P0).find(|c| c.id != a).unwrap().id;
-    s.cities.get_mut(&other).unwrap().producing = Some(forge);
+    let c = s.cities.get_mut(&other).unwrap();
+    economy::install_building(c, BuildingKind::Workshop);
+    c.producing = Some(forge);
     stock(&mut s, P0, &[(Iron, 20)]);
     assert_eq!(after(&s, &[Iron, Steel]), [20, 0]);
     stock(&mut s, P0, &[(Iron, 21)]);
