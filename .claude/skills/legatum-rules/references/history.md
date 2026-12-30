@@ -5,6 +5,10 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 201 (2026-12-30).** Campaigns (Beta) saves private city objectives and unit rosters and applies host-planned recovery (#4171). The option defaults to off. Empty rosters are omitted.
+
+**Rules 200 (2026-12-30).** In Industry, starting or buying a Munitions Works or Chip Fab requires the inputs for at least one more output or batch beyond existing capacity. Delivered imports count (#4158).
+
 **Rules 199 (2026-12-30).** New maps group Niter, Coal, Oil and Silicon in fields (#4161, see `economy-and-purchases.md`). Stored maps and save shape are unchanged.
 
 **Rules 198 (2026-12-29).** Only in Limited Wars (Beta), an occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.
