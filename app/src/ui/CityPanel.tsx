@@ -1181,6 +1181,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const province = held || city.owner !== view.me ? undefined : provinceOf(view, city.id);
   const choosing = !queue.length || (d.governed && !pendingQueue && queue.length === 1);
   const steel = province && choosing && !missionNext && !missionNote && faction !== 'Egypt' && industryMode
+    && !(producing?.kind === 'Building' && producing.building === 'Factory')
     && listOptions.some((o) => o.item.kind === 'Building' && o.item.building === 'Factory' && o.resource_blocker && shortKind(o.resource_blocker) === 'Steel')
     ? keptSteel(view, spend, city) : null;
   const next = province ? governorNext(view, city, orders, queue) : null;
