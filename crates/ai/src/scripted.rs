@@ -722,8 +722,6 @@ impl ScriptedBrain {
         p.guard_capital();
         p.protect_occupations();
         p.enforce_purchase_generation();
-        p.pass("finish_for_score");
-        p.finish_for_score();
         let dropped_for_floor = p.allocation.enforce_gold_floor(view, &mut p.orders);
         if !dropped_for_floor.is_empty()
             && let Some(trace) = &p.decision_trace
