@@ -1179,7 +1179,7 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
 /// could sell.
 #[test]
 fn determinize_keeps_own_stock_and_only_what_the_view_shows_of_a_rivals() {
-    use legatum_core::{SupplyKind, TechId, stockpile};
+    use legatum_core::{SupplyKind, TechId};
 
     let mut setup = GameSetup::all_ai(11);
     setup.deals = true;
@@ -1200,11 +1200,8 @@ fn determinize_keeps_own_stock_and_only_what_the_view_shows_of_a_rivals() {
     let view = player_view(&state, me);
     let det = determinize(&view, &prior_map(&view, 7), 7);
     assert_eq!(det.player(me).stock, state.player(me).stock);
-    assert_eq!(
-        stockpile::public_for_sale(&det, me, met),
-        stockpile::public_for_sale(&state, me, met)
-    );
-    assert_eq!(stockpile::held(det.player(met), SupplyKind::Machines), 0);
+    // Its Machines are private.
+    assert_eq!(det.player(met).stock, [(SupplyKind::Iron, 34)].into());
     assert!(det.player(unmet).stock.is_empty());
 }
 

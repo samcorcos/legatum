@@ -4012,8 +4012,11 @@ mod tests {
         let mut s = peaceful_deals_game(3);
         let p0 = PlayerId(0);
         let p1 = PlayerId(1);
-        // P0 has more Iron than it needs; P1 has none and wants some.
+        // P0 has more Iron than it needs; P1 has none and a city ready for a Forge.
         hold(&mut s, p0, SupplyKind::Iron, PLENTY);
+        let city = s.cities.values_mut().find(|c| c.owner == p1).unwrap();
+        city.population = 5;
+        city.buildings.insert(legatum_core::BuildingKind::Workshop);
         // Equalize armies so neither is a threat.
         spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(3, 11));
         spawn_unit(&mut s, p1, UnitKind::Spearman, Hex::from_offset(10, 11));
@@ -4528,6 +4531,7 @@ mod tests {
         s.map.tiles[idx].owner = Some(p0);
         spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(3, 11));
         spawn_unit(&mut s, p1, UnitKind::Spearman, Hex::from_offset(10, 11));
+        hold(&mut s, p0, SupplyKind::Iron, COST);
         visibility::update_explored(&mut s);
 
         // Turn N: P1 sends an underpaid Trade asking P0 for 1 Iron; P0 declines it, recording a

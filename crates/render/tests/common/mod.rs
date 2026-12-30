@@ -13,12 +13,7 @@ pub fn view(save: &str) -> PlayerView {
         .join(format!("{save}.current.legatum"));
     let text = std::fs::read_to_string(path).unwrap();
     let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let mut state: serde_json::Value =
-        serde_json::from_str(wrapper["game"].as_str().unwrap()).unwrap();
-    // The saves predate stockpiles. The pictures they are held against show every build under way.
-    state["players"][0]["stock"] =
-        serde_json::json!({"Iron": 50, "Niter": 50, "Coal": 50, "Oil": 50, "Silicon": 50});
-    let game = legatum_wasm::Game::from_save_json(&state.to_string()).unwrap();
+    let game = legatum_wasm::Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap();
     serde_json::from_str(&game.view_json(0).unwrap()).unwrap()
 }
 
