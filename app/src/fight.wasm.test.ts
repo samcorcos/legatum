@@ -1,6 +1,7 @@
 // The Rust forecast (`crates/client/src/fight.rs`, through `Game.client_call`) against the web's (`forecastModel.ts`,
 // `forecastWhy.ts`): the same words and figures for every attack in reach on real saves, alone and with your other
 // units' attacks on the same city.
+import { currentGame } from './test/currentSave.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
@@ -267,7 +268,7 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
     let [field, cities, pooled] = [0, 0, 0];
     for (const name of readdirSync(fileURLToPath(savesDir)).filter((f) => f.endsWith('.current.legatum'))) {
       const envelope = JSON.parse(readFileSync(fileURLToPath(new URL(name, savesDir)), 'utf8')) as { game: string };
-      client.load(envelope.game);
+      client.load(currentGame(envelope.game));
       for (const p of client.view(0).players.filter((x) => x.alive && x.id < 64)) {
         const view = client.view(p.id);
         const mine = view.units.filter((u) => u.owner === p.id && u.military && unitClass(u.kind) !== 'Air');

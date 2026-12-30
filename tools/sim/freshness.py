@@ -27,12 +27,12 @@ def git(*args):
 
 
 def rules_version(commit):
+    sys.path.insert(0, str(ROOT / "tools/gates"))
+    from rules_history import history
     try:
-        source = git("show", f"{commit}:crates/core/src/lib.rs")
-    except subprocess.CalledProcessError:
+        return history(ROOT, commit)[0] or "unknown"
+    except ValueError:
         return "unknown"
-    match = re.search(r"pub const RULES_VERSION: u32 = (\d+);", source)
-    return int(match.group(1)) if match else "unknown"
 
 
 def current_stamp(commit_arg=None):

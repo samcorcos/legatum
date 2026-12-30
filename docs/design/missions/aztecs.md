@@ -10,133 +10,97 @@ Beds are staked out, built from lake sediment, branches and rotting plants, edge
 
 **Disputed** None on these points.
 
-**Trade-off** A tiny town must send out a Settler and still find time for three farms.
+### Bring back the ears
 
-### Rewrite your history
+A painted history says that the Mexica lived for twenty-five years under Culhuacan. Its people tested them by asking for help against Xochimilco. Ten men took eighty captives and cut off their ears, and Culhuacan saw that they “were men of war”. [Christensen, FAMSI, Historia de los mexicanos por sus pinturas](https://www.famsi.org/research/christensen/pinturas/section18.htm).
 
-The history “was burned when Itzcoatl ruled”, because it was “not necessary for the common people to know of the writings”. [Sahagún, quoted in The Americas, Cambridge](https://resolve.cambridge.org/core/journals/americas/issue/203092C1BBFCFF13E73E4C5298345420). The Codex Boturini maps the migration from Aztlan with footprints, and nobody knows where Aztlan was. [Getty Research Institute](https://getty.edu/research/exhibitions_events/exhibitions/obsidian_mirror/ancient_mexican_books.html).
-
-**Disputed** The burning was recorded after the conquest, and its motives are debated. Aztlan may be legend.
-
-**Trade-off** A tiny town stops to write its histories while the race for land needs it to send out Settlers.
+**Disputed** This is legend, written down after the Spanish conquest, and the card says so. Other versions tell of noses, or of thousands of captives.
 
 ## Medieval Age
 
 ### Take them alive
 
-Rank and war suit depended on the number of captives. [Smarthistory, Eagle Warrior](https://web.archive.org/web/2024/https://smarthistory.org/eagle-warrior-mexica/). Captives were sacrificed at religious festivals. [Wikipedia, Aztec warfare](https://en.wikipedia.org/wiki/Aztec_warfare).
+The war with Tlaxcala, Huexotzinco and Cholula ran on and off from the mid 1450s to 1519. The author argues that modern writers have “grossly exaggerated” its ritual side, and that the empire was unable to conquer these kingdoms. [Isaac, The Aztec “Flowery War”: A Geopolitical Explanation, Journal of Anthropological Research](https://www.latinamericanstudies.org/aztecs/aztec_warfare.pdf). Rank and war suit depended on the number of captives. [Smarthistory, Eagle Warrior](https://web.archive.org/web/2024/https://smarthistory.org/eagle-warrior-mexica/). Captives from Huexotzinco were sacrificed in 1490. [Maldonado Jiménez, Cuauhnáhuac y Huaxtepec, UNAM](https://libros.crim.unam.mx/index.php/lc/catalog/download/292/258/813-1?inline=1), page 60.
 
-**Disputed** Much of the evidence was written down after the conquest, partly for Spanish readers.
+**Disputed** Whether the wars were mainly ritual, a show of strength or failed conquest is still argued. Much of the evidence was written down after the conquest, partly for Spanish readers.
 
-**Trade-off** New troops must raid, win fights and live, so none can be thrown away.
+### Leave the king in place
 
-### Wall out the lake
+Morelos was the first region outside the Valley of Mexico to be conquered, in the 1430s. The empire ruled indirectly and supported local dynasties as long as their tribute came on time. [Smith, Scientific American](https://www.scientificamerican.com/article/life-in-the-provinces-of-the-aztec-2005-01/). Cuauhnahuac “can be a clear example of the ruling dynasty continuing”. [Rojas, Revista Española de Antropología Americana](https://revistas.ucm.es/index.php/REAA/article/download/REAA9191110145A/24516/25677), discussing Smith’s study of 1986. Its tribute was cloaks, tunics, skirts and raw cotton. [Maldonado Jiménez, Cuauhnáhuac y Huaxtepec, UNAM](https://libros.crim.unam.mx/index.php/lc/catalog/download/292/258/813-1?inline=1).
 
-Moctezuma I asked for Nezahualcoyotl’s help and the dike divided Lake Texcoco. [Wikipedia, Nezahualcoyotl](https://en.wikipedia.org/wiki/Nezahualcoyotl_%28tlatoani%29). It was about sixteen kilometres long. [TU Delft thesis](https://repository.tudelft.nl/record/uuid:2b98ce21-acdd-4397-8ca3-e23aed8f1a66).
-
-**Disputed** Dates of about 1445 to 1450 are given.
-
-**Trade-off** The capital raises walls and roads when it could raise an army.
+**Disputed** Durán says Itzcoatl took their command from the lords of Cuauhnahuac, so the card gives both accounts. The conquest is dated to 1439 in one source and earlier in others.
 
 ## Renaissance Age
 
-### Out-argue the priest
+### Raise the great temple
 
-A priest told a student that natus should be nato. The student asked “reverendo pater, nato, cujus casus est?” The student was right. [Alberro, Historia Mexicana, El Colegio de México](https://repositorio.colmex.mx/downloads/fq977v36j?locale=es).
+The enlarged Templo Mayor was completed in 1487 and opened with the killing of captives. The same page gives “80,000 plus” in one place and 20,000 in another. [World History Encyclopedia, Ahuitzotl](https://web.archive.org/web/2024/https://www.worldhistory.org/Ahuitzotl/). Durán dates the end of Ahuitzotl’s works to 1487. [Maldonado Jiménez, Cuauhnáhuac y Huaxtepec, UNAM](https://libros.crim.unam.mx/index.php/lc/catalog/download/292/258/813-1?inline=1), page 60.
 
-**Disputed** It is a story told by the college’s friends, so it may be polished. The college taught Nahua nobles in order to spread Christianity.
-
-**Trade-off** A small town gets the University the capital wants.
+**Disputed** The number killed is not known, and the card gives only the largest claim, as a claim. The accounts are from after the conquest.
 
 ### Hold the causeways
 
-The aqueduct was cut on 26 May 1521 and the city fell after 93 days. Smallpox had come before the siege. [World History Encyclopedia](https://web.archive.org/web/2024/https://www.worldhistory.org/article/2028/the-fall-of-tenochtitlan/). People drank salty water and ate lizards, leather and deerskin. [Florentine Codex, book 12, chapter 35, Lockhart’s translation](https://enl.wired-humanities.org/fcbk12ch35).
+The aqueduct was cut on 26 May 1521 and the city fell after 93 days. Smallpox had come before the siege. [World History Encyclopedia](https://web.archive.org/web/2024/https://www.worldhistory.org/article/2028/the-fall-of-tenochtitlan/). People drank salty water and ate lizards, leather and deerskin. [Florentine Codex, book 12, chapter 35, Lockhart’s translation](https://enl.wired-humanities.org/fcbk12ch35). Tlaxcala provided some twenty thousand soldiers for the siege. [Isaac, The Aztec “Flowery War”: A Geopolitical Explanation, Journal of Anthropological Research](https://www.latinamericanstudies.org/aztecs/aztec_warfare.pdf).
 
 **Disputed** The length depends on when the siege is said to begin.
 
-**Trade-off** Four units and heavy Walls stay at one border city and let the enemy come.
-
 ## Industrial Age
 
-### Move to higher ground
+### Break the siege ring
 
-The flood of 21 September 1629 covered most of the city for some five years. [Mexico City government, historical timeline](https://mexicocity.cdmx.gob.mx/historical-timeline-of-mexico-city/new-spain-the-colonial-period/?lang=en). The viceroy considered moving the capital to Coyoacán or Tacuba. [El Universal and BBC Mundo](https://www.eluniversal.com.mx/cultura/cuando-la-ciudad-de-mexico-desaparecio-por-una-grave-inundacion/). The same article puts the dead at about 30,000, from drowning and disease. Scholars’ estimates of more than 30,000 are in [EBSCO, Draining of Lake Texcoco](https://ebsco.com/research-starters/history/draining-lake-texcoco).
+Morelos fortified Cuautla with about 4,000 to 4,500 men. The royalists cut off food and water, and there was starvation and disease. After seventy-two days, on 2 May 1812, he and some of his troops broke out. [Archer, Encyclopedia of Latin American History and Culture](https://encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/cuautla-siege). The siege ran from 19 February to 2 May, and the townspeople held out with the soldiers. [INAH](https://www.inah.gob.mx/foto-del-dia/la-heroica-cuautla-el-sitio-donde-resistio-morelos).
 
-**Disputed** Deaths are hard to separate from flight, so the card says perhaps.
-
-**Trade-off** You build up a second city when the capital could use it all.
+**Disputed** The pages opened do not say how many defenders were Nahua, so the card does not. The breakout saved only part of the army.
 
 ### Hold the hill forts
 
-The Sixth Battalion was made up of farmers from the northern sierra of Puebla, mostly with machetes, and was the first Mexican unit to meet the French vanguard. [INAH, El Tlacuache 1088](https://inah.gob.mx/images/suplementos/tlacuache/1088/web/20230727_Tlacuache_1088.pdf). The French repeatedly failed to storm the forts of Loreto and Guadalupe. [Wikipedia, Battle of Puebla](https://en.wikipedia.org/wiki/Battle_of_Puebla). Juan Francisco Lucas, a captain in the battalion, and the men of the sierra are called Indigenous by [Wikipedia, Juan Francisco Lucas](https://es.wikipedia.org/wiki/Juan_Francisco_Lucas).
+The Sixth Battalion was made up of farmers from the northern sierra of Puebla, mostly with machetes, and was the first Mexican unit to meet the French vanguard. [INAH, El Tlacuache 1088](https://inah.gob.mx/images/suplementos/tlacuache/1088/web/20230727_Tlacuache_1088.pdf). The French repeatedly failed to storm the forts of Loreto and Guadalupe. [Wikipedia, Battle of Puebla](https://en.wikipedia.org/wiki/Battle_of_Puebla).
 
-**Disputed** Popular memory calls them all Zacapoaxtlas, though most came from Tetela. The French took Puebla a year later. The pages opened do not say how many spoke Nahuatl, so the card does not.
-
-**Trade-off** Four new units wait on a hill for an attack that must come to them.
+**Disputed** Popular memory calls them all Zacapoaxtlas, though most came from Tetela. The French took Puebla a year later, and the card says so.
 
 ## Machine Age
 
 ### Buy back the oil
 
-The companies defied a commission and the Supreme Court, and Cárdenas signed the order on 18 March 1938. [US State Department, Office of the Historian](https://history.state.gov/milestones/1937-1945/mexican-oil). Thousands gathered at the Palacio de Bellas Artes to give anything from chickens to jewellery. [Wikipedia, Mexican oil expropriation](https://en.wikipedia.org/wiki/Mexican_oil_expropriation).
+The companies defied a commission and the Supreme Court, and Cárdenas signed the order on 18 March 1938. The United States accepted it on condition of compensation. [US State Department, Office of the Historian](https://history.state.gov/milestones/1937-1945/mexican-oil). People handed in turkeys, hens and even jewellery. [La Jornada, on a documentary by the UNAM film archive](https://www.jornada.com.mx/2025/03/18/espectaculos/a08n1esp).
 
 **Disputed** The gifts covered very little of the debt. The card does not say they paid it.
 
-**Trade-off** The Gold to pay the companies must sit unspent while a small town builds a Factory.
+### Take the city, go home
 
-### Fight for the fields
+The armies of Zapata and Villa occupied the capital in December 1914. Zapata was more interested in Morelos than in governing the country, and turned back south. [Encyclopedia.com, Emiliano Zapata](https://www.encyclopedia.com/people/history/mexican-history-biographies/emiliano-zapata). Zapata and his cousin studied the village’s old papers. [BiCentenario, Instituto Mora](https://revistabicentenario.com.mx/wp-content/uploads/2025/07/BiC_55_05_Emiliano-Zapata.pdf).
 
-The papers were kept in a tin box. Zapata and his cousin studied them, a priest translated the Nahuatl words, and Zapata hid the box in the village church. [BiCentenario, Instituto Mora](https://revistabicentenario.com.mx/wp-content/uploads/2025/07/BiC_55_05_Emiliano-Zapata.pdf).
-
-**Disputed** The hiding place comes from Sotelo Inclán’s account, based on village memory.
-
-**Trade-off** A small border town must farm while its army raids next door.
+**Disputed** The sources say the armies occupied the city, not that they stormed it, and the card uses the same word. Zapata also left because rival troops were coming back.
 
 ## World War Age
 
-### Dig up the great temple
+### Fly for your ally
 
-Electricity workers hit the stone on 21 February 1978, and thirteen buildings were demolished for the dig. [Wikipedia, Templo Mayor](https://en.wikipedia.org/wiki/Templo_Mayor). The thirteen are confirmed by [Discover](https://www.discovermagazine.com/the-great-aztec-temple-2551).
+Squadron 201 gave close support to the US 25th Division and to Philippine Army units advancing on Luzon. It had 36 pilots, sent in February 1945. [National Museum of the US Air Force](https://web.archive.org/web/2024/https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/196417/mexican-air-force-aircrews/). It flew 795 combat sorties and lost seven pilots. [US Air Force](https://web.archive.org/web/2023/https://www.af.mil/News/Article-Display/Article/117449/museum-remembers-aztec-eagles/).
 
-**Disputed** None on these points.
-
-**Trade-off** The capital builds nothing for seven turns, and the Gold may not be spent.
+**Disputed** The Aztec name was a nickname for Mexicans of every background.
 
 ### Cover a library in stone
 
-The mosaic uses naturally coloured stones that O’Gorman looked for in several regions of the country. He found no blue, and used broken blue glass. [Gaceta UNAM](https://www.gaceta.unam.mx/originalidad-asombrosa-en-el-iconico-mural-de-la-unam/). One wall each shows the time before the conquest, the colony and the modern age. [Wikipedia, Central Library](https://en.wikipedia.org/wiki/Central_Library_(UNAM)). The campus was built from 1949 to 1952. [UNESCO](https://web.archive.org/web/2024/https://whc.unesco.org/en/list/1250/).
+The mosaic uses naturally coloured stones that O’Gorman looked for in several regions of the country. He found no blue, and used broken blue glass. [Gaceta UNAM](https://www.gaceta.unam.mx/originalidad-asombrosa-en-el-iconico-mural-de-la-unam/). The campus was built from 1949 to 1952. [UNESCO](https://web.archive.org/web/2024/https://whc.unesco.org/en/list/1250/).
 
 **Disputed** None on these points.
-
-**Trade-off** A wonder’s Production goes to a second city in place of an army.
 
 ## Modern Age
 
 ### Save the lake farms
 
-Some 20,922 chinampas were counted in 2019, with 3,586 in use. [FAO Mexico](https://web.archive.org/web/2024/https://www.fao.org/mexico/noticias/detail-events/es/c/1256562). The city took water from Xochimilco’s springs from the late nineteenth century, and wild axolotls survive in small numbers. [Wikipedia, Xochimilco](https://en.wikipedia.org/wiki/Xochimilco).
+Some 20,922 chinampas were counted, with 3,586 in use and the rest abandoned. They grow mostly vegetables, with maize and flowers. [FAO Mexico](https://web.archive.org/web/2024/https://www.fao.org/mexico/noticias/detail-events/es/c/1256562).
 
-**Disputed** Counts of wild axolotls are old and uncertain.
-
-**Trade-off** Five growths and the roads go to a small far town when they could go to armies.
+**Disputed** The satellite study was made in 2018 and published in 2019.
 
 ### Rescue the neighbours
 
-A group of youths with no training, experience or equipment searched collapsed buildings. The group was formed in February 1986, helped after the San Salvador earthquake that year, and has since worked in more than twenty countries. [Wikipedia, Topos de Tlatelolco](https://en.wikipedia.org/wiki/Topos_de_Tlatelolco). The name and the founding month are confirmed by [the brigade’s own history](https://topos.mx/en/about-us/history).
+Volunteers searched the ruins of 1985 together, people named them Topos, and the brigade was founded in February 1986. [The brigade’s own history](https://topos.mx/en/about-us/history). A reporter followed the Mexican Topos into the basement of the collapsed Rubén Darío building in San Salvador in October 1986, where they were bringing out the dead. [El Diario de Hoy](https://www.elsalvador.com/noticias/nacional/terremoto-1986-edificio-ruben-dario/1297944/2026/).
 
-**Disputed** Several brigades now use the name Topos. The card means the one from Tlatelolco.
-
-**Trade-off** Three units and 420 Gold help other peoples at a time when you may need both.
+**Disputed** Several brigades now use the name Topos. The Salvadoran account is mostly about recovering bodies, so the card says victims.
 
 ## Future Age
-
-### Bring back the lake
-
-The drainage works began in 1607. In October 2018 almost 70 percent of voters in a referendum rejected the airport, and the park, with restored wetlands and lakes, was opened on 30 August 2024. [Wikipedia, Lake Texcoco Ecological Park](https://en.wikipedia.org/wiki/Lake_Texcoco_Ecological_Park).
-
-**Disputed** The referendum was not binding and only about a million people voted. The airport was about 15 percent built.
-
-**Trade-off** Fourteen turns without war in the last Age, when someone may need stopping.
 
 ### Photograph a black hole
 
@@ -144,10 +108,14 @@ The Large Millimeter Telescope in Sierra Negra, Puebla took part in the 2017 obs
 
 **Disputed** None on these points.
 
-**Trade-off** A far city studies for eight turns when it could build an army.
+### Bring back the lake
+
+Work on the drainage tunnel began on 28 November 1607. [EBSCO, Draining of Lake Texcoco](https://www.ebsco.com/research-starters/history/draining-lake-texcoco). In October 2018, 70 percent of voters rejected the partly built airport on the former lake bed. [Voice of America](https://www.voanews.com/a/mexico-referendum-cancels-partly-built-13-billion-airport/4634726.html). The park opened on 30 August 2024 and has wetlands and lagoons. [Excélsior](https://www.excelsior.com.mx/estado-de-mexico/consolidacion-parque-ecologico-lago-texcoco).
+
+**Disputed** The referendum was not binding, was criticised for how it was run, and only about a million people voted.
 
 ## Three weakest missions
 
-- **Save the lake farms** asks for a Supermarket, which is not how chinampa farmers sell.
-- **Photograph a black hole** is mostly study.
-- **Move to higher ground** is about a move that never happened, as the card says.
+- **Photograph a black hole** has little to do with the Aztecs beyond the volcano.
+- **Take the city, go home** asks for a conquest, and in 1914 the city was occupied and paid nothing.
+- **Cover a library in stone** is a walk between cities and some study.

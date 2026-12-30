@@ -48,6 +48,12 @@ const ERA_DEFICIT_VALUE: i32 = 40;
 const FIRST_INTO_ERA_VALUE: i32 = 20;
 /// Blocked-expense events kept in memory; later ones are only counted.
 const BLOCKED_EVENTS_KEPT: u32 = 100;
+/// Scale (percent) for credible arriving defensive-ally retaliation permille (`war_retaliation_permille`).
+const DEFENDER_ARRIVAL_SCALE: i32 = 100;
+/// Cap on aggregate additional arrival permille across all joining defensive allies.
+const MAX_ALLY_EXTRA_ARRIVAL_PERMILLE: i32 = 250;
+/// Conservative staging-city reach allowance relative to visible combat-unit reach (percent).
+const STAGING_CITY_REACH_PERCENT: i32 = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "plan", rename_all = "snake_case")]
@@ -258,6 +264,8 @@ mod late_capture_value_tests {
         }
         if held {
             view.missions.push(MissionView {
+                targets: Vec::new(),
+                travellers: Default::default(),
                 player: ENEMY,
                 chapter: HELD_FROM,
                 route: 1,
@@ -506,6 +514,10 @@ pub struct PlanMemory {
     /// losing tribute if the enemy unit steps back or leaves sight.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub front_states: BTreeMap<TeamId, (u32, bool)>,
+    /// Visible threats at the same time as `front_states`. A visible retreat replaces
+    /// the old position in core's observations before we can answer a Peace offer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub home_threats: BTreeMap<TeamId, Vec<UnitId>>,
     /// Recipient team we already started gifting toward our current active `Deed::Gift` mission,
     /// keyed by `(slot_key, recipient_team)`. Cleared once no `Deed::Gift` need is active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -813,16 +825,26 @@ impl Planner<'_> {
     /// Direct defensive allies that would automatically join `target` against us on a legal
     /// surprise declaration (`Order::DeclareWar { against: target, breach: false }`), read from
     /// core's derived `DiplomaticAction::new_wars` (gene `ally_deterrence`, Hard only).
-    /// Returns empty when already at war, when `ally_deterrence` is off, or when `target` is
-    /// our `diplomatic_target()` or holding its victory target (pillar 11: never shield a leader).
+    /// Returns empty when already at war, when `ally_deterrence` is off, or when `target` is a
+    /// leader/contender (`diplomatic_target`, victory hold, `contain_leader`, `urgent_vp_contender`,
+    /// or within `NEAR_VICTORY_VP` of its public VP target; pillar 11: never shield a leader).
     pub(crate) fn defensive_allies_joining(&self, target: TeamId) -> Vec<TeamId> {
         if self.decisions.ally_deterrence == 0 || self.difficulty != AiDifficulty::Hard {
             return Vec::new();
         }
         let v = self.view();
+        let near_victory = v.standings.iter().any(|s| {
+            s.team == target
+                && s.team != v.team
+                && alive(v, s.team)
+                && s.vp.saturating_add(legatum_core::scoring::NEAR_VICTORY_VP) >= s.target
+        });
         if v.teams_at_war(v.team, target)
             || self.diplomatic_target() == Some(target)
             || crate::hold::rival_hold_of(v, target).is_some()
+            || self.contain_leader() == Some(target)
+            || self.urgent_vp_contender() == Some(target)
+            || near_victory
         {
             return Vec::new();
         }
@@ -839,19 +861,114 @@ impl Planner<'_> {
         action.new_wars.iter().map(|w| w.team).collect()
     }
 
+    /// Credible land arrival reach (0..=100) for a joining defensive ally `defender` toward our
+    /// own cities:
+    /// - Reachable non-scout combat units within `<= 16` hexes: `100` at `<= 8`, linear
+    ///   `100 * (16 - d) / 8` for `9..=16`.
+    /// - Land-connected known staging cities within `<= 14` hexes: `STAGING_CITY_REACH_PERCENT`
+    ///   (60%) of the combat-unit curve so bare staging cities without visible forces do not
+    ///   over-deter.
+    /// - Scouts, mountain/water/closed-border/unexplored-blocked origins, and unmet defenders
+    ///   contribute `0`.
+    pub(crate) fn defender_arrival_reach(&self, defender: TeamId) -> i32 {
+        let v = self.view();
+        if !v.diplomacy.met.contains(&defender) || self.ctx.own_cities.is_empty() {
+            return 0;
+        }
+        let unit_curve = |dist: i32| -> i32 {
+            if dist <= 8 {
+                100
+            } else if dist <= 16 {
+                100 * (16 - dist) / 8
+            } else {
+                0
+            }
+        };
+        let mut best = 0_i32;
+        for u in v.units.iter().filter(|u| {
+            u.military
+                && u.kind != UnitKind::Scout
+                && !u.owner.is_barbarian()
+                && v.team_of(u.owner) == defender
+        }) {
+            for home in &self.ctx.own_cities {
+                let d = u.pos.distance(home.pos);
+                if d <= 16 && self.ctx.defender_land_reachable(u.owner, u.pos, home.pos) {
+                    best = best.max(unit_curve(d));
+                    if best == 100 {
+                        return 100;
+                    }
+                }
+            }
+        }
+        for c in v
+            .cities
+            .iter()
+            .filter(|c| !c.owner.is_barbarian() && v.team_of(c.owner) == defender)
+        {
+            for home in &self.ctx.own_cities {
+                let d = c.pos.distance(home.pos);
+                if d <= 14 && self.ctx.defender_land_reachable(c.owner, c.pos, home.pos) {
+                    best = best.max(unit_curve(d) * STAGING_CITY_REACH_PERCENT / 100);
+                }
+            }
+        }
+        best
+    }
+
     /// Retaliation permille against `team`, plus any direct defensive allies that would join
-    /// on a new declaration (`defensive_allies_joining`), capped once at 1,000.
+    /// on a new declaration (`defensive_allies_joining`), combining visible `<= 6`-hex threats
+    /// (`retaliation_permille`) with a bounded arrival-aware estimate for met, land-reachable
+    /// defenders (`MAX_ALLY_EXTRA_ARRIVAL_PERMILLE` aggregate cap on additional arrival over
+    /// visible), capped once at 1,000.
     pub(crate) fn war_retaliation_permille(&self, team: TeamId, committed: &[UnitId]) -> i32 {
         let base = self.retaliation_permille(team, committed);
         let defenders = self.defensive_allies_joining(team);
         if defenders.is_empty() {
             return base;
         }
-        let extra: i32 = defenders
+        let v = self.view();
+        let committed_strength: i32 = self
+            .ctx
+            .own_units
             .iter()
-            .map(|&d| self.retaliation_permille(d, committed))
+            .filter(|u| committed.contains(&u.id))
+            .map(|u| crate::hold::army_value(u))
             .sum();
-        (base + extra).min(1000)
+        let our_total = strength(v, v.team).max(0);
+        let our_home = (our_total - committed_strength).max(our_total * 20 / 100);
+        let mut visible_defenders = 0_i32;
+        let mut total_extra_arrival = 0_i32;
+        for &d in &defenders {
+            let visible = self.retaliation_permille(d, committed);
+            visible_defenders += visible;
+            if !v.diplomacy.met.contains(&d) {
+                continue;
+            }
+            let effective_reach = self.defender_arrival_reach(d);
+            if effective_reach <= 0 {
+                continue;
+            }
+            let d_wars = v
+                .standings
+                .iter()
+                .filter(|s| {
+                    s.team != d
+                        && s.team != v.team
+                        && alive(v, s.team)
+                        && v.diplomacy.met.contains(&s.team)
+                        && v.teams_at_war(d, s.team)
+                })
+                .count() as i32;
+            let free_d_army = strength(v, d).max(0) / (1 + d_wars.min(2));
+            let ratio =
+                (i64::from(free_d_army) * 100 / i64::from(our_home.max(1))).clamp(0, 200) as i32;
+            let raw_arrival = ratio * effective_reach / 100 * DEFENDER_ARRIVAL_SCALE / 100;
+            let defender_permille = visible.max(raw_arrival);
+            total_extra_arrival += (defender_permille - visible).max(0);
+        }
+        (base + visible_defenders + total_extra_arrival.min(MAX_ALLY_EXTRA_ARRIVAL_PERMILLE))
+            .min(1000)
     }
 
     /// Expected cities lost at home (permille of one city) if `team` answers a war with its
@@ -1193,6 +1310,13 @@ impl Planner<'_> {
             .iter()
             .copied()
             .map(|t| (t, self.quiet_war_front(t)))
+            .collect();
+        self.campaigns.plan.home_threats = at_war
+            .iter()
+            .filter_map(|&team| {
+                let units: Vec<_> = self.visible_home_threats(team).collect();
+                (!units.is_empty()).then_some((team, units))
+            })
             .collect();
         let fronts = &mut self.campaigns.plan.front_states;
         for (t, quiet) in states_now {
@@ -1797,6 +1921,14 @@ impl Planner<'_> {
                 if raid > 0 {
                     terms.push(("mission raids".into(), p * raid / 100));
                 }
+                let battles = self.field_battle_value(city);
+                if battles > 0 {
+                    terms.push(("mission battles".into(), p * battles / 100));
+                }
+            }
+            let named = self.named_city_value(city);
+            if named > 0 {
+                terms.push(("our mission names it".into(), p * named / 100));
             }
             let mission_denial = self.rival_mission_denial(city);
             if mission_denial > 0 {
@@ -2334,6 +2466,13 @@ impl Planner<'_> {
             open.sort_by_key(|o| (o.turns, o.city));
             cities.extend(open.into_iter().take(FRONT_TARGETS).map(|o| (o.city, None)));
         }
+        // A city one of our missions names is always a choice, however far off a win is.
+        cities.extend(
+            v.cities
+                .iter()
+                .filter(|c| self.mission_conquest(c) > 0 && !v.same_team(v.me, c.owner))
+                .map(|c| (c.id, None)),
+        );
         for p in v.players.iter().filter(|p| p.alive && p.team != v.team) {
             if let Some(pos) = self.diplomatic_campaign(p.team)
                 && let Some(city) = v.cities.iter().find(|c| c.pos == pos)
@@ -2591,21 +2730,6 @@ impl Planner<'_> {
             teams.push(t);
         }
         if let Some(t) = self.urgent_vp_contender()
-            && !teams.contains(&t)
-        {
-            teams.push(t);
-        }
-        // Hard: the single strongest living non-ally public tyrant/runaway is also a containment
-        // candidate so allies and neighbours focus on the main conqueror rather than opening
-        // side containment wars against secondary rivals.
-        if self.difficulty == legatum_core::AiDifficulty::Hard
-            && let Some((t, _)) = v
-                .standings
-                .iter()
-                .filter(|s| s.team != v.team && alive(v, s.team))
-                .map(|s| (s.team, self.tyrant_threat(v.team, s.team)))
-                .filter(|(_, st)| *st >= 50)
-                .max_by_key(|&(t, st)| (st, std::cmp::Reverse(t)))
             && !teams.contains(&t)
         {
             teams.push(t);

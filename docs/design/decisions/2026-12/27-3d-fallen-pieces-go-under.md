@@ -1,5 +1,7 @@
 # On the 3D map a fallen piece goes under (2026-12-27)
 
+**Since 2026-12-30 only boats and siege gear go under; every other piece fades where it lies (`30-3d-the-fallen-lie-and-fade.md`).**
+
 **Decision (3D art director, issue 3484).** A lost piece used to shrink to nothing where it lay, like a toy. Now it keeps its size and sinks
 into the ground, and a boat into the sea. It goes slowly at first, so that a man is seen to lie there and a boat to heel, then faster, and is
 gone in the same time as before. Its stone base goes with it. The code is `Pose::sunk` in `crates/render/src/board.rs`.

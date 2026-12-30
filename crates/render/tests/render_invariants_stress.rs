@@ -953,7 +953,10 @@ fn rapid_turn_transitions_and_chunk_determinism() {
         .join("../wasm/tests/fixtures/saves/p893-zoom-scout-t34.current.legatum");
     let text = std::fs::read_to_string(path).unwrap();
     let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let mut game = legatum_wasm::Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap();
+    let mut game = legatum_wasm::Game::from_save_json(
+        &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
     let me = game.first_human().unwrap_or(0);
 
     let v0 = Arc::new(game.player_view(me).unwrap());

@@ -7,6 +7,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Order {
+    SetCampaign {
+        city: CityId,
+        members: Vec<UnitId>,
+    },
+    /// Trusted session expansion, retained for deterministic replay only.
+    CampaignReport {
+        groups: Vec<crate::campaigns::Campaign>,
+    },
     DeclareWar {
         against: TeamId,
         #[serde(default)]
@@ -48,6 +56,10 @@ pub enum Order {
         to: TeamId,
         #[serde(default)]
         cities: Vec<CityId>,
+        /// Not an offer: Peace on these terms this turn, which an enemy with no free city can't
+        /// refuse (`limited_wars::impose_blocker`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        impose: bool,
     },
     /// Join (`join`) or leave the coalition pact against `against`, the race panel's coalition
     /// target (rules 97, `diplomacy::pact`). Takes effect at the turn boundary; one per turn.
@@ -278,26 +290,20 @@ pub enum Order {
         #[serde(default)]
         city: Option<CityId>,
     },
-    /// Provinces (#3333): designate or retire a city as a provincial Seat (requires `provinces`
-    /// experiment, `Feudalism`, and `Roadworks` / Inca `Tambos`).
-    SetProvinceSeat {
-        city: CityId,
-        active: bool,
+    /// Provinces: what the governor of one of your provinces puts first.
+    SetProvinceFocus {
+        province: u32,
+        focus: crate::provinces::ProvinceFocus,
     },
-    /// Provinces (#3333): set the standing programme of an active provincial Seat.
-    SetProvinceProgramme {
-        seat: CityId,
-        programme: crate::provinces::ProvinceProgramme,
+    /// Provinces: answer the offer to fill an empty hand-run place with a bordering province city,
+    /// or turn it down (`city: None`). The choice stays open after a no.
+    RunByHand {
+        #[serde(default)]
+        city: Option<CityId>,
     },
-    /// Provinces (#3333): toggle opt-in manual production override for a province member city.
-    SetCityProvinceOverride {
+    /// Provinces: no Forge in this city. The governor never asks about it again.
+    DeclineForge {
         city: CityId,
-        manual: bool,
-    },
-    /// Provinces (#3333): choose conquest disposition (`Annex`, `Occupy`, or `Raze`) for a city.
-    SetCityDisposition {
-        city: CityId,
-        disposition: crate::provinces::CityDispositionChoice,
     },
 }
 

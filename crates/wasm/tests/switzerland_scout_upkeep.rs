@@ -13,7 +13,10 @@ fn fixture() -> GameState {
         "fixtures/playtest-switzerland-bankrupt-turn7.current.legatum"
     ))
     .unwrap();
-    legatum_wasm::json::parse_state(save["game"].as_str().unwrap()).unwrap()
+    legatum_wasm::json::parse_state(
+        &legatum_wasm::json::fixture_state(save["game"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap()
 }
 
 fn count(state: &GameState, kind: UnitKind) -> usize {

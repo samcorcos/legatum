@@ -9,7 +9,7 @@ Privacy section is the promise to players.
   from what the player can see, and what they asked while Claude was off is left out. The game's state never leaves the browser.
 - The Worker reads the in-game Guide from the live site (`src/guide.ts`), so a change to the rules needs no deploy here. Each
   question reads the site's `versions.json`, and the Guide again only when the site has a new build.
-- `rules` is the game's rules version (`saveVersion` in `app/src/rules.generated.json`). An earlier build, kept so that a
+- `rules` is the game's rules version (the build-time count from `app/rules-version.mjs`). An earlier build, kept so that a
   saved game can be finished, may differ from the live Guide: it gets 409 before anything is counted or asked, and the bar
   shows its closest written answer, if one is close.
 - The model gets the Guide (`app/public/guide/phone.json`, an old name for the ordinary Guide, without the credits), then the facts, then the

@@ -1,214 +1,120 @@
-// Pure helpers for Industry (Beta) Provinces, standing programmes, opt-in manual overrides,
-// and Annex / Occupy / Raze conquest dispositions (core `provinces`, #3333).
-import { itemName } from './data';
-import { hexEq } from './hex';
-import type {
-  CityDisposition,
-  CityDispositionChoice,
-  CityId,
-  CityView,
-  Faction,
-  Order,
-  PlayerView,
-  ProvinceProgramme,
-  ProvinceView,
-} from './types';
+// Provinces (Beta, core `provinces`): which cities you run by hand, what each province's governor puts first, and the
+// orders that change either. The view is the whole truth: a client never picks for a governor. No JSX.
+import { itemName, sameItem } from './data';
+import { isOccupied } from './limitedWars';
+import { productionQueue, setProductionQueue } from './orders';
+import type { CityId, CityView, Faction, Hex, Order, PlayerView, ProductionItem, Province, ProvinceFocus, ProvinceJoins } from './types';
+import { loadedWasmModule } from './wasmClient';
 
-export const PROVINCE_PROGRAMMES: readonly ProvinceProgramme[] = ['Develop', 'Industrialize', 'Fortify'];
+/** What the governor picks is built this much faster, in percent (core `GOVERNOR_BOOST_PERCENT`). */
+export const GOVERNOR_BOOST_PERCENT = 10;
+export const PROVINCE_FOCUSES: readonly ProvinceFocus[] = ['Balanced', 'Food', 'Industry', 'Gold', 'Science'];
+/** The rule behind the five choices, once for them all. */
+export const FOCUS_RULE = 'The governor puts this first, but still builds the rest.';
 
-export function programmeSummary(programme: ProvinceProgramme, faction?: Faction): string {
-  const roadworks = itemName({ kind: 'Building', building: 'Roadworks' }, faction);
-  switch (programme) {
-    case 'Develop':
-      return 'Repairs pillaged tiles, matches Seat Pattern, then improves tiles.';
-    case 'Industrialize':
-      return `Improves strategic deposits, builds Production and ${roadworks}, then Pattern.`;
-    case 'Fortify':
-      return 'Builds available defences, then matches the Seat’s Pattern.';
-  }
+export const provincesOn = (view: Pick<PlayerView, 'rule_experiments'>): boolean => !!view.rule_experiments?.provinces;
+export const provinceOf = (view: Pick<PlayerView, 'provinces'>, city: CityId): Province | undefined =>
+  view.provinces?.provinces.find((p) => p.cities.includes(city));
+
+/** A governor or a colony picks this city's builds, so an empty one never asks you for a choice. */
+export const runsItself = (view: Pick<PlayerView, 'me'>, city: Pick<CityView, 'owner' | 'detail'>): boolean =>
+  city.owner === view.me && (!!city.detail?.colony || city.detail?.province !== undefined);
+
+/** Food the city's people eat a turn. An occupied city and a city in resistance neither eat nor grow (core `rules::cities`). */
+export const foodEaten = (city: Pick<CityView, 'population' | 'detail' | 'occupied_from'>): number =>
+  isOccupied(city) || (city.detail?.resistance ?? 0) > 0 ? 0 : 2 * city.population;
+
+/** The province's focus once this turn's orders apply. */
+export const effectiveFocus = (p: Province, orders: readonly Order[]): ProvinceFocus =>
+  orders.findLast((o): o is Extract<Order, { type: 'SetProvinceFocus' }> => o.type === 'SetProvinceFocus' && o.province === p.id)?.focus ?? p.focus;
+
+/** Taking a province's only city ends the province, and the city leaves its governor, so an order about either goes first. */
+export function beforeRunByHand(orders: readonly Order[], order: Order): Order[] {
+  const at = orders.findIndex((o) => o.type === 'RunByHand');
+  return at < 0 ? [...orders, order] : [...orders.slice(0, at), order, ...orders.slice(at)];
 }
 
-export function pendingDispositionOrder(
-  orders: readonly Order[],
-  cityId: CityId,
-): Extract<Order, { type: 'SetCityDisposition' }> | undefined {
-  return orders.findLast(
-    (o): o is Extract<Order, { type: 'SetCityDisposition' }> =>
-      o.type === 'SetCityDisposition' && o.city === cityId,
-  );
+export function withProvinceFocus(orders: readonly Order[], p: Province, focus: ProvinceFocus): Order[] {
+  const rest = orders.filter((o) => !(o.type === 'SetProvinceFocus' && o.province === p.id));
+  return focus === p.focus ? rest : beforeRunByHand(rest, { type: 'SetProvinceFocus', province: p.id, focus });
 }
 
-export function isUnannexedOutpost(city: Pick<CityView, 'detail'>): boolean {
-  const disp = city.detail?.disposition;
-  return disp === 'Pending' || disp === 'Occupied';
+/** This turn's answer to the offer of a city to run by hand: a city, null for no, undefined while unanswered. */
+export const runByHandAnswer = (orders: readonly Order[]): CityId | null | undefined =>
+  orders.findLast((o): o is Extract<Order, { type: 'RunByHand' }> => o.type === 'RunByHand')?.city;
+
+export const withoutRunByHand = (orders: readonly Order[]): Order[] => orders.filter((o) => o.type !== 'RunByHand');
+export const withRunByHand = (orders: readonly Order[], city: CityId | null): Order[] => [...withoutRunByHand(orders), { type: 'RunByHand', city }];
+
+/**
+ * A queue the player edited, without the governor's own pick once something else comes first. Sent back as an order the
+ * pick would become the player's: it would lose its boost, and a project would never end. The governor returns to it.
+ */
+export function playerQueue(city: Pick<CityView, 'detail'>, before: readonly ProductionItem[], after: readonly ProductionItem[]): ProductionItem[] {
+  const pick = city.detail?.governed ? city.detail.producing : null;
+  if (!pick || !sameItem(before[0] ?? null, pick) || sameItem(after[0] ?? null, pick)) return [...after];
+  const at = after.findIndex((item) => sameItem(item, pick));
+  return after.filter((_, i) => i !== at);
 }
 
-/** Food the city's people eat a turn. An outpost not yet annexed and a city in resistance neither eat nor grow (core `rules::cities`). */
-export function foodEaten(city: Pick<CityView, 'population' | 'detail'>): number {
-  return isUnannexedOutpost(city) || (city.detail?.resistance ?? 0) > 0 ? 0 : 2 * city.population;
+/** The governor's pick is under way with nothing after it: stopping it would only have the governor pick it again. */
+export const onlyGovernor = (city: Pick<CityView, 'detail'>, queue: readonly ProductionItem[]): boolean =>
+  !!city.detail?.governed && queue.length === 1 && sameItem(queue[0]!, city.detail.producing);
+
+/** Beside a build the governor chose. Egypt builds with surplus Food, and its Grow project grows with it. */
+export const governedNote = (faction: Faction | undefined, item: ProductionItem | null): string => {
+  const grows = item?.kind === 'Project' && item.project === 'Grow';
+  return `The governor chose this: +${GOVERNOR_BOOST_PERCENT}% ${grows ? 'surplus Food' : faction === 'Egypt' ? 'build progress' : 'Production'}.`;
+};
+/** Over the build list of a province's city. */
+export const OWN_PICK_NOTE = 'Your choice builds at normal speed. Then the governor carries on.';
+
+/** What the governor builds after the current item, by name; null once an order this turn changes it. */
+export function governorNext(view: PlayerView, city: CityView, orders: readonly Order[], queue: readonly ProductionItem[]): string | null {
+  const d = city.detail, province = provinceOf(view, city.id);
+  if (!d?.governor_next || !province || queue.length > 1 || !sameItem(queue[0] ?? null, d.producing) || effectiveFocus(province, orders) !== province.focus) return null;
+  return itemName(d.governor_next, view.players.find((p) => p.id === city.owner)?.faction);
 }
 
-export function effectiveDisposition(
-  city: Pick<CityView, 'id' | 'detail'>,
-  orders: readonly Order[],
-): CityDisposition {
-  const pending = pendingDispositionOrder(orders, city.id);
-  if (pending) {
-    return pending.disposition === 'Occupy' ? 'Occupied' : 'Annexed';
-  }
-  return city.detail?.disposition ?? 'Annexed';
+export const FORGE: ProductionItem = { kind: 'Building', building: 'Forge' };
+const cityQueue = (city: CityView, orders: readonly Order[]) => productionQueue([...orders], city.id, city.detail!.producing, city.detail!.production_queue);
+
+/** This turn's answer to a governor who asks for a Forge: null while unanswered. */
+export function forgeAnswer(city: CityView, orders: readonly Order[]): 'build' | 'no' | null {
+  if (cityQueue(city, orders).some((item) => sameItem(item, FORGE)) || orders.some((o) => o.type === 'BuyItem' && o.city === city.id && sameItem(o.item, FORGE))) return 'build';
+  return orders.some((o) => o.type === 'DeclineForge' && o.city === city.id) ? 'no' : null;
 }
 
-export function hasAnsweredDisposition(
-  city: Pick<CityView, 'id' | 'detail'>,
-  orders: readonly Order[],
-): boolean {
-  if (city.detail?.disposition !== 'Pending') return true;
-  if (pendingDispositionOrder(orders, city.id)) return true;
-  return orders.some((o) => o.type === 'Raze' && o.city === city.id && o.razing !== false);
+/** Yes to a Forge: straight after a build the player chose, else first. A project never finishes, so it resumes after the Forge. */
+export function withForge(orders: readonly Order[], city: CityView): Order[] {
+  const d = city.detail!, queue = cityQueue(city, orders);
+  const own = queue.length > 0 && queue[0]!.kind !== 'Project' && !(d.governed && sameItem(queue[0]!, d.producing));
+  const next = playerQueue(city, queue, own ? [queue[0]!, FORGE, ...queue.slice(1)] : [FORGE, ...queue]);
+  return setProductionQueue([...orders], city.id, next, [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])]);
 }
 
-export function effectiveProvinceSeat(
-  city: Pick<CityView, 'id' | 'detail'>,
-  orders: readonly Order[],
-): boolean {
-  const pending = orders.findLast(
-    (o): o is Extract<Order, { type: 'SetProvinceSeat' }> =>
-      o.type === 'SetProvinceSeat' && o.city === city.id,
-  );
-  return pending ? pending.active : Boolean(city.detail?.province_seat);
+const joins = new WeakMap<PlayerView, { json: string; at: Map<string, ProvinceJoins | null> }>();
+/** Where a city founded at `hex` would go; null without provinces and overseas. */
+export function provinceJoins(view: PlayerView, hex: Hex): ProvinceJoins | null {
+  const wasm = provincesOn(view) ? loadedWasmModule() : null;
+  if (!wasm?.province_joins) return null;
+  const known = joins.get(view) ?? { json: JSON.stringify(view), at: new Map<string, ProvinceJoins | null>() };
+  joins.set(view, known);
+  const key = `${hex.q},${hex.r}`;
+  if (!known.at.has(key)) known.at.set(key, JSON.parse(wasm.province_joins(known.json, hex.q, hex.r)) as ProvinceJoins | null);
+  return known.at.get(key)!;
 }
 
-export function effectiveProvinceProgramme(
-  seatId: CityId,
-  view: Pick<PlayerView, 'provinces'>,
-  orders: readonly Order[],
-): ProvinceProgramme {
-  const pending = orders.findLast(
-    (o): o is Extract<Order, { type: 'SetProvinceProgramme' }> =>
-      o.type === 'SetProvinceProgramme' && o.seat === seatId,
-  );
-  if (pending) return pending.programme;
-  return view.provinces?.find((p) => p.seat === seatId)?.programme ?? 'Develop';
+/** The Settler's preview line: who will run a city founded there. */
+export function joinsText(j: ProvinceJoins): string {
+  if (j === 'HandRun') return 'You will run this city yourself.';
+  if ('Province' in j) return `Joins ${j.Province.name}. Its governor will choose what to build.`;
+  return j.NewProvince.name ? `Starts a new province, ${j.NewProvince.name}. Its governor will choose what to build.`
+    : 'Starts a new province. Its governor will choose what to build.';
 }
 
-export function effectiveProvinceOverride(
-  city: Pick<CityView, 'id' | 'detail'>,
-  orders: readonly Order[],
-): boolean {
-  const pending = orders.findLast(
-    (o): o is Extract<Order, { type: 'SetCityProvinceOverride' }> =>
-      o.type === 'SetCityProvinceOverride' && o.city === city.id,
-  );
-  return pending ? pending.manual : Boolean(city.detail?.province_manual_override);
-}
-
-export function provinceForSeat(
-  view: Pick<PlayerView, 'provinces'>,
-  seatId: CityId,
-): ProvinceView | undefined {
-  return view.provinces?.find((p) => p.seat === seatId);
-}
-
-/** True when `city` is an Annexed member of a Province operating in abstracted Option B2 mode (not manually overridden). */
-export function isProvinceManagedMember(
-  view: Pick<PlayerView, 'me' | 'rule_experiments' | 'provinces'>,
-  city: Pick<CityView, 'id' | 'owner' | 'detail'>,
-  orders: readonly Order[],
-): boolean {
-  if (city.owner === view.me && city.detail?.colony) return true;
-  if (!view.rule_experiments?.provinces || city.owner !== view.me || !city.detail) return false;
-  if (effectiveDisposition(city, orders) !== 'Annexed') return false;
-  if (effectiveProvinceSeat(city, orders)) return false;
-  const seatId = city.detail.province_of ?? null;
-  if (seatId === null) return false;
-  // If the governing Seat is queued to retire this turn, the member leaves provincial management.
-  const seatRetiring = orders.findLast(
-    (o): o is Extract<Order, { type: 'SetProvinceSeat' }> =>
-      o.type === 'SetProvinceSeat' && o.city === seatId,
-  );
-  if (seatRetiring && !seatRetiring.active) return false;
-  return !effectiveProvinceOverride(city, orders);
-}
-
-/** True when core's provincial scheduler has a legal paid build ready for this idle member city under its Seat's active programme. */
-export function provinceWillScheduleBuild(
-  view: Pick<PlayerView, 'me' | 'rule_experiments' | 'provinces'>,
-  city: Pick<CityView, 'id' | 'owner' | 'detail'>,
-  orders: readonly Order[],
-): boolean {
-  if (city.owner === view.me && city.detail?.colony) return true;
-  if (!isProvinceManagedMember(view, city, orders)) return false;
-  // Core (`schedule_member_builds_except`) skips any city that has an explicit production order this turn.
-  if (orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id)) {
-    return false;
-  }
-  const seatId = city.detail?.province_of;
-  if (seatId == null) return false;
-  const programme = effectiveProvinceProgramme(seatId, view, orders);
-  return Boolean(city.detail?.province_scheduled_programmes?.includes(programme));
-}
-
-export function canEstablishProvinceSeat(
-  view: Pick<PlayerView, 'me' | 'rule_experiments' | 'research' | 'finished'>,
-  city: Pick<CityView, 'id' | 'owner' | 'razing' | 'detail'>,
-  orders: readonly Order[],
-): boolean {
-  if (view.finished || !view.rule_experiments?.provinces || city.owner !== view.me || !city.detail) {
-    return false;
-  }
-  if (effectiveProvinceSeat(city, orders)) return false;
-  if (effectiveDisposition(city, orders) !== 'Annexed') return false;
-  if (city.detail.resistance > 0 || city.razing) return false;
-  if (!view.research.known.includes('Feudalism')) return false;
-  return city.detail.buildings.includes('Roadworks');
-}
-
-export function outpostGarrisoned(view: Pick<PlayerView, 'me' | 'units'>, city: Pick<CityView, 'pos'>): boolean {
-  return view.units.some((u) => u.owner === view.me && u.military && hexEq(u.pos, city.pos));
-}
-
-export function withProvinceSeat(
-  orders: readonly Order[],
-  city: CityId,
-  active: boolean,
-  current: boolean,
-): Order[] {
-  const rest = orders.filter((o) => !(o.type === 'SetProvinceSeat' && o.city === city));
-  return active === current ? rest : [...rest, { type: 'SetProvinceSeat', city, active }];
-}
-
-export function withProvinceProgramme(
-  orders: readonly Order[],
-  seat: CityId,
-  programme: ProvinceProgramme,
-  current: ProvinceProgramme,
-): Order[] {
-  const rest = orders.filter((o) => !(o.type === 'SetProvinceProgramme' && o.seat === seat));
-  return programme === current ? rest : [...rest, { type: 'SetProvinceProgramme', seat, programme }];
-}
-
-export function withProvinceOverride(
-  orders: readonly Order[],
-  city: CityId,
-  manual: boolean,
-  current: boolean,
-): Order[] {
-  const rest = orders.filter((o) => !(o.type === 'SetCityProvinceOverride' && o.city === city));
-  return manual === current ? rest : [...rest, { type: 'SetCityProvinceOverride', city, manual }];
-}
-
-export function withCityDisposition(
-  orders: readonly Order[],
-  city: CityId,
-  disposition: CityDispositionChoice,
-): Order[] {
-  return [
-    ...withoutCityDisposition(orders, city),
-    { type: 'SetCityDisposition', city, disposition },
-  ];
-}
-
-export function withoutCityDisposition(orders: readonly Order[], city: CityId): Order[] {
-  return orders.filter((o) => !(o.type === 'SetCityDisposition' && o.city === city));
+/** That line for a tile; undefined without provinces. */
+export function joinsNote(view: PlayerView, hex: Hex): string | undefined {
+  const j = provinceJoins(view, hex);
+  return j ? joinsText(j) : undefined;
 }

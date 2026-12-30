@@ -2,7 +2,7 @@
 // missiles with a soft shadow on the ground, a short warm flash, thrown earth, and smoke of its own. No ink,
 // outline, spike or ring: those belong to the engraved 2D map, and over a painted miniature they look like a cartoon.
 // Everything is small, so that a figure stays in sight while it's hit, and it all steps aside for the plates.
-import { ARC, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt, type ShotKind } from './combatFx';
+import { ARC, fallTimes, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt, type ShotKind } from './combatFx';
 import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, visibleAirAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
 import { airPlanImage } from '../unitArt';
 import { MACHINES } from './unitPoses';
@@ -19,6 +19,10 @@ export interface TableView extends FxView {
   ground(p: Pt): Ground;
   /** The towns' plates: smoke thins out over them. */
   plates: readonly Rect[];
+  /** The visible defender’s stand in world coordinates at the instant of the blow. */
+  defender?(c: FxClash): Pt | null;
+  badges?: readonly { rect: Rect }[];
+  reducedMotion?: boolean;
 }
 
 /** How far a thing's shadow falls from it on the ground for each unit of height: the board's sun (`SUN` in crates/render/src/board/light.rs). */
@@ -26,10 +30,10 @@ const SHADE = { x: 1.3, y: -0.7 };
 /** Heights in world units: a weapon in the hand, the middle of a struck figure, the top of a town's wall. */
 const HAND = 26, CHEST = 16, WALL = 10;
 
-type Thrown = Ground | 'wood';
+type Thrown = Ground | 'wood' | 'metal';
 const THROWN: Record<Thrown, readonly [string, string, string]> = {
   earth: ['#9c8c69', '#61543c', '#352d22'], sand: ['#e2c793', '#b8965f', '#7d6038'], snow: ['#ffffff', '#d5dee2', '#94a4ae'],
-  stone: ['#d2c6aa', '#968970', '#574c40'], water: ['#f4f8f6', '#bfd3d4', '#83a3aa'], wood: ['#b98d58', '#80592f', '#3d2817'],
+  stone: ['#d2c6aa', '#968970', '#574c40'], water: ['#f4f8f6', '#bfd3d4', '#83a3aa'], wood: ['#b98d58', '#80592f', '#3d2817'], metal: ['#8b867c', '#3f3b36', '#191614'],
 };
 /** What hangs in the air after a hit, from its lit side to its shaded one. */
 type Air = Ground | 'sunlit' | 'smoke' | 'soot' | 'fire';
@@ -65,6 +69,8 @@ function lump(kind: Thrown, variant: number): HTMLCanvasElement | null {
     const [light, body, dark] = THROWN[kind], n = 7;
     g.beginPath();
     if (kind === 'wood') for (const [x, y] of [[4, 38], [90 - variant * 8, 36], [94 - variant * 8, 52], [8, 58]]) g.lineTo(x, y);
+    // A torn plate, its corners bent.
+    else if (kind === 'metal') for (const [x, y] of [[8, 34 + variant * 9], [40 + variant * 9, 20], [90, 36], [74 - variant * 8, 70], [30, 62]]) g.lineTo(x, y);
     else for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2, r = 26 + rnd(variant, i + 500) * 18;
       g.lineTo(48 + Math.cos(a) * r, 48 + Math.sin(a) * r * 0.8);
@@ -150,15 +156,40 @@ const streakSprite = () => cachedSprite('table-streak', (g) => {
 });
 /** How many a volley shows here, how long one is (hexes), and how long it stays in the ground (ms). */
 const VOLLEY = { arrows: { n: 9, wall: 12, gap: 18, long: 0.43 }, bolts: { n: 5, wall: 7, gap: 30, long: 0.36 } }, STANDS = 950;
-/** How long after his death a man's body is on the ground (ms): the fall itself comes from unitPoses.ts. */
-const LANDS = 430;
+// The same landing poses on the two fall clocks. In unitPoses, k + k(1-k)² reaches
+// 430/700 at 340 ms for people and horses, and 260/700 at 164 ms for machines.
+const LANDS = { body: 430, machine: 260 }, MELEE_LANDS = { body: 340, machine: 164 };
 
 const glintSprite = () => cachedSprite('table-glint', (g) => { washDab(g, 48, 48, 44, 40, '255,238,196', 0.5); washDab(g, 48, 48, 17, 15, '255,253,244', 0.95); });
+// The spearhead and its brief steel underside share the glint's one draw.
+const thrustSprite = () => cachedSprite('table-thrust', (g) => {
+  for (const shade of [true, false]) for (let i = 0; i <= 38; i++) {
+    const k = i / 38, r = 1 + 4 * Math.sin(k * 2.6);
+    washDab(g, 8 + 76 * k, shade ? 50.5 : 48, 3.8, r, shade ? '49,63,69' : '242,235,216', (shade ? 0.36 : 0.54) * Math.sqrt(k));
+  }
+  washDab(g, 84, 48, 12, 10, '255,238,196', 0.55);
+  washDab(g, 84, 48, 6, 5, '255,253,244', 0.95);
+});
 /** The flame at a gun's mouth, blown out to the right. */
 const tongueSprite = () => cachedSprite('table-tongue', (g) => {
   for (let i = 0; i < 11; i++) washDab(g, 14 + i * 6.4, 48 + (rnd(5, i) - 0.5) * 7, 12, 16 * Math.sin(Math.PI * (0.22 + 0.72 * i / 11)), i < 7 ? '242,160,70' : '205,96,38', 0.5);
   for (let i = 0; i < 6; i++) washDab(g, 13 + i * 6, 48, 9, 7.5 - i * 0.7, '255,236,184', 0.75);
 });
+
+/** How much of a machine there is to burn: a gun has only its powder, a rocket truck its whole load. Then the size of the flame that stays on
+ *  the wreck, where that is smaller: a rocket truck's wreck is low, and would be lost behind its own fire. */
+const BLAZE: Readonly<Record<string, readonly [all: number, flame?: number]>> = {
+  FieldCannon: [0.62], CombatDrone: [0.68], Howitzer: [0.75], Artillery: [0.8], MainBattleTank: [1.08], AutonomousArmour: [1.08], RocketArtillery: [1.18, 0.6],
+};
+/** How many puffs make its column of smoke, and when the last is gone (ms after the loss). */
+const COLUMN = 22, SMOKE_GONE = 1230;
+/** Machines lost together share the air, or a turn with many losses would end in one cloud: how thick the smoke of each is. */
+const pyres = new WeakMap<CombatPlan, number>();
+function pyreOf(plan: CombatPlan): number {
+  let known = pyres.get(plan);
+  if (known === undefined) pyres.set(plan, known = 1 / (1 + 0.12 * Math.max(0, plan.deaths.filter((d) => MACHINES.has(d.unit.kind)).length - 1)));
+  return known;
+}
 
 /** Several blows on one hex share its smoke, so that a crowd of them doesn't bury the piece. */
 const shares = new WeakMap<CombatPlan, Map<FxShot | FxClash, number>>();
@@ -181,25 +212,30 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   const shades = new Path2D();
 
   /** How much of a puff of this size may show here: none of it over a town's sign. */
-  const veil = (x: number, y: number, r: number) => {
+  const clearOf = (rects: readonly Rect[], x: number, y: number, r: number) => {
     let k = 1;
-    for (const p of v.plates) {
+    for (const p of rects) {
       if (x + r < p.x || y + r < p.y || x - r > p.x + p.w || y - r > p.y + p.h) continue;
       const d = Math.hypot(Math.max(p.x - x, 0, x - p.x - p.w), Math.max(p.y - y, 0, y - p.y - p.h));
       k = Math.min(k, Math.max(0, (d - r * 0.4) / (r * 0.45)));
     }
     return k;
   };
+  const veil = (x: number, y: number, r: number) => clearOf(v.plates, x, y, r);
+  // All round an explosion, or in a fan away from the attacker for a melee blow.
+  const scatter = (share: number, away?: number) => away == null ? share * Math.PI * 2 : away + (share - 0.5) * 2.4;
   /** Puffs that set out from one place: each goes its own way out and up, quickly and then slower, swelling and thinning. Sizes in hexes. */
-  const air = (tone: Air, seed: number, t0: number, life: number, x: number, y: number, n: number, small: number, big: number, out: number, up: number, alpha: number, lean: Pt = STILL) => {
+  const air = (tone: Air, seed: number, t0: number, life: number, x: number, y: number, n: number, small: number, big: number, out: number, up: number, alpha: number, lean: Pt = STILL, away?: number, flash = false) => {
     const dt = t - t0;
     if (dt < 0 || dt > life * 1.2) return;
     for (let i = 0; i < n; i++) {
       const k = dt / (life * (0.7 + 0.5 * rnd(seed, i * 5 + 1)));
       if (k >= 1) continue;
-      const a = (i + rnd(seed, i * 5 + 2)) / n * Math.PI * 2, e = 1 - (1 - k) ** 3, d = out * (0.5 + 0.5 * rnd(seed, i * 5 + 3)) * e * mark, h = up * (0.35 + 0.65 * rnd(seed, i * 5 + 4)) * (0.75 * e + 0.25 * k) * mark;
+      const a = scatter((i + rnd(seed, i * 5 + 2)) / n, away), e = 1 - (1 - k) ** 3, d = out * (0.5 + 0.5 * rnd(seed, i * 5 + 3)) * e * mark, h = up * (0.35 + 0.65 * rnd(seed, i * 5 + 4)) * (0.75 * e + 0.25 * k) * mark;
       const px = x + Math.cos(a) * d + lean.x * k * mark, py = y + Math.sin(a) * d * 0.55 - h + lean.y * k * mark, r = (small + (big - small) * easeOut(k)) * mark;
-      stamp(billow(tone, (seed + i) % 3), px, py, r, r, alpha * Math.min(1, dt / 40) * (1 - k) ** 1.2 * veil(px, py, r));
+      const opacity = alpha * Math.min(1, dt / 40) * (1 - k) ** 1.2 * veil(px, py, r);
+      const fleck = flash && tone !== 'water' && i === 0 && dt < 100;
+      stamp(fleck ? glowSprite(seed % 3) : billow(tone, (seed + i) % 3), px, py, r, r, opacity);
     }
   };
   const stamp = (sprite: HTMLCanvasElement | null, x: number, y: number, w: number, h: number, alpha: number) => {
@@ -269,23 +305,24 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       else stamp(round(false), p.x, p.y, r, r, 1);
     }
   };
+  const glintAlpha = (k: number, x: number, y: number) => (1 - k) * veil(x, y, hp * 0.17);
   const glint = (t0: number, x: number, y: number) => {
     const k = (t - t0) / 110;
-    if (k >= 0 && k < 1) stamp(glintSprite(), x, y, hp * 0.17, hp * 0.17, (1 - k) * veil(x, y, hp * 0.17));
+    if (k >= 0 && k < 1) stamp(glintSprite(), x, y, hp * 0.17, hp * 0.17, glintAlpha(k, x, y));
   };
   /** Lumps thrown up out of the ground at (x, y), falling back and lying there a moment. `low` ones are only kicked aside, and gone sooner. */
-  const thrown = (kind: Thrown, seed: number, t0: number, x: number, y: number, reach: number, n: number, low = false) => {
+  const thrown = (kind: Thrown, seed: number, t0: number, x: number, y: number, reach: number, n: number, low = false, away?: number) => {
     const dt = t - t0, lies = low ? 200 : 400, life = low ? 320 : 700;
     if (dt < 0 || dt > life) return;
     for (let i = 0; i < n; i++) {
       const own = (280 + rnd(seed, i + 610) * 200) * (low ? 0.6 : 1), k = Math.min(1, dt / own);
       // Water falls back into the water.
       if (kind === 'water' && k === 1) continue;
-      const a = rnd(seed, i + 620) * Math.PI * 2, d = reach * (0.3 + 0.7 * rnd(seed, i + 630)) * mark, high = reach * (0.45 + 0.75 * rnd(seed, i + 640)) * mark * (low ? 0.3 : 1);
+      const a = scatter(rnd(seed, i + 620), away), d = reach * (0.3 + 0.7 * rnd(seed, i + 630)) * mark, high = reach * (0.45 + 0.75 * rnd(seed, i + 640)) * mark * (low ? 0.3 : 1);
       const px = x + Math.cos(a) * d * k, py = y + Math.sin(a) * d * 0.6 * k, r = Math.max(1, mark * (0.026 + 0.075 * rnd(seed, i + 650) ** 2));
       const ly = py - 4 * high * k * (1 - k), show = (dt < lies ? 1 : (life - dt) / (life - lies)) * veil(px, ly, r);
       if (kind === 'water') turned(lump(kind, 0), px, ly, r * 1.25, Math.atan2(Math.sin(a) * d * 0.6 - 4 * high * (1 - 2 * k), Math.cos(a) * d), false, show);
-      else if (kind === 'wood') turned(lump(kind, i % 3), px, ly, mark * 0.09, a + k * 2, false, show);
+      else if (kind === 'wood' || kind === 'metal') turned(lump(kind, i % 3), px, ly, mark * (kind === 'wood' ? 0.09 : 0.075 + 0.055 * rnd(seed, i + 650)), a + k * (kind === 'wood' ? 2 : 5), false, show);
       else stamp(lump(kind, i % 3), px, ly, r, r, show);
     }
   };
@@ -308,10 +345,10 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     glow(t0, x, y - hp * 0.12, hp * 0.52 * Math.min(1, size), 120);
   };
   /** Bodies or small shot meet at (x, y), `rise` over the ground: a jolt of dust, and earth from under their feet. */
-  const jolt = (seed: number, t0: number, on: Ground, x: number, y: number, rise: number, size: number, thick: number, along: Pt) => {
-    air(on, seed + 5, t0, 620, x, y, 5, 0.06 * size, 0.2 * size, 0.4 * size, 0.08, 0.7 * thick, along);
-    air(on === 'water' ? 'water' : 'earth', seed + 6, t0, 380, x, y - rise, 3, 0.04 * size, 0.13 * size, 0.12 * size, 0.06, 0.75 * thick, along);
-    thrown(on, seed, t0, x, y, 0.5 * size, Math.round(7 * size), true);
+  const jolt = (seed: number, t0: number, on: Ground, x: number, y: number, rise: number, size: number, thick: number, along: Pt, away?: number, flash = false) => {
+    air(on, seed + 5, t0, 620, x, y, 5, 0.06 * size, 0.2 * size, 0.4 * size, 0.08, 0.7 * thick, along, away);
+    air(on === 'water' ? 'water' : 'earth', seed + 6, t0, 380, x, y - rise, 3, 0.04 * size, 0.13 * size, 0.12 * size, 0.06, 0.75 * thick, along, away, flash);
+    thrown(on, seed, t0, x, y, 0.5 * size, Math.round(7 * size), true, away);
   };
   /** Powder going off at a weapon's mouth: a tongue of flame, and a bank of smoke that rolls out ahead and hangs there. */
   const report = (seed: number, t0: number, x: number, y: number, dx: number, dy: number, size: number) => {
@@ -469,25 +506,67 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     ctx.restore();
   }
 
+  // Fade along the shaft as the hand draws back.
+  function thrust(tip: Pt, ux: number, uy: number, age: number) {
+    const k = age / 70;
+    const length = hp * 0.45, r = hp * 0.06;
+    // Keep at least half the mark clear of badges and town plates. Try up to
+    // a third of its length back towards the hand, then leave the usual glint.
+    for (let step = 0; step <= 2; step++) {
+      const shift = step * length / 6, x = tip.x - shift * ux, y = tip.y - shift * uy;
+      let i = 0;
+      for (; i <= 6; i++) {
+        const px = x - length * i / 6 * ux, py = y - length * i / 6 * uy;
+        if (veil(px, py, r) < 1 || v.badges?.some(({ rect: b }) => px + r > b.x && px - r < b.x + b.w && py + r > b.y && py - r < b.y + b.h)) break;
+      }
+      if (i < 4) continue;
+      if (k >= 1) return;
+      const left = Math.max(76 * k, i > 6 ? 0 : 84 - 76 * (i - 1) / 6), sprite = thrustSprite();
+      if (!sprite) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(uy, ux));
+      ctx.scale(length / 76, hp / 116);
+      ctx.globalAlpha = glintAlpha(k, x, y);
+      ctx.drawImage(sprite, left, 0, 96 - left, 96, left - 84, -48, 96 - left, 96);
+      ctx.restore();
+      return;
+    }
+    glint(t - age, tip.x, tip.y);
+  }
+
   function clash(c: FxClash, stepMs: number) {
     const a = v.toScreen(c.from), b = v.toScreen(c.to), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, thick = share.get(c) ?? 1, on: Ground = c.atCity ? 'stone' : v.ground(c.to), under = v.ground(c.from);
-    const p = { x: a.x + dx * 0.62, y: a.y + dy * 0.62 };
     if (v.far) {
+      const p = { x: a.x + dx * 0.62, y: a.y + dy * 0.62 };
       wave(on, c.seed, c.t, p, thick, c.hit && !!c.armour);
       return;
     }
     const ux = dx / d, uy = dy / d;
     // The approach is over the attacker's own ground, the blow on the ground of what it strikes.
     if (c.mounted && under !== 'water') air(under, c.seed + 3, c.t - stepMs * 0.45, 800, a.x + dx * 0.25, a.y + dy * 0.25 + hp * 0.1, 7, 0.06, 0.2, 0.32, 0.12, 0.7, { x: -ux * 0.3, y: 0 });
-    if (c.guns) {
-      const mouth = v.muzzle?.(c) ?? { x: a.x + dx * 0.2, y: a.y + dy * 0.2 - hp * 0.45 };
+    // The shared plan uses the era for sound and the 2D map. Here the piece can strike by hand instead.
+    const age = t - c.t;
+    const defender = c.hit && !c.atCity && !c.armour && age >= 0 ? v.defender?.(c) : null;
+    const tip = c.guns || (c.hit && age >= 0 && age < 110) ? v.muzzle?.(c, defender ?? c.to) : null;
+    if (c.guns && !tip?.strike) {
+      const mouth = tip ?? { x: a.x + dx * 0.2, y: a.y + dy * 0.2 - hp * 0.45 };
       report(c.seed + 4, c.t, mouth.x, mouth.y, ux, uy, c.armour ? 1.15 : 0.7);
     }
     // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
     if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
-    jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: 0 });
-    // Steel on steel, or on stone: a small glint, gone at once.
-    if (c.hit && !c.guns) glint(c.t, p.x, p.y - hp * 0.36);
+    // A town takes the hit at the same wall as a cannonball. A unit takes it on the near rim of its base.
+    const base = defender ? v.toScreen(defender) : b;
+    const p = c.atCity ? { x: b.x - ux * hp * 0.62, y: b.y - uy * hp * 0.62 * 0.76 }
+      : { x: base.x - ux * hp / 3, y: base.y - uy * hp / 3 };
+    const fleck = c.hit && c.guns && !!tip && !tip.strike && !v.reducedMotion;
+    jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: uy * 0.15 }, Math.atan2(uy, ux), fleck);
+    if (!c.hit || age < 0 || age >= 110) return;
+    const contact = c.atCity ? { x: p.x, y: p.y + v.up(c.to, WALL).y - b.y }
+      : tip?.strike ? tip : { x: p.x, y: p.y - hp * 0.36 };
+    if (tip?.strike === 'thrust' && !v.reducedMotion && glintAlpha(age / 110, contact.x, contact.y) > 0.01) thrust(contact, ux, uy, age);
+    else if (tip?.strike === 'cut' || tip?.strike === 'thrust') glint(c.t, contact.x, contact.y);
+    else if (!c.guns) glint(c.t, contact.x, contact.y);
   }
 
   /** A loss. A man is seen to fall, and raises the dust as he lands; a machine burns under a dark column; a boat goes down in foam. */
@@ -503,20 +582,43 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       air(on, d.seed, d.t + 60, 720, p.x, p.y, 9, 0.1, 0.26, 0.22, 0.6, 0.95);
       air(on, d.seed + 2, d.t + 160, 1000, p.x, p.y + hp * 0.06, 16, 0.07, 0.16, 0.85, 0.01, 0.85);
       // The water closes over its stand (`Pose::sunk` in board.rs), which would else be gone from one frame to the next.
-      air(on, d.seed + 5, d.t + 400, 560, p.x, p.y + hp * 0.06, 12, 0.14, 0.26, 0.42, 0.01, 1);
+      air(on, d.seed + 5, d.t + fallTimes(plan).lies - 60, 560, p.x, p.y + hp * 0.06, 12, 0.14, 0.26, 0.42, 0.01, 1);
       thrown(on, d.seed, d.t + 60, p.x, p.y, 0.6, 12);
       thrown('wood', d.seed + 3, d.t + 120, p.x, p.y, 0.45, 5);
       return;
     }
-    const lands = d.t + (machine ? 260 : LANDS);
-    air(on, d.seed + 2, lands, machine ? 900 : 480, p.x, p.y + hp * 0.06, machine ? 9 : 14, 0.09, machine ? 0.23 : 0.27, machine ? 0.6 : 0.8, 0.1, machine ? 0.75 : 1);
-    thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, machine ? 9 : 5, !machine);
-    if (!machine) return;
-    // Its wide stand goes under in a ring of dust.
-    air(on, d.seed + 5, d.t + 310, 640, p.x, p.y + hp * 0.06, 14, 0.12, 0.25, 0.6, 0.03, 0.9);
-    glow(d.t, p.x, p.y - hp * 0.2, hp * 0.55, 160);
-    air('fire', d.seed + 4, d.t, 620, p.x, p.y - hp * 0.12, 7, 0.08, 0.2, 0.16, 0.4, 0.95);
-    air('soot', d.seed, d.t + 60, 1450, p.x, p.y - hp * 0.05, 16, 0.13, 0.38, 0.2, 1.8, 0.75, { x: 0.28, y: -0.1 });
+    const lands = d.t + (d.atContact ? MELEE_LANDS : LANDS)[machine ? 'machine' : 'body'];
+    if (machine) { blaze(d, p, on, lands); return; }
+    air(on, d.seed + 2, lands, 480, p.x, p.y + hp * 0.06, 14, 0.09, 0.27, 0.8, 0.1, 1);
+    thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, 5, true);
+  }
+
+  /** A machine blows up before anything of it breaks: fire and torn plates fly out past its base, it burns for as long as it lies there, and a
+   *  dark column climbs from it and clears as it goes. */
+  function blaze(d: FxDeath, p: Pt, on: Ground, lands: number) {
+    const [big, flame = big] = BLAZE[d.unit.kind] ?? [1], thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies, badges = (v.badges ?? []).map((b) => b.rect);
+    // The column stands behind the fire and mostly over its own hex. It is fed while the wreck burns, and clears with it and with the word
+    // "Destroyed" (`lossAlpha` in cues.ts). Its puffs go up in no pattern, of unlike sizes and shapes, or they show as rows of balls.
+    // Over the badge of anyone behind it is only a breath.
+    const clears = Math.min(1, (SMOKE_GONE - dt) / 430);
+    for (let i = 0; i < COLUMN; i++) {
+      const own = (n: number) => rnd(d.seed, i + n), born = 50 + i * 30, k = (dt - born) / (600 + 90 * own(100));
+      if (k < 0 || k >= 1 || clears <= 0) continue;
+      const e = 1 - (1 - k) ** 2.2, r = (0.15 + 0.25 * e) * (0.6 + 0.8 * own(190)) * big * mark, flat = own(220);
+      const x = p.x + ((i * 0.618 + rnd(d.seed, 130)) % 1 - 0.5) * (0.35 + 0.75 * e) * big * mark + 0.2 * k * k * mark, y = p.y - (0.1 + (0.85 + 0.5 * own(160)) * e * big) * mark;
+      stamp(billow('soot', i % 3), x, y, r * (0.85 + 0.4 * flat), r * (1.1 - 0.35 * flat), 0.62 * thick * clears * Math.min(1, (dt - born) / 70) * Math.min(1, (1 - k) / 0.6) * veil(x, y, r) * Math.max(0.1, clearOf(badges, x, y, r)));
+    }
+    // The dust rises as the wreck comes down.
+    air(on, d.seed + 2, lands, 820, p.x, p.y + hp * 0.06, 12, 0.1 * big, 0.25 * big, 0.95 * big, 0.06, 0.8);
+    // The burst itself.
+    glow(d.t, p.x, p.y - hp * 0.15, hp * 0.95 * big, 240);
+    air('fire', d.seed + 4, d.t, 430, p.x, p.y - hp * 0.1, 13, 0.14 * big, 0.33 * big, 0.85 * big, 0.5 * big, 1);
+    glow(d.t, p.x, p.y - hp * 0.15, hp * 0.5 * big, 150);
+    thrown(on, d.seed, d.t + 30, p.x, p.y + hp * 0.05, 0.7 * big, 8);
+    thrown('metal', d.seed + 9, d.t + 20, p.x, p.y - hp * 0.1, 1.05 * big, Math.round(7 * big));
+    // Flames on the wreck, until it goes.
+    for (let i = 0; 160 + i * 95 < lies + 60; i++) air('fire', d.seed + 60 + i * 3, d.t + 160 + i * 95, 330, p.x + (rnd(d.seed, i + 90) - 0.5) * hp * 0.4 * flame, p.y - hp * 0.06, 3, 0.09 * flame, 0.19 * flame, 0.14 * flame, 0.42 * flame, 0.95);
+    if (dt > 120 && dt < lies + 250) { const r = hp * 0.42 * (big + (flame - big) * Math.min(1, (dt - 120) / 130)) * (1 + 0.12 * Math.sin(dt / 37)); stamp(glowSprite(Math.floor(dt / 90) % 3), p.x, p.y - hp * 0.08, r, r * 0.8, 0.7 * Math.min(1, (lies + 250 - dt) / 250) * veil(p.x, p.y, r)); }
   }
 
   function intercept(x: FxIntercept) {

@@ -2,6 +2,7 @@
 // every line's words, section, tone, weight, place, players and icon. Real turns come from the fixture saves; every event
 // type is also constructed, alone and among others, since some never happen in a save. A `case` added to `format.ts`
 // without a builder here, or without a line in Rust, fails.
+import { currentGame } from './test/currentSave.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -153,6 +154,7 @@ class Chooser {
     return {
       id: 1, kind: this.of(['Peace', 'Peace', 'Alliance', 'OpenBorders', 'Trade'] as const), from, to, proposer: this.of(this.players), created_turn: 1,
       respond_by: this.view.turn + 2, relation_version: 1, gold: this.of([0, 40, -40]), ...(this.chance() ? { required_teams: [from, to] } : {}),
+      ...(this.chance(0.3) ? { settlement: { cities: [], claims: [], imposed: true } } : {}),
     };
   }
   call() {
@@ -193,6 +195,7 @@ const ORDER_REASONS = (p: Chooser): string[] => {
 const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   MissionBegun: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), city: p.city(), name: 'Tver' }),
   MissionCompleted: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), city: p.city(), name: p.chance() ? 'Tver' : '', vp: p.of([1, 2, 3]), ...(p.chance() ? { again: true } : { prize: p.of([{ kind: 'Gold', amount: 1300 }, undefined]) }) }),
+  MissionTarget: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), ...(p.chance() ? { city: p.city(), name: 'Tver', owner: p.player() } : {}), ...(p.chance() ? { old: 'Kiev', why: p.of(['gone', 'changed', 'missed'] as const) } : { why: 'found' as const }) }),
   MissionLost: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), name: p.chance() ? 'Tver' : '', vp: p.of([0, 2, 3]) }),
   WonderDiscovered: (p) => ({ owner: p.player(), at: p.tile(), wonder: p.of(WONDERS), ...(p.chance() ? { gold: 50, science: 0 } : { gold: 0, science: 40 }) }),
   WarSettled: (p) => {
@@ -347,12 +350,11 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   VictoryHoldBroken: (p) => ({ team: p.team(), turns_held: 3, vp: 9, target: 10 }),
   GameWon: (p) => ({
     team: p.team(), reason: p.of([
-      `${p.seat()} held 10 of 10 VP for 10 turns`, `${p.seat()} has the most VP (8) at the turn limit`, `${p.seat()} has the highest score (12345) at the turn limit`,
+      `${p.seat()} held 10 of 10 VP for 10 turns`, `${p.seat()} has the most VP (8) at the turn limit`,
       `${p.seat()} holds the last capital: every rival's capital has fallen`, `${p.seat()} is the last team standing`, 'another way',
     ]),
   }),
-  ProvinceFormed: (p) => ({ owner: p.player(false), seat: p.city(), name: 'Bern', at: p.tile() }),
-  CityDispositionSet: (p) => ({ owner: p.player(false), city: p.city(), disposition: p.of(['Annex', 'Occupy', 'Raze'] as const) }),
+  ProvinceFormed: (p) => ({ owner: p.player(false), city: p.city(), name: 'Raetia', at: p.tile() }),
   GameDrawn: () => ({ reason: 'the top teams are tied' }),
 };
 const TYPES = Object.keys(BUILD) as Type[];
@@ -360,7 +362,7 @@ const build = (type: Type, p: Chooser): Event => ({ type, ...BUILD[type](p) }) a
 /** The events lines fold together or read from one another. */
 const LINKED: Type[] = ['Battle', 'Battle', 'Battle', 'Battle', 'Battle', 'UnitDestroyed', 'UnitDestroyed', 'CityCaptured', 'UnitMoved', 'UnitMoved', 'MoveBlocked', 'MoveBlocked',
   'CityRazed', 'CityBombarded', 'CityReinforced', 'UnitUpgraded', 'BarbarianScoutSpotted', 'SettlerCaptured', 'WarDeclared', 'WarJoined', 'TreatyActivated'];
-const GOALS: Type[] = ['MissionCompleted', 'MissionLost', 'CityCaptured', 'CityRazed', 'CityFounded', 'TombRaised', 'ProductionCompleted',
+const GOALS: Type[] = ['MissionCompleted', 'MissionTarget', 'MissionLost', 'CityCaptured', 'CityRazed', 'CityFounded', 'TombRaised', 'ProductionCompleted',
   'EraEntered', 'AgeBegan', 'ProposalAccepted', 'GoldGiven'];
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -420,7 +422,7 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
 
   for (const save of list) {
     it(`${save.name}: three real turns, or up to the game's end, read the same for every living empire`, () => {
-      client.load(save.game);
+      client.load(currentGame(save.game));
       const start = client.view(living(client.view(0))[0]);
       if (start.finished) {
         // A finished game has no turn to play: its view is for the constructed events.

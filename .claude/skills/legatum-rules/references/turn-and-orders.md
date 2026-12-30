@@ -8,13 +8,21 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 **Simultaneous turns**: all players submit orders for the same state; `resolve_turn` applies them
 together (`crates/core/src/rules/mod.rs::resolve_turn`). No "active player."
 
+**Campaigns (Beta)**. Before resolution, `crates/wasm/src/session.rs` applies
+`SetCampaign{city,members}` edits to the private roster. An empty list ends
+the objective. A manual unit order wins for its duration. The host appends
+ordinary orders and a trusted `CampaignReport{groups}` to the recorded
+orders. Guest reports are refused. Replay reads those orders directly.
+When Peace returns or cedes a city, the parties’ campaigns for that city stop and the Army list explains the result.
+See `crates/wasm/src/campaigns.rs` and `crates/core/src/campaigns.rs`.
+
 **Order enum**, one per unit/city/research slot per turn (`crates/core/src/orders.rs`):
 diplomacy (`DeclareWar{against,breach}`, `BreakTreaty` = leave an Alliance or Open Borders,
-`ProposeTreaty`, `ProposeSettlement{to,cities}` (Limited wars beta), `Coalition{against,join}`, `RespondToProposal`, `WithdrawProposal`, `GiveGold{to,amount}`); units (`SetAutomation`, `SetAutoFire`, `MoveUnit{to}`,
+`ProposeTreaty`, `ProposeSettlement{to,cities,impose}` (Limited wars beta), `Coalition{against,join}`, `RespondToProposal`, `WithdrawProposal`, `GiveGold{to,amount}`); units (`SetAutomation`, `SetAutoFire`, `MoveUnit{to}`,
 `MoveUnitPath{to,path,stop_on_block}`, `SleepUnit{until_healed}`, `SkipUnit`,
 `FoundCity`, `Pillage`, `DisbandUnit`, `RangedAttack`, `UpgradeUnit`, `UpgradeSiege`, `RemoveSiege`, plus free actions `PromoteUnit{unit,perk}`, `RenameUnit{unit,name}`); aircraft (`AirStrike`, `AirHeal`, `AirRecon`, `Rebase`,
 `UpgradeAircraft{plane,to}`, `DisbandUnit`; see `air.md`); city (`SetProduction`, `SetProductionQueue`, `BuyItem`, `BuyTile{city,tile}`,
-`Raze{city,razing}`, `SetCityAutomation`, plus `RuleExperiments::provinces` orders `SetProvinceSeat{city,active}`, `SetProvinceProgramme{seat,programme}`, `SetCityProvinceOverride{city,manual}`, and `SetCityDisposition{city,disposition}`); research (`SetResearch`, `SetResearchQueue`, `SetResearchGoal`,
+`Raze{city,razing}`, `SetCityAutomation`, plus `RuleExperiments::provinces` orders `SetProvinceFocus{province,focus}`, `RunByHand{city}` and `DeclineForge{city}`); research (`SetResearch`, `SetResearchQueue`, `SetResearchGoal`,
 `SetScienceConversion` after the last technology);
 Byzantium's city purchase (`BuyCity{city}`, rules 85, `buy_city`: factions.md "Buy a city and the fall of Constantinople"; validated after the turn's city orders, Gold reserved in step 1 after city orders and actions at the start-of-turn quoted price, and settled once at the end of the turn after diplomacy with full refund if blocked);
 and **one-time empire actions** through a single variant, `Action { action }` (`orders.rs::Action`,

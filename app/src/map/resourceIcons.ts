@@ -209,7 +209,7 @@ function clearOfPieces(x: number, cy: number, r: number, p: Slot, covers: readon
 }
 
 /** Draw every known resource before units, banners and routes. */
-export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, look: LookId, covers: readonly Cover[] = [], towns: readonly (Cover & { tile: number })[] = [], improvements?: ReadonlySet<number>, pieces: readonly Cover[] = [], hold: Hold = afresh) {
+export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, look: LookId, covers: readonly Cover[] = [], towns: readonly (Cover & { tile: number })[] = [], improvements?: ReadonlySet<number>, pieces: readonly Cover[] = [], hold: Hold = afresh, medallions?: Cover[]) {
   const r = HEX_SIZE * cam.zoom;
   const detail = resourceDetail(r);
   const art = improvementDetail(r) === 'art';
@@ -254,6 +254,7 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
       }
       return pieces.length ? clearOfPieces(x, cy, r, p, [...near, ...pieces]) : p;
     }, (p, by) => ({ dx: p.dx * by, dy: p.dy * by, radius: p.radius * by }));
+    medallions?.push({ x: x + p.dx - p.radius, y: cy + p.dy - p.radius, w: 2 * p.radius, h: 2 * p.radius });
     const s = resourceArtSprite(res, 2 * p.radius * dpr);
     if (!s) {
       // No painted medallion (still loading, or none made for this resource): its far-tier mark stands in, so the deposit is never invisible.
