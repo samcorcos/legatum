@@ -5,7 +5,7 @@ import { chooseCapitalProduction } from './opening';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { listedGameName } from './listedName';
-import { setMapSeed } from './mapSeed';
+import { choosePeople, setMapSeed } from './mapSeed';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -27,18 +27,13 @@ async function expectTurn(page: Page, turn: number) {
   await expect(counter).toHaveText(String(turn));
 }
 
-/** `people` keeps an opening a test was written for: where you start, and so what you find first, depends on the people. */
 async function startSolo(page: Page, seed: string, people?: string) {
   await page.goto('/?client=wasm');
   await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible();
   await configureLobby(page, seed);
-  if (people) {
-    await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
-    await page.locator('dialog[data-testid="faction-stage"][open]').getByRole('option', { name: new RegExp(people) }).click();
-    await page.keyboard.press('Escape');
-  }
+  if (people) await choosePeople(page, people);
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expectTurn(page, 1);
 }

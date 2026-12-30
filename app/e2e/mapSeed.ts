@@ -18,3 +18,13 @@ export async function setMapSeed(page: Page, seed: string): Promise<void> {
   await openAdvanced(page);
   await page.getByLabel('Map seed', { exact: true }).fill(seed);
 }
+
+/**
+ * Choose your people in the desktop lobby. A test written for one opening names its people: where you start, and so what
+ * you find first, depends on them. From seed 424242 Athens finds a natural wonder on turn 2, and its card covers the game.
+ */
+export async function choosePeople(page: Page, people: string): Promise<void> {
+  await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
+  await page.locator('dialog[data-testid="faction-stage"][open]').getByRole('option', { name: new RegExp(people) }).click();
+  await page.keyboard.press('Escape');
+}
