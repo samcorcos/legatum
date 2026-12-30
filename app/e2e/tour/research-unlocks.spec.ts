@@ -369,6 +369,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const egypt = researchFixture('Egypt');
     egypt.players[0].techs = ['BronzeWorking'];
     await loadFixture(page, coreFixture(egypt), 2);
+    // gate-allow: a screenshot name (egy-pt-top-bar), not the old pt-top class
     await shot(page, size, '93-egypt-topbar');
     await page.locator('.topbar .research-chip').click();
     await expect(research).toBeVisible();

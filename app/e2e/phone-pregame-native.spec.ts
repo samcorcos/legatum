@@ -27,6 +27,7 @@ async function fits(page: Page) {
       if (!b.width || !b.height || cs.visibility === 'hidden' || el.closest('svg, .m-pager-art')) continue;
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
       if (own && parseFloat(cs.fontSize) < 12) out.push(`small text: ${el.className || el.tagName} ${cs.fontSize}`);
+      // gate-allow: a CSS selector of this test, not app text
       if ((own || el.matches('button, input')) && (b.left < -1 || b.right > innerWidth + 1)) out.push(`spills: ${el.className || el.tagName}`);
     }
     if (document.documentElement.scrollWidth > innerWidth) out.push('page scrolls sideways');

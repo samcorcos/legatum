@@ -13,6 +13,7 @@ const overflowing = (page: Page) => page.evaluate(() => {
     const b = el.getBoundingClientRect();
     if (!b.width || !b.height || b.bottom < 0 || b.top > innerHeight) continue;
     const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+    // gate-allow: a CSS selector of this test, not app text
     if ((own || el.matches('button, input, select')) && (b.left < -1 || b.right > innerWidth + 1)) bad.push(el.className || el.tagName);
   }
   return bad;

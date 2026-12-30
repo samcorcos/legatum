@@ -22,7 +22,7 @@ export function eraArt(era: number): { era: string; small: string; large: string
 
 /**
  * The era a plate paints (0-based): the empire's own era, or the latest Age when the world is further on. Every phone
- * plate and the desktop end reveal, first-contact and alarm plates use it; the desktop peace talks still use the own era. The
+ * plate and the desktop end reveal, first-contact and alarm plates use it. The
  * core keeps an empire's era at the first era with a technology it does not know, so a late empire that skipped one
  * old technology would otherwise get the Ancient painting. `ownEra` (1-based) defaults to the viewer's.
  */
