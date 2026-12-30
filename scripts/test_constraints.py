@@ -49,6 +49,19 @@ class BeforeFinalPush(unittest.TestCase):
         self.assertEqual(c.before_final_push(at(0), at(11), pr), {"draft": 1, "after_fail": 0, "merge_push": 6, "other_push": 4})
 
 
+class Rework(unittest.TestCase):
+    def test_repeated_reviews_are_counted(self):
+        a, b, d = "a" * 40, "b" * 40, "d" * 40
+        say = lambda hour, sha, *lines: (hour, f"Legatum review: chatgpt at {sha}\n" + "\n".join(lines) + "\n\nText.", "samcorcos")
+        failed_once = pushes([(0, 1)], comments=[say(3, b, "peer: PASS"), say(1, a, "peer: FAIL"), say(2, a, "legatum-docs-reviewer: PASS")])
+        approved_twice = pushes([(0, 1)], comments=[say(1, a, "peer: PASS"), say(2, b, "legatum-ui-reviewer: PASS"), say(3, d, "peer: PASS")])
+        # A second reviewer's FAIL on the same commit means it was not approved.
+        disputed = pushes([(0, 1)], comments=[say(1, a, "peer: PASS"), say(2, a, "legatum-ui-reviewer: FAIL"), say(3, b, "peer: PASS")])
+        not_reviewed = pushes([(0, 1)], comments=[(1, "Looks good", "samcorcos")])
+        self.assertEqual(c.rework([failed_once, approved_twice, disputed, not_reviewed]),
+                         {"reviewed": 3, "first_failed": 2, "commits_reviewed": 7, "approved_then_replaced": 1})
+
+
 class Stages(unittest.TestCase):
     def test_waiting_on_ci_after_approval(self):
         s = c.stages(at(0), at(1), at(3), at(2), at(4), pushes([(1, 1)]), at(4.5))

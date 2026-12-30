@@ -71,6 +71,24 @@ def failed_reviews(pr):
     return sorted(out)
 
 
+def rework(prs):
+    """How often the same step was done again. The stages spread this cost out, so they cannot show it."""
+    out = {"reviewed": 0, "first_failed": 0, "commits_reviewed": 0, "approved_then_replaced": 0}
+    for pr in prs:
+        heads = {}  # commit -> its verdicts, in the order the commits were first reviewed
+        for c in sorted(pr["comments"]["nodes"], key=lambda c: c["createdAt"]):
+            parsed = parse_comment({"user": c["author"] or {}, "body": c["body"]})
+            if parsed:
+                heads.setdefault(parsed[1], []).append(parsed[2])
+        failed = ["FAIL" in [v for r in roles for v in r.values()] for roles in heads.values()]
+        passed = [any(r.get("peer") == "PASS" for r in roles) for roles in heads.values()]
+        out["reviewed"] += bool(heads)
+        out["first_failed"] += failed[:1] == [True]
+        out["commits_reviewed"] += len(heads)
+        out["approved_then_replaced"] += sum(p and not f for p, f in list(zip(passed, failed))[:-1])
+    return out
+
+
 def before_final_push(opened, pushed, pr):
     """Cut opened -> final push at each push and each failed review. The parts always add up."""
     out = dict.fromkeys(("draft", "after_fail", "merge_push", "other_push"), 0.0)
@@ -327,7 +345,7 @@ def measure(now, window):
         table[s] = {"total_h": round(sum(x for x, _ in v), 1), "p50_h": pct([x for x, _ in v], .5),
                     "p90_h": pct([x for x, _ in v], .9), "worst": [n for _, n in sorted(v, reverse=True)[:3]]}
     return {"at": now.isoformat(timespec="seconds"), "window_h": window, "merged": len(prs),
-            "unreadable": skipped, "long": sum(pr["history"]["totalCount"] > len(pr["history"]["nodes"]) for pr in prs), "undeployed": undeployed, "stages": table, "ci": ci, "open": open_later.result()}
+            "unreadable": skipped, "long": sum(pr["history"]["totalCount"] > len(pr["history"]["nodes"]) for pr in prs), "undeployed": undeployed, "stages": table, "rework": rework(prs), "ci": ci, "open": open_later.result()}
 
 
 def earlier(rows, now, back=24):
@@ -347,6 +365,13 @@ def report(row, old):
         was = f", was {old['stages'][name]['total_h']} h a day ago" if old and name in old["stages"] else ""
         out.append(f"  {s['total_h']:7.1f} h  {STAGES[name]}{was}\n"
                    f"             typical {s['p50_h']} h, slowest tenth {s['p90_h']} h, worst {s['worst']}")
+    w, was = row["rework"], (old or {}).get("rework")
+    n = max(w["reviewed"], 1)
+    out += ["", "Work done more than once (its cost is spread over the stages above):",
+            f"  first review failed: {w['first_failed']} of {w['reviewed']} pull requests ({w['first_failed'] / n:.0%})"
+            + (f", was {was['first_failed']} of {was['reviewed']} a day ago" if was else ""),
+            f"  commits reviewed per pull request: {w['commits_reviewed'] / n:.1f}",
+            f"  approved commits replaced and reviewed again: {w['approved_then_replaced']}"]
     o = row["open"]
     out += ["", f"Open and ready now: {o['ready']}, typical age {o['age_h_p50']} h, slowest tenth {o['age_h_p90']} h",
             f"  conflict with master: {o['conflict'] or 'none'}"
