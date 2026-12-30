@@ -817,10 +817,18 @@ def autonomous_armour(m):
         m.plate("belt", [(X, 0.05, hinge), (X, 5.25, hinge), (X, 5.25, belt), (X, 0.05, belt)], (1, 0, 0), [
             panel([(X, 1.55, 1.3), (X, 1.75, 1.17)], 0, 0.8), seam((X, 3.1, hinge), (X, 3.1, belt), 0.8, 0.5)], pair=True)
         m.plate("bevel", [(X, 0.05, belt), (X, 5.25, belt), (D, 5.25, top), (D, 0.1, top)], (1, 0, 1), pair=True)
+        # The ring seat shows when the turret comes off.
+        def seat(c, X, Y, pixel, k, look):
+            x, y = pixel((0, 3.0, top))
+            radius = np.linalg.norm(pixel((0.86, 3.0, top)) - [x, y])
+            d = np.hypot(X - x, Y - y) - radius
+            c = mix(c, look["deep"] * 0.55, np.clip(-d, 0, 1))
+            return mix(c, look["pale"], line(d + 1.8, 0.7) * 0.55)
+
         # The deck, with the bow sunk between the two arms that carry the lamps.
         m.plate("deck", [(-D, 0.1, top), (D, 0.1, top), (D, 4.35, top), (-D, 4.35, top)], (0, 0, 1), [
             seam((-D, 1.85, top), (D, 1.85, top)), panel([(-0.45, 0.35, top), (0.45, 1.6, top)]), bolts((-1.25, 4.25, top), (1.25, 4.25, top), 10),
-            seam((-0.9, 1.85, top), (-0.9, 4.35, top), 0.8, 0.5), seam((0.9, 1.85, top), (0.9, 4.35, top), 0.8, 0.5)])
+            seam((-0.9, 1.85, top), (-0.9, 4.35, top), 0.8, 0.5), seam((0.9, 1.85, top), (0.9, 4.35, top), 0.8, 0.5), seat])
         m.plate("arm", [(0.92, 4.35, top), (D, 4.35, top), (D, 5.25, top), (0.92, 5.25, top)], (0, 0, 1), pair=True)
         m.plate("armside", [(0.92, 4.35, top), (0.92, 5.72, top - 0.04), (0.84, 5.72, 0.98), (0.84, 4.35, 1.36)], (-1, 0, 0.3), pair=True, shade=0.8)
         m.plate("glacis", [(-0.92, 4.35, top), (0.92, 4.35, top), (0.86, 5.55, 1.06), (-0.86, 5.55, 1.06)], (0, 0.3, 1), [
@@ -883,13 +891,6 @@ def turret_without_a_crew(m):
         panel([(-0.74, 3.39, 2.12), (-0.13, 3.04, 2.12)], dark=0.22),
         bolts((-0.77, 3.43, 2.12), (0.77, 3.43, 2.12), 9),
         seam((-0.84, 2.45, 2.12), (0.84, 2.45, 2.12), 0.8, 0.5), bolts((-0.76, 2.24, 2.12), (0.76, 2.24, 2.12), 9)])
-    for side in (-1, 1):
-        m.box((0.26, 0.06, 0.06), (side * 0.45, 3.15, 2.14), skin="dark")
-        if fine:
-            for y in (2.18, 3.24):
-                for dy in (-0.06, 0.06):
-                    m.box((0.046, 0.045, 0.09), (side * 0.79, y + dy, 2.16))
-                m.box((0.046, 0.17, 0.045), (side * 0.79, y, 2.235))
     # The cradle between the cheeks, and the gun: a sleeved foot, a slim barrel, a slotted brake.
     z = 1.83
     m.hexa([(0.21, 4.0, 1.56), (-0.21, 4.0, 1.56), (-0.21, 3.4, 1.56), (0.21, 3.4, 1.56),
@@ -1057,8 +1058,11 @@ def poses(name, m):
         hop = 0.53 * math.sin(math.pi * min(t / 0.42, 1))
         bounce = math.sin(math.pi * min(max((t - 0.42) / 0.21, 0), 1))
         # On the Type-X the gun side stays high so that the muzzle clears the track guard.
-        shift = [-0.38 * drop, 0, hop + 0.075 * bounce - 0.12 * drop]
-        lean = (10 * drop + 4 * bounce) * (-1 if tank_ else 1)
+        # Its ring protrudes 1 cm below the deck at rest. Lift the pivot another
+        # 6 cm as the 86 cm rim rolls through four degrees and catches on the deck.
+        seat_height = -0.12 if tank_ else 0.07
+        shift = [-0.38 * drop, 0, hop + 0.075 * bounce + seat_height * drop]
+        lean = -10 * drop - 4 * bounce if tank_ else 4 * drop + 2 * bounce
         torn = moved(turned(1, lean), ring, np.array(shift) * k)
         row = body(hull, (0, 0, jolt), (43 if tank_ else 73) * drop, -11 * drop, 0,
                    moved(turned(2, -75 * smooth(t, 0.05, 0.5)) @ turned(1, 24 * smooth(t, 0.1, 0.45)), head),
