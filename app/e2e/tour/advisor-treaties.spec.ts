@@ -22,8 +22,6 @@ const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock
 const OTHER_TIPS = ['mission', 'missionWonder', 'missionRest', 'army', 'war', 'airDefense', 'heal', 'food', 'resource', 'gold', 'buy', 'upgrade',
   'garrison', 'defender', 'siege', 'peace', 'ally', 'aid'];
 const TIP_GAP = 4;
-const WINDOWS = [...SIZES.map((s) => ({ ...s, phone: false })), { name: '390x664', width: 390, height: 664, phone: true }] as const;
-
 interface SaveOptions { later?: number; deals?: boolean; /** The city whose mission asks for a world wonder. */ wonderIn?: number }
 /** The save played from `seat`, `later` turns on with no orders from it. The flags are flipped in place, because a parsed and re-written save would round its u64 words. */
 function saveFor(name: string, seat: number, { later = 0, deals = false, wonderIn }: SaveOptions) {
@@ -47,11 +45,11 @@ function saveFor(name: string, seat: number, { later = 0, deals = false, wonderI
 }
 
 /** Continue `name` as `seat`, with every lesson learned and every tip but `kind` shown too lately to come up again. */
-async function open(page: Page, phone: boolean, name: string, seat: number, turn: number, kind: string, { later = 0, deals = false, wonderIn }: SaveOptions = {}) {
+async function open(page: Page, name: string, seat: number, turn: number, kind: string, { later = 0, deals = false, wonderIn }: SaveOptions = {}) {
   const tips = Object.fromEntries(OTHER_TIPS.filter((k) => k !== kind).map((k) => [k, turn - TIP_GAP]));
   const hints = { enabled: true, seen: LESSONS,
     practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 }, tips };
-  await openSave(page, saveFor(name, seat, { later, deals, wonderIn }), { hints, tap: phone, waitLoaded: false });
+  await openSave(page, saveFor(name, seat, { later, deals, wonderIn }), { hints, waitLoaded: false });
   await expectGameTurn(page, turn, 90_000);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
@@ -61,14 +59,14 @@ const queued = (page: Page) => page.evaluate(() => { const s = (window as unknow
 const tipCard = (page: Page, key: string) => page.locator(`[data-testid="advisor"][data-advisor-id="tip:${key}"]`);
 
 /** The ring's centre is on `target` and nothing covers it there; then press exactly there, as a player following the ring does. */
-async function followRing(page: Page, phone: boolean, target: Locator) {
+async function followRing(page: Page, target: Locator) {
   const ring = page.getByTestId('advisor-ring');
   await expect(ring).toBeVisible();
   const centre = async () => { const r = (await ring.boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
   await expect.poll(async () => target.evaluate((el, { x, y }) => { const top = document.elementFromPoint(x, y); return !!top && (el === top || el.contains(top)); }, await centre()),
     { message: 'the ring is on the control the step names, uncovered' }).toBe(true);
   const { x, y } = await centre();
-  await (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  await page.mouse.click(x, y);
 }
 
 /** The desktop card stands clear of `what`, on screen now. */
@@ -95,9 +93,8 @@ async function placesDuringPan(page: Page, card: Locator) {
 }
 
 test.describe.configure({ mode: 'parallel' });
-for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () => {
-  const { phone } = size;
-  test.use({ viewport: { width: size.width, height: size.height }, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
   const picture = (page: Page, name: string) => shot(page, size as unknown as Parameters<typeof shot>[1], name);
 
   for (const { kind, treaty, save, seat, turn, later, to } of [
@@ -105,48 +102,32 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     { kind: 'ally', treaty: 'Alliance', save: 'sidebar-mid-t119', seat: 2, turn: 119, later: 0, to: 5 },
   ] as const) test(`${treaty}: from the tip to the queued offer`, async ({ page }) => {
     test.setTimeout(180_000);
-    await open(page, phone, save, seat, turn, kind, { later });
+    await open(page, save, seat, turn, kind, { later });
     const card = tipCard(page, `${kind}:${to}`);
     // A city under attack comes before any tip: put it off, as a player would.
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
     await expect(card.or(urgent).first()).toBeVisible();
-    if (await urgent.count()) await (phone ? urgent.tap() : urgent.click());
+    if (await urgent.count()) await urgent.click();
     await expect(card).toBeVisible();
     await expect(card).toContainText(kind === 'peace' ? 'Make Peace with ' : 'Ally with ');
     await picture(page, `${kind}-1-tip`);
-    const step = card.locator('.advisor-step');
-    if (phone) {
-      // The phone hides the card's title, so its one line names the goal.
-      await expect(step).toContainText(new RegExp(`${treaty} with .+: tap the Victory race\\.`));
-      await followRing(page, phone, page.locator('.m-race'));
-      const row = page.getByTestId('race-page').locator(`.m-vr-row[data-rival-team="${to}"]`);
-      await expect(step).toContainText(kind === 'peace' ? ' to make Peace.' : ' to ally.');
-      await row.scrollIntoViewIfNeeded();
-      await picture(page, `${kind}-2-race`);
-      await followRing(page, phone, row);
-      await expect(card).toContainText(`Tap Make a deal and pick ${treaty}.`);
-      await picture(page, `${kind}-3-empire`);
-      await followRing(page, phone, page.getByTestId('empire-page').getByTestId('make-deal'));
-      await expect(page.getByTestId('deal-page')).toBeVisible();
-    } else {
-      await expect(card).toContainText(`Make a deal and pick ${treaty}.`);
-      await followRing(page, phone, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
-      // The card is hidden over Diplomacy, so the button it named must be on screen without scrolling.
-      const deal = page.getByTestId('make-deal');
-      await expect(deal).toBeInViewport({ ratio: 1 });
-      await picture(page, `${kind}-2-diplomacy`);
-      const b = (await deal.boundingBox())!;
-      expect(await deal.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), { x: b.x + b.width / 2, y: b.y + b.height / 2 }), 'nothing covers Make a deal').toBe(true);
-      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    }
+    await expect(card).toContainText(`Make a deal and pick ${treaty}.`);
+    await followRing(page, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
+    // The card is hidden over Diplomacy, so the button it named must be on screen without scrolling.
+    const deal = page.getByTestId('make-deal');
+    await expect(deal).toBeInViewport({ ratio: 1 });
+    await picture(page, `${kind}-2-diplomacy`);
+    const b = (await deal.boundingBox())!;
+    expect(await deal.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), { x: b.x + b.width / 2, y: b.y + b.height / 2 }), 'nothing covers Make a deal').toBe(true);
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     const chip = page.getByTestId(`deal-kind-${treaty}`);
-    await (phone ? chip.tap() : chip.click());
+    await chip.click();
     await picture(page, `${kind}-4-deal`);
     // The advisor never sends you to a sure refusal: they take the offer as it stands.
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
     const offer = page.getByTestId('deal-propose');
     await expect(offer).toBeEnabled();
-    await (phone ? offer.tap() : offer.click());
+    await offer.click();
     await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === treaty && o.to === to)).toBe(true);
     // The offer is out, so the tip has nothing left to ask.
     await expect(card).toHaveCount(0);
@@ -154,46 +135,33 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
 
   test('a Peace they want Gold for: the tip names the price, and What would it take? fills it in', async ({ page }) => {
     test.setTimeout(180_000);
-    await open(page, phone, 'p892-race-panel-t203', 0, 203, 'peace', { deals: true });
+    await open(page, 'p892-race-panel-t203', 0, 203, 'peace', { deals: true });
     const card = tipCard(page, 'peace:6');
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
     await expect(card.or(urgent).first()).toBeVisible();
-    if (await urgent.count()) await (phone ? urgent.tap() : urgent.click());
+    if (await urgent.count()) await urgent.click();
     // The price is read from the tip; the queued offer must pay it.
     const priced = /For ([\d,]+) Gold, they stop attacking and you can rebuild\./;
     await expect(card).toContainText(priced);
     const price = Number(priced.exec((await card.textContent())!)![1].replace(/,/g, ''));
     expect(price).toBeGreaterThan(0);
     await picture(page, 'priced-1-tip');
-    if (phone) {
-      await followRing(page, phone, page.locator('.m-race'));
-      const row = page.getByTestId('race-page').locator('.m-vr-row[data-rival-team="6"]');
-      await row.scrollIntoViewIfNeeded();
-      await followRing(page, phone, row);
-      await expect(card.locator('.advisor-step')).toContainText('Tap Make a deal, pick Peace, then tap What would it take?');
-      await picture(page, 'priced-2-empire');
-      await followRing(page, phone, page.getByTestId('empire-page').getByTestId('make-deal'));
-    } else {
-      await expect(card).toContainText('Make a deal, pick Peace, then click What would it take?');
-      await followRing(page, phone, page.locator('.game .panel.vp [data-rival-team="6"]:visible').first());
-      const deal = page.getByTestId('make-deal');
-      await expect(deal).toBeInViewport({ ratio: 1 });
-      await deal.click();
-    }
-    const press = (at: Locator) => (phone ? at.tap() : at.click());
-    await press(page.getByTestId('deal-kind-Peace'));
-    await press(page.getByTestId('deal-suggest'));
+    await expect(card).toContainText('Make a deal, pick Peace, then click What would it take?');
+    await followRing(page, page.locator('.game .panel.vp [data-rival-team="6"]:visible').first());
+    const deal = page.getByTestId('make-deal');
+    await expect(deal).toBeInViewport({ ratio: 1 });
+    await deal.click();
+    await page.getByTestId('deal-kind-Peace').click();
+    await page.getByTestId('deal-suggest').click();
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
     await picture(page, 'priced-3-deal');
-    // The phone's Offer deal ignores a double tap for 400 ms.
-    await page.waitForTimeout(500);
-    await press(page.getByTestId('deal-propose'));
+    await page.getByTestId('deal-propose').click();
     await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Peace' && o.to === 6 && o.gold === price)).toBe(true);
   });
 
   test('the coalition: from the tip to War and an Alliance offer', async ({ page }) => {
     test.setTimeout(180_000);
-    await open(page, phone, 'p892-alliance-loop-t20', 3, 20, 'ally');
+    await open(page, 'p892-alliance-loop-t20', 3, 20, 'ally');
     // Render only, as in coalition-strip.spec.ts: one rival runs away with the race and another is at War with it.
     const [leader, enemy] = [1, 2];
     await page.evaluate(([leader, enemy]) => {
@@ -209,21 +177,16 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await expect(card).toBeVisible();
     await expect(card).toContainText('Join the coalition against ');
     await picture(page, 'coalition-1-tip');
-    if (!phone) {
-      const c = (await card.boundingBox())!, faces = (await page.locator('.game .leader-ribbon').boundingBox())!;
-      expect(c.x + c.width <= faces.x || c.y >= faces.y + faces.height, 'the card leaves the empires it names in view').toBe(true);
-    }
-    if (phone) await followRing(page, phone, page.locator('.m-race'));
-    else await openRivals(page);
-    if (!phone) {
-      await expectClearOf(card, page.locator('.game .leader-ribbon'), 'the card leaves the faces in view');
-      await expectClearOf(card, page.locator('.game .lr-popover'), 'the card leaves the open race table in view');
-    }
+    const c = (await card.boundingBox())!, faces = (await page.locator('.game .leader-ribbon').boundingBox())!;
+    expect(c.x + c.width <= faces.x || c.y >= faces.y + faces.height, 'the card leaves the empires it names in view').toBe(true);
+    await openRivals(page);
+    await expectClearOf(card, page.locator('.game .leader-ribbon'), 'the card leaves the faces in view');
+    await expectClearOf(card, page.locator('.game .lr-popover'), 'the card leaves the open race table in view');
     await picture(page, 'coalition-2-race');
-    await followRing(page, phone, page.locator('[data-testid="join-coalition"]:visible, [data-advisor-target="coalition"]:visible').first());
+    await followRing(page, page.locator('[data-testid="join-coalition"]:visible, [data-advisor-target="coalition"]:visible').first());
     await picture(page, 'coalition-3-confirm');
     const confirm = page.getByRole('button', { name: /^Declare War and offer (an Alliance|Alliances)$/ });
-    await (phone ? confirm.tap() : confirm.click());
+    await confirm.click();
     await expect.poll(async () => {
       const o = await queued(page);
       return o.some((x) => x.type === 'DeclareWar' && x.against === leader) && o.some((x) => x.type === 'ProposeTreaty' && x.kind === 'Alliance' && x.to === enemy);
@@ -235,37 +198,34 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     test.setTimeout(180_000);
     // The Celts' mission in this city asks for a world wonder.
     const [city, building] = [11, 'GrandCanal'];
-    await open(page, phone, 'p892-race-panel-t203', 5, 203, 'none', { wonderIn: city });
+    await open(page, 'p892-race-panel-t203', 5, 203, 'none', { wonderIn: city });
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
     const card = page.locator(`[data-testid="advisor"][data-advisor-id="city:${city}"]`);
     await expect(card).toBeVisible();
-    if (!phone) {
-      await expectClearOf(card, page.locator('.game .city-panel'), 'the card leaves the city panel in view');
-      expect(await placesDuringPan(page, card), 'the card keeps its place while the map pans').toBeLessThanOrEqual(5);
-      const full = page.viewportSize()!;
-      for (const small of [{ width: 1000, height: 600 }, { width: 960, height: 700 }]) {
-        await page.setViewportSize(small);
-        await expect.poll(async () => {
-          const c = (await card.boundingBox())!;
-          return c.x >= 0 && c.x + c.width <= small.width && c.y >= 0 && c.y + c.height <= small.height;
-        }, { message: 'a smaller window keeps the whole card in view' }).toBe(true);
-        await expectClearOf(card, page.locator('.game .city-panel'), `the card leaves the city panel in view at ${small.width} px`);
-        // Opened afresh, the panel shows the build the step names, below its own head.
-        await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-        await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
-        await expect(page.getByTestId('advisor-ring')).toBeVisible();
-      }
-      await page.setViewportSize(full);
+    await expectClearOf(card, page.locator('.game .city-panel'), 'the card leaves the city panel in view');
+    expect(await placesDuringPan(page, card), 'the card keeps its place while the map pans').toBeLessThanOrEqual(5);
+    const full = page.viewportSize()!;
+    for (const small of [{ width: 1000, height: 600 }, { width: 960, height: 700 }]) {
+      await page.setViewportSize(small);
+      await expect.poll(async () => {
+        const c = (await card.boundingBox())!;
+        return c.x >= 0 && c.x + c.width <= small.width && c.y >= 0 && c.y + c.height <= small.height;
+      }, { message: 'a smaller window keeps the whole card in view' }).toBe(true);
+      await expectClearOf(card, page.locator('.game .city-panel'), `the card leaves the city panel in view at ${small.width} px`);
+      // Opened afresh, the panel shows the build the step names, below its own head.
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
       await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
+      await expect(page.getByTestId('advisor-ring')).toBeVisible();
     }
+    await page.setViewportSize(full);
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
     await expect(card).toContainText('Start the wonder for');
     await picture(page, 'wonder-1-build');
     // The player chooses which wonder: the ring is round the list, and any of them opens its tile on the map.
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
-    const build = page.locator(phone ? `[data-testid="build-cards"] [data-item^="w:${building}:"]` : `.city-panel .cp-great-works [data-item^="w:${building}:"] button`).first();
+    const build = page.locator(`.city-panel .cp-great-works [data-item^="w:${building}:"] button`).first();
     await build.scrollIntoViewIfNeeded();
-    await (phone ? build.tap() : build.click());
-    if (phone) await page.getByTestId('build-now').tap();
+    await build.click();
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().place?.building ?? null)).toBe(building);
     await picture(page, 'wonder-2-tile');
   });
@@ -274,7 +234,7 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
 test.describe('advisor card 800x600', () => {
   test.use({ viewport: { width: 800, height: 600 } });
   test('a promotion step: the card never covers the picker it rings, though no place clears every panel', async ({ page }) => {
-    await open(page, false, 'p892-race-panel-t203', 5, 203, 'none');
+    await open(page, 'p892-race-panel-t203', 5, 203, 'none');
     // The Celts' Arquebusier has a promotion waiting.
     const veteran = 132;
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), veteran);

@@ -65,15 +65,13 @@ profile=$(mktemp -d /tmp/pt-profile-XXXXXXXXXX) || exit 1
 
 Use the full WebSocket URL printed by this browser after `DevTools listening on` as `PT_CDP_URL` in this session’s environment. Each step is a short Node script that attaches with `chromium.connectOverCDP(process.env.PT_CDP_URL)`, takes the open page, does one player action (click a visible button by its text or role, press a key, drag the map), waits for the screen to settle, and saves a screenshot that you then look at. Choose the next action from that screenshot, not from the page's code.
 
-Viewports: 1000x600 and 1440x900 for desktop, 390x844 with touch for iPhone (Playwright's iPhone device profile). Evidence screenshots for UI and art findings use all three; screenshots only you look at can use device scale 1.
+Viewports: 1000x600 and 1440x900. Evidence screenshots for UI and art findings use both; screenshots only you look at can use device scale 1.
 
-Phone sessions need a different setup, because a viewport or touch setting made through CDP lasts only while the script that made it stays attached, and the headless window will not shrink below 500 px wide. Run one long-lived Node process instead: `chromium.launch()`, a context from `devices['iPhone 13']` (390 px wide, touch), and a small HTTP endpoint bound to `127.0.0.1` only that runs one player action per request and saves a screenshot. On that context, install the upload block from "Production" above (route both `https://archive.playlegatum.com/**` and `https://games.playlegatum.com/**` to abort) and verify it with the same failing fetches before creating or loading any game, even on a local build. Stop the process (endpoint and browser together) when the session ends. Then:
+To check touch on a tablet, launch a context from Playwright's `devices['iPad Mini landscape']` in one long-lived Node process (a viewport or touch setting made through CDP lasts only while the script that made it stays attached), and set and verify the upload block from "Production" on it first. Act only with `page.touchscreen.tap(x, y)` and CDP `Input.dispatchTouchEvent`: `page.mouse` leaves a hover behind, and the map then draws tile tooltips over everything.
 
-- Act only with touch: `page.touchscreen.tap(x, y)`, and pan or scroll a sheet with CDP `Input.dispatchTouchEvent` (`touchStart`, a few `touchMove`, `touchEnd`). Never use `page.mouse` in a phone session: it leaves a mouse hover behind, and the map then draws desktop tile tooltips over everything, which looks like a bug but is not.
-- Buttons styled in capitals often have a mixed-case accessible name: find them with `getByRole('button', { name: /…/i })`, not exact text.
-- For desktop evidence from the same game, open a second context at 1000x600 or 1440x900 in that process and load the exported save on the local build with uploads off. Routes do not carry over between contexts, so set and verify the upload block on the new context first.
-- Small-phone check: a second context from `devices['iPhone SE']` (375x667) in the same process, with the upload block set and verified again.
-- Timings for the rubric's budgets: measure in the page with `performance.now()` around the action (tap End turn, then wait for the next turn's number in the top bar and the map's next frame), and record median and worst. Note the build type (no-opt local build or production); a no-opt build is slower, so compare only like with like.
+Buttons styled in capitals often have a mixed-case accessible name: find them with `getByRole('button', { name: /…/i })`, not exact text.
+
+Timings for the rubric's budgets: measure in the page with `performance.now()` around the action (click End turn, then wait for the next turn's number in the top bar and the map's next frame), and record median and worst. Note the build type (no-opt local build or production); a no-opt build is slower, so compare only like with like.
 
 Known cloud noise: requests to `cinematics.playlegatum.com` fail here (blocked host), so cinematics do not play. That is not a finding.
 

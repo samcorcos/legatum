@@ -1,6 +1,6 @@
 // What the game menu says about how the open game is kept and synced. No JSX.
 
-export type SyncState = 'syncing' | 'offline' | 'refused' | string;
+type SyncState = 'syncing' | 'offline' | 'refused' | string;
 
 /** The menu's line for a watched AI vs AI game, in the Guide's words. */
 export const WATCHED_LINE = 'Not saved automatically';

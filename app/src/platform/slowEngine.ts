@@ -2,7 +2,7 @@
 // the app skip Lockdown Mode's web restrictions brings WebAssembly back, but the game still runs in a slow
 // interpreter there: a game takes many seconds to start and a turn can take 30. No API reports Lockdown Mode, so
 // a short integer loop is timed instead: compiled code runs it in a few milliseconds, an interpreter in a hundred or more.
-// Only Apple's WebKit has Lockdown Mode, so the check runs nowhere else: a slow Android phone must never be told
+// Only Apple's WebKit has Lockdown Mode, so the check runs nowhere else: a slow Android tablet must never be told
 // to change an Apple setting.
 import { useEffect, useState } from 'react';
 

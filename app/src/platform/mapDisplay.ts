@@ -5,7 +5,7 @@ const key = 'legatum.map-view.v1';
 export const previewEnabled = import.meta.env.VITE_LEGATUM_MAP_PREVIEW === '1';
 export const gpuSupported = previewEnabled && typeof navigator !== 'undefined' && !!navigator.gpu;
 
-/** 3D wherever the build and the browser have it, unless the player chose 2D. Phones never draw it (map/MapCanvas.tsx). */
+/** 3D wherever the build and the browser have it, unless the player chose 2D. */
 function initialMode() {
   if (!previewEnabled || typeof window === 'undefined') return false;
   if (new URLSearchParams(window.location.search).get('map3d') === '1') return true;

@@ -1,7 +1,5 @@
 # Legatum
 
-**[Web first](CONTRIBUTING.md#web-first).** Ship and verify on the web. Park actual native iPhone follow-ups in separate closed `deferred:iphone` tickets. Skip iPhone-only work, builds, Simulator reviews and TestFlight until the maintainer explicitly requests a separate session. Keep responsive browser and shared CI checks.
-
 A historical 4X on a hex map (real peoples such as Switzerland, the Mongols and Sparta; grounded in real history, no sci-fi or fantasy, user 2026-10-10), built to feel familiar to Civ 6 players. The design target is two humans on a permanent team plus 6 AI empires; solo against AI empires and online games also exist. Simultaneous turns, 3–6 hour games.
 
 ## Sources of truth
@@ -35,7 +33,7 @@ Each kind of knowledge lives in exactly one place. Don't duplicate design conten
 
 - Rust simulation core: game state + all orders + seed → next state. Deterministic, integer math only, no rendering code.
 - The game is a web app: a TypeScript UI and a 2D hex renderer, with the engine compiled to WASM and running in the browser, served as static files from Cloudflare Pages.
-- Installed apps: the iPhone app (`mobile/`, Capacitor) and the desktop app for Windows, macOS and Linux (`desktop/`, Electron, for Steam and other stores; user, 2026-12-19, reversing the 2026-11-22 drop). Both carry every file, films included (`tools/release/app-dist.sh`), and play offline. Today both wrap the web build, and the iPhone app runs the engine as native code built from the same Rust (`crates/native`). Apps may hold native code of their own: "thin shells only" was a temporary strategy to reach a working game, retired 2026-12-20. The iPhone app must play well for everyone, Lockdown Mode included (no JIT, no WebAssembly), and run at least as smoothly as the website (`docs/design/decisions/2026-12/20-native-apps-allowed.md`).
+- Platforms: desktop web and the desktop app for Windows, macOS and Linux (`desktop/`, Electron, for Steam and other stores), which wraps the web build with every film (`tools/release/app-dist.sh`) and plays offline. Phone and iPhone support was removed on 2026-12-29 (issue 4149, tag `mobile-final`) and is not worked on until the user asks (`docs/design/decisions/2026-12/29-mobile-removed.md`). Touch on tablets stays.
 - Headless simulation runner: Rust CLI, parallel across cores.
 - Python bindings (PyO3) only if we reach learned AI.
 

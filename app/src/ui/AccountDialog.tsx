@@ -54,7 +54,7 @@ export function AccountDialog({
   const resumeCloudSave = flow.resume;
   const handleImportLocal = flow.importLocal;
 
-  // A synced game's × asks for a second click, as on the phone: one click never deletes a save.
+  // A synced game's × asks for a second click: one click never deletes a save.
   const remove = useTwoTap<string>();
   useEffect(() => {
     remove.disarm();

@@ -3,8 +3,8 @@ import { checkSaveBytes, checkSaveText } from './saveLimits';
 // File contents are opaque. Parsing and re-serializing engine JSON rounds its u64s.
 
 /**
- * A phone or tablet saves through the share sheet (Save to Files, AirDrop, Mail): the iPhone app's web view ignores a
- * download link, and a phone browser drops a download where players can't find it. A desktop downloads the file.
+ * A tablet saves through the share sheet (Save to Files, AirDrop, Mail): its browser drops a
+ * download where players can't find it. A desktop downloads the file.
  */
 function shareFile(contents: string, name: string): File | null {
   const nav = globalThis.navigator;
@@ -53,7 +53,7 @@ export async function loadFromFile(): Promise<string | null> {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.legatum,.json,application/json';
-    // In the page while the picker is open: a web view inside an app (the iPhone app) opens no picker for a detached input.
+    // In the page while the picker is open: a web view inside an app opens no picker for a detached input.
     input.hidden = true;
     document.body?.appendChild(input);
     const done = () => input.remove?.();

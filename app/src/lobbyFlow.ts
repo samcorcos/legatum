@@ -1,7 +1,6 @@
-// The setup screen's state and actions, shared by the desktop lobby (screens/LobbyScreen.tsx) and the phone's
-// Single Player setup and game room (mobile/pregame/): the lobby draft, the host's staging room kept in sync with the
+// The setup screen's state and actions (screens/LobbyScreen.tsx): the lobby draft, the host's staging room kept in sync with the
 // relay, what blocks Start, Back (closing an open room first), and Start (asking before a saved game is replaced).
-// No JSX: each side draws it in its own way.
+// No JSX.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from './store';
 import { listAutosaves } from './platform/autosaveStore';
@@ -11,7 +10,7 @@ import { buildSetup, newLobby, problems, rememberDifficulty, levelOf, setSlot, t
 import { closeStaging, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, stagingEnabled, startStaging, settingsAcknowledged, StagingSettingsWriter, type StagingConfig, type StagingState } from './staging';
 import { randomSeed } from './screens/lobby/randomSeed';
 
-export { isValidStagingSnapshot, randomSeed };
+export { isValidStagingSnapshot };
 import { rememberPlayerName, savedPlayerName } from './platform/online';
 
 function forgetHostRoom(roomId: string | undefined) {

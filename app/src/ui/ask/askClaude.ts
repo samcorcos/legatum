@@ -16,7 +16,7 @@ export const ASK_URL: string = inDesktopApp() ? '' : String(import.meta.env.VITE
 const KEY = 'legatum.askClaude';
 export const MAX_QUESTION = 200;
 
-/** What a switch that turns this on says about it, on a computer and a phone. */
+/** What a switch that turns this on says about it. */
 export const ASK_NOTE = 'In solo and online games, Anthropic gets your typed questions, the chat so far and game facts, including city names, units and Gold. Leave out private details.';
 
 /** An `on` was a yes to solo games only, without the chat: it no longer counts, so those players are asked once more. */

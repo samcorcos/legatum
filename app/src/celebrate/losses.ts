@@ -157,7 +157,7 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
   else if (keys.size === 1 && owners.size === 1 && killers[0]) by = killers.length > 1 ? killers[0].many : killers[0].one;
   else if (owners.size === 1 && known[0]) by = empire(known[0].owner);
   // Too long, it says only whose they were before it drops that too. So does the longer name of an empire that shares its
-  // people once two things are lost: the phone's two lines hold "to Germany · AI 2", not "to air strikes from the Germans · AI 2".
+  // people once two things are lost: two short lines hold "to Germany · AI 2", not "to air strikes from the Germans · AI 2".
   const shared = owners.size === 1 && known[0] && twinHeadName(after, known[0].owner) !== null && unitPart.length + cityPart.length > 1;
   const candidates = by ? [...(shared ? [] : [by]), ...(owners.size === 1 && known[0] ? [empire(known[0].owner)] : [])] : [];
   const title = candidates.map((who) => `${what} to ${who}`).find((s) => s.split(/\s+/).length <= MAX_WORDS) ?? what;

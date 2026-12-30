@@ -3,8 +3,7 @@
 // its paintings need, and scrolls. The very last mission, what the tree builds to, stands alone and largest at the bottom;
 // its line runs past its partner, because the two open together. Three looks, one meaning
 // each: gilt with a check is done, bright paper is yours to act on now, dark and grey is locked. It is the one dark screen
-// of the Atlas (docs/design/decisions/2026-12/27-two-missions-each-age.md). The desktop page and the phone's draw the
-// same tree.
+// of the Atlas (docs/design/decisions/2026-12/27-two-missions-each-age.md).
 import { ageName } from '../data';
 import { Icon } from '../ui/bits';
 import type { Faction, Order, PlayerView } from '../types';

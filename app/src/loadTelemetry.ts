@@ -6,8 +6,8 @@ import { localGet, localSet, safeRemoveItem } from './platform/storage';
 export type FormFactor = 'phone' | 'tablet' | 'desktop';
 export type OsFamily = 'ios' | 'android' | 'mac' | 'windows' | 'linux' | 'chromeos' | 'other';
 export type BrowserFamily = 'chrome' | 'safari' | 'firefox' | 'edge' | 'other';
-/** Where the page runs: a browser tab, the browser's installed web app, or the iPhone/Android app shell. */
-export type AppShell = 'web' | 'installed' | 'ios-app' | 'android-app';
+/** Where the page runs: a browser tab or the browser's installed web app. */
+export type AppShell = 'web' | 'installed';
 
 export interface DeviceClass { form: FormFactor; os: OsFamily; browser: BrowserFamily; shell: AppShell }
 

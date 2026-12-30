@@ -513,16 +513,6 @@ export function cityStrengthRule(city: Pick<CityView, 'walls'>, faction?: Factio
 }
 /** The design-era strength a city's Walls add: Switzerland's Alpine Redoubt 15, every other Walls 10. */
 const wallsStrength = (faction?: Faction): number => (faction === 'Switzerland' ? 15 : 10);
-/**
- * The phone city page's defence tip, board-game short (#2183): the Walls bar under its owner's name, where hits land,
- * strength and healing. "Hits land on the Alpine Redoubt first. The city heals 20 health a turn, unless an enemy is next to it or
- * hit it." The strength sum, the Walls level and the carry-over to the garrison are in the Guide.
- */
-export function cityDefenceTip(city: CityView, faction?: Faction): string {
-  const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
-  const bar = (city.walls_max_hp ?? 0) > 0 ? `Hits land on the ${walls} first. ` : '';
-  return `${bar}The city heals ${CITY_HEAL} health a turn, unless an enemy is next to it or hit it.`;
-}
 
 export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of each turn, unless it took damage that turn or an enemy military unit is next to it. Empty to full takes ${CITY_HP / CITY_HEAL} turns.`;
 /**
@@ -1879,7 +1869,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'UnitSpecialized': {
-      // The player's choice, not a fight: filed under Orders (the phone's Empire section), never War.
+      // The player's choice, not a fight: filed under Orders, never War.
       return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
         at: e.at,
         players: [e.owner],

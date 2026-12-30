@@ -43,7 +43,7 @@ export function saveGameToFile() {
 }
 
 /** The online host's "Save to file…": the game as the host engine holds it now, so it can be hosted again. */
-export async function saveHostedGameToFile() {
+async function saveHostedGameToFile() {
   const { set, views } = useGame.getState();
   try {
     const text = hostedSaveText();
@@ -72,7 +72,7 @@ export async function pickSaveFile(onLoad: (s: SaveFile) => void | Promise<void>
  * watching AI empires has no saved copy of that game, so the question is about the game saved here, if there is one.
  * A file of a watched game replaces no saved game, so it opens at once, unless the turn being played could not be saved.
  */
-export function useLoadFromFile() {
+function useLoadFromFile() {
   const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number }; during: 'play' | 'watch' } | null>(null);
   const load = (save: SaveFile) => useGame.getState().loadSave(save, true);
   const pick = () => void pickSaveFile(async (save) => {
@@ -95,9 +95,9 @@ export function useLoadFromFile() {
   return { pick, question };
 }
 
-/** The active-play clock feeds each turn's recorded play time (store.ts) and the post-game report; whichever menu the
- * game screen shows runs it (this one, or the phone shell's menu sheet), and shows none of it. */
-export function useActivePlayClock() {
+/** The active-play clock feeds each turn's recorded play time (store.ts) and the post-game report; the menu runs it
+ * and shows none of it. */
+function useActivePlayClock() {
   const kind = useGame((s) => s.client?.kind);
   const playClock = useRef<ReturnType<typeof startActivePlayClock> | null>(null);
   const onlineKey = useGame((s) => s.client instanceof RemoteClient && s.client.gameId !== null
@@ -143,7 +143,6 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   const { session } = accountNow;
   const syncState = shownSync(accountNow);
   const signedIn = !!session && accountsEnabled();
-  // The phone's menu says the same (mobile/sheets/MenuSheet.tsx).
   const owned = getCampaignOwner(currentCampaign()) === session?.account.id;
   const account = accountRow(signedIn, owned, syncState);
   const ref = useRef<HTMLDivElement>(null);

@@ -4,15 +4,15 @@
 //! while a tap waits for its second tap), and the selection mark (`drawSelection`, held still).
 //!
 //! It also draws the dashed hex on each barbarian camp the player knows, and the target of the selected unit's
-//! queued shot. The badges, strength cue and target tags it carries are drawn by the pieces, on the units. The marks come from the player's session
+//! queued shot. The badges and strength cue it carries are drawn by the pieces, on the units. The marks come from the player's session
 //! ([`Marks`], plain data); only [`camp_marks`] reads the player's view. Lines and washes are a [`Mesh`] in world
 //! pixels, rebuilt only when the marks or the zoom change (their widths are screen pixels, as on the web); the
 //! roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and shown as
 //! sprites. None of it touches the land chunks: a new selection never repaints the map.
 //!
-//! The web draws most of these between its land and its units, and the native map does the same (over the painted chunks and
+//! The web's TypeScript map draws most of these between its land and its units, and this does the same (over the painted chunks and
 //! their static layers, under units and banners), so a selected unit stands on its mark.
-//! On the web a picker's pointed tile, its prices and confirm mark, queued purchases, and the air targets and reticles
+//! On the web a picker's pointed tile, its prices, queued purchases, and the air targets and reticles
 //! are drawn over the units and banners ([`Overlay::top`]), and the air rings' labels are placed each frame.
 
 use std::collections::HashMap;
@@ -44,9 +44,6 @@ pub struct Marks {
     pub route: Option<Route>,
     /// The other units' pending moves and attacks.
     pub pending: Vec<PendingLine>,
-    /// The tile the advisor's step points at: a gilt ring (the web's `.advisor-ring.map-target`).
-    #[serde(default)]
-    pub advisor: Option<Hex>,
     /// The open aircraft's base: its range rings and, while it aims, the tiles it can pick.
     #[serde(default)]
     pub air: Option<AirMarks>,
@@ -59,29 +56,26 @@ pub struct Marks {
     /// Friendly air superiority lens: explored hexes and the number of Fighters in reach.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub coverage: Vec<(Hex, u16)>,
-    /// The Yields overlay: one per explored tile that yields something (`legatum_client::lens::yield_tiles`). The
-    /// web's Rust map only, for now.
+    /// The Yields overlay: one per explored tile that yields something (`legatum_client::lens::yield_tiles`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub yields: Vec<YieldTile>,
     /// The target of the selected unit's queued shot: outlined in attack ink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shot: Option<Hex>,
-    /// What the pieces draw on the units ([`crate::pieces::layout::Focus::of_marks`]): the orders' badges, the
-    /// strength cue and the target tags.
+    /// What the pieces draw on the units ([`crate::pieces::layout::Focus::of_marks`]): the orders' badges
+    /// and the strength cue.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub badges: Vec<UnitMark>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub strength: Vec<StrengthMark>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<TargetTag>,
-    /// The tile under the mouse (the web's Rust map; a touch screen has none).
+    /// The tile under the mouse (a touch screen has none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<HoverMark>,
-    /// The tile pickers (`app/src/map/pickerDraw.ts`). The web's Rust map only: the iPhone picks these tiles in lists.
+    /// The tile pickers (`app/src/map/pickerDraw.ts`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pickers: Option<Pickers>,
     /// This turn's air strikes and recons on their targets: a reticle or a plain ring (`render.ts`, the
-    /// `pendingLines` of kind strike or recon). The web's Rust map only.
+    /// `pendingLines` of kind strike or recon).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub air_targets: Vec<AirTarget>,
 }
@@ -145,8 +139,6 @@ pub struct PlaceMarks {
     pub hover: Option<Hex>,
     /// Buying a tile: every buyable tile with its price (the rest of the map dims).
     pub prices: Option<Vec<PriceMark>>,
-    /// The phone's previewed tile, waiting for its second tap.
-    pub mark: Option<ConfirmMark>,
 }
 
 /// A tile with its Gold price.
@@ -161,13 +153,6 @@ pub struct PriceMark {
 
 fn yes() -> bool {
     true
-}
-
-/// A tile waiting for its second tap (`confirmMark.ts`); `ok` false: it cannot be ordered (no ✓, a red ring).
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ConfirmMark {
-    pub tile: Hex,
-    pub ok: bool,
 }
 
 /// A planned air strike or recon's target.
@@ -205,7 +190,7 @@ pub struct AirMarks {
     pub size: (i32, i32),
     /// Widest first.
     pub rings: Vec<AirRingMark>,
-    /// The tiles the aim can pick: strike targets, recon tiles or (web) rebase cities.
+    /// The tiles the aim can pick, drawn over the units and banners ([`Overlay::top`]): strike targets, recon tiles or rebase cities.
     pub candidates: Vec<Hex>,
     /// The candidate tapped or pointed at: heavy and washed.
     pub hot: Option<Hex>,
@@ -214,13 +199,8 @@ pub struct AirMarks {
     /// The seat's colour, for the strike rings.
     pub colour: Rgba,
     /// Each ring's label, in ring order ("Bomber strikes 8 tiles"), on a plate by the ring ([`Overlay::ring_labels`]).
-    /// None on the iPhone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<String>,
-    /// The candidates are drawn over the units and banners, as the web draws them ([`Overlay::top`]). The iPhone draws
-    /// them under.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub raised: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -248,7 +228,7 @@ pub struct SettleMark {
 }
 
 pub use legatum_client::lens::YieldTile;
-pub use legatum_client::marks::{PendingLine, Route, RouteStep, StrengthMark, TargetTag, UnitMark};
+pub use legatum_client::marks::{PendingLine, Route, RouteStep, StrengthMark, UnitMark};
 
 impl Marks {
     /// A click on `hex` picks (a lit improvement, placement or purchase tile, or an open air picker's target): it does
@@ -282,7 +262,6 @@ impl Marks {
             shot: turn.shot,
             badges: turn.badges,
             strength: turn.strength,
-            tags: turn.tags,
             ..Marks::default()
         }
     }
@@ -299,8 +278,6 @@ pub mod inks {
     pub const REACH_EDGE: Ink = Ink::hex(0x2b2419);
     pub const SELECT_INK: Ink = Ink::hex(0xffffff);
     pub const SELECT_HALO: Ink = Ink::hex(0x0b1924);
-    /// The advisor's ring (`--gilt` in `app/src/ui/vpParts.css`).
-    pub const GILT: Ink = Ink::hex(0x8f6f1c);
     /// `GUARD_INK` in `airOverlay.ts`: defence and offence never share a colour.
     pub const GUARD: Ink = Ink::hex(0x5b503f);
     pub const RING_UNDER: Ink = Ink::rgba(255, 250, 240, 0.55);
@@ -351,10 +328,8 @@ pub struct Overlay {
     /// The (version, zoom) the GPU has.
     built: Option<(u64, u32)>,
     selection: Option<(u32, Arc<Painted>)>,
-    advisor: Option<(u32, Arc<Painted>)>,
-    /// The confirm mark by (ok, hex size) and the price chips, for the zoom in `labels_zoom`; the air rings' labels by
+    /// The price chips, for the zoom in `labels_zoom`; the air rings' labels by
     /// (text, rim colour), kept across zooms.
-    confirm: HashMap<(bool, u32), Arc<Painted>>,
     chips: HashMap<(i32, bool, bool, u32), Arc<Painted>>,
     labels: HashMap<(String, u32), Arc<Painted>>,
     labels_zoom: u32,
@@ -386,8 +361,6 @@ impl Overlay {
             version: 0,
             built: None,
             selection: None,
-            advisor: None,
-            confirm: HashMap::new(),
             chips: HashMap::new(),
             labels: HashMap::new(),
             labels_zoom: 0,
@@ -424,7 +397,7 @@ impl Overlay {
         Some(self.build(camera.zoom))
     }
 
-    /// The marks drawn over the units and banners (the web draws a picker's pointed tile, prices, confirm mark, air
+    /// The marks drawn over the units and banners (the web draws a picker's pointed tile, prices, air
     /// targets and reticles there), from the last [`Overlay::frame`] or [`Overlay::build`]; None once taken, or when
     /// that build had none to replace.
     pub fn top(&mut self) -> Option<(Mesh, Vec<SpriteQuad>)> {
@@ -445,7 +418,6 @@ impl Overlay {
         let zoom_key = zoom.to_bits();
         if self.labels_zoom != zoom_key {
             self.labels_zoom = zoom_key;
-            self.confirm.clear();
             self.chips.clear();
             self.badges.clear();
         }
@@ -525,21 +497,27 @@ impl Overlay {
             } else {
                 [air.colour[0], air.colour[1], air.colour[2], 255]
             };
-            let m = if air.raised { &mut t } else { &mut m };
             for &h in &air.candidates {
                 let c = geom::hex_center(h);
                 let hot = air.hot == Some(h);
                 let mut ring = hex_corners(c, HEX_SIZE * 0.88).to_vec();
                 ring.push(ring[0]);
                 if hot {
-                    m.polygon(
+                    t.polygon(
                         &hex_corners(c, HEX_SIZE * 0.88),
                         [ink[0], ink[1], ink[2], 41],
                     );
-                    stroke(m, &ring, 4.5 * k, ink, None, true);
+                    stroke(&mut t, &ring, 4.5 * k, ink, None, true);
                 } else {
                     let faint = [ink[0], ink[1], ink[2], 217];
-                    stroke(m, &ring, 2.4 * k, faint, Some(&[3.0 * k, 3.0 * k]), false);
+                    stroke(
+                        &mut t,
+                        &ring,
+                        2.4 * k,
+                        faint,
+                        Some(&[3.0 * k, 3.0 * k]),
+                        false,
+                    );
                 }
             }
         }
@@ -709,18 +687,9 @@ impl Overlay {
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
 
-        // The phone's tile waiting for its second tap and the Gold prices (zoomed in far enough to read), over the
+        // The Gold prices (zoomed in far enough to read), over the
         // pieces.
         if let Some(p) = &marks.pickers {
-            if let Some(mark) = p.place.as_ref().and_then(|pl| pl.mark) {
-                let dpr = self.dpr;
-                let painted = self
-                    .confirm
-                    .entry((mark.ok, zoom_key))
-                    .or_insert_with(|| Arc::new(paint_confirm(hex_px, mark.ok, dpr)))
-                    .clone();
-                tq.push(quad(&painted, geom::hex_center(mark.tile), zoom));
-            }
             let offered = p.place.as_ref().and_then(|pl| pl.prices.as_ref());
             let chips =
                 offered
@@ -783,11 +752,6 @@ impl Overlay {
             quads.push(quad(&p, geom::hex_center(site.hex), zoom));
         }
 
-        // The advisor's ring, over everything it points at.
-        if let Some(at) = marks.advisor {
-            let p = self.advisor_ring(hex_px, zoom_key);
-            quads.push(quad(&p, geom::hex_center(at), zoom));
-        }
         self.top = Some((t, tq));
         (m, quads)
     }
@@ -911,17 +875,6 @@ impl Overlay {
             .clone()
     }
 
-    fn advisor_ring(&mut self, hex_px: f64, key: u32) -> Arc<Painted> {
-        match &self.advisor {
-            Some((k, p)) if *k == key => p.clone(),
-            _ => {
-                let p = Arc::new(paint_advisor_ring(hex_px, self.dpr));
-                self.advisor = Some((key, p.clone()));
-                p
-            }
-        }
-    }
-
     fn selection(&mut self, hex_px: f64, key: u32) -> Arc<Painted> {
         match &self.selection {
             Some((k, p)) if *k == key => p.clone(),
@@ -954,7 +907,6 @@ mod picks {
     pub const PAPER: Ink = Ink::hex(0xf2ead8);
     pub const VELLUM: Ink = Ink::hex(0xf7f1e3);
     pub const INK: Ink = Ink::hex(0x2b2419);
-    pub const RED: Ink = Ink::hex(0x9a3322);
 }
 
 /// `LABEL_ANGLES` in `airOverlay.ts`, in degrees: the bearings a ring's label tries first.
@@ -1094,54 +1046,6 @@ fn air_reticle(m: &mut Mesh, t: &AirTarget, k: f32, hex_px: f32) {
             }
         }
     }
-}
-
-/// `drawConfirmMark`, centred on the tile (CSS px about the origin): the tile's edge in ink on a paper line, and a
-/// disc a little above the centre with a paper ✓, or a red ring without it on a tile that cannot be ordered.
-fn paint_confirm(hex_px: f64, ok: bool, dpr: f64) -> Painted {
-    let r = (hex_px * 0.36).clamp(9.0, 15.0);
-    let y = -hex_px * 0.12;
-    let ink = if ok { picks::INK } else { picks::RED };
-    let reach = (hex_px * 0.9 + 3.0).max(r + 8.0 - y);
-    let mut pen = Pen::new(-reach, -reach, reach, reach, dpr);
-    let hex: Vec<(f64, f64)> = (0..6)
-        .map(|i| {
-            let d = geom::corner_dir(i);
-            (d[0] as f64 * hex_px * 0.9, d[1] as f64 * hex_px * 0.9)
-        })
-        .collect();
-    for (colour, width) in [(picks::VELLUM.alpha(0.85), 5.0), (ink, 2.5)] {
-        pen.stroke_dashed(
-            ink::polygon(&hex),
-            colour,
-            width,
-            None,
-            LineJoin::Miter,
-            LineCap::Butt,
-        );
-    }
-    pen.fill(ink::circle(0.0, y, r + 7.0), picks::VELLUM.alpha(0.55));
-    pen.stroke(ink::circle(0.0, y, r + 2.5), ink, 1.5);
-    if ok {
-        pen.fill(ink::circle(0.0, y, r), ink);
-        let mut pb = tiny_skia::PathBuilder::new();
-        pb.move_to((-r * 0.42) as f32, (y + r * 0.02) as f32);
-        pb.line_to((-r * 0.12) as f32, (y + r * 0.34) as f32);
-        pb.line_to((r * 0.46) as f32, (y - r * 0.32) as f32);
-        pen.stroke_dashed(
-            pb.finish(),
-            picks::VELLUM,
-            (r * 0.2).max(2.0),
-            None,
-            LineJoin::Round,
-            LineCap::Round,
-        );
-    } else {
-        pen.fill(ink::circle(0.0, y, r), picks::VELLUM.alpha(0.9));
-        pen.stroke(ink::circle(0.0, y, r), ink, (r * 0.22).max(2.5));
-    }
-    let (pixels, origin) = pen.finish();
-    Painted { pixels, origin }
 }
 
 /// `drawPriceChips`: a tile's Gold price on a plate under its centre (CSS px about the tile's centre). A queued
@@ -1338,7 +1242,6 @@ fn quad(p: &Painted, at: [f32; 2], zoom: f32) -> SpriteQuad {
         rect: [x0, y0, x0 + w / zoom, y0 + h / zoom],
         uv: [0.0, 0.0, 1.0, 1.0],
         alpha: 1.0,
-        turn: None,
     }
 }
 
@@ -1837,75 +1740,6 @@ fn paint_roundel(
     Painted { pixels, origin }
 }
 
-/// Geometry of the advisor's ring in CSS px: `(circumradius, line_width, halo_spread)`.
-///
-/// The solid gilt stroke is placed outside both the selection hex's white halo (`0.97` hex + selection halo) and the
-/// Settle lens's top-three outline (`0.93` hex + paper outline), with 1 CSS px of clearance so anti-aliased fringes
-/// never cover either mark at any zoom or DPR.
-fn advisor_ring_geometry(hex_px: f64) -> (f64, f64, f64) {
-    // Big and unmissable at close zoom (~6 px, matching the web), thinning down to 1.5 px at far zoom.
-    let line = (hex_px * 0.14).clamp(1.5, 6.0);
-    // Graduated outer halo extending strictly outside the solid line, scaled with the hex.
-    let spread = line * 1.1;
-    let half_sqrt3 = 3.0_f64.sqrt() * 0.5;
-    let sel_halo = (hex_px * 0.2).clamp(3.0, 6.0);
-    let sel_hex_outer = hex_px * 0.97 * half_sqrt3 + sel_halo * 0.5;
-    let sel_circle_outer = hex_px * (24.0 / 27.0) * 0.92 + 1.5 + (sel_halo * 0.5 + 1.6) * 0.5;
-    let settle_outer_apothem = hex_px * 0.93 * half_sqrt3 + (lens::PEN_LINE as f64 + 2.4) * 0.5;
-    let inner_apothem = sel_hex_outer
-        .max(sel_circle_outer)
-        .max(settle_outer_apothem)
-        + 1.0;
-    let r = (inner_apothem + line * 0.5) / half_sqrt3;
-    (r, line, spread)
-}
-
-/// The advisor's ring on a tile: a gilt hex just outside the tile with a soft graduated outer gilt halo, the web's
-/// `.advisor-ring.map-target` at rest (the web's pulse is left out: the map redraws only on change). Both the solid
-/// gilt line and its outer halo stay strictly outside the selection's white hex stroke and the Settle lens's
-/// top-three outline at every zoom, and both line and halo thin smoothly at far zoom.
-fn paint_advisor_ring(hex_px: f64, dpr: f64) -> Painted {
-    let (r, line, spread) = advisor_ring_geometry(hex_px);
-    // Outermost halo corner sits at `r + (line * 0.5 + spread) * (1/sqrt(3) + 0.5)`; pad well past that so neither
-    // the solid stroke nor the outer halo ever clips against the pixmap edges at any zoom or DPR.
-    let reach = r + (line * 0.5 + spread) * 1.2 + 3.0;
-    let mut pen = Pen::new(-reach, -reach, reach, reach, dpr);
-    let ring = |radius: f64| -> Vec<(f64, f64)> {
-        (0..6)
-            .map(|k| {
-                let d = geom::corner_dir(k);
-                (d[0] as f64 * radius, d[1] as f64 * radius)
-            })
-            .collect()
-    };
-    let inv_sqrt3 = 1.0 / 3.0_f64.sqrt();
-    // Each halo band is stroked with width `w` at circumradius `r + w / sqrt(3)` so its inner edge sits right on the
-    // solid line's centerline `r` (covered by the opaque gilt stroke on top), never extending inward into the tile.
-    for &(frac, alpha) in &[(1.0, 0.10), (0.6, 0.16), (0.25, 0.24)] {
-        let w = line * 0.5 + spread * frac;
-        let pts = ring(r + w * inv_sqrt3);
-        pen.stroke_dashed(
-            ink::polygon(&pts),
-            inks::GILT.alpha(alpha),
-            w,
-            None,
-            LineJoin::Round,
-            LineCap::Butt,
-        );
-    }
-    let pts = ring(r);
-    pen.stroke_dashed(
-        ink::polygon(&pts),
-        inks::GILT,
-        line,
-        None,
-        LineJoin::Round,
-        LineCap::Butt,
-    );
-    let (pixels, origin) = pen.finish();
-    Painted { pixels, origin }
-}
-
 /// The selection mark (`drawSelection` with the breath at rest, no orbit and no burst), centred on the origin.
 fn paint_selection(hex_px: f64, dpr: f64) -> Painted {
     let r = hex_px * (24.0 / 27.0) * 0.92;
@@ -2000,7 +1834,6 @@ mod tests {
             attack: true,
             colour: [10, 20, 30, 255],
             labels: Vec::new(),
-            raised: false,
         };
         o.set(Marks {
             air: Some(air.clone()),
@@ -2022,10 +1855,9 @@ mod tests {
         assert_eq!(boundary(&corner).len(), 1);
     }
 
-    /// The tile pickers draw their tiles into the mesh, a purchase dimming the rest of the map, and a tile waiting for
-    /// its second tap wears the confirm mark; air orders' targets wear their reticles.
+    /// The tile pickers draw their tiles into the mesh, a purchase dimming the rest of the map; air orders' targets wear their reticles.
     #[test]
-    fn pickers_draw_their_tiles_and_the_confirm_mark() {
+    fn pickers_and_air_targets_draw_their_tiles() {
         let mut o = Overlay::new(None, 2.0);
         let (bare, _) = o.build(2.0);
         let colour = [10, 20, 30, 255];
@@ -2086,22 +1918,6 @@ mod tests {
         }));
         let (buying, _) = o.build(2.0);
         assert!(buying.vertices.len() > lit.vertices.len() + 12 * 10 * 4);
-        // The phone's previewed tile: one painted mark, over the tile.
-        o.set(place(PlaceMarks {
-            mark: Some(ConfirmMark {
-                tile: Hex::from_offset(4, 3),
-                ok: true,
-            }),
-            hover: None,
-            ..wonder
-        }));
-        let (_, under) = o.build(2.0);
-        assert!(under.is_empty());
-        let (_, quads) = o.top().expect("built");
-        assert_eq!(quads.len(), 1);
-        let [x, y] = geom::hex_center(Hex::from_offset(4, 3));
-        let r = quads[0].rect;
-        assert!(r[0] < x && x < r[2] && r[1] < y && y < r[3]);
         // A strike's reticle and a recon's ring.
         o.set(Marks {
             air_targets: vec![
@@ -2153,7 +1969,6 @@ mod tests {
             hot: None,
             attack: true,
             colour: [0, 0, 0, 255],
-            raised: true,
         });
         assert!(marks.picks(lit) && !marks.picks(other));
         // The hover cards keep clear of every tile that picks.
@@ -2296,7 +2111,6 @@ mod tests {
                 candidates: Vec::new(),
                 hot: None,
                 attack: false,
-                raised: true,
             }),
             ..Marks::default()
         });
@@ -2385,274 +2199,5 @@ mod tests {
         assert!(o.frame(&zoomed).is_some(), "a new zoom rebuilds");
         assert_eq!(roman(4), "IV");
         assert_eq!(roman(13), "13");
-    }
-
-    #[test]
-    fn the_advisor_ring_is_drawn_over_the_selection() {
-        let mut o = Overlay::new(None, 2.0);
-        let at = Hex::from_offset(3, 2);
-        o.set(Marks {
-            selected: Some(at),
-            advisor: Some(at),
-            ..Marks::default()
-        });
-        let (_, quads) = o.build(2.0);
-        assert_eq!(quads.len(), 2);
-        let ring = &quads[1];
-        // Gilt, and wider than the tile: it reads around a unit or city standing there.
-        let c = geom::hex_center(at);
-        assert!(ring.rect[0] < c[0] - HEX_SIZE && ring.rect[2] > c[0] + HEX_SIZE);
-        let gilt = ring
-            .pixels
-            .pixels()
-            .iter()
-            .filter(|p| p.alpha() == 255)
-            .count();
-        assert!(gilt > 100, "a solid gilt line ({gilt} opaque pixels)");
-    }
-
-    #[test]
-    fn advisor_ring_halo_stays_outside_the_line() {
-        let hex_px = 36.0;
-        let dpr = 2.0;
-        let p = paint_advisor_ring(hex_px, dpr);
-        let alpha_at = |x_css: f64| -> u8 {
-            let px = (x_css * dpr + p.origin.0).round() as u32;
-            let py = p.origin.1.round() as u32;
-            p.pixels.pixel(px, py).expect("in bounds").alpha()
-        };
-        let half_sqrt3 = 3.0_f64.sqrt() * 0.5;
-        let apothem = hex_px * half_sqrt3;
-        let (r, line, _) = advisor_ring_geometry(hex_px);
-        let ring_apothem = r * half_sqrt3;
-        // Settle's top-three ink ring (0.93 * hex) and the selection's white hex (0.97 * hex) must stay completely
-        // clear of both the solid gilt line and the halo.
-        assert_eq!(
-            alpha_at(apothem * 0.93),
-            0,
-            "Settle top-three ink ring must have no inward halo"
-        );
-        assert_eq!(
-            alpha_at(apothem * 0.97),
-            0,
-            "selection white hex must have no inward halo"
-        );
-        // The solid gilt line sits at `ring_apothem`.
-        assert_eq!(
-            alpha_at(ring_apothem),
-            255,
-            "solid gilt line at computed ring apothem"
-        );
-        // Outside the solid line (ring_apothem + line / 2), a soft graduated outer halo fades outward.
-        let outer_edge = ring_apothem + line * 0.5;
-        let near = alpha_at(outer_edge + 1.0);
-        let far = alpha_at(outer_edge + line * 0.85);
-        assert!(
-            near > 0 && near < 255,
-            "near outer halo should be translucent, got {near}"
-        );
-        assert!(
-            far > 0 && far < near,
-            "outer halo should fade outward (near={near}, far={far})"
-        );
-    }
-
-    #[test]
-    fn advisor_ring_clears_selection_and_settle_rings_without_clipping() {
-        let at = Hex::from_offset(8, 15);
-        let c = geom::hex_center(at);
-        let half_sqrt3 = 3.0_f64.sqrt() * 0.5;
-
-        let sample_quad = |q: &SpriteQuad, wx: f32, wy: f32| -> tiny_skia::PremultipliedColorU8 {
-            let w = q.pixels.width() as f32;
-            let h = q.pixels.height() as f32;
-            let u = (wx - q.rect[0]) / (q.rect[2] - q.rect[0]);
-            let v = (wy - q.rect[1]) / (q.rect[3] - q.rect[1]);
-            if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
-                return tiny_skia::PremultipliedColorU8::TRANSPARENT;
-            }
-            let px = (u * w).floor().clamp(0.0, w - 1.0) as u32;
-            let py = (v * h).floor().clamp(0.0, h - 1.0) as u32;
-            q.pixels.pixel(px, py).expect("in bounds")
-        };
-
-        let assert_no_pixmap_clipping = |pm: &Pixmap, label: &str| {
-            let (w, h) = (pm.width(), pm.height());
-            for x in 0..w {
-                assert_eq!(pm.pixel(x, 0).unwrap().alpha(), 0, "{label}: top clipped");
-                assert_eq!(
-                    pm.pixel(x, h - 1).unwrap().alpha(),
-                    0,
-                    "{label}: bottom clipped"
-                );
-            }
-            for y in 0..h {
-                assert_eq!(pm.pixel(0, y).unwrap().alpha(), 0, "{label}: left clipped");
-                assert_eq!(
-                    pm.pixel(w - 1, y).unwrap().alpha(),
-                    0,
-                    "{label}: right clipped"
-                );
-            }
-        };
-
-        for dpr in [2.0_f64, 3.0_f64] {
-            for css_zoom in [0.35_f64, 0.5, 0.9, 1.5, 2.0] {
-                let zoom = (css_zoom * dpr) as f32;
-                let hex_px = HEX_SIZE as f64 * zoom as f64 / dpr;
-                let k = (dpr / zoom as f64) as f32;
-                let tag = format!("dpr={dpr} css_zoom={css_zoom}");
-
-                // 1. Overlapping selection + advisor quads on the same hex (e.g. "Tap Bern again.").
-                let mut o = Overlay::new(None, dpr);
-                o.set(Marks {
-                    selected: Some(at),
-                    advisor: Some(at),
-                    ..Marks::default()
-                });
-                let (_, quads) = o.build(zoom);
-                assert_eq!(quads.len(), 2, "{tag}: expected selection + advisor quads");
-                let sel = &quads[0];
-                let adv = &quads[1];
-                assert_no_pixmap_clipping(&adv.pixels, &tag);
-
-                // Every pixel painted by the selection quad (white halo + ink line + inner ring) must have zero
-                // gilt alpha in the overlapping advisor quad.
-                let mut sel_pixels = 0usize;
-                for py in 0..sel.pixels.height() {
-                    let wy = sel.rect[1]
-                        + ((py as f32 + 0.5) / sel.pixels.height() as f32)
-                            * (sel.rect[3] - sel.rect[1]);
-                    for px in 0..sel.pixels.width() {
-                        if sel.pixels.pixel(px, py).unwrap().alpha() == 0 {
-                            continue;
-                        }
-                        sel_pixels += 1;
-                        let wx = sel.rect[0]
-                            + ((px as f32 + 0.5) / sel.pixels.width() as f32)
-                                * (sel.rect[2] - sel.rect[0]);
-                        let adv_a = sample_quad(adv, wx, wy).alpha();
-                        assert_eq!(
-                            adv_a, 0,
-                            "{tag}: advisor ring overlaps selection pixel ({px},{py}) with alpha={adv_a}"
-                        );
-                    }
-                }
-                assert!(sel_pixels > 50, "{tag}: selection quad should be non-empty");
-
-                // Along the center row, verify the solid gilt stroke sits cleanly outside the white selection
-                // stroke, with the graduated outer halo strictly outside the solid gilt stroke.
-                let (r, line, _) = advisor_ring_geometry(hex_px);
-                let ring_apothem_world = (r * half_sqrt3) as f32 * k;
-                let line_half_world = (line * 0.5) as f32 * k;
-                assert_eq!(
-                    sample_quad(adv, c[0] + ring_apothem_world, c[1]).alpha(),
-                    255,
-                    "{tag}: solid gilt stroke should be opaque at its centerline"
-                );
-                let near_halo = sample_quad(
-                    adv,
-                    c[0] + ring_apothem_world + line_half_world + 0.8 * k,
-                    c[1],
-                )
-                .alpha();
-                let far_halo = sample_quad(
-                    adv,
-                    c[0] + ring_apothem_world + line_half_world + (line * 0.85) as f32 * k,
-                    c[1],
-                )
-                .alpha();
-                assert!(
-                    near_halo > 0 && near_halo < 255,
-                    "{tag}: near outer halo should be translucent, got {near_halo}"
-                );
-                assert!(
-                    far_halo > 0 && far_halo < near_halo,
-                    "{tag}: outer halo should fade outward (near={near_halo}, far={far_halo})"
-                );
-
-                // 2. Overlapping Settle 0.93 top-three outline + advisor quad on the same hex.
-                let mut o_settle = Overlay::new(None, dpr);
-                o_settle.set(Marks {
-                    settle: vec![SettleMark {
-                        hex: at,
-                        band: legatum_core::settlement::SiteBand::Exceptional,
-                        rank: Some(1),
-                        faded: false,
-                        colonia: false,
-                    }],
-                    advisor: Some(at),
-                    ..Marks::default()
-                });
-                let (mesh, s_quads) = o_settle.build(zoom);
-                assert_eq!(
-                    s_quads.len(),
-                    2,
-                    "{tag}: expected Settle badge + advisor quad"
-                );
-                let s_adv = &s_quads[1];
-                assert_no_pixmap_clipping(&s_adv.pixels, &format!("{tag} settle"));
-
-                // Measure the actual Settle 0.93 paper outline's outer apothem from the built mesh (for a pointy-top
-                // hex, the rightmost mesh vertex lies on the right flat edge) and confirm zero gilt alpha anywhere
-                // inside or on that stroke.
-                let settle_outer_world =
-                    HEX_SIZE * 0.93 * half_sqrt3 as f32 + (lens::PEN_LINE + 2.4) * 0.5 * k;
-                let mesh_right_on_row = mesh
-                    .vertices
-                    .iter()
-                    .map(|v| v.pos[0] - c[0])
-                    .fold(0.0_f32, f32::max);
-                assert!(
-                    (mesh_right_on_row - settle_outer_world).abs() < 0.25 * k,
-                    "{tag}: expected Settle paper outline outer edge near {settle_outer_world}, got {mesh_right_on_row}"
-                );
-                let steps = (settle_outer_world * zoom).ceil() as i32;
-                for step in 0..=steps {
-                    let wx = c[0] + step as f32 / zoom;
-                    let a = sample_quad(s_adv, wx, c[1]).alpha();
-                    assert_eq!(
-                        a, 0,
-                        "{tag}: advisor ring overlaps Settle 0.93 top-three outline at +{step} dev px (alpha={a})"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn advisor_ring_thins_at_far_zoom() {
-        let dpr = 2.0;
-        let measure_band = |hex_px: f64| -> (f64, f64) {
-            let p = paint_advisor_ring(hex_px, dpr);
-            let py = p.origin.1.round() as u32;
-            let cx = p.origin.0.round() as u32;
-            let mut opaque = 0usize;
-            let mut non_zero = 0usize;
-            for px in cx..p.pixels.width() {
-                let a = p.pixels.pixel(px, py).unwrap().alpha();
-                if a == 255 {
-                    opaque += 1;
-                }
-                if a > 0 {
-                    non_zero += 1;
-                }
-            }
-            (opaque as f64 / dpr, non_zero as f64 / dpr)
-        };
-        let (far_solid, far_total) = measure_band(10.0);
-        let (close_solid, close_total) = measure_band(40.0);
-        assert!(
-            far_solid <= 2.2,
-            "far-zoom solid line should thin toward 1.5 px floor, got {far_solid:.2} px"
-        );
-        assert!(
-            far_total < 4.5,
-            "far-zoom total ring + outer halo should scale with hex, got {far_total:.2} px"
-        );
-        assert!(
-            close_solid > far_solid * 2.0 && close_total > far_total * 2.0,
-            "ring should scale down at far zoom: far=({far_solid:.2}, {far_total:.2}), close=({close_solid:.2}, {close_total:.2})"
-        );
     }
 }

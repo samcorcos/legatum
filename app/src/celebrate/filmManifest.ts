@@ -3,7 +3,7 @@ import { inDesktopApp } from '../platform/app';
 
 /**
  * Pin immutable film URLs with each app build; missing films go straight to their cards. The website streams them
- * from the cinematics host; the installed apps (iPhone and desktop) carry every film inside them
+ * from the cinematics host; the desktop app carries every film inside it
  * (tools/release/bundle-films.mjs puts them at cinematics/<id>/<sha256>.mp4 in the build), so they play with no connection.
  */
 export function filmUrl(id: string, native: boolean = inDesktopApp()): string | null {

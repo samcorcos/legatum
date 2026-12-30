@@ -1,5 +1,5 @@
 // Taps and clicks on the map drawn by Rust (RustMap.tsx). What a tap does with the selected unit is decided in the
-// worker by the shared client logic the iPhone uses (`legatum_client::map_tap`); this file hands it what the player
+// worker by the shared client logic (`legatum_client::map_tap`); this file hands it what the player
 // has in hand and carries out its answer through the store and the same commands as the TypeScript map.
 import { shelterNotice } from '../path';
 import { withAirHealing } from '../airWing';
@@ -16,7 +16,6 @@ import { issueMapMove, moveSelected, rangedSelected } from '../commands';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import type { Box } from '../map/placeCard';
-import { unitTags, warForecast } from '../map/targetTags';
 
 type State = ReturnType<typeof useGame.getState>;
 
@@ -30,8 +29,6 @@ export type Turn = {
   touch: boolean;
   /** The indices of the orders that will fail: no line, and their units' badges say so. */
   errors: number[];
-  /** The phone shell's target tags (map/targetTags.ts), worked out here from the forecasts the worker cannot make. */
-  tags: { hex: Hex; text: string; tone: 'kill' | 'hit' | 'loss' | 'stopped' }[];
   /** Where a route dragged from the unit ends. */
   drag: Hex | null;
   /** Shift is held: the route goes on from the end of the queued route of stops. */
@@ -60,23 +57,8 @@ export type MapTap =
   | { action: 'preview'; order: TapOrder }
   | { action: 'order'; order: Order };
 
-/** The phone shell's tags on what the selected unit can hit (MapCanvas `targetTags`), as the worker reads them. */
-function tagsOf(s: State, orders: Order[]): Turn['tags'] {
-  const view = s.views?.[s.seat];
-  const sel = s.selection;
-  const unit = sel?.kind === 'unit' ? view?.units.find((u) => u.id === sel.id && u.owner === view.me) : undefined;
-  if (!view || !unit || !s.client || s.pingMode || view.finished || s.mode === 'move') return [];
-  try {
-    const w = warForecast(s.client, view, orders, s.errors[s.seat] ?? []);
-    return unitTags(w.view, unit, orders, w.forecast, w.assault, s.mode === 'ranged').map((t) => ({ hex: t.hex, text: t.text, tone: t.tone }));
-  } catch {
-    return [];
-  }
-}
-
-/** The worker draws and answers for the seat's own turn only: a read-only observer or a finished game has no hand.
- * `shell`: the phone shell, whose map tags the targets. */
-export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false }: Pointing, shell = false): Turn {
+/** The worker draws and answers for the seat's own turn only: a read-only observer or a finished game has no hand. */
+export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false }: Pointing): Turn {
   const view = s.views?.[s.seat] ?? null;
   const playing = !isReadOnlyObserver(s) && !view?.finished;
   const sel = s.selection;
@@ -96,10 +78,9 @@ export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false
     ping: s.pingMode,
     air: playing ? s.air : { plane: null, what: null, hover: null },
     improve: playing ? improveOverlayFor(view, sel, orders, s.improve) : null,
-    place: playing ? placeOverlayFor(placeSitesFor(view, sel, s.place, orders, errors), s.place, pointer) : null,
+    place: playing ? placeOverlayFor(placeSitesFor(view, sel, s.place, orders, errors), pointer) : null,
     buys: playing ? queuedBuysFor(view, orders) : [],
     errors: (errors ?? []).map((e) => e.index),
-    tags: playing && shell ? tagsOf(s, orders) : [],
     wings: playing ? wingsOf(view, orders, errors, view ? s.airHeld[view.me] : undefined) : [],
   };
 }
@@ -111,8 +92,8 @@ function wingsOf(...args: Parameters<typeof wingMarksFor>): [number, string][] {
 
 /** A click that selects (MapCanvas `clickHex`): a tile picker's pick first (a wonder's site, a tile to buy, an
  * improvement, an aircraft's target), else your units on the tile, then its hangar, its city, the others' units, in
- * turn. `shell`: the phone-native shell, which marks a pick before taking it. */
-export function selectAt(h: Hex, shell = false) {
+ * turn. */
+export function selectAt(h: Hex) {
   const s = useGame.getState();
   const v = s.views?.[s.seat];
   if (!v || tileIndex(h, v.width, v.height) < 0) return;
@@ -120,7 +101,7 @@ export function selectAt(h: Hex, shell = false) {
     s.sendPing(h);
     return;
   }
-  if (pickerClick(h, shell)) return;
+  if (pickerClick(h)) return;
   if (!v.tiles[tileIndex(h, v.width, v.height)]?.explored) return;
   const here = v.units.filter((u) => hexEq(u.pos, h));
   const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
@@ -139,11 +120,11 @@ export function selectAt(h: Hex, shell = false) {
 }
 
 /** Carry out the worker's answer for a tap on `hex`. Returns the tap now waiting for its second tap, if any. */
-export function applyTap(answer: MapTap, hex: Hex, shell = false): TapOrder | null {
+export function applyTap(answer: MapTap, hex: Hex): TapOrder | null {
   const s = useGame.getState();
   switch (answer.action) {
     case 'select':
-      selectAt(hex, shell);
+      selectAt(hex);
       return null;
     case 'preview':
       feel.preview();

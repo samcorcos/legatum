@@ -1,8 +1,8 @@
-// The iPhone app plays a whole game with no connection (issue 2268): the app is app/dist inside a native shell, with
-// every cinematic packed into it by tools/release/bundle-films.mjs. Here the same build runs as the app sees it
-// (the Capacitor bridge stubbed, so inNativeApp() is true) with every request off this site refused, the way
-// airplane mode refuses them on a phone: the game must start, play its opening film from the packed copy, find
-// every music track and sound in its own files, and run turns without a single request leaving the site.
+// The desktop app plays a whole game with no connection (issue 2268): the app is app/dist inside Electron, with every
+// cinematic packed into it by tools/release/bundle-films.mjs. Here the same build runs as the app sees it (the
+// `legatumDesktop` bridge stubbed) with every request off this site refused: the game must start, play its opening film
+// from the packed copy, find every music track and sound in its own files, and run turns without a single request
+// leaving the site.
 //   scripts/build-web.sh && node tools/release/bundle-films.mjs app/dist && cd app && npm run e2e:hosted -- app-offline
 import { existsSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
@@ -14,7 +14,7 @@ import { clearOverlays } from './clearOverlays';
 
 const packed = existsSync(new URL(`../dist/cinematics/opening/${manifest.films.opening.sha256}.mp4`, import.meta.url));
 
-test('the iPhone app plays a game offline: opening film, music and turns from its own files', async ({ page, baseURL }) => {
+test('the desktop app plays a game offline: opening film, music and turns from its own files', async ({ page, baseURL }) => {
   test.skip(!packed, 'app/dist has no packed films: run node tools/release/bundle-films.mjs app/dist first');
   test.setTimeout(240_000);
   const origin = new URL(baseURL!).origin;
@@ -29,7 +29,7 @@ test('the iPhone app plays a game offline: opening film, music and turns from it
   page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
   page.on('response', (response) => { if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`); });
   await page.addInitScript(() => {
-    (window as unknown as { Capacitor: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
+    (window as unknown as { legatumDesktop: unknown }).legatumDesktop = { platform: 'win32' };
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   });
 
@@ -54,7 +54,7 @@ test('the iPhone app plays a game offline: opening film, music and turns from it
   await intro.getByRole('button', { name: /^Begin/ }).click();
   await expect(intro).toHaveCount(0);
 
-  // A few turns, with the AI empires moving: the engine and AI run on the phone.
+  // A few turns, with the AI empires moving: the engine and AI run in the app.
   const counter = page.getByTestId('turn-number');
   for (let turn = 1; turn <= 3; turn++) {
     await clearOverlays(page);
@@ -73,54 +73,4 @@ test('the iPhone app plays a game offline: opening film, music and turns from it
 
   expect(outside, 'requests that would need a connection').toEqual([]);
   expect(problems).toEqual([]);
-});
-
-test.describe('at iPhone size, in the phone shell the app shows', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
-
-  test('a new game runs turns and finds every film in the app, with no connection', async ({ page, baseURL }) => {
-    test.skip(!packed, 'app/dist has no packed films: run node tools/release/bundle-films.mjs app/dist first');
-    test.setTimeout(240_000);
-    const origin = new URL(baseURL!).origin;
-    const outside: string[] = [];
-    const problems: string[] = [];
-    await page.route('**/*', (route) => {
-      const url = new URL(route.request().url());
-      if (url.origin === origin || url.protocol === 'data:' || url.protocol === 'blob:') return route.continue();
-      outside.push(route.request().url());
-      return route.abort('internetdisconnected');
-    });
-    page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
-    page.on('response', (response) => { if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`); });
-    await page.addInitScript(() => {
-      (window as unknown as { Capacitor: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    });
-
-    await page.goto('/');
-    await page.getByRole('button', { name: /^New game/ }).tap({ timeout: 60_000 });
-    await setMapSeed(page, '424242');
-    await page.getByRole('button', { name: /^Start game/ }).tap();
-    await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
-    // The phone shell's films come with later moments (first contact, wonders, units, the end): each one's packed
-    // copy loads from the app's own files, at the path filmUrl() gives in the app.
-    const films = Object.values(manifest.films).map((film) => `./cinematics${new URL(film.url).pathname}`);
-    const unreadable = await page.evaluate(async (paths) => {
-      const bad: string[] = [];
-      for (const path of paths) { const r = await fetch(path); if (!r.ok || !(r.headers.get('content-type') ?? '').startsWith('video/')) bad.push(path); }
-      return bad;
-    }, films);
-    expect(films.length).toBe(Object.keys(manifest.films).length);
-    expect(unreadable).toEqual([]);
-
-    type Store = { getState(): { views?: { turn: number }[]; toggleReady(): Promise<void> } };
-    const turn = () => page.evaluate(() => ((window as unknown as { legatum: Store }).legatum.getState().views?.[0]?.turn ?? 0));
-    const start = await turn();
-    for (let i = 1; i <= 3; i++) {
-      await page.evaluate(() => (window as unknown as { legatum: Store }).legatum.getState().toggleReady());
-      await expect.poll(turn, { timeout: 60_000 }).toBe(start + i);
-    }
-    expect(outside, 'requests that would need a connection').toEqual([]);
-    expect(problems).toEqual([]);
-  });
 });

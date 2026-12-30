@@ -207,12 +207,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   });
 });
 
-// #494: the settled result must fit a phone as well as the desktop sizes. The tall-window tier once kept 230px
-// portraits beside fixed-width score columns on a 390px phone, squeezing faction names to single letters.
+// #494: the settled result must fit the window.
 async function expectResultFits(card: Locator, viewport: { width: number; height: number }) {
-  if (viewport.width <= 600) {
-    for (const crest of await card.locator('.gr-crest .crest').all()) expect((await crest.boundingBox())!.width).toBeLessThanOrEqual(36);
-  }
   for (const part of await card.locator('.gr-title, .gr-reason, .gr-row, [data-go-primary]').all()) {
     const box = (await part.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
@@ -223,7 +219,6 @@ async function expectResultFits(card: Locator, viewport: { width: number; height
   }
 }
 
-// A phone's end is the shell's end plate and game report (phone-moments).
 for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test.describe(`result card ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });

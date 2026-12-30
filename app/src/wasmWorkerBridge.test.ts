@@ -1348,7 +1348,7 @@ describe('worker city fire snapshot', () => {
 
     const syncObserver = client.observerView();
     expect(liveEngineFor(syncObserver)).toBeNull();
-    expect(liveReportEngineFor(syncObserver)?.engine.player_game_report?.(0, true, true)).toBe(
+    expect(liveReportEngineFor(syncObserver)?.engine.player_game_report?.(0, true)).toBe(
       JSON.stringify({ player: 0, neutral: true, compact: true }),
     );
 
@@ -1367,7 +1367,7 @@ describe('worker city fire snapshot', () => {
     expect(liveEngineFor(views[0])).toBeNull();
     const reportHandle = liveReportEngineFor(views[0]);
     expect(reportHandle).not.toBeNull();
-    expect(reportHandle!.engine.player_game_report!(reportHandle!.player, false, true)).toBe(
+    expect(reportHandle!.engine.player_game_report!(reportHandle!.player, false)).toBe(
       JSON.stringify({ player: 0, neutral: false, compact: true }),
     );
     expect(main.counts.loads).toBe(2);

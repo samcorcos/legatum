@@ -12,7 +12,7 @@ export const terrainYields = (faction: Faction, terrain: Terrain): Yields => ({ 
 
 /** Instance method on a live `WasmGame` that builds a post-game report directly from `GameState`. */
 export interface LiveReportEngine {
-  player_game_report?(player: number, neutral: boolean, compact: boolean): string;
+  player_game_report?(player: number, neutral: boolean): string;
 }
 
 /** Instance methods on a live `WasmGame` that reuse Rust's cached `PlayerView` (`forecast_view`). */
@@ -131,7 +131,7 @@ export function siteBlocker(view: PlayerView, pos: Hex): SiteBlocker | null {
 export const knownLegalSite = (view: PlayerView, pos: Hex): boolean => siteBlocker(view, pos) === null;
 
 /** A short label for Found City. A prior failed attempt may have been a transient clash. */
-export function foundCityBlocker(view: PlayerView, pos: Hex, brief = false): string | null {
+export function foundCityBlocker(view: PlayerView, pos: Hex): string | null {
   const blocker = siteBlocker(view, pos);
   if (blocker === null || blocker === 'FailedBefore') return null;
   if (blocker === 'CityTooClose') return 'Too close to another city to found one here';
@@ -139,13 +139,12 @@ export function foundCityBlocker(view: PlayerView, pos: Hex, brief = false): str
     return 'Cities can only be founded on passable land.';
   if (typeof blocker === 'object' && 'Wonder' in blocker) return 'A natural wonder occupies this tile.';
   if (typeof blocker === 'object' && 'Foreign' in blocker)
-    return `This tile belongs to ${empireIfMet(view, blocker.Foreign)}${brief ? '' : ': found cities on land you or nobody owns.'}`;
+    return `This tile belongs to ${empireIfMet(view, blocker.Foreign)}: found cities on land you or nobody owns.`;
   if (typeof blocker === 'object' && 'TooClose' in blocker) {
     const gap = minCityGap(view.players.find((p) => p.id === view.me)?.faction ?? 'Athens');
     const near = blocker.TooClose;
     // The first Settler is trained in its capital: the refusal also says what to do next (UX review, 2026-11-21).
     const reason = near.distance === 0 ? `${near.city} already stands here` : `Too close to ${near.city}`;
-    if (brief) return reason;
     return near.distance === 0
       ? `${reason}. Move it to a tile at least ${gap + 1} tiles away. The Best spot is a good choice.`
       : `${reason}: cities must be at least ${gap + 1} tiles apart.`;
@@ -161,13 +160,13 @@ export const isFounderCandidate = (view: PlayerView, unit: UnitView): boolean =>
 export const isReadyFounder = (view: PlayerView, unit: UnitView): boolean => unit.kind === 'Settler'
   || (isFounderCandidate(view, unit) && (unit.level ?? 0) >= 1 && unit.hp >= 100);
 
-export function foundCityUnitBlocker(view: PlayerView, unit: UnitView, brief = false): string | null {
+export function foundCityUnitBlocker(view: PlayerView, unit: UnitView): string | null {
   if (!isFounderCandidate(view, unit)) return 'Only Settlers or Roman melee veterans found cities.';
   if (unit.kind !== 'Settler') {
-    if ((unit.level ?? 0) < 1) return brief ? 'Needs promotion' : 'To found a city, this unit must first earn a promotion.';
-    if (unit.hp < 100) return brief ? 'Needs full health' : `Needs full health: ${unit.hp}/100. Heal before founding.`;
+    if ((unit.level ?? 0) < 1) return 'To found a city, this unit must first earn a promotion.';
+    if (unit.hp < 100) return `Needs full health: ${unit.hp}/100. Heal before founding.`;
   }
-  return foundCityBlocker(view, unit.pos, brief);
+  return foundCityBlocker(view, unit.pos);
 }
 
 /** Current orders override persistent routes, including a cancelled route or founding in place. */

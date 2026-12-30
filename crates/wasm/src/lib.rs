@@ -431,7 +431,7 @@ fn install_panic_hook() {
 }
 
 /// The error type of the exported methods: a JavaScript `Error` in the browser, and the message itself when the
-/// engine is compiled natively (the iPhone app's engine, `crates/native`), so native callers keep the real reason.
+/// engine is compiled natively (tests and the headless tools), so native callers keep the real reason.
 #[cfg(target_arch = "wasm32")]
 pub type BindErr = JsError;
 #[cfg(not(target_arch = "wasm32"))]
@@ -543,33 +543,7 @@ pub fn replay_tape_json(tape_json: &str) -> Result<String, String> {
     to_json(&hashes)
 }
 
-/// This turn's AI orders planned away from the `Game`, on any thread, for
-/// `Game::adopt_planned_turn`. The native app plans the AI this way while the player plans, so End
-/// Turn only resolves.
-pub struct PlannedTurn(Session);
-
-/// What `PlannedTurn::plan` needs from a game (`Game::plan_source`): its state and AI memory.
-pub struct PlanSource(session::PlanSource);
-
-impl PlannedTurn {
-    /// Plan every AI seat's orders for the turn of `source`, as End Turn would.
-    pub fn plan(source: PlanSource) -> PlannedTurn {
-        PlannedTurn(Session::planned_from(source.0))
-    }
-}
-
 impl Game {
-    /// Use the AI orders `planned` holds for this turn, with the brains that planned them. False
-    /// (and End Turn plans as usual) if it was planned from another state.
-    pub fn adopt_planned_turn(&mut self, planned: PlannedTurn) -> bool {
-        self.session.adopt_planned(planned.0)
-    }
-
-    /// This turn's state and AI memory, to plan the turn on another thread (`PlannedTurn::plan`).
-    pub fn plan_source(&self) -> PlanSource {
-        PlanSource(self.session.plan_source())
-    }
-
     /// Opt-in override for the `SearchConfig` used by non-training `Hard` AI seats (for real-WASM
     /// challenger benchmarking). Parses `spec` with `SearchConfig::parse` and returns its canonical
     /// label on success; invalid specs leave the game unchanged. Not persisted by `save_json` /
@@ -636,7 +610,7 @@ impl Game {
         Ok(player_view(&self.session.state, self.check_player(player)?))
     }
 
-    /// The first human seat, if any: whose view a native screen shows.
+    /// The first human seat, if any.
     pub fn first_human(&self) -> Option<u8> {
         self.session
             .state
@@ -850,20 +824,10 @@ impl Game {
     /// Build the finished game's post-game report directly from the live `GameState` without
     /// constructing or round-tripping a `PlayerView`.
     #[cfg(feature = "browser")]
-    pub fn player_game_report_json(
-        &self,
-        player: u8,
-        neutral: bool,
-        compact: bool,
-    ) -> Result<String, String> {
+    pub fn player_game_report_json(&self, player: u8, neutral: bool) -> Result<String, String> {
         let p = self.check_player(player)?;
-        let report = legatum_client::postgame::game_report_from_state(
-            &self.session.state,
-            p,
-            neutral,
-            compact,
-            |_| String::new(),
-        );
+        let report =
+            legatum_client::postgame::game_report_from_state(&self.session.state, p, neutral);
         serde_json::to_string(&report).map_err(|e| e.to_string())
     }
 
@@ -1858,7 +1822,7 @@ impl Game {
     /// benchmarking; returns canonical `SearchConfig::label()`). Invalid specs leave the game
     /// untouched. Not persisted by `save` / `from_save` (reloaded saves always run
     /// `SearchConfig::live_hard()` — even if the session was overridden to `fast_hard()` before
-    /// saving — and safely refuse mismatched `adopt_planned_turn`).
+    /// saving — and safely refuse mismatched `adopt_planned`).
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, BindErr> {
         js(guard(|| self.set_hard_search_spec_inner(spec)))
     }
@@ -2040,15 +2004,8 @@ impl Game {
 impl Game {
     /// Live-game counterpart to `client_call` `game_report`: builds the post-game report directly
     /// from the engine's finished `GameState` with zero `PlayerView` serialization or round-trip.
-    pub fn player_game_report(
-        &self,
-        player: u8,
-        neutral: bool,
-        compact: bool,
-    ) -> Result<String, BindErr> {
-        js(guard(|| {
-            self.player_game_report_json(player, neutral, compact)
-        }))
+    pub fn player_game_report(&self, player: u8, neutral: bool) -> Result<String, BindErr> {
+        js(guard(|| self.player_game_report_json(player, neutral)))
     }
 
     /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
@@ -4101,7 +4058,7 @@ struct AdvisorSeat {
 }
 
 /// A new advisor brain for the seat `view` shows: the Hard AI that seat would have, so the advice is
-/// what a Hard seat would do (the web's `advisor_orders`; the native session keeps its own).
+/// what a Hard seat would do (`advisor_orders`).
 pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai::Brain> {
     Box::new(legatum_ai::ScriptedBrain::with_difficulty(
         faction,

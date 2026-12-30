@@ -15,10 +15,6 @@
 .moment-world-wonder .moment-heading .moment-wonder-art { max-height: 140px; width: auto; max-width: 100%; object-fit: contain; }
 .moment-world-wonder .moment-heading { padding-right: 20px; }
 .moment-world-wonder footer { padding-top: 12px; }
-@media (max-width: 600px) {
-  .moment-card.moment-world-wonder { padding: 16px 14px 10px; }
-  .moment-world-wonder .moment-heading .moment-wonder-art { max-height: 90px; }
-}
 
 .moment-world-wonder [data-wonder-history].btn { font-size: 13px; text-transform: none; letter-spacing: normal; color: var(--accent); }
 .moment-world-wonder [data-wonder-history].btn:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 3px; }

@@ -47,7 +47,7 @@ describe('browser download/upload', () => {
     expect(revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:save');
   });
 
-  describe('phone share sheet', () => {
+  describe('share sheet', () => {
     const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
     const nav = (userAgent: string, share: (data: ShareData) => Promise<void>, canShare = true) =>
       vi.stubGlobal('navigator', { userAgent, platform: 'iPhone', maxTouchPoints: 5, share: vi.fn(share), canShare: vi.fn(() => canShare) });

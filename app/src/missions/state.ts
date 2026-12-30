@@ -1,4 +1,4 @@
-// What the missions screens have open: its own small store, shared by the desktop page and the phone's. The page itself
+// What the missions screens have open: its own small store. The page itself
 // opens with the victory race (`vpExpanded`); this says which tab, whose tree, which mission, and whether you are
 // choosing its city on the map.
 import { create } from 'zustand';
@@ -11,8 +11,6 @@ interface MissionsUi {
   /** Whose tree; null is your own. */
   player: PlayerId | null;
   slot: Slot | null;
-  /** The phone's race page should open on its Missions tab (cleared once it has). */
-  wanted: boolean;
   /** Choosing a city for this mission, over the map. */
   picking: Slot | null;
   /** The city you last pointed at there that could not take it. */
@@ -25,14 +23,14 @@ interface MissionsUi {
   keys: boolean;
   set(next: Partial<Omit<MissionsUi, 'set'>>): void;
 }
-const CLOSED = { tab: 'missions', player: null, slot: null, wanted: false, picking: null, city: null, tapped: null, keys: false } as const;
+const CLOSED = { tab: 'missions', player: null, slot: null, picking: null, city: null, tapped: null, keys: false } as const;
 export const useMissionsUi = create<MissionsUi>((set) => ({ ...CLOSED, live: false, set }));
 // Nothing chosen or half chosen carries into another game, or to the next player on a shared screen.
 useGame.subscribe((s, before) => { if (s.sessionResets !== before.sessionResets || s.seat !== before.seat) useMissionsUi.setState(CLOSED); });
 
 /** Open the page on your own tree, or on `player`'s, with a mission selected when one is named. */
 export function openMissions({ player = null, slot = null }: { player?: PlayerId | null; slot?: Slot | null } = {}): void {
-  useMissionsUi.setState({ tab: 'missions', player, slot, wanted: true, picking: null, city: null });
+  useMissionsUi.setState({ tab: 'missions', player, slot, picking: null, city: null });
   useGame.getState().set({ vpExpanded: true, diplomacyOpen: false, diplomacyTeam: null });
 }
 /** Leave the page for the map, to choose the mission's city there. `keys`: a key pressed the button. */
