@@ -245,6 +245,13 @@ it.each([['left', 30, 300, -30, 0], ['right', 970, 300, 30, 0], ['top', 500, 40,
   expect(places.size).toBeGreaterThan(1);
 });
 
+it('starts a striker’s own number later than the rest', () => {
+  const cues = battleCues([battle({ attacker_at: view.units[0].pos })], view, '3d');
+  const at = (ms: number) => cuesAt(cues, ms, false, (_, unit) => 500 + (unit === 7 ? 200 : 0)).map((c) => [c.unit, c.alpha]);
+  expect(at(600)).toEqual([[9, 1], [7, 0]]);
+  expect(at(701)).toEqual([[9, 1], [7, 1]]);
+});
+
 it('keeps a surrounded loss visible, giving banners priority over crowded bodies', () => {
   const piece = { x: 470, y: 210, w: 60, h: 90 };
   const banners = [{ x: 340, y: 240, w: 320, h: 110 }];

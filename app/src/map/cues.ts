@@ -274,9 +274,9 @@ export const CUE_LEAVE_FADE_MS = 300;
  * not showing yet, or any more, is there at alpha 0: it keeps its place among the others (`spreadCues`).
  * In the engagement queue a figure goes with its fight: `leave` gives when the next one takes the stage (`combatFx.ts::cueLeave`).
  */
-export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, delay?: (hex: Hex) => number, leave?: (hex: Hex) => number | undefined): MapCue[] {
+export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, delay?: (hex: Hex, unit: number | null) => number, leave?: (hex: Hex) => number | undefined): MapCue[] {
   return cues.map((c) => {
-    const d = delay?.(c.hex) ?? 0, e = elapsed - d, next = leave?.(c.hex);
+    const d = delay?.(c.hex, c.unit) ?? 0, e = elapsed - d, next = leave?.(c.hex);
     const out = next == null ? CUE_HOLD_MS : Math.max(next - d, CUE_MIN_MS);
     const [hold, fade] = out < CUE_HOLD_MS ? [out, CUE_LEAVE_FADE_MS] : [CUE_HOLD_MS, CUE_FADE_MS];
     if (e < 0 || e > hold + fade) return { ...c, alpha: 0, rise: 0 };

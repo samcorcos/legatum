@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // Where the words and numbers of a fight go on the 3D map, through the game's own plan, poses, meshes and drawing. No graphics chip.
 //
-// The 864 cases, with and without `fightSpace.ts`: LABELS=DIR/1of8 npx vitest run src/map/fightSpace.test.ts
+// The 864 cases, with and without `fightSpace.ts` and the later number of a striker's own loss: LABELS=DIR/1of8 npx vitest run src/map/fightSpace.test.ts
 // Run 1of8 to 8of8 side by side, in any order, then LABELS=DIR/table for the table (DIR/table.txt).
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { hexAt, hexToPixel } from '../hex';
 import type { Event, PlayerView } from '../types';
-import { buildCombatPlan, fxUnits, SOLID_PACE } from './combatFx';
+import { buildCombatPlan, fxUnits, OWN_LOSS_MS, ownLossWait, SOLID_PACE } from './combatFx';
 import { battleCues, cuesAt } from './cues';
 import { drawTableFx } from './combatFxTable';
 import { besideFight, fightSpaces } from './fightSpace';
@@ -111,7 +111,7 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
   const frames = times.map((dt) => {
     const t = Math.max(0, hit + dt), u = fxUnits(plan, t), on = t < plan.total, labels: (Box & { text: string; alpha: number })[] = [], medallions: string[] = [];
     input = { view: after, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null,
-      seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, fx: on ? { plan, t } : null, ended: on ? null : plan, panelFaces: scene === 'panel' ? [{ x: W / 2 + 45, y: 0, w: W, h: H }] : [], cues: cuesAt(cues, t, false, (h) => plan.cueDelay.get(`${h.q},${h.r}`) ?? 0) } as unknown as RenderInput;
+      seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, fx: on ? { plan, t } : null, ended: on ? null : plan, panelFaces: scene === 'panel' ? [{ x: W / 2 + 45, y: 0, w: W, h: H }] : [], cues: cuesAt(cues, t, false, (h, id) => (plan.cueDelay.get(`${h.q},${h.r}`) ?? 0) + (without.fight ? 0 : ownLossWait(plan, id))) } as unknown as RenderInput;
     list = poser.cast(input) as typeof list | undefined ?? list;
     const posed = poser.pose(input, t), r = posed.rows, parts: Record<string, Mask[]> = { body: [], attacker: [], weapon: [] };
     input.modeledUnits = posed.places;
@@ -139,8 +139,8 @@ it.each(NAMES)('keeps every label off the body, the attacker, his weapon and his
     const name = `${kind} ${loss} ${zoom}`, { frames, input, plan } = fight({ kind, what: 'kill', loss, dir, zoom }, [100, 300, 500, 700, 900, 1100]);
     expect(fightSpaces(input, plan, new Map())[0]!.boxes, name).toHaveLength(4);
     for (const { dt, labels, shares } of frames) {
-      expect(labels.map((l) => l.text).sort(), `${name} at ${dt}`).toEqual(loss ? ['Destroyed', '−12'] : ['Destroyed']);
-      if (loss) expect(cut(labels[0]!, labels[1]!), `${name} at ${dt}`).toBe(0);
+      expect(labels.map((l) => l.text).sort(), `${name} at ${dt}`).toEqual(loss && dt > OWN_LOSS_MS ? ['Destroyed', '−12'] : ['Destroyed']);
+      if (labels[1]) expect(cut(labels[0]!, labels[1]!), `${name} at ${dt}`).toBe(0);
       for (const [part, share] of Object.entries(shares)) expect(share, `${name} at ${dt}: ${part}`).toBeLessThan(0.1);
     }
     expect(new Set(frames.map(({ labels }) => { const { x, y } = labels.find((l) => l.text === 'Destroyed')!; return `${x.toFixed(2)},${y.toFixed(2)}`; })).size, name).toBe(1);

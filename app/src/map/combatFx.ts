@@ -164,6 +164,8 @@ export interface CombatPlan {
   ghosts: Map<number, UnitView>;
   /** Per hex ("q,r"): when its first blow lands, so its damage cue appears then. */
   cueDelay: Map<string, number>;
+  /** On the 3D map, by unit as in `hp`: a blow that cost its striker health, whose number and bar follow `OWN_LOSS_MS` later (`ownLossWait`). `hex`: where he struck from. */
+  ownLoss?: Map<string, { t: number; hex: string }>;
   /** HP over the playback, per unit ("u7") and city ("c3"): the bars drop as each blow lands. */
   hp: Map<string, { t: number; hp: number }[]>;
   /** Your team's engagements, one after another (`buildCombatPlan` with `queue`); absent when everything plays at once. */
@@ -470,6 +472,14 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     if (fromHex && e.damage_to_attacker > 0) firstAt(fromHex, t);
   });
 
+  // The blow first, then what it cost the one who struck it.
+  const ownLoss = new Map<string, { t: number; hex: string }>();
+  if (pace.solid) events.forEach((e, i) => {
+    const id = e.type === 'Battle' && !e.ranged && impact.has(i) ? attackerUnit(e.attacker) : null, at = e.type === 'Battle' ? e.attacker_at ?? unitOf(id)?.pos : null;
+    if (e.type !== 'Battle' || id == null || !at || e.damage_to_attacker <= 0 || e.attacker_hp_after <= 0 || ownLoss.has(`u${id}`)) return;
+    ownLoss.set(`u${id}`, { t: impact.get(i)!, hex: key(at) });
+  });
+
   // HP bars: the value before the turn, then each blow's result as it lands.
   const hp = new Map<string, { t: number; hp: number }[]>();
   const wallBars = new Map<number, { max: number }>();
@@ -590,7 +600,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
 
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
   const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => lossLabelAt(d) + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
-  return { seat: after.me, turn: after.turn, volley, stepMs, ...(pace.solid ? { solid: true } : {}), total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
+  return { seat: after.me, turn: after.turn, volley, stepMs, ...(pace.solid ? { solid: true } : {}), total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp, ownLoss: clearOf(ownLoss, cueDelay, hp) };
 }
 
 // The engagement queue (#2097 Part 2; design review 2026-12-16, legatum-ui "Engagement queue"). Moves with no fight
@@ -816,7 +826,8 @@ function withQueue(bg: CombatPlan, beats: FxBeat[], q: Omit<FxQueue, 'beats' | '
     loots: [...bg.loots], intercepts: [...bg.intercepts], wallBars: new Map(bg.wallBars), breaches: [...bg.breaches], moves: new Map(bg.moves),
     ghosts: new Map(bg.ghosts), cueDelay: new Map(bg.cueDelay), hp: new Map(bg.hp),
   };
-  for (const { plan: p, start, lead } of beats) {
+  const ownLoss = new Map(bg.ownLoss);
+  beats.forEach(({ plan: p, start, lead }, i) => {
     const dt = start + lead;
     out.shots.push(...p.shots.map((s) => ({ ...s, launch: s.launch + dt })));
     out.clashes.push(...p.clashes.map((c) => ({ ...c, t: c.t + dt, stepMs: c.stepMs ?? p.stepMs })));
@@ -835,8 +846,11 @@ function withQueue(bg: CombatPlan, beats: FxBeat[], q: Omit<FxQueue, 'beats' | '
       out.hp.set(k, old ? [...old, ...shifted.filter((x) => x.t !== -Infinity)].sort((a, b) => a.t - b.t) : shifted);
     }
     out.total = Math.max(out.total, dt + p.total);
-  }
-  return { ...out, queue: { ...q, beats, background: bg } };
+    // Late, a number still needs its least time before the next fight's first blow.
+    const next = beats[i + 1], until = next ? next.start + next.lead : Infinity;
+    for (const [k, loss] of p.ownLoss ?? []) if (!ownLoss.has(k) && loss.t + dt + OWN_LOSS_MS + CUE_MIN_MS <= until) ownLoss.set(k, { ...loss, t: loss.t + dt });
+  });
+  return { ...out, ownLoss: clearOf(ownLoss, out.cueDelay, out.hp), queue: { ...q, beats, background: bg } };
 }
 
 /** The beat on stage at `t` (its index), or -1 before the first and once the queue is over. */
@@ -1072,16 +1086,28 @@ export function deathPos(plan: CombatPlan, d: FxDeath): Pt {
   return steps ? stepPos(steps, d.t) : world(d.unit.pos);
 }
 
+/** How long after his blow a striker's own loss shows (ms), and the least time from there to the next blow he takes. */
+export const OWN_LOSS_MS = 200, OWN_LOSS_APART_MS = 200;
+/** Only a loss that nothing else crowds comes late: not one whose number has shown since an earlier blow, nor one with the next blow close behind. */
+const clearOf = (losses: NonNullable<CombatPlan['ownLoss']>, cueDelay: CombatPlan['cueDelay'], hp: CombatPlan['hp']) => new Map([...losses].filter(([k, { t, hex }]) =>
+  cueDelay.get(hex) === t && (hp.get(k) ?? []).every((x) => x.t === -Infinity || x.t === t || x.t > t + OWN_LOSS_MS + OWN_LOSS_APART_MS) && (hp.get(k) ?? []).filter((x) => x.t === t).length < 2));
+/** How long this unit's own loss waits after the blow (ms). */
+export const ownLossWait = (plan: CombatPlan, unit: number | null) => unit != null && plan.ownLoss?.has(`u${unit}`) ? OWN_LOSS_MS : 0;
+
 /** A unit's ("u7") or city's ("c3") HP as its bar shows it at `t`; undefined when the plan does not touch it. */
 export function hpAt(plan: CombatPlan, key: string, t: number): number | undefined {
   const list = plan.hp.get(key);
   if (!list) return undefined;
   // Each blow drains the bar over a short moment rather than jumping it.
+  const late = plan.ownLoss?.get(key)?.t;
   let v = list[0].hp;
   for (const s of list) {
-    if (s.t > t) break;
-    const k = Math.min(1, (t - s.t) / HP_DRAIN_MS);
-    v = v + (s.hp - v) * (1 - (1 - k) * (1 - k));
+    const at = s.t === late ? s.t + OWN_LOSS_MS : s.t;
+    if (at > t) break;
+    const k = Math.min(1, (t - at) / HP_DRAIN_MS);
+    const now = v + (s.hp - v) * (1 - (1 - k) * (1 - k));
+    // On the 3D map the bar shows a loss in the same frame as its number, not once enough has drained to round to a point.
+    v = plan.solid && s.hp < v ? Math.max(s.hp, Math.min(v - 1, now)) : now;
   }
   return Math.round(v);
 }
