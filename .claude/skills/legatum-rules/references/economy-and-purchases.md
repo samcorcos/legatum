@@ -147,9 +147,13 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   is right); `CityDetail.idle_buildings: [{building, resource}]`. The top bar shows "Iron 1 / 6" (spare /
   supplied, `app/src/ui/SupplyChips.tsx::supplyFraction`) with the breakdown tooltip; the web phone and the native iPhone show only the spare on a coin under the top bar (`app/src/mobile/shell/Hud.tsx::SupplyRail`; `crates/native/src/supply.rs`, whose words come from `crates/client/src/supply.rs`, a port of the web tip: change both); numbers come from the view only. Only revealed resources get a chip (`app/src/ui/SupplyChips.tsx::chipSupplies`); which technology reveals the next one is on the tech tree's "Reveals …" line (2026-12-06; the muted "Niter: revealed by Gunpowder" chip was removed).
 - **Map (2026-10-22):** every start gets a Copper deposit 2 hexes out and an Iron deposit 3-5 hexes out (each
-  nearer to it than to any other start) and 2 bonus resources exactly 2 hexes out (ring 1 stays bare, see Balanced founding sites); Niter, Coal, Oil and Silicon sit
-  only in the borderlands (at least 4 hexes from every start, at most 1.5x farther from the nearest rival start
-  than the nearest start, at most 3 per nearest start, 3 apart); extra Copper and Iron by land share
+  nearer to it than to any other start) and 2 bonus resources exactly 2 hexes out (ring 1 stays bare, see Balanced founding sites). Niter, Coal, Oil and Silicon each form two fields on Small and three on Standard and Large.
+  Fields lie on the starting continent at least four tiles from every start. The generator favours
+  separated centres near at least two rival teams and fills the closest free tiles first. A field can
+  be nearer to one empire than to any rival. Each resource gets one deposit per 45 land tiles,
+  capped at three times the player count across the whole map. Coal has a further limit of 22
+  and Oil a limit of 11 on Small and Standard or 16 on Large (`resources::placement::field_target`).
+  The optional Colonies frontier has its own deposits. The generator adds extra Copper and Iron by land share
   (`placement.rs`, `LAND_TILES_PER_DEPOSIT` 45: about 15 of each a Standard map). Census (32 Hard games,
   2026-10-22, `docs/sim-results/era-resources/`): a typical empire (4-5 cities, land army 6-9) supplies a
   median 2-3 of its era's resource against 4-9 wanted, and about 90% of empires want more than they supply at

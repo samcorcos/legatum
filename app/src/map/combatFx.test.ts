@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, CUE_MIN_MS, cueLeave, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
+import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, CUE_MIN_MS, cueLeave, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, FLAT_PACE, glideMoveMotion, hexMs, hpAt, HP_DRAIN_MS, lungeAmount, lungeTimes, plainGlide, plainMoves, shotKindFor, SOLID_PACE, stepPos, world } from './combatFx';
 import { observerAnimElapsedMs } from '../observer';
 import { selectAnimCell, type UnitAnimMeta } from '../unitAnim';
 import { bannerBarOf } from './render';
@@ -269,10 +269,46 @@ it('a unit that waits a round starts a new glide', () => {
 });
 
 it('a lunge reaches out at contact and returns to rest', () => {
-  expect(lungeAmount(-1000, 300, false)).toBe(0);
-  expect(lungeAmount(0, 300, false)).toBeCloseTo(0.4);
-  expect(lungeAmount(0, 300, true)).toBeCloseTo(0.5);
-  expect(lungeAmount(1000, 300, false)).toBe(0);
+  for (const times of [lungeTimes(300), lungeTimes(500, true)]) {
+    expect(lungeAmount(-1000, times, false)).toBe(0);
+    expect(lungeAmount(0, times, false)).toBeCloseTo(0.4);
+    expect(lungeAmount(0, times, true)).toBeCloseTo(0.5);
+    expect(lungeAmount(1000, times, false)).toBe(0);
+  }
+});
+
+it('keeps the 2D map at its own pace, with and without a fight', () => {
+  expect([1, 2, 5, 7].map((n) => hexMs(n, FLAT_PACE))).toEqual([280, 280, 280, 200]);
+  expect(lungeTimes(280)).toEqual({ out: 280 * 0.42, stay: 0, back: 280 * 0.9 });
+  expect([1, 2, 5].map((n) => plainMoves(n, FLAT_PACE))).toEqual([{ duration: 490 }, { duration: 720 }, { duration: 1400 }]);
+  // Everyone takes the whole of it, whatever his way.
+  for (const hexes of [1, 5]) expect(plainGlide(hexes, 350, 1400)).toEqual({ k: 0.25, e: 0.125 });
+  const plan = buildCombatPlan([battle({ ranged: false })], before, before)!;
+  expect([plan.stepMs, plan.solid]).toEqual([280, undefined]);
+});
+
+it('gives the 3D map one pace, with and without a fight, that never outruns the feet', () => {
+  for (let hexes = 1; hexes <= 12; hexes++) {
+    const { duration, stepMs } = plainMoves(hexes, SOLID_PACE);
+    expect(stepMs).toBe(hexMs(hexes, SOLID_PACE));
+    expect(duration).toBe(hexes * stepMs!);
+    expect(stepMs).toBeGreaterThanOrEqual(SOLID_PACE.least);
+    expect(stepMs).toBeLessThanOrEqual(SOLID_PACE.step);
+    const path = Array.from({ length: hexes }, (_, i) => moved(8, { q: 3 + i, r: 4 }, { q: 4 + i, r: 4 }));
+    for (const queue of [false, true]) {
+      const plan = buildCombatPlan([...path, battle({ attacker: 8, ranged: false })], before, before, { queue, pace: SOLID_PACE })!;
+      expect(plan.clashes[0].stepMs ?? plan.stepMs).toBe(stepMs);
+    }
+  }
+  // One hex takes a hex's time beside a march of four, and then he stands.
+  const { duration, stepMs } = plainMoves(4, SOLID_PACE);
+  expect(plainGlide(1, stepMs!, duration, stepMs)).toEqual({ k: 1, e: 1 });
+  expect(plainGlide(4, stepMs! * 2, duration, stepMs)).toEqual({ k: 0.5, e: 0.5 });
+});
+
+it('keeps its pace when the fights are skipped or replayed', () => {
+  const plan = buildCombatPlan([battle({ attacker: 8, attacker_at: { q: 4, r: 3 }, ranged: false })], before, before, { queue: true, pace: SOLID_PACE })!;
+  for (const p of [skipQueue(plan, 100), replayPlan(plan.queue!.beats[0])]) expect([p.solid, p.stepMs]).toEqual([true, SOLID_PACE.step]);
 });
 
 it('cues wait for their blow and pop in', () => {

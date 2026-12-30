@@ -86,6 +86,9 @@ enum CombatProjection {
         covered: u8,
         hp: i32,
         era: u8,
+        /// The game's rule experiments; all off when left out.
+        #[serde(default)]
+        rules: Box<legatum_core::experiments::RuleExperiments>,
     },
     ExactOdds {
         atk: i32,
@@ -232,6 +235,7 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             covered,
             hp,
             era,
+            rules,
         } => {
             check_i32_range("population", population, 0, 10_000)?;
             check_i32_range("hp", hp, -10_000, 10_000)?;
@@ -240,8 +244,8 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
                     "combat projection era out of range (0..=20): {era}"
                 ));
             }
-            serde_json::json!(combat::city_defense_covered(
-                faction, population, tier, covered, hp, era
+            serde_json::json!(combat::city_defense_vs(
+                *rules, faction, population, tier, covered, hp, era
             ))
         }
         CombatProjection::ExactOdds {
@@ -2541,13 +2545,13 @@ mod tests {
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                11_889_431_881_483_232_692u64,
-                15_823_144_332_055_773_312u64,
+                6_199_215_095_847_544_938u64,
+                3_195_226_190_734_495_332u64,
             ),
             (
                 true,
-                1_110_834_180_831_552_240u64,
-                1_239_985_088_299_718_964u64,
+                18_362_184_623_732_295_550u64,
+                13_738_572_727_353_167_648u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);

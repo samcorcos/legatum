@@ -4,7 +4,6 @@
 //! all new setup/save/view fields are omitted when off).
 //!
 //! Core mechanics when `industry` is enabled:
-//! - Uneven contested borderland Coal & Oil fields (`resources::placement`).
 //! - Building supply simplification: `University`, `Bank`, `StockExchange`, `ResearchLab`, and
 //!   `Factory` consume no direct raw strategic supply; `Forge` (`180` Prod, Pop 3) uses `1 Iron`
 //!   and supplies `1 Steel`; `FertilizerWorks` uses `1 Niter`.
