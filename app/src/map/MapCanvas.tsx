@@ -909,12 +909,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   frame.current = nextFrame;
 
   // The panels that can cover a tile: a tile the player is sent to must be left clear of them.
-  const hudObstacles = (canvas: HTMLCanvasElement, game: Element, inspecting = false) => {
+  const hudObstacles = (canvas: HTMLCanvasElement, game: Element) => {
     const r = canvas.getBoundingClientRect();
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // The seat bar is measured by its two groups: its own box is a tall column down the right, open map and all.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
-    return [...game.querySelectorAll(`.moment-lane, .report, ${coverRails(!!cam.current.table, inspecting)}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
+    return [...game.querySelectorAll(`.moment-lane, .report, ${coverRails(!!cam.current.table)}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -1037,7 +1037,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const index = tileIndex(at, view.width, view.height);
       const inspecting = selection.kind === 'city' && camera.zoom > MAX_ZOOM &&
         canvas.hasAttribute('data-inspection') && placed?.view === frame.current.view && !!placed?.modeledCities?.has(index);
-      const obstacles = hudObstacles(canvas, game, inspecting);
+      const obstacles = hudObstacles(canvas, game);
       const tile = visibleTilePoint(origin, HEX_SIZE * camera.zoom + 12, bounds, obstacles);
       const roomy = Math.max(100, HEX_SIZE * camera.zoom * 2.5);
       // A city: its banner and the tiles around it, or else its banner and its own tile.

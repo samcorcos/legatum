@@ -48,6 +48,5 @@ export function firstWithRoom(origin: { x: number; y: number }, room: number, le
 }
 
 /** The right-hand panels that cover the map. The race and turn wrappers are transparent and span more than their controls,
- * so the 3D map counts the race's own two parts: the map between the Age cards and the edge of Missions is open. */
-export const coverRails = (table: boolean, inspecting: boolean) =>
-  `${table || inspecting ? '.leader-ribbon, .sidebar-scroll' : '.vp'}, ${inspecting ? '.hud-bottom-right' : '.seatbar > *'}`;
+ * so the 3D map counts the controls: the map between the Age cards and the edge of Missions is open. */
+export const coverRails = (table: boolean) => table ? '.leader-ribbon, .sidebar-scroll, .hud-bottom-right' : '.vp, .seatbar > *';

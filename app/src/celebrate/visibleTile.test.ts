@@ -74,6 +74,7 @@ it('counts the Age cards and Missions apart on the 3D map, so a city under attac
   const place = (covers: typeof rest) => visibleTilePoint({ x: 620, y: 204 }, sign, laptop, [...rest, ...covers]);
   expect(place([{ ...cards, bottom: missions.bottom }])).toBeNull();
   expect(place([cards, missions])).toEqual({ x: 565, y: 264 });
-  expect(coverRails(true, false)).toBe('.leader-ribbon, .sidebar-scroll, .seatbar > *');
-  expect(coverRails(false, false)).toBe('.vp, .seatbar > *');
+  // Neither transparent wrapper: `.vp`, nor the `.hud-top-right` round it, a child of the seat bar.
+  expect(coverRails(true)).toBe('.leader-ribbon, .sidebar-scroll, .hud-bottom-right');
+  expect(coverRails(false)).toBe('.vp, .seatbar > *');
 });

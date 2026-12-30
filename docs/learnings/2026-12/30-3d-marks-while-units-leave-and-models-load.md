@@ -8,7 +8,7 @@ Left over from #3211, all on the 3D map.
 - **The room kept for a city's sign was the 2D sign's.** `bannerReach` laid it out on the flat map, but `platesOnTable` sets the 3D sign over
   the skyline, and an alarm goes round it. A selected city's sign could stay under the Age cards. It now measures the sign the 3D map draws.
   The search for a clear place also took one with only the tile in view before it tried a tighter one with the sign (`MapCanvas.tsx::reveal`).
-  And it counted the race panel's transparent wrapper, so the open map between the Age cards and Missions looked covered and the larger sign
+  And it counted the race panel's two transparent wrappers (`.vp`, and `.hud-top-right` inside the seat bar), so the open map between the Age cards and Missions looked covered and the larger sign
   of a city under attack found no place (`visibleTile.ts::coverRails`).
 - **A siege badge hangs outside the sign.** The fade over units looked only at the sign's own box, so the badge stayed solid over a unit
   beside it. It keeps its corner and fades by what is under the badge itself.
