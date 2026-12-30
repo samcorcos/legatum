@@ -2,6 +2,16 @@
  "comment": "Art masters kept outside git. Each file is fetched into its original path by tools/art/fetch-sources.py from the base URL in LEGATUM_ART_SOURCES_URL. Add new masters with fetch-sources.py --add.",
  "files": [
   {
+   "path": "app/src/assets/art/marketing-keyart-tall.png",
+   "bytes": 4833783,
+   "sha256": "0eed7afbcd7114aa1692c333b4b39555b3af5048e2df60c1bd1ae3aee99bfd99"
+  },
+  {
+   "path": "app/src/assets/art/marketing-keyart-wide.png",
+   "bytes": 8910995,
+   "sha256": "21b5425e4663903f39f26bc88da1fe46fa4199b639d1bb3736a98304327ffba8"
+  },
+  {
    "path": "app/src/assets/art/people-athens.png",
    "bytes": 1817757,
    "sha256": "0e1cbc24588d804ef73527d7dda4592faaab26a67ba0fec79a7c7ae979ef9c65"

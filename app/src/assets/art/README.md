@@ -6,6 +6,10 @@ Generated paintings (see `../PROVENANCE.md` for how each class of art was made).
 
 The title screen and Guide use `title-keyart-c-road-at-dawn-1600.jpg`, direction C from the historical title exploration. Its quiet dawn sky supports the wordmark; the road carries the eye into the landscape. The prompt sits beside the JPEG; the full-resolution PNG master is archived outside git (see "Where the masters live" below). The title line is “From the first city to the age to come.” The two directions that were not chosen and the layout studies are described in `docs/design/title-keyart/README.md`.
 
+## Marketing key art (2026-12-30)
+
+The README banner (`docs/media/banner.jpg`, 3200 × 1120), link-preview card (`app/public/og.jpg`, 1200 × 630), and the Steam, social, avatar, and video end-card kit (`docs/media/src/banner.mjs all`) are built from the paired marketing key-art masters ("The March Through Fallen Stone"): `marketing-keyart-wide.png` (3840 × 2160) and the model-recomposed 2:3 vertical master `marketing-keyart-tall.png` (1600 × 2400). Both masters live outside git (registered in `tools/art/sources-manifest.json`); their prompts, including all four concept explorations and iterative edit steps, sit beside them in `marketing-keyart-wide.prompt.txt` and `marketing-keyart-tall.prompt.txt`. The in-game title screen art above is unchanged.
+
 ## Active camp and ruin map art (2026-10-10)
 
 The map uses the approved B “painted jewel” miniatures from `docs/design/camp-ruin-art/`: the 512 px masters, 128/64 px derivatives, authored remembered variants at about 60%, and open far-zoom marks. See `app/src/assets/map-features/README.md` for the renderer's zoom and visibility selection.
