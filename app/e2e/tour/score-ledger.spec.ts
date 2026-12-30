@@ -111,7 +111,12 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
         holder.faction = i ? 'Byzantium' : 'Mongols';
         const taken = v.cities.filter((c) => c.owner !== v.me)[i]!;
         taken.owner = holder.id;
-        holder.vp_sources = [[{ kind: 'CapitalTaken', capital: taken.id }, 1], [{ kind: 'Mission', chapter: 1, route: 1 }, r.target - 1]];
+        // The other VP are missions, 1 VP each: only the first three Ages' six are kept for good, so three more are held by their city.
+        const missions = ([[1, 1], [1, 2], [2, 1], [2, 2], [3, 1], [3, 2], [4, 1], [5, 1], [6, 1]] as const).slice(0, r.target - 1);
+        holder.vp_sources = [[{ kind: 'CapitalTaken', capital: taken.id }, 1], ...missions.map(([chapter, route]): typeof holder.vp_sources[number] => [{ kind: 'Mission', chapter, route }, 1])];
+        const homes = v.cities.filter((c) => c.owner === holder.id);
+        v.missions = [...(v.missions ?? []).filter((m) => m.player !== holder.id),
+          ...missions.map(([chapter, route], n) => { const home = homes[n % homes.length]!; return { player: holder.id, chapter, route, status: 'scored' as const, city: home.id, city_name: home.name }; })];
         holder.capitals_taken = [[taken.id, taken.name]];
       });
       store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
