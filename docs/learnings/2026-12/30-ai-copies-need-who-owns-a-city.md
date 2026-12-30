@@ -10,3 +10,4 @@
 - **A copied clock needs everything that starts, stops or pays out on it.** List each field the rule reads and fill it, or say why the player can't know it.
 - **When a rule adds state, search for every place that builds a `GameState` or a `PlayerView`, and test the copy, not only the game.** A useful test makes the same move in the game and in the copy and compares who holds the city.
 - `forecast` code has the same risk on the player's side: "captured" and "freed for its owner" need separate lines, because a freed city brings no point and no upkeep.
+- A city's defender may belong to another empire: an ally's soldier that freed the city stays as its guard (#4138). Both arenas kept only the two sides' units, so the AI saw the city empty. They now carry that soldier with its treaties, and the core rules decide whether it fights or steps aside. Ask `analysis::defends_city`, not `u.owner == city.owner`.
