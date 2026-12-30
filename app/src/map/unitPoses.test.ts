@@ -851,10 +851,10 @@ it('gives way to a strike from its wind-up on, standing or on the move, and to o
 });
 
 it('holds the clip of a blow that a wait at a body would break off, or let in halfway', () => {
-  // The wait is from 2162 to 2400.
+  // The wait is from 2300 to 2900.
   const p = (at: number) => ({ ...duel(), clashes: [], shots: [{ ...plan().shots[0]!, target: 1, launch: 0, flight: at }] });
-  for (const at of [1543, 1900, 2161, 2162, 2300, 2399]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([]);
-  for (const at of [1542, 2400]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([at]);
+  for (const at of [1681, 2000, 2299, 2300, 2700, 2899]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([]);
+  for (const at of [1680, 2900]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([at]);
 });
 
 it('shoves, tips and turns him for every blow, whether its clip plays or not', () => {

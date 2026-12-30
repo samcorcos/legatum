@@ -58,7 +58,8 @@ struct Stand {
 // Kept to six locations: with seven or more, Intel Gen12 (UHD 770) draws occasional triangles nondeterministically
 // across identical frames.
 struct Solid {
-    @builtin(position) clip: vec4f,
+    // The same to the last bit in both draws of what is half there (`Models::draw_fading`).
+    @invariant @builtin(position) clip: vec4f,
     @location(0) p: vec3f,
     @location(1) n: vec4f,
     @location(2) uv: vec2f,

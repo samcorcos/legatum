@@ -241,8 +241,8 @@ pub struct Models {
     pipes: [[Option<RenderPipeline>; 2]; 3],
     /// Still, for the eye, with windows.
     town: Option<RenderPipeline>,
-    /// Bending and half there, for the eye.
-    fading: Option<RenderPipeline>,
+    /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
+    fading: Option<[RenderPipeline; 2]>,
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -471,9 +471,10 @@ impl Models {
             for &(fading, pack, _, _, windows) in &crowd.draws {
                 if fading {
                     if !sun && self.fading.is_none() {
-                        let built =
-                            self.build_pipe(d, "bending", "solid_color", Into::Fading, true);
-                        self.fading = Some(built);
+                        self.fading =
+                            Some([Into::Depth, Into::Fading].map(|into| {
+                                self.build_pipe(d, "bending", "solid_color", into, true)
+                            }));
                     }
                     continue;
                 }
@@ -757,11 +758,14 @@ impl Models {
         });
     }
 
-    /// Those half there, once everything they may cover is drawn.
+    /// Those half there, once everything they may cover is drawn. Their depth goes first, so that only what is nearest shows:
+    /// laid over one another, a figure, its shield and its stand would add up to nearly solid.
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
-        self.draw_those(pass, crowd, ground, true, |_, _| {
-            self.fading.as_ref().expect("Models::prepare before draw")
-        });
+        for step in 0..2 {
+            self.draw_those(pass, crowd, ground, true, |_, _| {
+                &self.fading.as_ref().expect("Models::prepare before draw")[step]
+            });
+        }
     }
 
     fn draw_those<'a>(
