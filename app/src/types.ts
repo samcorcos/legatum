@@ -390,6 +390,8 @@ export interface StockpileView {
   set_aside_by?: { city: CityId; item: ProductionItem }[];
   /** What the works leave alone (`Order` `SetReserve`). */
   keep: number;
+  /** What the works that stand take in a turn when nothing runs short. Omitted when 0. */
+  works_take?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How to earn it when nothing comes in, or the technology that reveals it. */

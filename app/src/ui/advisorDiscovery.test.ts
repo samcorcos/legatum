@@ -308,8 +308,9 @@ describe('feature discovery', () => {
     expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', true)).toBe(`${saves('Iron')} You can also buy it from another empire in a deal.`);
     expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', false)).toBe(saves('Iron'));
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe(saves('Steel'));
-    expect(why('Niter', 'Needs more Niter: you have 4 free. How to earn Niter.', false, { kind: 'Building', building: 'MunitionsWorks' }))
-      .toBe('A Munitions Works uses Niter every turn. Earn more of it before you build one.');
+    for (const reason of ['Needs more than 10 Niter: you have 4 free. How to earn Niter.', 'Needs more Niter: your other buildings take 2 a turn. How to earn Niter.'])
+      expect(why('Niter', reason, false, { kind: 'Building', building: 'MunitionsWorks' }))
+        .toBe('A Munitions Works uses Niter every turn. Earn more of it before you build one.');
   });
 
   it('teaches raising what buildings leave when a build waits for a resource they turn into a good', async () => {

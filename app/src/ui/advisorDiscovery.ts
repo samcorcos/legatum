@@ -189,8 +189,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // An open city with nothing in production still needs its build chosen first.
   const openCity = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   const choosing = !!openCity?.detail && !openCity.detail.producing && !cityOrder(openCity.id);
-  // "Needs 10 Iron: …", unlike "Needs more Niter: …" (an input a new works would lack).
-  const costs = (reason: string, kind: string) => reason.includes(`${COST} ${kind}:`);
+  // "Needs 10 Iron: …", unlike "Needs more than 10 Niter: …" and "Needs more Niter: …" (an input a new works would lack).
+  const costs = (reason: string, kind: string) => new RegExp(`\\bneeds ${COST} ${kind}:`, 'i').test(reason);
   if (!ctx.placingBuild && !choosing && available('stockpiles')) {
     const short = [...waitingBuilds(v), ...(openCity?.detail?.options ?? [])].filter((o) => o.resource_blocker);
     const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));

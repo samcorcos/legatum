@@ -11,11 +11,11 @@ import type { MCity } from '../test/fixtureState';
 import { RemoteClient } from '../remote';
 import { coreFixture } from '../test/coreFixture';
 import { FakeSocket } from '../test/fakeSocket';
-import type { BuildingKind, CityView, Hex, Order, OrderError, PlayerView, ProductionItem, StockpileView, SupplyKind, UnitKind } from '../types';
+import type { BuildingKind, CityView, Hex, Order, OrderError, PlayerView, ProductionItem, ProductionOption, StockpileView, SupplyKind, UnitKind } from '../types';
 import { cancelSelected, upgradeSelected } from '../commands';
 import { useGame } from '../store';
 import { WasmClient } from '../wasmClient';
-import { COST, freeStock, materialShortage } from '../stockpile';
+import { COST, freeStock, inputShortage, materialShortage } from '../stockpile';
 import { itemSupplyKinds } from '../resources';
 import { stockRow } from '../test/stockFixture';
 import { liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
@@ -216,7 +216,38 @@ describe('purchase previews', () => {
     const fab = { ...city.detail!.options[0]!, item: { kind: 'Building', building: 'ChipFab' } as ProductionItem, supply_need: null, supply_needs: undefined, resource_blocker: null };
     const buyTank: Order[] = [{ type: 'BuyItem', city: 2, item: { kind: 'Unit', unit: 'Tank' } }];
     expect(liveResourceBlocker(view, city, fab, pendingSpend(view, []))).toBeNull();
-    expect(liveResourceBlocker(view, city, fab, pendingSpend(view, buyTank))).toMatch(/^Needs more Machines: you have 10 free\./);
+    expect(liveResourceBlocker(view, city, fab, pendingSpend(view, buyTank))).toMatch(/^Needs more than 10 Machines: you have 10 free\./);
+  });
+
+  it('new works count what other works take, being built or bought this turn', () => {
+    const { client } = fixture();
+    const view = client.view(0);
+    view.economy.gold = 5000;
+    view.rule_experiments = { ...view.rule_experiments, industry: true };
+    const item: ProductionItem = { kind: 'Building', building: 'MunitionsWorks' };
+    const city = view.cities.find((c) => c.id === 1)!, other = view.cities.find((c) => c.id === 2)!;
+    const option: ProductionOption = { ...city.detail!.options[0]!, item, supply_need: null, supply_needs: undefined, resource_blocker: null };
+    const start = (id: number): Order => ({ type: 'SetProductionQueue', city: id, queue: [item] });
+    const buy = (id: number): Order => ({ type: 'BuyItem', city: id, item });
+    const why = (...orders: Order[]) => liveResourceBlocker(view, city, option, pendingSpend(view, orders));
+    // Enough for one works a turn, not two.
+    view.stockpiles = [stockRow('Niter', 12, { hint: 'Trade for Niter.' }), stockRow('Coal', 0, { income: 9 })];
+    expect(why()).toBeNull();
+    const taken = 'Needs more Niter: your other buildings take 2 a turn. Trade for Niter.';
+    expect(why(start(2))).toBe(taken);
+    expect(why(buy(2))).toBe(taken);
+    // The city's own build is the one it would replace.
+    expect(why(start(1))).toBeNull();
+    // The second of two orders is not carried out.
+    expect(pendingSpend(view, [start(2), start(1)]).effectiveProducing.get(1)).not.toEqual(item);
+    expect(pendingSpend(view, [buy(2), buy(1)]).entries).toHaveLength(1);
+    // Buying the works a city is building doesn't count that works against itself.
+    expect(pendingSpend(view, [start(1), buy(1)]).entries).toHaveLength(1);
+    // The other city builds one already. When it switches away, its share is free.
+    other.detail!.producing = item;
+    option.resource_blocker = taken;
+    expect(why()).toBe(taken);
+    expect(why({ type: 'SetProductionQueue', city: 2, queue: [spearman] })).toBeNull();
   });
 
   it('walks a mixed queue by resolution phase, using each core view price and supply need', () => {
@@ -649,11 +680,28 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
 
   it('a Factory bought this turn lets the Tank queued behind it start', () => {
     const core = makeCore();
+    // The Factory that stands takes 1 Steel a turn.
     core.load(coreFixture(world({ Machines: 10, Steel: 12 }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop', 'Forge', 'Factory']] }).s));
     const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
     const queue: Order = { type: 'SetProductionQueue', city: 1, queue: [building('Factory'), tank] };
     agree(core, [queue], tank, 'Machines', 10, building('Factory'));
     agree(core, [queue, { type: 'BuyItem', city: 1, item: building('Factory') }], tank, 'Machines', 0, tank);
+  });
+
+  it('refuses new works in the core’s words, with and without other works', () => {
+    const refusals = (stock: Partial<Record<SupplyKind, number>>, other: BuildingKind[]) => {
+      const core = makeCore();
+      core.load(coreFixture(world(stock, { industry: true, buildings: [['Workshop', 'Forge'], other] }).s));
+      const view = core.view(0), option = view.cities.find((c) => c.id === 1)!.detail!.options.find((o) => sameItem(o.item, building('Factory')))!;
+      return [option.resource_blocker ?? null, inputShortage(view.stockpiles!, ['Steel'])];
+    };
+    const [none, sameNone] = refusals({ Steel: 4 }, ['Workshop']);
+    expect(none).toMatch(/^Needs more than 10 Steel: you have 4 free\. /);
+    expect(sameNone).toBe(none);
+    const [taken, sameTaken] = refusals({ Steel: 11 }, ['Workshop', 'Forge', 'Factory']);
+    expect(taken).toMatch(/^Needs more Steel: your other buildings take 1 a turn\. /);
+    expect(sameTaken).toBe(taken);
+    expect(refusals({ Steel: 12 }, ['Workshop', 'Forge', 'Factory'])).toEqual([null, null]);
   });
 
   it('a queued change to what works leave gives the income the core will', () => {
