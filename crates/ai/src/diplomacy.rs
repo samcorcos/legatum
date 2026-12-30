@@ -1233,8 +1233,8 @@ impl Planner<'_> {
                     continue;
                 }
                 if let Some(order) = self.settlement_offer(enemy) {
-                    if let Order::ProposeSettlement { cities, .. } = &order {
-                        self.note_offered(enemy, cities);
+                    if let Order::ProposeSettlement { cities, impose, .. } = &order {
+                        self.note_offered(enemy, cities, *impose);
                     }
                     decisions.push(order);
                     handled.insert(enemy);

@@ -1005,6 +1005,15 @@ describe('razed cities in the report', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 30, ordered: true };
     expect(formatEvent(event, ctx).text).toBe('You razed at this tile and gained 30 Gold');
   });
+  it('names whose city an occupier razed, and files it as a loss for its owner', () => {
+    const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 10, ordered: true, occupied: true };
+    const mine = formatEvent(event, ctx);
+    expect(mine.text).toBe("You razed Hollow Crown's city at this tile and gained 10 Gold");
+    expect(mine.details[0]).toContain('counts as 1 conquest');
+    const lost = formatEvent({ ...event, from: 0, by: 2 }, ctx);
+    expect(lost).toMatchObject({ category: 'losses', tone: 'bad', weight: 2 });
+    expect(lost.text).toContain('razed your city at this tile');
+  });
   it('reports a gradual raze tick with remaining population, countdown, Gold, and owner-only stop guidance', () => {
     const tick: Event = { type: 'CityRazeTick', city: 1, owner: 0, from: 2, at: { q: 2, r: 2 }, population_left: 2, gold: 10 };
     const ownLine = formatEvent(tick, ctx);

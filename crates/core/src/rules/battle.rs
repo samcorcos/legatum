@@ -1560,6 +1560,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             sack_gold: Some(sack_gold),
             camp,
             ordered: false,
+            occupied: false,
             bombed: false,
         });
         if let Some(from) = captive_from {

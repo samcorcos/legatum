@@ -2750,6 +2750,7 @@ fn city_sacks_and_gradual_razing() {
                 sack_gold: Some(180),
                 camp: Some(hex(3, 2)),
                 ordered: false,
+                occupied: false,
                 bombed: false,
             }
         )
@@ -2768,11 +2769,31 @@ fn city_sacks_and_gradual_razing() {
                 sack_gold: Some(30),
                 camp: None,
                 ordered: true,
+                occupied: false,
                 bombed: false,
             }
         )
         .text,
         "You razed at this tile and gained 30 Gold"
+    );
+    assert_eq!(
+        format_one(
+            &v,
+            Event::CityRazed {
+                city,
+                from: PlayerId(2),
+                by: PlayerId(0),
+                at: hex(2, 2),
+                original_capital: false,
+                sack_gold: Some(10),
+                camp: None,
+                ordered: true,
+                occupied: true,
+                bombed: false,
+            }
+        )
+        .text,
+        "You razed Rome's city at this tile and gained 10 Gold"
     );
     let tick_own = format_one(
         &v,
@@ -3111,6 +3132,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 sack_gold: None,
                 camp: None,
                 ordered: false,
+                occupied: false,
                 bombed: true,
             },
         ]),
@@ -3142,6 +3164,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 sack_gold: Some(100),
                 camp: None,
                 ordered: false,
+                occupied: false,
                 bombed: false,
             },
         ]),
