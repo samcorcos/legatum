@@ -758,7 +758,7 @@ pub fn projected_raze_lost_aircraft(
     super::air::project_air_orders(&mut sim, player, &prospective, &visible);
     // Phase 6 provincial scheduling runs before pre-growth yield snapshotting (mirrors
     // `process_cities_recorded`), using planning visibility for strategic leases.
-    crate::provinces::schedule(&mut sim, Some((player, &visible)));
+    crate::provinces::schedule(&mut sim, Some((player, &visible)), &mut Vec::new());
     // Phase 6 growth and production resolve in deterministic CityId order using the pre-growth
     // yield snapshot, sharing `process_city_step` with `process_cities_recorded` so non-population
     // completions, queue advancement, strategic-supply reservation, completed improvements/aircraft,
@@ -1526,7 +1526,13 @@ fn process_city_step(
         && (!egypt || (gate_open && surplus > 0))
     {
         let base_prod = if egypt {
-            surplus.saturating_mul(2)
+            let made = surplus.saturating_mul(2);
+            let c = &state.cities[&id];
+            if crate::provinces::boosted(c, c.producing) {
+                made.saturating_add(crate::provinces::boost(made))
+            } else {
+                made
+            }
         } else {
             y.production
         };
@@ -1618,7 +1624,7 @@ pub(crate) fn process_cities_recorded(
 ) -> BTreeMap<PlayerId, i32> {
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
     crate::provinces::reconcile(state, events);
-    crate::provinces::schedule(state, None);
+    crate::provinces::schedule(state, None, events);
     let CitySnapshot {
         yields,
         corridor_in,

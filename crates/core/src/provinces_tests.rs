@@ -178,6 +178,63 @@ fn a_governors_project_is_boosted_and_gives_way_to_the_players_queue() {
     assert_eq!((c.producing, c.governor_pick), (Some(LIBRARY), None));
 }
 
+/// Sparta's Treasury mission, whose work is a Gold project, begun in a province city.
+#[test]
+fn a_mission_takes_over_what_the_governor_was_already_making() {
+    use crate::missions::{Deed, Slot};
+    let slot = Slot::all()
+        .find(|s| {
+            let m = s.mission(Faction::Sparta);
+            matches!(
+                m.deeds,
+                [Deed::Treasury(_), Deed::Work(IndustryProject::Gold, _)]
+            )
+        })
+        .unwrap();
+    let [gold, science] = [IndustryProject::Gold, IndustryProject::Science]
+        .map(|project| ProductionItem::Project { project });
+    let mut s = world(Faction::Sparta);
+    let ids: Vec<CityId> = (0..6)
+        .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3 + 3 * (i / 5)), 4))
+        .collect();
+    reconcile(&mut s, &mut vec![]);
+    let city = ids[5];
+    assert!(s.player(ME).provinces.of(city).is_some());
+    for t in TechId::ALL {
+        s.player_mut(ME).techs.insert(t);
+    }
+    s.world_age = slot.age();
+    for before in Slot::all().filter(|b| b.chapter < slot.chapter) {
+        s.player_mut(ME).missions.insert(
+            before.key(),
+            serde_json::from_value(serde_json::json!({
+                "city": ids[0], "city_name": "", "started": 1, "done": 1, "scoring": true
+            }))
+            .unwrap(),
+        );
+    }
+    let c = s.cities.get_mut(&city).unwrap();
+    (c.producing, c.governor_pick) = (Some(gold), Some(gold));
+    let begin = Order::PursueMission {
+        chapter: slot.chapter,
+        route: slot.route,
+        city: Some(city),
+    };
+    let (mut s, _) = play(&s, vec![begin]);
+    let c = &s.cities[&city];
+    assert_eq!((c.producing, c.governor_pick), (Some(gold), None));
+    let ran = |s: &GameState| s.player(ME).missions[&slot.key()].counts[1];
+    assert_eq!(ran(&s), 1, "the first turn counts");
+
+    // A governor's project gives way at once, so that turn counts too.
+    let c = s.cities.get_mut(&city).unwrap();
+    (c.producing, c.governor_pick) = (Some(science), Some(science));
+    let (s, _) = play(&s, vec![]);
+    let c = &s.cities[&city];
+    assert_eq!((c.producing, c.governor_pick), (Some(gold), None));
+    assert_eq!(ran(&s), 2);
+}
+
 #[test]
 fn an_empty_queue_hands_the_city_back() {
     let (s, _, rest) = empire(&[(5, 9)]);
@@ -387,4 +444,89 @@ fn a_saved_game_keeps_its_provinces() {
     let json = serde_json::to_string(&s).unwrap();
     let back: GameState = serde_json::from_str(&json).unwrap();
     assert_eq!(back.player(ME).provinces, s.player(ME).provinces);
+}
+
+/// Only the governor's pick is boosted, in every view, and a cache kept between views never
+/// carries the boost over to a build the player took over. Debug builds also check every cached
+/// read against a fresh one.
+#[test]
+fn a_boost_never_leaks_into_another_builds_forecast() {
+    use crate::view::{ViewDetail, player_view_cached, player_view_detail, public_view};
+    let food = ProductionItem::Project {
+        project: IndustryProject::Food,
+    };
+    for pick in [LIBRARY, food] {
+        let (mut s, _, rest) = empire(&[(5, 9)]);
+        s.player_mut(ME).techs.insert(TechId::Writing);
+        let city = rest[0];
+        let c = s.cities.get_mut(&city).unwrap();
+        c.population = 5;
+        (c.producing, c.governor_pick) = (Some(pick), Some(pick));
+        let mut cache = crate::yields_cache::ViewCache::default();
+        let cached = |s: &GameState, cache: &mut crate::yields_cache::ViewCache| {
+            player_view_cached(s, ME, &public_view(s), ViewDetail::Full, cache)
+        };
+        let boosted = cached(&s, &mut cache);
+        assert_eq!(boosted, player_view(&s, ME));
+        let made = |v: &crate::view::PlayerView, item: ProductionItem| {
+            let c = v.cities.iter().find(|c| c.id == city).unwrap();
+            let options = &c.detail.as_ref().unwrap().options;
+            options
+                .iter()
+                .find(|o| o.item == item)
+                .map(|o| o.yields.total)
+        };
+        let unit = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        assert_eq!(
+            made(
+                &player_view_detail(&s, ME, &public_view(&s), ViewDetail::Decisions),
+                unit
+            ),
+            made(&boosted, unit)
+        );
+        s.cities.get_mut(&city).unwrap().governor_pick = None;
+        assert_eq!(cached(&s, &mut cache), player_view(&s, ME));
+    }
+}
+
+/// A rival of the same people may use the same names, so its provinces stay unknown to us.
+#[test]
+fn an_unseen_rivals_provinces_change_nothing_in_our_view() {
+    let mut s = world(Faction::Rome);
+    s.players[1].faction = Faction::Rome;
+    for i in 0..5 {
+        add_city(&mut s, ME, (3 + 3 * i, 3), 4);
+    }
+    reconcile(&mut s, &mut vec![]);
+    let before = player_view(&s, ME).provinces;
+    for i in 0..5 {
+        add_city(&mut s, FOE, (30 + 3 * i, 24), 4);
+    }
+    reconcile(&mut s, &mut vec![]);
+    let theirs = &s.player(FOE).provinces.provinces;
+    assert_eq!(Some(&theirs[0].name), before.next_name.as_ref());
+    assert_eq!(player_view(&s, ME).provinces, before);
+}
+
+/// Egypt's Grow makes no Production, so the governor's boost goes to the surplus Food that grows it.
+#[test]
+fn a_governors_grow_project_gains_surplus_food() {
+    let mut s = world(Faction::Egypt);
+    let ids: Vec<CityId> = (0..6)
+        .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3 + 3 * (i / 5)), 4))
+        .collect();
+    reconcile(&mut s, &mut vec![]);
+    let grow = ProductionItem::Project {
+        project: IndustryProject::Grow,
+    };
+    let food = |s: &GameState| economy::city_yields(s, &s.cities[&ids[5]]).total.food;
+    let c = s.cities.get_mut(&ids[5]).unwrap();
+    (c.producing, c.governor_pick) = (Some(grow), None);
+    let plain = food(&s);
+    let surplus = plain - crate::data::FOOD_PER_POP * 4;
+    assert!(surplus > 0);
+    s.cities.get_mut(&ids[5]).unwrap().governor_pick = Some(grow);
+    assert_eq!(food(&s), plain + boost(surplus));
 }

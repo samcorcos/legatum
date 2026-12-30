@@ -212,8 +212,9 @@ fn empire_key(state: &GameState, c: &City) -> (CityId, Hex, bool, bool) {
     (c.id, c.pos, c.is_capital, occupied)
 }
 
-/// (population, resistance > 0, the build when it is an industry project).
-type TotalsSlot = (i32, bool, Option<ProductionItem>, bool);
+/// (population, resistance > 0, the build when it is an industry project, whether Egypt's Nile builds, whether the
+/// governor's boost applies).
+type TotalsSlot = (i32, bool, Option<ProductionItem>, bool, bool);
 
 /// One city's cached results, valid while its `CityKey` holds.
 #[derive(Debug)]
@@ -344,13 +345,14 @@ impl CityCache {
         item: Option<ProductionItem>,
     ) -> Yields {
         // Totals depend on the build only through projects (Germany's industry, Egypt's Grow)
-        // and, on Egypt's Nile, whether anything else is being built.
+        // on Egypt's Nile, whether anything else is being built, and whether a governor picked it.
         let project = item.filter(|i| matches!(i, ProductionItem::Project { .. }));
         let slot = (
             population,
             resistance > 0,
             project,
             economy::egypt_nile_builds(item),
+            crate::provinces::boosted(city, item),
         );
         let fresh = || {
             let mut variant = city.clone();

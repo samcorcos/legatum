@@ -263,7 +263,10 @@ pub(crate) fn tech_unlocks_for(
                         } else if crate::limited_wars::is_occupied(state, city) {
                             blocker = Some("Occupied".into());
                         }
-                        let focus = economy::auto_focus(city, Some(item));
+                        let focus = (
+                            economy::auto_focus(city, Some(item)),
+                            crate::provinces::boosted(city, Some(item)),
+                        );
                         let production = match base.production.iter().find(|(f, _)| *f == focus) {
                             Some((_, p)) => *p,
                             None => {
@@ -334,8 +337,8 @@ struct CityBase<'a> {
     city: &'a crate::state::City,
     /// This city's cached yields (across items, and across turns while its inputs hold).
     cached: crate::yields_cache::CityCache,
-    /// Current Production by auto focus.
-    production: Vec<(CityFocus, i32)>,
+    /// Current Production by auto focus and whether the governor's boost applies.
+    production: Vec<((CityFocus, bool), i32)>,
 }
 
 /// Actual city-by-city change from an immediate yield breakthrough, after faction penalties.

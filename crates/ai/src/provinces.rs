@@ -38,14 +38,6 @@ impl Planner<'_> {
         if !v.rule_experiments.provinces {
             return;
         }
-        if let Some(city) = v
-            .provinces
-            .replacements
-            .first()
-            .filter(|_| v.provinces.offer)
-        {
-            self.orders.push(Order::RunByHand { city: Some(*city) });
-        }
         let income = v.economy.gold_per_turn.total;
         let best = (v.players.iter())
             .filter(|p| p.alive && p.team != v.team)
@@ -74,6 +66,15 @@ impl Planner<'_> {
                     focus,
                 });
             }
+        }
+        // Last: taking a province's only city ends the province, and a focus for it would be refused.
+        if let Some(city) = v
+            .provinces
+            .replacements
+            .first()
+            .filter(|_| v.provinces.offer)
+        {
+            self.orders.push(Order::RunByHand { city: Some(*city) });
         }
     }
 
@@ -116,6 +117,8 @@ impl Planner<'_> {
             let own = d.producing.is_some() && !d.governed;
             let own_project = own && matches!(d.producing, Some(ProductionItem::Project { .. }));
             let hand_back = match ordered {
+                // The order takes the governor's build over, at normal speed.
+                Some(item) if mission && d.governed && d.producing == Some(item) => continue,
                 Some(item) if d.producing == Some(item) => own_project && !mission,
                 Some(item) if governors_work(v, item) && !mission => own,
                 Some(_) => continue,

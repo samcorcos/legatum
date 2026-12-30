@@ -9,7 +9,7 @@ import { itemName, sameItem } from '../data';
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { counted } from '../plural';
-import { FORGE, forgeAnswer, runByHandAnswer, withForge, withRunByHand } from '../provinces';
+import { beforeRunByHand, FORGE, forgeAnswer, runByHandAnswer, withForge, withRunByHand } from '../provinces';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { CityId, CityView, PlayerView } from '../types';
 import { Icon } from './bits';
@@ -45,7 +45,7 @@ function Prompts({ view }: { view: PlayerView }) {
   }, [shown]);
   if (!shown) return null;
   const answer = (city: CityView, text: string, build: boolean) => {
-    answerDecision(text, (list) => (build ? withForge(list, city) : [...list, { type: 'DeclineForge', city: city.id }]), undefined, 'commit');
+    answerDecision(text, (list) => (build ? withForge(list, city) : beforeRunByHand(list, { type: 'DeclineForge', city: city.id })), undefined, 'commit');
   };
   const supply = forges ? pendingSupply(view, orders, errors) : null;
   const forge = itemName(FORGE, view.players.find((p) => p.id === view.me)?.faction);

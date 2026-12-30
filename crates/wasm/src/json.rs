@@ -227,9 +227,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-199 saved state as a current (rules-200) one, for analysis that starts from
+/// Read a rules-49 to rules-200 saved state as a current (rules-201) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 199) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 200) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -854,7 +854,7 @@ mod tests {
         }
     }
 
-    /// Rules 199 deleted the Provinces & Outposts beta. A game played with it loads into the new
+    /// Rules 201 deleted the Provinces & Outposts beta. A game played with it loads into the new
     /// rules: its city fields are dropped, and the next turn sorts the cities into provinces.
     #[test]
     fn a_save_of_the_retired_provinces_beta_upgrades() {

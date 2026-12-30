@@ -4621,6 +4621,8 @@ fn city_detail(
     // `!full` so cloning previews into `ProductionOption`s does zero heap allocations.
     let slot_of = |item: Option<ProductionItem>| match item {
         None => 0,
+        // Only the governor's own pick is boosted, so nothing else shares its yields.
+        _ if crate::provinces::boosted(c, item) => 8,
         Some(ProductionItem::Project { project }) => match project {
             IndustryProject::Gold => 1,
             IndustryProject::Science => 2,
@@ -4659,7 +4661,7 @@ fn city_detail(
             }
         }
     };
-    let mut item_yields_cache: [Option<(Yields, crate::types::CityFocus)>; 8] = Default::default();
+    let mut item_yields_cache: [Option<(Yields, crate::types::CityFocus)>; 9] = Default::default();
     if !full && corridor_out == 0 {
         item_yields_cache[slot_of(c.producing)] = Some((yields.total, yields.focus));
     }

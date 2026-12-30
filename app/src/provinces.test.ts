@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { provincePattern } from './map/provinceDots';
-import { effectiveFocus, joinsText, onlyGovernor, runByHandAnswer, withProvinceFocus, withRunByHand } from './provinces';
+import { productionQueue } from './orders';
+import { beforeRunByHand, effectiveFocus, FORGE, forgeAnswer, governedNote, joinsText, onlyGovernor, runByHandAnswer, withForge, withProvinceFocus, withRunByHand } from './provinces';
 import type { Order, ProductionItem, Province } from './types';
 
 const P: Province = { id: 7, name: 'Raetia', focus: 'Food', cities: [3] };
@@ -34,4 +35,25 @@ it('knows a queue that holds only the governor’s pick', () => {
 
 it('gives neighbouring provinces different dots', () => {
   expect(new Set([0, 1, 2, 3, 4].map((id) => provincePattern(id).join())).size).toBe(5);
+});
+
+it('says what the governor’s boost adds for each faction', () => {
+  const library: ProductionItem = { kind: 'Building', building: 'Library' }, grow: ProductionItem = { kind: 'Project', project: 'Grow' };
+  expect(governedNote('Rome', library)).toBe('The governor chose this: +10% Production.');
+  expect(governedNote('Egypt', library)).toBe('The governor chose this: +10% build progress.');
+  expect(governedNote('Egypt', grow)).toBe('The governor chose this: +10% surplus Food.');
+});
+
+it('builds a Forge before a project the player chose, then goes back to it', () => {
+  const project: ProductionItem = { kind: 'Project', project: 'Science' };
+  const city = { id: 3, detail: { governed: false, producing: project, production_queue: [] } } as never;
+  const orders = withForge([], city);
+  expect(forgeAnswer(city, orders)).toBe('build');
+  expect(productionQueue(orders, 3, project, [])).toEqual([FORGE, project]);
+});
+
+it('puts a focus and a declined Forge before the city you take over, whose province may end', () => {
+  const taken = withRunByHand([], 3);
+  expect(withProvinceFocus(taken, P, 'Gold').map((o) => o.type)).toEqual(['SetProvinceFocus', 'RunByHand']);
+  expect(beforeRunByHand(taken, { type: 'DeclineForge', city: 3 }).map((o) => o.type)).toEqual(['DeclineForge', 'RunByHand']);
 });

@@ -1263,8 +1263,11 @@ impl Planner<'_> {
         for (i, &c) in self.ctx.own_cities.iter().enumerate() {
             if let Some(item) = self.mission_wish(i, c)
                 && let Some(detail) = c.detail.as_ref()
-                && (detail.producing != Some(item) || matches!(item, Item::Project { .. }))
+                && (detail.producing != Some(item)
+                    || matches!(item, Item::Project { .. })
+                    || detail.governed)
                 && (detail.producing.is_none()
+                    || detail.producing == Some(item)
                     || matches!(detail.producing, Some(Item::Project { .. }))
                     || detail.turns_to_complete.is_none_or(|t| t > 3))
             {

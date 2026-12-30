@@ -6895,9 +6895,23 @@ pub(crate) fn governor_builds(city: &CityView) -> bool {
         .is_some_and(|d| d.colony || (d.province.is_some() && d.governor_next.is_some()))
 }
 
-/// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to choose, units' promotions to choose, units needing orders,
+/// TS `tombOnAfterOrders`: whether Egypt's Royal Tomb work stops every city at this turn's end.
+fn tomb_on(view: &PlayerView, orders: &[Order]) -> bool {
+    orders
+        .iter()
+        .rev()
+        .find_map(|o| match o {
+            Order::Action {
+                action: Action::Tomb { build },
+            } => Some(*build),
+            _ => None,
+        })
+        .unwrap_or_else(|| view.actions.tomb.as_ref().is_some_and(|t| t.working))
+}
+
+/// A subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to choose, units' promotions to choose, units needing orders,
 /// idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
-/// turn 1 the capital's build comes before the units), then what the provinces ask. Not yet here: sieges, goals, the treasury,
+/// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, the treasury,
 /// aircraft, released garrisons, refused builds and blocked queue heads, and automation previews.
 pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
     let alive = view

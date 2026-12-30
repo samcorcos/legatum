@@ -214,6 +214,8 @@ pub(super) fn take_up(
     };
     let c = state.cities.get_mut(&city).expect("the mission's city");
     if c.producing == Some(item) {
+        // Provinces: the player's choice now, so it loses the governor's boost.
+        c.governor_pick = None;
         return;
     }
     if let Some(old) = c.producing

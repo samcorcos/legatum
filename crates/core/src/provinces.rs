@@ -140,7 +140,7 @@ pub fn boosted(city: &City, item: Option<ProductionItem>) -> bool {
     item.is_some() && item == city.governor_pick && item == city.producing
 }
 
-/// Production the governor's boost adds to `production`, rounded up so a small city gains too.
+/// What the governor's boost adds to `production` (or to the surplus Food of Egypt's Grow), rounded up so a small city gains too.
 pub fn boost(production: i32) -> i32 {
     (production.max(0) * GOVERNOR_BOOST_PERCENT + 99) / 100
 }
@@ -152,17 +152,12 @@ pub fn city_garrisoned(state: &GameState, city: &City) -> bool {
         .any(|u| crate::rules::is_military(u.kind) && u.owner == city.owner)
 }
 
-/// The next name on the owner's list that no province in the game bears.
-fn next_name(state: &GameState, owner: PlayerId) -> Option<String> {
-    let used = |name: &str| {
-        state
-            .players
-            .iter()
-            .any(|p| p.provinces.provinces.iter().any(|v| v.name == name))
-    };
-    crate::province_names::names(state.player(owner).faction)
+/// The next name on the empire's list that none of its own provinces bears. Another empire of the
+/// same people may use the same names: skipping those would tell the player about unseen provinces.
+fn next_name(faction: Faction, own: &Provinces) -> Option<String> {
+    crate::province_names::names(faction)
         .iter()
-        .find(|n| !used(n))
+        .find(|n| !own.provinces.iter().any(|p| p.name == **n))
         .map(|n| n.to_string())
 }
 
@@ -217,19 +212,8 @@ pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
                 p.cities.sort();
                 continue;
             }
-            // `own` is out of the state here, so its own names count too.
-            let taken = |n: &str| own.provinces.iter().any(|p| p.name == n);
-            let used = |n: &str| {
-                taken(n)
-                    || state
-                        .players
-                        .iter()
-                        .any(|p| p.provinces.provinces.iter().any(|v| v.name == n))
-            };
-            let name = crate::province_names::names(state.players[i].faction)
-                .iter()
-                .find(|n| !used(n))
-                .map_or_else(|| format!("Province of {city_name}"), |n| n.to_string());
+            let name = next_name(state.players[i].faction, &own)
+                .unwrap_or_else(|| format!("Province of {city_name}"));
             events.push(Event::ProvinceFormed {
                 owner: me,
                 city: id,
@@ -304,7 +288,7 @@ pub fn view(state: &GameState, player: PlayerId) -> ProvincesView {
     ProvincesView {
         hand_run: own.hand_run.clone(),
         provinces: own.provinces.clone(),
-        next_name: next_name(state, player),
+        next_name: next_name(state.player(player).faction, own),
         offer: own.offer && !replacements.is_empty(),
         replacements,
     }
@@ -435,6 +419,7 @@ pub(crate) fn asks_forge(
 pub(crate) fn schedule(
     state: &mut GameState,
     planning: Option<(PlayerId, &crate::bitset::BitSet)>,
+    events: &mut Vec<Event>,
 ) {
     if state.setup.rule_experiments.colonies {
         crate::colonies::schedule(state, planning);
@@ -458,9 +443,17 @@ pub(crate) fn schedule(
         if !idle || !governor::at_work(state, c) {
             continue;
         }
-        let ordered =
-            !c.production_queue.is_empty() || crate::missions::wants(state, id, planning).is_some();
-        let pick = if ordered {
+        if let Some(work) = crate::missions::wants(state, id, planning) {
+            // The mission's work starts now, so its project counts this turn.
+            let c = state.cities.get_mut(&id).expect("listed");
+            c.governor_pick = None;
+            if c.producing != Some(work) {
+                c.switch_production_for(None, false);
+                crate::missions::fill(state, id, planning, events);
+            }
+            continue;
+        }
+        let pick = if !c.production_queue.is_empty() {
             None
         } else {
             let supply = planning

@@ -645,7 +645,7 @@ pub fn resolve_turn(
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
     crate::provinces::reconcile(&mut s, &mut events);
-    crate::provinces::schedule(&mut s, None);
+    crate::provinces::schedule(&mut s, None, &mut events);
     battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
     crate::history::record(state, &mut s, &events, &production);

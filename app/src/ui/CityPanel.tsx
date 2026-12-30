@@ -71,7 +71,7 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../industry';
 import { FocusPicker } from './ProvinceControls';
 import { isOccupied, occupiedLine as heldLine } from '../limitedWars';
-import { foodEaten, GOVERNED_NOTE, governorNext, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, provincesOn, runsItself } from '../provinces';
+import { foodEaten, governedNote, governorNext, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, provincesOn, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -1209,7 +1209,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           </span>}
           value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />
 
-        {province && d.governed && !buildChanged && <div className="cp-now-mission" data-testid="now-governed">{GOVERNED_NOTE}</div>}
+        {province && d.governed && !buildChanged && <div className="cp-now-mission" data-testid="now-governed">{governedNote(faction, d.producing)}</div>}
         {province && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
         {missionNote && <div className="cp-now-mission" data-testid="now-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" />{missionNote}</div>}
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}

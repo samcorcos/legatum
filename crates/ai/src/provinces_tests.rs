@@ -179,7 +179,10 @@ fn hard_ai_leaves_province_cities_to_their_governor() {
             );
             if matches!(o, Order::SetProduction { .. }) {
                 let d = c.detail.as_ref().unwrap();
-                assert!(d.province.is_none() || d.producing != Some(*item), "{o:?}");
+                assert!(
+                    d.province.is_none() || d.governed || d.producing != Some(*item),
+                    "{o:?}"
+                );
             }
         }
         let (next, events) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
@@ -275,7 +278,8 @@ fn a_missions_work_is_the_ais_to_order_and_keep() {
     for (producing, governed, want) in [
         (LIBRARY, true, vec![set(GOLD)]),
         (GOLD, false, vec![]),
-        (GOLD, true, vec![]),
+        // Its order takes over what the governor was already making.
+        (GOLD, true, vec![set(GOLD)]),
     ] {
         let d = v.cities[1].detail.as_mut().unwrap();
         d.producing = Some(producing);

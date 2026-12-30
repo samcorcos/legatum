@@ -643,7 +643,19 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     if faction == Faction::Inca && rules.inca_mita() {
         mita_city(inca_food_upkeep, y);
     }
-    // The governor's own pick, projects included, is made with more Production.
+    // The governor's own pick, projects included, is made with more Production. Egypt's Grow makes none, so its
+    // surplus Food gains instead.
+    let surplus = y.y.total.food - FOOD_PER_POP * population;
+    let grow = Some(ProductionItem::Project {
+        project: IndustryProject::Grow,
+    });
+    if governor && item == grow && surplus > 0 {
+        let extra = crate::provinces::boost(surplus);
+        y.add(
+            || format!("Governor (+{}%)", crate::provinces::GOVERNOR_BOOST_PERCENT),
+            Yields::new(extra, 0, 0, 0),
+        );
+    }
     if governor && y.y.total.production > 0 {
         let extra = crate::provinces::boost(y.y.total.production);
         y.add(

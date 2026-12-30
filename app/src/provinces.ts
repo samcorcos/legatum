@@ -3,7 +3,7 @@
 import { itemName, sameItem } from './data';
 import { isOccupied } from './limitedWars';
 import { productionQueue, setProductionQueue } from './orders';
-import type { CityId, CityView, Hex, Order, PlayerView, ProductionItem, Province, ProvinceFocus, ProvinceJoins } from './types';
+import type { CityId, CityView, Faction, Hex, Order, PlayerView, ProductionItem, Province, ProvinceFocus, ProvinceJoins } from './types';
 import { loadedWasmModule } from './wasmClient';
 
 /** What the governor picks is built this much faster, in percent (core `GOVERNOR_BOOST_PERCENT`). */
@@ -28,9 +28,15 @@ export const foodEaten = (city: Pick<CityView, 'population' | 'detail' | 'occupi
 export const effectiveFocus = (p: Province, orders: readonly Order[]): ProvinceFocus =>
   orders.findLast((o): o is Extract<Order, { type: 'SetProvinceFocus' }> => o.type === 'SetProvinceFocus' && o.province === p.id)?.focus ?? p.focus;
 
+/** Taking a province's only city ends the province, and the city leaves its governor, so an order about either goes first. */
+export function beforeRunByHand(orders: readonly Order[], order: Order): Order[] {
+  const at = orders.findIndex((o) => o.type === 'RunByHand');
+  return at < 0 ? [...orders, order] : [...orders.slice(0, at), order, ...orders.slice(at)];
+}
+
 export function withProvinceFocus(orders: readonly Order[], p: Province, focus: ProvinceFocus): Order[] {
   const rest = orders.filter((o) => !(o.type === 'SetProvinceFocus' && o.province === p.id));
-  return focus === p.focus ? rest : [...rest, { type: 'SetProvinceFocus', province: p.id, focus }];
+  return focus === p.focus ? rest : beforeRunByHand(rest, { type: 'SetProvinceFocus', province: p.id, focus });
 }
 
 /** This turn's answer to the offer of a city to run by hand: a city, null for no, undefined while unanswered. */
@@ -55,8 +61,11 @@ export function playerQueue(city: Pick<CityView, 'detail'>, before: readonly Pro
 export const onlyGovernor = (city: Pick<CityView, 'detail'>, queue: readonly ProductionItem[]): boolean =>
   !!city.detail?.governed && queue.length === 1 && sameItem(queue[0]!, city.detail.producing);
 
-/** Beside a build the governor chose. */
-export const GOVERNED_NOTE = `The governor chose this: +${GOVERNOR_BOOST_PERCENT}% Production.`;
+/** Beside a build the governor chose. Egypt builds with surplus Food, and its Grow project grows with it. */
+export const governedNote = (faction: Faction | undefined, item: ProductionItem | null): string => {
+  const grows = item?.kind === 'Project' && item.project === 'Grow';
+  return `The governor chose this: +${GOVERNOR_BOOST_PERCENT}% ${grows ? 'surplus Food' : faction === 'Egypt' ? 'build progress' : 'Production'}.`;
+};
 /** Over the build list of a province's city. */
 export const OWN_PICK_NOTE = 'Your choice builds at normal speed. Then the governor carries on.';
 
@@ -76,10 +85,10 @@ export function forgeAnswer(city: CityView, orders: readonly Order[]): 'build' |
   return orders.some((o) => o.type === 'DeclineForge' && o.city === city.id) ? 'no' : null;
 }
 
-/** Yes to a Forge: ahead of the governor's build, or straight after one the player chose. */
+/** Yes to a Forge: straight after a build the player chose, else first. A project never finishes, so it resumes after the Forge. */
 export function withForge(orders: readonly Order[], city: CityView): Order[] {
   const d = city.detail!, queue = cityQueue(city, orders);
-  const own = queue.length > 0 && !(d.governed && sameItem(queue[0]!, d.producing));
+  const own = queue.length > 0 && queue[0]!.kind !== 'Project' && !(d.governed && sameItem(queue[0]!, d.producing));
   const next = playerQueue(city, queue, own ? [queue[0]!, FORGE, ...queue.slice(1)] : [FORGE, ...queue]);
   return setProductionQueue([...orders], city.id, next, [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])]);
 }
