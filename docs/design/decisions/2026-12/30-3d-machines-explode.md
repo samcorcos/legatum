@@ -17,6 +17,8 @@ flew off, and the smoke was one thin puff behind the word "Destroyed" (issue 423
   the base, clear of the smoke. Only where there is no room does it go above or beside the piece (`tableCueSpot` in `cues.ts`), and there smoke and
   word can meet. A small machine's smoke may therefore be narrower than the word. It drifts off and thins after the wreck has faded.
 - The size fits the machine. A field cannon has only its powder; a rocket truck burns the most (`BLAZE` in `app/src/map/combatFxTable.ts`).
+- **The smoke keeps off badges.** It climbs over the hex behind, so it thins over the badge of anyone there, as it does over a town's plate. The
+  badge doesn't move. The puffs are scattered: three abreast showed as rows once the fire was out.
 - When several machines are lost in one turn, the smoke of each is thinner, so that the map stays readable.
 
 **What stays the same.** Turns take no longer: the last smoke is gone 1.75 s after the loss, and playback already ran 1.8 s. The marks are
