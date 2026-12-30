@@ -794,7 +794,8 @@ export function Advisor() {
         // tools, never over what the step is about, and is placed afresh once the map rests.
         const view2d = mapViewport(), camera = view2d ? `${view2d.x},${view2d.y},${view2d.zoom},${view2d.table?.lean},${view2d.table?.turn}` : '';
         if (moved.current.camera !== camera) moved.current = { camera, at: moved.current.camera === null ? -Infinity : performance.now() };
-        const panning = performance.now() - moved.current.at < 400;
+        // A slow frame can outlast the grace period between two moves of the same drag.
+        const panning = performance.now() - moved.current.at < 400 || !!document.querySelector('canvas[data-game-map]:active');
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
           next = curTop;

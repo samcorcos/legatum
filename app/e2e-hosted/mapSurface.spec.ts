@@ -316,9 +316,9 @@ test.describe('optional Rust map surface', () => {
       await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
       await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
       const picker = page.locator('dialog[data-testid="faction-stage"][open]');
-      await picker.getByRole('option', { name: /India/ }).click();
+      await picker.getByRole('option', { name: /Germany/ }).click();
       await picker.getByTestId('faction-confirm').click();
-      await setMapSeed(page, '424247');
+      await setMapSeed(page, '424244');
       // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
       // finish a mission in time and win on VP.
       await page.evaluate(() => {

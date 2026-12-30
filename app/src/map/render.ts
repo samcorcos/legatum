@@ -1,5 +1,5 @@
-import { MISSION_ICON } from '../missions/model';
-import { missionSeal } from '../missions/model';
+import { MISSION_ICON, TARGET_ICON } from '../missions/model';
+import { missionSeal, targetSeal } from '../missions/model';
 import { drawTombs, tombPieces } from './tombLandmark';
 import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 // Map renderer. The painterly terrain (terrain.ts) is cached in chunks per zoom level; this file
@@ -2370,9 +2370,10 @@ function goalSeal(g: { kind: GoalCityKind; of: number; dashed: boolean }): GoalS
 export function bannerSpec(view: Pick<PlayerView, 'me' | 'team' | 'players'> & Partial<Pick<PlayerView, 'colonias' | 'royal_tombs' | 'tomb_sites' | 'missions'>>, c: CityView, glyph: string | null, selected: boolean): BannerSpec {
   // Rome's Colonia and Egypt's tomb wear their mark in the ink of the empire whose goal it is (the tomb first if a city holds both);
   // a tomb still being built wears it dashed on the city where it will stand.
-  const goal = goalSealFor(view, c.id), mission = goal ? null : missionSeal(view, c.id);
+  // A city a mission names wears the mark of a capture: yours to take, or yours that a rival wants.
+  const goal = goalSealFor(view, c.id), target = goal ? null : targetSeal(view, c.id), mission = goal || target ? null : missionSeal(view, c.id);
   return { owner: c.owner, name: c.name, pop: c.visible ? c.population : null, color: mapPlayerColor(c.owner), capital: capitalStar(view, c),
-    goal: goal ? goalSeal(goal) : mission ? { icon: MISSION_ICON, ink: playerInk(mission.of), dashed: mission.dashed } : null, selected, glyph, wallTier: wallTierOf(c), ...(wallTierOf(c) > 0 && (c.walls_upgrades ?? 0) > 0 ? { wallUpgrades: c.walls_upgrades } : {}), ...(c.constantinople_walls ? { constantinople: true } : {}) };
+    goal: goal ? goalSeal(goal) : target ? { icon: TARGET_ICON, ink: playerInk(target.of), dashed: true } : mission ? { icon: MISSION_ICON, ink: playerInk(mission.of), dashed: mission.dashed } : null, selected, glyph, wallTier: wallTierOf(c), ...(wallTierOf(c) > 0 && (c.walls_upgrades ?? 0) > 0 ? { wallUpgrades: c.walls_upgrades } : {}), ...(c.constantinople_walls ? { constantinople: true } : {}) };
 }
 
 /**

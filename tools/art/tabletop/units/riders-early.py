@@ -28,7 +28,7 @@ K.SOURCE = '7450f6e19f3f2c27316f774be2e4493509fe028f'  # The last commit with th
 LEVY = '01fca49efcc77d2bb8961133fb5468e505748bc9'  # The plain Spearman, whose face the Horseman wears.
 sys.path.insert(0, str(Path(__file__).parent))
 import riding as R  # noqa: E402
-from rider_fall import POLES, UP, fall, norm  # noqa: E402
+from rider_fall import POLES, UP, fall, fall_low, norm  # noqa: E402
 
 
 def light(c):
@@ -1547,7 +1547,9 @@ def moves(unit, old, arms, clips):
     rig = R.Rig(old, unit == 'rider', arms)
     rig.kind = unit
     rows = [np.tile(np.eye(3, 4), (32, 1, 1))]
-    for name, play in zip(('march', 'strike', 'fall'), PLAYS[unit]):
+    for name, play in zip(('march', 'strike', 'fall', 'fall-left'), PLAYS[unit]):
+        if name == 'fall-left':
+            clips[name] = dict(clips['fall'], first=len(rows))
         clip = clips[name]
         assert clip['first'] == len(rows)
         n = clip['count']
@@ -1699,7 +1701,8 @@ def couch(rig, t):
     return row.m
 
 
-PLAYS = {'horseman': (march, thrust, fall), 'cataphract': (march, lunge, fall), 'rider': (march, couch, fall)}
+# The Horseman's `fall-left`, played when he faces to the left of the screen, is the older fall and goes to his right too: viewers preferred it there.
+PLAYS = {'horseman': (march, thrust, fall_low, fall), 'cataphract': (march, lunge, fall), 'rider': (march, couch, fall)}
 
 UNITS = {'horseman': horseman, 'cataphract': cataphract, 'rider': knight}
 BOXES = {'wood': (8, 1032, 64, 512), 'steel': (80, 1032, 48, 128), 'helm': (136, 1088, 256, 144)}
@@ -1747,6 +1750,7 @@ def build(unit, folder):
     poses = moves(unit, source['poses'], arms, source['manifest']['clips'])
     meshes = [K.join(parts) for parts in levels]
     listed, model = source['manifest'], source['manifest']['models'][unit]
+    listed['poses'] = len(poses)
     was = [l['indices'][1] // 3 for l in model['levels']]
     rows, corners, indices = [], 0, 0
     for m in meshes:

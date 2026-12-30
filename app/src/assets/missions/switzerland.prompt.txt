@@ -1,25 +1,26 @@
-# Slots now (2026-12-27, issue #3520: two missions for each Age)
+# Switzerland: the 16 slots since 2026-12-30 (#4022)
 
-Files are `switzerland-<chapter>-<route>.webp`. The older ids and titles further down are historical.
+File name: switzerland-<chapter>-<route>.webp. Chapter 1 is the Classical Age, 8 the Future.
+The prompts of the older paintings are further down under their OLD ids (last column). A painting with no old id has its prompt under its new slot. Do not match old ids by the new slot number. Ids named as style references are also old ones.
 
 | Slot | Mission | Painting | Old id |
 | --- | --- | --- | --- |
-| 1-1 | Open the pass | existing | 1-1 |
-| 1-2 | Win foreign trade | existing | 2-1 |
+| 1-1 | Send Rome under the yoke | none yet |  |
+| 1-2 | Keep the toll road | none yet |  |
 | 2-1 | Swear the oath | existing | 3-1 |
 | 2-2 | Take the duke’s treasure | existing |  |
-| 3-1 | Bridge the gorge | existing | 1-2 |
+| 3-1 | Hold the gate to Italy | none yet |  |
 | 3-2 | Hire out the pikes | OpenAI edit | 3-2 |
-| 4-1 | Mint the franc | existing | 2-2 |
-| 4-2 | End the civil war | existing | 3-3 |
+| 4-1 | End the civil war | existing | 3-3 |
+| 4-2 | Mint the franc | existing | 2-2 |
 | 5-1 | Tunnel the Alps | existing |  |
-| 5-2 | Master the watch | existing | 2-3 |
+| 5-2 | Fight for a second home | none yet |  |
 | 6-1 | Man the mountain forts | existing |  |
 | 6-2 | Care for the wounded | existing | 3-4 |
 | 7-1 | Hold the world’s gold | existing | 2-4 |
-| 7-2 | Dam the high valley | existing |  |
-| 8-1 | Become the crossroads | existing | 1-4 |
-| 8-2 | Give the world the Web | existing |  |
+| 7-2 | Become the crossroads | existing | 1-4 |
+| 8-1 | Give the world the Web | existing |  |
+| 8-2 | Stand between two armies | none yet |  |
 
 ## switzerland-3-2.webp — art review edit for #3522
 
@@ -48,11 +49,7 @@ The breakthrough inside the Gotthard railway tunnel, 29 February 1880. Deep unde
 Prompt:
 A Swiss mountain fortress in the Alps, summer 1940. High granite pass under a wide pale morning sky, patches of old snow. One clear subject, a low concrete gun position built into a natural cliff on the right, its embrasure half hidden by painted rock and turf, the barrel of one fortress gun just emerging. On the narrow mule path below, a short file of four soldiers in plain grey-green wool greatcoats and plain rounded steel helmets without markings climbs away from the viewer, leading one laden mule. On the left the ground drops away to a deep blue valley with a distant lake and green lowlands in haze. Quiet watchfulness, no firing, no smoke, no aircraft. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
-### switzerland-7-2 — Dam the high valley
-Prompt:
-The Grande Dixence dam under construction, Valais Alps, late 1950s. Clear cold high mountain light. One clear subject, an immense pale grey concrete gravity dam rising in huge stepped blocks across a steep narrow valley, seen from low on the downstream side so that it towers over the scene, its top edge still uneven and unfinished. Thin cable crane lines cross the sky above it with one small concrete bucket hanging. In the foreground on a rocky ledge three workers in worn wool jackets and plain rounded helmets, seen from behind, look up at the wall, tiny against it. A few wooden workers’ huts at the left edge. Snow-streaked granite peaks and a deep blue sky beyond. No water spilling. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
-
-### switzerland-8-2 — Give the world the Web
+### switzerland-8-1 — Give the world the Web
 Prompt:
 A physics laboratory near Geneva, about 1990, early evening. One clear subject, a plain black cube-shaped computer and its bulky dark monitor on a simple wooden desk by a wide office window, the screen a soft blank glow with no readable shapes. An empty office chair pushed back, a coffee cup, a neat coil of pale network cable running from the desk across the floor and out through the open door, down a long corridor where a few small distant figures walk away. Through the window low modern laboratory buildings, green fields and the long blue line of the Jura mountains in warm last sunlight. A quiet, modest beginning. The screen, desk and papers carry no writing at all. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
@@ -63,7 +60,7 @@ A physics laboratory near Geneva, about 1990, early evening. One clear subject, 
 Date: 2026-12-27
 Tool: Antigravity `image-generator` (`generate_image`, Google Gemini Nano Banana / `gemini-nano-banana-3`, AspectRatio `3:2`, native output 1248x832 JPEG RGB converted losslessly to 1248x832 PNG masters and Lanczos-resized to 768x512 WebP at quality 82, method 6)
 Style anchors: `app/src/assets/art/people-switzerland-512.png`, `russia/russia-1-1.png`
-Status: All 12 complete. Original Gemini batch followed by OpenAI additions below.
+Status: Only the paintings still in use are listed. Original Gemini batch followed by OpenAI additions below.
 Provenance note: Generated via Google Gemini image generation (`gemini-nano-banana-3`); images carry Google's invisible SynthID watermark. No Swiss cross or red cross appears anywhere in the set.
 
 The historical headings and style references below use the original ids from before #3520.
@@ -72,21 +69,6 @@ The historical headings and style references below use the original ids from bef
 
 ## Branch 1: Over the Gotthard
 
-### switzerland-1-1 — Shelter on the pass
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
-Prompt:
-At dusk on the high, windswept St. Gotthard mountain pass in the 13th century as an autumn snowstorm clears. Huddled solidly beside a winding snow-dusted cobbled mountain mule trail on the right-center is a thick-walled medieval alpine stone hospice built of rough grey granite blocks with a heavy pitched slate-slab roof, timber eaves, and tiny deeply recessed windows glowing with warm welcoming amber hearthlight (no crosses on roof or chapel, no Swiss cross, no flags). On the snowy trail approaching the arched timber doorway, two hooded medieval travellers in thick dark woollen cloaks lead a sturdy pack-horse laden with leather saddlebags. Behind and above the pass tower monumental jagged snow-streaked Alpine granite peaks catching faint warm golden-rose alpenglow beneath clearing slate-blue twilight clouds. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting.
-
-### switzerland-1-2 — The lost purse
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832 (repainted for final `switzerland.rs`: March 1608 horse carrying Hugh O'Neill's money slipping into the Schöllenen Gorge by the Devil's Bridge).
-Prompt:
-A dramatic, cold March late-winter scene inside the narrow, snow-streaked granite Schöllenen Gorge right beside the slender 1595 stone arch of the Devil's Bridge (Teufelsbrücke) spanning the roaring icy Reuss torrent in the upper background. In the snowy rocky gorge foreground beside the surging foaming white rapids, three hooded early-17th-century travellers in dark wet wool cloaks and broad felt hats haul steadily on taut hemp ropes to pull a wet, uninjured dark bay pack-horse safely up off a slippery snow-covered granite ledge onto the icy trail (exact 4 clean legs, completely uninjured — zero gore, blood, or injury). Just below the horse's hooves beside the rushing icy river spray among dark boulders, a burst stitched-leather saddlebag and open coin pouch spill glinting silver coins. Steep wet icy granite cliffs rise dramatically on both sides under pale cold March clouds. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No gore, Swiss cross, crosses, flags, text, borders, or frames.
-
-### switzerland-1-3 — Victims of labour
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
-Prompt:
-Inside the deep, rough-blasted granite arch of the 1880 Gotthard Railway Tunnel under construction, framed by massive squared pine shoring timbers and dripping dark gneiss rock walls with narrow-gauge iron mine-cart rails running back into gloom. Lit dramatically by a single raised warm brass miner's oil lamp held aloft by a bearded Swiss-Italian tunnel miner in a coarse linen shirt, dark wool waistcoat, and sturdy boots, three rough-handed miners gather in quiet, solemn solidarity supporting an exhausted fallen comrade resting gently against a timber support (dignified remembrance — zero blood, gore, or graphic injury). Picks, iron chisels, and an iron ore-cart rest quietly in the dark shadow along the tunnel wall. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No gore, blood, crosses, flags, or text.
-
 ### switzerland-1-4 — Beneath the Alps
 Completed in the OpenAI batch below.
 
@@ -94,18 +76,8 @@ Completed in the OpenAI batch below.
 
 ## Branch 2: The common purse
 
-### switzerland-2-1 — A horse in the purse
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
-Prompt:
-An intimate Old Master tabletop still-life and merchant exchange in warm morning light inside a timber Swiss market arcade. Across a weathered dark walnut counting board draped partly with an unbleached coarse linen cloth sit an open stitched brown-leather drawstring coin purse spilling a neat scatter of hammered late-medieval silver coins (showing tiny painterly embossed reliefs of a tiny horseman on two coins and a tiny profile head on two coins — zero readable letters, numerals, or Swiss crosses). A merchant's natural hand rests beside a brass pan balance weighing two silver coins against brass weights; arranged naturally in the background are a round wheel of aged pale-ochre alpine cheese, folded bolts of muted russet and slate woollen cloth, and a sunlit stone-arched Swiss market square glimpsed beyond. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting.
-
 ### switzerland-2-2 — One franc
 Completed in the OpenAI batch below.
-
-### switzerland-2-3 — Watchmakers' streets
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
-Prompt:
-A crisp, bright late-winter sunlit street view looking slightly elevated along one of the famous straight planned parallel streets of 19th-century La Chaux-de-Fonds in the Swiss Jura hills. Stretching diagonally in neat rhythmic parallel strips along both sides of the broad sunlit boulevard are tall, orderly four-story cream-plaster and pale-limestone Swiss Jura watchmakers' house-workshops with pitched slate-grey roofs, wooden shutters, and their hallmark continuous horizontal bands of large south-facing top-floor workshop windows designed to flood watchmakers' benches with winter daylight. Clean winter snow dusts the eaves and pine-forested Jura ridges rising behind the town, while dark-coated 19th-century townsfolk walk calmly along the cleared sunny sidewalks and a single horse-drawn winter sleigh glides down the street. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No Swiss cross, clock numerals, shop signs, lettering, or flags.
 
 ### switzerland-2-4 — Two head offices
 Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.

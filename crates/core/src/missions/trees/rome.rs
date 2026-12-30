@@ -8,11 +8,15 @@ pub(super) const TREE: Tree = Tree {
     missions: [
         [
             Mission {
-                name: "Feed the city",
-                why: "Fill the granaries, or some ambitious man will win the hungry crowd before you do.",
-                history: "Augustus paid for tickets that brought grain to 100,000 Romans or more. Yet he wrote that free grain made people too lazy to farm, and that he longed to end it. He kept it, he said, because some ambitious man would only bring it back.",
+                name: "Walk home in triumph",
+                why: "Take a city, make peace, then march home and show Rome what its soldiers won.",
+                history: "In 167 BC Aemilius Paullus came home from beating King Perseus of Macedon. His own soldiers opposed his triumph, because they wanted more plunder. On the way back they had sacked some seventy towns in Epirus and carried off 150,000 people.",
                 site: &[Capital],
-                deeds: &[Work(Food, 7), Grow(2), Treasury(100)],
+                deeds: &[Take {
+                    aim: Aim::Nearest,
+                    cities: 1,
+                    terms: Terms::Triumph,
+                }],
                 prize: Prize::Units {
                     unit: UnitKind::Phalangite,
                     count: 2,
@@ -37,11 +41,19 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Camp like a legion",
-                why: "Dig in far from home, so that no raider dares to come near your road.",
-                history: "Josephus fought against Rome, then changed sides. He told readers that a Roman army on the march would not fight until it had levelled the ground and walled a square camp.",
-                site: &[Distant(5)],
-                deeds: &[Fortify(0), Road, Garrison { units: 2, turns: 8 }],
+                name: "Ring the hill town",
+                why: "The town stands too high to storm. Dig in, and beat the army sent to save it.",
+                history: "In 52 BC Caesar shut Vercingetorix and his Gauls inside Alesia, a town on a high hill, behind eleven miles of siege works. Hunger and a failed rescue made them surrender. Caesar gave each of his soldiers a captive as plunder.",
+                site: &[Frontier(6)],
+                deeds: &[
+                    Encamp { units: 2, turns: 3 },
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::TheirLand,
+                    },
+                    Fortify(1),
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::Pikeman,
                     count: 2,
@@ -58,40 +70,58 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Fill the empty towns",
-                why: "Give a fading town a road, soldiers and families before the last people leave it.",
-                history: "Nero sent old soldiers to fill the half-empty towns of Tarentum and Antium. Most slipped away to the provinces where they had served. They were strangers to one another, says Tacitus, not used to marrying or raising children, and left homes with no families.",
-                site: &[Small(7), Provincial],
-                deeds: &[Road, Grow(2), Build(Granary)],
-                prize: Prize::Building { building: Bank },
-            },
-            Mission {
-                name: "Drill a slack army",
-                why: "Turn the fortune tellers out of camp, then take the army to somebody else’s land.",
-                history: "At Numantia in Spain, Scipio found his army so slack that he threw out the traders and fortune tellers, banned beds and slept on straw himself.",
-                site: &[Distant(5)],
-                deeds: &[Build(Forge), Repel(2), Raid(2)],
+                name: "Ride into Bologna",
+                why: "A pope should not have to ask at the gates. Camp on their land until the city gives way.",
+                history: "In 1506 Pope Julius II led his own army against Perugia and Bologna, whose ruling families ignored him. Perugia gave in without a fight, and Bologna’s ruler fled. In 1511 the French drove the pope’s troops out of Bologna again.",
+                site: &[Provincial],
+                deeds: &[
+                    Encamp { units: 2, turns: 3 },
+                    Take {
+                        aim: Aim::Nearest,
+                        cities: 1,
+                        terms: Terms::Hold(3),
+                    },
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
                     count: 1,
                 },
             },
+            Mission {
+                name: "Raise the great dome",
+                why: "Popes now rule the city of the Caesars. Build something an emperor would envy.",
+                history: "Pope Julius II laid the first stone of the new St Peter’s in 1506. Michelangelo designed its dome, but died in 1564 with only the drum built. Giacomo della Porta and Domenico Fontana finished the vault in 1590.",
+                site: &[Provincial],
+                deeds: &[Wonder(None), Grow(2)],
+                prize: Prize::Building { building: Bank },
+            },
         ],
         [
             Mission {
-                name: "Dig out a harbour",
-                why: "The architects say it costs too much. Build it anyway, and grain can always land.",
-                history: "Claudius asked what a harbour near Ostia would cost. “You don’t want to do this,” his architects told him. He did it anyway, sank the ship that had brought an obelisk from Egypt, and set a lighthouse on top.",
-                site: &[Coastal, Distant(4)],
-                deeds: &[Link(3), Gift(280), Grow(2)],
-                prize: Prize::Building { building: Factory },
+                name: "Land with a thousand",
+                why: "Kings will not unite this country. Raise volunteers, and put them ashore far from home.",
+                history: "In May 1860 Garibaldi landed at Marsala in Sicily with about a thousand volunteers. They won at Calatafimi and took Palermo after three days of fighting. When peasants later rose against the landowners, his government put them down harshly.",
+                site: &[Coastal],
+                deeds: &[Voyage(6), Raid(1)],
+                prize: Prize::Building { building: Bank },
             },
             Mission {
-                name: "Pay off the army",
-                why: "Set aside the Gold you promised old soldiers, and young ones will sign up after them.",
-                history: "In AD 6 Augustus began a fund to pay off soldiers after twenty years’ service. Eight years later, old soldiers still on the Rhine took their general’s hand as if to kiss it. They pushed his fingers into their mouths to feel their toothless gums.",
-                site: &[Distant(5)],
-                deeds: &[Treasury(490), Grow(3), Garrison { units: 3, turns: 7 }],
+                name: "Breach the old wall",
+                why: "The city you want as your capital has ancient walls. Bring up the guns and open them.",
+                history: "On 20 September 1870 Italian guns broke the ancient wall of Rome beside Porta Pia, and troops went in. The pope lost the city, which became Italy’s capital. He excommunicated everyone who took part and never accepted it.",
+                site: &[Frontier(5)],
+                deeds: &[
+                    Take {
+                        aim: Aim::Nearest,
+                        cities: 1,
+                        terms: Terms::Hold(3),
+                    },
+                    Rout {
+                        units: 2,
+                        by: Some(Ranged),
+                        place: Place::Anywhere,
+                    },
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,
                     count: 2,
@@ -100,22 +130,29 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Sail in winter",
-                why: "Pay for any ship lost to storms, and grain will come even in winter.",
-                history: "When grain ran short, a crowd in the Forum pelted the emperor Claudius with crusts, and he barely escaped by a back door. After that, says Suetonius, he offered to pay for whatever merchants lost to storms, if they would bring grain in winter.",
-                site: &[Coastal],
-                deeds: &[Build(StockExchange), Gift(350), Friends(1)],
+                name: "Hold the river line",
+                why: "The army fell back to this river. If the enemy crosses and stays, the plain is lost.",
+                history: "In June 1918 Austro-Hungarian armies crossed the river Piave. Italian guns, helped by British, French and Czechoslovak divisions, pinned them against the flooded river until they withdrew. The two sides lost well over 200,000 people killed, wounded or captured.",
+                site: &[River],
+                deeds: &[
+                    Rout {
+                        units: 2,
+                        by: Some(Ranged),
+                        place: Place::Anywhere,
+                    },
+                    Garrison { units: 3, turns: 4 },
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::EarlyTank,
                     count: 1,
                 },
             },
             Mission {
-                name: "Carry water to the city",
-                why: "A great city is thirsty. Bring it water from the hills, and keep thieves off the pipes.",
-                history: "Claudius brought water into Rome on stone arches. Some forty years later Frontinus took charge of the supply and found it was being stolen. Landowners tapped the channels for their fields, and his own workmen sold public water to shops and attic rooms.",
-                site: &[Small(9), Provincial],
-                deeds: &[Link(2), Road, Grow(5)],
+                name: "Keep faith with soldiers",
+                why: "Your soldiers were promised land. Bring veterans home and see that the farms are there.",
+                history: "After the defeat at Caporetto in 1917, Italy set up a national fund for ex-soldiers, and its peasant troops were promised land. The historian Angelo Bitti says the promise of land came to little after the war.",
+                site: &[Provincial],
+                deeds: &[Veterans { level: 1, units: 2 }, Improve(Farm, 3), Grow(3)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -123,69 +160,77 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Cross to the island",
-                why: "The people who defy you wait across the water. Swim the horses over and take it.",
-                history: "Roman horsemen swam beside their mounts to Mona, now Anglesey in Wales. On the shore women in black waved torches and druids cursed, and the soldiers froze with fear. They won, and were cutting down sacred groves when news came of Boudica’s revolt.",
-                site: &[Distant(6)],
-                deeds: &[
-                    Conquer(1),
-                    Muster {
-                        class: Mounted,
-                        units: 2,
-                    },
-                    Road,
-                ],
-                prize: Prize::Gold { amount: 1000 },
+                name: "Rise in the north",
+                why: "Their army is falling back. Rise now, and free the city before help arrives.",
+                history: "In April 1945 partisans across northern Italy rose against the German army and Mussolini’s Fascists. In Genoa a German general surrendered to them on 25 April, two days before Allied troops entered. They also freed Milan and Turin.",
+                site: &[Provincial],
+                deeds: &[Take {
+                    aim: Aim::Nearest,
+                    cities: 1,
+                    terms: Terms::Taken,
+                }],
+                prize: Prize::Units {
+                    unit: UnitKind::Infantry,
+                    count: 1,
+                },
             },
             Mission {
-                name: "Guard the edge of empire",
-                why: "Decide where your empire stops, and hold that line whatever the ground is like.",
-                history: "Hadrian’s plan gave his wall a small fort with a gate through it every mile. At Sewingshields the mile ended on top of a 30-metre crag. The builders put up the little fort there all the same, and seem to have left out the gate.",
-                site: &[Distant(5)],
-                deeds: &[Fortify(3), Link(2), Garrison { units: 4, turns: 8 }],
-                prize: Prize::Building {
-                    building: Supermarket,
-                },
+                name: "Free the bay yourselves",
+                why: "Your people are being marched off to forced labour. Wall this city and hold it.",
+                history: "In September 1943, after the German army ordered men into forced labour, the people of Naples rose. About a thousand fought, joined by Italian soldiers, and some 300 died. Allied troops arriving on 1 October found the city free.",
+                site: &[Coastal, Provincial],
+                deeds: &[
+                    Garrison { units: 3, turns: 4 },
+                    Fortify(1),
+                    Veterans { level: 1, units: 1 },
+                ],
+                prize: Prize::Gold { amount: 1000 },
             },
         ],
         [
             Mission {
-                name: "Raise the great dome",
-                why: "Popes now rule the city of the Caesars. Build something an emperor would envy.",
-                history: "Michelangelo spent his old age on the new St Peter’s, and died in 1564 with only the drum of its dome complete. Giacomo della Porta and Domenico Fontana finished the dome in 1590. No dome in the world stands taller.",
-                site: &[Provincial],
-                deeds: &[Wonder(None), Grow(2)],
-                prize: Prize::Gold { amount: 1200 },
-            },
-            Mission {
-                name: "Build the sun motorway",
-                why: "Join the far ends of the country, and a two-day haul becomes a single day’s work.",
+                name: "Drive the sun motorway",
+                why: "Join the far ends of the country, then send someone to drive it from city to city.",
                 history: "Modern Italy laid the first stone of its Sun Motorway in 1956. Eight years later it ran from Milan to Naples by way of Rome, over 113 viaducts. Lorries that had needed two days for the journey now took eight hours.",
-                site: &[Distant(5)],
-                deeds: &[Link(2), Build(Supermarket), Grow(4)],
+                site: &[Provincial],
+                deeds: &[Link(2), Tour(3), Grow(2)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
+            },
+            Mission {
+                name: "Unite old enemies",
+                why: "Rome once made nations kneel. Now ask them here to sign as equals and feed each other.",
+                history: "In 1957 six countries signed the Treaty of Rome on the Capitoline Hill. It began what is now the European Union and promised a common farm policy. The printing was late, so most of the pages they signed were blank.",
+                site: &[Provincial],
+                deeds: &[Friends(1), Improve(Farm, 4), Peace(8)],
+                prize: Prize::Gold { amount: 1200 },
             },
         ],
         [
             Mission {
                 name: "Dig under the old city",
                 why: "You cannot dig a hole in Rome without finding Rome. Build the new, and keep the old.",
-                history: "Builders of a metro line in Rome struck an army barracks from Hadrian’s time, nine metres down. It had 39 rooms, some with mosaic floors. A new plan for the station put the barracks behind glass, where passengers could see them.",
+                history: "Builders of a metro line in Rome struck an army barracks from Hadrian’s time, nine metres down. It had 39 rooms, some with mosaic floors. The station, Porta Metronia, opened in December 2025 with panels showing what was found.",
                 site: &[Capital],
-                deeds: &[Work(Science, 8), Grow(4), Treasury(700)],
-                prize: Prize::Units {
-                    unit: UnitKind::HunterKiller,
-                    count: 1,
+                deeds: &[Work(Science, 6), Treasury(700)],
+                prize: Prize::Building {
+                    building: AirDefence,
                 },
             },
             Mission {
-                name: "Unite old enemies",
-                why: "Rome once made nations kneel. Now ask them here to sign as equals.",
-                history: "In 1957 six countries signed the Treaty of Rome on the Capitoline Hill, the start of what is now the European Union. The printing was late. Between the first and last pages, the volumes they signed were blank.",
-                site: &[Provincial],
-                deeds: &[Friends(2), Gift(560), Abroad { units: 2, turns: 7 }],
+                name: "Bring the soldier home",
+                why: "Win the war, then bring one soldier home for all who never came back.",
+                history: "In 1921 Maria Bergamas of Trieste, whose boy had died in the First World War, chose one of eleven unidentified Italian soldiers. A train carried him slowly to Rome, where he was buried on 4 November. Nobody knows his name.",
+                site: &[Capital],
+                deeds: &[
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Anywhere,
+                    },
+                    Voyage(8),
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
                     count: 3,
