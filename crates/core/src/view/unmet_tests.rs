@@ -529,3 +529,136 @@ fn a_byzantine_brain_gets_no_price_for_the_city_of_an_unmet_empire() {
     s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
     assert!(brain_views(&s).iter().all(|v| quotes(v).len() == 1));
 }
+
+/// Two unmet empires' cities at x = 28 and 35, explored without contact: `west` and `east` own them. An ally's
+/// scouts see both. Whoever holds which, seat 2 has 5 VP and seat 3 has 2.
+fn two_grey_cities(west: u8, east: u8) -> GameState {
+    use crate::{Hex, UnitKind};
+    let mut setup = GameSetup::all_ai(7);
+    setup.players.truncate(5);
+    setup.players[2].faction = Faction::Athens;
+    setup.players[3].faction = Faction::Athens;
+    let map = crate::state::Map::new(60, 12, crate::Terrain::Grassland);
+    let mut s = crate::game::blank_game(&setup, map);
+    for (owner, x) in [(0, 2), (1, 20), (west, 28), (east, 35), (4, 56)] {
+        let at = Hex::from_offset(x, 5);
+        let settler = crate::game::spawn_unit(&mut s, PlayerId(owner), UnitKind::Settler, at);
+        crate::rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap();
+        crate::game::spawn_unit(&mut s, PlayerId(owner), UnitKind::Spearman, at);
+    }
+    for x in [28, 35] {
+        let at = Hex::from_offset(x, 7);
+        crate::game::spawn_unit(&mut s, MET, UnitKind::Scout, at);
+        crate::visibility::reveal_map(&mut s, ME, Hex::from_offset(x, 5), 3);
+    }
+    set_state(&mut s, 0, 1, RelationState::Alliance);
+    crate::visibility::update_explored(&mut s);
+    // A Great Work of the western empire on its own land, a unit of its we lost sight of, its aircraft, and a
+    // city it founded that the empire we know holds.
+    let at = Hex::from_offset(28, 5);
+    let (home, city) = (s.map.index(at).unwrap(), s.city_at(at).unwrap().id);
+    s.map.tiles[home].landmark = Some(crate::landmarks::Landmark {
+        building: crate::BuildingKind::GreatLibrary,
+        city,
+        of: PlayerId(west),
+    });
+    let turn = s.turn;
+    (s.player_mut(ME).observed_threats).push(crate::state::ThreatObservation {
+        unit: crate::UnitId(900),
+        owner: PlayerId(west),
+        kind: UnitKind::Archer,
+        pos: Hex::from_offset(12, 5),
+        seen_turn: turn,
+    });
+    let contact = crate::state::AirContact {
+        owner: PlayerId(east),
+        kind: None,
+        turn,
+        city: None,
+    };
+    s.air_contacts.insert(ME, vec![contact]);
+    (s.cities.values_mut().find(|c| c.owner == MET).unwrap()).founder = PlayerId(west);
+    crate::missions::fixture::score(&mut s, PlayerId(2), 5);
+    crate::missions::fixture::score(&mut s, PlayerId(3), 2);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.contacts = Some(Default::default());
+    d.meet(TeamId(0), TeamId(1));
+    s
+}
+
+/// The owners of what a view shows of the western and eastern empire.
+fn owners(v: &PlayerView) -> [Vec<PlayerId>; 2] {
+    let of = |x: i32| {
+        let at = crate::Hex::from_offset(x, 5);
+        let city = v.cities.iter().find(|c| c.pos == at).unwrap().owner;
+        let tile = v.tiles[(5 * v.width + x) as usize].owner.unwrap();
+        let unit = v.units.iter().find(|u| u.pos == at && u.owner != ME);
+        vec![city, tile, unit.unwrap().owner]
+    };
+    let (mut west, mut east) = (of(28), of(35));
+    west.push(
+        v.tiles[(5 * v.width + 28) as usize]
+            .landmark
+            .as_ref()
+            .unwrap()
+            .of,
+    );
+    west.push(
+        v.observed_threats
+            .iter()
+            .find(|t| t.unit.0 == 900)
+            .unwrap()
+            .owner,
+    );
+    east.push(v.air_contacts[0].owner);
+    [west, east]
+}
+
+/// The screens draw both cities grey and list the VP of two unknown empires. They never say which is whose.
+#[test]
+fn the_map_does_not_say_which_unmet_empire_holds_a_city() {
+    let (a, b) = (two_grey_cities(2, 3), two_grey_cities(3, 2));
+    let (two, three) = (PlayerId(2), PlayerId(3));
+    let raw = player_view(&a, ME);
+    assert_eq!(owners(&raw), [vec![two; 5], vec![three; 4]]);
+    assert_eq!(
+        owners(&player_view(&b, ME)),
+        [vec![three; 5], vec![two; 4]],
+        "the leak it guards"
+    );
+    assert_eq!([public(&raw, two).vp, public(&raw, three).vp], [5, 2]);
+    for (a, b) in brain_views(&a).iter().zip(&brain_views(&b)) {
+        assert_eq!(owners(a), owners(b));
+        assert_eq!(a.cities, b.cities);
+        assert!(a == b, "something else tells them apart");
+        // One empire's land, city and units stay one empire's, and the two stay apart.
+        let [west, east] = owners(a);
+        assert!(west.iter().all(|p| *p == west[0]) && east.iter().all(|p| *p == east[0]));
+        assert_ne!(west[0], east[0]);
+        assert_eq!([public(a, two).vp, public(a, three).vp], [5, 2]);
+        let mut again = a.clone();
+        super::unmet::hide_unmet(&mut again);
+        assert!(*a == again, "hiding twice changed something");
+    }
+    // Contact gives each its own seat back.
+    for mut s in [a, b] {
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .meet_all(&[TeamId(0), TeamId(2), TeamId(3)]);
+        let real = owners(&player_view(&s, ME));
+        assert!(brain_views(&s).iter().all(|v| owners(v) == real));
+    }
+}
+
+#[test]
+fn the_free_technology_does_not_mark_an_unmet_athenian_city() {
+    let mut s = two_grey_cities(2, 3);
+    let extra = (crate::TechId::ALL.into_iter()).find(|t| !s.player(ME).techs.contains(t));
+    s.player_mut(UNMET).techs.insert(extra.unwrap());
+    let marked = |v: &PlayerView| v.cities.iter().filter(|c| c.greece_captive_tech).count();
+    assert_eq!(marked(&player_view(&s, ME)), 1, "the leak it guards");
+    assert!(brain_views(&s).iter().all(|v| marked(v) == 0));
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    assert!(brain_views(&s).iter().all(|v| marked(v) == 1));
+}

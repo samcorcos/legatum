@@ -399,7 +399,12 @@ impl ThreatTracker {
                     self.fallen_fronts.push((city.owner, city.pos, view.turn));
                 }
             }
-            self.city_owner.insert(city.id, city.owner);
+            // On the map an unmet empire has a stand-in seat, which changes when we meet one.
+            if view.players.iter().any(|p| p.id == city.owner && p.unmet) {
+                self.city_owner.remove(&city.id);
+            } else {
+                self.city_owner.insert(city.id, city.owner);
+            }
         }
         if !first {
             for dead in view
@@ -2041,6 +2046,28 @@ mod tests {
         let before = model.clone();
         model.update(&v);
         assert_eq!(before, model);
+    }
+
+    #[test]
+    fn meeting_the_owner_of_a_grey_city_is_not_a_capture() {
+        let mut v = world();
+        for p in &mut v.players {
+            p.unmet = p.id == THIRD;
+        }
+        let mut model = OpponentAssessments::default();
+        model.update(&v);
+        // Its real seat shows once we meet it.
+        v.turn += 1;
+        for p in &mut v.players {
+            p.unmet = false;
+        }
+        v.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(4))
+            .unwrap()
+            .owner = ENEMY;
+        model.update(&v);
+        assert!(model.threats.captured_cities.is_empty());
     }
 
     #[test]
