@@ -315,9 +315,9 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             whose.pick("you are", "they are")
         ),
         Deed::Buy(n) => format!("Buy {}", count(n as i32, "rival city", "rival cities")),
-        Deed::Voyage(n) => format!(
-            "Send one unit from the city to at least {n} tiles away, then bring it back"
-        ),
+        Deed::Voyage(n) => {
+            format!("Send one unit from the city to at least {n} tiles away, then bring it back")
+        }
         Deed::Tour(n) => format!(
             "Send one unit from the city to {}, then bring it back",
             count(
@@ -403,7 +403,10 @@ pub fn target_rule(whose: Whose, aim: Aim, cities: u8) -> String {
         Aim::Port => format!("the {n}nearest rival {city} on the coast"),
         Aim::River => format!("the {n}nearest rival {city} on a river"),
         Aim::Heights => format!("the {n}nearest rival {city} next to Hills or Mountains"),
-        Aim::Largest => format!("the {n}nearest {city} of the largest rival {} know", whose.subject()),
+        Aim::Largest => format!(
+            "the {n}nearest {city} of the largest rival {} know",
+            whose.subject()
+        ),
         Aim::Capital => "the nearest rival capital".into(),
         Aim::Lost => format!(
             "back a city {} lost, or the nearest rival city",
@@ -543,7 +546,10 @@ pub fn tree(faction: Faction) -> TreeText {
                     rival_deeds: deeds(Whose::Theirs, m),
                     great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
                     treasury: m.deeds.iter().position(|d| matches!(d, Deed::Treasury(_))),
-                    gift: m.deeds.iter().position(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_))),
+                    gift: m
+                        .deeds
+                        .iter()
+                        .position(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_))),
                     grow: m.deeds.iter().position(|d| matches!(d, Deed::Grow(_))),
                     take: m.deeds.iter().position(|d| matches!(d, Deed::Take { .. })),
                     terms: m.deeds.iter().find_map(|d| match d {

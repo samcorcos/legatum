@@ -4,6 +4,8 @@ use crate::rules::cities::tests::{P0, P1, at, found, test_game};
 use crate::{resolve_turn, scoring, validate_orders};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The rival cities a mission names.
+mod named;
 /// Limited wars: what an army holds before a Peace gives it the city.
 mod occupied;
 /// What the design review of 2026-12-27 found could go wrong in play.
@@ -21,24 +23,99 @@ fn deeds(f: Faction) -> impl Iterator<Item = (Slot, &'static Mission)> {
 
 /// Whether any empire can begin and finish it, whatever its map and its rivals.
 fn always_open(m: &Mission) -> bool {
-    m.site.iter().all(|s| {
-        matches!(
-            s,
-            Site::Provincial | Site::Capital | Site::Small(_) | Site::Distant(..=5)
-        )
-    }) && m.deeds.iter().all(|d| {
-        matches!(
-            d,
-            Deed::Grow(_)
-                | Deed::Build(_)
-                | Deed::Fortify(_)
-                | Deed::Road
-                | Deed::Garrison { .. }
-                | Deed::Treasury(_)
-                | Deed::Work(..)
-                | Deed::Link(1 | 2)
-        )
-    })
+    m.site
+        .iter()
+        .all(|s| matches!(s, Site::Provincial | Site::Capital))
+        && m.deeds.iter().all(|d| {
+            matches!(
+                d,
+                Deed::Grow(_)
+                    | Deed::Build(_)
+                    | Deed::Fortify(_)
+                    | Deed::Road
+                    | Deed::Garrison { .. }
+                    | Deed::Treasury(_)
+                    | Deed::Work(..)
+                    | Deed::Link(1..=3)
+                    | Deed::Improve(ImprovementKind::Farm, _)
+                    | Deed::Voyage(_)
+                    | Deed::Tour(1..=3)
+                    | Deed::Wonder(_)
+            )
+        })
+}
+
+/// Each tree has 16 VP and a win needs 10: with this many that need a War, an empire that never
+/// fights stops at nine.
+const FIGHTS: usize = 7;
+
+#[test]
+fn no_empire_wins_without_a_fight() {
+    let (s, ..) = game();
+    let target = scoring::team_target(&s, s.team_of(P0));
+    for f in Faction::ALL {
+        let peace: u32 = deeds(f)
+            .filter(|(_, m)| !m.deeds.iter().any(|d| d.fights()))
+            .map(|(slot, _)| slot.vp())
+            .sum();
+        assert!(peace < target, "{f:?}: {peace} VP in peace");
+    }
+}
+
+/// What a deed asks for, without its numbers.
+fn kind_of(d: &Deed) -> String {
+    match *d {
+        Deed::Take { aim, cities, terms } => {
+            let terms = format!("{terms:?}");
+            let terms = terms.split('(').next().unwrap().to_string();
+            format!("Take {aim:?} {terms} {}", cities > 1)
+        }
+        Deed::Rout { by, place, .. } => format!("Rout {by:?} {place:?}"),
+        Deed::Improve(kind, _) => format!("Improve {kind:?}"),
+        Deed::Muster { class, .. } => format!("Muster {class:?}"),
+        Deed::Build(b) => format!("Build {b:?}"),
+        Deed::Work(project, _) => format!("Work {project:?}"),
+        Deed::Wonder(which) => format!("Wonder {which:?}"),
+        _ => {
+            let words = format!("{d:?}");
+            words.split([' ', '(']).next().unwrap().to_string()
+        }
+    }
+}
+
+/// A people can be named from its deeds alone.
+#[test]
+fn no_two_peoples_share_a_set_of_deeds() {
+    let mut seen: BTreeMap<Vec<String>, (Faction, &str)> = BTreeMap::new();
+    let mut bad = Vec::new();
+    for f in Faction::ALL {
+        for (_, m) in deeds(f) {
+            let mut kinds: Vec<String> = m.deeds.iter().map(kind_of).collect();
+            kinds.sort();
+            if let Some((other, twin)) = seen.insert(kinds, (f, m.name)) {
+                bad.push(format!("{f:?} {} and {other:?} {twin}", m.name));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Flat land, no coast, no river: ten missions still have to be possible.
+#[test]
+fn ten_missions_need_no_special_land() {
+    for f in Faction::ALL {
+        let open = deeds(f).filter(|(_, m)| {
+            !m.site
+                .iter()
+                .any(|s| matches!(s, Site::Highland | Site::Coastal | Site::River))
+                && !m
+                    .deeds
+                    .iter()
+                    .any(|d| matches!(d, Deed::Improve(ImprovementKind::Mine, _)))
+        });
+        let n = open.count();
+        assert!(n >= 10, "{f:?}: {n}");
+    }
 }
 
 /// Everything wrong with one tree, so a writer sees it all at once.
@@ -50,6 +127,7 @@ fn problems(f: Faction) -> Vec<String> {
         note("", "title over 40 or ambition over 130 characters".into());
     }
     let (mut work, mut garrison, mut great, mut peace, mut wonder, mut fights) = (0, 0, 0, 0, 0, 0);
+    let mut keeps: Vec<u8> = Vec::new();
     let mut sets: BTreeMap<String, &str> = BTreeMap::new();
     let mut names = BTreeSet::new();
     for (slot, m) in deeds(f) {
@@ -131,11 +209,25 @@ fn problems(f: Faction) -> Vec<String> {
                 _ => {}
             }
         }
-        fights += usize::from(
-            m.deeds
-                .iter()
-                .any(|d| matches!(d, Deed::Conquer(_) | Deed::Raid(_))),
-        );
+        let fight = m.deeds.iter().any(|d| d.fights());
+        fights += usize::from(fight);
+        keeps.extend(m.deeds.iter().filter_map(|d| match d {
+            Deed::Take {
+                terms: Terms::Keep, ..
+            } => Some(ch),
+            _ => None,
+        }));
+        if m.deeds
+            .iter()
+            .filter(|d| matches!(d, Deed::Take { .. }))
+            .count()
+            > 1
+        {
+            say("one mission names one set of cities".into());
+        }
+        if matches!(m.prize, Prize::Units { .. }) && !fight {
+            say("units for a mission without a fight".into());
+        }
         let opens = |b: BuildingKind| {
             data::building_stats_for(f, b)
                 .requires
@@ -165,9 +257,14 @@ fn problems(f: Faction) -> Vec<String> {
                     say("few games leave that many friends to make".into())
                 }
                 Deed::Found(n) if ch > 2 || n > 2 => say("the map is full by then".into()),
-                Deed::Repel(_) if capital && ch == 1 => {
-                    say("waits for barbarians to come to the capital".into())
+                Deed::Ring(_) if !m.deeds.iter().any(|d| matches!(d, Deed::Take { .. })) => {
+                    say("a ring around no city".into())
                 }
+                Deed::Buy(_) if f != Faction::Byzantium => say("only Byzantium buys cities".into()),
+                Deed::Rout {
+                    by: Some(UnitClass::Mounted),
+                    ..
+                } if f == Faction::Aztecs => say("the Aztecs have no riders".into()),
                 Deed::Build(b) => {
                     let item = ProductionItem::Building { building: b };
                     if let Some(why) = data::faction_unavailable_reason(item, f) {
@@ -210,7 +307,9 @@ fn problems(f: Faction) -> Vec<String> {
                 {
                     say(format!("cannot muster {class:?}"));
                 }
-                Deed::Treasury(_) | Deed::Gift(_) if f == Faction::Inca => {
+                Deed::Treasury(_) | Deed::Gift(_) | Deed::Subsidy(_) | Deed::Tribute(_)
+                    if f == Faction::Inca =>
+                {
                     say("the Inca have no Gold".into())
                 }
                 Deed::GreatDeed => {
@@ -236,8 +335,10 @@ fn problems(f: Faction) -> Vec<String> {
                 }
                 continue;
             }
-            Prize::Food { .. } => {
-                say("a prize of Food is only what the Inca get for Gold".into());
+            Prize::Food { amount } => {
+                if amount <= 0 || f != Faction::Inca {
+                    say("a prize of Food is what the Inca get for Gold".into());
+                }
                 continue;
             }
             Prize::Units { unit, count } => {
@@ -250,8 +351,8 @@ fn problems(f: Faction) -> Vec<String> {
                 )
             }
             Prize::Building { building } => {
-                if f == Faction::Inca || m.deeds.contains(&Deed::Build(building)) {
-                    say("a building the mission asks for, or Gold for the Inca".into());
+                if m.deeds.contains(&Deed::Build(building)) {
+                    say("a building the mission asks for".into());
                 }
                 (
                     ProductionItem::Building { building },
@@ -262,17 +363,25 @@ fn problems(f: Faction) -> Vec<String> {
         if let Some(why) = data::faction_unavailable_reason(item, f) {
             say(format!("prize: {why}"));
         }
-        if tech.map_or(1, data::era_index) > slot.age() + 1 {
+        let from = tech.map_or(1, data::era_index);
+        if from > slot.age() + 1 {
             say("a prize from a later Age".into());
         }
+        if matches!(m.prize, Prize::Building { .. }) && from + 2 < slot.age() {
+            say("a building every city has by then".into());
+        }
     }
-    if work > 4 || garrison > 4 || great > 1 || peace > 2 || wonder != 1 || fights < 2 {
+    if work > 4 || garrison > 4 || great > 1 || peace > 2 || wonder != 1 || fights < FIGHTS {
         note(
             "",
             format!(
-                "{work} projects, {garrison} garrisons, {great} great deeds, {peace} of Peace, {wonder} wonders, {fights} that march on a rival"
+                "{work} projects, {garrison} garrisons, {great} great deeds, {peace} of Peace, {wonder} wonders, {fights} that need a fight"
             ),
         );
+    }
+    keeps.sort_unstable();
+    if keeps.len() > 2 || keeps.windows(2).any(|w| w[1] - w[0] < 2) {
+        note("", format!("cities to keep in chapters {keeps:?}"));
     }
     for chapter in 1..=CHAPTERS {
         let pair = || deeds(f).filter(move |(s, _)| s.chapter == chapter);
@@ -285,9 +394,9 @@ fn problems(f: Faction) -> Vec<String> {
                 Deed::Friends(_) => "Friends",
                 Deed::Abroad { .. } => "Abroad",
                 Deed::Peace(_) => "Peace",
-                Deed::Conquer(_) => "Conquer",
+                Deed::Subsidy(_) => "Subsidy",
+                Deed::Tribute(_) => "Tribute",
                 Deed::Raid(_) => "Raid",
-                Deed::Camps(_) => "Camps",
                 Deed::Found(_) => "Found",
                 _ => continue,
             };
@@ -295,13 +404,10 @@ fn problems(f: Faction) -> Vec<String> {
                 note("", format!("{kind} twice in chapter {chapter}"));
             }
         }
-        // One mission of every pair is open to every empire, whatever its map and its rivals:
-        // otherwise the tree could stop there for good.
-        if !pair().any(|(_, m)| always_open(m)) {
-            note(
-                "",
-                format!("chapter {chapter} could be shut to an unlucky empire"),
-            );
+        // Only the last pair stays shut until a mission before it is done, so one of that pair
+        // must be open to every empire: any land, any size, no partner and no War.
+        if chapter == CHAPTERS - 1 && !pair().any(|(_, m)| always_open(m)) {
+            note("", "chapter 7 could be shut to an unlucky empire".into());
         }
     }
     bad.into_inner()
@@ -497,7 +603,12 @@ fn the_finish_gives_the_best_prize() {
         for (_, m) in deeds(f).filter(|(slot, _)| *slot != finish) {
             assert!(worth(m) < last, "{f:?} {}: {} >= {last}", m.name, worth(m));
         }
-        assert!((1_400..=1_700).contains(&last), "{f:?}: {last}");
+        // Gold buys less than it is worth in Production, so a finish without a fight pays more.
+        let range = match finish.mission(f).prize {
+            Prize::Gold { .. } => 3_000..=3_000,
+            _ => 1_400..=1_700,
+        };
+        assert!(range.contains(&last), "{f:?}: {last}");
     }
 }
 
@@ -554,7 +665,7 @@ fn an_age_opens_after_either_mission_of_the_age_before() {
     let [a, b] = [1, 2].map(|route| slot(1, route).mission(f).name);
     assert_eq!(
         locked(&s, P0, slot(2, 1)).unwrap(),
-        format!("Finish “{a}” or “{b}” first")
+        format!("Finish “{a}” or “{b}”, or wait for the Renaissance")
     );
     finish(&mut s, slot(1, 2), town);
     for route in 1..=ROUTES {
@@ -567,6 +678,13 @@ fn an_age_opens_after_either_mission_of_the_age_before() {
     );
     open_age(&mut s, 4);
     assert!(locked(&s, P0, slot(3, 1)).unwrap().starts_with("Finish "));
+    // An Age later the pair opens to everyone, but the last one never does.
+    open_age(&mut s, 5);
+    assert_eq!(status(&s, P0, slot(3, 1)), Status::Available);
+    open_age(&mut s, 8);
+    assert!(locked(&s, P0, slot(8, 1)).unwrap().ends_with(" first"));
+    finish(&mut s, slot(7, 2), town);
+    assert_eq!(status(&s, P0, slot(8, 1)), Status::Available);
 }
 
 #[test]
@@ -725,7 +843,11 @@ fn only_an_enemy_you_fought_counts_as_destroyed() {
         prize: Prize::Gold { amount: 1 },
         history: "",
         site: &[Site::Provincial],
-        deeds: &[Deed::Repel(2)],
+        deeds: &[Deed::Rout {
+            units: 2,
+            by: None,
+            place: Place::Home,
+        }],
     };
     let mut r = fresh_record(&s, P0, &s.cities[&town], &m);
     let at = s.cities[&town].pos;
@@ -773,34 +895,6 @@ fn losing_the_city_ends_an_unfinished_mission() {
     update(&mut s, &mut ev);
     assert!(matches!(ev[..], [Event::MissionLost { vp: 0, .. }]));
     assert!(record(&s, P0, slot(1, 1)).is_none());
-}
-
-#[test]
-fn a_city_traded_back_and_forth_counts_once() {
-    let (s, _, town) = game();
-    let m = Mission {
-        name: "Test",
-        why: "",
-        prize: Prize::Gold { amount: 1 },
-        history: "",
-        site: &[Site::Provincial],
-        deeds: &[Deed::Conquer(2)],
-    };
-    let mut r = fresh_record(&s, P0, &s.cities[&town], &m);
-    let rival = s.cities_of(P1).next().unwrap().id;
-    let take = |city| Event::CityCaptured {
-        city,
-        from: P1,
-        to: P0,
-        bounty: None,
-    };
-    count(&s, P0, &mut r, &m, &[take(rival)]);
-    count(&s, P0, &mut r, &m, &[take(rival), take(town)]);
-    assert_eq!(
-        r.counts,
-        [1],
-        "the same city again, and one of our own, do not count"
-    );
 }
 
 #[test]

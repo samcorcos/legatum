@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/switzerland.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{Artillery, HunterKiller, Pikeman, Rifleman};
+use crate::types::UnitKind::{Artillery, Howitzer, Phalangite, Pikeman, Rifleman};
 
 pub(super) const TREE: Tree = Tree {
     title: "Three valleys the whole world trusts",
@@ -8,31 +8,53 @@ pub(super) const TREE: Tree = Tree {
     missions: [
         [
             Mission {
-                name: "Open the pass",
-                why: "Build a refuge on the pass, and the road south runs through your country.",
-                history: "A hospice, a shelter for travellers, on the Gotthard Pass appears in records from 1237. Monks ran it at first, but by 1433 the community of Airolo had taken charge.",
-                site: &[Small(5), Provincial],
-                deeds: &[Build(Granary), Work(Food, 7), Grow(2)],
-                prize: Prize::Building {
-                    building: Roadworks,
+                name: "Send Rome under the yoke",
+                why: "Beat an army that thinks it cannot lose, and make its survivors pay to go home.",
+                history: "In 107 BC the Tigurini, a people of the Helvetii, beat a Roman army in southern Gaul and killed the consul Cassius. Caesar says the survivors were sent under a yoke. A summary of Livy says they gave hostages and half their goods.",
+                site: &[Frontier(5)],
+                deeds: &[
+                    Rout {
+                        units: 3,
+                        by: Some(Melee),
+                        place: Place::TheirLand,
+                    },
+                    Tribute(100),
+                ],
+                prize: Prize::Units {
+                    unit: Phalangite,
+                    count: 2,
                 },
             },
             Mission {
-                name: "Win foreign trade",
-                why: "Put your coins in your neighbours’ purses, and your town will grow on their trade.",
-                history: "From the early fifteenth century, traders led pack animals over three high passes to Italy. They took salt and hard cheese from central Switzerland, and came home with wine, spices and cloth.",
-                site: &[Provincial, Small(5)],
-                deeds: &[Grow(2), Gift(100), Friends(1)],
-                prize: Prize::Building { building: Library },
+                name: "Keep the toll road",
+                why: "Merchants pay you to cross the mountains. Throw out the army that wants the pass.",
+                history: "Merchants crossing this pass paid heavy tolls, so in 57 BC Caesar sent a legion to open it. The local peoples attacked its camp at Octodurus, now Martigny. Caesar claims he killed over 10,000 of them, but the legion burned the village and left.",
+                site: &[Provincial],
+                deeds: &[
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Home,
+                    },
+                    Treasury(100),
+                ],
+                prize: Prize::Building { building: Walls },
             },
         ],
         [
             Mission {
                 name: "Swear the oath",
-                why: "Bind the valleys together. Nobody takes one without fighting them all.",
-                history: "In 1291 the communities of Uri, Schwyz and Nidwalden pledged mutual aid against violence. Their charter also forbade anyone to buy the office of judge.",
-                site: &[Distant(4)],
-                deeds: &[Fortify(0), Garrison { units: 2, turns: 8 }],
+                why: "Alone, each valley is small. Beat the duke’s army, then bind yourselves to your friends.",
+                history: "Three valleys pledged mutual aid in 1291. In November 1315 the men of Schwyz and their allies beat an Austrian army at Morgarten, and in December the three renewed their pact. Historians still dispute where the battle took place.",
+                site: &[Highland, Provincial],
+                deeds: &[
+                    Rout {
+                        units: 3,
+                        by: Some(Melee),
+                        place: Place::Home,
+                    },
+                    Friends(1),
+                ],
                 prize: Prize::Units {
                     unit: Pikeman,
                     count: 2,
@@ -44,10 +66,46 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1476 Charles the Bold took Grandson and had its 412 defenders hanged or drowned. A Confederate army then routed his and captured a fabulously rich camp. Soldiers melted down or cut up much of the treasure as they argued over it.",
                 site: &[Frontier(5)],
                 deeds: &[
+                    Rout {
+                        units: 3,
+                        by: Some(Melee),
+                        place: Place::TheirLand,
+                    },
                     Raid(3),
+                ],
+                prize: Prize::Gold { amount: 500 },
+            },
+        ],
+        [
+            Mission {
+                name: "Hold the gate to Italy",
+                why: "Whoever holds this town holds the road south. Take it, keep it, and wall your own side.",
+                history: "Swiss forces took Bellinzona, whose castles close the valley on the road to Milan, in 1500. The king of France accepted this by treaty in 1503. The people of the town became subjects of Uri, Schwyz and Nidwalden.",
+                site: &[Highland],
+                deeds: &[
+                    Take {
+                        aim: Aim::Heights,
+                        cities: 1,
+                        terms: Terms::Keep,
+                    },
+                    Fortify(1),
+                ],
+                prize: Prize::Building { building: Bank },
+            },
+            Mission {
+                name: "Hire out the pikes",
+                why: "Make your pikemen the soldiers every duke wants, then win his battle for him.",
+                history: "The Swiss put Massimiliano Sforza in power in Milan, and he was to pay them 40,000 ducats a year. In 1513 they beat a French army for him at Novara. He was a puppet duke, and the war was fought in his people’s country.",
+                site: &[Distant(5)],
+                deeds: &[
                     Muster {
                         class: Melee,
                         units: 2,
+                    },
+                    Rout {
+                        units: 4,
+                        by: Some(Melee),
+                        place: Place::AllyLand,
                     },
                 ],
                 prize: Prize::Gold { amount: 500 },
@@ -55,49 +113,30 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Bridge the gorge",
-                why: "Carry your road over the gorge, and the mountain towns are part of your country.",
-                history: "The road over the Gotthard crossed the Schöllenen Gorge by the Devil’s Bridge. In March 1608 a horse carrying the exiled Irish earl Hugh O’Neill’s money slipped in there. The horse was saved, but a search the next day did not find the money.",
-                site: &[Distant(4)],
-                deeds: &[Road, Grow(2), Link(2)],
-                prize: Prize::Building { building: Mill },
-            },
-            Mission {
-                name: "Hire out the pikes",
-                why: "Make your pikemen the soldiers every king wants, then send them abroad.",
-                history: "Swiss military contractors supplied soldiers for campaigns of fixed duration. French kings were early customers, and a company known as the Hundred Swiss guarded the king himself.",
-                site: &[Distant(5)],
-                deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
-                    Abroad { units: 3, turns: 7 },
-                ],
-                prize: Prize::Building { building: Bank },
-            },
-        ],
-        [
-            Mission {
-                name: "Mint the franc",
-                why: "Replace a muddle of local coins with one the whole country trusts.",
-                history: "Before Switzerland adopted a common currency in 1850, even bishops and abbeys had held the right to mint coins. Foreign money also circulated in many places.",
-                site: &[Provincial],
-                deeds: &[Build(Bank), Link(2), Treasury(490)],
-                prize: Prize::Building {
-                    building: University,
-                },
-            },
-            Mission {
                 name: "End the civil war",
                 why: "Win quickly and spare the losers, so the country can live together again.",
-                history: "In 1847 General Guillaume Henri Dufour forced Fribourg to surrender before federal troops advanced on Lucerne. He urged restraint during the Swiss civil war. Soldiers did very little looting.",
+                history: "In November 1847 General Dufour forced Fribourg to surrender, then Lucerne. Ninety-three people died, but he urged restraint and his soldiers did very little looting. The losing cantons stayed in the country, and some of their wishes shaped its new constitution.",
                 site: &[Frontier(4)],
-                deeds: &[Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken }, Veterans { level: 1, units: 3 }, Fortify(1)],
+                deeds: &[
+                    Take {
+                        aim: Aim::Heights,
+                        cities: 1,
+                        terms: Terms::Return,
+                    },
+                    Veterans { level: 1, units: 3 },
+                ],
                 prize: Prize::Units {
                     unit: Rifleman,
                     count: 2,
                 },
+            },
+            Mission {
+                name: "Mint the franc",
+                why: "Replace a muddle of local coins with one that your neighbours will accept too.",
+                history: "The franc has been the only Swiss currency since 1850. Before that, even bishops and abbeys had held the right to mint coins, and foreign money circulated in many places. In 1865 Switzerland, France, Belgium and Italy agreed common rules for their coins.",
+                site: &[Provincial],
+                deeds: &[Build(Bank), Friends(2), Treasury(490)],
+                prize: Prize::Building { building: Factory },
             },
         ],
         [
@@ -106,25 +145,48 @@ pub(super) const TREE: Tree = Tree {
                 why: "Cut a railway through the mountains that have always stood in your way.",
                 history: "In 1875 the miners under the Gotthard went on strike, and police killed several of them. The rest worked on through dynamite fumes, dust and disease. In February 1880 the crews from north and south broke through to each other inside the mountain.",
                 site: &[Highland, Distant(5)],
-                deeds: &[Wonder(None), Improve(Mine, 1)],
-                prize: Prize::Building { building: Factory },
+                deeds: &[Wonder(None), Link(2)],
+                prize: Prize::Building {
+                    building: StockExchange,
+                },
             },
             Mission {
-                name: "Master the watch",
-                why: "Turn a poor mountain town into the workshop that keeps the world’s time.",
-                history: "After fires in the Jura, La Chaux-de-Fonds and Le Locle laid out parallel strips of houses and workshops. Watchmaking sustained both towns on land poorly suited to farming.",
-                site: &[Small(10), Provincial],
-                deeds: &[Build(Factory), Grow(2), Work(Gold, 7)],
-                prize: Prize::Gold { amount: 800 },
+                name: "Fight for a second home",
+                why: "You have friends across the border. Go and fight beside them when they are invaded.",
+                history: "Thousands of Swiss volunteers fought for France in the First World War, and about 2,900 of them died. The writer Blaise Cendrars, born in Switzerland, served in the Foreign Legion. In September 1915 he lost his right arm in an attack in Champagne.",
+                site: &[Provincial],
+                deeds: &[
+                    Abroad { units: 3, turns: 6 },
+                    Rout {
+                        units: 3,
+                        by: Some(Melee),
+                        place: Place::AllyLand,
+                    },
+                ],
+                prize: Prize::Units {
+                    unit: Howitzer,
+                    count: 1,
+                },
             },
         ],
         [
             Mission {
                 name: "Man the mountain forts",
                 why: "Make the Alps so costly to storm that no army thinks you are worth it.",
-                history: "In July 1940, with the Axis powers all around, General Henri Guisan gathered his commanders on the Rütli meadow. The army, he told them, would make its stand in the Alps. That left the people of the lowlands unprotected.",
-                site: &[Distant(5)],
-                deeds: &[Fortify(2), Link(2), Garrison { units: 3, turns: 8 }],
+                history: "In May and June 1940 Swiss pilots and gunners fought aircraft, mostly German, that crossed the border. Under German pressure General Guisan then banned air combat. In July he ordered the army into the Alps, which left the people of the lowlands unprotected.",
+                site: &[Highland, Distant(5)],
+                deeds: &[
+                    Fortify(2),
+                    Rout {
+                        units: 3,
+                        by: None,
+                        place: Place::Home,
+                    },
+                    Muster {
+                        class: Ranged,
+                        units: 2,
+                    },
+                ],
                 prize: Prize::Units {
                     unit: Artillery,
                     count: 1,
@@ -132,10 +194,10 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Care for the wounded",
-                why: "Persuade every army to treat a wounded enemy like one of its own.",
-                history: "In 1864 a committee in Geneva, now the Red Cross, persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem.",
+                why: "Send money into a war that is not yours, and see that the wounded are cared for.",
+                history: "In 1864 a Geneva committee, now the Red Cross, persuaded governments that armies must care for wounded soldiers of either side. In the First World War its agency traced prisoners and wrote to their families. Its staff and volunteers filled in seven million cards.",
                 site: &[Provincial, Small(12)],
-                deeds: &[Gift(450), Build(University), Work(Food, 8)],
+                deeds: &[Subsidy(400), Work(Food, 6)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -146,42 +208,39 @@ pub(super) const TREE: Tree = Tree {
                 name: "Hold the world’s gold",
                 why: "Be so rich and so well defended that your rivals bank with you.",
                 history: "In the Second World War the Swiss National Bank took in gold from both sides and kept accounts for other countries. It bought Germany’s gold until 1945. A Swiss inquiry found that much of it was looted, some from victims of the concentration camps.",
-                site: &[Distant(5)],
-                deeds: &[GreatDeed, Road, Garrison { units: 4, turns: 8 }],
+                site: &[Highland],
+                deeds: &[GreatDeed, Garrison { units: 4, turns: 8 }],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
             },
             Mission {
-                name: "Dam the high valley",
-                why: "Wall in a valley of snowmelt, and light the cities far below it.",
-                history: "Some 3,000 workers from the Valais, Italy and beyond built the Grande Dixence dam, 285 metres high. They worked seven days a week and shared beds in huts. One of them, Jean-Luc Godard, spent his wages on a film about it.",
-                site: &[Distant(5)],
-                deeds: &[Build(Factory), Link(2), Grow(3)],
-                prize: Prize::Building {
-                    building: StockExchange,
-                },
-            },
-        ],
-        [
-            Mission {
                 name: "Become the crossroads",
                 why: "Run the deepest line under the Alps, and Europe’s traffic goes your way.",
                 history: "The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino.",
-                site: &[Highland, Distant(6)],
-                deeds: &[Link(4), Improve(Mine, 2), Grow(4)],
+                site: &[Provincial],
+                deeds: &[Link(3), Work(Gold, 6)],
                 prize: Prize::Gold { amount: 1200 },
             },
+        ],
+        [
             Mission {
                 name: "Give the world the Web",
                 why: "The whole world trusts you. Pay for its best science, then give the answers away.",
                 history: "Tim Berners-Lee, a British scientist, invented the World Wide Web in 1989 at CERN, the physics laboratory near Geneva, so that researchers could share their work. In April 1993 CERN put the software in the public domain, free for anyone to use.",
                 site: &[Provincial],
-                deeds: &[Build(ResearchLab), Work(Science, 8), Treasury(840)],
-                prize: Prize::Units {
-                    unit: HunterKiller,
-                    count: 3,
+                deeds: &[Build(ResearchLab), Gift(700), Work(Science, 6)],
+                prize: Prize::Building {
+                    building: AirDefence,
                 },
+            },
+            Mission {
+                name: "Stand between two armies",
+                why: "Kings once hired your soldiers to fight. Now send them abroad to watch over a truce.",
+                history: "An armistice stopped the fighting in Korea in 1953. Switzerland sent about 150 soldiers to help supervise it. Five Swiss officers are still there beside five Swedes, although North Korea has refused to recognise their commission since 1995.",
+                site: &[Provincial],
+                deeds: &[Abroad { units: 2, turns: 8 }, Friends(2)],
+                prize: Prize::Gold { amount: 3000 },
             },
         ],
     ],

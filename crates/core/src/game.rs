@@ -43,6 +43,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             power_history: Vec::new(),
             decadence_percent: 0,
             missions: Default::default(),
+            mission_cities: Default::default(),
             great_work_completed: None,
             great_work_holder: None,
             faction_goal_done: false,

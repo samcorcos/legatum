@@ -6,19 +6,19 @@ In the order of the tree, two missions for each Age.
 
 ### Guard the steppe edge
 
-The forts along the Irpin, Stuhna, Trubizh and Sula, and their purpose against the Pechenegs, are in [Encyclopedia of Ukraine, Volodymyr the Great](https://www.encyclopediaofukraine.com/display.asp?linkpath=pages%5CV%5CO%5CVolodymyrtheGreat.htm).
+The forts along the Irpin, Stuhna, Trubizh and Sula, and their purpose against the Pechenegs, are in [Encyclopedia of Ukraine, Volodymyr the Great](https://www.encyclopediaofukraine.com/display.asp?linkpath=pages%5CV%5CO%5CVolodymyrtheGreat.htm). The rout of the Pechenegs at Kyiv in 1037 is in [Encyclopedia of Ukraine, Yaroslav the Wise](https://www.encyclopediaofukraine.com/display.asp?linkpath=pages%5CY%5CA%5CYaroslavtheWise.htm).
 
-**Disputed or uncertain** Russia and Ukraine both trace their history to this state. The card says where its capital is today and uses the Ukrainian form of the prince’s name; Russians call him Vladimir.
+**Disputed or uncertain** Russia and Ukraine both trace their history to this state. The card says where its capital is today and uses the Ukrainian forms of the names. The battle is also dated 1036.
 
-**Trade-off** Feed a small outpost, then take two of its people away again as soldiers.
+**Trade-off** Wall a border town and wait there for a fight.
 
 ### Win the fur trade
 
-The fence, the night rule, the bathhouse and the demand for wax are in [Peterhof, Novgorod](https://en.wikipedia.org/wiki/Peterhof_%28Novgorod%29). The fine for swearing is in [Gateway to Russia, German merchants in Novgorod](https://gw2ru.com/business/3706-german-merchants-old-russia-novgorod). The wider trade is in [Graumann and Affeldt, section I.5](https://files.eric.ed.gov/fulltext/EJ1254991.pdf#page=6).
+The journeys to the Urals in the twelfth and thirteenth centuries and the tribute in furs from local peoples are in [Brodnikov and Podalko, Aoyama Journal 106 (2021)](https://www.sipec.aoyama.ac.jp/uploads/03/%5B217-236%5D.pdf). The furs, wax and honey sold to the Hansa are in [Encyclopedia of Russian History, Hanseatic League](https://encyclopedia.com/history/modern-europe/german-history/hanseatic-league).
 
-**Disputed or uncertain** The rules changed over the centuries. The card does not date them.
+**Disputed or uncertain** Novgorod was then a state of its own. Moscow took it in 1478.
 
-**Trade-off** Open your borders and save Gold while rivals arm.
+**Trade-off** Send a unit eight tiles into the unknown and back while the city builds a Market.
 
 ## Medieval Age
 
@@ -32,81 +32,83 @@ Yermak the Cossack chieftain, his conquest and the legend of the tsar’s armour
 
 ### Take Kazan by river
 
-The logs cut near Uglich, the journey down the Volga and the four weeks are in [William Brumfield, Sviyazhsk](https://www.rbth.com/arts/2015/08/21/sviyazhsk_ivan_the_terribles_fortress_on_the_volga_48675.html). The fall of Kazan in 1552 is in [Encyclopedia of Russian History, Kazan](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/kazan).
+The logs cut upriver, the journey down the Volga and the four weeks are in [William Brumfield, Sviyazhsk](https://www.rbth.com/arts/2015/08/21/sviyazhsk_ivan_the_terribles_fortress_on_the_volga_48675.html). The conquest of 1552 and the end of the khanate are in [Encyclopedia of Russian History, Kazan](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/kazan).
 
-**Disputed or uncertain** Uglich and Kazan are not disputed. Accounts differ on how much timber was cut on the spot.
+**Disputed or uncertain** Accounts differ on how much timber was cut on the spot.
 
-**Trade-off** Take a rival city from a border town that must raise two fresh units and still grow.
+**Trade-off** Wall a border town, then take a river city and keep it, which turns its neighbours against you.
 
 ## Renaissance Age
 
-### Raise a city on a marsh
+### Win back Moscow
 
-The date and the island are in [State Museum of the History of St Petersburg](https://spbmuseum.ru/themuseum/museum_complex/peterpaul_fortress/ppk.php?lang_ui=en). The conscripts are in [Encyclopedia of Russian History, Peter and Paul Fortress](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/peter-and-paul-fortress).
+Minin the butcher, the money raised in Nizhny Novgorod in late 1611, Pozharsky’s command, the siege and the surrender of 27 October 1612 are in [Chester Dunning, Encyclopedia of Russian History, Time of Troubles](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/time-troubles).
 
-**Trade-off** Pay for stronger Walls far from home and raise two units without stopping the city’s growth.
+**Disputed or uncertain** Dates differ by ten days between the old and new calendars. Cossacks fought beside the townsmen’s army.
+
+**Trade-off** Three foot units cost a far town three people, and then you must hold the city for five turns.
 
 ### Arm the runaways
 
-The runaways and their raids are in [Encyclopedia of Russian History, Cossacks](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/cossacks). The land, the tax exemption and the mounted service are in [1914-1918 Online, Cossacks, p. 1](https://encyclopedia.1914-1918-online.net/article/cossacks/?format=pdf#page=1).
+The runaways and their raids are in [Bruce W. Menning, Encyclopedia of Russian History, Cossacks](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/cossacks). The siege from 21 April to 18 June 1637 is in [Sinan Yüksel, Don Cossacks’ Invasion of Azov](https://dergipark.org.tr/en/download/article-file/781291). The destroyed garrison is in [Caucasian Knot, Azov sitting](https://amp.eng.kavkaz-uzel.eu/articles/871). The tsar’s order of 1642 and his reason are in [Michael Romanov](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/michael-romanov-russia-1596-1645-ruled-1613-1645).
 
-**Disputed or uncertain** Cossacks came from many peoples, not only from runaway peasants. The card says many of the first.
+**Disputed or uncertain** Cossacks came from many peoples, not only from runaways. The tsar denied any part in the attack but sent the Cossacks money and ammunition, as Yüksel shows.
 
-**Trade-off** Three riders cost a border town three people, and raiding brings the enemy back to it.
+**Trade-off** Three riders cost a border town three people, and the port they take must be given back.
 
 ## Industrial Age
 
-### Open the road to Irkutsk
+### Raise a city on a marsh
 
-The food, rest and horses are in [Taltsy Museum, Post station](https://talci-irkutsk.ru/pochtovaya-stantsiya). The arrival at Irkutsk on 21 January 1827, the paper she signed, and the shackles of Sergey Volkonsky, whom she had married,, are in [Maria Volkonskaya](https://en.wikipedia.org/wiki/Maria_Volkonskaya).
+The date and the island are in [State Museum of the History of St Petersburg](https://spbmuseum.ru/themuseum/museum_complex/peterpaul_fortress/ppk.php?lang_ui=en). The conscripts are in [Encyclopedia of Russian History, Peter and Paul Fortress](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/peter-and-paul-fortress). The Swedish attacks of 1704, 1705 and 1708 are in [Boris Egorov, Gateway to Russia](https://www.gw2ru.com/history/2530-how-swedes-tried-to-wipe-spb/amp).
 
-**Disputed or uncertain** The museum describes stations near Lake Baikal in the nineteenth century, not a station she is known to have used.
+**Disputed or uncertain** Gateway to Russia is a Russian state outlet. Some histories call the river crossing of 1708 a Swedish victory, but the city was not taken.
 
-**Trade-off** A small far town needs a road and a Market before it can pay for either.
+**Trade-off** Pay for stronger Walls on a coast near a rival, and fight there while the city grows.
 
 ### Outlast Napoleon
 
-The unanswered messages, the fresh troops and the camp are in [History of War, Battle of Vinkovo or Tarutino](https://www.historyofwar.org/articles/battles_vinkovo.html). The loss of the city and Napoleon’s stay from 14 September to 19 October are in [French occupation of Moscow](https://en.wikipedia.org/wiki/French_occupation_of_Moscow). The trenches and the River Nara are in [Military Historical Museum of Artillery](https://museum-artillery.ru/en/main-exposition/the-history-of-the-engineers-up-to-1917.html).
+The entry on 14 September, the unanswered messages, the camp at Tarutino and the departure on 19 October with about 95,000 men are in [History of War, Battle of Vinkovo or Tarutino](https://www.historyofwar.org/articles/battles_vinkovo.html). The November storm, the stragglers lost at the Berezina and the 4,000 troops who reached Prussia are in [EBSCO, Battle of the Berezina River](https://www.ebsco.com/research-starters/military-history-and-science/battle-berezina-river).
 
-**Disputed or uncertain** Historians still argue over who set fire to Moscow. The card leaves the fire out.
+**Disputed or uncertain** Counts of the survivors differ widely, so the card says most. Historians still argue over who set fire to Moscow. The card leaves the fire out.
 
-**Trade-off** Pull three veterans off the front and hold four units still for seven turns at a river town.
+**Trade-off** Let five enemy units come within reach of your own city before you destroy them.
 
 ## Machine Age
 
-### Open village schools
-
-The councils and their schools and hospitals are in [Encyclopedia of Russian History, Zemstvo](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/zemstvo). Chekhov’s election, the three schools and the bread and salt are in the biographical sketch in [Letters of Anton Chekhov, tr. Garnett](https://www.gutenberg.org/cache/epub/6408/pg6408.txt).
-
-**Disputed or uncertain** The reform covered only parts of European Russia, and the vote was weighted towards landowners.
-
-**Trade-off** Give a small town a Zemstvo and a University while it grows by three.
-
 ### Cross Siberia by rail
 
-Nicholas at Vladivostok on 31 May 1891 is in [Russian Life, Siberia’s Iron Road](https://www.russianlife.com/magazine/may-june-2001/siberias-iron-road). The wheelbarrow and the 2.5 million who moved between 1895 and 1916 are in [Encyclopedia of Russian History, Trans-Siberian Railway](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/trans-siberian-railway).
+The start at Vladivostok on 31 May 1891, the exiles and convicts, the last bridge in 1916 and the 2.5 million who moved between 1895 and 1916 are in [Encyclopedia of Russian History, Trans-Siberian Railway](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/trans-siberian-railway).
 
 **Disputed or uncertain** Settlers had other reasons to go besides the railway.
 
-**Trade-off** Join four cities by road and farm the land where a rival can cut the line.
+**Trade-off** Join four cities by road from the far end, then spare a unit to travel the line.
+
+### Lay rails to the oasis
+
+The camels lost in 1879, the railway begun for Skobelev’s campaign and the thirteen miles laid by the end of 1880 are in [Skrine and Ross, The Heart of Asia (1899), pp. 289 to 306](https://www.gutenberg.org/cache/epub/57750/pg57750-images.html). The storming and the massacre of 8,000 Turkmen, “women and children included”, are in [Alexander Morrison, The Russian Conquest of Central Asia, Cambridge](https://www.cambridge.org/core/books/russian-conquest-of-central-asia/harder-you-hit-them-the-longer-they-will-be-quiet-afterwards-the-conquest-of-transcaspia-186985/C65DAA624D1ABC738E541533DDC63EAF).
+
+**Disputed or uncertain** Russian officers denied killing women and children on purpose. About 6,500 more are said to have died inside the fort. [Radio Free Europe, Geok Tepe](https://www.rferl.org/a/qishloq-ovozi-turkmenistan-geok-tepe-massacre-memory-day/26789027.html). The storming is dated 12 January in the old calendar, 24 January in the new.
+
+**Trade-off** Join a far town by road first, then take a city and keep it, which turns its neighbours against you.
 
 ## World War Age
 
-### Move the factories east
-
-More than 1,500 plants of military importance went to the Urals, Siberia and Central Asia: [Evacuation in the Soviet Union](https://en.wikipedia.org/wiki/Evacuation_in_the_Soviet_Union). The figure of 1,523 large enterprises is in [Seventeen Moments in Soviet History, Wartime Evacuation](https://soviethistory.msu.edu/1943/wartime-evacuation/). Equipment installed “under open skies, even before the factory walls were built” is in [Stockholm School of Economics, The southern Urals](https://www.hhs.se/news/site-publications/2021/the-southern-urals-as-a-touchstone-for-soviet-wartime-performance/). The merger at Chelyabinsk, the nickname and the 18,000 tanks are in [Chelyabinsk Tractor Plant](https://en.wikipedia.org/wiki/Chelyabinsk_Tractor_Plant).
-
-**Disputed or uncertain** The Soviet Union was more than Russia, and many of the plants came from Ukraine and the Baltic republics.
-
-**Trade-off** Build the Factory in the wrong place on purpose, and take three people from the town that has to run it.
-
 ### Hold the ruined city
 
-The “hugging” tactic, the civilians found in the basement of Pavlov’s House, and the estimates of the dead are in [Battle of Stalingrad](https://en.wikipedia.org/wiki/Battle_of_Stalingrad). The raid that killed 40,000 civilians and the fight for every house are in [History of War, Stalingrad](https://www.historyofwar.org/articles/battles_stalingrad.html).
+The fight for every house, the raid that killed 40,000 civilians, the armies that met on 23 November 1942, the 220,000 men trapped and the surrender of 2 February 1943 are in [History of War, Stalingrad](https://www.historyofwar.org/articles/battles_stalingrad.html). The civilians found in the basement of Pavlov’s House are in [Battle of Stalingrad](https://en.wikipedia.org/wiki/Battle_of_Stalingrad).
 
-**Disputed or uncertain** Estimates of the dead from the August bombing run from 955 in Soviet reports to 70,000, so the card says “may have”.
+**Disputed or uncertain** Estimates of the dead from the August bombing run from 955 in Soviet reports to 70,000, so the card says “may have”. Estimates of the men trapped run higher too.
 
-**Trade-off** Make a border city the place where the enemy comes, and win four fights there.
+**Trade-off** Put four units round a lost city and still have the strength to take and hold it.
+
+### Bring the banners home
+
+The parade of 24 June 1945 and the 200 or so German standards thrown down at Lenin’s Mausoleum are in [Russia Beyond, The mightiest Victory Parade](https://www.rbth.com/history/332358-mightiest-victory-parade-in-world/amp). The capture of the city between April and May, and the estimate of 100,000 girls and women raped by Soviet soldiers in Berlin, are in [German History in Documents and Images](https://germanhistorydocs.org/en/nazi-germany-1933-1945/female-survival-in-berlin-in-april-1945-retrospective-account-1950s.pdf).
+
+**Disputed or uncertain** Russia Beyond is a Russian state outlet. Estimates of the number raped differ, and some for the whole of Germany reach two million.
+
+**Trade-off** March on a capital, then make Peace while the unit that took it is still alive to come home.
 
 ## Modern Age
 
@@ -116,7 +118,7 @@ The cabin, the bunkhouses and the new name are in [Pritvits, Science First Hand]
 
 **Disputed or uncertain** The writer worked for Lavrentyev for years and remembers him warmly.
 
-**Trade-off** A small far town gets the Research Lab a bigger city could use, and must still grow by four.
+**Trade-off** A small far town gets the Research Lab a bigger city could use, and works for science while it must still grow.
 
 ### Put a man in orbit
 
@@ -128,13 +130,13 @@ The date, the secret site at Baikonur, Anna Takhtarova and her granddaughter, an
 
 ## Future Age
 
-### Lay a second line east
+### Break ice to the Pole
 
-The prisoners, the revival of March 1974, the fear of a Chinese attack, the spike when “less than a third” of the line worked and the declared completion of 1991 are in [Seventeen Moments in Soviet History, BAM](https://seventeenmoments.web.illinois.edu/1980-2/bam/).
+The departure from Murmansk on 9 August 1977, the Pole on 17 August, the return on 22 August and the 1,200 miles through multi-year ice are in [Russian Geographical Society, We have come to the Pole](https://rgo.ru/en/activity/redaction/news/we-have-come-pole-45-years-ago-icebreaker-arktika-was-the-first-to-reach-earth-s-northernmost-point/).
 
-**Disputed or uncertain** The line was declared complete in 1991. Its longest tunnel opened only in 2003.
+**Disputed or uncertain** American submarines had been there earlier, first under the ice in 1958. Arktika was the first ship on the surface.
 
-**Trade-off** The far town must grow by four while four of its people leave to guard the line.
+**Trade-off** Send one unit fourteen tiles out and back while the port builds a Research Lab.
 
 ### Shake hands in orbit
 
@@ -142,10 +144,10 @@ The docking, the handshake and the changed labels are in [NASA, Historic Handsha
 
 **Disputed or uncertain** Nothing in the card is disputed.
 
-**Trade-off** Open your borders to two rivals and hand 490 Gold to people you are racing.
+**Trade-off** Open your borders to two rivals and fight nobody for ten turns at the end of the game.
 
 ## Three weakest missions
 
-- **Win the fur trade** is ordinary trade, and only the treaty makes it awkward.
-- **Lay a second line east** asks for a defended route but cannot tell it from the first railway.
+- **Bring the banners home** sends the unit back to your capital, but no city in the game remembers what soldiers did there. Only the card says it.
 - **Put a man in orbit** takes any world wonder, because none in the game is Russian.
+- **Win back Moscow**, **Outlast Napoleon** and **Hold the ruined city** all name a lost city. A player who has lost none is sent to the nearest rival city.

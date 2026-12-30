@@ -420,7 +420,7 @@ impl Planner<'_> {
             .flat_map(|m| {
                 m.targets
                     .iter()
-                    .filter(|t| t.owner == v.me)
+                    .filter(|t| v.same_team(v.me, t.owner))
                     .map(|t| (t.city, v.team_of(m.player)))
             })
             .collect()
@@ -454,9 +454,8 @@ impl Planner<'_> {
 
     /// Whether a mission asks us to give `city` back.
     pub(crate) fn mission_returns(&self, city: CityId) -> bool {
-        named(self.view()).any(|(_, t, terms)| {
-            t.city == city && t.taken.is_some() && terms == Terms::Return
-        })
+        named(self.view())
+            .any(|(_, t, terms)| t.city == city && t.taken.is_some() && terms == Terms::Return)
     }
 
     /// Whether a mission asks us to keep `city`.
@@ -465,9 +464,17 @@ impl Planner<'_> {
             .any(|(_, t, terms)| t.city == city && t.taken.is_some() && terms == Terms::Keep)
     }
 
-    /// The Gold a mission still wants from a Peace.
+    /// The Gold a mission under way wants from a Peace. The whole of it, as the card says: what
+    /// is still missing is private, and an offer would give it away.
     pub(crate) fn mission_tribute(&self) -> i32 {
-        self.mission_need(|d| matches!(d, Deed::Tribute(_)))
+        if !self.plays_missions() {
+            return 0;
+        }
+        active(self.view())
+            .filter(|(_, d, p)| !p.done && matches!(d, Deed::Tribute(_)))
+            .map(|(_, _, p)| p.need)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Whether giving Gold to `team` counts for a `Subsidy`: it is at War, and we are at Peace
@@ -601,9 +608,7 @@ impl Planner<'_> {
                             .enemy_units
                             .iter()
                             .filter(|u| {
-                                u.military
-                                    && !u.owner.is_barbarian()
-                                    && u.pos.distance(c.pos) <= r
+                                u.military && !u.owner.is_barbarian() && u.pos.distance(c.pos) <= r
                             })
                             .count() as i32
                     };
@@ -626,7 +631,12 @@ impl Planner<'_> {
                         return None;
                     }
                     let each = if matches!(d, Deed::Raid(_)) { 6 } else { 2 };
-                    each * n + if self.active_war_teams().is_empty() { 40 } else { 10 }
+                    each * n
+                        + if self.active_war_teams().is_empty() {
+                            40
+                        } else {
+                            10
+                        }
                 }
                 Deed::Tribute(_) => {
                     if self.active_war_teams().is_empty() {
@@ -1034,8 +1044,13 @@ impl Planner<'_> {
                         .iter()
                         .zip(&m.deeds)
                         .any(|(d, p)| {
-                            matches!(d, Deed::Rout { place: Place::Home, .. })
-                                && !p.done
+                            matches!(
+                                d,
+                                Deed::Rout {
+                                    place: Place::Home,
+                                    ..
+                                }
+                            ) && !p.done
                                 && (p.have > 0
                                     || m.since.is_some_and(|t| v.turn.saturating_sub(t) < 20))
                         });
@@ -1408,7 +1423,8 @@ impl Planner<'_> {
     /// Spare Gold finishes what a mission waits for: one purchase a turn, the slowest first.
     pub(crate) fn mission_buys(&mut self) {
         if self.no_gold()
-            || self.mission_need(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_) | Deed::Treasury(_)))
+            || self
+                .mission_need(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_) | Deed::Treasury(_)))
                 > 0
         {
             return;
@@ -1461,7 +1477,10 @@ impl Planner<'_> {
                     Deed::Voyage(n) if out <= n + 2 => out,
                     _ => -out,
                 };
-                ((been(u).map_or(0, |b| b.len()), far, std::cmp::Reverse(u.id)), u)
+                (
+                    (been(u).map_or(0, |b| b.len()), far, std::cmp::Reverse(u.id)),
+                    u,
+                )
             })
             .max_by_key(|(key, _)| *key)
             .or_else(|| {

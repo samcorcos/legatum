@@ -52,11 +52,7 @@ pub enum Deed {
     Friends(i32),
     /// Your army takes rival cities the game names when the mission begins (`targets`), and does
     /// with them what the terms say. At most one in a mission.
-    Take {
-        aim: Aim,
-        cities: u8,
-        terms: Terms,
-    },
+    Take { aim: Aim, cities: u8, terms: Terms },
     /// At the end of one turn, military units on this many of the land tiles beside a city `Take`
     /// names, or on all of them if there are fewer. A city taken without it is not counted.
     Ring(i32),

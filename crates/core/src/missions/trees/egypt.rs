@@ -4,49 +4,60 @@ use crate::types::UnitKind;
 
 pub(super) const TREE: Tree = Tree {
     title: "The gift of the river",
-    ambition: "Every loaf can feed a family or raise a wall, never both. What will Egypt go hungry for?",
+    ambition: "Every loaf can feed a family or an army, never both. What will Egypt fight for, and what will it give back?",
     missions: [
         [
             Mission {
-                name: "Feed the starving south",
-                why: "Open your grain stores to strangers, and your name will outlive the famine.",
-                history: "Ankhtifi governed a province in the south. In his tomb he wrote that Upper Egypt was so hungry people ate their children, while his own towns had grain to give away. Historians argue over how far to believe him.",
-                site: &[Provincial, Small(4)],
-                deeds: &[Build(Granary), Grow(2), Gift(100)],
+                name: "Bring home the myrrh",
+                why: "Send someone to the far coast, and plant what they bring back in your own fields.",
+                history: "Hatshepsut, a woman who ruled as pharaoh, sent ships to Punt, a land historians still cannot place for certain. They came home with thirty-one living myrrh trees. The trees were set in the ground in Egypt for the god Amun.",
+                site: &[Provincial],
+                deeds: &[Voyage(9), Improve(Farm, 2)],
+                prize: Prize::Building {
+                    building: Roadworks,
+                },
+            },
+            Mission {
+                name: "Rush the narrow pass",
+                why: "They expect you on the easy road. Come through the pass and shoot them down outside.",
+                history: "Thutmose III’s officers warned him against a narrow pass on the way to Megiddo. He led the army through it himself and won outside the city. His men stopped to plunder, so they had to wall the city in and besiege it.",
+                site: &[Frontier(5)],
+                deeds: &[
+                    Rout {
+                        units: 3,
+                        by: Some(Ranged),
+                        place: Place::TheirLand,
+                    },
+                    Encamp { units: 3, turns: 5 },
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::Archer,
                     count: 2,
                 },
             },
-            Mission {
-                name: "Pay the tomb builders",
-                why: "The men who cut your tombs are hungry. Feed their village before they walk out.",
-                history: "The men who cut the pharaohs’ tombs lived together in one village. When Ramesses III’s officials left them without grain, they walked past the guards shouting that they were hungry. A papyrus records it: the first strike we know of.",
-                site: &[Provincial, Small(3)],
-                deeds: &[Build(Library), Grow(2), Treasury(100)],
-                prize: Prize::Building {
-                    building: Roadworks,
-                },
-            },
         ],
         [
             Mission {
-                name: "Watch the desert road",
-                why: "Build a fort at the frontier, and nobody comes near without your knowing.",
-                history: "From forts on the upper Nile, officers wrote to Thebes about everyone who came near. One patrol reported the tracks of 32 men and three donkeys at the edge of the desert.",
-                site: &[Frontier(4)],
-                deeds: &[Fortify(0), Rout { units: 2, by: None, place: Place::Home }],
-                prize: Prize::Units {
-                    unit: UnitKind::Cataphract,
-                    count: 2,
-                },
+                name: "Pay the tomb builders",
+                why: "The men who cut your tomb are hungry. Keep pay ready, or they will walk out again.",
+                history: "The men who cut the pharaohs’ tombs lived together in one village. When Ramesses III’s officials left them without grain, they walked past the guards shouting that they were hungry. A papyrus records it: the first strike we know of.",
+                site: &[Capital],
+                deeds: &[GreatDeed, Treasury(100)],
+                prize: Prize::Building { building: Mill },
             },
             Mission {
-                name: "Farm the Fayum",
-                why: "Send people who know farming to new land, and it will feed the river towns.",
-                history: "King Ptolemy II gave his finance minister a huge estate in the Fayum, a low green basin west of the Nile. In 257 BC farmers brought in from Heliopolis wrote to him that many mistakes had been made, because nobody there had experience of farming.",
-                site: &[Distant(5)],
-                deeds: &[Road, Build(Mill), Grow(2)],
+                name: "Make peace with Hatti",
+                why: "You cannot break them. Win a city, give it back, and make a friend of an old enemy.",
+                history: "Ramesses II fought the Hittites of Hatti for years and stormed their city of Deper, but never broke their power. In his twenty-first year he signed a treaty. Each side promised to respect the other’s land and help it against attack.",
+                site: &[Frontier(5)],
+                deeds: &[
+                    Take {
+                        aim: Aim::Heights,
+                        cities: 1,
+                        terms: Terms::Return,
+                    },
+                    Friends(1),
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::Knight,
                     count: 1,
@@ -64,16 +75,19 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Raise the river regiment",
-                why: "Train riders who can ruin an invader’s supplies. Then watch your own back.",
-                history: "Sultan al-Salih Ayyub bought slaves, freed them as soldiers and housed them on a Nile island. In 1250 they helped defeat a crusade. Officers then killed his heir, the new sultan, and chose a woman to rule, Shajar al-Durr, once a slave herself.",
+                why: "An army nobody has beaten is coming. Train riders who can meet it in the open.",
+                history: "Sultan al-Salih Ayyub bought slaves, trained them as cavalry, freed them and housed them on a Nile island. In 1260 Egypt’s Mamluk horsemen beat a Mongol army at Ain Jalut in Galilee. By then such former slaves ruled Egypt themselves.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Muster {
                         class: Mounted,
                         units: 2,
                     },
-                    Veterans { level: 1, units: 3 },
-                    Raid(2),
+                    Rout {
+                        units: 4,
+                        by: Some(Mounted),
+                        place: Place::Anywhere,
+                    },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
@@ -83,68 +97,89 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Carry the Nile to port",
-                why: "A great port cannot live on salt water. Bring it the river and the grain boats.",
-                history: "To bring Alexandria food and fresh water from the Nile, Muhammad Ali conscripted perhaps 300,000 peasants. Estimates of the casualties run from 12,000 to 100,000. Within twenty years sand had almost choked the canal.",
-                site: &[Distant(5), Coastal],
-                deeds: &[Link(2), Build(Bank), Grow(4)],
+                name: "Walk a giraffe to Paris",
+                why: "You want a great power’s favour. Send a present its people will talk about for years.",
+                history: "Muhammad Ali, who ruled Egypt for the Ottoman sultan, wanted French help to modernise it. In 1826 he sent King Charles X a giraffe caught in Sudan. She walked nearly 900 kilometres from Marseille to Paris, and crowds came to see her.",
+                site: &[Provincial],
+                deeds: &[Gift(200), Abroad { units: 1, turns: 4 }],
+                prize: Prize::Building { building: Bank },
+            },
+            Mission {
+                name: "Let them into the town",
+                why: "They think the open gate is a welcome. Let them in, and close the streets behind them.",
+                history: "In 1807 British troops entered Rosetta, in the Nile Delta, without a fight. Once they were spread through the narrow streets, the garrison fired from the windows and roofs. The British lost 185 dead, whose heads were shown on stakes in Cairo.",
+                site: &[Provincial, Small(7)],
+                deeds: &[
+                    Rout {
+                        units: 3,
+                        by: None,
+                        place: Place::Home,
+                    },
+                    Grow(2),
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::FieldCannon,
                     count: 1,
                 },
             },
-            Mission {
-                name: "Drill the farmers",
-                why: "Turn a farming town into an army, and never fear your neighbours again.",
-                history: "Muhammad Ali filled his new army with peasants taken from their fields. Some pulled out their front teeth so they could not load a musket. He ruled that they could use the others.",
-                site: &[Distant(5), Small(7)],
-                deeds: &[Grow(3), Garrison { units: 4, turns: 7 }],
-                prize: Prize::Building { building: Bank },
-            },
         ],
         [
-            Mission {
-                name: "Rescue the old kings",
-                why: "Robbers are emptying the royal tombs. Bring the kings somewhere safe.",
-                history: "Robbers looted many royal tombs near Luxor. Some three thousand years ago priests moved the mummies to one hidden shaft to keep them safe. In 1881 a steamer took more than fifty of them to Cairo.",
-                site: &[Distant(5)],
-                deeds: &[Build(University), Grow(3), Garrison { units: 3, turns: 8 }],
-                prize: Prize::Building {
-                    building: StockExchange,
-                },
-            },
             Mission {
                 name: "Dig the Suez Canal",
                 why: "Join two seas, and the ships of the world will pay to pass through your land.",
                 history: "At first the government forced tens of thousands of peasants to dig with picks and shovels. A new ruler, Ismail, banned that in 1863, and steam shovels and dredgers took over. The canal opened in 1869.",
                 site: &[Provincial],
                 deeds: &[Wonder(Some(SuezCanal)), Grow(2)],
+                prize: Prize::Building {
+                    building: StockExchange,
+                },
+            },
+            Mission {
+                name: "Drill the farmers",
+                why: "Turn a farming town into an army, and hold a port between you and your enemy.",
+                history: "Muhammad Ali took peasants from their fields for his army. Some pulled out their front teeth so they could not load a musket. His son Ibrahim stormed the port of Acre in 1832, but European powers made him leave Syria in 1840.",
+                site: &[Provincial, Small(8)],
+                deeds: &[
+                    Grow(3),
+                    Take {
+                        aim: Aim::Port,
+                        cities: 1,
+                        terms: Terms::Hold(6),
+                    },
+                ],
                 prize: Prize::Units {
-                    unit: UnitKind::Rifleman,
-                    count: 2,
+                    unit: UnitKind::Howitzer,
+                    count: 1,
                 },
             },
         ],
         [
             Mission {
-                name: "Take back the canal",
-                why: "You dug it and others own it. Seize its offices and keep the ships moving.",
-                history: "In 1956 teams listened to President Nasser on the radio, waiting for the name of the man who built the Suez Canal. It was their signal to seize the canal company’s offices. Most foreign pilots left, but ships kept moving.",
-                site: &[Distant(5)],
-                deeds: &[Garrison { units: 3, turns: 8 }, Link(2), Grow(4)],
-                prize: Prize::Units {
-                    unit: UnitKind::Tank,
-                    count: 1,
+                name: "Lift the temples",
+                why: "A new lake will drown them. Bring in a road, move them, and thank those who helped.",
+                history: "A new dam was about to drown the temples of Abu Simbel. Workers laid roads, cut the temples into blocks and rebuilt them higher up, and Egypt gave smaller temples to countries that helped. The lake took the homes of tens of thousands of Nubians.",
+                site: &[Distant(5), River],
+                deeds: &[Gift(300), Road],
+                prize: Prize::Building {
+                    building: ResearchLab,
                 },
             },
             Mission {
-                name: "Lift the temples",
-                why: "A new lake will drown them. Stop all other work until they are safe.",
-                history: "A new dam was about to drown the temples of Abu Simbel. With help from some fifty countries they were cut into blocks and rebuilt 65 metres higher. The same lake took the homes of tens of thousands of Nubians.",
-                site: &[Distant(6)],
-                deeds: &[GreatDeed, Friends(1), Gift(280)],
-                prize: Prize::Building {
-                    building: ResearchLab,
+                name: "Take back the canal",
+                why: "You dug it and others own it. Take back the city they hold, and join it to your own.",
+                history: "Egypt nationalised the Suez Canal in July 1956. Israel attacked, then Britain and France bombarded and landed at Port Said, where many civilians died. Pressure from the United States and United Nations, more than Egypt’s army, made Britain and France leave that December.",
+                site: &[Provincial],
+                deeds: &[
+                    Take {
+                        aim: Aim::Lost,
+                        cities: 1,
+                        terms: Terms::Taken,
+                    },
+                    Link(2),
+                ],
+                prize: Prize::Units {
+                    unit: UnitKind::Tank,
+                    count: 1,
                 },
             },
         ],
@@ -153,48 +188,59 @@ pub(super) const TREE: Tree = Tree {
                 name: "Keep bread cheap",
                 why: "The treasury needs Gold and the street needs bread. Find a way to have both.",
                 history: "In January 1977 the government halved subsidies on 25 goods, as the International Monetary Fund advised. Crowds filled the streets for two days, and it backed down. Egyptians call bread aish, which also means life.",
-                site: &[Provincial, Small(10)],
-                deeds: &[Build(Mill), Grow(5), Treasury(560)],
+                site: &[Provincial],
+                deeds: &[Grow(5), Treasury(560)],
                 prize: Prize::Building {
-                    building: Supermarket,
+                    building: AirDefence,
                 },
             },
             Mission {
                 name: "Cross the canal",
-                why: "A wall of sand stands on the far bank. Cut through it, and take a city beyond.",
-                history: "On 6 October 1973 Egyptian soldiers crossed the Suez Canal into Sinai, held by Israel since 1967, and cut its sand wall with water cannon. Israeli troops crossed the other way before the ceasefire. A peace treaty in 1979 returned Sinai to Egypt.",
+                why: "A wall of sand stands on the far bank. Cut through it, and stop their tanks on foot.",
+                history: "On 6 October 1973 Egyptian soldiers crossed the Suez Canal into Sinai, held by Israel since 1967. They cut its sand wall with water hoses, and infantry with missiles stopped Israeli tanks. Israeli troops crossed the other way before the ceasefire.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 3,
+                    Take {
+                        aim: Aim::River,
+                        cities: 1,
+                        terms: Terms::Taken,
                     },
-                    Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken },
+                    Rout {
+                        units: 3,
+                        by: Some(Melee),
+                        place: Place::TheirLand,
+                    },
                 ],
                 prize: Prize::Units {
-                    unit: UnitKind::MechanisedInfantry,
+                    unit: UnitKind::MainBattleTank,
                     count: 1,
                 },
             },
         ],
         [
             Mission {
-                name: "Harvest the desert sun",
-                why: "Nothing grows out there but heat. Turn it into light for every city you own.",
-                history: "On 37 square kilometres of empty desert near Aswan, Egypt planned a solar park of up to 7.2 million panels. Summer heat there often passes 38 degrees, which is hard on the equipment, and sand settles on the panels.",
-                site: &[Distant(5)],
-                deeds: &[Build(ResearchLab), Link(2), Grow(5)],
-                prize: Prize::Units {
-                    unit: UnitKind::HunterKiller,
-                    count: 1,
+                name: "Reunite the treasure",
+                why: "A young king’s things lie in many places. Collect them, and pay for one great museum.",
+                history: "Tutankhamun’s tomb was found in 1922, but its treasures were never all shown together. Pieces were moved from older museums to the Grand Egyptian Museum near the pyramids. In November 2025 it put almost the whole collection on display.",
+                site: &[Capital],
+                deeds: &[Tour(3), Treasury(1050)],
+                prize: Prize::Building {
+                    building: Supermarket,
                 },
             },
             Mission {
-                name: "Reunite the treasure",
-                why: "Bring a young king’s things together again, and the world will come to see them.",
-                history: "Tutankhamun’s tomb was found in 1922, but its treasures were never all shown together. The Grand Egyptian Museum opened near the pyramids in November 2025 and put almost the whole collection on display.",
-                site: &[Capital],
-                deeds: &[Treasury(1050), Friends(2), Grow(4)],
+                name: "Trade land for peace",
+                why: "You could keep their capital. Give it back, and end the wars that took it.",
+                history: "In 1979 Egypt and Israel made peace. Here it was the other side that gave land back: Israel left almost all of Sinai by 1982. A copy of Ramesses’ treaty with the Hittites hangs at the United Nations.",
+                site: &[Frontier(5)],
+                deeds: &[
+                    Take {
+                        aim: Aim::Capital,
+                        cities: 1,
+                        terms: Terms::Return,
+                    },
+                    Friends(2),
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::CombatDrone,
                     count: 3,

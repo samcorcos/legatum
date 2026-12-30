@@ -1,110 +1,112 @@
 # Germany mission sources
 
-Some episodes are earlier or later than their Age. The monks’ waterworks and Lübeck’s soldiers are medieval but open the tree. Nothing here comes from the Nazi period.
+Some episodes are earlier or later than their Age. Walkenried’s waterworks are medieval but stand in the first chapter. Nothing here comes from the Nazi period.
 
 ## Classical
+
+### Trap the legions
+
+The three legions, almost 20,000 soldiers, Arminius’s Roman service, the allied tribes and the later hero worship are in [Deutschlandmuseum, The Varus Battle](https://www.deutschlandmuseum.de/en/?p=27017).
+
+**Disputed or uncertain** The site is not certain. Kalkriese is the likeliest place. The tribes were not Germans in the modern sense, and the card says so.
+
+**Trade-off** Raise infantry in a far town and wait at home for the enemy to come.
 
 ### Power the mines
 
 The ponds of about 1225 and the monastery’s wealth are in [World Heritage in the Harz, Walkenried Monastery](https://www.welterbeimharz.de/en/world-heritage-harz/upper-harz-water-management-system/walkenried-monastery). The miners’ later work is in [Walkenried Monastery, UNESCO World Heritage](https://kloster-walkenried.de/en/museum/unesco-world-heritage).
 
-**Trade-off** A hill town spends seven turns on science and builds a Workshop when it could train units.
-
-### Guard the merchants
-
-Lübeck’s leading place in the Hanse is in [Hanseatic League](https://en.wikipedia.org/wiki/Hanseatic_League). The defeat and the execution of 1363 are in [Johann Wittenborg](https://en.wikipedia.org/wiki/Johann_Wittenborg). Warendorp’s soldiers in 1362, his council seat and his command are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The year he became mayor is in [Bruno von Warendorp](https://en.wikipedia.org/wiki/Bruno_von_Warendorp).
-
-**Disputed or uncertain** The council’s sentence also named “other reasons” that are not known.
-
-**Trade-off** A town away from the capital raises two units and a Market, yet you keep 100 Gold unspent.
+**Trade-off** A hill town works two mines and builds a Workshop when it could train units.
 
 ## Medieval
 
 ### Take the straits castle
 
-The siege, Warendorp’s death and the surrender are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The first defeat is in [Johann Wittenborg](https://en.wikipedia.org/wiki/Johann_Wittenborg), and the peace in [Treaty of Stralsund](https://en.wikipedia.org/wiki/Treaty_of_Stralsund_%281370%29).
+The defeat at Helsingborg in 1362, the allies, the destruction of Copenhagen and the peace of 1370 are in [EBSCO, Danish wars of the Hanseatic League](https://ebsco.com/research-starters/history/danish-wars-hanseatic-league). The alliance of the towns in 1367 is in [Deutschlandmuseum, The Hanseatic towns against Denmark](https://www.deutschlandmuseum.de/en/?p=23573). The execution of the mayor, Johann Wittenborg, in 1363 is in [Allgemeine Deutsche Biographie, Wittenborg](https://de.wikisource.org/wiki/ADB:Wittenborg,_Johann). The siege and surrender of Helsingborg are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html).
 
-**Disputed or uncertain** A newer study says Warendorp died after another siege nearby, at Lindholmen. The card says only in the campaign. [Bruno von Warendorp](https://en.wikipedia.org/wiki/Bruno_von_Warendorp).
+**Disputed or uncertain** Much about the mayor’s trial is unclear, and the lost war may not have been the only charge.
 
-**Trade-off** Go to War for a rival city while a town on the border raises two fresh units.
+**Trade-off** Take a rival port and hold it for six turns against whoever wants it back.
 
-### Open a university
+### Save Augsburg
 
-The three faculties of 1386 and medicine in 1388 are in [Heidelberg University, chronology](https://www.uni-heidelberg.de/en/university/history/chronology). The promise in the charter, the two books of 1474 and the herb garden of 1593 are in [Heidelberg Medical Faculty, history](https://www.medizinische-fakultaet-hd.uni-heidelberg.de/en/fakultaet/history-of-the-faculty/).
+The siege of Augsburg, Otto’s relief army, the armoured riders and the peoples he led are in [Deutschlandmuseum, The Battle of Lechfeld](https://www.deutschlandmuseum.de/en/history/calendar/955-08-10-the-battle-of-lechfeld).
 
-**Disputed or uncertain** In 1390 the elector drove out the town’s Jews and gave the university their houses and synagogue. [Jewish Encyclopedia, Heidelberg](https://jewishencyclopedia.com/articles/7480-heidelberg). The card leaves this out on purpose, because it should not be a reward.
+**Disputed or uncertain** Little is known for certain about the course of the battle.
 
-**Trade-off** A young town gets the University and two roads before the capital does.
+**Trade-off** Pay for walls and keep an army at home when it could be raiding.
 
 ## Renaissance
 
+### Outrun the Swedes
+
+The march from Franconia, the Swedes who failed to notice it, the 7,000 riders and the musketeers on carts are in [Warfare History, Frederick William and Fehrbellin](https://warhistory.org/%40msw/article/frederick-william-and-fehrbellin-in-1675). The victory at Fehrbellin is in [Encyclopædia Britannica 1911, Fehrbellin](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Fehrbellin) and [German Historical Institute, The Battle of Fehrbellin](https://germanhistorydocs.org/en/the-holy-roman-empire-1648-1815/the-battle-of-fehrbellin-on-june-28-1675-c-1675).
+
+**Disputed or uncertain** Dates differ by ten days between the old and new calendars. Later Prussian writers made more of Fehrbellin than its size deserved.
+
+**Trade-off** It needs a town that a rival has taken from you, and riders at home to win it back.
+
 ### Print the Bible
 
-The trials in red and the buyers’ own craftsmen are in [Gutenberg Museum, The Gutenberg Bibles](https://mainz.de/en/microsite/gutenberg-museum/Forschung_Sammlung_/Gutenberg_Bibeln). The gaps are in [Gutenberg Bible](https://en.wikipedia.org/wiki/Gutenberg_Bible). The lawsuit is in [Gutenberg timeline, Mainz](https://www.gutenberg.de/en/zeit/zeitleiste_gutenberg).
+The Bible of about 1455 and the buyers’ own decoration are in [Gutenberg Museum, The Gutenberg Bibles](https://mainz.de/en/microsite/gutenberg-museum/Forschung_Sammlung_/Gutenberg_Bibeln). The attack of 1462 and the printers who left are in [City of Mainz, From Mainz into the world](https://www.mainz.de/en/microsite/gutenberg/erfindung/von_mainz_in_die_welt). The 250 places and the German printers are in [German National Library, The spread of printing](https://mediengeschichte.dnb.de/DBSMZBN/Content/EN/Printing/04-ausbreitung-des-buchdrucks-en.html).
 
-**Disputed or uncertain** The outcome of the lawsuit is not clearly documented, so the card says probably.
+**Disputed or uncertain** Counts of the places run from about 250 to 260. Historians disagree over how much the attack on Mainz sped up the spread.
 
-**Trade-off** A small town builds a Library and stops building for seven turns while 210 Gold sits unspent.
-
-### Bring clean water
-
-The separation by 1545 is in [UNESCO, Water Management System of Augsburg](https://whc.unesco.org/en/list/1580). Raising spring water with river water is in [Augsburg water system, Lower Waterworks](https://wassersystem-augsburg.de/en/objects/lower-waterworks). At the Red Gate the Small Water Tower stands on a medieval defence tower, and the Large on a medieval fortified tower. [Augsburg water system, Waterworks at the Rotes Tor](https://wassersystem-augsburg.de/en/objects/waterworks-rotes-tor).
-
-**Trade-off** A border town builds a Forge and two farms that a rival can pillage, and your army must fight for them there.
+**Trade-off** A small town builds the University before the capital does, and a unit tours your cities.
 
 ## Industrial
 
-### Light the blast furnace
+### Beat Napoleon at Leipzig
 
-The canon, the nuns’ lawsuit, the first firing on 18 October 1758 and the armed quarrel after 1788 are in [Route Industriekultur, St Antony ironworks](https://www.route-industriekultur.ruhr/en/ankerpunkte/lvr-industriemuseum-st-antony-huette/). That it was the first blast furnace in the Ruhr is in [LVR Industriemuseum, history of St Antony](https://web.archive.org/web/2022/https://industriemuseum.lvr.de/en/die_museen/st__antony/st__antony_huette_4/geschichte_10/geschichte.html). The bog ore, the charcoal and the stream that drove the bellows are in [KuLaDig, St Antony](https://web.archive.org/web/2022/https://www.kuladig.de/Objektansicht/O-8407-20110303-2). The lawsuit “partly fought with weapons” is in [Gottlob Jacobi](https://de.wikipedia.org/wiki/Gottlob_Jacobi).
+The allies, the losses, the Germans on Napoleon’s side, the Saxon and Württemberg soldiers who left him and the later national myth are in [German Historical Museum, Battle of Leipzig](https://www.dhm.de/lemo/rueckblick/voelkerschlacht-bei-leipzig.html).
 
-**Disputed or uncertain** The abbess was Maria Kunigunde of Essen and the ironmaster Eberhard Pfandhöfer. The works later joined two neighbours, in 1808 or 1810 depending on the source.
+**Disputed or uncertain** Counts of the dead and wounded differ, and run to more than 90,000.
 
-**Trade-off** Complete the great deed, which costs every city Food, and still grow by two within a rival’s reach.
+**Trade-off** Keep two friends while you fight a large war.
 
-### House the miners
+### Besiege the capital
 
-Haniel’s need for coke and the closing date are in [Zollverein](https://en.wikipedia.org/wiki/Zollverein_Coal_Mine_Industrial_Complex). The estates from 1856, the sheds and the gardens are in [Zollverein, A Journey Into History](https://artsandculture.google.com/story/IgWxv2rmWYesrQ). The surviving homes are in [UNESCO, Zollverein](https://whc.unesco.org/en/list/975).
+The dates of the siege, the hunger and cold, the shelling of the city from 5 January and its hundred or so dead are in [Hérodote, Siège de Paris](https://www.herodote.net/siege_de_Paris-evenement-18700919-508.php). The shelling at night, the armistice of 28 January 1871 and the loss of most of Alsace and Lorraine are in [American University, Paris Under Siege](https://edspace.american.edu/mapping-the-impressionist-imprint/socio-historical/paris-under-siege). The order to shell civilians, condemned abroad, is in [EBSCO, Prussian army besieges Paris](https://www.ebsco.com/research-starters/history/prussian-army-besieges-paris).
 
-**Disputed or uncertain** Some of the early company houses were later pulled down.
+**Disputed or uncertain** Hérodote puts the deaths from hunger and cold at about 40,000. Others count differently, so the card says many thousands. Historians disagree over how far the shelling, and how far hunger, made Paris give in. The Germans did not storm the walls.
 
-**Trade-off** Feed four more people in a far town that gives you little back for years.
+**Trade-off** Go for the best-defended city a rival has, and train the guns for it first.
 
 ## Machine
 
-### Open a free port
+### Open the line to Paris
 
-The customs deal and the 20,000 are in [Speicherstadt](https://en.wikipedia.org/wiki/Speicherstadt). The islands cleared, the dockers, the notices of November 1883 and the lack of help are in [Hamburg Historical Museums, Before the Speicherstadt](https://www.shmh.de/journal-before-the-speicherstadt/). The district is described in [UNESCO, Speicherstadt and Kontorhaus District](https://whc.unesco.org/en/list/1467/).
+The railway stopped at Toul, and the dates of both surrenders, are in [Moltke, The Franco-German War](https://gutenberg.org/files/36209/36209.txt). The 341 civilian dead are in [Real Time History, The siege of Strasbourg](https://realtimehistory.net/blogs/news/this-french-general-saved-strasbourg-from-total-destruction-during-the-franco-prussian-war-1870). The annexation is in [Encyclopædia Britannica 1911, Strassburg](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Strassburg).
 
-**Disputed or uncertain** Counts of the people moved run from 20,000 to 25,000.
+**Disputed or uncertain** Counts of the civilian dead in Strasbourg differ. Most are near 300. Moltke was the German commander, so his account favours his side.
 
-**Trade-off** Join a river town to three cities, build the Stock Exchange and give away 350 Gold.
+**Trade-off** Take two river cities in eight turns and still build three roads.
 
-### Measure the light
+### House the miners
 
-The street lamps, the measurements and Planck’s “act of desperation” are in [PTB, history of the institute, p. 3](https://www.ptb.de/cms/fileadmin/internet/presse_aktuelles/broschueren/geschichte_ptb/PTR_and_PTB_History_of_an_Institution.pdf#page=3). The land and the founding of 1887 are on [p. 2](https://www.ptb.de/cms/fileadmin/internet/presse_aktuelles/broschueren/geschichte_ptb/PTR_and_PTB_History_of_an_Institution.pdf#page=2). Planck’s phrase is also in [Physics World, Max Planck](https://physicsworld.com/a/max-planck-the-reluctant-revolutionary/). The measurements that contradicted the law in 1900 are also in [Encyclopedia.com, Otto Lummer](https://www.encyclopedia.com/science/dictionaries-thesauruses-pictures-and-press-releases/lummer-otto-richard).
+Haniel’s need for coke, the founding in 1847 and the closing date are in [Zollverein, history](https://www.zollverein.de/zollverein-unesco-world-heritage-site/history/). The estates from 1856, the sheds and the gardens are in [Zollverein, A Journey Into History](https://artsandculture.google.com/story/IgWxv2rmWYesrQ). The surviving homes are in [UNESCO, Zollverein](https://whc.unesco.org/en/list/975).
 
-**Disputed or uncertain** The street lamps were one reason for the work among several.
+**Disputed or uncertain** Some of the early company houses were later pulled down.
 
-**Trade-off** A far town builds a Factory and a road while 600 Gold sits unspent.
+**Trade-off** Complete the great deed and feed three more people in a far town that gives you little back for years.
 
 ## World War
 
 ### Strike and be gone
 
-The nearly two dozen ships and the end at the Cocos Islands on 9 November 1914 are in [SMS Emden](https://en.wikipedia.org/wiki/SMS_Emden). The oil tanks and the five dead are in [Bombardment of Madras](https://en.wikipedia.org/wiki/Bombardment_of_Madras). The Australian cruiser was HMAS Sydney. [Battle of Cocos](https://en.wikipedia.org/wiki/Battle_of_Cocos).
+The oil tanks and the shells that fell in the town are in [History of War, Raid on Madras](https://www.historyofwar.org/articles/raid_madras.html). The two warships sunk at Penang are in [History of War, Raid on Penang](https://www.historyofwar.org/articles/raid_penang.html). The end of the Emden is in [Naval Historical Society of Australia, Emden](https://navyhistory.au/?p=5811).
 
-**Disputed or uncertain** Accounts of the oil lost differ, so the card gives no figure.
+**Disputed or uncertain** Accounts give three or five dead at Madras, so the card gives no figure.
 
-**Trade-off** Send fast units deep into a rival’s land, where they are hard to bring home.
+**Trade-off** Send units deep into a rival’s land, where they are hard to bring home.
 
 ### Make bread from air
 
-The first plant at Oppau in 1913 and the wartime nitric acid for explosives are in [Haber process](https://en.wikipedia.org/wiki/Haber_process). That the process kept Germany supplied with fertilisers and munitions after the blockade is in [Science History Institute, Fritz Haber](https://www.sciencehistory.org/education/scientific-biographies/fritz-haber/). The silo explosion of 1921 and its more than 500 dead are in [BASF, Oppau 1921](https://www.basf.com/global/en/who-we-are/history/Oppau1921).
+The opening of the Oppau works in 1913 is in [Nobel Prize, Carl Bosch](https://www.nobelprize.org/prizes/chemistry/1931/bosch/biographical/). That the process kept Germany supplied with fertilisers and munitions after the blockade is in [Science History Institute, Fritz Haber](https://www.sciencehistory.org/education/scientific-biographies/fritz-haber/). The silo explosion of 1921 and its more than 500 dead are in [BASF, Oppau 1921](https://www.basf.com/global/en/who-we-are/history/Oppau1921).
 
 **Disputed or uncertain** Death tolls run from just over 500 to about 600. Germany still went hungry in the war.
 
-**Trade-off** A far town builds a Factory and guns, then stops building for seven turns to make Food.
+**Trade-off** A far town spends a wonder’s Production and builds two farms.
 
 ## Modern
 
@@ -114,36 +116,36 @@ The coal and food, the 19,000 workers and the three months are in [Allied Museum
 
 **Disputed or uncertain** Tegel was already open when the towers came down.
 
-**Trade-off** Keep an open border, spend eight turns on food and grow by four beside a rival.
+**Trade-off** Keep two friends, spend eight turns on food and grow by four beside a rival.
 
 ### Rebuild German science
 
-All of this is in [Max Planck Society, history](https://www.mpg.de/195481/history-of-the-max-planck-society). The idea of changing the name came from the British scientist Henry Dale. [Kaiser Wilhelm Society](https://en.wikipedia.org/wiki/Kaiser_Wilhelm_Society).
+All of this is in [Max Planck Society, history](https://www.mpg.de/195481/history-of-the-max-planck-society).
 
 **Disputed or uncertain** Several German scientists also fought to keep the society.
 
-**Trade-off** A small town gets the Research Lab, two roads and four more people to feed.
+**Trade-off** A town away from the capital gets the Research Lab, two roads and three more people to feed.
 
 ## Future
 
-### Build a fusion reactor
+### Drift with the ice
 
-The million assembly hours, the 100 million degrees and the first plasma of a tenth of a second in December 2015 are in [Max Planck Society, First plasma in Wendelstein 7-X](https://www.mpg.de/9792950/wendelstein-7-x-fusion-plasma).
+The ship, the 20 countries, the 389 days and the return to Bremerhaven are in [Alfred Wegener Institute, End of the MOSAiC expedition](https://www.awi.de/en/about-us/service/press/single-view/finale-einer-jahrhundertexpedition.html). The study of the changing Arctic climate is in [World Meteorological Organization, MOSAiC](https://wmo.int/node/13226).
 
-**Disputed or uncertain** The hours cover the main assembly of the whole machine, so the card says a machine. It is an experiment and makes no power. The first plasma was helium at about one million degrees.
+**Disputed or uncertain** The ship left the ice for some weeks in the spring of 2020 to change crews, so the card says most of a year.
 
-**Trade-off** Give a whole wonder’s Production to science late in the race, and keep a friend.
+**Trade-off** Send a unit far from home and give a port’s workshops over to Science.
 
 ### Reunite the country
 
-The 70,000 marchers and both chants are in [City of Leipzig, Autumn ’89](https://english.leipzig.de/services-and-administration/autumn-89/) and [German federal government, 9 October 1989](https://www.bundesregierung.de/breg-de/themen/deutsche-einheit/sieg-ueber-die-sed-diktatur-353726). The Wall and the joining of 3 October 1990 are in [German reunification](https://en.wikipedia.org/wiki/German_reunification).
+The 70,000 marchers and the chant are in [City of Leipzig, Autumn ’89](https://english.leipzig.de/services-and-administration/autumn-89/) and [German federal government, 9 October 1989](https://www.bundesregierung.de/breg-de/themen/deutsche-einheit/sieg-ueber-die-sed-diktatur-353726). The doubts of the other powers, the treaty of 12 September 1990 and the union of 3 October are in [German federal government, Two Plus Four Agreement](https://www.bundesregierung.de/breg-en/news/signing-2-4-agreement-1785632).
 
 **Disputed or uncertain** Counts of the crowd in Leipzig run from 70,000 to 100,000.
 
-**Trade-off** Put shops and roads in a far town while 840 Gold sits unspent.
+**Trade-off** Keep two friends, and put shops and four roads in a far town.
 
 ## Three weakest missions
 
-- **Measure the light** sets Gold aside for the institute without testing the accuracy of instruments.
 - **Strike and be gone** counts pillaged land because the game has no ships.
-- **Build a fusion reactor** can be any wonder the city can build.
+- **Outrun the Swedes** needs a city that a rival has already taken from you, so some games never offer the chance.
+- **Drift with the ice** measures distance and not the months spent in the ice.

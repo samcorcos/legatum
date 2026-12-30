@@ -8,13 +8,21 @@ pub(super) const TREE: Tree = Tree {
     missions: [
         [
             Mission {
-                name: "Stock the storehouse",
-                why: "Fill a town’s store before the bad year comes, and keep the birds out.",
-                history: "The oldest inscription in Bengal orders a storehouse stocked with rice, oil and coins for people in distress. One line names the dangers it guards against. Scholars argue over whether the last of them is parrots.",
-                site: &[Provincial, Small(3)],
-                deeds: &[Build(Granary), Grow(2), Treasury(180)],
-                prize: Prize::Building {
-                    building: Roadworks,
+                name: "Start from the edges",
+                why: "You struck at the centre and lost. Take the border first, and leave guards behind you.",
+                history: "Legend says Chandragupta attacked the heart of a kingdom and was beaten. In hiding, he heard a woman scold her son for eating only the middle of his cake, like Chandragupta. He began again from the frontier, and founded the Maurya empire.",
+                site: &[Frontier(4)],
+                deeds: &[
+                    Take {
+                        aim: Aim::Nearest,
+                        cities: 1,
+                        terms: Terms::Taken,
+                    },
+                    Garrison { units: 2, turns: 4 },
+                ],
+                prize: Prize::Units {
+                    unit: UnitKind::Phalangite,
+                    count: 2,
                 },
             },
             Mission {
@@ -29,6 +37,33 @@ pub(super) const TREE: Tree = Tree {
                     },
                     Friends(1),
                 ],
+                prize: Prize::Building {
+                    building: Roadworks,
+                },
+            },
+        ],
+        [
+            Mission {
+                name: "Take the court on tour",
+                why: "A ruler who stays at home is soon forgotten. Go and see your cities, and give freely.",
+                history: "Outside the rainy season King Harsha was always travelling, to punish and reward in person. His palace of branches and reeds was built at each stop and burned when he left. Every five years he gave away his treasure.",
+                site: &[Provincial],
+                deeds: &[Tour(3), Gift(100)],
+                prize: Prize::Building { building: Mill },
+            },
+            Mission {
+                name: "Put down the sword",
+                why: "Take the coast you want. Then count the dead, and let your neighbours live in peace.",
+                history: "Ashoka conquered Kalinga, on the east coast. In his own inscriptions he says 100,000 people were killed and 150,000 deported, and that he regrets it. He kept the land, but told his neighbours not to fear him and had healing herbs planted for them.",
+                site: &[Frontier(5)],
+                deeds: &[
+                    Take {
+                        aim: Aim::Port,
+                        cities: 1,
+                        terms: Terms::Keep,
+                    },
+                    Peace(10),
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::Knight,
                     count: 1,
@@ -37,66 +72,59 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Win without an army",
-                why: "You could take their land. Win them over with gifts and medicine instead.",
-                history: "After his war on Kalinga, Ashoka had his remorse carved in stone. He told peoples beyond the border to live without fear of him, and had healing herbs, for humans and for animals, planted in neighbouring kingdoms.",
-                site: &[Frontier(5)],
-                deeds: &[Build(Library), Gift(100), Peace(14)],
-                prize: Prize::Building { building: Bank },
-            },
-            Mission {
-                name: "Feed a great school",
-                why: "Let whole villages feed your scholars, and pilgrims will cross Asia to learn.",
-                history: "The Chinese pilgrim Xuanzang studied at Nalanda in the seventh century. King Harsha gave it 100 villages, which sent rice, butter and milk every day. Xuanzang counted 10,000 students, though historians doubt there was room for so many.",
-                site: &[Provincial, Small(4)],
-                deeds: &[Build(University), Link(1), Grow(2)],
-                prize: Prize::Building { building: Mill },
-            },
-        ],
-        [
-            Mission {
-                name: "Found a second capital",
-                why: "Build a court where every faith can argue, far from the old one.",
-                history: "The Mughal emperor Akbar built a new capital beside a holy man’s home. In its house of worship Muslims, Hindus, Jains, Zoroastrians and Jesuits argued before him. After about fourteen years the court moved away.",
-                site: &[Distant(4), Small(6)],
-                deeds: &[Road, Fortify(1), Grow(3)],
+                name: "Count ten years’ crops",
+                why: "Tax by the harvest you can prove, and make every town answer to one office.",
+                history: "In 1580 the Mughal emperor Akbar’s officials set the land tax from the average of ten years. The aim was more revenue, and historians disagree on how heavy it was. Later each province had its own finance officer, a diwan, answering to the centre.",
+                site: &[Provincial],
+                deeds: &[GreatDeed, Link(2)],
                 prize: Prize::Building {
                     building: University,
                 },
             },
             Mission {
                 name: "Raid by the rules",
-                why: "Strike from the hills and come home rich, with nothing you must be ashamed of.",
-                history: "Shivaji, who founded the Maratha kingdom, forbade his raiders to take cows, women or children. Soldiers were searched on the way home, and extra loot came out of their pay. Even Khafi Khan, a hostile historian, wrote that he spared mosques.",
+                why: "Strike from the hills, beat those who chase you, and make them pay you to stop.",
+                history: "Shivaji, who founded the Maratha kingdom, forbade his raiders to take cows, women or children. In 1670 he sacked Surat. A Mughal force that tried to stop him on the way home was badly mauled, and for a month it could do little.",
                 site: &[Highland],
-                deeds: &[Fortify(1), Raid(3)],
+                deeds: &[
+                    Raid(3),
+                    Rout {
+                        units: 2,
+                        by: Some(Mounted),
+                        place: Place::TheirLand,
+                    },
+                    Tribute(150),
+                ],
                 prize: Prize::Units {
-                    unit: UnitKind::Arquebusier,
+                    unit: UnitKind::Cuirassier,
                     count: 1,
                 },
             },
         ],
         [
             Mission {
-                name: "Open a school for girls",
-                why: "They will throw stones at the teacher. Send her anyway, and fill the school.",
-                history: "In 1848 Savitribai Phule helped open a school for girls in Pune. Opponents threw stones and dung at her as she walked to teach. Her biographer says she carried a second sari to change into.",
-                site: &[Provincial, Small(8)],
-                deeds: &[Grow(2), Build(University), Work(Science, 7)],
-                prize: Prize::Gold { amount: 800 },
+                name: "Collect from the Nizam",
+                why: "Do not storm his guns. Burn his supplies, sit on his land and wait for him to pay.",
+                history: "In 1737 the Mughal emperor sent the Nizam of Hyderabad to drive out the Marathas. Bajirao’s horsemen shut him up in Bhopal and cut off his food. In January 1738 he signed away Malwa and promised five million rupees.",
+                site: &[Frontier(5)],
+                deeds: &[Raid(4), Encamp { units: 3, turns: 5 }, Tribute(250)],
+                prize: Prize::Building { building: Bank },
             },
             Mission {
                 name: "Fire the iron rockets",
-                why: "Bring a weapon your enemy has never faced, and take a city with it.",
-                history: "Mysore cased its war rockets in iron, so they flew farther than paper ones. Tipu Sultan is said to have had 5,000 rocket men. After the British faced them, William Congreve began building rockets in England.",
+                why: "Bring a weapon your enemy has never faced, and take his river city with it.",
+                history: "Mysore cased its war rockets in iron, so they flew farther than paper ones. In 1780 it destroyed a British force at Pollilur when the ammunition carts blew up, though whether a rocket hit them is disputed. Mysore then took Arcot.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Fortify(1),
                     Muster {
                         class: Ranged,
                         units: 3,
                     },
-                    Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken },
+                    Take {
+                        aim: Aim::River,
+                        cities: 1,
+                        terms: Terms::Taken,
+                    },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::FieldCannon,
@@ -106,22 +134,63 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Sell your own milk",
-                why: "The dealers set the price. Build your own dairy and set it yourself.",
-                history: "In 1946 dairy farmers around Anand stopped selling their milk until the government let them run their own dairy. By their account it gave in after fifteen days. Their cooperative became Amul.",
-                site: &[Distant(4), Small(9)],
-                deeds: &[Build(Factory), Treasury(630), Grow(4)],
-                prize: Prize::Building {
-                    building: StockExchange,
-                },
+                name: "March to the sea",
+                why: "Break an unjust law without raising a hand. Walk from town to town until all have heard.",
+                history: "In 1930 Gandhi and 78 companions walked about 385 kilometres to the sea, speaking to crowds on the way. They gathered salt, breaking Britain’s monopoly on it. More than 60,000 people were arrested as others broke it too, and police beat unarmed marchers.",
+                site: &[Coastal, Provincial],
+                deeds: &[Tour(3), Peace(8)],
+                prize: Prize::Gold { amount: 700 },
             },
             Mission {
-                name: "March to the sea",
-                why: "Break an unjust law without raising a hand, and let the whole world see it.",
-                history: "In 1930 Gandhi and 78 companions walked about 385 kilometres to the sea and gathered salt, breaking Britain’s monopoly on it. More than 60,000 people were arrested as others broke it too. An American reporter told the world how police beat unarmed marchers.",
-                site: &[Coastal, Distant(6)],
-                deeds: &[Link(3), Peace(14), Friends(1)],
-                prize: Prize::Gold { amount: 900 },
+                name: "Charge the harbour town",
+                why: "Machine guns cover the road below the mountain. Ride at them before they find the range.",
+                history: "In 1918 lancers from the Indian states of Jodhpur and Mysore fought for Britain, which ruled India. Below Mount Carmel they charged machine guns on horseback and took the port of Haifa from the Ottoman army. Fighting went on in its streets.",
+                site: &[Provincial],
+                deeds: &[
+                    Take {
+                        aim: Aim::Heights,
+                        cities: 1,
+                        terms: Terms::Taken,
+                    },
+                    Rout {
+                        units: 2,
+                        by: Some(Mounted),
+                        place: Place::TheirLand,
+                    },
+                ],
+                prize: Prize::Units {
+                    unit: UnitKind::EarlyTank,
+                    count: 1,
+                },
+            },
+        ],
+        [
+            Mission {
+                name: "Dam the mountain river",
+                why: "Stop a mountain river, and put its power to work in your factories.",
+                history: "Jawaharlal Nehru opened the power house of the Bhakra Dam in 1961 and called such places the new temples of India. Its power went to the plains. Its lake covered a fifth of Bilaspur and drove out a third of its people.",
+                site: &[Highland, Provincial],
+                deeds: &[Wonder(None), Build(Factory)],
+                prize: Prize::Gold { amount: 1000 },
+            },
+            Mission {
+                name: "Hold the hill road",
+                why: "The only road runs through this hill town. Lose it, and everyone beyond is cut off.",
+                history: "In 1944 a Japanese army cut the road to Imphal and surrounded Kohima. About 2,500 defenders, Indian and British, held a shrinking patch of hill until help came. A division of the Indian National Army fought beside Japan, against British rule.",
+                site: &[Highland],
+                deeds: &[
+                    Road,
+                    Garrison { units: 3, turns: 5 },
+                    Rout {
+                        units: 4,
+                        by: None,
+                        place: Place::Home,
+                    },
+                ],
+                prize: Prize::Units {
+                    unit: UnitKind::Artillery,
+                    count: 1,
+                },
             },
         ],
         [
@@ -129,38 +198,25 @@ pub(super) const TREE: Tree = Tree {
                 name: "Carry the vote uphill",
                 why: "Every voice counts, even in the last village before the snow.",
                 history: "In India’s first general election the voters of Chini, high in the Himalaya, went first, in October 1951, ahead of the snow. Most Indians could not read, so every candidate had a picture for a symbol and a separate ballot box.",
-                site: &[Provincial, Small(9)],
-                deeds: &[Road, Link(2), Grow(5)],
+                site: &[Provincial],
+                deeds: &[Road, Link(2), Grow(4)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
             },
             Mission {
-                name: "Dam the mountain river",
-                why: "Stop a mountain river, and the dry plains below will drink for good.",
-                history: "Jawaharlal Nehru called the Bhakra Dam a temple of the new India, and said it was built by the unrelenting toil of man. Its lake drowned the old town of Bilaspur. When the water falls, the tops of its temples appear.",
-                site: &[Highland, Provincial],
-                deeds: &[Wonder(None), Grow(2)],
-                prize: Prize::Gold { amount: 1000 },
-            },
-        ],
-        [
-            Mission {
-                name: "Fly from a fishing town",
-                why: "Start small, with a borrowed rocket and a bicycle. Space is not only for the rich.",
-                history: "India’s space programme began in 1963, when an American rocket went up from a fishing village on the magnetic equator. The church became an office and rockets came by bicycle. To make room, 183 families had to move.",
-                site: &[Provincial, Small(10)],
-                deeds: &[Build(ResearchLab), Work(Science, 7), Grow(3)],
-                prize: Prize::Gold { amount: 1000 },
-            },
-            Mission {
-                name: "Make one tax for all",
-                why: "Put one tax office in charge of it all, and sweep the barriers off your roads.",
-                history: "India’s states once taxed goods at their own borders, where lorries queued to be checked. One national tax began at midnight on 1 July 2017. Within three days 22 states had closed their border posts.",
-                site: &[Provincial],
-                deeds: &[GreatDeed, Link(3), Treasury(630)],
-                prize: Prize::Building {
-                    building: Supermarket,
+                name: "End the last colonies",
+                why: "Two ports on your coast still answer to a far empire. Take both before help can sail.",
+                history: "In December 1961 India sent about 30,000 troops into Goa, Daman and Diu, which Portugal ruled, and the Portuguese surrendered within two days. India said it was ending colonial rule. The United States and others said it broke the United Nations Charter.",
+                site: &[Frontier(5)],
+                deeds: &[Take {
+                    aim: Aim::Port,
+                    cities: 2,
+                    terms: Terms::Within(4),
+                }],
+                prize: Prize::Units {
+                    unit: UnitKind::MainBattleTank,
+                    count: 1,
                 },
             },
         ],
@@ -170,22 +226,16 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your last lander crashed. Find out why, build another and go back.",
                 history: "In 2019 a software fault sent India’s lander off course, and it was lost close to the Moon. The next one had almost the same design. On 23 August 2023 it became the first to land near the lunar south pole.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Treasury(1050), Work(Science, 8), Grow(4)],
-                prize: Prize::Units {
-                    unit: UnitKind::HunterKiller,
-                    count: 1,
-                },
+                deeds: &[Work(Science, 8), Grow(4)],
+                prize: Prize::Gold { amount: 1000 },
             },
             Mission {
-                name: "Share the sun",
-                why: "Bring the sunny countries together, and let them build on what you know.",
-                history: "India and France founded the International Solar Alliance in 2015, to help countries put up solar power. Its headquarters are at Gurugram, near Delhi. More than 120 countries have since joined.",
-                site: &[Distant(6)],
-                deeds: &[Friends(2), Gift(560), Link(4)],
-                prize: Prize::Units {
-                    unit: UnitKind::AutonomousArmour,
-                    count: 2,
-                },
+                name: "Bring the world to court",
+                why: "The old rulers took their court on the road. Now take your guests to see every corner.",
+                history: "India led the G20, a club of large economies, from December 2022 to November 2023. It held about 200 meetings in 60 cities instead of only the capital. At the New Delhi summit the African Union became a permanent member.",
+                site: &[Provincial],
+                deeds: &[Tour(3), Friends(2), Link(4)],
+                prize: Prize::Gold { amount: 3000 },
             },
         ],
     ],

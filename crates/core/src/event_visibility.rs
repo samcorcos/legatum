@@ -316,9 +316,7 @@ pub fn visible_events(
                 Event::OrderSuperseded { decision } => decision.team == before.team,
                 Event::MissionBegun { player, .. }
                 | Event::MissionTarget { player, .. }
-                | Event::MissionLost { player, vp: 0, .. } => {
-                    teammates.contains(player)
-                }
+                | Event::MissionLost { player, vp: 0, .. } => teammates.contains(player),
                 Event::AgeBegan { .. }
                 | Event::MissionCompleted { .. }
                 | Event::MissionLost { .. }

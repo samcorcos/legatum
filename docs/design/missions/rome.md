@@ -1,16 +1,16 @@
 # Rome mission sources
 
-The first six Ages follow ancient Rome. The Modern and Future Ages follow the city’s later owners: the popes, then modern Italy.
+The first two Ages follow ancient Rome. After that the tree follows the city’s later owners, the popes and then modern Italy, and the cards say so. Nothing here takes the side of the Fascist government.
 
 ## Classical Age
 
-### Feed the city
+### Walk home in triumph
 
-The tickets and the number are in [Augustus, Res gestae 18](http://classics.mit.edu/Augustus/deeds.html). His second thoughts are in [Suetonius, Augustus 42](https://www.gutenberg.org/cache/epub/6400/pg6400.txt).
+The army’s anger at its small share, the vote it tried to block, the seventy towns of Epirus and the 150,000 people carried off are in [Livy, book 45, chapters 34 to 39](https://en.wikisource.org/wiki/From_the_Founding_of_the_City/Book_45). The speech that turned the vote and the procession are in [Plutarch, Aemilius Paulus 31 to 32](https://fgh.perseids.org/read/greekLit/tlg0007/tlg019/perseus-eng2/31.1-32.3).
 
-**Disputed or uncertain** The figures are the emperor’s own.
+**Disputed or uncertain** The 150,000 is Livy’s figure, written more than a century later. Paullus won a kingdom in one battle, not by storming one named city. The often repeated rule that a triumph needed 5,000 enemy dead has no firm evidence, so the card leaves it out.
 
-**Trade-off** The capital spends seven turns on food and keeps 100 Gold unspent instead of training units.
+**Trade-off** Stop a war that is going well, and send the unit that took the city home while the prize is thinly held.
 
 ### Give land to the poor
 
@@ -22,13 +22,13 @@ The poor losing their farms and no longer being ready to serve in war, the speec
 
 ## Medieval Age
 
-### Camp like a legion
+### Ring the hill town
 
-His own war is in [Josephus](https://en.wikipedia.org/wiki/Josephus). The camp is in [Josephus, Jewish War 3.5.1](https://sourcebooks.fordham.edu/ancient/josephus-warb.asp).
+The high hill and the eleven miles of works are in chapter 69, the shortage of corn in 71, and the surrender and the captives given out one to each soldier in 89. [Caesar, Gallic War, book 7](https://www.gutenberg.org/cache/epub/10657/pg10657.txt).
 
-**Disputed or uncertain** Josephus admired Roman discipline and had Roman patrons.
+**Disputed or uncertain** Caesar wrote the account himself, to justify his war. His numbers for the relieving army are widely doubted, so the card gives none.
 
-**Trade-off** A far town pays for Walls and a road, and two units stand still when they could be on campaign.
+**Trade-off** Four units stand around one town while a relief army can reach them from behind.
 
 ### Settle among enemies
 
@@ -40,114 +40,114 @@ His own war is in [Josephus](https://en.wikipedia.org/wiki/Josephus). The camp i
 
 ## Renaissance Age
 
-### Fill the empty towns
+### Ride into Bologna
 
-[Tacitus, Annals 14.27](https://classics.mit.edu/Tacitus/annals.10.xiv.html).
+Julius II in command, the surrender of Perugia on 13 September, the bull against Giovanni Bentivoglio, his flight, the entry on 10 November and the French return in May 1511 are all in [Catholic Encyclopedia, Pope Julius II](https://www.newadvent.org/cathen/08562a.htm).
 
-**Disputed or uncertain** Tacitus is comparing his own day with an ideal past.
+**Disputed or uncertain** The encyclopedia is a Catholic work and sees the campaign as the recovery of the pope’s own land. Bologna gave way to an army close by and was not stormed.
 
-**Trade-off** Your smallest town gets the road, the food and the recruits that a better one could use.
-
-### Drill a slack army
-
-Scipio is in [Appian, Wars in Spain 85](https://cts.perseids.org/read/greekLit/tlg0551/tlg007/perseus-eng2/14.85-15.93).
-
-**Disputed or uncertain** Appian wrote nearly three centuries after Numantia.
-
-**Trade-off** A far town spends heavily on a Forge while your army picks fights on two sides of the border.
-
-## Industrial Age
-
-### Dig out a harbour
-
-The architects’ answer is in [Cassius Dio 60.11, tr. Foster](https://www.gutenberg.org/cache/epub/10883/pg10883.txt). The ship and the lighthouse are in [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm).
-
-**Disputed or uncertain** Dio wrote more than a century and a half later. Suetonius says the ship was secured with piles.
-
-**Trade-off** Join a far port to three cities and give away 280 Gold while it grows.
-
-### Pay off the army
-
-The fund is in [Augustus, Res gestae 17](http://classics.mit.edu/Augustus/deeds.html). The gums, and the general Germanicus, are in [Tacitus, Annals 1.34](https://classics.mit.edu/Tacitus/annals.1.i.html).
-
-**Disputed or uncertain** Tacitus wrote about a century after the mutiny.
-
-**Trade-off** Leave 490 Gold unspent while a far town feeds itself and trains three recruits.
-
-## Machine Age
-
-### Sail in winter
-
-[Suetonius, Claudius 18](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm).
-
-**Disputed or uncertain** It is a biographer’s anecdote, so the card names him.
-
-**Trade-off** A coastal city builds the whole line up to the Stock Exchange while 350 Gold goes to rivals.
-
-### Carry water to the city
-
-The arches are in [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm). The thefts are in Frontinus’s own book: the landowners in chapter 75, the shops and garrets in 76, the workmen’s secret branch pipes in 115. [Frontinus, translated by Herschel](https://archive.org/stream/twobooksonwater00hersgoog/twobooksonwater00hersgoog_djvu.txt). He took office in AD 97. [De aquaeductu](https://en.wikipedia.org/wiki/De_aquaeductu). The aqueduct was finished in AD 52. [Aqua Claudia](https://en.wikipedia.org/wiki/Aqua_Claudia).
-
-**Disputed or uncertain** Frontinus is describing abuses he says he stopped.
-
-**Trade-off** A small town grows by five while three roads are built and guarded.
-
-## World War Age
-
-### Cross to the island
-
-[Tacitus, Annals 14.29 to 30](https://classics.mit.edu/Tacitus/annals.10.xiv.html). That Mona is Anglesey: [Roman conquest of Anglesey](https://en.wikipedia.org/wiki/Roman_conquest_of_Anglesey).
-
-**Disputed or uncertain** Tacitus shared Roman hostility to the druids. The card leaves out his charge of human sacrifice.
-
-**Trade-off** Take a rival city and bring two fresh riders to the far end of a long road.
-
-### Guard the edge of empire
-
-The plan is in [English Heritage, Description of Hadrian’s Wall](https://www.english-heritage.org.uk/visit/places/hadrians-wall/hadrians-wall-history-and-stories/history/description/). The crag and the missing gate are in [English Heritage, Sewingshields Wall](https://www.english-heritage.org.uk/visit/places/sewingshields-wall-hadrians-wall/history/).
-
-**Disputed or uncertain** A gate there may have been removed later. No trace of one was found, so the card says seem.
-
-**Trade-off** Pay for three Walls upgrades and two roads, then keep four units there for eight turns.
-
-## Modern Age
+**Trade-off** Keep three units in enemy land for four turns before you have the city to shelter them, then hold it.
 
 ### Raise the great dome
 
-Michelangelo’s death in 1564 with the drum complete, della Porta and Fontana finishing the dome in 1590, and the tallest dome in the world: [St. Peter’s Basilica](https://en.wikipedia.org/wiki/St._Peter%27s_Basilica).
+The first stone on 18 April 1506 is in [Catholic Encyclopedia, Pope Julius II](https://www.newadvent.org/cathen/08562a.htm). Michelangelo’s design, the halt at the drum in 1564, and della Porta and Fontana finishing the vault in May 1590 are in [The Holy See, Dome and Lantern](https://www.vatican.va/content/vatican/en/ra/cupolone-lanterna.html).
 
-**Disputed or uncertain** Della Porta’s dome is steeper than the one in some of Michelangelo’s drawings. Historians disagree about who chose the steeper shape, so the card does not say.
+**Disputed or uncertain** Della Porta’s dome is steeper than the one in some of Michelangelo’s drawings. Historians disagree about who chose the steeper shape, so the card does not say. The lantern on top was finished in 1593.
 
-**Trade-off** One city gives a great share of its Production to a wonder that scores only while you hold the city.
+**Trade-off** One city gives a great share of its Production to a wonder while your neighbours train troops.
 
-### Build the sun motorway
+## Industrial Age
+
+### Land with a thousand
+
+The landing on 11 May, Calatafimi on the 15th, Palermo from 27 to 29 May, and the peasant risings put down by Garibaldi’s government, Bronte the best known, are in [Treccani, Dizionario di Storia, Mille](https://www.treccani.it/enciclopedia/spedizione-dei-mille_(Dizionario-di-Storia)/).
+
+**Disputed or uncertain** Sicilian rebels joined the volunteers on the march, so the thousand did not win alone. The volunteers were Italians from many places, not Rome’s own army. The tree follows Italy here because Rome became its capital.
+
+**Trade-off** Fight in the land of the rival with the most cities, far from your own Walls.
+
+### Breach the old wall
+
+Cadorna’s troops entering through the breach at the Porta Pia, the vote for annexation and the excommunication are in [Catholic Encyclopedia, States of the Church](https://www.newadvent.org/cathen/14257a.htm). The pope’s refusal, and the court and government moving to Rome the next year, are in [Treccani, Questione romana](https://www.treccani.it/enciclopedia/questione-romana_(Dizionario-di-Storia)/). The guns firing for more than three hours before the breach: [Il Post, 2020](https://www.ilpost.it/2020/09/20/breccia-porta-pia-roma/).
+
+**Disputed or uncertain** The Catholic Encyclopedia calls it a seizure, and Italian histories call it the completion of the country. The card takes neither side. Here the player stands with the Kingdom of Italy, outside the walls.
+
+**Trade-off** Train two gun crews for one assault, and keep land that makes your neighbours unite against you.
+
+## Machine Age
+
+### Hold the river line
+
+The battle of 15 to 23 June, the part played by the Italian artillery, the troops trapped with the flooded river behind them, the allied divisions and the losses on both sides are in [Treccani, Dizionario di Storia, battaglie del Piave](https://www.treccani.it/enciclopedia/battaglie-del-piave_(Dizionario-di-Storia)/). It gives 34,000 dead, 100,000 wounded and about 24,500 prisoners on one side, and 90,000 in all on the other.
+
+**Disputed or uncertain** Counts of the losses differ between histories. The card gives only a floor that Treccani’s figures pass easily.
+
+**Trade-off** Four units wait at one river city for an attack, and the fighting has to come to your guns.
+
+### Keep faith with soldiers
+
+The fund, set up just after Caporetto to raise morale and help soldiers return to civil life, with farmland reclamation among its tasks: [Treccani, Dizionario Biografico, Alberto Beneduce](https://www.treccani.it/enciclopedia/alberto-beneduce_(Dizionario-Biografico)/). The fund’s date of 10 December 1917, the promise of “la terra ai contadini” after Caporetto, and the judgement that it had no real follow-up: [Angelo Bitti, Contadini in trincea, operai in fabbrica, 2015](https://consiglio.regione.umbria.it/sites/default/files/pdf_eventi/UOMINI%20E%20DONNE%20NELLA%20GRANDE%20GUERRA%20-%20Angelo%20Bitti%20-%20Contadini%20in%20trincea%20Operai%20in%20fabbrica.pdf).
+
+**Disputed or uncertain** The fund did give out some land later, and the Fascist government used it for its own reclamation schemes. The mission stops before that and asks the player to do what was promised.
+
+**Trade-off** Two veterans leave the front to stand in a farming town, and its land goes to Farms.
+
+## World War Age
+
+### Rise in the north
+
+General Meinhold’s surrender to the Resistance on the evening of 25 April, the fighting until the 26th and Allied troops entering on the 27th: [Museums of Genoa](https://museidigenova.it/en/act-surrender-german-troops-signed-genoa-april-25-1945). Partisans freeing every major northern city before Allied combat units came, the collapse around Genoa, Turin and Milan, and the sabotage of communications: [CIA, Center for the Study of Intelligence, Italian partisans](https://www.cia.gov/resources/csi/static/oss-italian-partisans-ww2.pdf).
+
+**Disputed or uncertain** Lists of the exact day each city was free differ by a day or two, so only Genoa has a date. The Allied advance and Allied supplies helped. Partisans also killed many Fascists after the surrender. Historians’ counts vary, and the card has no room for them.
+
+**Trade-off** Two cities must fall within eight turns, so the army splits before either is safe.
+
+### Drive them from the bay
+
+The labour order that only 150 of 30,000 men obeyed, the unplanned rising of 28 September, a little over a thousand fighters with about 300 dead, the soldiers beside them, most of them junior officers, and the Allied entry on 1 October: [Treccani, Enciclopedia Italiana, Resistenza](https://www.treccani.it/enciclopedia/resistenza_(Enciclopedia-Italiana)/).
+
+**Disputed or uncertain** Counts of the dead run from about 150 to more than 300. Some count the four days from 27 September. The Germans were also under pressure from the Allied advance.
+
+**Trade-off** Two veterans stay in a port and fight at close quarters beside your own houses.
+
+## Modern Age
+
+### Drive the sun motorway
 
 The first stone in 1956, about 760 kilometres, 113 viaducts and the opening in 1964: [Webuild, Autostrada del Sole](https://webuildgroup.com/en/projects/autostrada-del-sole-motorway-a1). The route by way of Rome, and commercial vehicles going from two days to about eight hours: [We Build Value](https://www.webuildvalue.com/en/timeless/italy-highway-autostrada-del-sole.html).
 
 **Disputed or uncertain** Both pages belong to a company whose parts built sections of the road. [Autostrada A1](https://en.wikipedia.org/wiki/Autostrada_A1_(Italy)) agrees on the dates and the journey times.
 
-**Trade-off** A far city needs two roads, a costly new building and four more people to feed.
+**Trade-off** Pay for two roads, and give up a unit for a journey through three of your cities.
+
+### Unite old enemies
+
+The place, the date and the six countries: [CVCE, University of Luxembourg, The signing of the Rome Treaties](https://www.cvce.eu/en/education/unit-content/-/unit/1c8aa583-8ec5-41c4-9ad8-73674ea7f4a7/fb782c11-e947-49ca-b4b2-c94a3926a4da). The aims of a common farm policy in the treaty, and the first rules in January 1962: [Historical Archives of the European Union, Agriculture](https://www.eui.eu/Documents/Research/HistoricalArchivesofEU/Research-Guides/Research-Guides-Agriculture.pdf). The blank pages, told by Albert Breuer, one of the organisers: [European Union, interview of 2007](https://europa.eu/50/news/interview/070521_en.htm).
+
+**Disputed or uncertain** The blank pages rest mainly on Breuer’s memory, fifty years later. The text itself had been agreed. The farm policy took years to settle after the signing.
+
+**Trade-off** Open your borders to two teams near the end of the race, and give a town’s land to Farms.
 
 ## Future Age
 
 ### Dig under the old city
 
-The barracks of Hadrian’s time, nine metres down, with 39 rooms and black-and-white mosaic floors: [Phys.org, Associated Press, 2016](https://phys.org/news/2016-05-rome-metro-line-roman-barracks.html). The approved plan and the large glass window: [Archaeology, July/August 2017](https://archaeology.org/issues/july-august-2017/digs-discoveries/trenches-rome-metro-garrison/).
+The barracks of Hadrian’s time, nine metres down, with 39 rooms and black-and-white mosaic floors: [Phys.org, Associated Press, 2016](https://phys.org/news/2016-05-rome-metro-line-roman-barracks.html). The opening in December 2025, and the panels that show the finds: [Turismo Roma](https://turismoroma.it/en/news/travelling-through-history-new-museum-stations-metro-line-c).
 
-**Disputed or uncertain** The sources describe the plan, and we did not check the finished station, so the card speaks of a plan.
+**Disputed or uncertain** Reports at the opening said the museum rooms for the barracks itself would open later. We could not confirm that they have, so the card speaks only of the panels.
 
 **Trade-off** The capital spends eight turns on science with 700 Gold unspent.
 
-### Unite old enemies
+### Bring the soldier home
 
-The place, the date and the treaty: [Treaty of Rome](https://en.wikipedia.org/wiki/Treaty_of_Rome). The blank pages, told by Albert Breuer, one of the organisers: [European Union, interview of 2007](https://europa.eu/50/news/interview/070521_en.htm).
+The eleven bodies, Maria Bergamas and her son Antonio, the train to Rome and the burial at the Altar of the Fatherland on 4 November 1921: [VIVE, Vittoriano and Palazzo Venezia, The burial ceremony of the Unknown Soldier](https://vive.cultura.gov.it/en/altar-fatherland/history/burial-ceremony-unknown-soldier). The train travelling at walking pace by night so that people could pay their respects: [VIVE, The First World War and the Tomb of the Unknown Soldier](https://vive.cultura.gov.it/_cms/en/vittoriano/history/first-world-war-and-tomb-unknown-soldier).
 
-**Disputed or uncertain** The blank pages rest mainly on Breuer’s memory, fifty years later. The text itself had been agreed.
+**Disputed or uncertain** The story is a century old, and the card gives its year. It ends the tree because it answers the first mission: that triumph honoured a general, this journey an unknown soldier. No city was taken in 1921. The war that Trieste changed hands in had ended three years before.
 
-**Trade-off** Give 560 Gold to rivals and send two units to guard a friend’s land instead of your own.
+**Trade-off** Take a port, end the war, and send the unit that won it all the way home when every sword is needed.
 
 ## Three weakest missions
 
-- **Carry water to the city** uses roads for the channels that fed the city.
-- **Build the sun motorway** is a growing, building mission that suits a player who is already ahead.
-- **Guard the edge of empire** ends in eight quiet turns if nobody attacks the wall.
+- **Walk home in triumph**: Paullus beat a kingdom in battle, while the mission asks for one city.
+- **Keep faith with soldiers**: Farms and veterans stand in for a promise that was mostly not kept.
+- **Bring the soldier home**: a story of 1921 told in the Future Age, because it closes the tree.

@@ -46,7 +46,6 @@ fn about_to_finish(s: &mut GameState, x: Slot, town: CityId) {
     }
     let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
     r.counts = vec![100_000; mission.deeds.len()];
-    r.taken = (900..904).map(CityId).collect();
 }
 
 /// The one mission that hands over `prize` to `f` at this place in its tree.

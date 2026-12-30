@@ -72,9 +72,7 @@ impl Planner<'_> {
                 } else {
                     0
                 };
-                let range = CAMP_RANGE
-                    + rome_extra
-                    + if denial { DENIAL_CAMP_RANGE } else { 0 };
+                let range = CAMP_RANGE + rome_extra + if denial { DENIAL_CAMP_RANGE } else { 0 };
                 (home <= range).then_some((!denial, !legal_city, home * 10, c.pos, c.visible))
             })
             .collect();

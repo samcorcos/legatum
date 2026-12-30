@@ -6,47 +6,29 @@ In the order of the tree: two missions for each Age. Links to the Web Archive ar
 
 ### Put inns on the road
 
-Way stations stood about 20 to 25 kilometres apart, roughly a day’s journey on foot. [Smithsonian, National Museum of the American Indian, Collasuyu](https://web.archive.org/web/2022/https://b.asp.si.edu/static/inkaroad/inkauniverse/suyus/collasuyu.html). Every household owed the state labour each year. [Smithsonian, Building the road](https://web.archive.org/web/2022/https://b.asp.si.edu/inkaroad/inkauniverse/inkaroadexpansion/building-road.html). Nearby communities staffed them. [Wikipedia, Tambo](https://en.wikipedia.org/wiki/Tambo_%28Inca_structure%29).
+Way stations stood about 20 to 25 kilometres apart, roughly a day’s journey on foot, and there were thousands of them. [Smithsonian, National Museum of the American Indian, Collasuyu](https://web.archive.org/web/2022/https://b.asp.si.edu/static/inkaroad/inkauniverse/suyus/collasuyu.html). Every household owed the state labour each year, and road building was one of the tasks. [Smithsonian, Building the road](https://web.archive.org/web/2022/https://b.asp.si.edu/inkaroad/inkauniverse/inkaroadexpansion/building-road.html). The chaski, official messengers, were relay runners. [Smithsonian, The Chaski](https://web.archive.org/web/2023/https://americanindian.si.edu/nk360/resources/The-Chaski-Official-Messengers-of-the-Inka-Empire).
 
 **Disputed** Measured gaps vary from under 10 to about 45 kilometres, so the card says often.
 
-**Trade-off** The first Tambos go to an outlying town instead of the capital.
-
-### Freeze the harvest
-
-Night frost and day sun dry the potatoes, which keep for decades. Examples found at Tambo Viejo on the coast came from the mountains. [Live Science](https://www.livescience.com/archaeology/500-year-old-freeze-dried-potato-snacks-discovered-in-inca-storage-room-in-peru). Treading is described by [Wikipedia, Chuño](https://en.wikipedia.org/wiki/Chu%C3%B1o).
-
-**Disputed** Chuño is older than the Inca.
-
-**Trade-off** A tiny hill town builds a Granary while a Settler, who costs Production and people, goes out to found a city.
-
-## Medieval Age
+**Trade-off** The first Tambos go to an outlying town, and a unit runs between cities when it could scout or guard.
 
 ### Make the stones fight
 
-The gods turned rocks into warriors, and Pachacuti set them in shrines. [World History Encyclopedia](https://web.archive.org/web/2024/https://www.worldhistory.org/Pachacuti_Inca_Yupanqui/). A 1613 chronicle has the stones dressed as soldiers to fool the enemy. [Wikipedia, Chanka](https://en.wikipedia.org/wiki/Chanka).
+The gods turned rocks into warriors, and Pachacuti set them in shrines. [World History Encyclopedia](https://web.archive.org/web/2024/https://www.worldhistory.org/Pachacuti_Inca_Yupanqui/).
 
 **Disputed** This is legend, and the card says so. Some historians doubt the battle itself.
 
-**Trade-off** Three new units eat Food in the best years for settling, and Walls go up at the border.
+**Trade-off** Archers wait at the capital in the best years for settling.
 
-### Stock the cold plain
+## Medieval Age
 
-Local people lived there part time and were given beer, meat and maize at festivals. [American Museum of Natural History](https://web.archive.org/web/2024/https://www.amnh.org/explore/ology/ology-cards/216-huanuco-pampa). It had 497 storehouses and a cold climate. [Wikipedia, Huánuco Pampa](https://en.wikipedia.org/wiki/Hu%C3%A1nuco_Pampa).
+### Carry off the goldsmiths
 
-**Disputed** None on these points.
+By 1470 the Inca had conquered Chimor and taken its ruler to Cusco as a royal hostage. Its goldsmiths had to work for the Inca. [McEwan, Encyclopedia of Latin American History and Culture](https://encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/chimu). Thousands of artists were forcibly moved to Cusco. [World History Encyclopedia, Chimu Civilization](https://web.archive.org/web/2024/https://www.worldhistory.org/Chimu_Civilization/).
 
-**Trade-off** Four units stand idle for eight turns in a far town that must also be fed.
+**Disputed** Dates from about 1450 to 1470 are given.
 
-## Renaissance Age
-
-### Plant the army’s maize
-
-Huayna Capac seized the valleys for state maize, mainly for the army. Colonial testimony gives 14,000 workers, some moved for good and some yearly. [University of Pennsylvania, Dispossessions in the Americas](https://dia.upenn.edu/en/content/BOL0006Y/).
-
-**Disputed** The source itself says “if accurate” of the 14,000.
-
-**Trade-off** The Mill goes to a far valley, and three units take its people’s Food.
+**Trade-off** Keeping a rival’s city makes its neighbours unite against you, and it still needs a road home.
 
 ### Build in the clouds
 
@@ -56,33 +38,43 @@ Scholars believe it was a royal estate linked to Pachacuti’s line, where royal
 
 **Trade-off** A wonder’s Production goes to a far mountain town in place of an army.
 
+## Renaissance Age
+
+### Plant the army’s maize
+
+The Inca claimed the Cochabamba valleys as state land, moved the people who lived there further east and brought in others. Huayna Capac set up large-scale maize production there, mainly for the army. Colonial testimony gives 14,000 workers. [University of Pennsylvania, Dispossessions in the Americas](https://dia.upenn.edu/en/content/BOL0006Y/).
+
+**Disputed** The source itself says “if accurate” of the 14,000.
+
+**Trade-off** You hold a big rival’s city for six turns while your own town builds a Mill and farms.
+
+### Flood the plain
+
+Hernando Pizarro’s dawn attack on Ollantaytambo was thrown back. His cavalry found that the Inca had turned the Patacancha River from its course, flooding the ground behind them and bogging down the horses. [Archaeology, magazine of the Archaeological Institute of America](https://archive.archaeology.org/online/features/peru/valley.html). Manco was high on the terraces, and Pizarro retreated to Cusco. [PBS, Conquistadors](https://www.pbs.org/conquistadors/pizarro/pizarro_i03.html).
+
+**Disputed** The battle is dated to 1536 or January 1537, and the card gives no year. Protzen argues that it was the Urubamba River that was turned, on another plain nearby, so the card names no river. Manco later withdrew to Vilcabamba.
+
+**Trade-off** The archers and the Walls go to a hill town, and you must let the enemy come close.
+
 ## Industrial Age
-
-### Run the mule trains
-
-He was above all a muleteer, with 35 groups of mules on the Potosí routes. [Tradición, Universidad Ricardo Palma](https://web.archive.org/web/2024/https://revistas.urp.edu.pe/index.php/Tradicion/article/download/301/295). He spent 1777 and part of 1778 in Lima seeking his province’s exemption from the mining draft. [Encyclopedia.com, Encyclopedia of Latin American History](https://www.encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/tupac-amaru-jose-gabriel-condorcanqui-1738-1781).
-
-**Disputed** The number 350 mules appears only on Wikipedia, so the card gives no number.
-
-**Trade-off** Riders and roads go to a far town, and both must be fed.
 
 ### March before they rally
 
-She warned that food was short and men were deserting, and told him to march on Cusco. [Letter, Yale MacMillan Center](https://pier.macmillan.yale.edu/sites/default/files/files/Letter%20from%20Micaela%20Bastidas%20to%20Tupac%20Amaru%20II.pdf). Both were executed on 18 May 1781. [Walker, Berkeley Review of Latin American Studies](https://clas.berkeley.edu/sites/default/files/publications/brlasfall2014-walker.pdf).
+She warned that food was short and men were deserting, and told him to march on Cusco. [Letter, Yale MacMillan Center](https://pier.macmillan.yale.edu/sites/default/files/files/Letter%20from%20Micaela%20Bastidas%20to%20Tupac%20Amaru%20II.pdf). The rebels beat a force from Cusco at Sangarará on 18 November 1780. [Encyclopedia.com, Encyclopedia of Latin American History](https://www.encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/tupac-amaru-jose-gabriel-condorcanqui-1738-1781). Both were executed on 18 May 1781. [Walker, Berkeley Review of Latin American Studies](https://clas.berkeley.edu/sites/default/files/publications/brlasfall2014-walker.pdf).
 
-**Disputed** She had little schooling and spoke Quechua better than Spanish, so she may have dictated the letter. [Wikipedia, Micaela Bastidas](https://en.wikipedia.org/wiki/Micaela_Bastidas).
+**Disputed** She had little schooling and may have dictated the letter. Violence after Sangarará cost the rebels many supporters.
 
-**Trade-off** Four new units eat Food every turn, so they must raid now or go home.
+**Trade-off** The city stores Food for six turns while the enemy gathers.
+
+### Win the last battle
+
+Sucre’s army was outnumbered, routed the royalists on 9 December 1824 and captured the viceroy, La Serna, in the final battle of the wars of independence. [Klarén, Encyclopedia of Latin American History and Culture](https://www.encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/ayacucho-battle). His line had one Peruvian and two Colombian divisions. [El Peruano](https://www.elperuano.pe/noticia/259607-batalla-de-ayacucho-tropa-peruana-del-ejercito-libertador-fue-decisiva-para-lograr-la-victoria).
+
+**Disputed** Estimates of the royalist army run from under 7,000 to more than twice the patriots. Some Spanish units held out until 1826. Independence did not end the labour and taxes forced on Indigenous people.
+
+**Trade-off** You must find a friend and then draw a rival’s army into your hills.
 
 ## Machine Age
-
-### Raise your own school
-
-The school was founded on 2 August 1931. A photograph shows the community making bricks and adobe for it, and the landowners of Achacachi had gradually taken almost all the land around. It lasted until its destruction in 1940. [Mansilla Sepúlveda, Revista Historia de la Educación Latinoamericana](https://www.redalyc.org/journal/869/86976810006/86976810006.pdf).
-
-**Disputed** Siñani is called Aymara by the same article. Who ordered the school’s destruction was not clear from the pages opened, so the card does not say.
-
-**Trade-off** A small town makes a school and studies in it when it could make soldiers.
 
 ### Lay rails to the sky
 
@@ -90,17 +82,25 @@ Workers included Peruvians, Chileans, Spaniards and Chinese “coolies”; the l
 
 **Disputed** Heights between 4,781 and 4,835 metres are given, depending on the branch.
 
-**Trade-off** Roads, mines and Food all go to a hill town that a rival can march on.
+**Trade-off** Roads and mines go to a hill town that a rival can march on.
+
+### Roll down the rocks
+
+Villagers of the central highlands met in assemblies and formed bands of fighters, some with slings. A man was killed at Acostambo in May 1882 as he prepared to roll a rock onto a Chilean column. [Mallon, Allpanchis 17/18, 1981](https://revistas.ucsp.edu.pe/index.php/Allpanchis/article/download/1135/737/6391). On 9 and 10 July 1882 about 300 soldiers and 1,500 villagers with slings and spears attacked 77 Chileans at Concepción. All died, and so did two women and a baby born that night. The Chilean army shot captured village fighters. [La Tercera](https://www.latercera.com/culto/2020/07/09/atrapados-muertos-y-mutilados-las-historias-del-mitico-combate-de-la-concepcion-y-el-brujo-de-los-andes).
+
+**Disputed** Peruvian and Chilean accounts of Concepción differ. Historians argue whether villagers fought for Peru, for their land, or both.
+
+**Trade-off** The city you take may be hard to hold, and raiding feeds nobody for long.
 
 ## World War Age
 
-### Weave the bridge anew
+### Hold the dry fort
 
-Four Quechua communities renew the bridge over the Apurímac gorge every year. [UNESCO](https://ich.unesco.org/en/RL/knowledge-practices-and-rituals-associated-with-the-annual-renewal-of-the-q-eswachaka-bridge-00594). They gather every June and let the old bridge fall. [Smithsonian Folklife Festival](https://festival.si.edu/2015/peru/traditional-knowledge/qeswachaka-bridge/smithsonian). Cars have a metal bridge nearby, and residents still cross the rope bridge on foot. [National Geographic](https://www.nationalgeographic.com/travel/article/inca-grass-rope-bridge-qeswachaka-unesco).
+The Bolivian rank and file were mostly Indigenous people from the Andes. At Boquerón they ran out of water, many supply drops fell in Paraguayan lines, and 466 were left to surrender after about three weeks, on 29 September 1932. [HistoryNet](https://www.historynet.com/war-green-hell/). The Bolivian state took men by force across the country. [Shesko, Conscript Nation, Duke University](https://web.archive.org/web/2024/https://dukespace.lib.duke.edu/items/dffe7667-6d7e-4b25-901d-66745efd9af0).
 
-**Disputed** National Geographic says spring; the others say June. In 2021 the bridge fell after a year missed in the pandemic, and was rewoven.
+**Disputed** Counts of the garrison vary, so the card gives none. The soldiers were Bolivians, and many were Aymara. The card does not call them Inca.
 
-**Trade-off** A far town spends eight turns on food and grows by four.
+**Trade-off** Four units eat Food in a far town for eight turns.
 
 ### Take back the valley
 
@@ -108,7 +108,7 @@ Landlords forbade tenants to speak Quechua, wear shoes or build in adobe. About 
 
 **Disputed** How much credit belongs to Hugo Blanco and how much to the tenants themselves is argued over. The card names the unions.
 
-**Trade-off** Taking a city risks a war, and the border town must then feed four more people.
+**Trade-off** Taking and keeping a city risks a wider war, and the border town must find room for four farms.
 
 ## Modern Age
 
@@ -120,34 +120,34 @@ The December 2004 agreement led to the return of more than 400 native varieties 
 
 **Trade-off** Every city must make more Food than it eats, which leaves less land for mines.
 
-### Give Quechua its due
+### Weave the bridge anew
 
-Quechua became official on 27 May 1975, under Juan Velasco. [Peru Reports](https://perureports.com/?p=1216). Cronicawan, a state supported newspaper in Quechua, ran for 16 or 17 issues from June to September 1975 and ended shortly after the coup of 29 August, which walked back many of the reforms. [About Cronicawan](https://runaqlib.github.io/cronicawan-wax/about-cronicawan).
+Four Quechua communities renew the bridge over the Apurímac gorge every year. [UNESCO](https://ich.unesco.org/en/RL/knowledge-practices-and-rituals-associated-with-the-annual-renewal-of-the-q-eswachaka-bridge-00594). They gather every June and let the old bridge fall. [Smithsonian Folklife Festival](https://festival.si.edu/2015/peru/traditional-knowledge/qeswachaka-bridge/smithsonian). Cars have a metal bridge nearby, and residents still cross the rope bridge on foot. [National Geographic](https://www.nationalgeographic.com/travel/article/inca-grass-rope-bridge-qeswachaka-unesco).
 
-**Disputed** Quechua kept some legal standing afterwards. The card says many of the changes were undone, not all.
+**Disputed** National Geographic says spring; the others say June. In 2021 the bridge fell after a year missed in the pandemic, and was rewoven.
 
-**Trade-off** A small town gets the University and five growths that a big city would use better.
+**Trade-off** A far town spends eight turns on food and builds nothing.
 
 ## Future Age
 
-### Sow the rain
-
-Huamantanga maintains 1,400 year old amunas; water stayed underground for two weeks to eight months. [Eos](https://eos.org/articles/pre-inca-canal-system-uses-hillsides-as-sponges-to-store-water). They predate the Inca, and scaling them up could increase the water Lima has in the dry season. [Imperial College London](https://www.imperial.ac.uk/news/191670/ancient-intervention-could-boost-dwindling-water/).
-
-**Disputed** The benefit for Lima is a model’s estimate, so the card says could.
-
-**Trade-off** Five farms and four roads go to a hill town beside a rival in the last Age.
-
 ### Ride over the city
 
-The system is the longest aerial cable car system in the world, joins La Paz and El Alto, and gives every station a Spanish and an Aymara name. [Wikipedia, Mi Teleférico](https://en.wikipedia.org/wiki/Mi_Telef%C3%A9rico).
+Drought and lack of land drove Aymara families to El Alto in the 1980s, and thousands of dismissed miners went there too. [Chambi, IndiGen project, LMU Munich](https://www.indigen.eu/blog/el-alto-indigeneity-in-an-aymara-city). The cable cars join La Paz and El Alto, with 33 kilometres of line in 2019. [Guinness World Records](https://www.guinnessworldrecords.com/world-records/451860-largest-public-transit-cable-car-network). The Aymara lands of the high plateau were part of the Inca state. [University of Pennsylvania, Dispossessions in the Americas](https://dia.upenn.edu/en/content/BOL0006Y/).
 
-**Disputed** None on these points. The Aymara were subjects of the Inca, not Inca; the card names them as Aymara.
+**Disputed** None on these points. The Aymara were subjects of the Inca, not Inca, and the card says so.
 
-**Trade-off** The roads and the growth go to the far town on the plain, not to the capital.
+**Trade-off** A unit walks round three cities, and the hills are mined when they could be farmed.
+
+### Sow the rain
+
+A canal system 1,400 years old, built by people before the Inca, turns water from streams onto the mountain slopes in the wet season and makes the springs below last longer. The water stays underground for two weeks to eight months, 45 days on average. The community of Huamantanga restored it recently, and 11 of up to 30 old canals still work. [Ochoa-Tocachi and others, Nature Sustainability, 2019](https://www.nature.com/articles/s41893-019-0307-1). Building more of them could add to the water Lima has in the dry season. [Imperial College London](https://www.imperial.ac.uk/news/191670/ancient-intervention-could-boost-dwindling-water/).
+
+**Disputed** The benefit for Lima is a model’s estimate from one site, so the card says could. The canals are older than the Inca, and the card says so.
+
+**Trade-off** Five farms, four roads and three more people go to an outer city in the last Age, when the same turns could make an army.
 
 ## Three weakest missions
 
-- **Give Quechua its due** is plain building with a language story.
-- **Ride over the city** uses roads to stand for cable cars.
-- **Raise your own school** has some waiting in it.
+- **Ride over the city** uses mines to stand for the miners who built El Alto. The cable cars themselves carry no ore.
+- **Weave the bridge anew** is roads and waiting.
+- **Win the last battle** is a story of armies led from outside Peru, on Inca land.

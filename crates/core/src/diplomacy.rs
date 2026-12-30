@@ -3355,7 +3355,15 @@ fn resolve_boundary_pass(
                         promised.extend(&s.cities);
                     }
                     let ended = make_peace(&mut d, p.from, p.to, effective_turn);
-                    if let Some((_, to, amount)) = deal {
+                    // Gold the winner pays for with something else is a trade, not a tribute.
+                    let pays_back = |to: PlayerId| {
+                        gpt_deal.is_some_and(|(from, ..)| from == to)
+                            || food_deal.iter().any(|f| f.from == to)
+                            || p.resources
+                                .iter()
+                                .any(|r| r.amount != 0 && (r.amount > 0) == (to == p.proposer))
+                    };
+                    if let Some((_, to, amount)) = deal.filter(|(_, to, _)| !pays_back(*to)) {
                         crate::missions::tribute(after, to, amount);
                     }
                     let res_terms = p.resources.clone();

@@ -2134,7 +2134,11 @@ impl Planner<'_> {
                     ),
                     (
                         "Their mission names our city",
-                        -40 * i32::from(self.named_by_rivals().iter().any(|(_, t)| *t == other)),
+                        // Never in the way of standing together against a leader.
+                        -40 * i32::from(
+                            shared_leader.is_none()
+                                && self.named_by_rivals().iter().any(|(_, t)| *t == other),
+                        ),
                     ),
                     ("Shared enemy", 25 * i32::from(shared_enemy)),
                     ("Wars joined by either side", war_value),
@@ -2216,15 +2220,15 @@ impl Planner<'_> {
                     .iter()
                     .map(|(_, x)| x)
                     .sum();
-                let mission = if self.mission_peace() || self.mission_settles(other) {
+                let holds = crate::hold::rival_hold_of(self.view(), other).is_some();
+                let mission = if self.mission_peace() || (self.mission_settles(other) && !holds) {
                     60
                 } else if self.mission_holds_out(other) {
                     -60
                 } else {
                     0
                 };
-                floor.max(sum + mission)
-                    - self.vp_peace_cost(other)
+                floor.max(sum + mission) - self.vp_peace_cost(other)
             }
             TreatyKind::OpenBorders | TreatyKind::Trade => return Err(TreatyVeto::Private),
         };
@@ -3012,7 +3016,9 @@ impl Planner<'_> {
         if self.mission_peace() && crate::hold::rival_hold_of(self.view(), against).is_none() {
             return (true, "Peace mission");
         }
-        if self.mission_settles(against) {
+        if self.mission_settles(against)
+            && crate::hold::rival_hold_of(self.view(), against).is_none()
+        {
             return (true, "Mission waits for Peace");
         }
         if !acute_danger && self.mission_holds_out(against) {
