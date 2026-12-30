@@ -26,6 +26,7 @@ import { distance, hexToPixel, hexEq, neighbors, tileIndex } from '../hex';
 import { unitClass, unitEraTier } from '../data';
 import { siegePropFor } from '../siegeProps';
 import { HEX_SIZE } from './grid';
+import { isArmourKind } from './gunKind';
 
 export interface Pt { x: number; y: number }
 
@@ -69,8 +70,10 @@ export interface FxClash {
   to: Pt;
   /** The moment of contact. */
   t: number;
-  /** The attacker lunges and falls back (it did not step in this round); otherwise its own step is the charge. */
+  /** The attacker lunges and falls back. A step into the hex supplies its own movement. */
   lunge: boolean;
+  /** A 3D vehicle never lunges. Keep whether the rules gave it a step into the target this round. */
+  vehicle?: 'stay' | 'advance';
   mounted: boolean;
   /** Gunpowder era or later: muskets and rifles fire as the lines close. */
   guns: boolean;
@@ -439,7 +442,6 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   }
 
   // Melee: the clash lands mid-step of its round.
-  const ARMOUR = new Set<UnitKind>(['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour']);
   const clashes: FxClash[] = [];
   events.forEach((e, i) => {
     if (e.type !== 'Battle' || e.ranged || isInterception(e)) return;
@@ -452,10 +454,12 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     const to = world(e.at);
     const from = fromHex ? world(fromHex) : { x: to.x - HEX_SIZE * 1.5, y: to.y };
     const kind = (a?.kind ?? null) as UnitKind | null;
+    const armour = !!kind && isArmourKind(kind);
+    const vehicle = pace.solid && (armour || kind === 'MechanisedInfantry' || kind === 'HunterKiller');
     clashes.push({
       attacker: id, defender: e.defender.kind === 'Unit' ? e.defender.unit : null, from, to, t,
-      lunge: !steppedIn, mounted: !!kind && unitClass(kind) === 'Mounted', guns: !!kind && unitEraTier(kind) >= 3, rifles: !!kind && unitEraTier(kind) >= 4,
-      armour: !!kind && ARMOUR.has(kind),
+      lunge: !steppedIn && !vehicle, mounted: !vehicle && !!kind && unitClass(kind) === 'Mounted', guns: !!kind && unitEraTier(kind) >= 3, rifles: !!kind && unitEraTier(kind) >= 4,
+      armour, ...(vehicle ? { vehicle: steppedIn ? 'advance' : 'stay' } : {}),
       atCity: e.defender.kind === 'City', hit: e.damage_to_defender > 0 || e.damage_to_attacker > 0, seed: 7 + i * 13,
     });
     impact.set(i, t);
@@ -557,7 +561,9 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     const pos = e.type === 'CityCaptured' ? c?.pos : e.at;
     if (!pos) continue;
     const taker = e.type === 'CityRazed' ? e.by : e.to;
-    const arrive = steps.filter((s) => hexEq(s.to, pos) && unitOf(s.unit)?.owner === taker).map((s) => marches + s.round * stepMs + stepMs * 0.94);
+    // A freed city flies its owner's flag when the liberator's unit walks in.
+    const mover = e.type === 'CityLiberated' ? e.by ?? taker : taker;
+    const arrive = steps.filter((s) => hexEq(s.to, pos) && unitOf(s.unit)?.owner === mover).map((s) => marches + s.round * stepMs + stepMs * 0.94);
     captures.push({ city: e.city, at: world(pos), t: arrive.length ? Math.min(...arrive) : Math.max(volley, endMoves), owner: taker,
       razed: e.type === 'CityRazed', orderedRaze: e.type === 'CityRazed' && !!e.ordered });
   }
@@ -760,8 +766,8 @@ function engagements(events: Event[], before: PlayerView | null, after: PlayerVi
       g.units.add(e.unit);
       if (team.has(e.owner)) g.mine = g.loss = true;
     } else if (e.type === 'CityCaptured' || e.type === 'CityLiberated' || e.type === 'CityRazed') {
-      const taker = e.type === 'CityRazed' ? e.by : e.to;
-      g.mine ||= team.has(e.from) || team.has(taker);
+      const taker = e.type === 'CityRazed' ? e.by : e.type === 'CityLiberated' ? e.by ?? e.to : e.to;
+      g.mine ||= team.has(e.from) || team.has(taker) || (e.type === 'CityLiberated' && team.has(e.to));
       if (team.has(e.from) && !team.has(taker)) g.loss = true;
       // The unit that walks in to take it plays in its beat.
       const pos = at;

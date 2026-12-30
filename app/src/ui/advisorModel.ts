@@ -248,7 +248,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
       if (enemyCity && enemyCity.hp <= 0 && !enemy) {
         // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
-        const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : 'captures';
+        const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : enemyCity.freed_for != null ? 'frees' : 'captures';
         if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
         return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in ${takes} it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in ${takes} it instead.`;
       }
@@ -548,7 +548,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
     const held = v.cities.find((c) => c.pos.q === garrison.pos.q && c.pos.r === garrison.pos.r);
-    const canRaze = held && !held.original_capital && !held.detail?.raze_blocker;
+    const canRaze = held?.detail?.captured && !held.original_capital && !held.detail.raze_blocker;
     const imposing = canImpose(v, v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1);
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
       why: v.diplomacy.limited ? `In Limited Wars (Beta), you occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. While it holds the city, your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`

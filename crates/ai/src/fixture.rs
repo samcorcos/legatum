@@ -587,6 +587,7 @@ impl ViewBuilder {
             revenue_office_upkeep_savings: None,
             occupation_lock: foreign_team.then_some(owner),
             occupied_from: None,
+            freed_for: None,
             construction: None,
             walls_building: false,
             constantinople_walls: false,

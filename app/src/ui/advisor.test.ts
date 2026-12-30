@@ -242,11 +242,17 @@ describe('one decision at a time', () => {
     });
     // Limited wars: the first occupation says whose the city is, and points at the Peace that settles it.
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+    city.detail!.captured = true;
     city.original_capital = true;
     const occupied = advisorSuggestion(ctx(), seen, []);
     expect(occupied?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. While it holds the city, your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
     city.original_capital = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toContain(`Or select ${city.name} and raze it: your army is free once the city is destroyed.`);
+    city.detail!.raze_blocker = 'Wait until the turn after capture';
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
+    delete city.detail!.raze_blocker;
+    city.detail!.captured = false;
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
     expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
@@ -795,6 +801,18 @@ describe('one decision at a time', () => {
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
     view.cities[view.cities.length - 1].population = 1;
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+    // An ally's city goes home (#4135): walking in frees it, for a charge or a shot's alternative, and for the Celts too.
+    const last = view.cities.length - 1;
+    const ally = 77;
+    view.players.push({ ...rival, id: ally, team: 77 });
+    view.cities[last] = { ...view.cities[last], freed_for: ally };
+    for (const faction of ['Rome', 'Celts'] as const) {
+      const v = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction } : p)) };
+      expect(advisorWhy(order, v, undefined, unit, stub(100))).toBe(`Walking in frees ${city.name}.`);
+      expect(advisorWhy(shot, v, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in frees it instead.`);
+    }
+    view.players.pop();
+    view.cities[last] = { ...view.cities[last], freed_for: null };
     // The Celts burn a city they take: the advisor says "sacks", as the forecast does (#2180).
     const celts = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Celts' as const } : p)) };
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], founder: rival.id, original_capital: false };

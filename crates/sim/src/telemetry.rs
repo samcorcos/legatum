@@ -99,6 +99,7 @@ pub struct Collector {
     city_combat: CityCombatTelemetry,
     // Captures awaiting a ten-turn observation, including those already lost.
     capture_checks: Vec<(u32, legatum_core::CityId, PlayerId)>,
+    freed_checks: Vec<(u32, legatum_core::CityId, PlayerId)>,
     exchanges: BTreeMap<(legatum_core::CityId, PlayerId, PlayerId), u32>,
     /// City tiles before the turn being resolved: tile -> (city, owner).
     city_tiles: BTreeMap<legatum_core::Hex, (legatum_core::CityId, PlayerId)>,
@@ -126,6 +127,14 @@ pub struct CityCombatTelemetry {
     pub captures_observed: u32,
     #[serde(default)]
     pub held_after_ten: u32,
+    /// Cities a unit freed for an ally or teammate (#4135): (turn, who freed it, who got it).
+    #[serde(default)]
+    pub freed: Vec<(u32, u8, u8)>,
+    /// Those with ten subsequent resolved turns, and how many their owner then still had.
+    #[serde(default)]
+    pub freed_observed: u32,
+    #[serde(default)]
+    pub freed_held_after_ten: u32,
     /// City and empire pairs with at least one (or at least three) changes in one war.
     #[serde(default)]
     pub contested_city_wars: u32,
@@ -864,8 +873,18 @@ impl Collector {
                 self.capture_checks.push((turn + 10, *city, *to));
                 self.changed_hands(*city, *from, *to);
             }
-            Event::CityLiberated { city, from, to, at } => {
+            Event::CityLiberated {
+                city,
+                from,
+                to,
+                at,
+                by,
+            } => {
                 self.sieges.remove(at);
+                if let Some(by) = by {
+                    self.city_combat.freed.push((turn, by.0, to.0));
+                    self.freed_checks.push((turn + 10, *city, *to));
+                }
                 self.changed_hands(*city, *from, *to);
             }
             Event::CityRazed { at, by, .. } => ended(*at, *by),
@@ -885,6 +904,15 @@ impl Collector {
             self.city_combat.captures_observed += 1;
             self.city_combat.held_after_ten +=
                 u32::from(state.cities.get(&city).is_some_and(|c| c.owner == captor));
+            false
+        });
+        self.freed_checks.retain(|&(due, city, owner)| {
+            if due > resolved_turn {
+                return true;
+            }
+            self.city_combat.freed_observed += 1;
+            self.city_combat.freed_held_after_ten +=
+                u32::from(state.cities.get(&city).is_some_and(|c| c.owner == owner));
             false
         });
         self.alpine.sheltered_settler_turns += state
@@ -2313,6 +2341,7 @@ mod tests {
                 from: a,
                 to: b,
                 at: legatum_core::Hex::from_offset(0, 0),
+                by: Some(PlayerId(1)),
             },
         );
         observer.observe_event(8, &take);
@@ -2321,6 +2350,7 @@ mod tests {
         observer.observe_resolved_turn(13, &state());
         assert_eq!(observer.city_combat.captures_observed, 1);
         assert_eq!(observer.city_combat.held_after_ten, 0);
+        assert_eq!(observer.city_combat.freed, [(6, 1, 2)]);
         assert_eq!(observer.capture_checks.len(), 1);
     }
 
