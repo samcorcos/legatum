@@ -423,7 +423,7 @@ rotation); v2–v5 are retired.
 rival with a city within 8 hexes is at war with us, has declared any war, or masses 2+ military
 within 6 hexes (`development.rs::aggressive_neighbour`, used in `production.rs` Walls score,
 `infrastructure_bonus`, and Masonry research), and for Hard when a watched or top
-threat (§10, `threat.rs`) can reach the city. Easy/Normal wartime campaign targets prefer
+threat (§10, `threat.rs`) can reach the city. Scripted brains without plan routing (no game seat since 2026-12-30) prefer
 unwalled cities: a walled city counts 6 hexes farther (`campaign.rs::wartime_campaign_city`,
 `WALLED_DETOUR`), and scripted campaigns weight walled targets 1.5x
 (`military.rs::campaign_target_for`). AI exposure estimates also use the shared LOS function for

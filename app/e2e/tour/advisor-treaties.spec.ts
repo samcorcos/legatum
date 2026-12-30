@@ -60,6 +60,16 @@ function pricedPeace(name: string, seat: number, to: number) {
   throw new Error(`No priced Peace to tour in ${name}: seat ${to} never asks seat ${seat} for Gold. Stage another position.\n${seen.join('\n')}`);
 }
 
+/** The Gold the Hard plan gives a partner at War with `leader`, `later` turns on. Another AI change may pick another partner. */
+function plannedGift(name: string, seat: number, leader: number, later: number) {
+  const game = Game.load((JSON.parse(saveFor(name, seat, { later, deals: true })) as { game: string }).game);
+  const view = game.view(seat), { diplomacy } = JSON.parse(view) as PlayerView;
+  const atWar = (team: number) => diplomacy.relations.some((r) => r.state === 'War' && [r.a, r.b].includes(team) && [r.a, r.b].includes(leader));
+  const gift = (JSON.parse(advisor_orders(view)) as Order[]).flatMap((o) => (o.type === 'GiveGold' && atWar(o.to) ? [o] : []))[0];
+  expect(gift, 'the plan gives Gold to an enemy of the leader').toBeDefined();
+  return gift;
+}
+
 /** Continue `name` as `seat`, with every lesson learned and every tip but `kind` shown too lately to come up again. */
 async function open(page: Page, name: string, seat: number, turn: number, kind: string, { later = 0, deals = false, wonderIn }: SaveOptions = {}) {
   const tips = Object.fromEntries(OTHER_TIPS.filter((k) => k !== kind).map((k) => [k, turn - TIP_GAP]));
@@ -214,8 +224,8 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
   test('Gold for a partner at War with the race leader: from the tip to the queued gift', async ({ page }) => {
     test.setTimeout(180_000);
     await open(page, 'p892-race-panel-t203', 0, 205, 'aid', { later: 2, deals: true });
-    // Render only: empire 7 leads the race. Empire 1 really is at War with it, and the seat's Hard plan really sends the Gold.
-    const [leader, partner, amount] = [7, 1, 50];
+    // Render only: empire 7 leads the race. The partner really is at War with it, and the seat's Hard plan really sends the Gold.
+    const leader = 7, { to: partner, amount } = plannedGift('p892-race-panel-t203', 0, leader, 2);
     await page.evaluate((leader) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState();
       const v: PlayerView = structuredClone(s.views![s.seat]);

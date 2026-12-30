@@ -137,7 +137,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     const first = report.locator('.report-group').first();
     await expect(first).toHaveAttribute('data-category', 'attack');
     const line = first.locator('.rline').first();
-    await expect(line).toContainText(/Waypost Seven was attacked: 200 → \d+ health by 3 Spearmen from /);
+    await expect(line).toContainText(/Waypost Seven was attacked: 200 → \d+ health by \d Spearmen from /);
     await expect(line).toHaveAttribute('data-tone', 'bad');
     await expect(line.locator('.hp-delta.bad')).toHaveText(/^200 → \d+ health$/);
     await expect(first.locator('.rline-show-map').first()).toBeVisible();

@@ -24,7 +24,7 @@ players are offered **Very Easy, Easy and Normal** (ids `Easy`, `Normal` and `Ha
 only handicap the AI empire (`crates/core/src/handicap.rs::Handicap::of` holds the numbers): a cut from
 each city's Production, Gold and Science (`economy.rs::apply_yields_item_modifiers`, not Food, interest,
 tribute or other income) and from every unit's base strength (`combat.rs::Fighter::add_handicap`; cities
-and their own shots are not weaker). Each shows as an "Easier AI (−N%)" line in the breakdown. Hard,
+and their own shots are not weaker). Army points count the weaker strength (`army.rs::effective_strength`). Each shows as an "Easier AI (−N%)" line in the breakdown. Hard,
 human empires (a stand-in for an absent player included) and Barbarians have none. For human-facing live
 games (browser WASM `Session`, online `Host`), `make_brain` wraps every non-Training AI seat in `SearchBrain` with
 `SearchConfig::live_hard()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position

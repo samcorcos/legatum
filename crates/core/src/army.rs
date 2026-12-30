@@ -2,7 +2,7 @@
 //! The square is calibrated on real tactical battles, not on production costs. It rewards
 //! quality without the unbounded exponential's extreme late-era ratios (damage caps at +/-50).
 use crate::{
-    GameState, PlayerId, UnitKind, data, resources,
+    GameState, PlayerId, UnitKind, data, handicap, resources,
     rules::promotion,
     state::{Aircraft, Unit},
 };
@@ -11,12 +11,19 @@ use serde::{Deserialize, Serialize};
 /// A healthy strength-20 Spearman contributes 20 points.
 pub const STRENGTH_REFERENCE: i32 = 20;
 
-/// Strength before situational bonuses: the better attack, promotions and supply included.
+/// Strength before situational bonuses: the better attack, promotions, supply and an easier AI's
+/// cut (`handicap`, in percent) included.
 /// Health scales endurance separately; terrain, fortification and matchup bonuses depend on
 /// where/whom a unit fights, so neither they nor the wound penalty alter this standing value.
-pub fn effective_strength(strength: i32, ranged: i32, level: u8, unsupplied: bool) -> i32 {
+pub fn effective_strength(
+    strength: i32,
+    ranged: i32,
+    level: u8,
+    unsupplied: bool,
+    handicap: i32,
+) -> i32 {
     let base = strength.max(ranged).max(0);
-    base + promotion::strength_bonus(base, level)
+    base + promotion::strength_bonus(base, level) + handicap::strength_change(handicap, base)
         - if unsupplied {
             resources::unsupplied_penalty(base)
         } else {
@@ -31,8 +38,17 @@ pub fn full_health_value(strength: i32) -> i32 {
 }
 
 /// Health is applied to the displayed full-health value so the ledger's numbers reproduce it.
-pub fn combat_value(strength: i32, ranged: i32, hp: i32, level: u8, unsupplied: bool) -> i32 {
-    let full = full_health_value(effective_strength(strength, ranged, level, unsupplied));
+pub fn combat_value(
+    strength: i32,
+    ranged: i32,
+    hp: i32,
+    level: u8,
+    unsupplied: bool,
+    handicap: i32,
+) -> i32 {
+    let full = full_health_value(effective_strength(
+        strength, ranged, level, unsupplied, handicap,
+    ));
     (i64::from(full) * i64::from(hp.clamp(0, data::UNIT_HP)) / i64::from(data::UNIT_HP)) as i32
 }
 
@@ -49,6 +65,7 @@ pub fn unit_value(state: &GameState, unit: &Unit) -> i32 {
         unit.hp,
         promotion::level_for_rules(off, f, unit.xp),
         resources::unit_is_unsupplied(state, unit),
+        handicap::of(state, unit.owner).strength,
     )
 }
 
@@ -67,10 +84,19 @@ pub fn aircraft_value(state: &GameState, aircraft: &Aircraft) -> i32 {
         state.player(owner).faction,
         aircraft.xp,
     );
-    combat_value(stats.strength, stats.ranged, aircraft.hp, level, unsupplied)
+    let cut = handicap::of(state, owner).strength;
+    combat_value(
+        stats.strength,
+        stats.ranged,
+        aircraft.hp,
+        level,
+        unsupplied,
+        cut,
+    )
 }
 
-/// A fresh unit's contribution, for the AI's army purchase and production forecasts.
+/// A fresh unit's contribution, for the AI's army purchase and production forecasts. They compare
+/// one empire's own units, so an easier AI's cut is left out.
 pub fn fresh_value(faction: crate::Faction, kind: UnitKind) -> i32 {
     let stats = data::unit_stats_for(faction, kind);
     if !stats.military && !data::is_aircraft(kind) {
@@ -82,6 +108,7 @@ pub fn fresh_value(faction: crate::Faction, kind: UnitKind) -> i32 {
         data::UNIT_HP,
         u8::from(faction == crate::Faction::Sparta),
         false,
+        0,
     )
 }
 
@@ -95,6 +122,9 @@ pub struct Contribution {
     pub unsupplied: bool,
     pub promotion_bonus: i32,
     pub supply_penalty: i32,
+    /// Lost to an easier AI's cut (zero or negative).
+    #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+    pub handicap: i32,
     pub combat_strength: i32,
     pub full_health: i32,
     pub hp: i32,
@@ -103,6 +133,7 @@ pub struct Contribution {
 
 /// Owner-only detail: a public total must never reveal fogged rivals' unit types or locations.
 pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
+    let cut = handicap::of(state, player).strength;
     let mut contributions: Vec<_> = state
         .units_of(player)
         .filter_map(|u| {
@@ -114,7 +145,7 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
             }
             let level = promotion::level_for_rules(off, f, u.xp);
             let unsupplied = resources::unit_is_unsupplied(state, u);
-            let strength = effective_strength(stats.strength, stats.ranged, level, unsupplied);
+            let strength = effective_strength(stats.strength, stats.ranged, level, unsupplied, cut);
             Some(Contribution {
                 unit: u.id,
                 kind: u.kind,
@@ -128,6 +159,7 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
                 } else {
                     0
                 },
+                handicap: handicap::strength_change(cut, stats.strength.max(stats.ranged)),
                 combat_strength: strength,
                 full_health: full_health_value(strength),
                 hp: u.hp,
@@ -143,7 +175,7 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
     }) {
         let stats = data::unit_stats_for(state.player(player).faction, aircraft.kind);
         let unsupplied = resources::aircraft_is_unsupplied(state, aircraft);
-        let strength = effective_strength(stats.strength, stats.ranged, 0, unsupplied);
+        let strength = effective_strength(stats.strength, stats.ranged, 0, unsupplied, cut);
         contributions.push(Contribution {
             unit: aircraft.id,
             kind: aircraft.kind,
@@ -157,6 +189,7 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
             } else {
                 0
             },
+            handicap: handicap::strength_change(cut, stats.strength.max(stats.ranged)),
             combat_strength: strength,
             full_health: full_health_value(strength),
             hp: aircraft.hp,

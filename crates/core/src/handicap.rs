@@ -149,4 +149,27 @@ mod tests {
                 .any(|x| x.label.starts_with("Easier AI"))
         );
     }
+
+    #[test]
+    fn an_easier_ais_army_counts_its_weaker_units() {
+        let me = PlayerId(0);
+        let army = |level| {
+            let s = with_seat(|p| p.difficulty = level);
+            let parts = crate::army::breakdown(&s, me);
+            let total = crate::scoring::army_strength(&s, me);
+            assert_eq!(parts.iter().map(|c| c.value).sum::<i32>(), total);
+            let c = &parts[0];
+            let base = c.strength.max(c.ranged);
+            assert_eq!(
+                c.handicap,
+                strength_change(Handicap::of(level).strength, base)
+            );
+            assert_eq!(
+                c.combat_strength,
+                base + c.promotion_bonus - c.supply_penalty + c.handicap
+            );
+            total
+        };
+        assert!(army(AiDifficulty::Easy) < army(AiDifficulty::Hard));
+    }
 }

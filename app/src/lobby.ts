@@ -123,11 +123,11 @@ export function rememberDifficulty(lobby: Lobby): boolean {
 }
 
 const handicapInfo = (h: { yields: number; strength: number }) =>
-  `Plays as well as Normal, but its cities make ${h.yields}% less Production, Gold and Science, and its units lose ${h.strength}% of their strength before bonuses.`;
+  `AI cities make ${h.yields}% less Production, Gold and Science. AI units are ${h.strength}% weaker.`;
 export const DIFFICULTY_INFO: Record<AiLevel, string> = {
   Easy: handicapInfo(RULES.aiHandicap.Easy),
   Normal: handicapInfo(RULES.aiHandicap.Normal),
-  Hard: 'The AI at full strength. It plays by the same rules as you, with no bonuses.',
+  Hard: 'The full AI. It plays by the same rules as you.',
   Training: 'A research tool, not a fair opponent. It plays like Normal, but it studies each battle using the true positions of nearby units, including ones it cannot see. Turns with battles can take up to 15 s. Every battle is saved.',
 };
 

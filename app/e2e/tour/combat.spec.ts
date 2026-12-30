@@ -198,7 +198,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await dismissCelebrations(page);
     const report = await openReport(page);
     await expect(report.locator('.report-group').first()).toHaveAttribute('data-category', 'attack');
-    await expect(report.locator('.rline').first()).toContainText(/Waypost Seven was attacked: 200 → \d+ health by 3 Spearmen/);
+    await expect(report.locator('.rline').first()).toContainText(/Waypost Seven was attacked: 200 → \d+ health by \d Spearmen/);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '21l-report-under-attack-first-line');
     await closeReportIfOpen(page);

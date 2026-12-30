@@ -62,7 +62,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   // but not its fill (#4164).
   const advised = useAdvisorCardOpen();
   const quiet = disconnected || advised;
-  const handicapNote = (base: number) => { const loss = handicapLoss(unit, base); return loss ? `, easier AI (−${unit.handicap}%) −${loss}` : ''; };
+  const handicapNote = (base: number) => { const loss = handicapLoss(unit, base); return loss ? `, −${loss} for an easier AI (${unit.handicap}% less)` : ''; };
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}

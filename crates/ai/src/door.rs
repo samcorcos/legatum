@@ -86,7 +86,14 @@ pub(crate) fn strike_turns(e: &UnitView, target: Hex) -> i32 {
 }
 
 pub(crate) fn unit_value(u: &UnitView) -> i32 {
-    army::combat_value(u.strength, u.ranged, u.hp, u.level, u.unsupplied.is_some())
+    army::combat_value(
+        u.strength,
+        u.ranged,
+        u.hp,
+        u.level,
+        u.unsupplied.is_some(),
+        u.handicap,
+    )
 }
 
 fn city_value(c: &CityView) -> i32 {

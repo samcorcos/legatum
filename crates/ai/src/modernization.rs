@@ -88,12 +88,14 @@ impl Planner<'_> {
                 foe_mask |= 1u64 << k;
                 foe_counts[k] = foe_counts[k].saturating_add(1);
                 total_foes += 1;
+                // An easier AI's cut is the same for each of its units, so this choice leaves it out.
                 ref_sum += i64::from(army::combat_value(
                     e.strength,
                     e.ranged,
                     data::UNIT_HP,
                     e.level,
                     e.unsupplied.is_some(),
+                    0,
                 ));
             }
         }
@@ -157,7 +159,7 @@ impl Planner<'_> {
             .view()
             .rule_experiments
             .unit_stats_for(self.faction, kind);
-        let base = army::effective_strength(stats.strength, stats.ranged, level, unsupplied);
+        let base = army::effective_strength(stats.strength, stats.ranged, level, unsupplied, 0);
         let off = self.view().rule_experiments.faction_rules_off;
         let phalanx = if data::is_hoplite_rules(off, self.faction, kind)
             && self.ctx.own_units.iter().any(|u| {
@@ -212,7 +214,7 @@ impl Planner<'_> {
         let v = self.view();
         let stats = v.rule_experiments.unit_stats_for(self.faction, kind);
         let level = u8::from(self.faction == Faction::Sparta);
-        let base = army::effective_strength(stats.strength, stats.ranged, level, false);
+        let base = army::effective_strength(stats.strength, stats.ranged, level, false, 0);
         let off = v.rule_experiments.faction_rules_off;
         let phalanx = if front.adjacent_hoplite && data::is_hoplite_rules(off, self.faction, kind) {
             data::HOPLITE_PHALANX_STRENGTH
@@ -1202,6 +1204,7 @@ pub(crate) mod tests {
                             legatum_core::data::UNIT_HP,
                             e.level,
                             e.unsupplied.is_some(),
+                            0,
                         ))
                     })
                     .sum::<i64>()

@@ -1254,6 +1254,8 @@ export interface ArmyContribution {
   unsupplied: boolean;
   promotion_bonus: number;
   supply_penalty: number;
+  /** Lost to an easier AI's cut (zero or negative); omitted when zero. */
+  handicap?: number;
   combat_strength: number;
   full_health: number;
   hp: number;

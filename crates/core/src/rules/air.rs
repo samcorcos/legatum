@@ -1409,7 +1409,8 @@ mod tests {
         base_new(&mut s, city, UnitKind::Bomber);
         let plane = &s.aircraft[0];
         let stats = data::unit_stats(plane.kind);
-        let expected = crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0, false);
+        let expected =
+            crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0, false, 0);
         assert_eq!(crate::army::aircraft_value(&s, plane), expected);
         assert_eq!(crate::scoring::army_strength(&s, P0), before + expected);
         assert_eq!(
