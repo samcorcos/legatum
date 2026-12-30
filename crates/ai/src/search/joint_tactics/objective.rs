@@ -124,6 +124,9 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
         u.standing_order = None;
         u.attack_target = None;
     }
+    // The submitted view still carries movement spent last turn. Core resets
+    // movement before applying this turn's orders, including ranged attacks.
+    legatum_core::rules::units::reset_turn(&mut arena.state);
     let public = legatum_core::tactical_public_view(&arena.state);
     let local = legatum_core::tactical_view(&arena.state, me, &public);
     let foes = precompute_foes(&arena.state, &public, me, &theater, seed, profile);
@@ -190,26 +193,52 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
             options.push(("direct", direct))
         }
     }
+    let hold: Vec<_> = theater
+        .units
+        .iter()
+        .map(|&unit| Order::SkipUnit { unit })
+        .collect();
+    if !options.iter().any(|(_, os)| *os == hold) {
+        options.push(("hold", hold));
+    }
     let mut best = None;
     let mut alternatives = 0;
     for (name, orders) in options {
-        if orders.iter().any(|o| {
-            let Some(unit)=order_unit(o) else {return true};
-            let Some(u)=arena.state.units.get(&unit) else {return true};
-            let destination=match o{
-                Order::MoveUnit{to,..} => Some(*to),
-                Order::RangedAttack{target,..} => Some(*target),
-                _=>None,
+        let legal = |o: &Order| {
+            let Some(unit) = order_unit(o) else {
+                return false;
             };
-            !theater.units.contains(&unit)
-                || destination.is_some_and(|h|arena.state.cities.values().any(|c|c.id!=target && c.owner!=me && c.pos==h))
-                || matches!(o, Order::MoveUnit{to,..} if !defend && u.hp>=50 && to.distance(center)>u.pos.distance(center))
-                || !arena.shot_ok_for(view, o, true)
-                || !matches!(
-                    o,
-                    Order::MoveUnit { .. } | Order::RangedAttack { .. } | Order::SkipUnit { .. }
-                )
-        }) {
+            if !theater.units.contains(&unit) {
+                return false;
+            }
+            let u = &arena.state.units[&unit];
+            let to = match *o {
+                Order::MoveUnit { to, .. } => {
+                    if !defend && u.hp >= 50 && to.distance(center) > u.pos.distance(center) {
+                        return false;
+                    }
+                    to
+                }
+                Order::RangedAttack { target, .. } => {
+                    let real = arena.to_real(target);
+                    if !view.tile(real).is_some_and(|t| t.visible)
+                        || forecast_attack_mode_quiet(view, unit, real, AttackMode::Ranged)
+                            .is_none()
+                    {
+                        return false;
+                    }
+                    target
+                }
+                Order::SkipUnit { .. } => return true,
+                _ => return false,
+            };
+            !arena
+                .state
+                .cities
+                .values()
+                .any(|c| c.id != target && c.owner != me && c.pos == to)
+        };
+        if !orders.iter().all(legal) {
             continue;
         }
         alternatives += 1;
