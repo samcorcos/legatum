@@ -56,6 +56,15 @@ fn original_visible_tiles(state: &GameState, team: TeamId) -> BitSet {
             }
         }
     }
+    // Since rules 199: the tile of a unit that attacked this team last turn.
+    for unit in state.units.values() {
+        if unit.attack_revealed_turn.map(|turn| turn + 1) == Some(state.turn)
+            && unit.attack_revealed_to.contains(&team)
+            && let Some(i) = unit.attack_revealed_at.and_then(|at| state.map.index(at))
+        {
+            seen.set(i);
+        }
+    }
     seen
 }
 
