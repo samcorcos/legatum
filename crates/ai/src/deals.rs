@@ -949,6 +949,7 @@ impl Planner<'_> {
             || !self.active_war_teams().is_empty()
             || v.economy.bankruptcy.is_some()
             || self.is_active_invasion_target(other)
+            || crate::diplomacy::third_party_betrayer(v, other)
         {
             return false;
         }
@@ -10219,5 +10220,224 @@ mod tests {
             ),
             "Deed::Gift mission gifts must remain 100% untouched"
         );
+    }
+
+    #[test]
+    fn third_party_betrayal_refuses_loans_preserves_cash_sales_and_keeps_quotes_monotone() {
+        use legatum_core::diplomacy::pact::PactView;
+        use legatum_core::diplomacy::{Betrayal, RelationState};
+        use legatum_core::view::{TeamStanding, VictoryHold};
+
+        // 4-player deals-on game with trade roads and Iron stockpiles.
+        let mut s = peaceful_deals_game(4);
+        s.turn = 80;
+        hold(&mut s, PlayerId(0), SupplyKind::Iron, PLENTY);
+        visibility::update_explored(&mut s);
+
+        let mut v_clean = player_view(&s, PlayerId(0));
+        v_clean.economy.gold = 500;
+        v_clean.economy.gold_per_turn.total = 30;
+        v_clean.standings = [0, 1, 2, 3]
+            .map(|t| TeamStanding {
+                team: TeamId(t),
+                members: vec![PlayerId(t)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            })
+            .to_vec()
+            .into();
+
+        // Baseline (no betrayal): loan_allowed is true and GPT-for-cash quote lends positive Gold.
+        let mut p_clean = planner(&v_clean);
+        assert!(p_clean.loan_allowed(TeamId(1)));
+        let clean_loan = p_clean.suggest_deal_gold(TeamId(1), TreatyKind::Trade, 5, 500, 500);
+        assert!(
+            matches!(clean_loan, DealSuggestion::Accepted { gold, .. } if gold < 0),
+            "clean partner should receive a positive cash loan (negative gold), got {clean_loan:?}"
+        );
+
+        // With qualifying third-party betrayal (Team 1 betrayed Team 2):
+        let mut v_betray = v_clean.clone();
+        v_betray.diplomacy.betrayals = vec![Betrayal {
+            by: TeamId(1),
+            against: TeamId(2),
+            turn: 70,
+            until: 90,
+        }];
+        let mut p_betray = planner(&v_betray);
+        assert!(
+            !p_betray.loan_allowed(TeamId(1)),
+            "third-party betrayer must be refused uncollateralized loans"
+        );
+        // GPT-for-cash loan quote must accept only at 0 Gold (no cash lent).
+        let betray_loan = p_betray.suggest_deal_gold(TeamId(1), TreatyKind::Trade, 5, 500, 500);
+        assert_eq!(
+            betray_loan,
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true
+            },
+            "GPT-for-cash loan quote for third-party betrayer must return accepted at 0 Gold"
+        );
+        // Cash sale of Iron still works (`resource_sell_refused` untouched), while credit sale is refused.
+        assert!(!p_betray.resource_sell_refused(TeamId(1)));
+        let ask = p_betray.resource_ask_gold(TeamId(1), Resource::Iron, COST);
+        let cash_buy = PeaceProposal {
+            id: ProposalId(10),
+            kind: TreatyKind::Trade,
+            from: TeamId(1),
+            to: TeamId(0),
+            proposer: PlayerId(1),
+            created_turn: 80,
+            respond_by: 82,
+            relation_version: 1,
+            gold: ask,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![ResourceTerm {
+                resource: Resource::Iron,
+                amount: -COST,
+            }],
+            settlement: None,
+            consents: Vec::new(),
+            needs: vec![TeamId(0)],
+            required_teams: vec![TeamId(1), TeamId(0)],
+            explanation: None,
+        };
+        assert!(
+            p_betray
+                .deal_response_score(&cash_buy, TeamId(1), Some(0))
+                .is_some_and(|s| s >= 0),
+            "cash resource sale must still be accepted"
+        );
+        let mut credit_buy = cash_buy.clone();
+        credit_buy.gold = 0;
+        credit_buy.gold_per_turn = 10;
+        assert_eq!(
+            p_betray.deal_response_score(&credit_buy, TeamId(1), Some(0)),
+            Some(-100),
+            "uncollateralized credit sale of resource to third-party betrayer must be refused"
+        );
+        // Open Borders is NOT refused or surcharged for third-party betrayer (identical quote).
+        assert_eq!(
+            p_betray.suggest_deal_gold(TeamId(1), TreatyKind::OpenBorders, 0, 500, 500),
+            p_clean.suggest_deal_gold(TeamId(1), TreatyKind::OpenBorders, 0, 500, 500),
+            "Open Borders quote must remain unchanged for a third-party betrayer"
+        );
+        assert!(
+            matches!(
+                p_betray.suggest_deal_gold(TeamId(1), TreatyKind::OpenBorders, 0, 500, 500),
+                DealSuggestion::Accepted { .. }
+            ),
+            "Open Borders must remain available (not refused) for third-party betrayer"
+        );
+
+        // Victim eliminated within 20-turn window STILL refuses loans.
+        let mut v_elim = v_betray.clone();
+        v_elim.players[2].alive = false;
+        let p_elim = planner(&v_elim);
+        assert!(
+            !p_elim.loan_allowed(TeamId(1)),
+            "eliminated victim within 20-turn window must still refuse loans"
+        );
+
+        // Stopping-the-winner waiver restores loan_allowed, unless betrayer is itself holder/pact.target.
+        let mut v_waived = v_betray.clone();
+        v_waived.standings[3].vp = 10;
+        v_waived.standings[3].victory_hold = Some(VictoryHold {
+            turns_held: 2,
+            turns_needed: 10,
+        });
+        v_waived
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(1), TeamId(3)))
+            .unwrap()
+            .state = RelationState::War;
+        assert!(planner(&v_waived).loan_allowed(TeamId(1)));
+        let mut v_holder_betrayer = v_waived.clone();
+        v_holder_betrayer.standings[1].vp = 10;
+        v_holder_betrayer.standings[1].victory_hold = Some(VictoryHold {
+            turns_held: 1,
+            turns_needed: 10,
+        });
+        assert!(!planner(&v_holder_betrayer).loan_allowed(TeamId(1)));
+        let mut v_pact_betrayer = v_waived.clone();
+        v_pact_betrayer.diplomacy.pact = Some(PactView {
+            target: TeamId(1),
+            members: Vec::new(),
+            launched: None,
+            strength: 0,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            betrayal_through: None,
+            parts: Vec::new(),
+        });
+        assert!(!planner(&v_pact_betrayer).loan_allowed(TeamId(1)));
+
+        // Strict quote monotonicity across -999..=999 Gold for Trade (GPT loan) and Alliance.
+        for (kind, gpt) in [
+            (TreatyKind::Trade, 5),
+            (TreatyKind::Trade, 0),
+            (TreatyKind::Alliance, 0),
+            (TreatyKind::Alliance, 5),
+        ] {
+            let p_m = planner(&v_betray);
+            let probe = Order::ProposeTreaty {
+                to: TeamId(1),
+                kind,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            };
+            let base = p_m.treaty_score_with_veto(
+                TeamId(1),
+                kind,
+                &probe,
+                &crate::diplomacy::TreatyBudget::of(&v_betray),
+                None,
+            );
+            let mut seen_accept = false;
+            for gold in -MAX_DEAL_GOLD..=MAX_DEAL_GOLD {
+                let prop = PeaceProposal {
+                    id: ProposalId(99),
+                    kind,
+                    from: TeamId(1),
+                    to: TeamId(0),
+                    proposer: PlayerId(1),
+                    created_turn: 80,
+                    respond_by: 82,
+                    relation_version: 1,
+                    gold,
+                    gold_per_turn: gpt,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                    settlement: None,
+                    consents: Vec::new(),
+                    needs: vec![TeamId(0)],
+                    required_teams: vec![TeamId(1), TeamId(0)],
+                    explanation: None,
+                };
+                let accepted = p_m
+                    .deal_response_with_veto(&prop, TeamId(1), base, None)
+                    .is_ok_and(|s| s >= 0);
+                if seen_accept {
+                    assert!(
+                        accepted,
+                        "non-monotone acceptance for {kind:?} gpt={gpt} at gold={gold}"
+                    );
+                }
+                if accepted {
+                    seen_accept = true;
+                }
+            }
+        }
     }
 }
