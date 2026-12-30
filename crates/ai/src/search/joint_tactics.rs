@@ -1124,6 +1124,13 @@ fn heal_arena_cities(state: &mut GameState) {
     }
 }
 
+/// What an easier AI's level takes from the base strength of `owner`'s units (`handicap`): zero or
+/// negative. Core takes it, like the supply and river penalties, off the uncut base.
+fn handicap_change(state: &GameState, owner: PlayerId, base: i32) -> i32 {
+    let handicap = legatum_core::handicap::of(state, owner);
+    legatum_core::handicap::strength_change(handicap.strength, base)
+}
+
 /// Core-math melee trade against an enemy city (shared by deep & v2 continuations).
 /// Uses core `battle::siege_cover`, `combat::wall_damage_percent` (50% without siege,
 /// 75% partial siege, 100% full/built-in siege), and the `-20%` river-crossing melee
@@ -1143,7 +1150,9 @@ fn melee_city_trade(
     } else {
         0
     };
-    let atk_str = u_str - (data::UNIT_HP - u.hp).max(0) / 10 - river_penalty;
+    let atk_str = u_str + handicap_change(state, u.owner, u_str)
+        - (data::UNIT_HP - u.hp).max(0) / 10
+        - river_penalty;
     let raw_hit = legatum_core::combat::damage(atk_str, city_def, 100);
     let wall_pct = if walls_hp > 0 {
         let covered = legatum_core::rules::battle::siege_cover(state, u);
@@ -1190,12 +1199,12 @@ fn melee_city_trade_v2(
     } else {
         0
     };
-    let atk_str = (u_str
+    // No floor, as in core: `combat::damage` bounds the difference.
+    let atk_str = u_str + handicap_change(state, u.owner, u_str)
         - (data::UNIT_HP - u.hp).max(0) / 10
         - unsup_penalty
         - mounted_penalty
-        - river_penalty)
-        .max(1);
+        - river_penalty;
     let raw_hit = legatum_core::combat::damage(atk_str, city_def, 100);
     let wall_pct = if walls_hp > 0 {
         legatum_core::combat::wall_damage_percent(wall_tier, covered, false)
@@ -1322,7 +1331,8 @@ fn tactical_orders_for_roster(
             } else {
                 0
             };
-            (u.id, u.pos, u.hp, st.strength.max(1), prio)
+            let foe_str = st.strength + handicap_change(state, u.owner, st.strength);
+            (u.id, u.pos, u.hp, foe_str.max(1), prio)
         })
         .collect();
     let enemy_city = target_city
@@ -1417,7 +1427,8 @@ fn tactical_orders_for_roster(
                 } else {
                     0
                 };
-                let raw = legatum_core::combat::damage(stats.ranged + siege_bonus, city_def, 100);
+                let atk = stats.ranged + handicap_change(state, me, stats.ranged) + siege_bonus;
+                let raw = legatum_core::combat::damage(atk, city_def, 100);
                 if walls_hp > 0 && data::siege_city_bonus(u.kind) == 0 {
                     raw * legatum_core::combat::WALLS_DAMAGE_PERCENT / 100
                 } else {
@@ -1556,7 +1567,7 @@ fn tactical_orders_for_roster(
             continue;
         }
         let moves = state.unit_moves_of(u).max(1);
-        let my_str = stats.strength.max(1);
+        let my_str = (stats.strength + handicap_change(state, me, stats.strength)).max(1);
 
         // Garrison in own threatened city holds the city.
         if own_cities.contains(&u.pos)
@@ -1726,7 +1737,8 @@ fn fast_tactical_orders_state_v2(
             } else {
                 0
             };
-            let foe_str = (st.strength - unsup).max(1);
+            let foe_str =
+                (st.strength + handicap_change(state, u.owner, st.strength) - unsup).max(1);
             let is_siege = data::has_siege(u.kind, u.siege);
             let is_ranged = st.ranged > 0;
             let near_own_city = own_cities.iter().any(|&(cp, _)| u.pos.distance(cp) <= 2);
@@ -1830,11 +1842,12 @@ fn fast_tactical_orders_state_v2(
         } else {
             0
         };
+        let ranged_str = stats.ranged + handicap_change(state, me, stats.ranged) - ranged_unsup;
 
         // Estimate ranged damage against foe at index `idx`.
         let est_ranged_dmg = |idx: usize| -> i32 {
             let fstr = foes[idx].3;
-            let atk = stats.ranged - (data::UNIT_HP - u.hp).max(0) / 10 - ranged_unsup;
+            let atk = ranged_str - (data::UNIT_HP - u.hp).max(0) / 10;
             legatum_core::combat::damage(atk.max(1), fstr, 100)
         };
 
@@ -1890,9 +1903,8 @@ fn fast_tactical_orders_state_v2(
                          wall_tier: u8| {
             let covered = legatum_core::rules::battle::siege_cover(state, u);
             let city_def = city_defs[usize::from(covered > 0)];
-            let atk = (stats.ranged + data::siege_city_bonus(u.kind)
-                - (data::UNIT_HP - u.hp).max(0) / 10
-                - ranged_unsup)
+            let atk = (ranged_str + data::siege_city_bonus(u.kind)
+                - (data::UNIT_HP - u.hp).max(0) / 10)
                 .max(1);
             let raw = legatum_core::combat::damage(atk, city_def, 100);
             let wall_pct = if walls_hp > 0 {
@@ -2144,7 +2156,8 @@ fn fast_tactical_orders_state_v2(
         } else {
             0
         };
-        let my_str = (stats.strength - melee_unsup).max(1);
+        let my_str =
+            (stats.strength + handicap_change(state, me, stats.strength) - melee_unsup).max(1);
 
         // Garrison in own threatened city holds the city.
         if is_own_city(u.pos) && foes.iter().any(|f| f.1.distance(u.pos) <= 3) {
@@ -13660,15 +13673,20 @@ mod tests {
     #[test]
     fn melee_city_trade_v2_matches_core_plan_fight() {
         use legatum_core::rules::battle::{self, FightKind, Target};
-        use legatum_core::{BuildingKind, GameSetup, TechId, resources};
+        use legatum_core::{AiDifficulty, BuildingKind, GameSetup, TechId, resources};
 
         let me = PlayerId(0);
         let foe = PlayerId(1);
-        // (Walls HP left, None = unwalled) x river x supply shortage x every melee kind, HP and Siege.
-        for walls_left in [None, Some(5), Some(100)] {
+        // (AI level, Walls HP left, None = unwalled) x river x supply shortage x every melee kind, HP
+        // and Siege.
+        let cases = [AiDifficulty::Hard, AiDifficulty::Normal, AiDifficulty::Easy]
+            .into_iter()
+            .flat_map(|level| [None, Some(5), Some(100)].map(|walls| (level, walls)));
+        for (level, walls_left) in cases {
             for (river, short) in [(false, false), (true, false), (false, true), (true, true)] {
                 let mut setup = GameSetup::all_ai(99);
                 setup.players.truncate(2);
+                setup.players[0].difficulty = level;
                 setup.width = 16;
                 setup.height = 12;
                 setup.legacy_all_war = true;
@@ -13738,13 +13756,60 @@ mod tests {
                     assert_eq!(
                         got,
                         (hit.walls + hit.hp, f.damage_to_attacker),
-                        "{:?} hp={} siege={} walls={walls_left:?} river={river} short={short}",
+                        "{level:?} {:?} hp={} siege={} walls={walls_left:?} river={river} short={short}",
                         u.kind,
                         u.hp,
                         u.siege
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn fast_tactical_orders_state_v2_reads_each_sides_handicap() {
+        use legatum_core::{AiDifficulty, GameSetup, combat::damage, handicap};
+        let (me, foe) = (PlayerId(0), PlayerId(1));
+        // The Crossbowman shoots the Spearman only when the shot kills it, else the city.
+        let shoots_unit = |mine, theirs, hp| {
+            let mut setup = GameSetup::all_ai(101);
+            setup.players.truncate(2);
+            (setup.players[0].difficulty, setup.players[1].difficulty) = (mine, theirs);
+            (setup.width, setup.height) = (16, 12);
+            setup.legacy_all_war = true;
+            setup.barbarians = false;
+            let mut st = blank_game(&setup, Map::new(16, 12, Terrain::Plains));
+            place_test_city(&mut st, me, off(3, 6));
+            let city = place_test_city(&mut st, foe, off(9, 6));
+            let shooter = place_test_unit(&mut st, me, UnitKind::Crossbowman, off(7, 6));
+            let target = off(6, 4);
+            assert_eq!(off(7, 6).distance(target), 2);
+            let enemy = place_test_unit(&mut st, foe, UnitKind::Spearman, target);
+            st.units.get_mut(&enemy).unwrap().hp = hp;
+            fast_tactical_orders_state_v2(&st, me, Some(city), ContinuationMode::CityRush).contains(
+                &Order::RangedAttack {
+                    unit: shooter,
+                    target,
+                },
+            )
+        };
+        let attack = data::unit_stats(UnitKind::Crossbowman).ranged;
+        let defense = data::unit_stats(UnitKind::Spearman).strength;
+        let hard = AiDifficulty::Hard;
+        for easier in [AiDifficulty::Normal, AiDifficulty::Easy] {
+            let cut = |base| handicap::cut_strength(handicap::Handicap::of(easier).strength, base);
+            let weak_shot = damage(cut(attack), defense, 100);
+            let weak_foe = damage(attack, cut(defense), 100);
+            let even = damage(attack, defense, 100);
+            assert!(
+                25 < weak_shot && weak_shot < even && even < weak_foe,
+                "{attack} {defense}: {weak_shot} {even} {weak_foe}"
+            );
+            assert!(shoots_unit(hard, hard, even));
+            assert!(!shoots_unit(easier, hard, even), "{easier:?}");
+            assert!(shoots_unit(easier, hard, weak_shot), "{easier:?}");
+            assert!(!shoots_unit(hard, hard, weak_foe));
+            assert!(shoots_unit(hard, easier, weak_foe), "{easier:?}");
         }
     }
 

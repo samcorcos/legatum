@@ -53,6 +53,7 @@ Six-player games, every people drawn at random. "Mixed" games have two AI empire
 - Large income cuts make games too long: the first try had 11 of 60 all-Easy games reach the 500-turn limit. A smaller income cut with a larger strength cut keeps Easy easy and finishes sooner.
 - All-Easy games still run long (10 of 100 reached turn 500). The maintainer expects that: "I would expect the games to drag on easy and normal." The easier levels are not meant to be competitive, so they need no strength benchmarks of AI against AI (maintainer, 2026-12-30). Benchmarks measure Hard.
 - In mixed games Normal wins more often than the old Normal did, so it is probably a harder opponent than before. Easy wins less often than the old Easy.
+- These games were played before the AI counted the handicaps in all of its own planning estimates (Codex's review of #4324). They were not rerun, because the easier levels need no benchmarks.
 - These are AI empires against each other. No one has yet played a full game against the new Easy or Normal, so the numbers may move after a playtest.
 
 Runs: [chosen, and 20/25 with 10/10](https://github.com/samcorcos/legatum/actions/runs/52815750595), [15/25 with 10/15, and 15/20 with 5/10](https://github.com/samcorcos/legatum/actions/runs/52815754958), [first try against 30/10](https://github.com/samcorcos/legatum/actions/runs/52795576894), [40/10 and 50/15](https://github.com/samcorcos/legatum/actions/runs/52795585645), [first try against the old AI](https://github.com/samcorcos/legatum/actions/runs/52804894716).

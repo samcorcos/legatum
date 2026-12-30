@@ -2051,7 +2051,8 @@ impl Planner<'_> {
             .filter(|u| u.ranged > 0 && u.range > 0)
             .map(|u| {
                 legatum_core::combat::damage(
-                    u.ranged * u.hp.clamp(1, 100) / 100,
+                    legatum_core::handicap::cut_strength(u.handicap, u.ranged) * u.hp.clamp(1, 100)
+                        / 100,
                     city.strength,
                     100,
                 )
@@ -2107,7 +2108,10 @@ impl Planner<'_> {
         let fire: i32 = near
             .iter()
             .filter(|u| u.ranged > 0 && u.range > 0)
-            .map(|u| legatum_core::combat::damage(u.ranged * u.hp / 100, city.strength, 100))
+            .map(|u| {
+                let ranged = legatum_core::handicap::cut_strength(u.handicap, u.ranged);
+                legatum_core::combat::damage(ranged * u.hp / 100, city.strength, 100)
+            })
             .sum();
         let front = legatum_core::combat::city_front(
             city.hp,
@@ -2616,6 +2620,7 @@ impl Planner<'_> {
                 u.owner = city.owner;
                 u.kind = UnitKind::Spearman;
                 u.strength = stats.strength;
+                u.handicap = legatum_core::handicap::in_view(v, city.owner).strength;
                 u.ranged = 0;
                 u.range = 0;
                 u.level = 0;

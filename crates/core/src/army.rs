@@ -95,9 +95,9 @@ pub fn aircraft_value(state: &GameState, aircraft: &Aircraft) -> i32 {
     )
 }
 
-/// A fresh unit's contribution, for the AI's army purchase and production forecasts. They compare
-/// one empire's own units, so an easier AI's cut is left out.
-pub fn fresh_value(faction: crate::Faction, kind: UnitKind) -> i32 {
+/// A fresh unit's contribution, for the AI's army purchase and production forecasts. `handicap` is
+/// its owner's cut in percent; a caller that only ranks one empire's own units may pass 0.
+pub fn fresh_value(faction: crate::Faction, kind: UnitKind, handicap: i32) -> i32 {
     let stats = data::unit_stats_for(faction, kind);
     if !stats.military && !data::is_aircraft(kind) {
         return 0;
@@ -108,7 +108,7 @@ pub fn fresh_value(faction: crate::Faction, kind: UnitKind) -> i32 {
         data::UNIT_HP,
         u8::from(faction == crate::Faction::Sparta),
         false,
-        0,
+        handicap,
     )
 }
 
@@ -173,17 +173,25 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
             .get(&aircraft.city)
             .is_some_and(|city| city.owner == player)
     }) {
-        let stats = data::unit_stats_for(state.player(player).faction, aircraft.kind);
+        let stats = state
+            .setup
+            .rule_experiments
+            .unit_stats_for(state.player(player).faction, aircraft.kind);
         let unsupplied = resources::aircraft_is_unsupplied(state, aircraft);
-        let strength = effective_strength(stats.strength, stats.ranged, 0, unsupplied, cut);
+        let level = promotion::level_for_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(player).faction,
+            aircraft.xp,
+        );
+        let strength = effective_strength(stats.strength, stats.ranged, level, unsupplied, cut);
         contributions.push(Contribution {
             unit: aircraft.id,
             kind: aircraft.kind,
             strength: stats.strength,
             ranged: stats.ranged,
-            level: 0,
+            level,
             unsupplied,
-            promotion_bonus: 0,
+            promotion_bonus: promotion::strength_bonus(stats.strength.max(stats.ranged), level),
             supply_penalty: if unsupplied {
                 resources::unsupplied_penalty(stats.strength.max(stats.ranged))
             } else {

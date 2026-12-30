@@ -61,8 +61,8 @@ pub struct Cli {
     /// `<out>/<id>-trace-run<N>.json`.
     #[arg(long)]
     pub trace_run: Option<u32>,
-    /// Opt-in search profile for the evaluated scenario seat (`file.seat`, requires
-    /// `--difficulty hard`). Accepts the same spec as `legatum-sim --search` (e.g. `live`,
+    /// Opt-in search profile for the evaluated scenario seat (`file.seat`).
+    /// Accepts the same spec as `legatum-sim --search` (e.g. `live`,
     /// `fast`, `k=0,jt,jtd=3,jta,vf,wp`). Omitted keeps plain `ScriptedBrain`.
     #[arg(long, value_parser = crate::parse_search_spec)]
     pub search: Option<legatum_ai::search::SearchConfig>,
@@ -80,7 +80,7 @@ pub struct SeatOptions {
     pub tell_objective: bool,
     pub tell_hold_city: bool,
     pub trace: bool,
-    /// Optional search profile for the evaluated scenario seat (`file.seat`, requires Hard).
+    /// Optional search profile for the evaluated scenario seat (`file.seat`).
     pub seat_search: Option<legatum_ai::search::SearchConfig>,
     /// Optional search profile for non-seat Hard AI rivals (`None` = `SearchConfig::fast_hard()`).
     pub rival_search: Option<legatum_ai::search::SearchConfig>,

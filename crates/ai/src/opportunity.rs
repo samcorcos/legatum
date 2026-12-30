@@ -767,6 +767,7 @@ impl Planner<'_> {
             phantom.pos = city.pos;
             phantom.hp = data::UNIT_HP;
             phantom.strength = stats.strength;
+            phantom.handicap = legatum_core::handicap::in_view(&sim, city.owner).strength;
             phantom.ranged = 0;
             phantom.range = 0;
             phantom.fortify = data::FORTIFY_MAX;

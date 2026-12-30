@@ -771,6 +771,8 @@ impl Planner<'_> {
                 projected
             });
         let mut value = 0i64;
+        let own_cut = self.own_strength_cut();
+        let cut = legatum_core::handicap::cut_strength;
         for enemy in &foes {
             let own_bonus =
                 legatum_core::combat::class_bonus_for_rules(off, self.faction, kind, enemy.kind).1;
@@ -805,13 +807,13 @@ impl Planner<'_> {
                 .map(|f| f.expected_damage_to_defender)
                 .unwrap_or_else(|| {
                     legatum_core::combat::base_damage(
-                        attack + own_bonus,
-                        enemy.strength + enemy_bonus,
+                        cut(own_cut, attack) + own_bonus,
+                        cut(enemy.handicap, enemy.strength) + enemy_bonus,
                     )
                 });
             let received = legatum_core::combat::base_damage(
-                enemy.strength.max(enemy.ranged) + enemy_bonus,
-                stats.strength + own_bonus,
+                cut(enemy.handicap, enemy.strength.max(enemy.ranged)) + enemy_bonus,
+                cut(own_cut, stats.strength) + own_bonus,
             );
             // A shooter can fire before the reply, but a unit that dies in its first
             // exchange has little value in a second fight. A city rescue is checked by
@@ -5474,7 +5476,7 @@ impl Planner<'_> {
                         } else {
                             // Prioritize modern defenders (4x) for threatened Constantinople without biasing build turns.
                             let ref_val = self.byz_capital_reference_unit_value(c).max(1);
-                            let unit_val = legatum_core::army::fresh_value(self.faction, unit);
+                            let unit_val = legatum_core::army::fresh_value(self.faction, unit, 0);
                             if unit_val * 100 >= ref_val * 70 {
                                 byz_cap_guard * 4
                             } else {

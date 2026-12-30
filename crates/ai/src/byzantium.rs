@@ -258,12 +258,12 @@ impl Planner<'_> {
                 ProductionItem::Unit { unit }
                     if legatum_core::rules::is_military(unit) && unit != UnitKind::Scout =>
                 {
-                    Some(army::fresh_value(self.faction, unit))
+                    Some(army::fresh_value(self.faction, unit, 0))
                 }
                 _ => None,
             })
             .max()
-            .unwrap_or_else(|| army::fresh_value(self.faction, UnitKind::Spearman))
+            .unwrap_or_else(|| army::fresh_value(self.faction, UnitKind::Spearman, 0))
     }
 
     /// Whether `u` is an upgradeable defender near Constantinople: Hard Byzantium, an at-War
@@ -402,7 +402,7 @@ impl Planner<'_> {
                         }
                         let cost = o.buy_cost?;
                         Some((
-                            army::fresh_value(self.faction, unit),
+                            army::fresh_value(self.faction, unit, 0),
                             std::cmp::Reverse(cost),
                             o.item,
                             cost,

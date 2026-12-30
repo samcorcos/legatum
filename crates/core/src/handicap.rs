@@ -54,6 +54,11 @@ pub fn strength_change(percent: i32, base: i32) -> i32 {
     -((base * percent + 50) / 100)
 }
 
+/// A unit's base strength after a cut of `percent`.
+pub fn cut_strength(percent: i32, base: i32) -> i32 {
+    base + strength_change(percent, base)
+}
+
 /// Add a unit's line to its strength; without `PARTS` only the total changes.
 pub(crate) fn add_strength<const PARTS: bool>(b: &mut Breakdown, percent: i32, base: i32) {
     let change = strength_change(percent, base);

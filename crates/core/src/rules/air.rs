@@ -1417,6 +1417,15 @@ mod tests {
             crate::army::breakdown(&s, P0).last().unwrap().value,
             expected
         );
+        // A veteran's parts add up to its value too.
+        s.aircraft[0].xp = 500;
+        let line = crate::army::breakdown(&s, P0).pop().unwrap();
+        assert!(line.level > 0 && line.promotion_bonus > 0);
+        assert_eq!(line.full_health, line.value);
+        assert_eq!(
+            line.combat_strength,
+            stats.strength.max(stats.ranged) + line.promotion_bonus
+        );
     }
 
     #[test]
