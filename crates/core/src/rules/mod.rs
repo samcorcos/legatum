@@ -611,7 +611,7 @@ pub fn resolve_turn(
     // the owner's current era tier immediately.
     let walls_changed = cities::scale_walls_to_era(&mut s);
     // An attack reveal lasts one planning turn.
-    visibility::expire_attack_reveals(&mut s);
+    visibility::settle_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.
     // update_explored records borrowed tiles without awarding native exploration credit.
     let need_seen_end = units::has_sleeping_units(&s);

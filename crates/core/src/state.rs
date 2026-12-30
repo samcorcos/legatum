@@ -590,13 +590,16 @@ pub struct Unit {
         skip_serializing_if = "initial_unit_creation"
     )]
     pub created_turn: u32,
-    /// Teams that a non-Celts unit attacked. Paired with `attack_revealed_turn`, this gives the
-    /// victim one planning turn of sight even when the attacker is outside tile visibility.
+    /// Teams this unit attacked on `attack_revealed_turn`. Each sees the tile it ended that turn on
+    /// (`attack_revealed_at`) for one planning turn (`visibility::add_attack_sight`).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub attack_revealed_to: BTreeSet<TeamId>,
     /// Turn of the latest ordinary attack reveal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attack_revealed_turn: Option<u32>,
+    /// Where it stood when that turn ended. It stays put as the unit moves on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attack_revealed_at: Option<Hex>,
 }
 
 fn unit_creation_turn() -> u32 {

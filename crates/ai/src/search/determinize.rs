@@ -1110,6 +1110,7 @@ pub(crate) fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
         created_turn: u.created_turn.unwrap_or(1),
         attack_revealed_to: BTreeSet::new(),
         attack_revealed_turn: None,
+        attack_revealed_at: None,
     }
 }
 
@@ -1145,6 +1146,7 @@ pub(crate) fn fresh_unit(
         created_turn: 1,
         attack_revealed_to: BTreeSet::new(),
         attack_revealed_turn: None,
+        attack_revealed_at: None,
     }
 }
 

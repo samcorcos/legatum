@@ -333,9 +333,7 @@ impl CommercialSight {
                     && map.tiles[i].is_road()
                     && (crate::rules::is_threat(state, a, u.owner)
                         || crate::rules::is_threat(state, b, u.owner))
-                    && sight.as_ref().is_none_or(|(p, visible)| {
-                        visible.get(i) || crate::visibility::attack_revealed_to(state, p.team, u)
-                    })
+                    && sight.as_ref().is_none_or(|(p, visible)| visible.get(i))
                 {
                     closed.set(i);
                 }
@@ -609,7 +607,7 @@ fn connected_unblocked_inner(
         {
             let seen = match visible {
                 None => true,
-                Some(vis) => vis.get(idx) || crate::visibility::attack_revealed_to(state, team, u),
+                Some(vis) => vis.get(idx),
             };
             if seen {
                 interdicted[idx] = true;

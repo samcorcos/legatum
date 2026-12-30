@@ -1275,7 +1275,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     });
     // The nearest last, however the table is turned.
     placed.sort((a, b) => Number(chosen(a.u)) - Number(chosen(b.u)) || a.spot.foot.y - b.spot.foot.y);
-    // An attacker can be revealed without its tile. It has a badge but no pose on the 3D board.
+    // A unit whose model is still loading has no solid piece yet.
     if (!far) for (const { u, faction, spot: { foot } } of placed) {
       if (!inp.modeledUnits?.has(u.id)) drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction);
     }

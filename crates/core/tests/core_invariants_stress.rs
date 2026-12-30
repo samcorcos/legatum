@@ -2356,8 +2356,7 @@ fn assert_player_view_privacy_and_consistency(
         }
     }
 
-    // 2. Visible units: never leak fogged enemy units unless attack-revealed to viewer's team.
-    let viewer_team = state.team_of(p);
+    // 2. Visible units: never leak fogged enemy units.
     for uv in view.units.iter() {
         let unit = state
             .units
@@ -2368,13 +2367,10 @@ fn assert_player_view_privacy_and_consistency(
         if !state.same_team(p, uv.owner) {
             let idx = state.map.index(uv.pos).expect("unit pos on map");
             let on_visible = view.tiles[idx].visible;
-            let attack_revealed = unit.attack_revealed_to.contains(&viewer_team);
             assert!(
-                on_visible || attack_revealed,
-                "{context}: view leaked hidden enemy unit {:?} (owner {:?}) at {:?} (visible={on_visible}, attack_revealed={attack_revealed})",
-                uv.id,
-                uv.owner,
-                uv.pos
+                on_visible,
+                "{context}: view leaked hidden enemy unit {:?} (owner {:?}) at {:?} ",
+                uv.id, uv.owner, uv.pos
             );
         }
     }
