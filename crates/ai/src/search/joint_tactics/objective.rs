@@ -5,7 +5,7 @@ use super::*;
 pub struct Plan {
     pub orders: Vec<Order>,
     pub alternatives: usize,
-    pub losses: (usize, usize),
+    pub losses: Option<(usize, usize)>,
     pub turns: Option<u32>,
     pub tactic: &'static str,
 }
@@ -52,6 +52,44 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
     if units.is_empty() || units.len() > profile.max_theater_units || units.len() != members.len() {
         return None;
     }
+    // Keep distant units out of the arena until they can participate. Route only
+    // one step so a hidden contact cannot leave a standing attack behind.
+    let mut march = Vec::new();
+    let mut local_ids = Vec::new();
+    let mut reserved = BTreeSet::new();
+    for id in units {
+        let u = view.units.iter().find(|u| u.id == id)?;
+        if u.pos.distance(city.pos) <= profile.arena_window && (defend || city.visible) {
+            local_ids.push(id);
+            continue;
+        }
+        let path = view.movement_path(me, u.kind, u.pos, city.pos)?;
+        let to = *path.first()?;
+        if to == city.pos
+            || view.units.iter().any(|e| {
+                e.owner != me
+                    && e.pos.distance(to) <= 1
+                    && (e.owner.is_barbarian() || view.at_war(me, e.owner))
+            })
+        {
+            return None;
+        }
+        if reserved.insert(to) {
+            march.push(Order::MoveUnit { unit: id, to });
+        } else {
+            march.push(Order::SkipUnit { unit: id });
+        }
+    }
+    if local_ids.is_empty() {
+        return Some(Plan {
+            orders: march,
+            alternatives: 0,
+            losses: None,
+            turns: None,
+            tactic: "approach",
+        });
+    }
+    let units = local_ids;
     let theater = Theater {
         kind: if defend {
             TheaterKind::Defend
@@ -64,7 +102,7 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
         units,
     };
     let seed = u64::from(view.turn);
-    let arena = Arena::from_view(view, &theater, seed, profile.arena_window);
+    let mut arena = Arena::from_view(view, &theater, seed, profile.arena_window);
     let center = arena.to_arena(city.pos)?;
     if theater
         .units
@@ -72,6 +110,19 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
         .any(|id| !arena.state.units.contains_key(id))
     {
         return None;
+    }
+    // A non-member's real route is private to the player. Keep its blocking
+    // position but never rely on it advancing in a simulated continuation.
+    for u in arena
+        .state
+        .units
+        .values_mut()
+        .filter(|u| u.owner == me && !theater.units.contains(&u.id))
+    {
+        u.goto = None;
+        u.path.clear();
+        u.standing_order = None;
+        u.attack_target = None;
     }
     let public = legatum_core::tactical_public_view(&arena.state);
     let local = legatum_core::tactical_view(&arena.state, me, &public);
@@ -143,7 +194,17 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
     let mut alternatives = 0;
     for (name, orders) in options {
         if orders.iter().any(|o| {
-            !arena.shot_ok_for(view, o, true)
+            let Some(unit)=order_unit(o) else {return true};
+            let Some(u)=arena.state.units.get(&unit) else {return true};
+            let destination=match o{
+                Order::MoveUnit{to,..} => Some(*to),
+                Order::RangedAttack{target,..} => Some(*target),
+                _=>None,
+            };
+            !theater.units.contains(&unit)
+                || destination.is_some_and(|h|arena.state.cities.values().any(|c|c.id!=target && c.owner!=me && c.pos==h))
+                || matches!(o, Order::MoveUnit{to,..} if !defend && u.hp>=50 && to.distance(center)>u.pos.distance(center))
+                || !arena.shot_ok_for(view, o, true)
                 || !matches!(
                     o,
                     Order::MoveUnit { .. } | Order::RangedAttack { .. } | Order::SkipUnit { .. }
@@ -166,10 +227,10 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
             let held = end.cities.get(&target).is_some_and(|c| c.owner == me);
             wins += i32::from(held);
             let alive = theater.units.iter().filter_map(|id| end.units.get(id));
-            let lost = members.len() - alive.clone().count();
+            let lost = theater.units.len() - alive.clone().count();
             losses = (losses.0.min(lost), losses.1.max(lost));
             turns = turns.zip(decided).map(|(a, b)| a.max(b));
-            if lost * 3 > members.len()
+            if lost * 3 > theater.units.len()
                 || (defend && !held)
                 || (!defend
                     && !held
@@ -191,7 +252,7 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
                 Plan {
                     orders: orders.iter().map(|o| arena.order_out(o)).collect(),
                     alternatives: 0,
-                    losses,
+                    losses: Some(losses),
                     turns,
                     tactic: name,
                 },
@@ -199,6 +260,7 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
         }
     }
     let (_, mut chosen) = best?;
+    chosen.orders.extend(march);
     chosen.alternatives = alternatives;
     Some(chosen)
 }

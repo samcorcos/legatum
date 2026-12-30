@@ -12,6 +12,7 @@ fn campaign_gate() {
     let d = PlayerId(1);
     let seed = 4171;
     let hard = |p| ScriptedBrain::with_difficulty(Faction::India, seed, p, AiDifficulty::Hard);
+    let mut failures = vec![];
     for (name, n, garrison, ground) in [
         ("clear", 8, 1, Ground::Flat),
         ("even", 3, 3, Ground::Flat),
@@ -19,6 +20,7 @@ fn campaign_gate() {
         ("blockers", 8, 1, Ground::Flat),
         ("hills", 8, 1, Ground::Hills),
         ("river", 8, 1, Ground::River),
+        ("march", 8, 1, Ground::Flat),
         ("defend", 4, 3, Ground::Flat),
     ] {
         let cell = Cell {
@@ -32,7 +34,7 @@ fn campaign_gate() {
             garrison_ranged: false,
             city_hp: data::CITY_HP,
             ground,
-            dist: 2,
+            dist: if name == "march" { 8 } else { 2 },
             scout: false,
             variant: String::new(),
             eng_tier: 0,
@@ -52,7 +54,12 @@ fn campaign_gate() {
         let other = if side == a { d } else { a };
         let roster: Vec<_> = start
             .units_of(side)
-            .filter(|u| u.pos.distance(center) <= 4)
+            .filter(|u| {
+                !start
+                    .cities
+                    .values()
+                    .any(|c| c.is_capital && c.pos == u.pos)
+            })
             .map(|u| u.id)
             .collect();
         assert_eq!(roster.len(), if side == a { n } else { garrison });
@@ -138,10 +145,11 @@ fn campaign_gate() {
             println!("{name} {policy}: {status} {elapsed} lost={lost} alternatives={alternatives}");
             results.push((status, elapsed, lost, alternatives));
         }
-        if matches!(name, "clear" | "blockers") {
-            assert_eq!(results[2].0, "taken");
-            assert!(results[2].2 <= results[1].2);
-            assert!(results[2].3 > 1);
+        if matches!(name, "clear" | "blockers")
+            && (results[2].0 != "taken" || results[2].2 > results[1].2 || results[2].3 <= 1)
+        {
+            failures.push(name);
         }
     }
+    assert!(failures.is_empty(), "Failed objectives: {failures:?}");
 }
