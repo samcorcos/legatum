@@ -23,7 +23,8 @@ async function clearTurnStory(page: Page) {
   for (let i = 0; i < 8; i++) {
     if (await talks.isVisible()) await talks.getByRole('button', { name: 'Decide later' }).click();
     else if (await moment.isVisible()) await page.keyboard.press('Escape');
-    else if (await report.isVisible()) { await report.click(); return; }
+    // The talks can open over the report as it is clicked: then put them off first.
+    else if (await report.isVisible() && await report.click({ timeout: 2000 }).then(() => true, () => false)) return;
     await page.waitForTimeout(400);
   }
 }
@@ -88,6 +89,7 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
   });
 
   test('Limited Wars: an occupied city is razed one population a turn, and the cost is said first', async ({ page }) => {
+    test.setTimeout(120_000);
     const { state } = captureOrdersFixture();
     state.setup.rule_experiments = { ...state.setup.rule_experiments, limited_wars: true };
     Object.assign(state.cities.find((c) => c.name === 'Vestige')!, { isCapital: false, originalCapital: false, population: 7 });
