@@ -131,7 +131,7 @@ If you have played *Civilization*, *Old World* or *Humankind*, you already know 
 ## What is in the game
 
 - **A world to explore.** Fog of war, rivers, coasts and mountains, barbarian camps, ancient ruins and eight real natural wonders, such as Mount Fuji and Victoria Falls. The 3D map is standard, and you can switch to a painted 2D map in Settings.
-- **Nine eras and 54 technologies,** from the first archers to modern aircraft. <!-- eras-count -->
+- **Nine eras and 54 Industry technologies,** from the first archers to modern aircraft. (An older tree, used only in test simulations, has 51 technologies.) <!-- eras-count -->
 - **An economy that feeds your army.** Turn Iron, Coal, Oil and more into Steel, Munitions, Machines and Microchips. Save them up, spend them on units, or trade them.
 - **War on land and in the air.** Infantry, cavalry, ranged and siege units, and later aircraft. Land units can cross coastal water, but there is no navy.
 - **Diplomacy.** Peace, Alliances, Open Borders and trade. Allies defend each other, and a public warning names whoever is closest to winning.
