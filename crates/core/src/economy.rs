@@ -609,6 +609,7 @@ fn yields_for_item<const FULL: bool>(
         corridor_export,
         inca_food_upkeep,
         crate::scoring::decadence_percent(state, city.owner),
+        crate::handicap::of(state, city.owner).yields,
         crate::eras::all_researched(&owner.techs),
         owner.science_conversion,
         owner.tomb_work,
@@ -631,6 +632,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     corridor_export: i32,
     inca_food_upkeep: i32,
     decadence_pct: i32,
+    handicap_pct: i32,
     all_researched: bool,
     science_conversion: ScienceConversion,
     tomb_work: bool,
@@ -692,6 +694,12 @@ fn apply_yields_item_modifiers<const FULL: bool>(
                 Yields::new(made, 0, 0, 0),
             ),
             IndustryProject::Grow => {}
+        }
+    }
+    if handicap_pct > 0 {
+        let cut = decadence_cut(y.y.total, handicap_pct);
+        if cut != Yields::ZERO {
+            y.add(|| crate::handicap::label(handicap_pct), Yields::ZERO - cut);
         }
     }
     if decadence_pct > 0 {
@@ -1382,6 +1390,8 @@ pub struct CityYieldInputs<'a> {
     pub india_neighbors: i32,
     pub capital_distance: Option<i32>,
     pub decadence_percent: i32,
+    /// `handicap::Handicap::yields`.
+    pub handicap_percent: i32,
     pub all_researched: bool,
     pub science_conversion: ScienceConversion,
     pub tomb_work: bool,
@@ -1443,6 +1453,7 @@ pub fn city_totals_from_tiles(
         inputs.corridor_export,
         inputs.inca_food_upkeep,
         inputs.decadence_percent,
+        inputs.handicap_percent,
         inputs.all_researched,
         inputs.science_conversion,
         inputs.tomb_work,
@@ -4206,6 +4217,7 @@ mod tests {
                     .count() as i32,
                 capital_distance: Some(0),
                 decadence_percent: crate::scoring::decadence_percent(&s, p0),
+                handicap_percent: crate::handicap::of(&s, p0).yields,
                 all_researched: crate::eras::all_researched(&owner.techs),
                 science_conversion: owner.science_conversion,
                 tomb_work: owner.tomb_work,

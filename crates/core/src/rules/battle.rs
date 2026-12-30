@@ -100,6 +100,7 @@ fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<
         unsupplied: crate::resources::unit_unsupplied(state, u),
         unsupplied_steel: crate::resources::unit_unsupplied_steel(state, u),
         barbarian: u.owner.is_barbarian(),
+        handicap: crate::handicap::of(state, u.owner).strength,
     }
 }
 

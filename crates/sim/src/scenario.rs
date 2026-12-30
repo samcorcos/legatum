@@ -297,13 +297,12 @@ pub(crate) fn validate_objective_window(
 /// that `--rival-search` will actually apply to.
 fn has_hard_rival_seat(start: &GameState, file: &ScenarioFile) -> bool {
     let rusher = file.rusher.as_ref().map(|r| r.player.0 as usize);
-    start.setup.players.iter().enumerate().any(|(i, p)| {
-        i != file.seat.0 as usize
-            && rusher != Some(i)
-            && !p.is_human
-            && p.difficulty == AiDifficulty::Hard
-            && !p.search
-    })
+    start
+        .setup
+        .players
+        .iter()
+        .enumerate()
+        .any(|(i, p)| i != file.seat.0 as usize && rusher != Some(i) && !p.is_human && !p.search)
 }
 
 /// Play one baseline run: every empire, the seat included, is the scripted AI.
@@ -366,10 +365,19 @@ pub fn play(
         let seed = legatum_wasm::session::brain_seed(session.state.setup.seed, seat);
         let build_inner = || {
             let mut b = match opts.params {
-                Some(params) => {
-                    legatum_ai::ScriptedBrain::with_params(faction, seed, seat, difficulty, params)
-                }
-                None => legatum_ai::ScriptedBrain::with_difficulty(faction, seed, seat, difficulty),
+                Some(params) => legatum_ai::ScriptedBrain::with_params(
+                    faction,
+                    seed,
+                    seat,
+                    AiDifficulty::Hard,
+                    params,
+                ),
+                None => legatum_ai::ScriptedBrain::with_difficulty(
+                    faction,
+                    seed,
+                    seat,
+                    AiDifficulty::Hard,
+                ),
             };
             if let Some(cfg) = opts.seat_search {
                 b = b.with_search(cfg);

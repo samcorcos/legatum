@@ -1,0 +1,152 @@
+//! What an easier AI level costs an AI empire. Every level plays the Hard AI (`crates/ai`); Easy
+//! and Normal only make less in their cities and field weaker units. Hard plays by exactly the
+//! rules a human does, and no level ever gets a bonus (Principles of AI Empires, principle 2).
+
+use crate::state::{AiDifficulty, GameState};
+use crate::types::{Breakdown, PlayerId};
+use crate::view::PlayerView;
+
+/// The cuts an AI empire takes, in percent. A human empire takes none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Handicap {
+    /// Taken from the Production, Gold and Science each city makes.
+    pub yields: i32,
+    /// Taken from the base combat strength of every unit.
+    pub strength: i32,
+}
+
+impl Handicap {
+    pub const NONE: Handicap = Handicap {
+        yields: 0,
+        strength: 0,
+    };
+
+    pub const fn of(level: AiDifficulty) -> Self {
+        match level {
+            AiDifficulty::Easy => Handicap {
+                yields: 40,
+                strength: 15,
+            },
+            AiDifficulty::Normal => Handicap {
+                yields: 20,
+                strength: 5,
+            },
+            AiDifficulty::Hard => Self::NONE,
+        }
+    }
+
+    fn for_seat(is_human: bool, level: AiDifficulty) -> Self {
+        if is_human {
+            Self::NONE
+        } else {
+            Self::of(level)
+        }
+    }
+}
+
+/// The breakdown label of a cut of `percent`.
+pub fn label(percent: i32) -> String {
+    format!("Easier AI (\u{2212}{percent}%)")
+}
+
+/// What a cut of `percent` changes a unit's strength by, to the nearest point (zero or negative).
+pub fn strength_change(percent: i32, base: i32) -> i32 {
+    -((base * percent + 50) / 100)
+}
+
+/// Add a unit's line to its strength; without `PARTS` only the total changes.
+pub(crate) fn add_strength<const PARTS: bool>(b: &mut Breakdown, percent: i32, base: i32) {
+    let change = strength_change(percent, base);
+    if change == 0 {
+        return;
+    }
+    if PARTS {
+        b.add(label(percent), change);
+    } else {
+        b.total += change;
+    }
+}
+
+/// Barbarians and human empires have no handicap.
+pub fn of(state: &GameState, p: PlayerId) -> Handicap {
+    let i = p.0 as usize;
+    match (state.players.get(i), state.setup.players.get(i)) {
+        (Some(player), Some(seat)) => Handicap::for_seat(player.is_human, seat.difficulty),
+        _ => Handicap::NONE,
+    }
+}
+
+/// `of`, from the levels the public view shows.
+pub fn in_view(view: &PlayerView, p: PlayerId) -> Handicap {
+    view.players
+        .iter()
+        .find(|x| x.id == p)
+        .map_or(Handicap::NONE, |x| {
+            Handicap::for_seat(x.is_human, x.difficulty)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::view::player_view;
+    use crate::{GameSetup, economy, new_game};
+
+    fn with_seat(seat: impl Fn(&mut crate::PlayerSetup)) -> GameState {
+        let mut setup = GameSetup::all_ai(930001);
+        seat(&mut setup.players[0]);
+        new_game(&setup)
+    }
+
+    #[test]
+    fn hard_and_humans_pay_nothing_and_easy_pays_more_than_normal() {
+        assert_eq!(Handicap::of(AiDifficulty::Hard), Handicap::NONE);
+        let (easy, normal) = (
+            Handicap::of(AiDifficulty::Easy),
+            Handicap::of(AiDifficulty::Normal),
+        );
+        assert!(easy.yields > normal.yields && normal.yields > 0);
+        assert!(easy.strength > normal.strength && normal.strength > 0);
+        let me = PlayerId(0);
+        for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            for is_human in [false, true] {
+                let s = with_seat(|p| (p.is_human, p.difficulty) = (is_human, level));
+                let expected = if is_human {
+                    Handicap::NONE
+                } else {
+                    Handicap::of(level)
+                };
+                assert_eq!(of(&s, me), expected);
+                // A rival reads the same cut off the public view.
+                assert_eq!(in_view(&player_view(&s, PlayerId(1)), me), expected);
+            }
+        }
+        let s = with_seat(|_| {});
+        assert_eq!(of(&s, PlayerId::BARBARIAN), Handicap::NONE);
+    }
+
+    #[test]
+    fn an_easier_ai_makes_less_and_its_breakdown_says_so() {
+        let city = |level| {
+            let s = with_seat(|p| p.difficulty = level);
+            let c = s.cities_of(PlayerId(0)).next().unwrap();
+            economy::city_yields(&s, c)
+        };
+        let hard = city(AiDifficulty::Hard);
+        for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let y = city(level);
+            let pct = Handicap::of(level).yields;
+            let cut = economy::decadence_cut(hard.total, pct);
+            assert!(cut.production > 0);
+            assert_eq!(y.total, hard.total - cut, "{level:?}");
+            assert_eq!(y.total.food, hard.total.food);
+            assert!(y.sources.iter().any(|x| x.label == label(pct)));
+        }
+        assert!(
+            !hard
+                .sources
+                .iter()
+                .any(|x| x.label.starts_with("Easier AI"))
+        );
+    }
+}

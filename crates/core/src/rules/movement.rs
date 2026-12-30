@@ -2414,15 +2414,18 @@ fn contest_strength(state: &GameState, u: &Unit) -> i32 {
     }
     let off = state.setup.rule_experiments.faction_rules_off;
     let faction = state.player(u.owner).faction;
+    let made_by = state.made_by(u);
+    let base = data::unit_stats_made_by_rules(off, faction, made_by, u.kind).strength;
     combat::unit_meeting_strength_for_rules(
         off,
         faction,
-        state.made_by(u),
+        made_by,
         u.kind,
         u.hp,
         super::promotion::level_for_rules(off, faction, u.xp),
     )
     .total
+        + crate::handicap::strength_change(crate::handicap::of(state, u.owner).strength, base)
 }
 
 /// Units of empires that are not at war stepping onto the same tile in the same round (Sam,

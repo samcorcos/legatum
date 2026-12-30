@@ -164,7 +164,7 @@ struct Cli {
     #[arg(long)]
     barbarians: Option<bool>,
     /// Difficulty of the scripted AI opponents in a Proxy benchmark, or of every seat otherwise.
-    #[arg(long, default_value = "normal", value_parser = parse_difficulty)]
+    #[arg(long, default_value = "hard", value_parser = parse_difficulty)]
     difficulty: legatum_core::AiDifficulty,
     /// Hard+Search: scripted Hard seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
     /// (any subset; `omniscient` adds the diagnostic upper bound that reads the true state).
@@ -664,7 +664,7 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
     if cli.proxy.is_some() && cli.brain != BrainMode::Scripted {
         return Err("--proxy requires --brain scripted".into());
     }
-    if cli.difficulty_rotation.is_some() && cli.difficulty != legatum_core::AiDifficulty::Normal {
+    if cli.difficulty_rotation.is_some() && cli.difficulty != legatum_core::AiDifficulty::Hard {
         return Err("--difficulty conflicts with --difficulty-rotation".into());
     }
     let params = cli.ai_params.as_deref().map(load_params).transpose()?;
@@ -761,9 +761,7 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
             legacy_hard: seat_record::legacy_seats(&cli.legacy_hard)?,
             params,
             opponent,
-            difficulty: (cli.proxy.is_none()
-                && cli.difficulty_rotation.is_none()
-                && cli.difficulty != legatum_core::AiDifficulty::Normal)
+            difficulty: (cli.proxy.is_none() && cli.difficulty_rotation.is_none())
                 .then_some(cli.difficulty),
             search: cli.search,
             rival_search: cli.rival_search,

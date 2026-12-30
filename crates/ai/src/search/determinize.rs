@@ -27,8 +27,8 @@ use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{
-    AiDifficulty, BuildingKind, CityId, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
-    PlayerView, TeamId, TechId, UnitId, UnitKind, game, mapgen,
+    BuildingKind, CityId, GameSetup, GameState, Hex, PlayerId, PlayerSetup, PlayerView, TeamId,
+    TechId, UnitId, UnitKind, game, mapgen,
 };
 use std::collections::BTreeSet;
 
@@ -64,11 +64,8 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
                 faction: p.faction,
                 team: p.team,
                 is_human: p.is_human,
-                difficulty: if p.is_human {
-                    AiDifficulty::Normal
-                } else {
-                    AiDifficulty::Hard
-                },
+                // Public, and it sets the seat's handicap (`legatum_core::handicap`).
+                difficulty: p.difficulty,
                 // Rollout seats are plain scripted Hard: search never nests.
                 search: false,
                 experimental: false,

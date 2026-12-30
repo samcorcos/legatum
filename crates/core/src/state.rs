@@ -7,8 +7,8 @@ use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// How well an AI empire plays. Difficulty changes only how the AI decides, never its resources
-/// or rules (pillar 6). Ignored for human players.
+/// The level of an AI empire. Every level plays the same AI; Easy and Normal handicap its empire
+/// (`handicap`), and none gets a bonus (pillar 6). Ignored for human players.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum AiDifficulty {
     Easy,
@@ -163,7 +163,7 @@ impl GameSetup {
                 faction: pool[((seed % pool.len() as u64) as usize + i as usize) % pool.len()],
                 team: TeamId(i + 1),
                 is_human: false,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Hard,
                 search: false,
                 experimental: false,
             });
@@ -192,7 +192,7 @@ impl GameSetup {
                 faction: pool[((seed % pool.len() as u64) as usize + i as usize) % pool.len()],
                 team: TeamId(i),
                 is_human: false,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Hard,
                 search: false,
                 experimental: false,
             })
@@ -1805,7 +1805,7 @@ fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }
 
-fn is_zero_i32(v: &i32) -> bool {
+pub(crate) fn is_zero_i32(v: &i32) -> bool {
     *v == 0
 }
 

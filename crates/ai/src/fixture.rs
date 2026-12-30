@@ -502,6 +502,7 @@ impl ViewBuilder {
             ranged: s.ranged,
             range: s.range,
             military: s.military,
+            handicap: 0,
             level: 0,
             xp: None,
             xp_next: None,

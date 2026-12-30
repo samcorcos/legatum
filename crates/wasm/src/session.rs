@@ -43,14 +43,14 @@ fn hard_with_search(
     Box::new(legatum_ai::search::SearchBrain::new(base, config))
 }
 
-/// Whether `player` is a non-training scripted Hard AI seat eligible for `SearchConfig` overrides.
+/// Whether `player` is a non-training scripted AI seat eligible for `SearchConfig` overrides.
 fn is_hard_search_seat(state: &GameState, player: PlayerId, kind: BrainKind) -> bool {
     kind == BrainKind::Scripted
         && state
             .setup
             .players
             .get(player.0 as usize)
-            .is_some_and(|p| !p.is_human && p.difficulty == AiDifficulty::Hard && !p.search)
+            .is_some_and(|p| !p.is_human && !p.search)
 }
 
 fn player_faction(state: &GameState, player: PlayerId) -> legatum_core::Faction {
@@ -64,8 +64,8 @@ fn player_faction(state: &GameState, player: PlayerId) -> legatum_core::Faction 
     }
 }
 
-/// Scripted seats play the scripted brain at their difficulty; non-training Hard seats wrap the
-/// scripted brain in `SearchBrain` with `hard_search`.
+/// Every scripted seat plays the Hard AI, wrapped in `SearchBrain` with `hard_search`. An easier
+/// level only handicaps the empire (`legatum_core::handicap`), never the brain.
 pub fn make_brain_with_hard_search(
     kind: BrainKind,
     state: &GameState,
@@ -76,18 +76,13 @@ pub fn make_brain_with_hard_search(
     let faction = player_faction(state, player);
     match kind {
         BrainKind::Scripted => {
+            let base = ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard);
             let setup = state.setup.players.get(player.0 as usize);
-            let difficulty = setup.map(|p| p.difficulty).unwrap_or_default();
-            let training = setup.is_some_and(|p| p.search);
-            match difficulty {
-                // Training (`search`) keeps plain Hard here; its battle study runs beside the brain.
-                AiDifficulty::Hard if !training => hard_with_search(
-                    ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard),
-                    hard_search,
-                ),
-                difficulty => Box::new(ScriptedBrain::with_difficulty(
-                    faction, seed, player, difficulty,
-                )),
+            // Training (`search`) keeps plain Hard here; its battle study runs beside the brain.
+            if setup.is_some_and(|p| p.search) {
+                Box::new(base)
+            } else {
+                hard_with_search(base, hard_search)
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -101,7 +96,7 @@ pub fn make_brain_with_hard_search(
     }
 }
 
-/// Scripted seats play the scripted brain at their difficulty; Hard adds the live Hard search
+/// Every scripted seat plays Hard with the live Hard search
 /// (`SearchConfig::live_hard()`). Headless simulators (`legatum-sim`) pass
 /// `SearchConfig::fast_hard()` explicitly via `make_brain_with_hard_search`.
 pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<dyn Brain> {
@@ -123,19 +118,18 @@ pub fn make_tuned_brain_with_hard_search(
     hard_search: legatum_ai::search::SearchConfig,
 ) -> Box<dyn Brain> {
     let setup = state.setup.players.get(player.0 as usize);
-    let difficulty = setup.map(|p| p.difficulty).unwrap_or_default();
-    let search = setup.is_some_and(|p| p.search);
+    let training = setup.is_some_and(|p| p.search);
     let base = ScriptedBrain::with_params(
         player_faction(state, player),
         brain_seed(state.setup.seed, player),
         player,
-        difficulty,
+        AiDifficulty::Hard,
         params,
     );
-    if difficulty == AiDifficulty::Hard && !search {
-        hard_with_search(base, hard_search)
-    } else {
+    if training {
         Box::new(base)
+    } else {
+        hard_with_search(base, hard_search)
     }
 }
 
@@ -380,8 +374,8 @@ impl Session {
         }
     }
 
-    /// Override the `SearchConfig` used by every non-training `Hard` scripted AI seat (opt-in for
-    /// real-WASM challenger benchmarking). Leaves Easy, Normal, training, human, and stand-in seats
+    /// Override the `SearchConfig` used by every non-training scripted AI seat (opt-in for
+    /// real-WASM challenger benchmarking). Leaves training, human, and stand-in seats
     /// on their existing brain kinds, restores every AI seat's pre-plan `OpponentMemory` snapshot
     /// (never leaking partial-turn post-plan memory into `save_json` / `plan_source`), and resets
     /// `ai_plan` to `Idle` so subsequent `plan_ahead` / `adopt_planned` calls observe the updated
@@ -414,7 +408,7 @@ impl Session {
     }
 
     /// Parse a `SearchConfig` spec string (same syntax as `legatum-sim --search`, e.g. `"fast"`,
-    /// `"live"`, or `"k=0,jt,jtd=3,jta,vf,wp"`) and apply it to every non-training `Hard` AI seat.
+    /// `"live"`, or `"k=0,jt,jtd=3,jta,vf,wp"`) and apply it to every non-training AI seat.
     /// Rejects empty, malformed, or diagnostic-only (`omniscient`) specs without mutating state,
     /// returning the canonical `SearchConfig::label()` on success. Not persisted by `save_json` /
     /// `from_save_json` (a reloaded save always runs `SearchConfig::live_hard()` — even if

@@ -1,6 +1,6 @@
 // The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
-import { FACTIONS, FACTION_INFO } from './data';
+import { FACTIONS, FACTION_INFO, RULES } from './data';
 import { FACTION_SHEETS } from './factionSheets';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
@@ -119,10 +119,12 @@ export function rememberDifficulty(lobby: Lobby): boolean {
   return localSet(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: levelOf(lobby) })).ok;
 }
 
+const handicapInfo = (h: { yields: number; strength: number }) =>
+  `Plays as well as Hard, but its cities make ${h.yields}% less Production, Gold and Science, and its units are ${h.strength}% weaker.`;
 export const DIFFICULTY_INFO: Record<AiLevel, string> = {
-  Easy: 'Timid and inattentive: smaller armies, attacks only with a big edge, and misses some of its best moves.',
-  Normal: 'The standard AI.',
-  Hard: 'Looks ahead in battles, plans how to win, and keeps a bigger army. No bonuses: it just decides better.',
+  Easy: handicapInfo(RULES.aiHandicap.Easy),
+  Normal: handicapInfo(RULES.aiHandicap.Normal),
+  Hard: 'The AI at full strength. It plays by the same rules as you, with no bonuses.',
   Training: 'A research tool, not a fair opponent. It plays Hard, but it studies each battle using the true positions of nearby units, including ones it cannot see. Turns with battles can take up to 15 s. Every battle is saved.',
 };
 

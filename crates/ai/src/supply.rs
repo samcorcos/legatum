@@ -55,29 +55,38 @@ fn city(view: &PlayerView, id: legatum_core::CityId) -> Option<&CityView> {
         .find(|c| c.id == id && c.owner == view.me)
 }
 
-/// What a unit's lack of supply costs it: `UNSUPPLIED_STRENGTH_PERCENT` of its base strength
-/// (of its ranged strength when `shooting`), nothing while it is supplied. The view shows any
-/// visible unit's supply status, so this reads public facts only.
-fn unsupplied_loss(faction: Faction, u: &UnitView, shooting: bool) -> i32 {
-    if u.unsupplied.is_none() && !u.unsupplied_steel {
-        return 0;
-    }
+/// What a unit's lack of supply (`UNSUPPLIED_STRENGTH_PERCENT`) and its owner's easier AI level
+/// (`handicap`) take from its base strength (its ranged strength when `shooting`). The view shows
+/// both for any visible unit, so this reads public facts only.
+fn strength_loss(faction: Faction, u: &UnitView, shooting: bool) -> i32 {
     let stats = data::unit_stats_for(faction, u.kind);
-    resources::unsupplied_penalty(if shooting {
-        stats.ranged
+    base_loss(
+        u,
+        if shooting {
+            stats.ranged
+        } else {
+            stats.strength
+        },
+    )
+}
+
+fn base_loss(u: &UnitView, base: i32) -> i32 {
+    let unsupplied = if u.unsupplied.is_some() || u.unsupplied_steel {
+        resources::unsupplied_penalty(base)
     } else {
-        stats.strength
-    })
+        0
+    };
+    unsupplied - legatum_core::handicap::strength_change(u.handicap, base)
 }
 
 /// `combat::unit_attack_total` less the penalty core applies to an unsupplied unit's attack.
 pub(crate) fn attack_total(faction: Faction, u: &UnitView, hp: i32) -> i32 {
-    combat::unit_attack_total(faction, u.kind, hp, u.level) - unsupplied_loss(faction, u, false)
+    combat::unit_attack_total(faction, u.kind, hp, u.level) - strength_loss(faction, u, false)
 }
 
 /// `combat::unit_ranged_total` less the unsupplied penalty on its ranged strength.
 pub(crate) fn ranged_total(faction: Faction, u: &UnitView, hp: i32) -> i32 {
-    combat::unit_ranged_total(faction, u.kind, hp, u.level) - unsupplied_loss(faction, u, true)
+    combat::unit_ranged_total(faction, u.kind, hp, u.level) - strength_loss(faction, u, true)
 }
 
 /// `combat::unit_defense_total` less the unsupplied penalty (a defender is weakened too).
@@ -89,21 +98,14 @@ pub(crate) fn defense_total(
     fortify: i32,
 ) -> i32 {
     combat::unit_defense_total(faction, u.kind, hp, terrain, fortify, u.level)
-        - unsupplied_loss(faction, u, false)
+        - strength_loss(faction, u, false)
 }
 
 /// A unit's base strength (the larger of melee and ranged), after the unsupplied penalty and
 /// scaled by health: the tactical weight of a visible unit.
 pub(crate) fn power(u: &UnitView) -> i32 {
-    let loss = |base: i32| {
-        if u.unsupplied.is_some() || u.unsupplied_steel {
-            resources::unsupplied_penalty(base)
-        } else {
-            0
-        }
-    };
-    (u.strength - loss(u.strength))
-        .max(u.ranged - loss(u.ranged))
+    (u.strength - base_loss(u, u.strength))
+        .max(u.ranged - base_loss(u, u.ranged))
         .max(0)
         * u.hp.clamp(0, data::UNIT_HP)
         / data::UNIT_HP

@@ -249,6 +249,7 @@ pub fn aircraft_as_unit(
         fortify: 0,
         created_turn: None,
         strength: stats.strength,
+        handicap: legatum_core::handicap::in_view(view, plane.owner).strength,
         ranged: stats.ranged,
         range: stats.range,
         military: true,

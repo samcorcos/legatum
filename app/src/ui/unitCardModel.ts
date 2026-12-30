@@ -17,7 +17,7 @@ import { isExploring } from '../automation';
 import { useConnectionOver, useUnitCardLeads } from './turnLead';
 import { useAdvisor } from './advisorModel';
 import { strengthBonus } from '../promotion';
-import { attackableEnemies } from '../map/unitEra';
+import { attackableEnemies, handicapLoss } from '../map/unitEra';
 import { foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
 import { COLONIA_FOUND_LABEL, isColoniaFounder } from '../goalCities';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
@@ -83,7 +83,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const level = unit.level ?? 0;
   // An idle unit's strength as the forecast counts it: the core's own loss, off the strength shown.
   const idleLoss = (unit.unsupplied || unit.unsupplied_manufactured || unit.unsupplied_steel) ? unit.unsupplied_loss ?? 0 : 0;
-  const fullStrength = unit.strength + strengthBonus(unit.strength, level);
+  const fullStrength = unit.strength + strengthBonus(unit.strength, level) - handicapLoss(unit, unit.strength);
   const teammate = !mine && !observerActive && owner?.team === view.team;
   const exploring = isExploring(unit, orders);
   const pending = pendingUnitOrder(orders, unit.id);

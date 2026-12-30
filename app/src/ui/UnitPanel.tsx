@@ -27,7 +27,7 @@ import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { MAX_LEVEL, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
 import { Star } from '../brand/ornaments';
-import { unitEra } from '../map/unitEra';
+import { handicapLoss, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { joinsNote } from '../provinces';
 import { coloniaSiteKnown } from '../settlement';
@@ -62,6 +62,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   // but not its fill (#4164).
   const advised = useAdvisorCardOpen();
   const quiet = disconnected || advised;
+  const handicapNote = (base: number) => { const loss = handicapLoss(unit, base); return loss ? `, easier AI (−${unit.handicap}%) −${loss}` : ''; };
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
@@ -148,7 +149,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         </Tip>
         {unit.military && (
           <>
-            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}.${idleLoss ? ` No ${unsuppliedShortageName(unit) ?? 'supply'} supply: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker (−${idleLoss}) until supply returns.` : ''}`} className="up-stat">
+            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}${handicapNote(unit.strength)}.${idleLoss ? ` No ${unsuppliedShortageName(unit) ?? 'supply'} supply: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker (−${idleLoss}) until supply returns.` : ''}`} className="up-stat">
               <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
               <b className={idleLoss ? 'bad' : undefined} data-testid={idleLoss ? 'unit-strength-idle' : undefined}>{idleLoss ? fullStrength - idleLoss : fullStrength}</b>
             </Tip>
@@ -162,10 +163,10 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           </Tip>
         )}
         {unit.ranged > 0 && (
-          <Tip content={`Ranged strength, range ${unit.range}. Base ${unit.ranged}${level ? `, promotion level ${level} +${strengthBonus(unit.ranged, level)}` : ''}. The target of a ranged attack can't hit back.`} className="up-stat">
+          <Tip content={`Ranged strength, range ${unit.range}. Base ${unit.ranged}${level ? `, promotion level ${level} +${strengthBonus(unit.ranged, level)}` : ''}${handicapNote(unit.ranged)}. The target of a ranged attack can't hit back.`} className="up-stat">
             <span className="lbl"><RingMedallion icon="unit-archer" tone="neutral" size={22} />Ranged</span>
             <b>
-              {unit.ranged + strengthBonus(unit.ranged, level)} <span className="muted">r{unit.range}</span>
+              {unit.ranged + strengthBonus(unit.ranged, level) - handicapLoss(unit, unit.ranged)} <span className="muted">r{unit.range}</span>
             </b>
           </Tip>
         )}

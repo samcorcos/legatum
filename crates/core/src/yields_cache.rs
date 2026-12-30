@@ -55,6 +55,8 @@ struct CityKey {
     occupied: bool,
     /// The owner's decadence, the cut taken from every yield when enabled.
     decadence: i32,
+    /// The owner's cut for an easier AI (`handicap::Handicap::yields`).
+    handicap: i32,
     buildings: KindSet<BuildingKind>,
     /// Building tiers idle for lack of strategic supply (`resources::idle_tiers`).
     idle: Vec<(BuildingKind, Resource)>,
@@ -131,6 +133,7 @@ impl CityKey {
             && self.freeze == crate::rules::occupation::city_freeze(state, city)
             && self.occupied == crate::limited_wars::is_occupied(state, city)
             && self.decadence == crate::scoring::decadence_percent(state, owner.id)
+            && self.handicap == crate::handicap::of(state, owner.id).yields
             && self.buildings == city.buildings
             && self.idle
                 == crate::resources::idle_tiers_in(state.setup.rule_experiments, owner, city)
@@ -184,6 +187,7 @@ impl CityKey {
             freeze: crate::rules::occupation::city_freeze(state, city),
             occupied: crate::limited_wars::is_occupied(state, city),
             decadence: crate::scoring::decadence_percent(state, owner.id),
+            handicap: crate::handicap::of(state, owner.id).yields,
             buildings: city.buildings.clone(),
             idle: crate::resources::idle_tiers_in(state.setup.rule_experiments, owner, city),
             techs: owner.techs.clone(),

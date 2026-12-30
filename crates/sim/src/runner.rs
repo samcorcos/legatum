@@ -177,12 +177,12 @@ fn seat_is_search_eligible(
     proxy_seat: Option<u8>,
     seat: usize,
 ) -> bool {
-    let Some(player) = setup.players.get(seat) else {
+    if seat >= setup.players.len() {
         return false;
-    };
+    }
     let id = legatum_core::PlayerId(seat as u8);
     let is_scripted = proxy_seat != Some(id.0) && mode.brain_for(id) == BrainKind::Scripted;
-    is_scripted && strategies[seat].is_none() && player.difficulty == AiDifficulty::Hard
+    is_scripted && strategies[seat].is_none()
 }
 
 /// Scripted Hard seats without a strategy bias or proxy override that can run `--search`.
@@ -784,7 +784,7 @@ fn play_with_brains(
                             p.faction,
                             seed,
                             p.id,
-                            setup.players[p.id.0 as usize].difficulty,
+                            AiDifficulty::Hard,
                             params,
                         ))
                     }
@@ -805,11 +805,7 @@ fn play_with_brains(
                             p.faction,
                             seed,
                             p.id,
-                            setup
-                                .players
-                                .get(p.id.0 as usize)
-                                .map(|x| x.difficulty)
-                                .unwrap_or_default(),
+                            AiDifficulty::Hard,
                         ))
                     }
                     (None, None) if proxy == Some((p.id.0, 6)) => {

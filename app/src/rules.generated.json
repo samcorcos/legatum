@@ -1,5 +1,15 @@
 {
   "aiAllianceAfterTurn": 15,
+  "aiHandicap": {
+    "Easy": {
+      "strength": 15,
+      "yields": 40
+    },
+    "Normal": {
+      "strength": 5,
+      "yields": 20
+    }
+  },
   "airBaseCap": 2,
   "aircraftSight": 4,
   "armyStrengthReference": 20,

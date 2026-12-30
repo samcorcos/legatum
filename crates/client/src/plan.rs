@@ -2271,6 +2271,7 @@ fn sim_city_yields_with_tile_bonus(
         india_neighbors,
         capital_distance,
         decadence_percent,
+        handicap_percent: legatum_core::handicap::in_view(view, view.me).yields,
         all_researched: legatum_core::eras::all_researched(known_techs),
         science_conversion,
         tomb_work: tomb_stopped,

@@ -358,6 +358,7 @@ fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, at: Hex) -> comb
         unsupplied: u.unsupplied,
         unsupplied_steel: u.unsupplied_steel,
         barbarian: u.owner.is_barbarian(),
+        handicap: u.handicap,
     }
 }
 
@@ -568,6 +569,7 @@ pub(crate) fn aircraft_strike_unit(
         fortify: 0,
         created_turn: None,
         strength: stats.strength,
+        handicap: crate::handicap::in_view(view, a.owner).strength,
         ranged: stats.ranged,
         range: stats.range,
         military: true,
@@ -648,6 +650,7 @@ fn air_defence_forecast(
         unsupplied: None,
         unsupplied_steel: false,
         barbarian: false,
+        handicap: crate::handicap::in_view(view, city.owner).strength,
     };
     let plane_fighter = fighter(view, plane, plane.pos);
     let striker = plane_fighter.attack::<true>(combat::Attack {
