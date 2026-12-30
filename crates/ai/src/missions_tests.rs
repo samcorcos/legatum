@@ -253,13 +253,13 @@ fn muster_trains_what_is_missing_and_lets_the_units_leave() {
         matches!(
             d,
             Deed::Muster {
-                class: UnitClass::Ranged,
+                class: UnitClass::Melee,
                 ..
             }
         )
     });
     assert!(
-        matches!(build(&v),Some(Item::Unit{unit}) if data::unit_class(unit)==Some(UnitClass::Ranged))
+        matches!(build(&v),Some(Item::Unit{unit}) if data::unit_class(unit)==Some(UnitClass::Melee))
     );
     let mut late = v.clone();
     late.players.iter_mut().find(|p| p.id == ME).unwrap().era = 9;
