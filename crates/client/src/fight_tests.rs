@@ -220,6 +220,35 @@ fn only_a_sack_of_the_last_city_eliminates_a_people() {
     assert!(vp.starts_with("+1 VP if you keep "), "{vp}");
 }
 
+/// The city's owner by law is who falls, whoever's army holds it, and only if it is their last.
+#[test]
+fn sacking_an_occupied_last_city_eliminates_its_rightful_owner() {
+    // The Mongols' town is held by Rome; the Mongols' army holds a Roman town, or a second one of
+    // theirs is in Roman hands too.
+    let warning = |second_town_lost: bool| {
+        let factions = [Faction::Celts, Faction::Mongols, Faction::Rome];
+        let mut s = game_with(&[0, 1, 2], &factions, RelationState::War);
+        let to = hex(7, 5);
+        let town = city(&mut s, 1, to);
+        let other = city(&mut s, if second_town_lost { 1 } else { 2 }, hex(1, 8));
+        let c = s.cities.get_mut(&town).unwrap();
+        (c.hp, c.original_capital) = (1, false);
+        (c.owner, c.occupied_from) = (PlayerId(2), Some(PlayerId(1)));
+        let c = s.cities.get_mut(&other).unwrap();
+        (c.owner, c.occupied_from) = if second_town_lost {
+            (PlayerId(2), Some(PlayerId(1)))
+        } else {
+            (PlayerId(1), Some(PlayerId(2)))
+        };
+        let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+        let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
+        note(&c, "last-city")
+    };
+    let warn = warning(false).expect("the Mongols' last city");
+    assert!(warn.contains(" eliminates the Mongols. "), "{warn}");
+    assert_eq!(warning(true), None, "the Mongols still own the other one");
+}
+
 /// An ally can show you a unit of an empire you have not met. The attack's card says the plain kind, though its
 /// forecast counts the War the attack declares (#2805).
 #[test]

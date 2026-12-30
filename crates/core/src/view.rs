@@ -1306,6 +1306,9 @@ pub struct CityView {
     /// The empire this city belongs to while `owner`'s army occupies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupied_from: Option<PlayerId>,
+    /// The only city its empire owns by law: destroying it ends that empire.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub last_city: bool,
     pub name: String,
     pub pos: Hex,
     pub population: i32,
@@ -1400,6 +1403,7 @@ impl CityView {
             id: self.id,
             owner: self.owner,
             occupied_from: self.occupied_from,
+            last_city: self.last_city,
             name: String::new(),
             pos: self.pos,
             population: self.population,
@@ -1456,6 +1460,7 @@ impl CityView {
             id: city.id,
             owner: city.owner,
             occupied_from: None,
+            last_city: false,
             name: city.name.clone(),
             pos,
             population: city.population,
@@ -4109,6 +4114,9 @@ fn add_city_facts(
     observed.occupied_from = c
         .occupied_from
         .filter(|_| crate::limited_wars::is_occupied(state, c));
+    let legal = crate::limited_wars::legal_owner(state, c);
+    observed.last_city = !(state.cities.values())
+        .any(|o| o.id != c.id && crate::limited_wars::legal_owner(state, o) == legal);
     observed.walls_building = matches!(
         c.producing,
         Some(ProductionItem::Building {

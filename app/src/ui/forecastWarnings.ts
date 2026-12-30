@@ -51,15 +51,12 @@ export function occupationLockWarning(view: PlayerView, mover: UnitView | undefi
   return `${entering ? 'Ending here: your' : 'Your'} ${name} stays as ${city.name}'s garrison until Peace.`;
 }
 
-/** A captured city is still its owner's until Peace, so only a Celtic sack eliminates an empire, and only if it owns no other city, occupied or not. Its army then turns barbarian rebel (rules 134). */
+/** A captured city is still its owner's until Peace, so only a Celtic sack eliminates an empire, and only if it owns no other city, occupied or not (core `CityView::last_city`). Its army then turns barbarian rebel (rules 134). */
 export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
-  if (!city || city.owner === view.me) return null;
-  if (!celticSack(view, city, view.me) || city.occupied_from != null
-    || view.cities.some((c) => c.id !== city.id && (c.occupied_from ?? c.owner) === city.owner)) return null;
-  const owner = view.players.find((p) => p.id === city.owner);
-  if (!owner || owner.cities !== 1) return null;
+  if (!city?.last_city || city.owner === view.me || !celticSack(view, city, view.me)) return null;
+  const fallen = city.occupied_from ?? city.owner;
   const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
-  return `Taking ${city.name} eliminates ${unmetPlayer(view, owner.id) ? UNKNOWN_EMPIRE : withThe(ownerName(view, owner.id))}. Their army ${fate}.`;
+  return `Taking ${city.name} eliminates ${unmetPlayer(view, fallen) ? UNKNOWN_EMPIRE : withThe(ownerName(view, fallen))}. Their army ${fate}.`;
 }
 
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */

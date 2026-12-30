@@ -695,6 +695,8 @@ export interface CityView {
   owner: PlayerId;
   /** The empire this city belongs to while `owner`'s army occupies it. */
   occupied_from?: PlayerId | null;
+  /** The only city its empire owns by law: destroying it ends that empire. */
+  last_city?: boolean;
   name: string;
   pos: Hex;
   population: number;

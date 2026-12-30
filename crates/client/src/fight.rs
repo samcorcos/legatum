@@ -342,18 +342,13 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
         && team_of(view, founder) != Some(view.team)
 }
 
-/// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
+/// TS `lastCityWarning`: a sack of an empire's last city eliminates it, and its army turns barbarian.
 fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<String> {
     // A captured city is still its owner's, so only a sack takes a last one.
-    let legally_theirs =
-        |c: &CityView| c.id != city.id && c.occupied_from.unwrap_or(c.owner) == city.owner;
-    if !sacked || city.occupied_from.is_some() || view.cities.iter().any(legally_theirs) {
+    if !sacked || !city.last_city || city.owner == view.me {
         return None;
     }
-    let owner = view.players.iter().find(|p| p.id == city.owner)?;
-    if owner.id == view.me || owner.cities != 1 {
-        return None;
-    }
+    let fallen = city.occupied_from.unwrap_or(city.owner);
     let fate = if view.faction_of(view.me) == Faction::Celts {
         "turns barbarian, but leaves the Celts alone"
     } else {
@@ -362,7 +357,7 @@ fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<St
     Some(format!(
         "Taking {} eliminates {}. Their army {fate}.",
         city.name,
-        with_the(&empire_if_met(view, owner.id))
+        with_the(&empire_if_met(view, fallen))
     ))
 }
 
