@@ -84,7 +84,7 @@ fn eight_cities() -> GameState {
     let mut found = |owner, col, row| {
         let settler =
             legatum_core::game::spawn_unit(&mut s, owner, UnitKind::Settler, off(col, row));
-        legatum_core::rules::cities::found_city(&mut s, settler, &mut Vec::new());
+        legatum_core::rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap();
     };
     for i in 0..8 {
         found(ME, 4 + 5 * (i % 4), 5 + 5 * (i / 4));
