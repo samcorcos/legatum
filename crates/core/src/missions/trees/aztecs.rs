@@ -23,7 +23,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[Rout {
                     units: 2,
                     by: Some(Melee),
-                    place: Place::TheirLand,
+                    place: Place::Anywhere,
                 }],
                 prize: Prize::Units {
                     unit: UnitKind::Spearman,
@@ -39,9 +39,9 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Frontier(5)],
                 deeds: &[
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Melee),
-                        place: Place::TheirLand,
+                        place: Place::Anywhere,
                     },
                     Veterans { level: 1, units: 2 },
                     Peace(8),
@@ -79,9 +79,9 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Wonder(None),
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Melee),
-                        place: Place::TheirLand,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {
@@ -96,11 +96,11 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Capital],
                 deeds: &[
                     Rout {
-                        units: 4,
-                        by: Some(Melee),
+                        units: 2,
+                        by: None,
                         place: Place::Home,
                     },
-                    Garrison { units: 3, turns: 6 },
+                    Garrison { units: 3, turns: 4 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Arquebusier,
@@ -117,11 +117,11 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Fortify(2),
                     Rout {
-                        units: 4,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },
-                    Garrison { units: 3, turns: 6 },
+                    Garrison { units: 3, turns: 4 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,
@@ -136,11 +136,11 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Melee,
-                        units: 4,
+                        units: 2,
                     },
                     Rout {
-                        units: 3,
-                        by: Some(Melee),
+                        units: 2,
+                        by: None,
                         place: Place::Home,
                     },
                 ],
@@ -191,7 +191,7 @@ pub(super) const TREE: Tree = Tree {
                     Rout {
                         units: 1,
                         by: Some(UnitClass::Air),
-                        place: Place::AllyLand,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {

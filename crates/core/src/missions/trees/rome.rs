@@ -46,11 +46,11 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 52 BC Caesar shut Vercingetorix and his Gauls inside Alesia, a town on a high hill, behind eleven miles of siege works. Hunger and a failed rescue made them surrender. Caesar gave each of his soldiers a captive as plunder.",
                 site: &[Frontier(6)],
                 deeds: &[
-                    Ring(4),
+                    Ring(3),
                     Take {
                         aim: Aim::Heights,
                         cities: 1,
-                        terms: Terms::Hold(4),
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Units {
@@ -74,11 +74,11 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1506 Pope Julius II led his own army against Perugia and Bologna, whose ruling families ignored him. Perugia gave in without a fight, and Bologna’s ruler fled. In 1511 the French drove the pope’s troops out of Bologna again.",
                 site: &[Provincial],
                 deeds: &[
-                    Encamp { units: 3, turns: 4 },
+                    Encamp { units: 2, turns: 3 },
                     Take {
                         aim: Aim::Nearest,
                         cities: 1,
-                        terms: Terms::Hold(6),
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Units {
@@ -104,13 +104,13 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Rout {
                         units: 2,
-                        by: Some(Melee),
+                        by: None,
                         place: Place::TheirLand,
                     },
                     Take {
                         aim: Aim::Largest,
                         cities: 1,
-                        terms: Terms::Hold(5),
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Units {
@@ -148,11 +148,11 @@ pub(super) const TREE: Tree = Tree {
                 site: &[River],
                 deeds: &[
                     Rout {
-                        units: 4,
-                        by: Some(Ranged),
+                        units: 2,
+                        by: None,
                         place: Place::Home,
                     },
-                    Garrison { units: 4, turns: 6 },
+                    Garrison { units: 3, turns: 4 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::EarlyTank,
@@ -196,8 +196,8 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Coastal, Provincial],
                 deeds: &[
                     Rout {
-                        units: 4,
-                        by: Some(Melee),
+                        units: 2,
+                        by: None,
                         place: Place::Home,
                     },
                     Veterans { level: 1, units: 2 },

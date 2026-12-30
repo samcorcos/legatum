@@ -1,7 +1,7 @@
 use super::*;
 use crate::fixture::{ENEMY, ME, ViewBuilder, off, planner};
 use legatum_core::missions::MissionCity;
-use legatum_core::{CityId, Faction, TeamId, TechId, UnitClass, UnitId};
+use legatum_core::{AiDifficulty, CityId, Faction, TeamId, TechId, UnitClass, UnitId};
 
 // Select real tree entries by deed, so reordering or renaming a chapter does not break the test.
 fn fixture(test: fn(Deed) -> bool) -> PlayerView {
@@ -540,6 +540,39 @@ fn raid_ignores_bare_deposits_and_water_and_prices_only_a_weaker_enemy() {
     assert!(p.raid_value(&v.cities[1]) > 0);
     crate::fixture::set_army(&mut v, ENEMY, 400);
     assert_eq!(hard(&v).raid_value(&v.cities[1]), 0);
+}
+
+#[test]
+fn battles_abroad_favour_a_campaign_against_a_weaker_side_only() {
+    fn abroad(d: Deed) -> bool {
+        matches!(
+            d,
+            Deed::Rout {
+                place: Place::Anywhere | Place::TheirLand,
+                ..
+            } | Deed::Encamp { .. }
+        )
+    }
+    let mut v = fixture(abroad);
+    v.diplomacy.legacy = true;
+    crate::fixture::set_armies(&mut v, &[(ME, 200), (ENEMY, 100)]);
+    assert!(hard(&v).field_battle_value(&v.cities[1]) > 0);
+    crate::fixture::set_army(&mut v, ENEMY, 400);
+    assert_eq!(hard(&v).field_battle_value(&v.cities[1]), 0);
+
+    // Defending at home is no reason to march.
+    let mut v = fixture(|d| {
+        matches!(
+            d,
+            Deed::Rout {
+                place: Place::Home,
+                ..
+            }
+        )
+    });
+    v.diplomacy.legacy = true;
+    crate::fixture::set_armies(&mut v, &[(ME, 200), (ENEMY, 100)]);
+    assert_eq!(hard(&v).field_battle_value(&v.cities[1]), 0);
 }
 
 #[test]

@@ -22,7 +22,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Capital],
                 deeds: &[Rout {
                     units: 2,
-                    by: Some(Ranged),
+                    by: None,
                     place: Place::Home,
                 }],
                 prize: Prize::Units {
@@ -69,7 +69,7 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::Largest,
                         cities: 1,
-                        terms: Terms::Hold(6),
+                        terms: Terms::Hold(3),
                     },
                     Build(Mill),
                     Improve(Farm, 3),
@@ -87,8 +87,8 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Fortify(1),
                     Rout {
-                        units: 3,
-                        by: Some(Ranged),
+                        units: 2,
+                        by: None,
                         place: Place::Home,
                     },
                 ],
@@ -107,8 +107,8 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Work(Food, 6),
                     Rout {
-                        units: 4,
-                        by: Some(Melee),
+                        units: 2,
+                        by: None,
                         place: Place::TheirLand,
                     },
                 ],
@@ -125,7 +125,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Friends(1),
                     Rout {
-                        units: 4,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },
@@ -171,9 +171,9 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1932 Bolivia, whose highlands the Inca once ruled, fought Paraguay for the hot plains of the Chaco. Most of its soldiers were Indigenous people from the Andes. At Boquerón they held out for about three weeks, ran out of water and surrendered.",
                 site: &[Distant(6)],
                 deeds: &[
-                    Garrison { units: 4, turns: 8 },
+                    Garrison { units: 3, turns: 4 },
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },

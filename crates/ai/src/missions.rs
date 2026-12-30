@@ -7,8 +7,8 @@ use legatum_core::missions::{
 use legatum_core::roads;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
-    AiDifficulty, BuildingKind as B, CityId, Hex, ImprovementKind, IndustryProject, Order,
-    PlayerId, ProductionItem as Item, Terrain, UnitKind, data,
+    BuildingKind as B, CityId, Hex, ImprovementKind, IndustryProject, Order, PlayerId,
+    ProductionItem as Item, Terrain, UnitKind, data,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1707,6 +1707,9 @@ impl Planner<'_> {
     }
 }
 
+/// The campaign value of a mission's field battles: as much as a mission's whole raid.
+const FIELD_BATTLE_VALUE: i32 = 120;
+
 /// A unit and the tiles any of which will do for its next stop.
 type Step = (legatum_core::UnitId, Vec<Hex>);
 
@@ -1734,6 +1737,32 @@ impl Planner<'_> {
         self.mission_need(|d| matches!(d, Deed::Peace(_))) > 0
     }
 
+    /// Whether our side of a war with `owner` is the stronger.
+    fn outmatches(&self, owner: legatum_core::PlayerId) -> bool {
+        let v = self.view();
+        let other = v.team_of(owner);
+        self.war_side_strength(v.team, other, true) > self.war_side_strength(other, v.team, false)
+    }
+
+    /// What a campaign against `c` is worth to a mission that asks for rival units defeated, or
+    /// an army standing on enemy land, away from home. Like a raid, only against a weaker side.
+    pub(crate) fn field_battle_value(&self, c: &CityView) -> i32 {
+        let wanted = self.mission_need(|d| {
+            matches!(
+                d,
+                Deed::Rout {
+                    place: Place::Anywhere | Place::TheirLand,
+                    ..
+                } | Deed::Encamp { .. }
+            )
+        }) > 0;
+        if wanted && !c.owner.is_barbarian() && self.outmatches(c.owner) {
+            FIELD_BATTLE_VALUE
+        } else {
+            0
+        }
+    }
+
     // Price a raid only inside a viable nearby campaign. The normal
     // forecast still pays for losses, retaliation and breaking treaties.
     pub(crate) fn raid_value(&self, c: &CityView) -> i32 {
@@ -1741,13 +1770,10 @@ impl Planner<'_> {
         if n == 0 || c.owner.is_barbarian() {
             return 0;
         }
-        let v = self.view();
-        let other = v.team_of(c.owner);
-        if self.war_side_strength(v.team, other, true)
-            <= self.war_side_strength(other, v.team, false)
-        {
+        if !self.outmatches(c.owner) {
             return 0;
         }
+        let v = self.view();
         let count = c
             .pos
             .within_iter(3)
@@ -1771,11 +1797,6 @@ impl Planner<'_> {
     /// Whether a mission asks for a city bought from a rival.
     pub(crate) fn mission_buys_city(&self) -> bool {
         self.mission_need(|d| matches!(d, Deed::Buy(_))) > 0
-    }
-
-    /// Whether a mission wants a fight with rival armies, wherever it is.
-    pub(crate) fn mission_rout(&self) -> bool {
-        self.mission_need(|d| matches!(d, Deed::Rout { .. } | Deed::Encamp { .. })) > 0
     }
 }
 

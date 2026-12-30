@@ -14,11 +14,11 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Frontier(5)],
                 deeds: &[
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Melee),
-                        place: Place::TheirLand,
+                        place: Place::Anywhere,
                     },
-                    Tribute(100),
+                    Tribute(50),
                 ],
                 prize: Prize::Units {
                     unit: Phalangite,
@@ -49,9 +49,9 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Highland, Provincial],
                 deeds: &[
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Melee),
-                        place: Place::Home,
+                        place: Place::Anywhere,
                     },
                     Friends(1),
                 ],
@@ -67,9 +67,9 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Frontier(5)],
                 deeds: &[
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Melee),
-                        place: Place::TheirLand,
+                        place: Place::Anywhere,
                     },
                     Raid(3),
                 ],
@@ -103,9 +103,9 @@ pub(super) const TREE: Tree = Tree {
                         units: 2,
                     },
                     Rout {
-                        units: 4,
+                        units: 3,
                         by: Some(Melee),
-                        place: Place::AllyLand,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Gold { amount: 500 },
@@ -123,7 +123,7 @@ pub(super) const TREE: Tree = Tree {
                         cities: 1,
                         terms: Terms::Return,
                     },
-                    Veterans { level: 1, units: 3 },
+                    Veterans { level: 1, units: 2 },
                 ],
                 prize: Prize::Units {
                     unit: Rifleman,
@@ -156,10 +156,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "Thousands of Swiss volunteers fought for France in the First World War, and about 2,900 of them died. The writer Blaise Cendrars, born in Switzerland, served in the Foreign Legion. In September 1915 he lost his right arm in an attack in Champagne.",
                 site: &[Provincial],
                 deeds: &[
-                    Abroad { units: 3, turns: 6 },
+                    Abroad { units: 2, turns: 4 },
                     Rout {
-                        units: 3,
-                        by: Some(Melee),
+                        units: 2,
+                        by: None,
                         place: Place::AllyLand,
                     },
                 ],
@@ -178,7 +178,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Fortify(2),
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },

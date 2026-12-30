@@ -24,11 +24,11 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Frontier(5)],
                 deeds: &[
                     Rout {
-                        units: 3,
-                        by: Some(Ranged),
+                        units: 2,
+                        by: None,
                         place: Place::TheirLand,
                     },
-                    Encamp { units: 3, turns: 5 },
+                    Encamp { units: 2, turns: 3 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Archer,
@@ -84,7 +84,7 @@ pub(super) const TREE: Tree = Tree {
                         units: 2,
                     },
                     Rout {
-                        units: 4,
+                        units: 2,
                         by: Some(Mounted),
                         place: Place::Anywhere,
                     },
@@ -111,7 +111,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Provincial, Small(7)],
                 deeds: &[
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },
@@ -144,7 +144,7 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::Port,
                         cities: 1,
-                        terms: Terms::Hold(6),
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Units {
@@ -206,8 +206,8 @@ pub(super) const TREE: Tree = Tree {
                         terms: Terms::Taken,
                     },
                     Rout {
-                        units: 3,
-                        by: Some(Melee),
+                        units: 2,
+                        by: None,
                         place: Place::TheirLand,
                     },
                 ],

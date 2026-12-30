@@ -14,7 +14,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Distant(4)],
                 deeds: &[
                     Rout {
-                        units: 4,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },
@@ -47,7 +47,7 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::Port,
                         cities: 1,
-                        terms: Terms::Hold(6),
+                        terms: Terms::Hold(3),
                     },
                     Friends(1),
                 ],
@@ -61,8 +61,8 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Fortify(0),
                     Rout {
-                        units: 3,
-                        by: Some(Mounted),
+                        units: 2,
+                        by: None,
                         place: Place::Home,
                     },
                 ],
@@ -86,7 +86,7 @@ pub(super) const TREE: Tree = Tree {
                     },
                     Rout {
                         units: 2,
-                        by: Some(Mounted),
+                        by: None,
                         place: Place::Home,
                     },
                 ],
@@ -113,7 +113,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Friends(2),
                     Rout {
-                        units: 5,
+                        units: 3,
                         by: None,
                         place: Place::Anywhere,
                     },
@@ -179,10 +179,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1914 the cruiser Emden hunted alone in the Indian Ocean. It shelled oil tanks at Madras, hitting the town as well, and sank a Russian cruiser and a French destroyer at Penang. An Australian cruiser wrecked it that November.",
                 site: &[Coastal],
                 deeds: &[
-                    Raid(5),
+                    Raid(3),
                     Rout {
                         units: 2,
-                        by: Some(Ranged),
+                        by: None,
                         place: Place::TheirLand,
                     },
                 ],

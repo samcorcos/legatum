@@ -90,10 +90,10 @@ pub(super) const TREE: Tree = Tree {
                     Raid(3),
                     Rout {
                         units: 2,
-                        by: Some(Mounted),
+                        by: None,
                         place: Place::TheirLand,
                     },
-                    Tribute(150),
+                    Tribute(60),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
@@ -107,7 +107,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Do not storm his guns. Burn his supplies, sit on his land and wait for him to pay.",
                 history: "In 1737 the Mughal emperor sent the Nizam of Hyderabad to drive out the Marathas. Bajirao’s horsemen shut him up in Bhopal and cut off his food. In January 1738 he signed away Malwa and promised five million rupees.",
                 site: &[Frontier(5)],
-                deeds: &[Raid(4), Encamp { units: 3, turns: 5 }, Tribute(250)],
+                deeds: &[Raid(3), Encamp { units: 2, turns: 3 }, Tribute(120)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -118,7 +118,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Ranged,
-                        units: 3,
+                        units: 2,
                     },
                     Take {
                         aim: Aim::River,
@@ -154,7 +154,7 @@ pub(super) const TREE: Tree = Tree {
                     },
                     Rout {
                         units: 2,
-                        by: Some(Mounted),
+                        by: None,
                         place: Place::TheirLand,
                     },
                 ],
@@ -180,9 +180,9 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Highland],
                 deeds: &[
                     Road,
-                    Garrison { units: 3, turns: 5 },
+                    Garrison { units: 3, turns: 4 },
                     Rout {
-                        units: 4,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },

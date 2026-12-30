@@ -60,12 +60,12 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 413 BC King Agis of Sparta built a fort at Decelea, in sight of Athens, and kept soldiers there all year. Thucydides says Athens lost all its sheep, and more than twenty thousand slaves escaped, many of them craftsmen.",
                 site: &[Frontier(6)],
                 deeds: &[
-                    Encamp { units: 3, turns: 6 },
+                    Encamp { units: 2, turns: 3 },
                     Raid(3),
                     Rout {
                         units: 2,
                         by: Some(Melee),
-                        place: Place::TheirLand,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Building { building: Agoge },
@@ -79,9 +79,9 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Highland],
                 deeds: &[
                     Rout {
-                        units: 4,
+                        units: 2,
                         by: Some(Melee),
-                        place: Place::TheirLand,
+                        place: Place::Anywhere,
                     },
                     Veterans { level: 2, units: 2 },
                 ],
@@ -106,7 +106,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1821 Theodoros Kolokotronis, with men from Mani among his troops, set camps around Tripolitsa, the Ottoman capital of southern Greece, until its food ran out. When it fell the Greeks killed thousands of Muslims, women and children among them, and enslaved others.",
                 site: &[Frontier(7)],
                 deeds: &[
-                    Encamp { units: 4, turns: 6 },
+                    Encamp { units: 2, turns: 3 },
                     Take {
                         aim: Aim::Largest,
                         cities: 1,
@@ -136,9 +136,9 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Fortify(1),
                     Rout {
-                        units: 4,
+                        units: 3,
                         by: Some(Melee),
-                        place: Place::Home,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {
@@ -166,7 +166,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Melee,
-                        units: 3,
+                        units: 2,
                     },
                     Take {
                         aim: Aim::Heights,
@@ -199,8 +199,8 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Veterans { level: 2, units: 2 },
                     Rout {
-                        units: 4,
-                        by: Some(Melee),
+                        units: 2,
+                        by: None,
                         place: Place::AllyLand,
                     },
                 ],
@@ -233,9 +233,9 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 480 BC Leonidas held the pass of Thermopylae against Persia with three hundred Spartans and thousands of allies. Most allies left before the end. The men of Thespiae chose to stay and died with him. His statue now stands in modern Sparta.",
                 site: &[Frontier(4)],
                 deeds: &[
-                    Veterans { level: 2, units: 3 },
+                    Veterans { level: 2, units: 2 },
                     Rout {
-                        units: 5,
+                        units: 3,
                         by: Some(Melee),
                         place: Place::Anywhere,
                     },

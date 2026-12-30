@@ -42,8 +42,8 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     GreatDeed,
                     Rout {
-                        units: 3,
-                        by: Some(Ranged),
+                        units: 2,
+                        by: None,
                         place: Place::Home,
                     },
                 ],
@@ -62,7 +62,7 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::River,
                         cities: 1,
-                        terms: Terms::Hold(4),
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Units {
@@ -111,11 +111,11 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Fortify(2),
                     Rout {
-                        units: 4,
+                        units: 3,
                         by: Some(Ranged),
-                        place: Place::Home,
+                        place: Place::Anywhere,
                     },
-                    Garrison { units: 4, turns: 6 },
+                    Garrison { units: 3, turns: 4 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::FieldCannon,
@@ -141,7 +141,7 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::Lost,
                         cities: 1,
-                        terms: Terms::Hold(5),
+                        terms: Terms::Hold(3),
                     },
                     Muster {
                         class: Mounted,
@@ -160,7 +160,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Coastal],
                 deeds: &[
                     Rout {
-                        units: 5,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },

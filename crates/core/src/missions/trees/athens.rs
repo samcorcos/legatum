@@ -15,9 +15,9 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Improve(Mine, 1),
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Ranged),
-                        place: Place::Home,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {
@@ -70,7 +70,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[Take {
                     aim: Aim::Heights,
                     cities: 1,
-                    terms: Terms::Hold(5),
+                    terms: Terms::Hold(3),
                 }],
                 prize: Prize::Units {
                     unit: UnitKind::Arquebusier,
@@ -95,7 +95,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[Take {
                     aim: Aim::Lost,
                     cities: 1,
-                    terms: Terms::Hold(6),
+                    terms: Terms::Hold(3),
                 }],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,
@@ -143,7 +143,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "In November 1942 two rival Greek resistance groups and a small Allied team attacked the Italian guards at the Gorgopotamos viaduct and blew it up. The railway carried supplies for the German army in Africa. By 1943 the two groups were fighting each other.",
                 site: &[Frontier(6)],
                 deeds: &[
-                    Raid(4),
+                    Raid(3),
                     Rout {
                         units: 2,
                         by: None,
@@ -207,7 +207,7 @@ pub(super) const TREE: Tree = Tree {
                         terms: Terms::Within(10),
                     },
                     Rout {
-                        units: 4,
+                        units: 3,
                         by: Some(Ranged),
                         place: Place::Anywhere,
                     },

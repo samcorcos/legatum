@@ -71,12 +71,12 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Melee,
-                        units: 3,
+                        units: 2,
                     },
                     Take {
                         aim: Aim::Lost,
                         cities: 1,
-                        terms: Terms::Hold(5),
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Units {
@@ -92,7 +92,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Mounted,
-                        units: 3,
+                        units: 2,
                     },
                     Take {
                         aim: Aim::Port,
@@ -130,7 +130,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Provincial, River],
                 deeds: &[
                     Rout {
-                        units: 5,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },
@@ -181,11 +181,11 @@ pub(super) const TREE: Tree = Tree {
                 history: "At Stalingrad in 1942 soldiers fought over single houses while civilians hid in the cellars. German bombing may have killed 40,000 people. In November Soviet armies met behind the Germans and trapped about 220,000 men, the last of whom surrendered in February.",
                 site: &[River],
                 deeds: &[
-                    Ring(4),
+                    Ring(3),
                     Take {
                         aim: Aim::Lost,
                         cities: 1,
-                        terms: Terms::Hold(4),
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Gold { amount: 1000 },
@@ -202,7 +202,7 @@ pub(super) const TREE: Tree = Tree {
                         terms: Terms::Triumph,
                     },
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: None,
                         place: Place::TheirLand,
                     },

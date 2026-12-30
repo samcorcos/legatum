@@ -33,12 +33,12 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Mounted,
-                        units: 3,
+                        units: 2,
                     },
                     Rout {
                         units: 2,
                         by: Some(Mounted),
-                        place: Place::TheirLand,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Gold { amount: 300 },
@@ -81,7 +81,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1258 Hülegü’s army built a wall around Baghdad and closed the river above and below it. When the city gave up, the Mongols massacred men, women and children. The caliph was killed too; accounts differ on how.",
                 site: &[Frontier(6)],
                 deeds: &[
-                    Ring(4),
+                    Ring(3),
                     Take {
                         aim: Aim::Largest,
                         cities: 1,
@@ -101,7 +101,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They will not trade with you. Plunder their land until they pay for peace.",
                 history: "Altan Khan wanted trade with Ming China and was refused. In 1550 his army surrounded Beijing for three days and looted the country around it. A horse market opened, then failed, and his raids went on until a treaty in 1571.",
                 site: &[Provincial],
-                deeds: &[Raid(4), Tribute(200)],
+                deeds: &[Raid(3), Tribute(100)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -111,11 +111,11 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Frontier(5)],
                 deeds: &[
                     Rout {
-                        units: 5,
+                        units: 3,
                         by: Some(Mounted),
-                        place: Place::TheirLand,
+                        place: Place::Anywhere,
                     },
-                    Veterans { level: 1, units: 3 },
+                    Veterans { level: 1, units: 2 },
                 ],
                 prize: Prize::Units {
                     unit: Cavalry,
@@ -132,7 +132,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Mounted,
-                        units: 3,
+                        units: 2,
                     },
                     Ring(3),
                     Take {
@@ -156,7 +156,7 @@ pub(super) const TREE: Tree = Tree {
                     Rout {
                         units: 3,
                         by: Some(Mounted),
-                        place: Place::Home,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Building { building: Factory },
@@ -187,9 +187,9 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Road,
                     Rout {
-                        units: 4,
+                        units: 3,
                         by: Some(Mounted),
-                        place: Place::Home,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {
@@ -233,9 +233,9 @@ pub(super) const TREE: Tree = Tree {
                 history: "Mongolia sent soldiers to Iraq after the American-led invasion of 2003. In February 2004 the sentry Azzaya shot a suicide bomber who was driving a truck at an allied camp in Hillah. Bombs there killed at least 11 Iraqis that day.",
                 site: &[Provincial],
                 deeds: &[
-                    Abroad { units: 4, turns: 8 },
+                    Abroad { units: 2, turns: 4 },
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: None,
                         place: Place::AllyLand,
                     },

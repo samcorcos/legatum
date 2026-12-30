@@ -203,7 +203,7 @@ pub struct Tree {
 }
 
 /// How near the city an enemy must fall for `Place::Home`.
-pub const HOME_RANGE: i32 = 3;
+pub const HOME_RANGE: i32 = 4;
 /// One chapter for each World Age from the Classical (Age 2) to the Future (Age 9).
 pub const CHAPTERS: u8 = 8;
 /// Missions in a chapter.

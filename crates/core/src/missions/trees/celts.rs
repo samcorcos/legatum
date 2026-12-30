@@ -20,7 +20,7 @@ pub(super) const TREE: Tree = Tree {
                         cities: 1,
                         terms: Terms::Taken,
                     },
-                    Tribute(150),
+                    Tribute(60),
                 ],
                 prize: Prize::Units {
                     unit: Spearman,
@@ -50,8 +50,8 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1297 an English army began to cross the only bridge at Stirling. William Wallace and Andrew Moray let some of it over, then attacked, and thousands were killed or drowned. Moray died of his wounds, and England beat Wallace the next year.",
                 site: &[River],
                 deeds: &[Rout {
-                    units: 4,
-                    by: Some(Melee),
+                    units: 2,
+                    by: None,
                     place: Place::Home,
                 }],
                 prize: Prize::Units {
@@ -84,7 +84,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The governor is ruining you. Burn his fields, and win over the queen above him.",
                 history: "In 1593 the English governor of Connacht was ruining the Irish sea captain Grace O’Malley. She wrote to Queen Elizabeth, offering to attack the queen’s enemies with sword and fire. Then she sailed to England to plead in person.",
                 site: &[Frontier(6)],
-                deeds: &[Raid(5), Friends(1)],
+                deeds: &[Raid(3), Friends(1)],
                 prize: Prize::Gold { amount: 500 },
             },
             Mission {
@@ -94,9 +94,9 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Provincial],
                 deeds: &[
                     Rout {
-                        units: 4,
+                        units: 2,
                         by: Some(Ranged),
-                        place: Place::Home,
+                        place: Place::Anywhere,
                     },
                     Muster {
                         class: Ranged,
@@ -124,10 +124,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "Irish Catholics could not serve as soldiers at home, so thousands joined the armies of France and Spain. At Fontenoy in 1745 Irish regiments charged the British shouting “Remember Limerick”, the treaty broken after 1691. French and Swiss troops attacked with them.",
                 site: &[Coastal],
                 deeds: &[
-                    Abroad { units: 3, turns: 6 },
+                    Abroad { units: 2, turns: 4 },
                     Rout {
-                        units: 3,
-                        by: Some(Melee),
+                        units: 2,
+                        by: None,
                         place: Place::TheirLand,
                     },
                 ],
@@ -146,7 +146,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Melee,
-                        units: 3,
+                        units: 2,
                     },
                     Take {
                         aim: Aim::Port,
@@ -179,7 +179,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Raid(3),
                     Rout {
-                        units: 4,
+                        units: 2,
                         by: None,
                         place: Place::Home,
                     },
@@ -195,7 +195,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "In June 1940 some people on the Île de Sein, a small island off Brittany, heard General de Gaulle on the radio from London. Nearly all the men of fighting age there, 128 in all, crossed to England and joined the Free French.",
                 site: &[Coastal],
                 deeds: &[
-                    Abroad { units: 3, turns: 6 },
+                    Abroad { units: 2, turns: 4 },
                     Take {
                         aim: Aim::Lost,
                         cities: 1,
