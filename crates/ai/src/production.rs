@@ -1466,12 +1466,11 @@ impl Planner<'_> {
                     matches!(o, Order::BuyItem { city, item: bought }
                         if *city == c.id && *bought == item && matches!(item, ProductionItem::Improvement { .. }))
                 })
+                && !self.runs_itself(c, item)
             {
-                if !self.runs_itself(c, item) {
-                    self.orders.push(Order::SetProduction { city: c.id, item });
-                    tally = city_tally;
-                    tally.add(item);
-                }
+                self.orders.push(Order::SetProduction { city: c.id, item });
+                tally = city_tally;
+                tally.add(item);
             }
             if egypt_stalled
                 && !self.orders.iter().any(|o| {

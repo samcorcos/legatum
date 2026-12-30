@@ -350,10 +350,8 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                 return Err("That city does not border a city you run yourself".into());
             }
         }
-        Order::DeclineForge { city } => {
-            if own.of(city).is_none() {
-                return Err("That city is not in one of your provinces".into());
-            }
+        Order::DeclineForge { city } if own.of(city).is_none() => {
+            return Err("That city is not in one of your provinces".into());
         }
         _ => {}
     }
