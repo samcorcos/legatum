@@ -2360,43 +2360,54 @@ fn what_fades_still_hides_its_own_parts() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    let mut wrong = vec![];
-    for (kind, clip) in [
-        ("JetBomber", 8.),
-        ("Spearman", 4.),
-        ("Horseman", 4.),
-        ("Tank", 4.),
-        ("MechanisedInfantry", 4.),
-    ] {
-        let [one, two] = [TEAL, [230, 60, 30, 255]]
-            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, clip)));
-        let apart = |k: usize, x, y| {
-            let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
-            (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
-        };
-        let (mut owned, mut leaks) = (0, [0; 3]);
-        for (x, y, land) in one[0].enumerate_pixels() {
-            if land == one[1].get_pixel(x, y) || apart(0, x, y) > 0 {
-                continue;
+    let mut all = vec![];
+    for fault in ["", "LG_FLAT", "LG_ONE"] {
+        unsafe {
+            std::env::remove_var("LG_FLAT");
+            std::env::remove_var("LG_ONE");
+            if !fault.is_empty() {
+                std::env::set_var(fault, "1");
             }
-            match apart(1, x, y) {
-                0 => {
-                    for (k, leak) in leaks.iter_mut().enumerate() {
-                        *leak += usize::from(apart(k + 2, x, y) > 4);
-                    }
+        }
+        let mut wrong = vec![];
+        for (kind, clip) in [
+            ("JetBomber", 8.),
+            ("Spearman", 4.),
+            ("Horseman", 4.),
+            ("Tank", 4.),
+            ("MechanisedInfantry", 4.),
+        ] {
+            let [one, two] = [TEAL, [230, 60, 30, 255]]
+                .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, clip)));
+            let apart = |k: usize, x, y| {
+                let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
+                (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
+            };
+            let (mut owned, mut leaks) = (0, [0; 3]);
+            for (x, y, land) in one[0].enumerate_pixels() {
+                if land == one[1].get_pixel(x, y) || apart(0, x, y) > 0 {
+                    continue;
                 }
-                61.. => owned += 1,
-                _ => {}
+                match apart(1, x, y) {
+                    0 => {
+                        for (k, leak) in leaks.iter_mut().enumerate() {
+                            *leak += usize::from(apart(k + 2, x, y) > 4);
+                        }
+                    }
+                    61.. => owned += 1,
+                    _ => {}
+                }
+            }
+            eprintln!(
+                "PROOF fault={fault:?} drew a {kind}: the owner's colour in {owned} places, and through it in {leaks:?} at half, 0.7 and 0.9 gone"
+            );
+            if owned < 200 || leaks.iter().any(|&n| n > 20) {
+                wrong.push(kind);
             }
         }
-        eprintln!(
-            "drew a {kind}: the owner's colour in {owned} places, and through it in {leaks:?} at half, 0.7 and 0.9 gone"
-        );
-        if owned < 200 || leaks.iter().any(|&n| n > 20) {
-            wrong.push(kind);
-        }
+        all.push((fault, wrong));
     }
-    assert!(wrong.is_empty(), "{wrong:?}");
+    panic!("PROOF failing kinds by fault: {all:?}");
 }
 
 /// The shadow of one who fell goes with him, a little at a time, and what is left of it never lies as a dark patch on what the

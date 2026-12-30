@@ -405,7 +405,14 @@ impl Models {
     ) -> RenderPipeline {
         let module = self.module.get_or_insert_with(|| {
             let code = wgsl();
-            gpu::module(d, "models", &[&code])
+            {
+                let code = if std::env::var_os("LG_FLAT").is_some() {
+                    code.replace("max(up*up,.03)", "up*up")
+                } else {
+                    code
+                };
+                gpu::module(d, "models", &[&code])
+            }
         });
         let corner =
             vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Unorm16x2, 3 => Unorm8x4];
@@ -761,7 +768,7 @@ impl Models {
     /// Those half there, once everything they may cover is drawn. Their depth goes first, so that only what is nearest shows:
     /// laid over one another, a figure, its shield and its stand would add up to nearly solid.
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
-        for step in 0..2 {
+        for step in usize::from(std::env::var_os("LG_ONE").is_some())..2 {
             self.draw_those(pass, crowd, ground, true, |_, _| {
                 &self.fading.as_ref().expect("Models::prepare before draw")[step]
             });
