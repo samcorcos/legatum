@@ -491,6 +491,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'city', city);
     const forge = page.locator('.production-choice.supply-blocked').filter({ hasText: 'Forge' });
     await expect(forge).toHaveCount(1);
+    // gate-allow: the core's stockpile wording
     await expect(forge).toContainText('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
     await expect(forge.locator('.prod-supply-need')).toHaveText('10 Iron');
     // Buying is blocked too, so the button carries no price.

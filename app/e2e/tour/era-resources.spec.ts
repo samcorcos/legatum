@@ -1,5 +1,5 @@
-// Screen tour, strategic supply from the Classical era on: the era's supply chip and
-// the missing-resource alert, the tile card's holder line, a Niter-blocked
+// Screen tour, strategic resources from the Classical era on: the era's stockpile chip and
+// its tip when it is empty, the tile card's holder line, a Niter-blocked
 // upgrade and build card, every strategic resource at far and
 // close zoom, and How to Play's era table. Run it alone with `npx playwright test e2e/tour/era-resources`.
 // Shots land in test-results/screen-tour/<size>/era-resources/.
@@ -27,8 +27,8 @@ function put(s: MState, h: Hex, terrain: Terrain, resource: Resource) {
 }
 
 /**
- * Renaissance (every Ancient to Medieval technology, plus Gunpowder): Iron supplied at home, no Niter. Two
- * Pikemen could upgrade to Musketmen (Niter), so Niter is missing. One Niter deposit lies in Switzerland's land next to
+ * Renaissance (every Ancient to Medieval technology, plus Gunpowder): Iron coming in at home, no Niter. A
+ * Pikeman could upgrade to a Musketman for 10 Niter. One Niter deposit lies in Switzerland's land next to
  * its capital, one unclaimed four tiles from ours.
  */
 function niterScene() {
@@ -120,7 +120,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, 'e23b-quartz-mine-card');
   });
 
-  test('Niter and Oil with only future upgrades stay neutral at zero supply', async ({ page }) => {
+  test('empty Niter and Oil stockpiles carry no alert for upgrades nobody ordered', async ({ page }) => {
     const s = improvementCity({ techs: known([0, 1, 2, 3], ['Electricity']) });
     await loadFixture(page, coreFixture(s), 12);
     await page.evaluate(() => {
@@ -129,7 +129,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       views[state.seat] = {
         ...view,
         research: { ...view.research, era: 4, known: [] },
-        units: view.units.slice(0, 2).map((u, i) => ({ ...u, kind: i ? 'Cavalry' as const : 'Pikeman' as const, upgrade_need: i ? 'Oil' as const : 'Niter' as const, upgrade_supply_blocker: `Needs 10 ${i ? 'Oil' : 'Niter'}: you have 0.` })),
+        units: view.units.slice(0, 2).map((u, i) => ({ ...u, kind: i ? 'Cavalry' as const : 'Pikeman' as const, upgrade_need: i ? 'Oil' as const : 'Niter' as const, upgrade_supply_blocker: i ? 'Needs 10 Oil: you have 0.' : 'Needs 10 Niter: you have 0.' })),
         cities: view.cities.map((c) => ({ ...c, detail: c.detail ? { ...c.detail, options: [] } : c.detail })),
         stockpiles: (view.stockpiles ?? []).map((row) => ['Niter', 'Oil'].includes(row.kind)
           ? { ...row, revealed: true, held: 0, set_aside: 0, income: { total: 0, parts: [] } }
@@ -143,40 +143,39 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       const chip = page.locator(`.supply-${resource.toLowerCase()}`);
       await expect(chip).toBeVisible();
       await expect(chip).not.toHaveClass(/supply-short/);
-      await expect(page.getByTestId(`supply-${resource}`)).toHaveText('0/0');
+      await expect(page.getByTestId(`supply-${resource}`)).toHaveText('0');
     }
-    // Having none is said once: no "0 of 0", no list of users, no Spare row, and a fix without a Mine (#2630).
+    // An empty stockpile with nothing coming in: the amount, then the core's line on how to start earning it.
     await page.locator('.supply-niter').click();
     const tip = page.locator('.supply-tip');
-    await expect(tip.locator('.bd-title')).toHaveText(['No Niter yet']);
-    await expect(tip).toContainText('No Niter deposit inside your borders yet. Bring one inside to get Niter.');
-    await expect(tip).not.toContainText(/0 of 0|Nothing uses|Spare|build a/);
+    await expect(tip.locator('.bd-title')).toHaveText(['Niter']);
+    await expect(tip).toContainText('You have 0');
+    await expect(tip.locator('.bd-note')).toContainText('Niter deposit');
+    await expect(tip).not.toContainText(/set aside|a turn/);
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, 'e25-no-niter-yet-tip');
+    await shot(page, size, 'e25-empty-niter-tip');
   });
 
-  test('missing Niter: era chip, alert tooltip, tile cards, blocked upgrade and build', async ({ page }) => {
+  test('no Niter: era chip and tip, tile cards, blocked upgrade and build', async ({ page }) => {
     test.setTimeout(150_000);
     const { s, city, foreign, free } = niterScene();
     await loadFixture(page, coreFixture(s), 12);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
     const chip = page.locator('.supply-stat.supply-niter');
     await expect(chip).toBeVisible();
-    // Missing Niter drops its name with Iron, but keeps its warning.
+    await expect(page.getByTestId('supply-Niter')).toHaveText('0');
     await expect(chip.locator('.supply-name')).toBeVisible({ visible: size.width === 1440 });
-    await expect(chip.locator('.supply-alert')).toBeVisible();
+    // Nothing the player chose is waiting for Niter, so there is no alert.
+    await expect(chip.locator('.supply-alert')).toHaveCount(0);
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, 'e01-era-chip-missing-niter');
+    await shot(page, size, 'e01-era-chip-no-niter');
     await chip.click();
     const tip = page.locator('.supply-tip');
-    await expect(tip).toBeVisible();
-    await expect(tip.locator('.bd-title').first()).toContainText('Missing Niter');
-    await expect(tip).not.toContainText(/0 of 0/);
-    await expect(tip).toContainText('Your gunpowder units and Banks need it.');
-    await expect(tip).toContainText(/One Niter deposit is unclaimed, .* of /);
-    await expect(tip.getByRole('button', { name: 'Show on map' })).toBeVisible();
+    await expect(tip.locator('.bd-title')).toHaveText(['Niter']);
+    await expect(tip).toContainText('You have 0');
+    await expect(tip.locator('.bd-note')).toContainText('Niter deposit');
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, 'e02-era-chip-missing-niter-tip');
+    await shot(page, size, 'e02-era-chip-no-niter-tip');
     await page.keyboard.press('Escape');
 
     // The tile cards: a Niter deposit you could take, and one in a rival's land.
@@ -203,20 +202,20 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const pike = await page.evaluate(() => { const st = (window as unknown as GameWindow).legatum.getState(), v = st.views![st.seat]; return v.units.find((u) => u.owner === v.me && u.kind === 'Pikeman')!.id; });
     await selectThing(page, 'unit', pike);
     await expectReasonsFit(page);
-    await page.getByRole('button', { name: 'Open Niter supply' }).click();
-    await expect(page.locator('.supply-tip')).toContainText('Missing Niter');
+    await page.getByRole('button', { name: 'Open Niter stockpile' }).click();
+    await expect(page.locator('.supply-tip')).toContainText('You have 0');
     await page.keyboard.press('Escape');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'e06-pikeman-upgrade-needs-niter');
 
-    // The city's build list: short of Niter, the Musketman is one line under the unit the city can build ("Musketman needs Niter").
+    // The city's build list: short of Niter, the Musketman is one line under the unit the city can build ("Musketman needs 10 Niter").
     await selectThing(page, 'city', city);
-    const musket = page.locator('.city-panel .unit-better').filter({ hasText: /needs Niter/ }).first();
+    const musket = page.locator('.city-panel .unit-better').filter({ hasText: /needs 10 Niter/ }).first();
     await musket.scrollIntoViewIfNeeded();
     await expect(musket.locator('xpath=preceding-sibling::*[1]')).toHaveClass(/production-choice/);
-    // Its "Niter" opens the supply breakdown.
-    await musket.getByRole('button', { name: 'Open Niter supply' }).click();
-    await expect(page.locator('.supply-tip')).toContainText('Missing Niter');
+    // Its "Niter" opens the stockpile tip.
+    await musket.getByRole('button', { name: 'Open Niter stockpile' }).click();
+    await expect(page.locator('.supply-tip')).toContainText('You have 0');
     await page.keyboard.press('Escape');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'e07-city-niter-build-card');
@@ -236,6 +235,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }, [
       stockRow('Iron', 24, { aside: 10, income: [['Iron near Pylos', 3], ['Iron near Sparta', 6], ['Forge in Pylos', -1]] }),
       stockRow('Niter', 6, { income: [['Niter near Pylos', 3]] }),
+      // gate-allow: the staged row's hint; the app shows the core's own
       stockRow('Coal', 0, { hint: 'Bring a Coal deposit inside your borders.' }),
       stockRow('Oil', 112, { income: [['Oil near Pylos', 2]] }),
     ]);
@@ -257,6 +257,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await expect(tip).toBeVisible();
       await expect(tip.locator('.bd-title')).toHaveText(resource);
       if (resource === 'Iron') await expect(tip).toContainText('10 set aside for builds in progress');
+      // gate-allow: the staged row's hint; the app shows the core's own
       if (resource === 'Coal') await expect(tip).toContainText('Bring a Coal deposit inside your borders.');
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, `e19-${resource.toLowerCase()}-stockpile-tip`);

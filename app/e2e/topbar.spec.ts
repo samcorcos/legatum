@@ -34,6 +34,7 @@ async function stageStockpiles(page: Page) {
     const views = [...s.views!], errors = [...s.errors];
     // The Industrial era (4, 0-based) emphasizes Coal; all revealed resources remain accessible.
     views[s.seat] = { ...v, research: { ...v.research, era: 4 }, stockpiles };
+    // gate-allow: the core's stockpile wording
     errors[s.seat] = [{ index: 0, message: 'Needs 10 Iron: you have 4. +5 a turn, ready in 2 turns.' } as (typeof errors)[number][number]];
     store.setState({ views, errors });
   }, [
