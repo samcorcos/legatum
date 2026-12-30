@@ -106,6 +106,10 @@ describe.each(['horseman', 'cataphract', 'rider', 'cuirassier', 'keshig'])('hors
     }
   });
 
+  it.runIf(unit === 'horseman')('have a fall to each side', () => {
+    expect(Object.keys(clips)).toEqual(expect.arrayContaining(['fall', 'fall-left']));
+  });
+
   it.runIf(clips['fall-left'])('go over to either side from the same start', () => {
     const [right, left] = [clips.fall, clips['fall-left']] as { first: number; count: number }[], middle: P = [0, 0, 30];
     const at = (row: number, bone: number) => [0, 1, 2].map((r) => [0, 1, 2, 3].reduce((sum, c) => sum + poses.readFloatLE(((row * bones + bone) * 12 + r * 4 + c) * 4) * (middle[c] ?? 1), 0)) as P;
