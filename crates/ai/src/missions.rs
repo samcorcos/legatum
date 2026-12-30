@@ -8,7 +8,7 @@ use legatum_core::roads;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
     BuildingKind as B, CityId, Hex, ImprovementKind, IndustryProject, Order, PlayerId,
-    ProductionItem as Item, Terrain, UnitKind, data, types::UnitClass,
+    ProductionItem as Item, Terrain, UnitKind, data,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -459,7 +459,13 @@ impl Planner<'_> {
             .filter(|t| t.done || t.taken.is_some())
             .count();
         let mut each = Vec::new();
+        let siege = self.campaigns.active.as_ref().map(|c| c.target);
         for t in targets.iter().filter(|t| !t.done && t.taken.is_none()) {
+            // The army is on its way already, and a capture counts only once the mission runs.
+            if siege == Some(t.city) {
+                each.push(SIEGE_TURNS);
+                continue;
+            }
             let march = v
                 .cities
                 .iter()
@@ -1104,13 +1110,7 @@ impl Planner<'_> {
         } else {
             40
         };
-        let under_way = active(v).any(|(m, _, _)| slot(m) == s);
-        let place = if v.world_age > s.age() + 1 && !under_way {
-            overdue_place(s, v.turn)
-        } else {
-            1
-        };
-        100 * (100 + opens) / cost.max(1) / place
+        100 * (100 + opens) / cost.max(1)
     }
 
     fn partner(&self, o: legatum_core::PlayerId) -> bool {
@@ -1161,7 +1161,7 @@ impl Planner<'_> {
                 let age = m.since.map_or(0, |t| v.turn.saturating_sub(t)) as i32;
                 let idle = m.deeds.iter().any(|p| !p.done && p.have == 0);
                 let late = if idle {
-                    2 * (age - 25).max(0)
+                    (age - 25).max(0)
                 } else {
                     (age - 50).max(0) / 2
                 };
@@ -1809,16 +1809,8 @@ impl Planner<'_> {
 /// The campaign value of a mission's field battles: as much as a mission's whole raid.
 const FIELD_BATTLE_VALUE: i32 = 120;
 
-/// Turns before the overdue missions change places.
-const OVERDUE_TURNS: u32 = 40;
-
-/// What the value of an overdue mission is divided by this turn: 1, 2 or 3. One that is still
-/// open an Age late mostly has a forecast that is too good, and the view does not say which we
-/// already gave up on. So they take turns, or the same one would be begun again and again.
-fn overdue_place(s: Slot, turn: u32) -> i32 {
-    let at = u32::from(s.chapter) * 2 + u32::from(s.route) + turn / OVERDUE_TURNS;
-    1 + (at % 3) as i32
-}
+/// Turns a mission is priced at when our campaign already besieges a city it names.
+const SIEGE_TURNS: i32 = 6;
 
 /// What taking a city that one of our missions names is worth to a campaign, before the odds.
 /// The forecast of the race gives one VP almost no weight before the last Ages.
@@ -1851,54 +1843,6 @@ impl Planner<'_> {
         self.mission_need(|d| matches!(d, Deed::Peace(_))) > 0
     }
 
-    /// How much more a mission's VP counts as our score nears the target: the last one wins.
-    fn closing_weight(&self) -> i32 {
-        match crate::goal_actions::standing(self.view()) {
-            Some((vp, target)) if vp < target => match target - vp {
-                1 => 4,
-                2 => 2,
-                _ => 1,
-            },
-            _ => 1,
-        }
-    }
-
-    /// The worth of destroying `e`, in percent of its usual worth: more when a mission under way
-    /// counts it. `by` says whether a unit of the class it asks for takes part.
-    pub(crate) fn rout_weight(&self, e: &UnitView, by: impl Fn(UnitClass) -> bool) -> i32 {
-        let v = self.view();
-        let wanted = self.plays_missions()
-            && e.military
-            && e.kind != UnitKind::Scout
-            && !e.owner.is_barbarian()
-            && active(v).any(|(m, d, p)| {
-                let Deed::Rout {
-                    by: class, place, ..
-                } = d
-                else {
-                    return false;
-                };
-                !p.done
-                    && class.is_none_or(&by)
-                    && match place {
-                        Place::Anywhere => true,
-                        Place::Home => v
-                            .cities
-                            .iter()
-                            .any(|c| Some(c.id) == m.city && c.pos.distance(e.pos) <= HOME_RANGE),
-                        Place::TheirLand => v
-                            .tile(e.pos)
-                            .and_then(|t| t.owner)
-                            .is_some_and(|o| !o.is_barbarian() && v.at_war(v.me, o)),
-                    }
-            });
-        if wanted {
-            200 + 100 * self.closing_weight()
-        } else {
-            100
-        }
-    }
-
     /// Whether our side of a war with `owner` is the stronger.
     fn outmatches(&self, owner: legatum_core::PlayerId) -> bool {
         let v = self.view();
@@ -1919,7 +1863,7 @@ impl Planner<'_> {
             )
         }) > 0;
         if wanted && !c.owner.is_barbarian() && self.outmatches(c.owner) {
-            FIELD_BATTLE_VALUE * self.closing_weight()
+            FIELD_BATTLE_VALUE
         } else {
             0
         }
@@ -1950,7 +1894,7 @@ impl Planner<'_> {
 
     /// The VP that taking `c` works towards: a mission under way names it.
     pub(crate) fn named_city_value(&self, c: &CityView) -> i32 {
-        self.mission_conquest(c) * NAMED_CITY_VALUE * self.closing_weight()
+        self.mission_conquest(c) * NAMED_CITY_VALUE
     }
 
     pub(crate) fn mission_conquest(&self, c: &CityView) -> i32 {

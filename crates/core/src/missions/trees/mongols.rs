@@ -61,7 +61,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[Take {
                     aim: Aim::Largest,
                     cities: 1,
-                    terms: Terms::Triumph,
+                    terms: Terms::Taken,
                 }],
                 prize: Prize::Building { building: Forge },
             },

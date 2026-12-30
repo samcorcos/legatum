@@ -44,7 +44,7 @@ pub(super) const TREE: Tree = Tree {
                     Rout {
                         units: 2,
                         by: None,
-                        place: Place::Home,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {

@@ -37,7 +37,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your soldiers rise by the captives they take. Season them in battle, then make peace.",
                 history: "From about 1455 to 1519 the Mexica fought the flower wars against Tlaxcala and its neighbours. Many captives were led home and killed as offerings. Historians argue whether these wars were mostly ritual, or a conquest that kept failing.",
                 site: &[Frontier(5)],
-                deeds: &[Veterans { level: 1, units: 2 }, Peace(8)],
+                deeds: &[Veterans { level: 1, units: 1 }, Peace(5)],
                 prize: Prize::Gold { amount: 400 },
             },
             Mission {

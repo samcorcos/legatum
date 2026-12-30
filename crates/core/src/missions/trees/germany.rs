@@ -37,14 +37,14 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Take the straits castle",
-                why: "Find an ally, take the port that shut you out, and hold it until your ships sail free.",
+                why: "Find an ally and take the port that shut you out, so that your ships sail free.",
                 history: "In 1362 Lübeck lost to Denmark at Helsingborg and executed its mayor for it. The trading towns then joined with Sweden and Mecklenburg. They destroyed Copenhagen, took Helsingborg castle in 1369, and made Denmark sign a peace the next year.",
                 site: &[Provincial],
                 deeds: &[
                     Take {
                         aim: Aim::Port,
                         cities: 1,
-                        terms: Terms::Hold(3),
+                        terms: Terms::Taken,
                     },
                     Friends(1),
                 ],

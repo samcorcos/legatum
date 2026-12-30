@@ -102,7 +102,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Kings will not unite this country. Raise volunteers, and put them ashore far from home.",
                 history: "In May 1860 Garibaldi landed at Marsala in Sicily with about a thousand volunteers. They won at Calatafimi and took Palermo after three days of fighting. When peasants later rose against the landowners, his government put them down harshly.",
                 site: &[Coastal],
-                deeds: &[Voyage(8), Raid(1)],
+                deeds: &[Voyage(6), Raid(1)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {

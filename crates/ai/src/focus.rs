@@ -43,9 +43,7 @@ use crate::scripted::Planner;
 use legatum_core::path::find_path;
 use legatum_core::rules::movement::can_step;
 use legatum_core::view::UnitView;
-use legatum_core::{
-    AttackMode, BattleForecast, Hex, Order, combat, data, forecast_attack_mode_quiet,
-};
+use legatum_core::{AttackMode, BattleForecast, Hex, Order, combat, forecast_attack_mode_quiet};
 use std::collections::BTreeMap;
 
 /// Most attackers priced in one plan.
@@ -213,11 +211,6 @@ impl Planner<'_> {
         let threat = i64::from(self.enemy_threat(e, remaining));
         let kill_value = (i64::from(their_cost) + threat * i64::from(ref_cost) / 100)
             * i64::from(self.decisions.focus_fire)
-            / 100
-            * i64::from(self.rout_weight(e, |class| {
-                let of = |u: &UnitView| data::unit_class(u.kind) == Some(class);
-                shots.iter().any(|a| of(a.unit)) || chargers.iter().any(|u| of(u))
-            }))
             / 100;
         let lone = |expected: i32| {
             i64::from(expected.min(remaining)) * i64::from(their_cost) / i64::from(remaining) / 2
