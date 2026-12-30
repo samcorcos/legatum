@@ -14,6 +14,7 @@
 // Environment overrides:
 //   LEGATUM_ART_WIDE    path to wide key-art master (default: ~/LegatumData/media-masters/art/marketing-keyart-wide.png)
 //   LEGATUM_ART_TALL    path to tall key-art master (default: ~/LegatumData/media-masters/art/marketing-keyart-tall.png)
+//   LEGATUM_ART_YOUTUBE path to upward-outpainted YouTube sky master (default: ~/LegatumData/media-masters/art/marketing-keyart-youtube.png)
 //   LEGATUM_STORE_DIR   output directory for store/social images (default: ~/LegatumData/media-masters/store)
 //   LEGATUM_APP_PKG     path to app/package.json holding playwright and @fontsource/cormorant
 import { createRequire } from "node:module";
@@ -148,14 +149,14 @@ export const TARGETS = [
     master: "wide",
     layout: "sky-left",
     // Valve guidance: small capsule scales down to 184x69 and 120x45. Tight crop on the rim-lit rider
-    // on the right with the wordmark large and alone in the dark upper-left sky, clear of the horse.
+    // on the right with the wordmark filling ~67% of image width across clear dark sky, rider's head clear.
     tagline: false,
     frame: null,
-    bgSize: "136% auto",
-    bgPos: "56% 18%",
-    logoWidth: 232,
-    left: 18,
-    topPx: 22,
+    bgSize: "118% auto",
+    bgPos: "12% 18%",
+    logoWidth: 308,
+    left: 14,
+    topPx: 18,
   },
   {
     name: "steam-main",
@@ -267,13 +268,14 @@ export const TARGETS = [
     height: 1440,
     type: "jpeg",
     quality: 90,
-    master: "wide",
+    master: "youtube",
     // YouTube safe area across mobile/tablet/desktop is 1546x423 centered (x: 507..2053, y: 508..931).
+    // Uses the Nano Banana upward-outpainted 2560x1440 sky master (zero stretched/blurred CSS sky).
     layout: "youtube-safe",
     tagline: true,
-    logoWidth: 500,
-    taglineSize: 36,
-    taglineGap: 14,
+    logoWidth: 880,
+    taglineSize: 44,
+    taglineGap: 10,
   },
   {
     name: "discord",
@@ -321,14 +323,14 @@ export const TARGETS = [
   },
 ];
 
-function buildHtml(t, { wordmarkSvg, markSvg, fontsDir, wideUrl, tallUrl }) {
+function buildHtml(t, { wordmarkSvg, markSvg, fontsDir, wideUrl, tallUrl, youtubeUrl }) {
   const face = (family, file, weight, style = "normal") =>
     `@font-face{font-family:'${family}';src:url('${pathToFileURL(file)}') format('woff2');font-weight:${weight};font-style:${style}}`;
   const fontCss =
     face("Cormorant", `${fontsDir}/cormorant-latin-600-italic.woff2`, 600, "italic") +
     face("Cormorant", `${fontsDir}/cormorant-latin-500-normal.woff2`, 500);
 
-  const artUrl = t.master === "tall" ? tallUrl : wideUrl;
+  const artUrl = t.master === "tall" ? tallUrl : t.master === "youtube" ? youtubeUrl : wideUrl;
 
   if (t.layout === "logo-transparent") {
     const svg = wordmarkSvg.replace(
@@ -360,20 +362,16 @@ svg{width:840px;height:840px;display:block}
       `<svg style="width:${t.logoWidth}px;display:block;filter:drop-shadow(${SOFT_LOGO_SHADOW})" `,
     );
     // Safe zone: 1546x423 centered inside 2560x1440 (left: 507px, top: 508px).
-    // Extend the pure painted sky above the painting (shifted down 310px, sampling only the arch-free
-    // left-to-center upper sky so there is no dark band or mirrored arch on the TV bleed), placing
-    // LEGATUM + aligned tagline squarely in the dark upper-left storm clouds ABOVE the glowing low sun
-    // while the sun, domed Byzantine city, sovereign's full head & shoulders, and horse head all sit
-    // cleanly inside the 1546x423 mobile/desktop safe box.
+    // Uses the full 2560x1440 Nano Banana upward-outpainted master directly at 1:1 with zero blurred or
+    // stretched sky extension, sizing the wordmark as large as the safe area allows in the dark upper-left clouds.
     return `<!doctype html><meta charset=utf-8><style>
 ${fontCss}
 html,body{margin:0;width:${t.width}px;height:${t.height}px;overflow:hidden;position:relative;background:#1a1510}
-.sky{position:absolute;left:0;right:0;top:0;height:520px;background:#2a2219 url('${artUrl}') 0% 0%/138% auto no-repeat;filter:blur(14px)}
-.art{position:absolute;left:0;right:0;top:310px;height:1440px;background:url('${artUrl}') center top/2560px 1440px no-repeat;-webkit-mask-image:linear-gradient(180deg,transparent 0%,black 150px);mask-image:linear-gradient(180deg,transparent 0%,black 150px)}
+.b{position:relative;width:${t.width}px;height:${t.height}px;overflow:hidden;background:#1a1510 url('${artUrl}') center/cover no-repeat}
 .safe{position:absolute;left:507px;top:508px;width:1546px;height:423px}
-.in{position:absolute;left:20px;top:16px;color:#f2ead8}
-.t{font:italic 600 ${t.taglineSize}px/1.16 Cormorant;margin:${t.taglineGap}px 0 0;padding:0;color:#f2ead8;text-shadow:${SOFT_TEXT_SHADOW}}
-</style><div class=sky></div><div class=art></div><div class=safe><div class=in>${svg}<p class=t>Empires rise and fall.<br>Some are remembered.</p></div></div>`;
+.in{position:absolute;left:18px;top:10px;color:#f2ead8}
+.t{font:italic 600 ${t.taglineSize}px/1.10 Cormorant;margin:${t.taglineGap}px 0 0;padding:0;color:#f2ead8;text-shadow:${SOFT_TEXT_SHADOW}}
+</style><div class=b><div class=safe><div class=in>${svg}<p class=t>Empires rise and fall.<br>Some are remembered.</p></div></div></div>`;
   }
 
   const shadow = t.logoShadow ?? SOFT_LOGO_SHADOW;
@@ -431,6 +429,7 @@ async function main() {
 
   const needsWide = selected.some((t) => t.master === "wide");
   const needsTall = selected.some((t) => t.master === "tall");
+  const needsYoutube = selected.some((t) => t.master === "youtube");
   const wideUrl = needsWide
     ? pathToFileURL(
         resolveMaster(
@@ -449,6 +448,15 @@ async function main() {
         ),
       ).href
     : "";
+  const youtubeUrl = needsYoutube
+    ? pathToFileURL(
+        resolveMaster(
+          "LEGATUM_ART_YOUTUBE",
+          join(DATA_ROOT, "art", "marketing-keyart-youtube.png"),
+          "app/src/assets/art/marketing-keyart-youtube.png",
+        ),
+      ).href
+    : "";
 
   const appRequire = createRequire(process.env.LEGATUM_APP_PKG ?? join(root, "app/package.json"));
   const { chromium } = appRequire("playwright");
@@ -463,7 +471,7 @@ async function main() {
     for (const t of selected) {
       const outPath = isAbsolute(t.out) ? t.out : join(root, t.out);
       mkdirSync(dirname(outPath), { recursive: true });
-      const html = buildHtml(t, { wordmarkSvg, markSvg, fontsDir, wideUrl, tallUrl });
+      const html = buildHtml(t, { wordmarkSvg, markSvg, fontsDir, wideUrl, tallUrl, youtubeUrl });
       writeFileSync(tmpHtml, html);
       const page = await browser.newPage({ viewport: { width: t.width, height: t.height }, deviceScaleFactor: 1 });
       await page.goto(pathToFileURL(tmpHtml).href);

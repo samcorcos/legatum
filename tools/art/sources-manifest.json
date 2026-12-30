@@ -12,6 +12,11 @@
    "sha256": "21b5425e4663903f39f26bc88da1fe46fa4199b639d1bb3736a98304327ffba8"
   },
   {
+   "path": "app/src/assets/art/marketing-keyart-youtube.png",
+   "bytes": 4379792,
+   "sha256": "06b8376ef54cf06da820d8c2593c9f1dc0ee27af9a4e7e407590b759faa81dc1"
+  },
+  {
    "path": "app/src/assets/art/people-athens.png",
    "bytes": 1817757,
    "sha256": "0e1cbc24588d804ef73527d7dda4592faaab26a67ba0fec79a7c7ae979ef9c65"
