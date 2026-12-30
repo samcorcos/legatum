@@ -1,14 +1,15 @@
 import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys';
-import { isReadOnlyObserver, useGame, type State } from '../store';
-import { useAdvisor } from './advisorModel';
+import { isReadOnlyObserver, useGame } from '../store';
+import { useAdvisor, type Suggestion } from './advisorModel';
 import { actions, type MenuAction } from './commandActions';
 import { asksWhatIs, destinations, mustPick, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
+import { AdvisorFigure } from './AdvisorFigure';
 import { Amounts } from './Amounts';
 import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
-import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, useAskClaude, type Said } from './ask/askClaude';
-import { ASK_EVENT, chatOf, NO_CHAT, show, useAsk, useChat, type Chat } from './ask/askState';
+import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, useAskClaude, withoutNames, type Said } from './ask/askClaude';
+import { ASK_EVENT, chatOf, NO_CHAT, show, turnOf, useAsk, useChat, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
 import './commandBar.css';
 
@@ -47,19 +48,19 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
   return { open: available !== null ? open : null, visible: seat !== null && seat === available, close, ask };
 }
 
-const turnOf = (s: State) => `${chatOf(s)}/${s.views?.[s.seat]?.turn}`;
 /** The seat's own view, as the questions read it. */
-function useAskContext(): AskContext | null {
+function useAskContext(began: Suggestion | null | undefined): AskContext | null {
   const view = useGame((s) => s.views?.[s.seat]);
   const orders = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]);
   const selected = useGame((s) => s.selection?.kind === 'city' ? s.selection.id : null);
   const production = useAsk((s) => s.production);
+  const advice = useAsk((s) => s.advice), advised = useAdvisor((s) => s.enabled);
   const local = useGame();
   if (!view) return null;
   const own = view.cities.filter((c) => c.owner === view.me && c.detail);
   const city = own.find((c) => c.id === selected) ?? own.find((c) => c.is_capital) ?? own[0];
   return { view, orders: orders ?? [], errors: errors ?? [], city, production: production?.cityId === city?.id ? production : null,
-    local, ready: local.ready[local.seat] };
+    local, ready: local.ready[local.seat], advice: began ?? (advised && advice?.at === turnOf(local) ? advice.said : null) };
 }
 
 /** What each row is, wherever it moves to in the list. A switch keeps its name when it is turned; rows that read the same are numbered. */
@@ -92,7 +93,8 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const state = useGame();
   const chat = useChat((c) => c.of === chatOf(state) ? c : NO_CHAT);
   const { past, asked, typed: typedAsk, kept } = talking ? chat : NO_CHAT;
-  const context = useAskContext();
+  const context = useAskContext(talking ? chat.advice : null);
+  const advisor = useAdvisor((s) => s.enabled);
   const { menu, sidebar } = places;
   const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar]);
   const settings = useSettingRows(() => menu('settings'));
@@ -125,13 +127,13 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   /** The question on show with its answer, once it has one. */
   const said = (): Said[] => {
     const text = answer?.text.join(' '), of = typedAsk?.text.trim() ?? question?.ask(context!);
-    const told = reply || !question ? undefined : question.answer(unnamed(context!)).text.join(' ');
+    const told = reply || !question ? undefined : withoutNames(question.answer(unnamed(context!)).text.join(' '), context!.view);
     return [...past, ...(text && of ? [{ question: of, answer: text, told, claude: !!reply, kept }] : [])];
   };
   /** The next question of the chat, or the first of a new one. */
   const next = (change: Partial<Chat>) => {
     const now = choiceNow(), off = now.allowed === false || now.withdrawals !== claude.withdrawals, past = talking ? said() : [];
-    const chat: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query && (draft.allowed === false || draft.changes !== now.changes), ...change };
+    const chat: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query && (draft.allowed === false || draft.changes !== now.changes), advice: context?.advice, ...change };
     useChat.setState(chat);
     setTalking(true); setConsent(null); setPicked(null); setQuery('');
     return chat;
@@ -218,9 +220,9 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   };
   return <dialog {...dialogProps} className="command-bar" aria-label="Command bar" data-game-overlay>
     <div className="command-search">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      {advisor ? <AdvisorFigure size={40} /> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
-      </svg>
+      </svg>}
       <input ref={input} role="combobox" aria-label="Ask a question, or find anything in the game" aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
         placeholder={chatting && canFollow ? 'Ask a follow-up' : 'Ask a question, or find or do anything'} value={query} autoComplete="off" spellCheck={false}

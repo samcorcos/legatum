@@ -915,7 +915,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
     // The transparent VP and turn dock wrappers span much more than their controls.
     const rails = inspecting ? '.leader-ribbon, .sidebar-scroll, .hud-bottom-right' : '.vp, .seatbar > *';
-    return [...game.querySelectorAll(`.moment-lane, .report, ${rails}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
+    return [...game.querySelectorAll(`.moment-lane, .report, ${rails}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses, .advisor-resting`), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };

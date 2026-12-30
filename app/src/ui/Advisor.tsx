@@ -16,7 +16,7 @@ import { isPaused } from '../pause';
 import type { GameClient } from '../client';
 import type { Hex, PlayerView } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
-import { FactionMark } from './bits';
+import { AdvisorFigure, RestingAdvisor } from './AdvisorFigure';
 import { Kbd } from './index';
 import { useGuide } from './guideState';
 import { useOverlays } from '../map/overlays';
@@ -25,7 +25,8 @@ import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
 import { researchChosen } from '../orders';
 import { WONDER_LIST } from '../missions/model';
-import { useAsk } from './ask/askState';
+import { adviceQuestion } from './ask/advice';
+import { openAsk, turnOf, useAsk, useCanAsk } from './ask/askState';
 import { advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
@@ -568,7 +569,9 @@ export function Advisor() {
     void loadWasmModule().then(() => { if (active) refreshPlan((n) => n + 1); }).catch(() => { /* Basic guidance remains available. */ });
     return () => { active = false; };
   }, [view, enabled]);
-  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || fightsLoading || pickingMission || !enabled || !view || view.finished;
+  const takenOver = blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || fightsLoading || pickingMission || !enabled || !view || view.finished;
+  const hidden = paused || takenOver || !view;
+  const canAsk = useCanAsk();
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
@@ -599,6 +602,10 @@ export function Advisor() {
   const showing = !hidden && suggestion ? suggestion.id : null;
   const tileTarget = !hidden && activeStep?.target?.kind === 'tile';
   useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: false }); }, [showing, tileTarget]);
+  // What the player may ask about. It outlasts the card while something covers it, so the command bar opens on it.
+  useEffect(() => {
+    if (!hidden) useAsk.setState({ advice: suggestion && !suggestion.acknowledge ? { at: turnOf(useGame.getState()), said: suggestion } : null });
+  });
   useEffect(() => { useAdvisor.setState({ quiet: hidden }); return () => useAdvisor.setState({ quiet: true }); }, [hidden]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {
@@ -899,12 +906,12 @@ export function Advisor() {
     measure();
     return () => cancelAnimationFrame(frame);
   }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view, foot, stepTargetKey, touch]);
-  if (hidden || !suggestion) return null;
+  if (hidden || !suggestion) return takenOver ? null : <RestingAdvisor />;
   const step = suggestion.steps[suggestion.current];
   const welcome = suggestion.id === 'welcome';
   const lesson = suggestion.acknowledge && !welcome;
-  // The player's own seal names the speaker; no eyebrow word.
-  const seal = view && <span className="advisor-seal" aria-hidden="true"><FactionMark faction={view.players.find((p) => p.id === view.me)?.faction ?? 'Switzerland'} size={20} /></span>;
+  const ask = () => openAsk(suggestion.acknowledge ? undefined : 'advice');
+  const person = <button type="button" className="advisor-seal" aria-label="Ask your advisor" title="Ask your advisor" disabled={!canAsk} onClick={ask}><AdvisorFigure size={modal || inPlacement || compact ? 28 : 48} /></button>;
   // Never apply stale geometry from another mode even for a single render before useLayoutEffect commits.
   const activePlacement = placement.kind === placementMode ? placement : initialPlacement(placementMode);
   const cardStyle = placementStyle(compact ? { kind: 'in-placement', rect: foot.rect } : activePlacement, innerHeight);
@@ -917,9 +924,9 @@ export function Advisor() {
     <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
-      {(modal || inPlacement) && seal}
+      {person}
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
-        <h3>{seal}<span>{suggestion.title}</span></h3>
+        <h3>{suggestion.title}</h3>
         <p>{keepTurns(suggestion.why)}</p>
         {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
         {/* Once a unit on the city is in hand (step 1 rings its Open city link) the player has read it: the shorter card
@@ -929,6 +936,7 @@ export function Advisor() {
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{keepTurns(suggestion.why)}</span>}
       </div>}
+      {!modal && !inPlacement && !compact && !suggestion.acknowledge && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>}
       <div className="advisor-actions">
         {foot && <button className="advisor-link" aria-expanded={foot.expanded}
           onClick={() => setFoot({ ...foot, expanded: !foot.expanded })}>Why?</button>}

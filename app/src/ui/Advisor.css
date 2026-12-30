@@ -35,7 +35,17 @@
 .advisor-card.in-dialog .advisor-actions, .advisor-card.in-placement .advisor-actions { margin: 0; padding: 0; border: 0; flex: none; gap: 12px; }
 .advisor-card.in-dialog .advisor-link, .advisor-card.in-placement .advisor-link { white-space: nowrap; }
 .advisor-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: var(--display-weight) 21px/1.15 var(--display); }
-.advisor-seal { display: inline-flex; flex: none; }
+/* The words start below the face, so a paragraph never breaks round it. */
+.advisor-card h3 { min-height: 46px; }
+.advisor-seal { display: inline-flex; flex: none; float: left; margin: -4px 10px 2px -6px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.advisor-card.in-dialog .advisor-seal, .advisor-card.in-placement .advisor-seal { margin: 0; }
+.advisor-seal:hover, .advisor-resting:hover .advisor-person { filter: brightness(1.06); }
+.advisor-card p.advisor-detail { display: flow-root; }
+/* The question a click asks: it opens the command bar on the answer. */
+.advisor-reply { display: block; box-sizing: border-box; width: 100%; margin-top: 10px; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 4px; background: var(--panel); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.advisor-reply:hover { border-color: var(--accent); }
+/* Nothing to suggest: still there to be asked. */
+.advisor-resting { position: fixed; z-index: 40; display: inline-flex; align-items: center; gap: 8px; padding: 3px 14px 3px 3px; border: 1px solid var(--rule-2); border-radius: 30px; background: var(--tip-bg); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; box-shadow: 0 4px 14px rgba(24, 18, 8, 0.2); cursor: pointer; }
 
 .advisor-card p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
 .advisor-card p.advisor-detail { margin-top: 6px; padding-left: 9px; border-left: 2px solid var(--gilt); }

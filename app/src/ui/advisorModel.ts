@@ -4,7 +4,7 @@ import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, techName, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
@@ -26,7 +26,7 @@ import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
 import { perkName } from '../promotion';
 import { reachesThisTurn } from '../map/battlePreview';
-import type { BattleForecast, BuildingKind, CityView, Event, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
+import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
@@ -37,7 +37,9 @@ export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
-  keepClear?: Hex[] }
+  keepClear?: Hex[];
+  /** What it recommends, so the player can ask why (`ask/advice.ts`). */
+  about?: { site: { unit: number; pos: Hex } } | { item: ProductionItem; city: number } | { tech: TechId } }
 export interface AdvisorContext {
   view: PlayerView;
   orders: Order[];
@@ -166,6 +168,12 @@ export function practiceKind(order: Order | undefined, view: PlayerView): Practi
 const learned = (practice: Practice, kind: PracticeKind | null) => kind !== null && (practice[kind] ?? 0) >= PRACTICE_TURNS;
 const validOrders = (ctx: AdvisorContext) => ctx.orders.filter((_, i) => !ctx.errors?.some((e) => e.index === i));
 
+/** What a unit or building is good for, in its card's own words: "Archer: strikes from 2 tiles away, and the target can't hit back." */
+function cardReason(item: ProductionItem, faction: Faction): string {
+  const text = itemSummary(item, faction);
+  return `${itemName(item, faction)}: ${/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text}${/[.!?]$/.test(text) ? '' : '.'}`;
+}
+
 /** One honest reason drawn from visible facts. Forecast odds appear only when the client supplies them. */
 export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit?: UnitView, forecast?: AdvisorContext['forecast'], queuedOrders?: readonly Order[]): string {
   if ((order.type === 'SetProduction' || order.type === 'SetProductionQueue') && city) {
@@ -200,7 +208,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
-      return `${itemName(item, faction)} helps ${city.name}.`;
+      return cardReason(item, faction);
     }
     if (item.kind === 'Improvement') {
       const opt = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item));
@@ -319,6 +327,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const opt = item ? city.detail?.options.find((o) => itemKey(o.item) === itemKey(item)) : undefined;
   const isRepair = item?.kind === 'Improvement' && !!opt?.improvement?.repair;
   const wonder = item?.kind === 'Wonder' ? item : null;
+  const soldier = item?.kind === 'Unit' && item.unit !== 'Settler' && item.unit !== 'Scout';
   const placing = !!wonder && ctx.placingBuild?.city === city.id && ctx.placingBuild.building === wonder.building;
   const grow = item?.kind === 'Project' && item.project === 'Grow';
   const verb = isRepair ? 'Repair' : 'Build';
@@ -330,7 +339,9 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
     ...(wonder ? [{ instruction: `${press} the ringed tile.`, target: tile(wonder.tile) }] : []),
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
-    why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`,
+    why: (order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`)
+      + (soldier ? ` ${cardReason(item!, factionOf(ctx.view))}` : ''),
+    about: item ? { item, city: city.id } : undefined,
     current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
@@ -351,14 +362,15 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
   ];
   const firstTech = techs[0];
   return { id: 'research', title, why: order && firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
-    current: ctx.techOpen ? 1 + done : 0, steps };
+    about: firstTech ? { tech: firstTech } : undefined, current: ctx.techOpen ? 1 + done : 0, steps };
 }
 function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Suggestion | null {
   // Walled-city fire destroys this unit before anyone moves: skip doomed units except for a ranged shot that still lands (#1632 item 22).
   if (cityFireIsLethal(ctx.view, unit) && order?.type !== 'RangedAttack') return null;
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
-  const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
+  const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
+  const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
   if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
@@ -470,7 +482,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // Touch skips the welcome card and drops straight into the first live step, carrying the pan/zoom line there.
   const welcomeSeen = ctx.touch || seen.includes('welcome');
   // How to look around comes first on desktop: a player who can't move the map takes it for broken.
-  if (v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn and show you where to click.",
+  if (v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn and show you where to click. Click me to ask a question.",
     detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
   // It names the map's controls, so it waits while Research covers them.
   if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open the Turn report.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };

@@ -64,6 +64,10 @@ export interface Said { question: string; answer: string; told?: string; claude:
 /** The same game with no name a player typed for themselves: two empires of one people are told apart by seat. */
 export const unnamed = (c: AskContext): AskContext => ({ ...c, view: { ...c.view, players: c.view.players.map((p) => ({ ...p, name: `Player ${p.id + 1}` })) } });
 
+/** Words already written for the player, such as the advisor's, with those names taken out. */
+export const withoutNames = (text: string, v: AskContext['view']) => v.players.reduce((t, p) => p.name.trim()
+  ? t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), () => `Player ${p.id + 1}`) : t, text);
+
 /** A cut can fall inside an emoji, which leaves half a character at that end. */
 const whole = (text: string) => text.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '');
 const clip = (text: string, most: number) => text.length > most ? whole(text.slice(0, most - 1)) + '…' : text;
@@ -100,7 +104,8 @@ export function factsFor(shown: AskContext, question: string, chat: readonly Sai
   return [
     { id: 'game', question: 'Where does my game stand?', text: `${faction ? `You play ${factionName(faction)}. ` : ''}It is turn ${v.turn}. Industry is ${v.industry ? 'on' : 'off'} in this game. You know these technologies: ${known || 'none yet'}.`, can_show: true },
     { id: 'empire', question: 'What do I have?', text: clip(empire(c, faction), 2000), can_show: true },
-    ...QUESTIONS.map((q) => { const a = q.answer(c); return { id: q.id, question: q.ask(c), text: a.text.join(' '), can_show: !!a.show }; }),
+    // The advisor's own suggestion goes with the chat, once the player has asked about it: the Worker takes 20 facts at most.
+    ...QUESTIONS.filter((q) => q.id !== 'advice').map((q) => { const a = q.answer(c); return { id: q.id, question: q.ask(c), text: a.text.join(' '), can_show: !!a.show }; }),
     ...named([question, past.at(-1)?.question ?? '']),
     // A fact like the others, so the Worker needs nothing new. The end of a long chat is what a follow-up is about.
     ...(past.length ? [{ id: 'chat', question: 'What have we said so far? The new question may follow on from this.',

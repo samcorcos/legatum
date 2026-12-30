@@ -10,6 +10,8 @@ import { factionName } from '../data';
 import { listAutosaves } from '../platform/autosaveStore';
 import { EndGameDialog } from './EndGameDialog';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
+import { AdvisorFigure } from './AdvisorFigure';
+import { useAdvisor } from './advisorModel';
 import { openGuide } from './guideState';
 import { ReplaceGameDialog } from './ReplaceGameDialog';
 import { SettingsDialog } from './SettingsDialog';
@@ -160,6 +162,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   const godView = useGame(isGodView);
   const watching = useGame((s) => s.observer.active);
   const readOnly = useGame(isReadOnlyObserver);
+  const advisor = useAdvisor((s) => s.enabled);
   const over = useGame((s) => !!s.views?.[s.seat]?.finished);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
@@ -234,7 +237,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
         if (open && to instanceof Node && !e.currentTarget.contains(to)) setOpenDialog('none');
       }}
     >
-      {!readOnly && !over && <button type="button" className="ask-top" aria-label="Ask a question" title="Ask a question (⌘K / Ctrl+K)" onClick={() => { setOpenDialog('none'); commands.open?.(); }}><AskIcon /><span className="ask-label">Ask</span></button>}
+      {!readOnly && !over && <button type="button" className="ask-top" aria-label="Ask a question" title="Ask a question (⌘K / Ctrl+K)" onClick={() => { setOpenDialog('none'); commands.open?.(); }}>{advisor ? <AdvisorFigure size={26} /> : <AskIcon />}<span className="ask-label">Ask</span></button>}
       <button ref={trigger} className="icon-btn" onClick={() => setOpenDialog((cur) => (cur === 'menu' ? 'none' : 'menu'))} aria-label="Menu" title="Menu" aria-expanded={open} aria-controls={open ? 'game-menu' : undefined}>
         <svg width="18" height="18" viewBox="0 0 18 18">
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
