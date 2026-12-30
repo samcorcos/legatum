@@ -387,10 +387,14 @@ def march(count):
                 s = phase / swing
                 ahead += reach * (2 * ease(s, 0, 1) - 1)
                 lift = np.sin(np.pi * s) ** 1.5
-                tip = (14 if hind else 19) * np.sin(2 * np.pi * s) * lift
+                tip = (14 if hind else 12) * np.sin(2 * np.pi * s) * lift
             else:
                 ahead += reach * (1 - 2 * (phase - swing) / (1 - swing))
-            feet[name] = ((0, ahead, (2.2 if hind else 2.6) * lift), tip, None)
+            feet[name] = ((0, ahead, (2.2 if hind else 1.5) * lift), tip, None)
+        # Raise the shoulders over the planted forefoot while its opposite swings. Otherwise the loaded knee
+        # bends most just as the other knee folds and the pair appear to kneel together.
+        fore_lift = max(feet[name][0][2] for name in ("fore.left", "fore.right"))
+        rise = 0.64 * ease(fore_lift, 0, 0.85)
         t += 0.05  # Keep the sway and nod in time with the left hind foot.
         # Two sways a round would be a trot's; the weight goes from one side to the other once.
         side = -np.sin(2 * np.pi * (t - 0.06))  # to its right while the left feet are up
@@ -399,6 +403,7 @@ def march(count):
         body = hung(np.eye(4), np.array([0, 0, 19.0]),
                     [("y", 1.1 - 0.18 * side), ("z", 0.28 * wave(t, 1, 0.12)), ("x", 0.65 + 0.05 * nod)],
                     (0.24 * side, 0, 0.015 * nod - 0.05))
+        body = hung(body, np.array([0, -12, 19.5]), [("x", -rise)])
         lag = lambda late: wave(t, 1, late)  # noqa: E731, B023
         animal = {
             "body": body,

@@ -119,6 +119,7 @@ def main(folder):
     roll = np.degrees(np.arctan2(turns[:, B["body"], 2, 0], turns[:, B["body"], 2, 2]))
     change = np.abs(roll - np.roll(roll, 1)).max()
     say("sideways tilt between march rows", f"{change:.2f} degrees", change < 0.2)
+    fore_bends = []
     for foot, points in PARTS["legs"].items():
         hip, knee, ankle = np.column_stack((points, np.ones(3)))
         upper, lower, sole = (walk[:, B[f"{foot}.{part}"]] for part in ("upper", "lower", "foot"))
@@ -127,8 +128,17 @@ def main(folder):
         down = np.abs((sole @ ankle)[:, 2] - ankle[2]) < 0.05
         a, b = upper @ (knee - hip), lower @ (ankle - knee)
         cosine = (a * b).sum(1) / (np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1))
-        bend = np.degrees(np.arccos(np.clip(cosine[down].min(), -1, 1)))
+        bends = np.degrees(np.arccos(np.clip(cosine, -1, 1)))
+        bend = bends[down].max()
         say(f"{foot} knee bend while bearing weight", f"{bend:.1f} degrees", bend < 20)
+        if foot.startswith("fore"):
+            fore_bends.append(bends)
+    # When a front knee folds, the other should straighten, or the elephant looks as though it is kneeling.
+    left, right = fore_bends
+    peak = np.maximum(left, right)
+    say("front knee bend in the swing", f"{peak.max():.1f} degrees", 30 < peak.max() < 55)
+    loaded = np.minimum(left, right)[peak > 30].max(initial=0.)
+    say("front knee bend while the other folds", f"{loaded:.1f} degrees", loaded < 10)
 
     for k in range(len(pack.levels)):
         v, faces, hold = pack.level(k)
