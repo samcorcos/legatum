@@ -560,6 +560,7 @@ test.describe('optional Rust map surface', () => {
       };
     });
     for (const values of Object.values(coverage)) expect(values.length).toBeGreaterThan(0);
+    console.log('Turn 203 save contents in the player view');
     console.table(coverage);
     const flat = await hands();
     expect(flat.picks).toEqual(Array(6).fill([true, false]));
@@ -864,6 +865,9 @@ test.describe('optional Rust map surface', () => {
       }, cityPos);
       await expect.poll(async () => {
         const { x, y } = await point();
+        await page.waitForTimeout(100);
+        const next = await point();
+        if (next.x !== x || next.y !== y) return false;
         await page.mouse.move(x + 3, y + 3);
         await page.mouse.move(x, y);
         return page.locator('.forecast').isVisible();
@@ -959,6 +963,13 @@ test.describe('optional Rust map surface', () => {
         expect(hash).not.toBe(queued.hash);
         expect(errors).toEqual([]);
         await page.waitForFunction(() => !(window as unknown as Host).legatum.getState().anim);
+        await clearOverlays(page);
+        await page.keyboard.press('l');
+        const panel = page.getByRole('complementary', { name: 'Turn report' });
+        const notices = panel.locator('.report-group:is([data-category="combat"], [data-category="losses"]) .rline-main');
+        await expect(notices.first()).toBeVisible();
+        const messages = await notices.allInnerTexts();
+        await panel.getByRole('button', { name: 'Close report' }).click();
         const report = await page.evaluate(at => {
           const store = (window as unknown as Host).legatum, s = store.getState();
           return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat],
@@ -969,7 +980,7 @@ test.describe('optional Rust map surface', () => {
         await page.waitForFunction(() => !(window as unknown as Host).legatum.getState().anim);
         expect((await snapshot(page)).hash).toBe(hash);
         console.log(target, viewport, 'imported assault hashes', queued.hash, hash);
-        return { prices, forecast, orders: queued.orders, hash, fog, report };
+        return { prices, forecast, orders: queued.orders, hash, fog, report, messages };
       } finally {
         await page.close();
       }
@@ -1228,15 +1239,18 @@ test.describe('optional Rust map surface', () => {
     const trace = test.info().project.use.trace === 'off';
     if (trace) await page.context().tracing.start({ screenshots: true, snapshots: true });
     try {
-      await page.goto('/?client=wasm');
-      await page.getByRole('button', { name: /^Single Player/ }).click();
-      await setMapSeed(page, '424242');
-      await page.getByRole('button', { name: /^Start game/ }).click();
-      await skipOpeningFilm(page);
-      await page.getByTestId('people-intro').getByRole('button', { name: /^Begin/ }).click();
-      await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
-      await clearOverlays(page);
-      await mode(page, '3d');
+      // Leave time before the test deadline to save the trace while the context is still open.
+      await test.step('cold start', async () => {
+        await page.goto('/?client=wasm');
+        await page.getByRole('button', { name: /^Single Player/ }).click();
+        await setMapSeed(page, '424242');
+        await page.getByRole('button', { name: /^Start game/ }).click();
+        await skipOpeningFilm(page);
+        await page.getByTestId('people-intro').getByRole('button', { name: /^Begin/ }).click();
+        await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+        await clearOverlays(page);
+        await mode(page, '3d');
+      }, { timeout: 120_000 });
     } catch (error) {
       if (trace) await page.context().tracing.stop({ path: test.info().outputPath('fresh-start.zip') });
       throw error;
