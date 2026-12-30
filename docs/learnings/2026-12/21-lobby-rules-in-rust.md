@@ -1,5 +1,7 @@
 # The game setup rules are in Rust, checked against the web's lobby
 
+> Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). What this says about Blitz is history; the rest still applies.
+
 2026-12-21, native New game page (Phase 2b).
 
 The phone's New game page needs the web's setup rules: map sizes snap the number of empires, Blitz takes the Small

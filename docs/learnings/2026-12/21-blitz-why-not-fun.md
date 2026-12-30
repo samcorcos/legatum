@@ -1,5 +1,7 @@
 # Blitz is thin because only research was sped up, and its score ignores war (2026-12-21)
 
+> Historical. Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The mode, code and commands described here are no longer in the game.
+
 From the maintainer's "it's not fun", an outside player's report (Hard Rome, desktop: too easy, 6 cities against 4 or fewer, would not replay) and a throwaway simulator prototype. Nothing here is a decision; the prototype was not merged. Hard AI, 4 empires, random factions.
 
 Current Blitz and the pacing prototype, 200 games each on the same fresh seeds (77001 onward):

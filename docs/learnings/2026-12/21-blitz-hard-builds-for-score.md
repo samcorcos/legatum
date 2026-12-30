@@ -1,5 +1,7 @@
 # Blitz: Hard built units and mines to the last turn (2026-12-21, #2233)
 
+> Historical. Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The mode, code and commands described here are no longer in the game.
+
 - **The blind spot.** Hard plans city builds by payback, as in a standard game, so it did not see that a finished building is 50 points in Blitz. In 60 four-empire games of plain Hard, with 4 to 8 turns left, 27 to 37% of its cities were safe and building something worth no points while a building would have finished in time. On the last turn 57% of cities were on a building that could not finish.
 - **The fix.** Gene `score_finish` 15 (`crates/ai/src/score_race.rs`): in the last 15 turns of a score game, a city with no enemy at War within three tiles whose build will not add a building in time starts the quickest one that will.
 - **Head to head** (two seats each way in every game, Small map, 4 empires drawn at random, so 50% is even). Hard as shipped (`--search k=0,jt,vf,wp`): 716 wins of 1,000, seeds 310001 on. Plain Hard: 436 of 599 decided games, seeds 200001 on.

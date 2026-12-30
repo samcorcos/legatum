@@ -1,5 +1,7 @@
 # 2026-12-18 · Blitz is built as a game mode (#2188)
 
+> Historical. Blitz was removed on 2026-12-29 ([decision](29-remove-blitz.md)). The mode, code and commands described here are no longer in the game.
+
 **Decision (maintainer, 2026-12-18, in chat):** build Blitz as a real mode, not just the `?blitz=1` test switch. His words: "work on this until you have a competent blitz game. You can adjust game mechanics and stuff to make it work. Use your judgment. It should be fun. See if there's anything you can take from Polytopia, but it should still feel like a Legatum 4X game."
 
 **What Blitz is (first version, Claude's judgment under that brief):** a standard game with four changes, and nothing else. Every faction rule, unit, building and order is the standard game's.

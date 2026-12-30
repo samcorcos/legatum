@@ -1,5 +1,7 @@
 # Blitz: what 40-turn sims taught (2026-12-18)
 
+> Historical. Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The mode, code and commands described here are no longer in the game.
+
 From building Blitz mode (issue 2188). Numbers and method: `docs/sim-results/blitz/README.md`.
 
 - **A 40-turn four-empire game takes about a tenth of a second to simulate**, so 1,300 games run in under a minute on a laptop. Short-game questions do not need the hosted benchmark, which also has no turn-limit or rule-switch input.

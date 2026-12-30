@@ -1,5 +1,7 @@
 # Missions are the standard game
 
+> Blitz was removed on 2026-12-29 ([decision](29-remove-blitz.md)). What this says about Blitz is history; the rest still applies.
+
 Sam, 2026-12-28 · [Issue #3872](https://github.com/samcorcos/legatum/issues/3872) · follows `27-mission-trees.md` and `27-two-missions-each-age.md`
 
 **Decided by Sam**, during a playtest: "ok, the new mission tree is *definitely* the way to go. So much clearer on how to score points. [...] Please integrate that into the base game and make it the standard." He then asked to delete the old parts that are no longer needed and to bring the documentation up to date.
