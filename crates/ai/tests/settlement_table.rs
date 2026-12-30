@@ -267,8 +267,13 @@ fn a_last_capital_is_no_win_for_a_team_that_never_fought() {
             matches!(o, Order::ProposeSettlement { cities, impose: true, .. } if cities.contains(&w.b[3]))
         });
         assert_eq!(keeps_berlin, fought, "A, fought: {fought}");
-        // B gets its towns back and loses its capital, with no better end in sight.
+        // With no deadline yet, B gives up its capital to get a town back unless that ends the game.
+        let mut w = last_capitals(war(1, FRESH, 2, 2, 0));
+        capture_city(&mut w.s, w.b[3], A, &mut Vec::new());
         w.s.diplomacy.as_mut().unwrap().limited.tolls[0].countdown = None;
+        if !fought {
+            w.s.fought.remove(&TeamId(0));
+        }
         assert_eq!(signs(&w, B, A, &w.b[3..]), !fought, "B, fought: {fought}");
     }
 }
