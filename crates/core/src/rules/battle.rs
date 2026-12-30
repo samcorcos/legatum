@@ -1524,6 +1524,7 @@ pub fn capture_city(
             sack_gold: Some(sack_gold),
             camp,
             ordered: false,
+            occupied: false,
             bombed: false,
             legal,
         });

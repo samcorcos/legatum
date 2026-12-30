@@ -1,0 +1,3 @@
+**Razing an occupied city (Limited wars beta, #4196, 2026-12-30).**
+
+`raze.rs::raze_occupied` compares keeping the city with burning it. Keeping is worth its output after Peace if the settlement the AI plans would keep it, or half its value to its owner denied if it would go back. Burning is worth the loot and the freed garrison, less the neighbours the extra conquest brings in. It starts only a raze it can finish before the War ends. In 1,200 paired six-player Hard games it razed 0.26 more cities a game, nearly all of 1 population; captures, game length and the largest empire's share of cities did not change ([table](https://github.com/samcorcos/legatum/pull/4198#issuecomment-8215397310)).

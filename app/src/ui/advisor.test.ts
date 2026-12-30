@@ -243,8 +243,11 @@ describe('one decision at a time', () => {
     });
     // Limited wars: the first occupation says whose the city is, and points at the Peace that settles it.
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+    city.original_capital = true;
     const occupied = advisorSuggestion(ctx(), seen, []);
-    expect(occupied?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
+    expect(occupied?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. While it holds the city, your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
+    city.original_capital = false;
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toContain(`Or select ${city.name} and raze it: your army is free once the city is destroyed.`);
     expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
     // Byzantium's cities are settled by its capital too; the way out it teaches stays the Peace.
     view.byzantine_capitals = [{ player: rival.id, capital: 990 }];

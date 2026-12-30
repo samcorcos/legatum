@@ -67,7 +67,8 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
 /// it has one answer. None for a sale, a Peace or its own doing.
 ///
 /// In `limited` wars an empire lives while it owns a city by law, whoever holds it. A capture only
-/// changes the holder there, so only destruction ends an empire.
+/// changes the holder there, so only destruction ends an empire: a sack, a bombardment or a raze by
+/// the army that occupies the city.
 pub fn final_blow(earlier: &[Event], fallen: PlayerId, limited: bool) -> Option<(usize, PlayerId)> {
     // The fall of Constantinople: the blow was its conqueror's capture of the capital, whoever
     // held the city just before, not the last town's to scatter.
@@ -93,15 +94,21 @@ pub fn final_blow(earlier: &[Event], fallen: PlayerId, limited: bool) -> Option<
     let last = earlier.iter().enumerate().rev().find_map(|(i, e)| match e {
         Event::CityCaptured { from, to, .. } if *from == fallen && !limited => Some((i, Some(*to))),
         Event::CityRazed {
-            by, ordered: true, ..
+            by,
+            ordered: true,
+            occupied: false,
+            ..
         } if *by == fallen => Some((i, None)),
         Event::CityRazed {
             from,
             by,
-            ordered: false,
+            ordered,
+            occupied,
             legal,
             ..
-        } if legal.unwrap_or(*from) == fallen => Some((i, Some(*by).filter(|p| *p != fallen))),
+        } if legal.unwrap_or(*from) == fallen && (*occupied || !*ordered) => {
+            Some((i, Some(*by).filter(|p| *p != fallen)))
+        }
         Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
         Event::WarSettled { ceded, .. } if ceded.iter().any(|c| c.legal == fallen) => {
             Some((i, None))
@@ -164,6 +171,12 @@ pub fn visible_events(
         .collect();
     let at =
         |h| before.tile(h).is_some_and(|t| t.visible) || after.tile(h).is_some_and(|t| t.visible);
+    let ours_by_law: BTreeSet<_> = before
+        .cities
+        .iter()
+        .filter(|c| c.occupied_from.is_some_and(|p| teammates.contains(&p)))
+        .map(|c| c.id)
+        .collect();
     // Cities the viewer knows at all (seen now or remembered): a city offer is public to them.
     let known_cities: BTreeSet<_> = before
         .cities
@@ -455,7 +468,12 @@ pub fn visible_events(
                     owner,
                     at: pos,
                     ..
-                } => teammates.contains(owner) || cities.contains(city) || at(*pos),
+                } => {
+                    teammates.contains(owner)
+                        || cities.contains(city)
+                        || at(*pos)
+                        || ours_by_law.contains(city)
+                }
                 // How an empire groups its cities is its own business.
                 Event::ProvinceFormed { owner, .. } => teammates.contains(owner),
                 Event::CityBombarded {
@@ -686,6 +704,7 @@ mod tests {
             sack_gold: None,
             camp: None,
             ordered: false,
+            occupied: false,
             bombed: false,
             legal: None,
         };
@@ -798,6 +817,7 @@ mod tests {
             sack_gold: Some(1_230),
             camp: Some(Hex::new(6, 5)),
             ordered,
+            occupied: false,
             bombed: false,
             legal: None,
         };
