@@ -995,7 +995,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
     if (faction === 'Germany' && item.building === 'Factory') return `${text} ${GERMANY_FACTORY_NOTE}`;
     return text;
   }
-  if (faction === 'Mongols' && item.kind === 'Building' && item.building === 'Roadworks') return `${BUILDING_STATS.Roadworks.blurb} ${MONGOLS_SILK_ROAD}`;
+  if (faction === 'Mongols' && item.kind === 'Building' && item.building === 'Roadworks') return `+1 Gold and roads to cities within 8 tiles (12 with Railways). ${MONGOLS_SILK_ROAD}`;
   if (item.kind === 'Unit') {
     const stats = unitStatsFor(faction ?? 'India', item.unit);
     return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · ${hasUnlimitedAirRange(item.unit) ? 'strikes anywhere on the map' : `range ${stats.range}`}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${UNIT_STATS[item.unit].blurb}`;

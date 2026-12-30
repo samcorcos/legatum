@@ -86,7 +86,7 @@ describe('faction content and setup', () => {
     expect(FACTION_INFO.Celts.ability).toContain("Barbarians don't attack the Celts");
     const silkRoad = 'Each city joined by road to another of your cities earns +1 Gold.';
     expect(FACTION_INFO.Mongols.ability).toContain(silkRoad);
-    expect(itemDescription({ kind: 'Building', building: 'Roadworks' }, 'Mongols')).toContain(silkRoad);
+    expect(itemDescription({ kind: 'Building', building: 'Roadworks' }, 'Mongols')).toBe(`+1 Gold and roads to cities within 8 tiles (12 with Railways). ${silkRoad}`);
     expect(itemDescription({ kind: 'Building', building: 'Roadworks' }, 'Athens')).not.toContain(silkRoad);
     expect(itemDescription({ kind: 'Building', building: 'Market' }, 'Mongols')).toBe(itemDescription({ kind: 'Building', building: 'Market' }, 'Rome'));
     // Starting promoted is every Spartan unit's rule, not the Hoplite's; its own difference is the phalanx (pieceCompare).

@@ -230,7 +230,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       { price: 'You never build or upgrade Walls.', priceIcon: 'building-walls' },
       { strength: 'Start with a Horseman instead of a Spearman. Horse-mounted units cost 33% less Production and Gold.', strengthDetail: 'Your starting military unit is a Horseman instead of a Spearman. Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold.', strengthIcon: 'unit-horseman' },
       { strength: `Horsemanship unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`, price: `A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production.`, strengthIcon: 'unit-keshig', priceIcon: 'yield-production', onCard: true },
-      { strength: MONGOLS_SILK_ROAD, strengthIcon: 'building-roadworks' },
+      { strength: MONGOLS_SILK_ROAD, strengthDetail: `Silk Road: ${MONGOLS_SILK_ROAD} It pays from the turn after the road is laid, and war or raiders on the road don’t stop it. A city that is resisting, burning or occupied earns nothing and doesn’t count as the other city.`, strengthIcon: 'building-roadworks' },
     ],
     counteredBy: 'Attack their cities, which never have Walls. Hold behind Walls with Spearmen and Archers.',
   },
