@@ -679,9 +679,13 @@ test.describe('optional Rust map surface', () => {
     await page.evaluate(() => (window as unknown as Host).loseMapDevice!());
     await expect(map(page)).toHaveAttribute('data-map-status', 'failed');
     await mode(page, '2d');
+    // The minimap loses its table controls, then gains them again. Check beyond
+    // the selection reveal delay (420 ms) and glide (300 ms) on each side.
+    await page.waitForTimeout(800);
     expect(game(await snapshot(page))).toEqual(game(before));
     await requestMode(page, '3d');
     await mode(page, '3d');
+    await page.waitForTimeout(800);
     expect(game(await snapshot(page))).toEqual(game(before));
     await zoom(page);
     expect(errors).toEqual([]);

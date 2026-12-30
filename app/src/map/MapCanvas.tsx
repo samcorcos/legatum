@@ -1079,11 +1079,17 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // The minimap may change docks when crossing the zoom limit. That
     // layout change must not recenter a wheel gesture or a return to 2D.
     let inspection = canvas.hasAttribute('data-inspection');
+    let controls = game.querySelector('.minimap .table-controls');
     const observer = new ResizeObserver(entries => {
+      // Switching renderers adds or removes a row of minimap buttons. That alone must
+      // not pull a selected city back into view after the player has panned away.
+      const next = game.querySelector('.minimap .table-controls');
+      const buttonsOnly = controls !== next && entries.every(e => e.target.matches('.minimap'));
+      controls = next;
       const changed = inspection !== canvas.hasAttribute('data-inspection');
       inspection = canvas.hasAttribute('data-inspection');
       if (changed && !entries.some(e => e.target === canvas)) cancelPending();
-      else schedule();
+      else if (!buttonsOnly) schedule();
     });
     observer.observe(canvas);
     for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses')) observer.observe(el);
