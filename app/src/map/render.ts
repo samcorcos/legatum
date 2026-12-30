@@ -60,7 +60,7 @@ export type { Camera } from './view';
 export { worldToScreen } from './view';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
-import { deathPos, hpAt, lossLabelAt, type CombatPlan, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
+import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
 import { drawTableFx, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
@@ -1763,13 +1763,17 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const { solid, share, spot } = seenIn(plan, view, inp.flyers, of, which, t);
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
     };
-    const fell = (d: FxDeath) => deathPos(inp.fx!.plan, d);
-    if (table) drawTableFx(ctx, inp.fx.plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion,
-      defender: (c) => {
-        if (c.defender == null || !inp.modeledUnits?.has(c.defender)) return null;
-        const posed = contactPlace(inp, c, 'defender');
-        return posed && table.board.stand(cam, w, h, posed);
-      },
+    const defender = (c: FxClash, gone = false) => {
+      if (!table || c.defender == null || !inp.modeledUnits || !gone && !inp.modeledUnits.has(c.defender)) return null;
+      const posed = contactPlace(inp, c, 'defender');
+      return posed && table.board.stand(cam, w, h, posed);
+    };
+    const fell = (d: FxDeath) => {
+      // Landing dust starts on the same stand as the blow. Smoke can outlast the model.
+      const blow = table && d.atContact && plan.clashes.find(c => c.defender === d.unit.id && c.t === d.t);
+      return (blow && defender(blow, inp.fx!.t >= d.t + fallTimes(plan).gone)) || deathPos(plan, d);
+    };
+    if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion, defender,
       ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;

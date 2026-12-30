@@ -1003,7 +1003,8 @@ it('keeps a casualty on his stand beside a partner until the last dirt of the bl
   // The longest puff of `jolt` in combatFxTable.ts.
   const lastDirt = 620 * 1.2;
   for (const solid of [true, false]) {
-    const p = bare({ solid, clashes: [clash], deaths: [{ unit: fallen, t: clash.t + 60, seed: 1 }], ghosts: new Map([[2, fallen]]) });
+    const death = solid ? { t: clash.t, atContact: true as const } : { t: clash.t + 60 };
+    const p = bare({ solid, clashes: [clash], deaths: [{ unit: fallen, ...death, seed: 1 }], ghosts: new Map([[2, fallen]]) });
     const f = frame(p, clash.t, v => { v.units = [unit(1, 'Spearman', 0, 33), settler(7, 1, 34)]; });
     const at = contactPlace(f, clash, 'defender')!;
     expect(at.x).toBeGreaterThan(clash.to.x + 16);
@@ -1013,8 +1014,8 @@ it('keeps a casualty on his stand beside a partner until the last dirt of the bl
       expect(contactPlace(f.at(clash.t + dt), clash, 'defender')).toEqual(at);
     }
     const { gone } = fallTimes(p);
-    expect(one(f.at(clash.t + 60 + gone - 1), 2)).toBeDefined();
-    expect(one(f.at(clash.t + 60 + gone), 2)).toBeUndefined();
+    expect(one(f.at(death.t + gone - 1), 2)).toBeDefined();
+    expect(one(f.at(death.t + gone), 2)).toBeUndefined();
   }
 });
 
