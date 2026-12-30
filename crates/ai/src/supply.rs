@@ -278,6 +278,29 @@ impl AirBudget {
     }
 }
 
+/// Gold above its quote that `u`'s upgrade may cost once earlier upgrades have `freed` supply: core
+/// then takes it on to the newest form that supply allows, every step paid for.
+fn longer_upgrade_cost(view: &PlayerView, u: &UnitView, freed: &[Resource]) -> i32 {
+    let (Some(quoted_to), Some(quote), false) = (u.upgrade_to, u.upgrade_cost, freed.is_empty())
+    else {
+        return 0;
+    };
+    let rules = view.rule_experiments;
+    let techs = view.research.known.iter().copied().collect();
+    let faction = view.faction_of(view.me);
+    let longer = legatum_core::rules::units::supplied_upgrade_plan_for(
+        faction,
+        rules,
+        &techs,
+        u.kind,
+        |to| {
+            to == quoted_to
+                || resources::unit_need_in(rules, to).is_some_and(|r| freed.contains(&r))
+        },
+    );
+    longer.map_or(0, |(_, _, price)| (price.total - quote).max(0))
+}
+
 /// Drop orders that together would start more supply users than are spare, in resolution
 /// order: unit and Siege upgrades first, then city orders in list order, then aircraft upgrades
 /// by aircraft id. Keeping a city's current build is free; replacing it gives back the supply it
@@ -533,6 +556,9 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
         *left -= 1;
         true
     };
+    // What earlier upgrades here hand back, and the Gold left once every order is paid.
+    let mut freed: Vec<Resource> = Vec::new();
+    let mut gold_spare = None;
     for (i, order) in orders.iter().enumerate() {
         let Order::UpgradeUnit { unit } = order else {
             continue;
@@ -540,6 +566,17 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
         let Some(u) = view.units.iter().find(|u| u.id == *unit) else {
             continue;
         };
+        let extra = longer_upgrade_cost(view, u, &freed);
+        if extra > 0 {
+            let left = gold_spare.get_or_insert_with(|| {
+                view.economy.gold - crate::air::planned_gold_spent(view, orders)
+            });
+            if extra > *left {
+                keep[i] = false;
+                continue;
+            }
+            *left -= extra;
+        }
         let need = u.upgrade_need;
         if industry && let Some(to) = u.upgrade_to {
             let from_steel = legatum_core::industry::unit_steel_need(u.kind);
@@ -575,6 +612,13 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
             }
         } else {
             keep[i] = take(&mut spare, need);
+        }
+        if keep[i]
+            && let Some(held) = resources::unit_need_in(view.rule_experiments, u.kind)
+            && u.upgrade_to
+                .is_some_and(|to| resources::unit_need_in(view.rule_experiments, to) != Some(held))
+        {
+            freed.push(held);
         }
     }
     // Core reserves supply for unit upgrades before Siege purchases, regardless of their
@@ -863,6 +907,39 @@ mod tests {
                 unit: legatum_core::UnitId(1)
             }]
         );
+    }
+
+    /// A Musketman's upgrade hands back its Niter, which takes the Phalangite's past Pikeman to
+    /// Musketman at a higher price than its quote. It waits a turn unless the Gold covers that.
+    #[test]
+    fn an_upgrade_freeing_supply_raises_the_price_of_the_next() {
+        let mut view = ViewBuilder::new(12, 12)
+            .unit(1, ME, UnitKind::Musketman, off(5, 5))
+            .unit(2, ME, UnitKind::Phalangite, off(6, 5))
+            .build();
+        view.research.known = legatum_core::TechId::ALL.to_vec();
+        view.units[0].upgrade_to = Some(UnitKind::Rifleman);
+        view.units[0].upgrade_cost = Some(100);
+        view.units[1].upgrade_to = Some(UnitKind::Pikeman);
+        view.units[1].upgrade_cost = Some(60);
+        view.supply.push(resources::SupplyView {
+            resource: Resource::Niter,
+            revealed_by: None,
+            revealed: true,
+            supplied: Default::default(),
+            deposits: Vec::new(),
+            used: Default::default(),
+            idle: Vec::new(),
+            undelivered: Vec::new(),
+            held: Vec::new(),
+            spare: 0,
+        });
+        let up = |id| Order::UpgradeUnit { unit: UnitId(id) };
+        view.economy.gold = 160;
+        assert_eq!(within_budget(&view, vec![up(1), up(2)]), vec![up(1)]);
+        assert_eq!(within_budget(&view, vec![up(2), up(1)]), vec![up(2), up(1)]);
+        view.economy.gold = 1000;
+        assert_eq!(within_budget(&view, vec![up(1), up(2)]), vec![up(1), up(2)]);
     }
 
     /// Aircraft upgrade after city orders, in aircraft id order, each taking one spare of the

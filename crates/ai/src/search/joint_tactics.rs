@@ -825,6 +825,7 @@ impl Arena {
             s.units.insert(o.unit, unit);
         }
         s.next_unit_id = next_unit;
+        determinize::grant_known_sight(&mut s, view);
 
         Self { state: s, window }
     }
@@ -11266,6 +11267,85 @@ mod tests {
         let u = determinize::fresh_unit(st, id, owner, kind, pos);
         st.units.insert(id, u);
         id
+    }
+
+    #[test]
+    fn search_worlds_keep_the_sight_of_an_attacker_in_the_fog_for_one_turn() {
+        use legatum_core::{GameSetup, player_view, validate_orders, visibility};
+
+        let (p0, p1) = (PlayerId(0), PlayerId(1));
+        let mut setup = GameSetup::all_ai(123);
+        setup.players.truncate(2);
+        (
+            setup.width,
+            setup.height,
+            setup.legacy_all_war,
+            setup.barbarians,
+        ) = (24, 16, true, false);
+        let mut st = blank_game(&setup, Map::new(24, 16, Terrain::Plains));
+        st.turn = 20;
+        place_test_city(&mut st, p0, off(2, 6));
+        place_test_city(&mut st, p1, off(21, 6));
+        let (gun_at, shooter_at) = (Hex::new(6, 7), Hex::new(8, 7));
+        for h in shooter_at.neighbors() {
+            st.map.get_mut(h).unwrap().terrain = Terrain::Forest;
+        }
+        st.player_mut(p0).techs.insert(legatum_core::TechId::Steel);
+        let gun = place_test_unit(&mut st, p0, UnitKind::Howitzer, gun_at);
+        let shooter = place_test_unit(&mut st, p1, UnitKind::Howitzer, shooter_at);
+        let hidden_at = Hex::new(9, 9);
+        place_test_unit(&mut st, p1, UnitKind::Spearman, hidden_at);
+        visibility::update_explored(&mut st);
+        assert!(
+            !player_view(&st, p0).units.iter().any(|u| u.id == shooter),
+            "the forest hides it until it attacks"
+        );
+        let u = st.units.get_mut(&shooter).unwrap();
+        u.attack_revealed_to = [st.setup.players[0].team].into();
+        u.attack_revealed_turn = Some(19);
+        u.attack_revealed_at = Some(shooter_at);
+        visibility::update_explored(&mut st);
+        let view = player_view(&st, p0);
+
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center: shooter_at,
+            city: None,
+            enemy: p1,
+            units: vec![gun],
+        };
+        let arena = Arena::from_view(&view, &theater, 1, 6);
+        let sampled = determinize::determinize(&view, &determinize::prior_map(&view, 1), 1);
+        for (name, world) in [("arena", arena.state), ("sampled", sampled)] {
+            let target = world.units[&shooter].pos;
+            let shot = [Order::RangedAttack { unit: gun, target }];
+            assert_eq!(validate_orders(&world, p0, &shot), vec![], "{name}");
+            let lit = visibility::visible_tiles(&world, world.team_of(p0));
+            assert!(
+                target
+                    .neighbors()
+                    .iter()
+                    .any(|&h| world.map.index(h).is_some_and(|i| !lit.get(i))),
+                "{name}: only its own tile"
+            );
+            let foes_seen: Vec<_> = world
+                .units
+                .values()
+                .filter(|u| u.owner == p1 && world.map.index(u.pos).is_some_and(|i| lit.get(i)))
+                .map(|u| u.id)
+                .collect();
+            assert_eq!(foes_seen, [shooter], "{name}: no other unit");
+            let mut next = world.clone();
+            legatum_core::rules::play_tactical_turn(&mut next, &BTreeMap::new());
+            assert_eq!(next.units[&shooter].pos, target, "{name}: it held");
+            assert!(next.units.contains_key(&gun), "{name}: the gun is there");
+            let lit = visibility::visible_tiles(&next, next.team_of(p0));
+            assert!(!lit.get(next.map.index(target).unwrap()), "{name}: dark");
+            assert!(
+                !validate_orders(&next, p0, &shot).is_empty(),
+                "{name}: the sight lasts one turn"
+            );
+        }
     }
 
     #[test]
