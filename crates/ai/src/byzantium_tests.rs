@@ -168,6 +168,7 @@ fn empire(n: u32) -> PlayerView {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     });
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,

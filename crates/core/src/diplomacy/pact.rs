@@ -64,6 +64,9 @@ pub enum PactChange {
 /// The public pact facts a view shows, plus whether the viewer's team may join or leave.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PactView {
+    /// Last turn a coalition declaration would betray a former ally.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrayal_through: Option<u32>,
     pub target: TeamId,
     pub members: Vec<TeamId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -689,7 +692,23 @@ pub(crate) fn view_with_target(
             .collect()
     };
     let conquest = crate::limited_wars::conquest_target(state) == Some(pact.target);
+    // Launch precedes new pledges, so a new member can first join a war next turn.
+    let earliest = if pact.members.contains_key(&team) {
+        state.turn
+    } else {
+        state.turn + 1
+    };
     Some(PactView {
+        betrayal_through: d
+            .recent_exits
+            .iter()
+            .find(|e| {
+                e.leaver == team
+                    && e.former == pact.target
+                    && earliest < e.until
+                    && !d.at_war(team, pact.target)
+            })
+            .map(|e| e.until - 1),
         target: pact.target,
         members: pact.members.keys().copied().collect(),
         launched: pact.launched,
@@ -871,6 +890,49 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    #[test]
+    fn coalition_warns_before_and_after_pledging_and_marks_only_the_leaver() {
+        let mut state = race();
+        let until = state.turn + 10;
+        state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .recent_exits
+            .push(super::super::AllianceExit {
+                leaver: team(A),
+                former: team(LEADER),
+                until,
+            });
+        let warning = |s: &GameState, p| {
+            crate::view::player_view(s, p)
+                .diplomacy
+                .pact
+                .as_ref()
+                .unwrap()
+                .betrayal_through
+        };
+        assert_eq!(warning(&state, A), Some(until - 1));
+        assert_eq!(warning(&state, B), None);
+        let (mut next, _) = turn(&state, &[join(A), join(B)]);
+        assert_eq!(warning(&next, A), Some(until - 1));
+        state.turn = until - 1;
+        assert_eq!(warning(&state, A), None);
+        next.turn = until - 1;
+        assert_eq!(warning(&next, A), Some(until - 1));
+        army(&mut next, LEADER, 13, 4);
+        army(&mut next, A, 4, 2);
+        army(&mut next, B, 21, 3);
+        let (after, _) = turn(&next, &[]);
+        let d = after.diplomacy.as_ref().unwrap();
+        assert!(d.at_war(team(A), team(LEADER)));
+        assert_eq!(d.betrayals.len(), 1);
+        assert_eq!(
+            (d.betrayals[0].by, d.betrayals[0].against),
+            (team(A), team(LEADER))
+        );
     }
 
     #[test]

@@ -75,7 +75,7 @@ pub(crate) fn recently_exited_alliance(view: &PlayerView, other: TeamId) -> bool
     })
 }
 
-/// An active betrayal record: `by` broke an Alliance with `against`.
+/// An active betrayal record: `by` betrayed `against`.
 fn betrayed(view: &PlayerView, by: TeamId, against: TeamId) -> bool {
     view.diplomacy
         .betrayals
@@ -1717,7 +1717,7 @@ impl Planner<'_> {
                 .notes
                 .push("The proposer is too close to victory".into()),
             Err(TreatyVeto::Public(DealRefusalReason::BrokenPact)) => {
-                details.notes.push("They broke an alliance with us".into())
+                details.notes.push("They betrayed us".into())
             }
             Err(TreatyVeto::NeedsUpkeepFunding { .. }) if rescued => {}
             Err(_) => details
@@ -3681,6 +3681,7 @@ mod tests {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         crate::fixture::set_armies(&mut v, &[(ME, 80), (ENEMY, 20)]);
         let target = |v: &PlayerView| {
@@ -4677,6 +4678,7 @@ mod multifront_tests {
                 cost: 0,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         }
         v

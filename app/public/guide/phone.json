@@ -210,7 +210,7 @@
     },
     {
      "k": "p",
-     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later is free. Either way, leaving takes effect next turn and returns both teams to Peace. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who broke an Alliance and until when."
+     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later costs no Gold. Leaving takes effect next turn. For 10 turns from then, starting or choosing to join a war against the ally you left is a betrayal. This includes answering a call to arms or signing an Alliance that puts you into an existing war. A coalition counts if it declares War for your team during those 10 turns. Automatic defence of an existing ally is exempt. The team you left can attack you without this penalty. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who betrayed whom and when."
     },
     {
      "k": "p",

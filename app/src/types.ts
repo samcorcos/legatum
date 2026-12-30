@@ -1036,8 +1036,9 @@ export interface DiplomaticAction {
   cost: number;
   /** Gold per turn each empire on both teams pays while a signed Alliance lasts. */
   upkeep?: number;
-  /** Leaves an Alliance inside its protected window, or declares war on an ally. */
+  /** This action records a betrayal against each team in betrayed_teams. */
   betrayal?: boolean;
+  betrayed_teams?: TeamId[];
   /** The wars this action starts besides the one it names: for an Alliance, the wars either partner already defends (the other joins at once); for a declaration, the allies of the target who defend it. */
   new_wars?: NewWar[];
   /** The calls to arms this action raises: for a declaration, the allies asked to join; for an Alliance, the wars either partner started, asked of the other. */
@@ -1062,6 +1063,7 @@ export type LaunchReason = 'Strength' | 'Hold' | 'Attacked';
 export type PactChange = { kind: 'Joined' } | { kind: 'Left' } | { kind: 'Launched'; reason: LaunchReason } | { kind: 'Dissolved' };
 /** The coalition against the race panel's coalition target (core `diplomacy::pact::PactView`, rules 97): standing, or open to start. */
 export interface PactView {
+  betrayal_through?: number;
   target: TeamId;
   members: TeamId[];
   /** The turn it launched: every member declared War on the target together. */

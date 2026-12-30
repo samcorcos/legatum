@@ -451,7 +451,7 @@ test.describe('relations overview, alliance loop, and alliance upkeep/betrayal',
         await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
         const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
         await inbox.locator('.empire-pick').first().click();
-        await expect(inbox.locator('.betrayal-line').first()).toHaveText("Broke an Alliance on turn 8: your team won't ally until turn 28");
+        await expect(inbox.locator('.betrayal-line').first()).toHaveText("Betrayal on turn 8: your team won't ally until turn 28");
         await allianceShot(page, size.name, '07-betrayal-record');
       });
 

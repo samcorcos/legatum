@@ -2337,6 +2337,7 @@ mod tests {
         // 5. Proposer that is `pact.target` is never overridden.
         let (mut dv_pact, pid) = make_base(Faction::Athens);
         dv_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: TeamId(3),
             members: vec![dv_pact.team],
             launched: None,

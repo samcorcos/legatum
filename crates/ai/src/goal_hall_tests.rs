@@ -407,6 +407,7 @@ fn peace(v: &mut PlayerView) {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     }];
 }
 

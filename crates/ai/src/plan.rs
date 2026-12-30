@@ -5292,6 +5292,7 @@ mod sparta_expedition_tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
         p.difficulty = AiDifficulty::Hard;
@@ -5362,6 +5363,7 @@ mod march_past_reach_tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let city = v.cities.iter().find(|c| c.id == CityId(2)).unwrap().clone();
         let forecast = |gene: i32| {
