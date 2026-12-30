@@ -1,8 +1,24 @@
 //! Pillar 6: identical submitted orders must have identical consequences at every difficulty.
-use legatum_core::{AiDifficulty, GameSetup, GameState, new_game, player_view, resolve_turn};
+use legatum_core::{
+    AiDifficulty, GameSetup, GameState, PlayerView, new_game, player_view_with, public_view,
+    resolve_turn,
+};
 use legatum_wasm::session::{BrainKind, Session};
 
-fn assert_same_rules_and_views(reference: &GameState, alternative: &GameState) {
+fn views_for(state: &GameState) -> Vec<PlayerView> {
+    let public = public_view(state);
+    state
+        .players
+        .iter()
+        .map(|p| player_view_with(state, p.id, &public))
+        .collect()
+}
+
+fn assert_same_rules_and_views(
+    reference: &GameState,
+    reference_views: &[PlayerView],
+    alternative: &GameState,
+) {
     // Difficulty is saved setup metadata, so raw state hashes intentionally differ.
     // Normalize only that metadata; the public view now displays it too. All resources, prices,
     // visibility and rules stay compared.
@@ -11,9 +27,25 @@ fn assert_same_rules_and_views(reference: &GameState, alternative: &GameState) {
         p.difficulty = AiDifficulty::Normal;
     }
     assert_eq!(&normalized, reference);
-    for p in &reference.players {
-        assert_eq!(player_view(reference, p.id), player_view(&normalized, p.id));
+    let alt_public = public_view(&normalized);
+    for (p, expected) in reference.players.iter().zip(reference_views) {
+        assert_eq!(player_view_with(&normalized, p.id, &alt_public), *expected);
     }
+}
+
+fn assert_all_same_rules_and_views(reference: &GameState, alternatives: &[GameState]) {
+    let reference_views = views_for(reference);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = alternatives
+            .iter()
+            .map(|alt| {
+                scope.spawn(|| assert_same_rules_and_views(reference, &reference_views, alt))
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+    });
 }
 
 #[test]
@@ -30,9 +62,7 @@ fn same_orders_have_identical_rules_and_views_at_every_difficulty() {
             new_game(&setup)
         })
         .collect();
-    for state in &alternatives {
-        assert_same_rules_and_views(&normal.state, state);
-    }
+    assert_all_same_rules_and_views(&normal.state, &alternatives);
     for _ in 0..600 {
         if normal.state.finished {
             break;
@@ -47,18 +77,26 @@ fn same_orders_have_identical_rules_and_views_at_every_difficulty() {
                     player.researching = None;
                 }
             }
-            for state in &alternatives {
-                assert_same_rules_and_views(&normal.state, state);
-            }
+            assert_all_same_rules_and_views(&normal.state, &alternatives);
         }
         let orders = normal.ai_orders();
-        let events = normal.step(&orders);
-        for state in &mut alternatives {
-            let (next, alternative_events) = resolve_turn(state, &orders);
+        let (events, alt_results) = std::thread::scope(|scope| {
+            let alt_handles: Vec<_> = alternatives
+                .iter()
+                .map(|state| scope.spawn(|| resolve_turn(state, &orders)))
+                .collect();
+            let events = normal.step(&orders);
+            let alt_results: Vec<_> = alt_handles
+                .into_iter()
+                .map(|handle| handle.join().unwrap())
+                .collect();
+            (events, alt_results)
+        });
+        for (state, (next, alternative_events)) in alternatives.iter_mut().zip(alt_results) {
             assert_eq!(events, alternative_events);
             *state = next;
-            assert_same_rules_and_views(&normal.state, state);
         }
+        assert_all_same_rules_and_views(&normal.state, &alternatives);
     }
     assert!(normal.state.finished, "check through natural victory");
     assert!(
