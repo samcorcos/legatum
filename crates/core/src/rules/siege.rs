@@ -37,7 +37,7 @@ pub fn check(
     unit: UnitId,
     gold: i32,
 ) -> Result<Breakdown, String> {
-    check_reason(state, player, unit, gold)
+    check_reason(state, player, unit, gold, None)
 }
 
 /// [`check`], worded or not (`economy::Reason`), so decision views skip formatting.
@@ -46,6 +46,7 @@ pub(crate) fn check_reason<R: crate::economy::Reason>(
     player: PlayerId,
     unit: UnitId,
     gold: i32,
+    stockpiles: Option<&[crate::stockpile::StockpileView]>,
 ) -> Result<Breakdown, R> {
     let Some(u) = state.units.get(&unit) else {
         return Err(R::word(|| "no such unit".into()));
@@ -87,9 +88,10 @@ pub(crate) fn check_reason<R: crate::economy::Reason>(
             format!("Siege costs {} Gold, you have {gold}", price.total)
         }));
     }
-    if crate::stockpile::siege_shortage::<crate::economy::Blocked>(state, player).is_some() {
+    if crate::stockpile::siege_shortage::<crate::economy::Blocked>(state, player, None).is_some() {
         return Err(R::word(|| {
-            let text = crate::stockpile::siege_shortage::<String>(state, player).unwrap_or_default();
+            let text = crate::stockpile::siege_shortage::<String>(state, player, stockpiles)
+                .unwrap_or_default();
             format!("Siege: {}", crate::rules::units::lowercase_first(&text))
         }));
     }

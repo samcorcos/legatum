@@ -36,9 +36,9 @@ use crate::experiments::RuleExperiments;
 use crate::hex::Hex;
 use crate::kind_set::KindSet;
 use crate::resources::{self, Resource};
-use crate::stockpile;
 use crate::roads::{self, RoadLinkStatus};
 use crate::state::{City, GameSetup, GameState};
+use crate::stockpile;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -479,7 +479,9 @@ fn corridors_for_player_with(
         .filter_map(|c| {
             let cid = c.id;
             if !city_has_working_factory(state, c)
-                || steel_diverted(c) || crate::rules::occupation::city_freeze(state, c).is_some() {
+                || steel_diverted(c)
+                || crate::rules::occupation::city_freeze(state, c).is_some()
+            {
                 return None;
             }
             let eligible_build = matches!(c.producing, None | Some(ProductionItem::Project { .. }));

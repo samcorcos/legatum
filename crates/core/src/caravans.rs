@@ -118,24 +118,22 @@ pub(crate) struct Trade {
 }
 
 /// The viewer's Food deals.
-pub(crate) fn trades(
-    viewer: PlayerId,
-    food: Vec<Leg>,
-) -> Vec<Trade> {
-    food.into_iter().map(|leg| {
-        let (with, food) = if leg.to == viewer {
-            (leg.from, leg.food)
-        } else {
-            (leg.to, -leg.food)
-        };
-        Trade {
-            with,
-            food,
-            cities: Some(leg.cities),
-            pooled: leg.pooled,
-        }
-    })
-    .collect()
+pub(crate) fn trades(viewer: PlayerId, food: Vec<Leg>) -> Vec<Trade> {
+    food.into_iter()
+        .map(|leg| {
+            let (with, food) = if leg.to == viewer {
+                (leg.from, leg.food)
+            } else {
+                (leg.to, -leg.food)
+            };
+            Trade {
+                with,
+                food,
+                cities: Some(leg.cities),
+                pooled: leg.pooled,
+            }
+        })
+        .collect()
 }
 
 type Labels = [Option<usize>];
@@ -433,10 +431,7 @@ mod tests {
             pooled: true,
         };
         let sold = see(&s, &sight, [0; 4], &[trade(-10)]);
-        assert_eq!(
-            (sold.len(), sold[0].1, sold[0].2),
-            (1, 2, 10)
-        );
+        assert_eq!((sold.len(), sold[0].1, sold[0].2), (1, 2, 10));
         let gate = sold[0].0;
         // 12 Food come in at that city, and 8 of them are for city 3.
         let mut net = [0; 4];

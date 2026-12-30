@@ -345,7 +345,7 @@ fn validate_upgrade(
     }
     let (aircraft, _) = own_plane(state, player, plane)?;
     if let Some(reason) =
-        crate::stockpile::upgrade_shortage::<String>(state, player, aircraft.kind, to)
+        crate::stockpile::upgrade_shortage::<String>(state, player, aircraft.kind, to, None)
     {
         return Err(reason);
     }
@@ -795,10 +795,9 @@ fn resolve_air_actions(
     }
     upgrades.sort();
     for (plane, player, via) in upgrades {
-        match validate_upgrade(state, player, plane, via, None) {
+        match validate_upgrade(state, player, plane, via) {
             Ok((to, cost)) => {
-                state.player_mut(player).gold -= cost;
-                find_mut(state, plane).expect("validated aircraft").kind = to;
+                pay_upgrade(state, player, plane, to, cost);
                 events.push(Event::UnitUpgraded {
                     unit: plane,
                     owner: player,

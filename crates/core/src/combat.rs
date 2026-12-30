@@ -553,35 +553,12 @@ pub fn attack_strength_rules(
     phalanx: bool,
     city: bool,
 ) -> Breakdown {
-    attack_strength_rules(
-        off, faction, made_by, kind, hp, level, ranged, phalanx, city,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn attack_strength_rules(
-    off: FactionRuleSet,
-    faction: Faction,
-    made_by: Faction,
-    kind: UnitKind,
-    hp: i32,
-    level: u8,
-    ranged: bool,
-    phalanx: bool,
-    city: bool,
-) -> Breakdown {
     let mut strength = if ranged {
         unit_ranged_strength_for_rules(off, faction, made_by, kind, hp, level)
     } else {
         unit_attack_strength_for_rules(off, faction, made_by, kind, hp, level)
     };
     add_phalanx_rules(&mut strength, off, made_by, kind, phalanx);
-    crate::resources::add_unsupplied(
-        &mut strength,
-        made_by,
-        kind,
-        ranged,
-    );
     if city {
         if ranged {
             strength.add("Siege against city health", data::siege_city_bonus(kind));
@@ -1434,23 +1411,6 @@ pub fn attack_strength_total_rules(
     phalanx: bool,
     city: bool,
 ) -> i32 {
-    attack_strength_total_rules(
-        off, faction, made_by, kind, hp, level, ranged, phalanx, city,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn attack_strength_total_rules(
-    off: FactionRuleSet,
-    faction: Faction,
-    made_by: Faction,
-    kind: UnitKind,
-    hp: i32,
-    level: u8,
-    ranged: bool,
-    phalanx: bool,
-    city: bool,
-) -> i32 {
     let mut total = if ranged {
         unit_ranged_total_rules(off, faction, made_by, kind, hp, level)
     } else {
@@ -1468,15 +1428,7 @@ pub(crate) fn attack_strength_total_rules(
     debug_assert_eq!(
         total,
         attack_strength_rules(
-            off,
-            faction,
-            made_by,
-            kind,
-            hp,
-            level,
-            ranged,
-            phalanx,
-            city
+            off, faction, made_by, kind, hp, level, ranged, phalanx, city
         )
         .total
     );
@@ -1531,27 +1483,11 @@ impl Fighter<'_> {
         } = self;
         let mut b = if PARTS {
             attack_strength_rules(
-                off,
-                faction,
-                made_by,
-                kind,
-                hp,
-                level,
-                a.ranged,
-                phalanx,
-                a.city,
+                off, faction, made_by, kind, hp, level, a.ranged, phalanx, a.city,
             )
         } else {
             total_only(attack_strength_total_rules(
-                off,
-                faction,
-                made_by,
-                kind,
-                hp,
-                level,
-                a.ranged,
-                phalanx,
-                a.city,
+                off, faction, made_by, kind, hp, level, a.ranged, phalanx, a.city,
             ))
         };
         self.add_attack_perks(&mut b, a.ranged, a.city, a.foe);
@@ -1643,18 +1579,10 @@ impl Fighter<'_> {
         );
     }
 
-    /// A defender's lines for where it stands and its supply.
+    /// A defender's lines for where it stands.
     fn add_standing(&self, b: &mut Breakdown) {
         add_phalanx_rules(b, self.off, self.made_by, self.kind, self.phalanx);
         self.add_homeland(b);
-        crate::resources::add_unsupplied(
-            b,
-            self.made_by,
-            self.kind,
-            false,
-            self.unsupplied,
-            self.unsupplied_steel,
-        );
     }
 
     /// The lines that depend on which unit it fights.

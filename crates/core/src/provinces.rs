@@ -616,11 +616,7 @@ pub fn apply_order(
 
 /// Whether `city` can legally start `item` via provincial coordination (using paid local
 /// Production, respecting supply, Walls-under-attack, enemy-occupied tiles, and faction yields).
-fn can_schedule(
-    state: &GameState,
-    city: &City,
-    item: ProductionItem,
-) -> bool {
+fn can_schedule(state: &GameState, city: &City, item: ProductionItem) -> bool {
     if economy::production_blocker(state, city, item, true).is_some() {
         return false;
     }
@@ -994,10 +990,7 @@ pub(crate) fn schedule_member_builds_planning(
 }
 
 /// Spend local production. Reconsider standing projects as deposits become visible.
-fn colony_build(
-    state: &GameState,
-    city: &City,
-) -> Option<ProductionItem> {
+fn colony_build(state: &GameState, city: &City) -> Option<ProductionItem> {
     use BuildingKind::*;
     let rules = state.setup.rule_experiments;
     let faction = state.player(city.owner).faction;
@@ -1087,9 +1080,7 @@ fn schedule_member_builds_with_planning(
         let programme = seat
             .province_programme
             .unwrap_or(ProvinceProgramme::Develop);
-        let Some(item) =
-            choose_city_build_for_programme_inner(state, c, programme, true)
-        else {
+        let Some(item) = choose_city_build_for_programme_inner(state, c, programme, true) else {
             continue;
         };
         let egypt = cities::egypt_building(state, c, item);
@@ -1117,9 +1108,7 @@ pub fn scheduled_programmes_for_city(state: &GameState, city: &City) -> Vec<Prov
         ProvinceProgramme::Fortify,
     ]
     .into_iter()
-    .filter(|&prog| {
-        choose_city_build_for_programme_inner(state, city, prog, false).is_some()
-    })
+    .filter(|&prog| choose_city_build_for_programme_inner(state, city, prog, false).is_some())
     .collect()
 }
 

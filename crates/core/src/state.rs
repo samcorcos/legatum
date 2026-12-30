@@ -1511,8 +1511,8 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     free_techs_captured: None,
     free_techs_pool: KindSet::new(),
     veterans_retired: 0,
-    // Barbarians have no economy: no supply.
-    supply: Vec::new(),
+    // Barbarians have no economy: no stockpiles.
+    stock: std::collections::BTreeMap::new(),
     cities_bought: 0,
     wild_called_turn: None,
 });

@@ -125,7 +125,7 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
             .is_some_and(|city| city.owner == player)
     }) {
         let stats = data::unit_stats_for(state.player(player).faction, aircraft.kind);
-            let strength = effective_strength(stats.strength, stats.ranged, 0);
+        let strength = effective_strength(stats.strength, stats.ranged, 0);
         contributions.push(Contribution {
             unit: aircraft.id,
             kind: aircraft.kind,

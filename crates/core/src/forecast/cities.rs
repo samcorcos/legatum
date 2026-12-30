@@ -227,7 +227,10 @@ fn forecast_cities_with_clone(
         let ProductionItem::Unit { unit } = item else {
             continue;
         };
-        if city.resistance > 0 || !economy::can_produce(cur, city, item) {
+        if city.resistance > 0
+            || !economy::can_produce(cur, city, item)
+            || crate::stockpile::build_unpaid(cur, city, item)
+        {
             continue;
         }
         let yields = economy::city_totals_with_wonders(state, city, &wonders);

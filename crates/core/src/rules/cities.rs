@@ -316,12 +316,9 @@ fn check_order(
             if bought.contains(&city) {
                 return Err(format!("{} already bought something this turn", c.name));
             }
-            if let Some((_, reason)) = economy::buy_check::<String>(
-                state,
-                c,
-                item,
-                economy::buy_cost_for(state, c, item),
-            ) {
+            if let Some((_, reason)) =
+                economy::buy_check::<String>(state, c, item, economy::buy_cost_for(state, c, item))
+            {
                 return Err(reason);
             }
         }
@@ -711,7 +708,7 @@ fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
 /// Phase 1 validated action phase (`actions::apply_actions`), Phase 2 air rebase and aircraft-upgrade
 /// resolution, and Phase 6 ordered city growth/production (`process_city_step`) as turn resolution,
 /// using `player`'s start-of-turn planning visibility for road-corridor interdiction, shared Food
-/// networks, and commercial resource leases so unseen hostile units in fog never leak.
+/// and Food deals, so unseen hostile units in fog never leak.
 pub fn projected_raze_lost_aircraft(
     state: &GameState,
     player: PlayerId,
@@ -725,7 +722,7 @@ pub fn projected_raze_lost_aircraft(
     let carried = crate::deal_start::DealStart::planned(state, player);
     let (given, state) = (state, &*carried);
     // Pin start-of-turn planning visibility once so neither hidden enemies in fog nor newly bought
-    // units can leak unseen map state through Confirm Raze across corridors, shared Food, or leases.
+    // units can leak unseen map state through Confirm Raze across corridors or shared Food.
     let visible = crate::visibility::visible_tiles(state, state.team_of(player));
     let pre_city = super::project_unit_orders_before_cities(given, state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
@@ -744,7 +741,7 @@ pub fn projected_raze_lost_aircraft(
     // rebased plane in razing; and an incoming rebase that fills a hangar defers Fighter builds).
     super::air::project_air_orders(&mut sim, player, &prospective, &visible);
     // Phase 6 provincial scheduling runs before pre-growth yield snapshotting (mirrors
-    // `process_cities_recorded_with_manual`), using planning visibility for strategic leases.
+    // `process_cities_recorded_with_manual`).
     crate::provinces::schedule_member_builds_planning(
         &mut sim,
         &manual_production,
@@ -2237,7 +2234,13 @@ fn prepare_city_production_with_planning(
     // and the city advances its queue or asks for a new choice.
     while let Some(item) = state.cities[&id].producing {
         let c = &state.cities[&id];
-        let Some(reason) = economy::production_blocker(state, c, item, false) else {
+        let blocker = economy::production_blocker(state, c, item, false).or_else(|| {
+            crate::stockpile::build_unpaid(state, c, item).then(|| {
+                crate::stockpile::start_blocker(state, c, item)
+                    .unwrap_or_else(|| "its materials are gone".into())
+            })
+        });
+        let Some(reason) = blocker else {
             break;
         };
         let kept = if c.production_stored > 0 && !bank_is_stale(state, c, item) {

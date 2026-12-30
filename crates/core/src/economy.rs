@@ -2874,6 +2874,7 @@ pub fn buy_check<R: Reason>(
         city,
         item,
         buy_cost,
+        None,
         &mut CityBuyCache::default(),
     )
 }
@@ -2924,6 +2925,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
     city: &City,
     item: ProductionItem,
     buy_cost: Option<i32>,
+    stockpiles: Option<&[crate::stockpile::StockpileView]>,
     cache: &mut CityBuyCache,
 ) -> Option<(BuyBlock, R)> {
     debug_assert_eq!(buy_cost, buy_cost_for(state, city, item));
@@ -3091,7 +3093,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
             }),
         ));
     }
-    if let Some(reason) = crate::stockpile::buy_check::<R>(state, city, item) {
+    if let Some(reason) = crate::stockpile::buy_check_with::<R>(state, city, item, stockpiles) {
         return Some((BuyBlock::Resource, reason));
     }
     let gold = owner.gold;

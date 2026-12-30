@@ -377,7 +377,8 @@ pub(crate) fn has_materials(
     from: UnitKind,
     to: UnitKind,
 ) -> bool {
-    crate::stockpile::upgrade_shortage::<crate::economy::Blocked>(state, player, from, to).is_none()
+    crate::stockpile::upgrade_shortage::<crate::economy::Blocked>(state, player, from, to, None)
+        .is_none()
 }
 
 /// The next form up and its price. A refusal for want of supply names this one, not the newest
@@ -402,6 +403,7 @@ pub(crate) fn upgrade_held_back(
     player: PlayerId,
     unit: &crate::state::Unit,
     planned_to: Option<UnitKind>,
+    rows: Option<&[crate::stockpile::StockpileView]>,
 ) -> Option<crate::view::UpgradeHeldBack> {
     let to = planned_to?;
     let (newest, _, _) = upgrade_plan(state, player, unit.kind)?;
@@ -410,7 +412,7 @@ pub(crate) fn upgrade_held_back(
     }
     let rules = state.setup.rule_experiments;
     let reason =
-        crate::stockpile::upgrade_shortage::<String>(state, player, unit.kind, newest)?;
+        crate::stockpile::upgrade_shortage::<String>(state, player, unit.kind, newest, rows)?;
     let headline = supply_headline(&reason);
     let candidates = crate::industry::upgrade_supply_needs(rules, to, newest);
     let fallback_candidates = crate::industry::upgrade_supply_needs(rules, unit.kind, newest);
@@ -510,7 +512,7 @@ pub fn check_upgrade(
         return Err(format!("upgrade costs {cost} Gold, you have {gold}"));
     }
     if let Some(reason) =
-        crate::stockpile::upgrade_shortage::<String>(state, player, u.kind, to)
+        crate::stockpile::upgrade_shortage::<String>(state, player, u.kind, to, None)
     {
         return Err(format!(
             "upgrading to {}: {}",

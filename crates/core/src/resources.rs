@@ -517,7 +517,13 @@ pub(crate) fn deposit_row(state: &GameState, p: PlayerId, deposit: &Deposit) -> 
     };
     (
         format!("{place}{suffix}"),
-        deposit_supply_for(rules, player.faction, &player.techs, resource, deposit.mined),
+        deposit_supply_for(
+            rules,
+            player.faction,
+            &player.techs,
+            resource,
+            deposit.mined,
+        ),
     )
 }
 

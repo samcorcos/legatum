@@ -2848,8 +2848,8 @@ pub struct PublicView {
     visible_by_team: Arc<std::sync::OnceLock<BTreeMap<TeamId, crate::bitset::BitSet>>>,
     /// Display only. The unfiltered pictures never leave the engine.
     traffic: Arc<std::sync::OnceLock<crate::caravans::Traffic>>,
-    /// Viewer-independent diplomacy facts (`coalition`, `pact_target`, near-victory teams,
-    /// resource transfers, and exportable spare supply) computed once per fixed state.
+    /// Viewer-independent diplomacy facts (`coalition`, `pact_target`, near-victory teams)
+    /// computed once per fixed state.
     diplomacy_shared: Arc<std::sync::OnceLock<crate::diplomacy::PublicDiplomacy>>,
     /// Per-player `economy::player_income` computed once in `public_view` and reused by
     /// `build_player_view` (empty for `tactical_public_view`).
@@ -3328,6 +3328,12 @@ fn build_player_view(
     // Counted against the forecast's unit total, like a build card's upkeep preview.
     let disband_saves = full.then(|| economy::disband_upkeep_saving(state, me, military_units));
     let tile_count = state.map.tiles.len();
+    // Worked out once: every card that waits for materials says how many come in.
+    let stockpiles = if lightweight {
+        Vec::new()
+    } else {
+        crate::stockpile::views(state, me)
+    };
     let mut own_city_count: usize = 0;
     let blocked_hexes: Vec<bool> = if tactical {
         Vec::new()
@@ -3564,7 +3570,7 @@ fn build_player_view(
                 || visibility::attack_revealed_to(state, team, u)
         })
         .map(|u| {
-            let mut v = unit_view(state, me, u, disband_saves, mode);
+            let mut v = unit_view(state, me, u, disband_saves, mode, Some(&stockpiles));
             if state.team_of(u.owner) != team && !is_visible(u.pos) {
                 v.occupation_lock = None;
             }
@@ -3657,6 +3663,7 @@ fn build_player_view(
                         corridor_out.get(&c.id).copied().unwrap_or(0),
                         food.get(&c.id).copied().unwrap_or_default(),
                         detail,
+                        &stockpiles,
                         cache.as_deref_mut().expect("city detail needs cache"),
                     ))
                 } else if tactical {
@@ -3964,7 +3971,7 @@ fn build_player_view(
             .collect(),
         players,
         economy: economy.into(),
-        stockpiles: crate::stockpile::views(state, me).into(),
+        stockpiles: stockpiles.into(),
         industry: industry_view,
         research: research.into(),
         army_breakdown: if full {
@@ -4156,7 +4163,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
     view.units = state
         .units
         .values()
-        .map(|u| unit_view(state, u.owner, u, None, None, BuildMode::Full))
+        .map(|u| unit_view(state, u.owner, u, None, BuildMode::Full, None))
         .collect();
     view.barbarian_camps = state
         .barbarians
@@ -4184,14 +4191,15 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
         .cities
         .values()
         .map(|c| {
-            let (gold_per_turn, forecasts, cache) =
+            let (gold_per_turn, forecasts, stockpiles, cache) =
                 owner_ctx.entry(c.owner).or_insert_with(|| {
                     let income = economy::player_income(state, c.owner);
                     let net = crate::food::net_changes(snapshot.food.clone());
                     let forecasts = forecast::forecast_cities(state, c.owner, &income, &net);
                     let mut cache = crate::yields_cache::ViewCache::default();
                     cache.begin(state);
-                    (income.gold.total, forecasts, cache)
+                    let stockpiles = crate::stockpile::views(state, c.owner);
+                    (income.gold.total, forecasts, stockpiles, cache)
                 });
             let military_units = forecasts.military_units;
             let observation = CityMemory::from(c);
@@ -4212,6 +4220,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     snapshot.corridor_out.get(&c.id).copied().unwrap_or(0),
                     snapshot.food.get(&c.id).copied().unwrap_or_default(),
                     ViewDetail::Full,
+                    stockpiles,
                     cache,
                 )),
                 state.player(c.owner).faction,
@@ -4246,6 +4255,8 @@ fn unit_view(
     // The viewer's saving for disbanding one upkeep-paying unit; None leaves it off the view.
     disband_saves: Option<i32>,
     mode: BuildMode,
+    // The owner's `PlayerView::stockpiles`, when worked out.
+    stockpiles: Option<&[crate::stockpile::StockpileView]>,
 ) -> UnitView {
     let full = mode == BuildMode::Full;
     let map_only = mode == BuildMode::Map;
@@ -4254,26 +4265,20 @@ fn unit_view(
     let own = u.owner == me;
     // The upgrade this unit takes: the most advanced researched form its supply allows.
     let plan = (own && needs_upgrades)
-        .then(|| {
-            crate::rules::units::supplied_upgrade_plan(state, u.owner, u)
-        })
+        .then(|| crate::rules::units::supplied_upgrade_plan(state, u.owner, u))
         .flatten();
     // No form can be supplied: the panel names the next one up and what it lacks.
     let plan = match plan {
-        Some(p)
-            if full
-                && !crate::rules::units::has_materials(state, u.owner, u.kind, p.0) =>
-        {
+        Some(p) if full && !crate::rules::units::has_materials(state, u.owner, u.kind, p.0) => {
             crate::rules::units::next_upgrade_step(state, u.owner, u.kind)
         }
         plan => plan,
     };
     let upgrade_supply_blocker = plan.as_ref().and_then(|plan| {
         if full {
-            crate::stockpile::upgrade_shortage::<String>(state, u.owner, u.kind, plan.0)
+            crate::stockpile::upgrade_shortage::<String>(state, u.owner, u.kind, plan.0, stockpiles)
         } else {
-            (!crate::rules::units::has_materials(state, u.owner, u.kind, plan.0))
-            .then(String::new)
+            (!crate::rules::units::has_materials(state, u.owner, u.kind, plan.0)).then(String::new)
         }
     });
     let upgrade_cost = if own && needs_upgrades {
@@ -4288,7 +4293,6 @@ fn unit_view(
     } else {
         None
     };
-    let unsupplied = crate::resources::unit_unsupplied(state, u);
     UnitView {
         id: u.id,
         owner: u.owner,
@@ -4380,7 +4384,13 @@ fn unit_view(
                 if upgrade_supply_blocker.is_some() {
                     return None;
                 }
-                crate::rules::units::upgrade_held_back(state, u.owner, u, plan.as_ref().map(|p| p.0))
+                crate::rules::units::upgrade_held_back(
+                    state,
+                    u.owner,
+                    u,
+                    plan.as_ref().map(|p| p.0),
+                    stockpiles,
+                )
             })
             .flatten(),
         upgrade_full_plan: (full && own)
@@ -4408,16 +4418,26 @@ fn unit_view(
                 let blocker = worded(
                     full,
                     || {
-                        crate::rules::siege::check_reason::<String>(state, u.owner, u.id, gold)
+                        crate::rules::siege::check_reason::<String>(
+                            state, u.owner, u.id, gold, stockpiles,
+                        )
                         .err()
                     },
                     || {
-                        crate::rules::siege::check_reason::<economy::Blocked>(state, u.owner, u.id, gold)
+                        crate::rules::siege::check_reason::<economy::Blocked>(
+                            state, u.owner, u.id, gold, stockpiles,
+                        )
                         .err()
                     },
                 );
                 let waits_for_gold = blocker.is_some()
-                    && crate::rules::siege::check_reason::<economy::Blocked>(state, u.owner, u.id, i32::MAX)
+                    && crate::rules::siege::check_reason::<economy::Blocked>(
+                        state,
+                        u.owner,
+                        u.id,
+                        i32::MAX,
+                        stockpiles,
+                    )
                     .is_ok();
                 SiegeOffer {
                     price: crate::rules::siege::price(state, u.owner, u.kind),
@@ -4488,6 +4508,7 @@ fn city_detail(
     corridor_out: i32,
     road_food: crate::food::Flow,
     detail: ViewDetail,
+    stockpiles: &[crate::stockpile::StockpileView],
     cache: &mut crate::yields_cache::ViewCache,
 ) -> CityDetail {
     let shared_food = road_food.net();
@@ -4699,6 +4720,7 @@ fn city_detail(
                 c,
                 item,
                 buy_cost,
+                Some(stockpiles),
                 &mut buy_cache,
             )
             .map_or((None, None), |(b, r)| (Some(b), Some(r)))
@@ -4708,6 +4730,7 @@ fn city_detail(
                 c,
                 item,
                 buy_cost,
+                Some(stockpiles),
                 &mut buy_cache,
             )
             .map_or((None, None), |(b, _)| (Some(b), Some(String::new())))
@@ -4768,21 +4791,12 @@ fn city_detail(
             supply_need,
             supply_needs,
             no_room: !buy_cache.has_spawn_room(state, c, item),
-            resource_blocker: (!is_producing
-                && (supply_need.is_some()
-                    || matches!(item, ProductionItem::Building { building }
-                        if data::building_predecessor(building).is_some())
-                    || (state.setup.rule_experiments.industry
-                        && (crate::industry::item_steel_need(item)
-                            || crate::industry::item_munitions_need(item)
-                            || crate::industry::item_machines_need(item)
-                            || crate::industry::item_microchips_need(item)
-                            || item == crate::industry::PLANT))))
+            resource_blocker: (!is_producing)
                 .then(|| {
                     worded(
                         full,
-                        || crate::stockpile::start_check(state, c, item),
-                        || crate::stockpile::start_check(state, c, item),
+                        || crate::stockpile::start_check_with(state, c, item, Some(stockpiles)),
+                        || crate::stockpile::start_check_with(state, c, item, Some(stockpiles)),
                     )
                 })
                 .flatten(),
