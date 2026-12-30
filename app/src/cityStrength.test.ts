@@ -64,7 +64,7 @@ it('adds up to the strength the engine shows, in every era, with and without Wal
 it.each<[string, RuleSwitches & Record<string, unknown>, boolean, [string, number][]]>([
   ['a small city without Walls', { frontier_cities: true }, false, [['City', 10], ['1 population', 2], ['Small city without Walls', -12]]],
   ['stronger Walls', { wall_masonry: true }, true, [['City', 10], ['1 population', 2], ['Alpine Redoubt', 15], ['Stronger Walls', 8]]],
-  ['ordinary Walls for the Swiss', { faction_rules_off: ['swiss_redoubt'] }, true, [['City', 10], ['1 population', 2], ['Walls', 10]]],
+  ['the Swiss Walls without their bonus', { faction_rules_off: ['swiss_redoubt'] }, true, [['City', 10], ['1 population', 2], ['Alpine Redoubt', 10]]],
 ])('adds up under a rule experiment: %s', async (_, rule_experiments, walls, parts) => {
   const client = new FixtureClient();
   const setup = makeStandardSetup('99124', 'Switzerland', 'Mongols', 'Ada', 'Bo');
