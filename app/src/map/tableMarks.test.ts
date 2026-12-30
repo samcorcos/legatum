@@ -97,15 +97,42 @@ describe('a unit\'s badge', () => {
   it('lets a Keshig shoot over his horse\'s head, and from the deck afloat like everyone else', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Cataphract' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
     expect(shotStart(v, at, 'Mongols')).toEqual({ reach: 15, side: -3, high: 38.5, tail: true });
-    expect(shotStart(v, at, 'Rome')).toEqual(usual);
+    expect(shotStart(v, at, 'Rome').strike).toBe('thrust');
     expect(shotStart(v, { ...at, kind: 'CompositeArcher' }, 'Mongols')).toEqual(usual);
     v.tiles[21].terrain = 'Coast';
     expect(shotStart(v, at, 'Mongols')).toEqual(shotStart(v, at, 'Rome'));
   });
 
+  it('brings a short hand weapon to the defender’s rim but leaves a reaching point and a gun at their measured tips', () => {
+    const from = { x: 0, y: 0 }, to = { x: 60, y: 0 };
+    const point = (reach: number, side = 0) => weaponSpot(from, { from, to }, { reach, side, strike: 'thrust' });
+    expect(point(36)).toEqual({ x: 48, y: 0 });
+    const oblique = point(30, 8);
+    expect(Math.hypot(oblique.x - to.x, oblique.y - to.y)).toBeCloseTo(12);
+    expect(point(54)).toEqual({ x: 54, y: 0 });
+    expect(weaponSpot(from, { from, to }, { reach: 30, side: 5 })).toEqual({ x: 30, y: 5 });
+  });
+
   it.each([
     ['crossbowman', 'Crossbowman', 'Rome', true], ['arquebusier', 'Arquebusier', 'Rome', true], ['musketman', 'Musketman', 'Rome', true],
-    ['rifleman', 'Rifleman', 'Rome', true], ['trench-infantry', 'TrenchInfantry', 'Rome', true], ['cavalry', 'Cavalry', 'Russia', 30],
+    ['rifleman', 'Rifleman', 'Rome', true],
+    ['scout', 'Scout', 'Rome', 20],
+    ['foot', 'Spearman', 'Rome', 19],
+    ['barbarian-spearman', 'Spearman', 'Rome', 19],
+    ['spartan-hoplite', 'Spearman', 'Sparta', 19],
+    ['eagle-warrior', 'Spearman', 'Aztecs', 19],
+    ['phalangite', 'Phalangite', 'Russia', 19],
+    ['legionary', 'Phalangite', 'Rome', 19],
+    ['gaesatae', 'Phalangite', 'Celts', 19],
+    ['pikeman', 'Pikeman', 'Rome', 19],
+    ['reislaufer', 'Pikeman', 'Switzerland', 19],
+    ['tagmatic-soldier', 'Pikeman', 'Byzantium', 19],
+    ['horseman', 'Horseman', 'Rome', 30],
+    ['cataphract', 'Cataphract', 'Rome', 30],
+    ['rider', 'Knight', 'Rome', 26],
+    ['elephant', 'Knight', 'India', 34],
+    ['cavalry', 'Cavalry', 'Russia', 30],
+    ['trench-infantry', 'TrenchInfantry', 'Rome', 19],
     ['gun', 'FieldCannon', 'Rome', true], ['howitzer', 'Howitzer', 'Rome', true], ['artillery', 'Artillery', 'Rome', true],
     ['tank', 'Tank', 'Rome', 3], ['panzer', 'Tank', 'Germany', 3], ['main-battle-tank', 'MainBattleTank', 'Rome', 3], ['autonomous-armour', 'AutonomousArmour', 'Rome', 3],
     ['rockets', 'RocketArtillery', 'Rome', false], ['chariot', 'Archer', 'Egypt', false], ['keshig', 'Cataphract', 'Mongols', false], ['walker', 'HunterKiller', 'Rome', 3],
@@ -125,9 +152,9 @@ describe('a unit\'s badge', () => {
       }
       return { ahead: to[1]!, right: -to[0]!, up: to[2]!, bone: skin[k * 8]! };
     }).filter((_, i) => own(i));
-    const v = view([{ pos: { q: 1, r: 1 }, kind }]), { reach, side, high } = shotStart(v, v.units[0], faction);
+    const v = view([{ pos: { q: 1, r: 1 }, kind, owner: pack === 'barbarian-spearman' ? 255 : 0 }]), { reach, side, high } = shotStart(v, v.units[0], faction);
     const off = (c: Omit<typeof corners[number], 'bone'>) => Math.hypot(c.ahead - reach, c.right - side, c.up - high);
-    // A number is the gun's bone, where the stone or the Hunter-Killer's feet reach as far as the gun: the middle of the muzzle's rim, where that bone ends.
+    // A number is the weapon's bone, where the stone or the Hunter-Killer's feet reach as far as the gun: the middle of the muzzle's rim, where that bone ends.
     const gun = corners.filter((c) => c.bone === barrel), end = Math.max(...gun.map((c) => c.ahead)), rim = gun.filter((c) => c.ahead > end - 0.2);
     const middle = (of: (c: typeof corners[number]) => number) => (Math.max(...rim.map(of)) + Math.min(...rim.map(of))) / 2;
     const tip = typeof barrel === 'number' ? { ahead: end, right: middle((c) => c.right), up: middle((c) => c.up) }
