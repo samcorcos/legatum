@@ -919,6 +919,16 @@ pub fn wonder_blocker(
     })
 }
 
+/// Static eligibility for technology cards and starting technology grants.
+pub(crate) fn wonder_slots(faction: Faction, building: BuildingKind) -> impl Iterator<Item = Slot> {
+    Slot::all().filter(move |slot| {
+        slot.mission(faction)
+            .deeds
+            .iter()
+            .any(|d| matches!(d, Deed::Wonder(which) if which.is_none_or(|b| b == building)))
+    })
+}
+
 /// `wonder_blocker` over any source of what is under way in the city (`legatum_client` projects
 /// its own).
 pub fn wonder_verdict(
@@ -927,18 +937,11 @@ pub fn wonder_verdict(
     mut under_way_here: impl FnMut(Slot) -> bool,
 ) -> Option<String> {
     let mut asked = None;
-    for slot in Slot::all() {
-        let mission = slot.mission(faction);
-        for deed in mission.deeds {
-            if let Deed::Wonder(which) = deed
-                && which.is_none_or(|b| b == building)
-            {
-                if under_way_here(slot) {
-                    return None;
-                }
-                asked = Some(mission.name);
-            }
+    for slot in wonder_slots(faction, building) {
+        if under_way_here(slot) {
+            return None;
         }
+        asked = Some(slot.mission(faction).name);
     }
     Some(match asked {
         Some(name) => format!("Begin the mission “{name}” in this city first"),

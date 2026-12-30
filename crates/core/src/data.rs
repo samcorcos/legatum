@@ -1297,7 +1297,7 @@ fn tech_card_effects_for_rules(
     let no_horses = faction == Faction::Aztecs && !off.contains(FactionRule::AztecsNoHorses);
     let no_production = faction == Faction::Egypt && !off.contains(FactionRule::EgyptNile);
     let no_gold = no_gold_rules(off, faction);
-    let effects: Vec<&'static str> = tech_card_effect_list(rules, tech)
+    let mut effects: Vec<&'static str> = tech_card_effect_list(rules, tech)
         .iter()
         .filter(|(_, effect)| !no_horses || *effect != CardEffect::HorseUpgrade)
         .filter(|(_, effect)| !no_production || *effect != CardEffect::Production)
@@ -1312,6 +1312,13 @@ fn tech_card_effects_for_rules(
             label => label,
         })
         .collect();
+    if no_production {
+        match tech {
+            TechId::Guilds => effects.push("+1 Gold per Market family"),
+            TechId::AssemblyLine => effects.push("+1 Gold per Bank family"),
+            _ => {}
+        }
+    }
     effects
 }
 
@@ -1378,11 +1385,8 @@ pub fn tech_has_benefit(
         })
 }
 
-/// A wonder that needs a building (`great_work_requirement`) is a benefit only to a faction that
-/// can build that building: Egypt, with no Workshop line, can never raise the Highland Park Ford
-/// Plant, so Assembly Line gives it nothing and it skips it. In `industry` mode, Egypt can build
-/// the stripped-yield Workshop line for strategic utility, so it does not skip Assembly Line.
-fn wonder_within_reach(
+/// A wonder must be possible for this people, regardless of current mission progress.
+pub(crate) fn wonder_within_reach(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
     item: ProductionItem,
@@ -1390,6 +1394,13 @@ fn wonder_within_reach(
     let ProductionItem::Building { building } = item else {
         return true;
     };
+    if is_great_work(building)
+        && crate::missions::wonder_slots(faction, building)
+            .next()
+            .is_none()
+    {
+        return false;
+    }
     great_work_requirement(building).is_none_or(|(needed, _)| {
         available_to_faction_for(
             rules,
@@ -2252,6 +2263,11 @@ pub fn building_stats_for_rules(
         (Faction::Russia, BuildingKind::Mill) if !off.contains(FactionRule::RussiaZemstvo) => {
             s.yields.food = 4;
             s.yields.production = 1;
+        }
+        (Faction::Egypt, BuildingKind::Market | BuildingKind::Bank)
+            if !off.contains(FactionRule::EgyptNile) =>
+        {
+            s.yields.gold -= 1;
         }
         (Faction::Athens, BuildingKind::Market)
             if !off.contains(FactionRule::AthensWeakMarkets) =>
