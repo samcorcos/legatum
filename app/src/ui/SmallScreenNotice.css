@@ -4,6 +4,7 @@
   /* An open dialog sits above any z-index, so everything else is hidden, not covered. */
   body :not(.small-screen, .small-screen *) { visibility: hidden !important; }
   .small-screen {
+    visibility: visible;
     position: fixed;
     inset: 0;
     z-index: 2147483647;
