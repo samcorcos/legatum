@@ -130,17 +130,11 @@ pub fn pillage_gain(unit: &UnitView) -> Option<String> {
 /// TS `shortBlocker`: a refusal cut to the few words that fit under a button.
 pub fn short_blocker(why: &str) -> String {
     if let Some(rest) = why.strip_prefix("Needs ") {
-        let end = rest.find(['(', '.']).unwrap_or(rest.len());
+        let end = rest.find(['(', '.', ':']).unwrap_or(rest.len());
         let what = rest[..end].trim_end();
         if !what.is_empty() {
             return format!("Needs {what}");
         }
-    }
-    if let Some(rest) = why.strip_prefix("No ")
-        && let Some(word) = rest.split_whitespace().next()
-        && rest[word.len()..].starts_with(" to spare")
-    {
-        return format!("No spare {word}");
     }
     // The core's upgrade refusals: "Upgrading to Pikeman: needs 10 Iron: ...".
     if let Some(k) = why.find(": needs ") {
@@ -537,8 +531,8 @@ mod tests {
         assert_eq!(short_blocker("Needs Gunpowder"), "Needs Gunpowder");
         assert_eq!(short_blocker("Needs 80 Gold (20 on hand)"), "Needs 80 Gold");
         assert_eq!(
-            short_blocker("No Iron to spare after your queued orders."),
-            "No spare Iron"
+            short_blocker("Needs 10 Iron: you have 4. +3 a turn, ready in 2 turns."),
+            "Needs 10 Iron"
         );
         assert_eq!(
             short_blocker("Units upgrade only in your territory"),
@@ -552,9 +546,9 @@ mod tests {
         // The core's upgrade refusal names what is missing.
         assert_eq!(
             short_blocker(
-                "Upgrading to Phalangite: needs Iron: Iron Working reveals Iron on the map."
+                "Upgrading to Phalangite: needs 10 Iron: you have 0. Iron Working reveals Iron on the map."
             ),
-            "Needs Iron"
+            "Needs 10 Iron"
         );
     }
 
@@ -574,12 +568,8 @@ mod tests {
                 "Siege can be added only in your territory.",
             ),
             (
-                "upgrading to Phalangite: Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.",
+                "upgrading to Phalangite: needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.",
                 "Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.",
-            ),
-            (
-                "Upgrading to Phalangite: needs Iron: Iron Working reveals Iron on the map",
-                "Needs Iron: Iron Working reveals Iron on the map.",
             ),
             (
                 "Upgrade costs 60 Gold, you have 10.",

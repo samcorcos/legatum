@@ -4196,7 +4196,6 @@ mod tests {
         use crate::tests::{city, game_with, hex, stock};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
-        use legatum_core::resources::Resource;
         use legatum_core::state::{Aircraft, BankedProduction};
         use legatum_core::validation::check_state;
         use legatum_core::{

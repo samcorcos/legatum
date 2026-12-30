@@ -102,7 +102,7 @@ pub struct BuildNow {
     pub head: &'static str,
     /// "To +20% health": what a Walls upgrade brings the Walls to, when the queue holds more of them.
     pub level: Option<String>,
-    /// "3 turns · done turn 12", "Needs Iron".
+    /// "3 turns · done turn 12", "Needs 10 Iron".
     pub line: String,
     /// Progress, in the yield `art.price` names.
     pub stored: i32,
@@ -122,7 +122,7 @@ pub struct QueuedBuild {
     pub index: usize,
     pub item: ProductionItem,
     pub name: String,
-    /// "Done turn 24", "Needs Iron".
+    /// "Done turn 24", "Needs 10 Iron".
     pub note: String,
     /// It can't be built any more, and blocks every other change until it is out.
     pub stale: bool,

@@ -121,7 +121,7 @@ pub struct KindChip {
 pub struct Term {
     /// "gold", "gpt", "food", or the resource ("Iron").
     pub key: String,
-    /// "Gold", "Gold a turn" (its forecast says for how long), "Iron, 30 turns".
+    /// "Gold", "Gold a turn" (its forecast says for how long), "Iron".
     pub unit: String,
     pub value: i32,
     pub max: i32,
@@ -205,7 +205,7 @@ fn definition(kind: TreatyKind) -> String {
         ),
         TreatyKind::Alliance => "Allies defend each other at once, and each ally chooses whether to join the other\u{2019}s wars. They share sight and can cross each other\u{2019}s borders.".into(),
         TreatyKind::OpenBorders => "Your units may enter each other\u{2019}s land. Either side can close the borders for free.".into(),
-        TreatyKind::Trade => "Trade needs a road. Exchange Gold now, or trade Gold, Food or strategic resources for 30 turns.".into(),
+        TreatyKind::Trade => "Trade needs a road. Give Gold or strategic resources at once, or Gold or Food for 30 turns.".into(),
     }
 }
 

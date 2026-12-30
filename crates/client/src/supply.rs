@@ -287,6 +287,9 @@ mod tests {
         city(&mut s, 0, hex(2, 2));
         s.setup.industry = true;
         legatum_core::industry::rules(&mut s.setup.rule_experiments);
+        // The fixture was dealt a Standard start, which knows Industry's own technologies.
+        let techs = &mut s.player_mut(PlayerId(0)).techs;
+        techs.remove(&TechId::Semiconductors);
         let kinds = |s: &GameState| -> Vec<SupplyKind> {
             let tips = stockpile_tips(&view_of(s.clone(), 0), &[], &[]);
             tips.iter().map(|t| t.chip.kind).collect()

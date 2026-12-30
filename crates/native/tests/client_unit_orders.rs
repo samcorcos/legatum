@@ -229,7 +229,7 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     let steps = upgrade["steps"].as_array().unwrap();
     let total: i64 = steps.iter().map(|p| p["amount"].as_i64().unwrap()).sum();
     assert_eq!(upgrade["price"], format!("{total} Gold"));
-    assert_eq!(upgrade["uses"], "Uses 1 Iron");
+    assert_eq!(upgrade["uses"], "Costs 10 Iron");
     assert_eq!(page["call"]["key"], "upgrade");
     // The call is not listed again; what did not fit the tray is.
     let listed = |page: &Value| -> Vec<String> {
@@ -276,7 +276,7 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     );
     assert_eq!(
         siege["sub"],
-        "Full damage to Walls up to level I · Uses 1 Iron"
+        "Full damage to Walls up to level I · Costs 10 Iron"
     );
     assert!(page["call"].is_null());
     // Said in the upgrade's own words above, so it is no row.
