@@ -58,7 +58,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Better soil lies over the mountains. Take it, and make its people feed your army.",
                 history: "Sparta conquered the Messenians and turned them into helots, bound to land they no longer owned. The Spartan poet Tyrtaeus said they carried half their crop to their masters, like donkeys worn out by heavy loads.",
                 site: &[Frontier(5)],
-                deeds: &[Conquer(1), Veterans { level: 2, units: 2 }],
+                deeds: &[Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken }, Veterans { level: 2, units: 2 }],
                 prize: Prize::Building { building: Mill },
             },
         ],
@@ -134,7 +134,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The men are away and troop ships are in the bay. Pick up whatever is sharp.",
                 history: "In 1826 an Egyptian army tried to crush Mani, south of Sparta. While the men of Mani held a wall at Verga, it landed troops at Diros. Greek accounts say women left the harvest and attacked them with sickles.",
                 site: &[Provincial, Coastal],
-                deeds: &[Fortify(1), Repel(4)],
+                deeds: &[Fortify(1), Rout { units: 4, by: None, place: Place::Home }],
                 prize: Prize::Units {
                     unit: UnitKind::Infantry,
                     count: 1,
@@ -178,7 +178,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "People you once held down built walls to keep you out. Now help their city stand.",
                 history: "Thebes broke Sparta’s army, then built the walled city of Messene in 369 BC for Messenians who had been helots. It ended Spartan rule over them. Since 1986 archaeologists have uncovered its theatre, stadium and mighty walls.",
                 site: &[Conquered],
-                deeds: &[Fortify(2), Repel(3), Grow(3)],
+                deeds: &[Fortify(2), Rout { units: 3, by: None, place: Place::Home }, Grow(3)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },

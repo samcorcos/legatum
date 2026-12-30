@@ -70,7 +70,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Turn the fortune tellers out of camp, then take the army to somebody else’s land.",
                 history: "At Numantia in Spain, Scipio found his army so slack that he threw out the traders and fortune tellers, banned beds and slept on straw himself.",
                 site: &[Distant(5)],
-                deeds: &[Build(Forge), Repel(2), Raid(2)],
+                deeds: &[Build(Forge), Rout { units: 2, by: None, place: Place::Home }, Raid(2)],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
                     count: 1,
@@ -128,7 +128,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "Roman horsemen swam beside their mounts to Mona, now Anglesey in Wales. On the shore women in black waved torches and druids cursed, and the soldiers froze with fear. They won, and were cutting down sacred groves when news came of Boudica’s revolt.",
                 site: &[Distant(6)],
                 deeds: &[
-                    Conquer(1),
+                    Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken },
                     Muster {
                         class: Mounted,
                         units: 2,

@@ -13,7 +13,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "Gauls captured Rome around 387 BC. Livy says that when the Romans complained of false weights for their ransom, the chief Brennus threw his sword onto the scale and said: “Woe to the vanquished.” The scene may be legend.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Conquer(1),
+                    Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken },
                     Muster {
                         class: Melee,
                         units: 3,
@@ -110,7 +110,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The landlord took your grazing. Stop paying rent, and send his police home.",
                 history: "Crofters at the Braes, on the Isle of Skye, had lost their grazing on Ben Lee, so they stopped paying rent. In April 1882 women and men threw stones at police brought from Glasgow. They got the hill back, but had to pay for it.",
                 site: &[Frontier(5)],
-                deeds: &[Raid(3), Repel(2)],
+                deeds: &[Raid(3), Rout { units: 2, by: None, place: Place::Home }],
                 prize: Prize::Units {
                     unit: Howitzer,
                     count: 1,

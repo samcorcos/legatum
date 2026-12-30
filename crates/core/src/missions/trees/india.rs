@@ -96,7 +96,7 @@ pub(super) const TREE: Tree = Tree {
                         class: Ranged,
                         units: 3,
                     },
-                    Conquer(1),
+                    Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::FieldCannon,

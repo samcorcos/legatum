@@ -35,7 +35,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Build a fort at the frontier, and nobody comes near without your knowing.",
                 history: "From forts on the upper Nile, officers wrote to Thebes about everyone who came near. One patrol reported the tracks of 32 men and three donkeys at the edge of the desert.",
                 site: &[Frontier(4)],
-                deeds: &[Fortify(0), Repel(2)],
+                deeds: &[Fortify(0), Rout { units: 2, by: None, place: Place::Home }],
                 prize: Prize::Units {
                     unit: UnitKind::Cataphract,
                     count: 2,
@@ -169,7 +169,7 @@ pub(super) const TREE: Tree = Tree {
                         class: Melee,
                         units: 3,
                     },
-                    Conquer(1),
+                    Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::MechanisedInfantry,

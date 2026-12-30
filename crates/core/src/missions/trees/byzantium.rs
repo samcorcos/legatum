@@ -62,7 +62,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Win the strong city on the border. Then pay for its guard, as the emperor did not.",
                 history: "In 1045 the emperor invited King Gagik to Constantinople and made him give up Ani, his Armenian capital. Later the emperor made the frontier militia pay taxes instead of serving. In 1064 the Seljuks took the city.",
                 site: &[Frontier(5)],
-                deeds: &[Conquer(1), Fortify(1), Garrison { units: 3, turns: 8 }],
+                deeds: &[Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken }, Fortify(1), Garrison { units: 3, turns: 8 }],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
                     count: 1,

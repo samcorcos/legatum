@@ -41,7 +41,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your riders can take a city but not build one. Bring back the people who can.",
                 history: "Mongol forces massacred inhabitants of Bukhara and Samarkand during their conquest of Central Asia. In conquered towns they often singled out craftsmen for forced removal to the capital.",
                 site: &[Capital],
-                deeds: &[Conquer(1), Work(Science, 7)],
+                deeds: &[Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken }, Work(Science, 7)],
                 prize: Prize::Building { building: Forge },
             },
         ],
@@ -103,7 +103,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "In June 1921 Mongolian revolutionaries and the Red Army beat back an attack by the warlord Baron Ungern at Kyakhta. In July they entered Urga, now Ulaanbaatar, without a fight.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Repel(2),
+                    Rout { units: 2, by: None, place: Place::Home },
                     Raid(3),
                     Muster {
                         class: Melee,

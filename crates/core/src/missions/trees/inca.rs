@@ -155,7 +155,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You work the landlord’s fields for nothing. Stop working, and then take the fields.",
                 history: "In the valleys around old Vilcabamba, landlords forbade their tenants to speak Quechua, wear shoes or build in adobe. From 1958 the tenants’ unions held strikes, and then took over the land.",
                 site: &[Frontier(5)],
-                deeds: &[Conquer(1), Improve(Farm, 4), Grow(4)],
+                deeds: &[Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken }, Improve(Farm, 4), Grow(4)],
                 prize: Prize::Units {
                     unit: UnitKind::Tank,
                     count: 1,

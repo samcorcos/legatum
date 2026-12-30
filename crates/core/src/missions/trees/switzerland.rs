@@ -93,7 +93,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Win quickly and spare the losers, so the country can live together again.",
                 history: "In 1847 General Guillaume Henri Dufour forced Fribourg to surrender before federal troops advanced on Lucerne. He urged restraint during the Swiss civil war. Soldiers did very little looting.",
                 site: &[Frontier(4)],
-                deeds: &[Conquer(1), Veterans { level: 1, units: 3 }, Fortify(1)],
+                deeds: &[Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken }, Veterans { level: 1, units: 3 }, Fortify(1)],
                 prize: Prize::Units {
                     unit: Rifleman,
                     count: 2,

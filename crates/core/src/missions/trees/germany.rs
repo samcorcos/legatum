@@ -38,7 +38,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1362 Lübeck lost to Denmark at Helsingborg and beheaded its mayor for it. Seven years later another mayor, Brun Warendorp, besieged the castle there and died during the campaign. It surrendered that September, and Denmark made peace the next year.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Conquer(1),
+                    Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken },
                     Muster {
                         class: Ranged,
                         units: 2,
@@ -71,7 +71,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Clean water keeps a border town alive in a siege. Build the pumps, then guard them.",
                 history: "Augsburg used its river to drive pumps, which raised clean spring water into towers for the city. Two of them were built on top of old defence towers. By 1545 it kept the river water and the spring water apart.",
                 site: &[Frontier(5)],
-                deeds: &[Build(Forge), Improve(Farm, 2), Repel(2)],
+                deeds: &[Build(Forge), Improve(Farm, 2), Rout { units: 2, by: None, place: Place::Home }],
                 prize: Prize::Building { building: Bank },
             },
         ],

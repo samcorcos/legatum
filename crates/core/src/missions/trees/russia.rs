@@ -46,7 +46,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "Ivan the Terrible wanted the Tatar city of Kazan and needed a base beside it. In 1551 the parts of a whole fortress were made far upriver at Uglich and floated down the Volga. It stood in four weeks, and Kazan fell the next year.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Conquer(1),
+                    Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken },
                     Muster {
                         class: Ranged,
                         units: 2,
@@ -78,7 +78,7 @@ pub(super) const TREE: Tree = Tree {
                         class: Mounted,
                         units: 3,
                     },
-                    Repel(2),
+                    Rout { units: 2, by: None, place: Place::Home },
                     Raid(2),
                 ],
                 prize: Prize::Units {
@@ -150,7 +150,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Do not give up another street. Stay so close that their bombers cannot strike.",
                 history: "At Stalingrad in 1942 the Soviet general Chuikov kept his men so close to the Germans that German aircraft risked hitting their own side. Soldiers fought over single houses while civilians hid in the cellars. German bombing may have killed 40,000 people in the city.",
                 site: &[Frontier(5)],
-                deeds: &[Repel(4), Fortify(2), Veterans { level: 2, units: 2 }],
+                deeds: &[Rout { units: 4, by: None, place: Place::Home }, Fortify(2), Veterans { level: 2, units: 2 }],
                 prize: Prize::Gold { amount: 1000 },
             },
         ],

@@ -71,7 +71,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They have cut the water and they outnumber you. Make them pay for every bridge.",
                 history: "In 1521 the Spaniards and many thousands of Indigenous allies cut the aqueduct to Tenochtitlan, a city already struck by smallpox. People drank from the salt lake and ate lizards and leather. The city held for about three months.",
                 site: &[Frontier(5)],
-                deeds: &[Fortify(2), Garrison { units: 4, turns: 8 }, Repel(4)],
+                deeds: &[Fortify(2), Garrison { units: 4, turns: 8 }, Rout { units: 4, by: None, place: Place::Home }],
                 prize: Prize::Units {
                     unit: UnitKind::Arquebusier,
                     count: 1,
@@ -98,7 +98,7 @@ pub(super) const TREE: Tree = Tree {
                         class: Melee,
                         units: 4,
                     },
-                    Repel(3),
+                    Rout { units: 3, by: None, place: Place::Home },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,

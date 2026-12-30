@@ -49,7 +49,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 427 BC Athens voted to kill every man in rebel Mytilene, then changed its mind. A second ship chased the first, its crew eating at the oars, and arrived just in time. Athens still executed more than a thousand prisoners.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Conquer(1),
+                    Take { aim: Aim::Nearest, cities: 1, terms: Terms::Taken },
                     Muster {
                         class: Ranged,
                         units: 3,
@@ -155,7 +155,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Build a radio the soldiers cannot silence, and hold the gates while it speaks.",
                 history: "In November 1973 students at the Athens Polytechnic built a radio transmitter and called for help against the military junta. A tank broke down their gate. A later study named 24 dead, struck down in streets and homes across the city.",
                 site: &[Provincial],
-                deeds: &[Build(ResearchLab), Repel(3), Grow(3)],
+                deeds: &[Build(ResearchLab), Rout { units: 3, by: None, place: Place::Home }, Grow(3)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },

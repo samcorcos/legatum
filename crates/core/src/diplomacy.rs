@@ -3355,6 +3355,9 @@ fn resolve_boundary_pass(
                         promised.extend(&s.cities);
                     }
                     let ended = make_peace(&mut d, p.from, p.to, effective_turn);
+                    if let Some((_, to, amount)) = deal {
+                        crate::missions::tribute(after, to, amount);
+                    }
                     let res_terms = p.resources.clone();
                     let proposer = p.proposer;
                     events.push(Event::ProposalAccepted {
