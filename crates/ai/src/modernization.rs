@@ -1,7 +1,7 @@
 //! Refit and replacement investments, using the Strongest Army square and only known foes.
 use crate::{composition, scripted::Planner};
 use legatum_core::view::UnitView;
-use legatum_core::{Faction, Hex, Order, UnitKind, army, combat, data, resources};
+use legatum_core::{Faction, Hex, Order, UnitKind, army, combat, data};
 
 /// A unit this close to a home city with an at-war enemy unit this close to it is defending,
 /// not part of a strike.

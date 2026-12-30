@@ -3,11 +3,12 @@
 
 use legatum_core::diplomacy::RelationState;
 use legatum_core::game;
+use legatum_core::industry::SupplyKind;
 use legatum_core::landmarks::Landmark;
 use legatum_core::orders::Order;
-use legatum_core::resources::{self, Resource};
 use legatum_core::rules;
 use legatum_core::state::{CityMemory, TileMemory};
+use legatum_core::stockpile;
 use legatum_core::types::{
     BuildingKind, Faction, PlayerId, ProductionItem, TeamId, TechId, Terrain, UnitKind,
 };
@@ -920,7 +921,17 @@ fn vec_env_determinism_reset_seat_mode_refresh_and_rayon_counts() {
     );
 }
 
-fn setup_iron_supply_state(
+fn set_iron(state: &mut legatum_core::state::GameState, p: PlayerId, held: i32) {
+    state.player_mut(p).stock.insert(SupplyKind::Iron, held);
+}
+
+fn free_iron(state: &legatum_core::state::GameState, p: PlayerId) -> i32 {
+    stockpile::free(state, p, SupplyKind::Iron, None)
+}
+
+/// Athens holding Iron for one use, with the technologies for the Classical and Medieval things
+/// that need it.
+fn setup_iron_stock_state(
     seed: u64,
     add_second_city: bool,
 ) -> (
@@ -930,7 +941,7 @@ fn setup_iron_supply_state(
     Option<legatum_core::types::CityId>,
 ) {
     let mut setup = six_player_setup(seed, 48, 32, Some(100));
-    // Athens has standard gold purchases, standard building rules, and 1x deposit supply.
+    // Athens has standard gold purchases and standard building rules.
     setup.players[0].faction = Faction::Athens;
     let mut state = game::new_game(&setup);
     let p0 = PlayerId(0);
@@ -954,28 +965,7 @@ fn setup_iron_supply_state(
     let city_a = state.capital_of(p0).expect("p0 capital").id;
     let city_a_pos = state.cities[&city_a].pos;
     state.cities.get_mut(&city_a).expect("city_a").producing = None;
-
-    // Clear all owned Iron deposits, then place exactly one unmined non-center Iron tile
-    // (supplies SUPPLY_PER_DEPOSIT = 2 Iron).
-    for tile in &mut state.map.tiles {
-        if tile.owner == Some(p0) && tile.resource == Some(Resource::Iron) {
-            tile.resource = None;
-        }
-    }
-    let deposit_hex = (0..6)
-        .map(|d| city_a_pos.neighbor(d))
-        .find(|&h| state.map.get(h).is_some_and(|t| t.terrain.is_land()))
-        .expect("land neighbor for Iron deposit");
-    let deposit_idx = state.map.index(deposit_hex).expect("deposit idx");
-    {
-        let tile = &mut state.map.tiles[deposit_idx];
-        tile.owner = Some(p0);
-        tile.city = Some(city_a);
-        tile.resource = Some(Resource::Iron);
-        tile.improved = false;
-        tile.terrain_improvement = None;
-        tile.pillaged = false;
-    }
+    set_iron(&mut state, p0, stockpile::COST);
 
     let city_b = if add_second_city {
         let pos_b = (0..state.map.tiles.len())
@@ -1007,7 +997,6 @@ fn setup_iron_supply_state(
         None
     };
 
-    assert_eq!(resources::supplied(&state, p0, Resource::Iron), 2);
     (state, p0, city_a, city_b)
 }
 
@@ -1059,21 +1048,11 @@ fn make_forge_only_buyable_building(
 }
 
 #[test]
-fn city_reserved_supply_reuse_and_exhaustion_match_core_validation() {
-    let (mut state, p0, city_a, _) = setup_iron_supply_state(1001, false);
+fn set_aside_iron_reuse_and_exhaustion_match_core_validation() {
+    let (mut state, p0, city_a, _) = setup_iron_stock_state(1001, false);
     let city_a_pos = state.cities[&city_a].pos;
 
-    // Consume 1 of the 2 Iron with an existing Phalangite -> 1 Iron remains before reservations.
-    let spawn_hex = (0..state.map.tiles.len())
-        .map(|i| state.map.hex_at(i))
-        .find(|&h| {
-            h.distance(city_a_pos) >= 3
-                && state.tile_move_cost_for(p0, h).is_some()
-                && !state.units.values().any(|u| u.pos == h)
-        })
-        .expect("far passable hex");
-    game::spawn_unit(&mut state, p0, UnitKind::Phalangite, spawn_hex);
-    assert_eq!(resources::spare(&state, p0, Resource::Iron, None), 1);
+    assert_eq!(free_iron(&state, p0), stockpile::COST);
 
     let pikeman = ProductionItem::Unit {
         unit: UnitKind::Pikeman,
@@ -1088,34 +1067,34 @@ fn city_reserved_supply_reuse_and_exhaustion_match_core_validation() {
         building: BuildingKind::Forge,
     };
 
-    // 1a. Single-city BuyItem reusing its own already-reserved Iron supply (spare(None) == 0,
-    // spare(Some(city_a)) == 1). Core allows this; decoder must emit BuyItem and pass validation.
+    // 1a. A bought unit pays beside the build in progress, so the Iron a Pikeman build set aside
+    // can't buy another Pikeman. Iron for a second one can.
     state.cities.get_mut(&city_a).expect("city_a").producing = Some(pikeman);
-    assert_eq!(resources::spare(&state, p0, Resource::Iron, None), 0);
-    assert_eq!(
-        resources::spare(&state, p0, Resource::Iron, Some(city_a)),
-        1
-    );
-    let masks = compute_action_masks(&state, p0);
-    assert_eq!(
-        masks.cities[0][7], 1,
-        "buying actively-produced Pikeman reusing city's own reserved Iron must be legal"
-    );
+    let buy_pikeman = Order::BuyItem {
+        city: city_a,
+        item: pikeman,
+    };
     let mut act = PlayerAction::default();
     act.cities[0] = 7;
-    let orders = decode_orders(&state, p0, &act);
-    assert!(
-        orders.contains(&Order::BuyItem {
-            city: city_a,
-            item: pikeman,
-        }),
-        "decoder must emit BuyItem reusing city's own reserved Iron, got: {orders:?}"
-    );
-    let errs = rules::validate_orders(&state, p0, &orders);
-    assert!(errs.is_empty(), "core validation errors: {errs:?}");
+    for (held, buys) in [(stockpile::COST, false), (2 * stockpile::COST, true)] {
+        set_iron(&mut state, p0, held);
+        let orders = decode_orders(&state, p0, &act);
+        assert_eq!(
+            orders.contains(&buy_pikeman),
+            buys,
+            "{held} Iron with a Pikeman in progress: {orders:?}"
+        );
+        let errs = rules::validate_orders(&state, p0, &orders);
+        assert!(errs.is_empty(), "core validation errors: {errs:?}");
+        assert_eq!(
+            rules::validate_orders(&state, p0, std::slice::from_ref(&buy_pikeman)).is_empty(),
+            buys
+        );
+    }
+    set_iron(&mut state, p0, stockpile::COST);
 
     // 1b. Single-city SetProduction switching from one Iron build (Phalangite) to another Iron
-    // build (Pikeman / CompositeArcher) with 0 unreserved Iron left.
+    // build (Pikeman / CompositeArcher) with no Iron left over.
     state.cities.get_mut(&city_a).expect("city_a").producing = Some(phalangite);
     for (choice, expected_item) in [(1, pikeman), (2, composite)] {
         let mut switch_act = PlayerAction::default();
@@ -1126,7 +1105,7 @@ fn city_reserved_supply_reuse_and_exhaustion_match_core_validation() {
                 city: city_a,
                 item: expected_item,
             }),
-            "choice {choice} must switch using city's own Iron reservation, got: {switch_orders:?}"
+            "choice {choice} must switch using the Iron the city set aside, got: {switch_orders:?}"
         );
         let switch_errs = rules::validate_orders(&state, p0, &switch_orders);
         assert!(
@@ -1135,7 +1114,7 @@ fn city_reserved_supply_reuse_and_exhaustion_match_core_validation() {
         );
     }
 
-    // 1c. Single-city BuyItem reusing its own reserved Iron on an actively-produced Forge.
+    // 1c. Buying the Forge in progress uses the Iron it set aside.
     let mut bldg_state = state.clone();
     make_forge_only_buyable_building(&mut bldg_state, city_a);
     bldg_state
@@ -1144,11 +1123,11 @@ fn city_reserved_supply_reuse_and_exhaustion_match_core_validation() {
         .expect("city_a")
         .producing = Some(forge);
     block_city_military_spawn(&mut bldg_state, p0, city_a_pos);
-    assert_eq!(resources::spare(&bldg_state, p0, Resource::Iron, None), 0);
+    assert_eq!(free_iron(&bldg_state, p0), 0);
     let bldg_masks = compute_action_masks(&bldg_state, p0);
     assert_eq!(
         bldg_masks.cities[0][7], 1,
-        "buying actively-produced Forge reusing city's own reserved Iron must be legal"
+        "buying the Forge in progress with the Iron it set aside must be legal"
     );
     let mut bldg_act = PlayerAction::default();
     bldg_act.cities[0] = 7;
@@ -1158,33 +1137,19 @@ fn city_reserved_supply_reuse_and_exhaustion_match_core_validation() {
             city: city_a,
             item: forge,
         }),
-        "decoder must emit BuyItem(Forge) reusing city's own Iron reservation, got: {bldg_orders:?}"
+        "decoder must buy the Forge with the Iron it set aside, got: {bldg_orders:?}"
     );
     assert!(rules::validate_orders(&bldg_state, p0, &bldg_orders).is_empty());
 
-    // 1d. Exhausted Iron (0 spare, no city reservation): city_mask & decode_orders must NOT emit
-    // Iron-requiring SetProduction orders (Pikeman, CompositeArcher, Forge).
-    let spawn_hex_2 = (0..state.map.tiles.len())
-        .map(|i| state.map.hex_at(i))
-        .find(|&h| {
-            h != spawn_hex
-                && h.distance(city_a_pos) >= 3
-                && state.tile_move_cost_for(p0, h).is_some()
-                && !state.units.values().any(|u| u.pos == h)
-        })
-        .expect("second far passable hex");
-    game::spawn_unit(&mut state, p0, UnitKind::Phalangite, spawn_hex_2);
+    // 1d. No Iron at all: city_mask and decode_orders must not emit orders for things that need
+    // it (Pikeman, CompositeArcher, Forge).
+    set_iron(&mut state, p0, 0);
     {
         let c = state.cities.get_mut(&city_a).expect("city_a");
         c.producing = None;
         c.population = 5;
         c.buildings.insert(BuildingKind::Workshop);
     }
-    assert_eq!(resources::spare(&state, p0, Resource::Iron, None), 0);
-    assert_eq!(
-        resources::spare(&state, p0, Resource::Iron, Some(city_a)),
-        0
-    );
     let exhausted_masks = compute_action_masks(&state, p0);
     for choice in 0..CITY_ACTIONS {
         if exhausted_masks.cities[0][choice] == 1 {
@@ -1201,8 +1166,8 @@ fn city_reserved_supply_reuse_and_exhaustion_match_core_validation() {
 }
 
 #[test]
-fn two_city_strategic_supply_contention_and_release_match_core_validation() {
-    let (mut state, p0, city_a, city_b_opt) = setup_iron_supply_state(2002, true);
+fn two_city_iron_contention_and_release_match_core_validation() {
+    let (mut state, p0, city_a, city_b_opt) = setup_iron_stock_state(2002, true);
     let city_b = city_b_opt.expect("city_b");
     let city_a_pos = state.cities[&city_a].pos;
     let city_b_pos = state.cities[&city_b].pos;
@@ -1217,20 +1182,9 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
         building: BuildingKind::Forge,
     };
 
-    // Spawn 1 existing Phalangite -> exactly 1 spare Iron left across both cities.
-    let far_hex = (0..state.map.tiles.len())
-        .map(|i| state.map.hex_at(i))
-        .find(|&h| {
-            h.distance(city_a_pos) >= 3
-                && h.distance(city_b_pos) >= 3
-                && state.tile_move_cost_for(p0, h).is_some()
-                && !state.units.values().any(|u| u.pos == h)
-        })
-        .expect("far hex for Phalangite");
-    let phal_id = game::spawn_unit(&mut state, p0, UnitKind::Phalangite, far_hex);
-    assert_eq!(resources::spare(&state, p0, Resource::Iron, None), 1);
+    assert_eq!(free_iron(&state, p0), stockpile::COST);
 
-    // 2a. Two-city simultaneous BuyItem contention with 1 spare Iron.
+    // 2a. Two-city simultaneous BuyItem contention with Iron for one use.
     {
         let mut act = PlayerAction::default();
         act.cities[0] = 7;
@@ -1241,20 +1195,20 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
                 city: city_a,
                 item: pikeman,
             }),
-            "city_a should buy Pikeman with the 1 spare Iron, got: {orders:?}"
+            "city_a should buy Pikeman with the only Iron, got: {orders:?}"
         );
         assert!(
             !orders.contains(&Order::BuyItem {
                 city: city_b,
                 item: pikeman,
             }),
-            "city_b must not also buy Iron-requiring Pikeman once supply is spent: {orders:?}"
+            "city_b must not also buy Iron-requiring Pikeman once the Iron is spent: {orders:?}"
         );
         let errs = rules::validate_orders(&state, p0, &orders);
         assert!(errs.is_empty(), "two-city buy validation errors: {errs:?}");
     }
 
-    // 2b. Two-city simultaneous SetProduction contention with 1 spare Iron.
+    // 2b. Two-city simultaneous SetProduction contention with Iron for one use.
     {
         let mut act = PlayerAction::default();
         act.cities[0] = 1;
@@ -1272,7 +1226,7 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
                 city: city_b,
                 item: pikeman,
             }),
-            "city_b must fall back to non-Iron melee when 1 spare Iron is taken: {orders:?}"
+            "city_b must fall back to non-Iron melee when the only Iron is taken: {orders:?}"
         );
         let errs = rules::validate_orders(&state, p0, &orders);
         assert!(
@@ -1281,7 +1235,7 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
         );
     }
 
-    // 2c. Mixed SetProduction + BuyItem contention (both orders) with 1 spare Iron.
+    // 2c. Mixed SetProduction + BuyItem contention (both orders) with Iron for one use.
     for (c0, c1) in [(1, 7), (7, 1)] {
         let mut act = PlayerAction::default();
         act.cities[0] = c0;
@@ -1294,13 +1248,13 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
         );
     }
 
-    // 2d. City A switches away from Pikeman to Scout, freeing its Iron reservation so City B
+    // 2d. City A switches away from Pikeman to Scout, giving back the Iron it set aside so City B
     // can start or buy Pikeman in the same turn.
     {
         let mut rel_state = state.clone();
         rel_state.cities.get_mut(&city_a).expect("city_a").producing = Some(pikeman);
         rel_state.cities.get_mut(&city_b).expect("city_b").producing = None;
-        assert_eq!(resources::spare(&rel_state, p0, Resource::Iron, None), 0);
+        assert_eq!(free_iron(&rel_state, p0), 0);
 
         // City A -> Scout (4), City B -> BuyItem (7)
         let mut buy_act = PlayerAction::default();
@@ -1335,12 +1289,11 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
         assert!(rules::validate_orders(&rel_state, p0, &prod_orders).is_empty());
     }
 
-    // 2e. Two cities BOTH producing Pikeman (total supply = 2, spare(None) = 0):
-    // Core allows city_a to buy Pikeman (keeps city_a.producing == Pikeman while adding 1 in_use),
-    // which drops spare(Some(city_b)) to 0, so city_b must NOT also buy Pikeman.
+    // 2e. Two cities both building a Pikeman, with Iron for one more: city_a buys one beside its
+    // build, and nothing is left for city_b to buy with.
     {
         let mut both_unit_state = state.clone();
-        both_unit_state.units.remove(&phal_id);
+        set_iron(&mut both_unit_state, p0, 3 * stockpile::COST);
         both_unit_state
             .cities
             .get_mut(&city_a)
@@ -1351,10 +1304,7 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
             .get_mut(&city_b)
             .expect("city_b")
             .producing = Some(pikeman);
-        assert_eq!(
-            resources::spare(&both_unit_state, p0, Resource::Iron, None),
-            0
-        );
+        assert_eq!(free_iron(&both_unit_state, p0), stockpile::COST);
 
         let mut act = PlayerAction::default();
         act.cities[0] = 7;
@@ -1369,21 +1319,20 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
                 city: city_b,
                 item: pikeman,
             }),
-            "city_b cannot also buy Pikeman because city_a's unit buy retains city_a's reservation: {orders:?}"
+            "city_b cannot also buy Pikeman because both builds keep their Iron set aside: {orders:?}"
         );
         let errs = rules::validate_orders(&both_unit_state, p0, &orders);
         assert!(
             errs.is_empty(),
-            "two-city reserved unit buy validation errors: {errs:?}"
+            "two-city unit buy validation errors: {errs:?}"
         );
     }
 
-    // 2f. Two cities BOTH producing Forge (total supply = 2, spare(None) = 0):
-    // Unlike unit purchases, buying an actively-produced building clears city_a.producing while
-    // installing the building (0 net spare change), so BOTH cities can legally buy Forge.
+    // 2f. Two cities both building a Forge: each purchase pays with the Iron its own build set
+    // aside, so both can buy with none left over.
     {
         let mut both_bldg_state = state.clone();
-        both_bldg_state.units.remove(&phal_id);
+        set_iron(&mut both_bldg_state, p0, 2 * stockpile::COST);
         for cid in [city_a, city_b] {
             make_forge_only_buyable_building(&mut both_bldg_state, cid);
             both_bldg_state
@@ -1394,10 +1343,7 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
         }
         block_city_military_spawn(&mut both_bldg_state, p0, city_a_pos);
         block_city_military_spawn(&mut both_bldg_state, p0, city_b_pos);
-        assert_eq!(
-            resources::spare(&both_bldg_state, p0, Resource::Iron, None),
-            0
-        );
+        assert_eq!(free_iron(&both_bldg_state, p0), 0);
 
         let mut act = PlayerAction::default();
         act.cities[0] = 7;
@@ -1420,7 +1366,7 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
         let errs = rules::validate_orders(&both_bldg_state, p0, &orders);
         assert!(
             errs.is_empty(),
-            "two-city reserved building buy validation errors: {errs:?}"
+            "two-city building buy validation errors: {errs:?}"
         );
     }
 }

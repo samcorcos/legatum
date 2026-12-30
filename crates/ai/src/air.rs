@@ -599,7 +599,7 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
             gold_left,
             if no_gold { 0 } else { gold_floor.max(0) },
             net_gold,
-            spare.as_mut(),
+            &mut stock,
             prefer_bomber,
             to_guard,
         ) {

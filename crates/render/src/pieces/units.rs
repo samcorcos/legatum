@@ -43,8 +43,6 @@ const DARK_METAL: [usize; 6] = [0, 1, 3, 5, 6, 7];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Badge {
     None,
-    /// Short of a strategic resource (`ui-alert`, strong).
-    Unsupplied,
     Sleep,
     Heal,
     AutoFire,
@@ -566,7 +564,6 @@ pub fn paint_unit(art: &PieceArt, look: &UnitLook, dpr: f64) -> Pen {
     let by = -w * 0.85;
     match look.badge {
         Badge::None => {}
-        Badge::Unsupplied => badge(&mut pen, art, bx, by, w * 0.42, "", true, Some("ui-alert")),
         Badge::Sleep => badge(
             &mut pen,
             art,

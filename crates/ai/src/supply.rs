@@ -144,11 +144,13 @@ impl Stock {
     }
 
     fn add(&mut self, kinds: &[SupplyKind], amount: i32) {
-        for row in kinds
-            .iter()
-            .filter_map(|kind| self.rows.as_mut()?.get_mut(kind))
-        {
-            row.free += amount;
+        let Some(rows) = &mut self.rows else {
+            return;
+        };
+        for kind in kinds {
+            if let Some(row) = rows.get_mut(kind) {
+                row.free += amount;
+            }
         }
     }
 }

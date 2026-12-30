@@ -594,7 +594,7 @@ fn tech_intrinsic_value(
         _ => {}
     }
 
-    let reveals_strat = Resource::STRATEGIC
+    let reveals_strat = legatum_core::Resource::STRATEGIC
         .into_iter()
         .any(|r| legatum_core::resources::revealed_by(view.rule_experiments, r) == Some(tech));
     if reveals_strat {
