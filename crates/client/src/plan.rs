@@ -16,9 +16,6 @@ use legatum_core::industry;
 use legatum_core::kind_set::KindSet;
 use legatum_core::landmarks;
 use legatum_core::orders::Action;
-use legatum_core::provinces::{
-    self, CityDisposition, CityDispositionChoice, ImprovementMode, ProvinceProgramme,
-};
 use legatum_core::resources::{self, Resource};
 use legatum_core::roads;
 use legatum_core::view::{
@@ -267,90 +264,22 @@ pub enum Decision {
     },
 }
 
-/// Effective city automation focus (TS `cityAutomationFocus`): false for outposts and active province members.
+/// Effective city automation focus (TS `cityAutomationFocus`): always off with provinces.
 fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
     crate::purchase::city_automated(view, orders, city)
 }
 
-/// Effective conquest disposition and voluntary-razing flag for `city` after applying queued
-/// `Order::Raze` and `Order::SetCityDisposition` orders plus `resolve_unanswered_pending`
-/// (`Pending` -> `Occupied` when `provinces` is enabled and unanswered).
-pub(crate) fn effective_city_disposition_and_razing(
-    view: &PlayerView,
-    city: &CityView,
-    orders: &[Order],
-) -> (CityDisposition, bool) {
-    let provinces = view.rule_experiments.outposts();
-    let mut disposition = if provinces {
-        city.detail
-            .as_ref()
-            .map_or(CityDisposition::Annexed, |d| d.disposition)
-    } else {
-        CityDisposition::Annexed
-    };
-    let mut razing = city.razing;
-    for o in orders {
-        match *o {
-            Order::Raze {
-                city: c,
-                razing: next,
-            } if c == city.id => {
-                razing = next;
-                if next {
-                    disposition = CityDisposition::Annexed;
-                }
-            }
-            Order::SetCityDisposition {
-                city: c,
-                disposition: choice,
-            } if c == city.id && provinces => match choice {
-                CityDispositionChoice::Annex => {
-                    if disposition != CityDisposition::Annexed {
-                        disposition = CityDisposition::Annexed;
-                        razing = false;
-                    }
-                }
-                CityDispositionChoice::Occupy => {
-                    if disposition == CityDisposition::Pending
-                        && !city.is_capital
-                        && city.detail.as_ref().is_none_or(|d| d.captured)
-                    {
-                        disposition = CityDisposition::Occupied;
-                        razing = false;
-                    }
-                }
-                CityDispositionChoice::Raze => {
-                    if !razing {
-                        disposition = CityDisposition::Annexed;
-                        razing = true;
-                    }
-                }
-            },
-            _ => {}
-        }
-    }
-    if provinces && disposition == CityDisposition::Pending {
-        disposition = CityDisposition::Occupied;
-        razing = false;
-    }
-    (disposition, razing)
-}
-
 /// TS `effectiveRazing` (`app/src/razeLosses.ts`): whether `city` will actively raze this turn
-/// after applying queued `Order::Raze` and `Order::SetCityDisposition` orders.
-pub(crate) fn effective_razing(view: &PlayerView, city: &CityView, orders: &[Order]) -> bool {
-    effective_city_disposition_and_razing(view, city, orders).1
-}
-
-/// Whether `city` will remain an unannexed (`Pending` -> `Occupied` or `Occupied`) outpost after
-/// applying queued disposition/raze orders (mirrors `legatum_core::provinces::is_unannexed_outpost`).
-pub(crate) fn effective_unannexed_outpost(
-    view: &PlayerView,
-    city: &CityView,
-    orders: &[Order],
-) -> bool {
-    view.rule_experiments.outposts()
-        && effective_city_disposition_and_razing(view, city, orders).0 != CityDisposition::Annexed
+/// after applying queued `Order::Raze` orders.
+pub(crate) fn effective_razing(city: &CityView, orders: &[Order]) -> bool {
+    orders
+        .iter()
+        .rev()
+        .find_map(|o| match *o {
+            Order::Raze { city: c, razing } if c == city.id => Some(razing),
+            _ => None,
+        })
+        .unwrap_or(city.razing)
 }
 
 /// Production rate for `option` after a queued Royal Tomb Build/Pause order
@@ -452,15 +381,14 @@ fn is_siege_supply_blocker(blocker: &str) -> bool {
     blocker.starts_with("Siege: ")
 }
 
-/// Core `rules::siege::check_remove`'s place test: own territory outside an occupied outpost.
-fn in_own_annexed_land(view: &PlayerView, pos: Hex) -> bool {
+/// Core `rules::siege::check_remove`'s place test: own territory outside an occupied city.
+fn in_own_land(view: &PlayerView, pos: Hex) -> bool {
     view.tile(pos).is_some_and(|t| t.owner == Some(view.me))
         && !view.cities.iter().any(|c| {
             c.owner == view.me
-                && c.detail.as_ref().is_some_and(|d| {
-                    d.disposition != CityDisposition::Annexed
-                        && (c.pos == pos || d.territory.contains(&pos))
-                })
+                && c.detail
+                    .as_ref()
+                    .is_some_and(|d| d.occupied && (c.pos == pos || d.territory.contains(&pos)))
         })
 }
 
@@ -474,7 +402,6 @@ fn project_pre_city_unit_orders(
     orders: &[Order],
     faction: Faction,
     known_techs: &KindSet<TechId>,
-    outpost_suppressed: &mut BTreeSet<CityId>,
     supply: &mut SimSupply,
 ) -> PreCityUnitResult {
     let mut acted: BTreeSet<UnitId> = BTreeSet::new();
@@ -532,34 +459,6 @@ fn project_pre_city_unit_orders(
                 } else if let Some(r) = resources::siege_need() {
                     supply.spare[r as usize] += 1;
                 }
-            }
-            if view.rule_experiments.provinces
-                && u.military
-                && let Some(c) = view
-                    .cities
-                    .iter()
-                    .find(|c| c.owner == view.me && c.pos == u.pos)
-            {
-                let disp = c
-                    .detail
-                    .as_ref()
-                    .map_or(CityDisposition::Annexed, |d| d.disposition);
-                let garrisoned = view.units.iter().any(|other| {
-                    other.owner == view.me
-                        && other.military
-                        && other.pos == c.pos
-                        && !disbanded_units.contains(&other.id)
-                });
-                sync_outpost_deposit_suppression(
-                    view,
-                    c.id,
-                    disp,
-                    garrisoned,
-                    faction,
-                    &SimMapEdits::default(),
-                    outpost_suppressed,
-                    supply,
-                );
             }
             continue;
         }
@@ -678,7 +577,7 @@ fn project_pre_city_unit_orders(
                     upgraded_units.insert(id, (u.kind, true));
                 }
             }
-            Order::RemoveSiege { .. } if u.siege && in_own_annexed_land(view, u.pos) => {
+            Order::RemoveSiege { .. } if u.siege && in_own_land(view, u.pos) => {
                 if supply.has_supply && data::SIEGE_USES_IRON {
                     if supply.has_industry {
                         supply.steel_direct_used -= 1;
@@ -848,11 +747,9 @@ fn start_endpoints(view: &PlayerView) -> Vec<usize> {
         .filter(|c| {
             c.owner == view.me
                 && !c.razing
-                && c.detail.as_ref().is_some_and(|d| {
-                    d.resistance == 0
-                        && !(view.rule_experiments.outposts()
-                            && d.disposition != CityDisposition::Annexed)
-                })
+                && c.detail
+                    .as_ref()
+                    .is_some_and(|d| d.resistance == 0 && !d.occupied)
         })
         .filter_map(|c| view.index(c.pos).filter(|&i| view.tiles[i].road != 0))
         .collect()
@@ -959,6 +856,7 @@ struct SimSupply {
     steel_supply: i32,
     steel_direct_used: i32,
     steel_reserved: i32,
+    pending_processors: BTreeMap<CityId, ProductionItem>,
     munitions_capacity: i32,
     munitions_used: i32,
     munitions_reserved: i32,
@@ -1129,8 +1027,7 @@ impl SimSupply {
                     c.owner == view.me
                         && c.detail.as_ref().is_some_and(|d| {
                             d.resistance == 0
-                                && !(view.rule_experiments.outposts()
-                                    && d.disposition != CityDisposition::Annexed)
+                                && !d.occupied
                                 && data::has_building(&d.buildings, BuildingKind::Forge)
                                 && !industry::steel_diverted_for(
                                     d.producing,
@@ -1153,8 +1050,7 @@ impl SimSupply {
                     c.owner == view.me
                         && c.detail.as_ref().is_some_and(|d| {
                             d.resistance == 0
-                                && !(view.rule_experiments.outposts()
-                                    && d.disposition != CityDisposition::Annexed)
+                                && !d.occupied
                                 && data::has_building(&d.buildings, BuildingKind::MunitionsWorks)
                         })
                 })
@@ -1166,8 +1062,7 @@ impl SimSupply {
                     c.owner == view.me
                         && c.detail.as_ref().is_some_and(|d| {
                             d.resistance == 0
-                                && !(view.rule_experiments.outposts()
-                                    && d.disposition != CityDisposition::Annexed)
+                                && !d.occupied
                                 && data::has_building(&d.buildings, BuildingKind::Factory)
                                 && resources::idle_tier_with(
                                     view.rule_experiments,
@@ -1250,8 +1145,7 @@ impl SimSupply {
                 .clone()
                 .filter(|d| {
                     d.resistance == 0
-                        && (!view.rule_experiments.provinces
-                            || d.disposition == CityDisposition::Annexed)
+                        && !d.occupied
                         && data::has_building(&d.buildings, BuildingKind::ChipFab)
                 })
                 .count() as i32;
@@ -1308,6 +1202,15 @@ impl SimSupply {
             steel_supply,
             steel_direct_used,
             steel_reserved,
+            pending_processors: view
+                .cities
+                .iter()
+                .filter(|c| c.owner == view.me)
+                .filter_map(|c| {
+                    let item = c.detail.as_ref()?.producing?;
+                    industry::is_processor(item).then_some((c.id, item))
+                })
+                .collect(),
             munitions_capacity,
             munitions_used,
             munitions_reserved,
@@ -1359,13 +1262,65 @@ impl SimSupply {
             batches * industry::oil_per_batch(self.nuclear_fission);
     }
 
-    fn can_add_chip(&self, release_machine: i32, release_steel: i32, release_chip: i32) -> bool {
+    fn processor_blocked(
+        &self,
+        city: CityId,
+        item: ProductionItem,
+        replaced: Option<ProductionItem>,
+        returns_forge: bool,
+    ) -> bool {
+        let pending = self
+            .pending_processors
+            .iter()
+            .filter(|(id, build)| **id != city && **build == item)
+            .count() as i32;
+        let (blocked, inputs) = if matches!(
+            item,
+            ProductionItem::Building {
+                building: BuildingKind::MunitionsWorks
+            }
+        ) {
+            // Releasing a Munitions user frees a Works slot and a pair together.
+            let niter = i32::from(matches!(
+                replaced,
+                Some(ProductionItem::Building {
+                    building: BuildingKind::FertilizerWorks
+                })
+            ));
+            (
+                industry::works_blocker(
+                    self.spare[Resource::Niter as usize] + niter,
+                    self.spare[Resource::Coal as usize],
+                    self.munitions_capacity + pending * industry::MUNITIONS_PER_WORKS
+                        - self.munitions_used
+                        - self.munitions_reserved,
+                )
+                .is_some(),
+                [Resource::Niter, Resource::Coal],
+            )
+        } else {
+            let machine = i32::from(replaced.is_some_and(industry::item_machines_need));
+            let steel = i32::from(replaced.is_some_and(industry::item_steel_need))
+                + i32::from(returns_forge) * industry::STEEL_PER_FORGE;
+            (
+                self.fab_inputs(machine, steel)
+                    .new_fab_blocker(pending)
+                    .is_some(),
+                [Resource::Oil, Resource::Silicon],
+            )
+        };
+        for r in inputs {
+            self.record_check(r, !blocked);
+        }
+        blocked
+    }
+
+    fn fab_inputs(&self, release_machine: i32, release_steel: i32) -> industry::FabInputs {
         let direct = (self.machines_used + self.machines_reserved
             - industry::chip_batches(self.chips)
             - release_machine)
             .max(0);
-        let needed = self.chips + 1 - release_chip;
-        let inputs = industry::FabInputs {
+        industry::FabInputs {
             covered_chips: self.covered_chips.min(self.deployed_chips),
             fabs: self.chip_fabs,
             silicon: self.supplied_total[Resource::Silicon as usize],
@@ -1374,7 +1329,12 @@ impl SimSupply {
                 - direct,
             oil: self.supplied_total[Resource::Oil as usize] - direct,
             nuclear: self.nuclear_fission,
-        };
+        }
+    }
+
+    fn can_add_chip(&self, release_machine: i32, release_steel: i32, release_chip: i32) -> bool {
+        let needed = self.chips + 1 - release_chip;
+        let inputs = self.fab_inputs(release_machine, release_steel);
         let ok = needed <= inputs.capacity();
         for r in [Resource::Oil, Resource::Silicon] {
             self.record_check(r, ok);
@@ -1405,6 +1365,7 @@ impl SimSupply {
 
     fn reserve_item(
         &mut self,
+        city: CityId,
         rules: legatum_core::experiments::RuleExperiments,
         techs: &KindSet<TechId>,
         item: ProductionItem,
@@ -1412,6 +1373,9 @@ impl SimSupply {
     ) {
         if !self.has_supply {
             return;
+        }
+        if industry::is_processor(item) {
+            self.pending_processors.insert(city, item);
         }
         for r in resources::item_supply_resources_with(rules, techs, item)
             .into_iter()
@@ -1440,6 +1404,7 @@ impl SimSupply {
 
     fn release_item(
         &mut self,
+        city: CityId,
         rules: legatum_core::experiments::RuleExperiments,
         techs: &KindSet<TechId>,
         item: ProductionItem,
@@ -1448,6 +1413,7 @@ impl SimSupply {
         if !self.has_supply {
             return;
         }
+        self.pending_processors.remove(&city);
         for r in resources::item_supply_resources_with(rules, techs, item)
             .into_iter()
             .flatten()
@@ -1745,6 +1711,9 @@ impl SimSupply {
         if !self.has_supply {
             return true;
         }
+        if self.has_industry && industry::is_processor(item) {
+            return !self.processor_blocked(sim.view.id, item, None, false);
+        }
         if self.has_industry && item == industry::PLANT {
             return sim.has_working_factory(view, techs)
                 && !industry::plant_steel_blocked(
@@ -1813,8 +1782,8 @@ impl SimSupply {
             .any(|i| !self.start_endpoints.contains(i))
     }
 
-    /// Update active outgoing and incoming strategic resource leases when `Order::Raze` or
-    /// `Order::SetCityDisposition` changes which counterparties have a commercial road endpoint.
+    /// Update active outgoing and incoming strategic resource leases when `Order::Raze`
+    /// changes which counterparties have a commercial road endpoint.
     fn sync_commercial_partners(
         &mut self,
         mut new_connected: BTreeSet<PlayerId>,
@@ -1888,84 +1857,16 @@ impl SimSupply {
     }
 }
 
-/// Keep `supply` synchronized with `provinces::outpost_deposits_suppressed` whenever an unannexed
-/// outpost loses its last friendly military garrison or is annexed/razed.
-#[allow(clippy::too_many_arguments)]
-fn sync_outpost_deposit_suppression(
-    view: &PlayerView,
-    cid: CityId,
-    disposition: CityDisposition,
-    garrisoned: bool,
-    faction: Faction,
-    edits: &SimMapEdits,
-    outpost_suppressed: &mut BTreeSet<CityId>,
-    supply: &mut SimSupply,
-) {
-    let occupied = view
-        .cities
-        .iter()
-        .any(|c| c.id == cid && c.occupied_from.is_some());
-    let now_suppressed = provinces::outpost_deposits_suppressed(
-        view.rule_experiments.outposts(),
-        disposition,
-        garrisoned && !occupied,
-    );
-    let was_suppressed = outpost_suppressed.contains(&cid);
-    if now_suppressed == was_suppressed {
-        return;
-    }
-    let sign = if now_suppressed {
-        outpost_suppressed.insert(cid);
-        -1
-    } else {
-        outpost_suppressed.remove(&cid);
-        1
-    };
-    if !supply.has_supply {
-        return;
-    }
-    let city_pos = view.cities.iter().find(|c| c.id == cid).map(|c| c.pos);
-    for sv in &view.supply {
-        for dep in &sv.deposits {
-            if dep.city == Some(cid)
-                && !dep.blocked
-                && !edits.released_tiles.contains(&dep.hex)
-                && !tile_occupied_by_enemy_view(view, edits, dep.hex)
-            {
-                let is_center = city_pos == Some(dep.hex);
-                let mined = if is_center {
-                    true
-                } else if let Some(&(_, is_res)) = edits.improved_tiles.get(&dep.hex) {
-                    is_res
-                } else if edits.cleared_improvements.contains(&dep.hex) {
-                    false
-                } else {
-                    dep.mined
-                };
-                supply.add_deposit(
-                    sv.resource,
-                    sign * resources::deposit_supply(
-                        faction,
-                        view.rule_experiments.faction_rules_off,
-                        mined,
-                    ),
-                );
-            }
-        }
-    }
-}
-
 #[derive(Clone)]
 struct SimCity<'a> {
     view: &'a CityView,
     population: i32,
     food_stored: i32,
-    disposition: CityDisposition,
+    /// Held in a limited war: it pays, builds and supplies nothing whatever is ordered.
+    occupied: bool,
     razing: bool,
-    province_seat: bool,
-    province_programme: Option<ProvinceProgramme>,
-    province_pattern: Vec<BuildingKind>,
-    province_manual_override: bool,
+    /// The governor picked `producing`, so it is built with the boost.
+    governed: bool,
     producing: Option<ProductionItem>,
     production_queue: Vec<ProductionItem>,
     production_stored: i32,
@@ -1978,10 +1879,6 @@ struct SimCity<'a> {
 }
 
 impl<'a> SimCity<'a> {
-    fn is_unannexed_outpost(&self, view: &PlayerView) -> bool {
-        view.rule_experiments.outposts() && self.disposition != CityDisposition::Annexed
-    }
-
     fn take_banked(&mut self, item: ProductionItem) -> i32 {
         self.production_banked.remove(&item).unwrap_or(0)
     }
@@ -2009,6 +1906,7 @@ impl<'a> SimCity<'a> {
         if self.producing == next {
             return;
         }
+        self.governed = false;
         let upgrade = next.is_some_and(|item| self.carries_to(item));
         let previous = std::mem::replace(&mut self.producing, next);
         let mut carried = self.production_stored;
@@ -2035,6 +1933,21 @@ impl<'a> SimCity<'a> {
             ) => self.take_banked(item),
             _ => 0,
         });
+    }
+
+    /// Mirrors `legatum_core::provinces::schedule`: an idle province city, or one on its
+    /// governor's project, takes the governor's next pick unless the player lined up work.
+    fn schedule_governor(&mut self, next: Option<ProductionItem>, egypt: bool) {
+        let project = matches!(self.producing, Some(ProductionItem::Project { .. }));
+        if self.razing || !(self.producing.is_none() || (project && self.governed)) {
+            return;
+        }
+        if !self.production_queue.is_empty() {
+            self.switch_production_for(None, false);
+        } else if next.is_some() {
+            self.switch_production_for(next, egypt);
+            self.governed = true;
+        }
     }
 
     fn install_building(&mut self, building: BuildingKind) {
@@ -2072,16 +1985,16 @@ impl<'a> SimCity<'a> {
 
     fn has_working_factory(&self, view: &PlayerView, known_techs: &KindSet<TechId>) -> bool {
         self.view.detail.as_ref().is_some_and(|d| d.resistance == 0)
-            && !self.is_unannexed_outpost(view)
+            && !self.occupied
             && data::has_building(&self.buildings, BuildingKind::Factory)
             && !self.is_idle_tier(view.rule_experiments, known_techs, BuildingKind::Factory)
     }
 
     /// Mirrors `resources::factory_online` using the turn-start supply snapshot in `idle_buildings`.
-    fn factory_online(&self, view: &PlayerView) -> bool {
+    fn factory_online(&self) -> bool {
         self.view.detail.as_ref().is_some_and(|d| {
             d.resistance == 0
-                && !self.is_unannexed_outpost(view)
+                && !self.occupied
                 && data::has_building(&self.buildings, BuildingKind::Factory)
                 && !d
                     .idle_buildings
@@ -2308,7 +2221,7 @@ fn sim_city_yields_with_tile_bonus(
     let Some(d) = c.detail.as_ref() else {
         return Yields::ZERO;
     };
-    if d.resistance > 0 || sim.is_unannexed_outpost(view) {
+    if d.resistance > 0 || sim.occupied {
         return Yields::ZERO;
     }
     let tile_totals =
@@ -2365,6 +2278,7 @@ fn sim_city_yields_with_tile_bonus(
         corridor_export,
         fertilized_farms,
         item,
+        governor: sim.governed && item.is_some() && item == sim.producing,
     };
     economy::city_totals_from_tiles(
         &inputs,
@@ -3275,8 +3189,8 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
     fn city_name(&self) -> &str {
         &self.sim.view.name
     }
-    fn disposition(&self) -> CityDisposition {
-        self.sim.disposition
+    fn occupied(&self) -> bool {
+        self.sim.occupied
     }
     fn population(&self) -> i32 {
         self.sim.population
@@ -3311,7 +3225,7 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
     }
     fn has_working_factory(&self) -> bool {
         self.detail.resistance == 0
-            && !self.sim.is_unannexed_outpost(self.view)
+            && !self.sim.occupied
             && data::has_building(self.buildings, BuildingKind::Factory)
             && !self.sim.is_idle_tier(
                 self.view.rule_experiments,
@@ -3640,6 +3554,15 @@ fn sim_start_supply_blocked(
     item: ProductionItem,
     supply: &SimSupply,
 ) -> bool {
+    if supply.has_industry && supply.has_supply && industry::is_processor(item) {
+        return supply.processor_blocked(
+            sim.view.id,
+            item,
+            sim.producing,
+            sim.producing == Some(industry::PLANT)
+                && sim.can_divert_factory_steel(view, known_techs),
+        );
+    }
     if supply.has_industry && item == industry::PLANT {
         if !sim.has_working_factory(view, known_techs) {
             return true;
@@ -3786,7 +3709,13 @@ fn advance_sim_queue(
             continue;
         }
         let diverts_steel = sim.can_divert_factory_steel(view, known_techs);
-        supply.reserve_item(view.rule_experiments, known_techs, item, diverts_steel);
+        supply.reserve_item(
+            sim.view.id,
+            view.rule_experiments,
+            known_techs,
+            item,
+            diverts_steel,
+        );
         let egypt = matches!(item, ProductionItem::Building { .. })
             && faction == Faction::Egypt
             && view.rule_experiments.egypt_construction();
@@ -3853,8 +3782,8 @@ pub(crate) fn raze_forecast_with_rebase(
 }
 
 /// Bitmask (indexed by `Resource as u8`) of strategic resources that could possibly affect any
-/// city's production, queue, orders, purchases, upgrades, idle buildings, or provincial
-/// scheduling in `raze_forecast_single_pass`. Excludes completely irrelevant suspended-import
+/// city's production, queue, orders, purchases, upgrades or idle buildings
+/// in `raze_forecast_single_pass`. Excludes completely irrelevant suspended-import
 /// dimensions from the bounded intermediate-delivery enumeration.
 fn relevant_forecast_resources(view: &PlayerView, orders: &[Order]) -> u16 {
     let rules = view.rule_experiments;
@@ -3950,88 +3879,6 @@ fn relevant_forecast_resources(view: &PlayerView, orders: &[Order]) -> u16 {
             mask |= res_bit(ib.resource);
         }
     }
-    if rules.provinces {
-        let building_chain_mask = |target: BuildingKind| {
-            provinces::building_chain(target)
-                .into_iter()
-                .fold(0u16, |acc, step| {
-                    acc | item_mask(ProductionItem::Building { building: step })
-                })
-        };
-        let mut seat_programmes: BTreeMap<CityId, ProvinceProgramme> = BTreeMap::new();
-        for p in &view.provinces {
-            seat_programmes.insert(p.seat, p.programme);
-            for &b in &p.pattern {
-                mask |= building_chain_mask(b);
-            }
-        }
-        if !techs_before.contains(&TechId::Feudalism) && techs_after.contains(&TechId::Feudalism) {
-            for c in view.cities.iter().filter(|c| c.owner == view.me) {
-                if c.detail
-                    .as_ref()
-                    .is_some_and(|d| data::has_building(&d.buildings, BuildingKind::Roadworks))
-                {
-                    seat_programmes
-                        .entry(c.id)
-                        .or_insert(ProvinceProgramme::Develop);
-                }
-            }
-        }
-        for order in orders {
-            match *order {
-                Order::SetProvinceSeat { city, active: true } => {
-                    seat_programmes
-                        .entry(city)
-                        .or_insert(ProvinceProgramme::Develop);
-                }
-                Order::BuyItem {
-                    city,
-                    item:
-                        ProductionItem::Building {
-                            building: BuildingKind::Roadworks,
-                        },
-                } => {
-                    seat_programmes
-                        .entry(city)
-                        .or_insert(ProvinceProgramme::Develop);
-                }
-                Order::BuyItem {
-                    city,
-                    item: ProductionItem::Building { building },
-                } if seat_programmes.contains_key(&city)
-                    && provinces::is_pattern_building(building) =>
-                {
-                    mask |= building_chain_mask(building);
-                }
-                Order::SetProvinceProgramme { seat, programme } => {
-                    seat_programmes.insert(seat, programme);
-                }
-                _ => {}
-            }
-        }
-        if !seat_programmes.is_empty() {
-            for (&seat_id, &programme) in &seat_programmes {
-                if let Some(c) = view.cities.iter().find(|c| c.id == seat_id)
-                    && let Some(d) = c.detail.as_ref()
-                {
-                    for b in provinces::seed_pattern_from(d.buildings.iter().copied()) {
-                        mask |= building_chain_mask(b);
-                    }
-                }
-                match programme {
-                    ProvinceProgramme::Develop => {}
-                    ProvinceProgramme::Industrialize => {
-                        mask |= building_chain_mask(BuildingKind::Factory);
-                    }
-                    ProvinceProgramme::Fortify => {
-                        mask |= item_mask(ProductionItem::Building {
-                            building: BuildingKind::AirDefence,
-                        });
-                    }
-                }
-            }
-        }
-    }
     mask
 }
 
@@ -4042,7 +3889,7 @@ fn raze_forecast_internal(
     candidate_rebase: Option<(CityId, CityId)>,
     check_aircraft_list: bool,
 ) -> RazeForecast {
-    if city.owner != view.me || !effective_razing(view, city, orders) {
+    if city.owner != view.me || !effective_razing(city, orders) {
         return RazeForecast::Survives;
     }
 
@@ -4186,32 +4033,7 @@ fn raze_forecast_single_pass(
     let food_start_endpoints = supply.start_endpoints.clone();
     let mut alloc_seq: u32 = 0;
     let mut new_aircraft_at_dest: Vec<u32> = Vec::new();
-    let mut outpost_suppressed: BTreeSet<CityId> = BTreeSet::new();
-    if view.rule_experiments.outposts() {
-        for c in view.cities.iter().filter(|c| c.owner == view.me) {
-            let disp = c
-                .detail
-                .as_ref()
-                .map_or(CityDisposition::Annexed, |d| d.disposition);
-            let garrisoned = c.occupied_from.is_none()
-                && view
-                    .units
-                    .iter()
-                    .any(|u| u.owner == view.me && u.military && u.pos == c.pos);
-            if provinces::outpost_deposits_suppressed(true, disp, garrisoned) {
-                outpost_suppressed.insert(c.id);
-            }
-        }
-    }
-
-    let pre_city = project_pre_city_unit_orders(
-        view,
-        orders,
-        faction,
-        &known_techs,
-        &mut outpost_suppressed,
-        &mut supply,
-    );
+    let pre_city = project_pre_city_unit_orders(view, orders, faction, &known_techs, &mut supply);
     let disbanded_units = pre_city.disbanded_units;
     let disbanded_aircraft = pre_city.disbanded_aircraft;
     let upgraded_units = pre_city.upgraded_units;
@@ -4310,37 +4132,15 @@ fn raze_forecast_single_pass(
                     }
                 }
             }
-            let prov_view = view.provinces.iter().find(|p| p.seat == c.id);
             (
                 c.id,
                 SimCity {
                     view: c,
                     population: c.population,
                     food_stored: c.detail.as_ref().map_or(0, |d| d.food_stored),
-                    disposition: if view.rule_experiments.outposts() {
-                        c.detail
-                            .as_ref()
-                            .map_or(CityDisposition::Annexed, |d| d.disposition)
-                    } else {
-                        CityDisposition::Annexed
-                    },
+                    occupied: c.detail.as_ref().is_some_and(|d| d.occupied),
                     razing: c.razing,
-                    province_seat: view.rule_experiments.provinces
-                        && c.detail.as_ref().is_some_and(|d| d.province_seat),
-                    province_programme: if view.rule_experiments.provinces {
-                        prov_view.map(|p| p.programme)
-                    } else {
-                        None
-                    },
-                    province_pattern: if view.rule_experiments.provinces {
-                        prov_view.map_or_else(Vec::new, |p| p.pattern.clone())
-                    } else {
-                        Vec::new()
-                    },
-                    province_manual_override: view.rule_experiments.provinces
-                        && c.detail
-                            .as_ref()
-                            .is_some_and(|d| d.province_manual_override),
+                    governed: c.detail.as_ref().is_some_and(|d| d.governed),
                     producing: c.detail.as_ref().and_then(|d| d.producing),
                     production_queue: c
                         .detail
@@ -4369,7 +4169,6 @@ fn raze_forecast_single_pass(
 
     // Phase 1 city orders in list order (mirrors `validate_city_orders_with_manual`).
     let mut bought: BTreeSet<CityId> = BTreeSet::new();
-    let mut manual_production: BTreeSet<CityId> = BTreeSet::new();
     let mut claimed_tiles: BTreeSet<Hex> = BTreeSet::new();
     let mut edits = SimMapEdits::default();
     let mut completed_great_works: KindSet<BuildingKind> = KindSet::new();
@@ -4382,59 +4181,6 @@ fn raze_forecast_single_pass(
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
     let original_conversion = view.research.science_conversion;
     let mut effective_conversion = original_conversion;
-
-    let activate_annexed_outpost_supply =
-        |sim: &SimCity<'_>,
-         known_techs: &KindSet<TechId>,
-         edits: &SimMapEdits,
-         outpost_suppressed: &mut BTreeSet<CityId>,
-         supply: &mut SimSupply| {
-            if !supply.has_supply {
-                return;
-            }
-            for tier in resources::SUPPLY_TIERS {
-                if data::has_building(&sim.buildings, tier)
-                    && let Some(r) =
-                        resources::building_need_with(view.rule_experiments, known_techs, tier)
-                {
-                    supply.spare[r as usize] -= 1;
-                }
-            }
-            if supply.has_industry
-                && data::has_building(&sim.buildings, BuildingKind::Forge)
-                && !sim.is_idle_tier(view.rule_experiments, known_techs, BuildingKind::Forge)
-                && !sim.steel_diverted()
-            {
-                supply.steel_supply += industry::STEEL_PER_FORGE;
-            }
-            if supply.has_industry
-                && data::has_building(&sim.buildings, BuildingKind::MunitionsWorks)
-            {
-                supply.munitions_capacity += industry::MUNITIONS_PER_WORKS;
-            }
-            if supply.has_industry && data::has_building(&sim.buildings, BuildingKind::ChipFab) {
-                supply.chip_fabs += 1;
-            }
-            if supply.has_industry && sim.has_working_factory(view, known_techs) {
-                supply.factory_count += industry::MACHINES_PER_FACTORY;
-            }
-            if supply.has_industry
-                && data::has_building(&sim.buildings, BuildingKind::HaberBoschPlant)
-                && sim.factory_online(view)
-            {
-                supply.add_synthetic_niter(industry::NITER_PER_PLANT);
-            }
-            sync_outpost_deposit_suppression(
-                view,
-                sim.view.id,
-                sim.disposition,
-                false,
-                faction,
-                edits,
-                outpost_suppressed,
-                supply,
-            );
-        };
 
     let sync_lease_roads = |sim_cities: &BTreeMap<CityId, SimCity<'_>>,
                             units: &[(Option<UnitId>, PlayerId, Hex, bool)],
@@ -4449,7 +4195,7 @@ fn raze_forecast_single_pass(
             .filter(|sim| {
                 !sim.razing
                     && sim.view.detail.as_ref().is_some_and(|d| d.resistance == 0)
-                    && !sim.is_unannexed_outpost(view)
+                    && !sim.occupied
             })
             .filter_map(|sim| {
                 view.index(sim.view.pos)
@@ -4483,134 +4229,7 @@ fn raze_forecast_single_pass(
                 let Some(sim) = sim_cities.get_mut(cid) else {
                     continue;
                 };
-                let was_outpost = sim.is_unannexed_outpost(view);
                 sim.razing = *razing;
-                if *razing {
-                    sim.disposition = CityDisposition::Annexed;
-                    sim.province_seat = false;
-                    sim.province_programme = None;
-                    sim.province_pattern.clear();
-                    if was_outpost {
-                        activate_annexed_outpost_supply(
-                            sim,
-                            &known_techs,
-                            &edits,
-                            &mut outpost_suppressed,
-                            &mut supply,
-                        );
-                    }
-                }
-                sync_lease_roads(&sim_cities, &units, &claimed_tiles, &edits, &mut supply);
-            }
-            Order::SetProvinceSeat { city: cid, active } if view.rule_experiments.provinces => {
-                let Some(sim) = sim_cities.get_mut(cid) else {
-                    continue;
-                };
-                if *active {
-                    let resistance = sim.view.detail.as_ref().map_or(0, |d| d.resistance);
-                    if !known_techs.contains(&TechId::Feudalism)
-                        || !data::has_building(&sim.buildings, BuildingKind::Roadworks)
-                        || sim.disposition != CityDisposition::Annexed
-                        || resistance > 0
-                        || sim.razing
-                    {
-                        continue;
-                    }
-                    if !sim.province_seat {
-                        sim.province_seat = true;
-                        if sim.province_programme.is_none() {
-                            sim.province_programme = Some(ProvinceProgramme::Develop);
-                        }
-                        for b in provinces::seed_pattern_from(sim.buildings.iter().copied()) {
-                            provinces::insert_pattern_building(&mut sim.province_pattern, b);
-                        }
-                    }
-                } else {
-                    sim.province_seat = false;
-                    sim.province_programme = None;
-                    sim.province_pattern.clear();
-                }
-            }
-            Order::SetProvinceProgramme { seat, programme } if view.rule_experiments.provinces => {
-                let Some(sim) = sim_cities.get_mut(seat) else {
-                    continue;
-                };
-                if sim.province_seat {
-                    sim.province_programme = Some(*programme);
-                }
-            }
-            Order::SetCityProvinceOverride { city: cid, manual }
-                if view.rule_experiments.provinces =>
-            {
-                if let Some(sim) = sim_cities.get_mut(cid) {
-                    sim.province_manual_override = *manual;
-                }
-            }
-            Order::SetCityDisposition {
-                city: cid,
-                disposition,
-            } if view.rule_experiments.provinces => {
-                let Some(sim) = sim_cities.get_mut(cid) else {
-                    continue;
-                };
-                let was_outpost = sim.is_unannexed_outpost(view);
-                match *disposition {
-                    CityDispositionChoice::Annex => {
-                        if sim.disposition != CityDisposition::Annexed {
-                            sim.disposition = CityDisposition::Annexed;
-                            sim.razing = false;
-                            if was_outpost {
-                                activate_annexed_outpost_supply(
-                                    sim,
-                                    &known_techs,
-                                    &edits,
-                                    &mut outpost_suppressed,
-                                    &mut supply,
-                                );
-                            }
-                        }
-                    }
-                    CityDispositionChoice::Occupy => {
-                        if sim.disposition == CityDisposition::Pending
-                            && !sim.view.is_capital
-                            && sim.view.detail.as_ref().is_none_or(|d| d.captured)
-                        {
-                            sim.disposition = CityDisposition::Occupied;
-                            sim.razing = false;
-                            sim.province_seat = false;
-                            sim.province_programme = None;
-                            sim.province_pattern.clear();
-                            if let Some(prev) = sim.producing {
-                                supply.release_item(
-                                    view.rule_experiments,
-                                    &known_techs,
-                                    prev,
-                                    false,
-                                );
-                            }
-                            sim.switch_production_for(None, false);
-                            sim.production_queue.clear();
-                        }
-                    }
-                    CityDispositionChoice::Raze => {
-                        if !sim.razing {
-                            sim.disposition = CityDisposition::Annexed;
-                            sim.razing = true;
-                            sim.province_seat = false;
-                            sim.province_programme = None;
-                            sim.province_pattern.clear();
-                            if was_outpost {
-                                activate_annexed_outpost_supply(
-                                    sim,
-                                    &known_techs,
-                                    &edits,
-                                    &mut outpost_suppressed,
-                                    &mut supply,
-                                );
-                            }
-                        }
-                    }
-                }
                 sync_lease_roads(&sim_cities, &units, &claimed_tiles, &edits, &mut supply);
             }
             Order::SetScienceConversion { to } => {
@@ -4671,16 +4290,28 @@ fn raze_forecast_single_pass(
                     }
                     let can_divert = sim.can_divert_factory_steel(view, &known_techs);
                     if let Some(prev) = sim.producing {
-                        supply.release_item(view.rule_experiments, &known_techs, prev, can_divert);
+                        supply.release_item(
+                            sim.view.id,
+                            view.rule_experiments,
+                            &known_techs,
+                            prev,
+                            can_divert,
+                        );
                     }
-                    supply.reserve_item(view.rule_experiments, &known_techs, *item, can_divert);
+                    supply.reserve_item(
+                        sim.view.id,
+                        view.rule_experiments,
+                        &known_techs,
+                        *item,
+                        can_divert,
+                    );
                     let egypt = matches!(item, ProductionItem::Building { .. })
                         && faction == Faction::Egypt
                         && view.rule_experiments.egypt_construction();
                     sim.switch_production_for(Some(*item), egypt);
                 }
+                sim.governed = false;
                 sim.production_queue.clear();
-                manual_production.insert(*cid);
             }
             Order::SetProductionQueue { city: cid, queue } => {
                 let Some(sim) = sim_cities.get(cid) else {
@@ -4779,10 +4410,22 @@ fn raze_forecast_single_pass(
                 if sim.producing != next {
                     let can_divert = sim.can_divert_factory_steel(view, &known_techs);
                     if let Some(prev) = sim.producing {
-                        supply.release_item(view.rule_experiments, &known_techs, prev, can_divert);
+                        supply.release_item(
+                            sim.view.id,
+                            view.rule_experiments,
+                            &known_techs,
+                            prev,
+                            can_divert,
+                        );
                     }
                     if let Some(item) = next {
-                        supply.reserve_item(view.rule_experiments, &known_techs, item, can_divert);
+                        supply.reserve_item(
+                            sim.view.id,
+                            view.rule_experiments,
+                            &known_techs,
+                            item,
+                            can_divert,
+                        );
                     }
                     let egypt = next.is_some_and(|item| {
                         matches!(item, ProductionItem::Building { .. })
@@ -4792,7 +4435,6 @@ fn raze_forecast_single_pass(
                     sim.switch_production_for(next, egypt);
                 }
                 sim.production_queue = queue.iter().skip(1).copied().collect();
-                manual_production.insert(*cid);
             }
             Order::BuyItem { city: cid, item } => {
                 if no_gold
@@ -4823,7 +4465,7 @@ fn raze_forecast_single_pass(
                 if bought.contains(cid)
                     || sim.view.occupation_lock.is_some()
                     || sim.view.detail.as_ref().is_some_and(|d| d.resistance > 0)
-                    || sim.is_unannexed_outpost(view)
+                    || sim.occupied
                 {
                     continue;
                 }
@@ -4978,7 +4620,6 @@ fn raze_forecast_single_pass(
                 let had_plant = data::has_building(&sim.buildings, BuildingKind::HaberBoschPlant);
                 let had_working_factory = sim.has_working_factory(view, &known_techs);
                 let was_producing_plant = sim.producing == Some(industry::PLANT);
-                let mut check_roadworks_seat = false;
                 match *item {
                     ProductionItem::Building {
                         building: BuildingKind::UpgradeWalls,
@@ -4992,23 +4633,6 @@ fn raze_forecast_single_pass(
                         sim.install_building(building);
                         if building == BuildingKind::ImperialDiwan {
                             completed_diwan = true;
-                        }
-                        if view.rule_experiments.provinces {
-                            if building == BuildingKind::Roadworks
-                                && !sim.province_seat
-                                && !sim.razing
-                                && sim.view.detail.as_ref().is_none_or(|d| d.resistance == 0)
-                                && sim.disposition == CityDisposition::Annexed
-                                && known_techs.contains(&TechId::Feudalism)
-                            {
-                                check_roadworks_seat = true;
-                            } else if sim.province_seat && provinces::is_pattern_building(building)
-                            {
-                                provinces::insert_pattern_building(
-                                    &mut sim.province_pattern,
-                                    building,
-                                );
-                            }
                         }
                         if supply.has_industry
                             && building == BuildingKind::Forge
@@ -5044,7 +4668,7 @@ fn raze_forecast_single_pass(
                             if had_working_factory && !was_producing_plant {
                                 supply.steel_supply -= industry::STEEL_PER_FORGE;
                             }
-                            if sim.factory_online(view) {
+                            if sim.factory_online() {
                                 supply.add_synthetic_niter(industry::NITER_PER_PLANT);
                             }
                         }
@@ -5080,11 +4704,18 @@ fn raze_forecast_single_pass(
                 let was_active = is_non_unit && sim.producing == Some(*item);
                 if let ProductionItem::Unit { unit } = *item {
                     supply.add_unit(view.rule_experiments, unit);
-                } else if !was_active {
-                    supply.reserve_item(view.rule_experiments, &known_techs, *item, false);
+                } else if !was_active && !industry::is_processor(*item) {
+                    supply.reserve_item(
+                        sim.view.id,
+                        view.rule_experiments,
+                        &known_techs,
+                        *item,
+                        false,
+                    );
                 }
                 if is_non_unit {
                     if was_active {
+                        supply.pending_processors.remove(&sim.view.id);
                         sim.producing = None;
                         advance_sim_queue(
                             view,
@@ -5118,33 +4749,6 @@ fn raze_forecast_single_pass(
                         sim.production_queue.retain(|q| *q != *item);
                     }
                 }
-                if check_roadworks_seat {
-                    let radius =
-                        provinces::province_radius_for(known_techs.contains(&TechId::Railways));
-                    let seat_pos = sim_cities[cid].view.pos;
-                    let has_seat_in_range = provinces::nearest_seat_from(
-                        seat_pos,
-                        Some(*cid),
-                        radius,
-                        sim_cities
-                            .values()
-                            .filter(|s| {
-                                s.province_seat && s.disposition == CityDisposition::Annexed
-                            })
-                            .map(|s| (s.view.id, s.view.pos)),
-                    )
-                    .is_some();
-                    if !has_seat_in_range {
-                        let sim = sim_cities.get_mut(cid).expect("own city");
-                        sim.province_seat = true;
-                        if sim.province_programme.is_none() {
-                            sim.province_programme = Some(ProvinceProgramme::Develop);
-                        }
-                        for b in provinces::seed_pattern_from(sim.buildings.iter().copied()) {
-                            provinces::insert_pattern_building(&mut sim.province_pattern, b);
-                        }
-                    }
-                }
             }
             Order::BuyTile { city: cid, tile } => {
                 if no_gold || claimed_tiles.contains(tile) {
@@ -5153,18 +4757,14 @@ fn raze_forecast_single_pass(
                 let Some(sim) = sim_cities.get_mut(cid) else {
                     continue;
                 };
-                let was_initial_outpost = view.rule_experiments.outposts()
-                    && sim
+                if bought.contains(cid)
+                    || sim.view.occupation_lock.is_some()
+                    || sim.occupied
+                    || sim
                         .view
                         .detail
                         .as_ref()
-                        .is_some_and(|d| d.disposition != CityDisposition::Annexed);
-                if bought.contains(cid)
-                    || sim.view.occupation_lock.is_some()
-                    || sim.is_unannexed_outpost(view)
-                    || sim.view.detail.as_ref().is_some_and(|d| {
-                        d.resistance > 0 || (!was_initial_outpost && d.buy_tile_blocker.is_some())
-                    })
+                        .is_some_and(|d| d.resistance > 0 || d.buy_tile_blocker.is_some())
                 {
                     continue;
                 }
@@ -5203,26 +4803,6 @@ fn raze_forecast_single_pass(
                 sync_lease_roads(&sim_cities, &units, &claimed_tiles, &edits, &mut supply);
             }
             _ => {}
-        }
-    }
-
-    // Mirrors `provinces::resolve_unanswered_pending` in `rules::resolve_turn`: any city still
-    // `Pending` after city orders defaults to `Occupied` before Phase 1 actions, Phase 2 air
-    // orders, and Phase 6 cities.
-    if view.rule_experiments.provinces {
-        for sim in sim_cities.values_mut() {
-            if sim.disposition == CityDisposition::Pending {
-                sim.disposition = CityDisposition::Occupied;
-                sim.razing = false;
-                sim.province_seat = false;
-                sim.province_programme = None;
-                sim.province_pattern.clear();
-                if let Some(prev) = sim.producing {
-                    supply.release_item(view.rule_experiments, &known_techs, prev, false);
-                }
-                sim.switch_production_for(None, false);
-                sim.production_queue.clear();
-            }
         }
     }
 
@@ -5265,51 +4845,6 @@ fn raze_forecast_single_pass(
                         supply.spare[Resource::Oil as usize] +=
                             industry::chip_batches(supply.chips);
                     }
-                    if first_time && tech == TechId::Feudalism && view.rule_experiments.provinces {
-                        let radius =
-                            provinces::province_radius_for(known_techs.contains(&TechId::Railways));
-                        let candidates: Vec<CityId> = own_cities
-                            .iter()
-                            .filter(|c| {
-                                let sim = &sim_cities[&c.id];
-                                !sim.province_seat
-                                    && !sim.razing
-                                    && c.detail.as_ref().is_none_or(|d| d.resistance == 0)
-                                    && sim.disposition == CityDisposition::Annexed
-                                    && data::has_building(&sim.buildings, BuildingKind::Roadworks)
-                            })
-                            .map(|c| c.id)
-                            .collect();
-                        for cid in candidates {
-                            let seat_pos = sim_cities[&cid].view.pos;
-                            let has_seat_in_range = provinces::nearest_seat_from(
-                                seat_pos,
-                                Some(cid),
-                                radius,
-                                sim_cities
-                                    .values()
-                                    .filter(|s| {
-                                        s.province_seat && s.disposition == CityDisposition::Annexed
-                                    })
-                                    .map(|s| (s.view.id, s.view.pos)),
-                            )
-                            .is_some();
-                            if !has_seat_in_range {
-                                let sim = sim_cities.get_mut(&cid).expect("own city");
-                                sim.province_seat = true;
-                                if sim.province_programme.is_none() {
-                                    sim.province_programme = Some(ProvinceProgramme::Develop);
-                                }
-                                for b in provinces::seed_pattern_from(sim.buildings.iter().copied())
-                                {
-                                    provinces::insert_pattern_building(
-                                        &mut sim.province_pattern,
-                                        b,
-                                    );
-                                }
-                            }
-                        }
-                    }
                     if first_time && tech == TechId::CodeOfLaws && !view.tiles.is_empty() {
                         let cids: Vec<CityId> = sim_cities.keys().copied().collect();
                         for cid in cids {
@@ -5337,10 +4872,7 @@ fn raze_forecast_single_pass(
                                     && let Some(r) =
                                         t.resource.filter(|r| resources::is_strategic(*r))
                                     && !tile_occupied_by_enemy_view(view, &edits, tile)
-                                    && (!sim.is_unannexed_outpost(view)
-                                        || units.iter().any(|&(_, owner, u_pos, military)| {
-                                            owner == view.me && military && u_pos == sim.view.pos
-                                        }))
+                                    && !sim.occupied
                                 {
                                     let mined = tile_has_intact_resource_mine(t, tile, r, &edits);
                                     supply.add_deposit(
@@ -5362,7 +4894,7 @@ fn raze_forecast_single_pass(
                     let mut pre_fusion_techs = known_techs.clone();
                     pre_fusion_techs.remove(&TechId::FusionPower);
                     for sim in sim_cities.values() {
-                        if !sim.is_unannexed_outpost(view) {
+                        if !sim.occupied {
                             for tier in resources::SUPPLY_TIERS {
                                 if data::has_building(&sim.buildings, tier)
                                     && resources::fusion_waives(tier)
@@ -5441,24 +4973,6 @@ fn raze_forecast_single_pass(
                 {
                     supply.spare[r as usize] += 1;
                 }
-                if view.rule_experiments.provinces
-                    && data::unit_stats(kind).military
-                    && let Some(sim) = sim_cities.values().find(|s| s.view.pos == pos)
-                {
-                    let garrisoned = units
-                        .iter()
-                        .any(|&(_, owner, u_pos, mil)| owner == view.me && mil && u_pos == pos);
-                    sync_outpost_deposit_suppression(
-                        view,
-                        sim.view.id,
-                        sim.disposition,
-                        garrisoned,
-                        faction,
-                        &edits,
-                        &mut outpost_suppressed,
-                        &mut supply,
-                    );
-                }
                 retired_veterans = retired_veterans.saturating_add(1);
                 if i32::from(retired_veterans) >= goals::SPARTA_RETIRE_COUNT {
                     faction_goal_done = true;
@@ -5485,7 +4999,7 @@ fn raze_forecast_single_pass(
                             let suppressed = sim_cities
                                 .values()
                                 .find(|s| s.territory.contains(&site.at))
-                                .is_some_and(|s| outpost_suppressed.contains(&s.view.id));
+                                .is_some_and(|s| s.occupied);
                             if let Some(t) = view.tile(site.at)
                                 && !suppressed
                                 && let Some(r) = t.resource.filter(|r| resources::is_strategic(*r))
@@ -5546,7 +5060,7 @@ fn raze_forecast_single_pass(
             let Some(dest) = sim_cities.get(&to) else {
                 continue;
             };
-            if (dest.razing && dest.population <= 1) || dest.is_unannexed_outpost(view) {
+            if (dest.razing && dest.population <= 1) || dest.occupied {
                 continue;
             }
             if aircraft_counts.get(&to).copied().unwrap_or(0) >= air_cap {
@@ -5577,7 +5091,7 @@ fn raze_forecast_single_pass(
             if aircraft_city
                 .get(&plane)
                 .and_then(|cid| sim_cities.get(cid))
-                .is_some_and(|sim| sim.is_unannexed_outpost(view))
+                .is_some_and(|sim| sim.occupied)
             {
                 continue;
             }
@@ -5593,7 +5107,7 @@ fn raze_forecast_single_pass(
             && cand_to != cand_from
             && let Some(dest) = sim_cities.get(&cand_to)
             && !(dest.razing && dest.population <= 1)
-            && !dest.is_unannexed_outpost(view)
+            && !dest.occupied
             && aircraft_counts.get(&cand_to).copied().unwrap_or(0) < air_cap
         {
             if let Some(c) = aircraft_counts.get_mut(&cand_from) {
@@ -5603,9 +5117,6 @@ fn raze_forecast_single_pass(
         }
     }
 
-    // Phase 6 provincial scheduling runs before pre-growth yield snapshotting and road-corridor
-    // transfers (mirrors `provinces::schedule_member_builds_except` in `rules::cities` and shares
-    // core's `provinces::choose_programme_build` / `nearest_seat_from` / `score_improvement_candidate`).
     let tomb_toggled = tomb_stopped != tomb_working;
     let conversion_changed = effective_conversion != original_conversion;
     let decadence_percent = me_player.map_or(0, |p| p.decadence_percent);
@@ -5628,8 +5139,7 @@ fn raze_forecast_single_pass(
     let active_city_pops: Vec<(CityId, i32)> = own_cities
         .iter()
         .filter(|c| {
-            c.detail.as_ref().is_some_and(|d| d.resistance == 0)
-                && !sim_cities[&c.id].is_unannexed_outpost(view)
+            c.detail.as_ref().is_some_and(|d| d.resistance == 0) && !sim_cities[&c.id].occupied
         })
         .map(|c| (c.id, sim_cities[&c.id].population))
         .collect();
@@ -5641,257 +5151,27 @@ fn raze_forecast_single_pass(
     let initial_active_city_pops: Vec<(CityId, i32)> = own_cities
         .iter()
         .filter(|c| {
-            c.detail.as_ref().is_some_and(|d| {
-                d.resistance == 0
-                    && !(view.rule_experiments.outposts()
-                        && d.disposition != CityDisposition::Annexed)
-            })
+            c.detail
+                .as_ref()
+                .is_some_and(|d| d.resistance == 0 && !d.occupied)
         })
         .map(|c| (c.id, c.population))
         .collect();
 
-    if view.rule_experiments.provinces && !tomb_stopped {
-        let radius = provinces::province_radius_for(known_techs.contains(&TechId::Railways));
-        let never_walls = data::never_walls(view.rule_experiments.faction_rules_off, faction);
-        let knows = |t: TechId| known_techs.contains(&t);
-        for c in &own_cities {
-            if manual_production.contains(&c.id) {
-                continue;
-            }
+    // Governors fill their idle cities before yields are taken (`provinces::schedule`).
+    if !tomb_stopped {
+        for c in own_cities.iter().filter(|c| c.occupation_lock.is_none()) {
             let Some(d) = c.detail.as_ref() else {
                 continue;
             };
-            let sim = &sim_cities[&c.id];
-            if sim.producing.is_some()
-                || !sim.production_queue.is_empty()
-                || sim.province_manual_override
-                || sim.province_seat
-                || sim.disposition != CityDisposition::Annexed
-                || sim.razing
-                || d.resistance > 0
-                || c.occupation_lock.is_some()
-            {
+            if d.province.is_none() || d.resistance > 0 {
                 continue;
             }
-            let Some(seat_id) = provinces::nearest_seat_from(
-                c.pos,
-                Some(c.id),
-                radius,
-                sim_cities
-                    .values()
-                    .filter(|s| s.province_seat && s.disposition == CityDisposition::Annexed)
-                    .map(|s| (s.view.id, s.view.pos)),
-            ) else {
-                continue;
-            };
-            let seat = &sim_cities[&seat_id];
-            let programme = seat
-                .province_programme
-                .unwrap_or(ProvinceProgramme::Develop);
-            let seat_pattern = seat.province_pattern.clone();
-            if faction == Faction::Egypt && view.rule_experiments.egypt_nile() {
-                let inca_upkeep = economy::inca_city_food_upkeep_for(
-                    &view.rule_experiments,
-                    faction,
-                    upkeep_units,
-                    active_city_pops.iter().copied(),
-                    c.id,
-                );
-                let idle_food = if !view.tiles.is_empty() {
-                    sim_city_yields(
-                        view,
-                        sim,
-                        None,
-                        faction,
-                        &known_techs,
-                        effective_conversion,
-                        tomb_stopped,
-                        inca_upkeep,
-                        decadence_percent,
-                        0,
-                        &edits,
-                    )
-                    .food
-                } else {
-                    let empire = SimEmpireContext::for_city(
-                        view,
-                        &sim_cities,
-                        c.id,
-                        &completed_great_works,
-                        completed_yam_relay,
-                        completed_diwan,
-                        &projected_missions,
-                    );
-                    let was_egypt_build = d.producing.is_some_and(|item| {
-                        matches!(item, ProductionItem::Building { .. })
-                            && view.rule_experiments.egypt_construction()
-                            && !sim_item_invalid(
-                                view,
-                                sim,
-                                &sim.buildings,
-                                sim.walls_upgrades,
-                                sim.walls_damage,
-                                item,
-                                faction,
-                                &known_techs,
-                                &edits,
-                                empire,
-                                false,
-                            )
-                    });
-                    d.yields.total.food - if was_egypt_build { 0 } else { d.shared_food }
-                };
-                if idle_food <= data::FOOD_PER_POP * sim.population {
-                    continue;
-                }
-            }
-            let wall_tier = c.walls_level.max(data::legacy_wall_tier(&sim.buildings));
-            let walls_damage = sim.walls_damage;
-            let empire = SimEmpireContext::for_city(
-                view,
-                &sim_cities,
-                c.id,
-                &completed_great_works,
-                completed_yam_relay,
-                completed_diwan,
-                &projected_missions,
-            );
-            let can_schedule = |item: ProductionItem| -> bool {
-                if sim_item_invalid(
-                    view,
-                    sim,
-                    &sim.buildings,
-                    sim.walls_upgrades,
-                    sim.walls_damage,
-                    item,
-                    faction,
-                    &known_techs,
-                    &edits,
-                    empire,
-                    true,
-                ) || sim_start_supply_blocked(
-                    view,
-                    view.rule_experiments,
-                    &known_techs,
-                    sim,
-                    item,
-                    &supply,
-                ) {
-                    return false;
-                }
-                match item {
-                    ProductionItem::Improvement { improvement, tile } => {
-                        let known_res = view
-                            .tile(tile)
-                            .and_then(|t| t.resource)
-                            .filter(|r| resources::known(view.rule_experiments, *r, knows));
-                        !improvements::gives_nothing_for(
-                            view.rule_experiments,
-                            faction,
-                            knows,
-                            known_res,
-                            improvement,
-                        ) && !tile_occupied_by_enemy_view(view, &edits, tile)
-                    }
-                    ProductionItem::Building {
-                        building: BuildingKind::Walls | BuildingKind::UpgradeWalls,
-                    } => !d.walls_blocked,
-                    _ => true,
-                }
-            };
-            let cost_of = |item: ProductionItem| -> i32 {
-                economy::production_cost_for(
-                    &view.rule_experiments,
-                    faction,
-                    has_military_science,
-                    item,
-                    (own_city_count + live_settlers - 1).max(0),
-                    false,
-                )
-            };
-            let best_improvement = |mode: ImprovementMode| -> Option<ProductionItem> {
-                let mut candidates: Vec<(Hex, ImprovementKind, bool, Option<Resource>)> =
-                    Vec::new();
-                if !view.tiles.is_empty() {
-                    for h in c.pos.within_iter(data::CITY_WORK_RADIUS) {
-                        if h == c.pos {
-                            continue;
-                        }
-                        let Some(t) = view.tile(h) else {
-                            continue;
-                        };
-                        let owned_by_me = claimed_tiles.contains(&h)
-                            || (t.owner == Some(view.me) && !edits.released_tiles.contains(&h));
-                        if !owned_by_me || !sim.territory.contains(&h) {
-                            continue;
-                        }
-                        let known_res = t
-                            .resource
-                            .filter(|r| resources::known(view.rule_experiments, *r, knows));
-                        let Some(kind) = known_res
-                            .map(improvements::kind_for)
-                            .or_else(|| t.terrain.and_then(improvements::terrain_kind))
-                        else {
-                            continue;
-                        };
-                        let is_repair = !edits.improved_tiles.contains_key(&h)
-                            && !edits.cleared_improvements.contains(&h)
-                            && t.improvement
-                                .is_some_and(|imp| imp.pillaged && imp.kind == kind);
-                        candidates.push((h, kind, is_repair, known_res));
-                    }
-                } else {
-                    for opt in &d.options {
-                        if let ProductionItem::Improvement { improvement, tile } = opt.item {
-                            candidates.push((tile, improvement, false, None));
-                        }
-                    }
-                }
-                candidates
-                    .into_iter()
-                    .filter_map(|(tile, improvement, is_repair, known_res)| {
-                        let item = ProductionItem::Improvement { improvement, tile };
-                        if !can_schedule(item) {
-                            return None;
-                        }
-                        let key = provinces::score_improvement_candidate(
-                            view.rule_experiments,
-                            faction,
-                            knows,
-                            c.pos,
-                            tile,
-                            known_res,
-                            improvement,
-                            is_repair,
-                            mode,
-                        )?;
-                        Some((key, item))
-                    })
-                    .max_by_key(|&(key, _)| key)
-                    .map(|(_, item)| item)
-            };
-            let chosen = provinces::choose_programme_build(
-                programme,
-                &seat_pattern,
-                |b| data::has_building(&sim.buildings, b),
-                wall_tier,
-                walls_damage,
-                c.walls_upgrades,
-                never_walls,
-                can_schedule,
-                cost_of,
-                best_improvement,
-            );
-            if let Some(item) = chosen {
-                supply.reserve_item(view.rule_experiments, &known_techs, item, false);
-                let egypt = matches!(item, ProductionItem::Building { .. })
-                    && faction == Faction::Egypt
-                    && view.rule_experiments.egypt_construction();
-                sim_cities
-                    .get_mut(&c.id)
-                    .expect("own city")
-                    .switch_production_for(Some(item), egypt);
-            }
+            let egypt = matches!(d.governor_next, Some(ProductionItem::Building { .. }))
+                && faction == Faction::Egypt
+                && view.rule_experiments.egypt_construction();
+            let sim = sim_cities.get_mut(&c.id).expect("own city");
+            sim.schedule_governor(d.governor_next, egypt);
         }
     }
 
@@ -5906,7 +5186,7 @@ fn raze_forecast_single_pass(
             continue;
         };
         let sim = &sim_cities[&c.id];
-        if d.resistance > 0 || sim.is_unannexed_outpost(view) {
+        if d.resistance > 0 || sim.occupied {
             continue;
         }
         let inca_upkeep = economy::inca_city_food_upkeep_for(
@@ -6066,7 +5346,7 @@ fn raze_forecast_single_pass(
                     let d = c.detail.as_ref()?;
                     let sim = &sim_cities[&c.id];
                     if d.resistance > 0
-                        || sim.is_unannexed_outpost(view)
+                        || sim.occupied
                         || c.occupation_lock.is_some()
                         || !view.tile(c.pos).is_some_and(|t| t.road != 0)
                     {
@@ -6285,11 +5565,7 @@ fn raze_forecast_single_pass(
                             false,
                         )
                 });
-                if !sim.razing
-                    && d.resistance == 0
-                    && !sim.is_unannexed_outpost(view)
-                    && !(egypt && gate_open)
-                {
+                if !sim.razing && d.resistance == 0 && !sim.occupied && !(egypt && gate_open) {
                     out.insert(c.id, d.shared_food);
                 }
             }
@@ -6322,11 +5598,7 @@ fn raze_forecast_single_pass(
             let Some(i) = view.index(c.pos) else {
                 continue;
             };
-            if view.tiles[i].road == 0
-                || sim.razing
-                || d.resistance > 0
-                || sim.is_unannexed_outpost(view)
-            {
+            if view.tiles[i].road == 0 || sim.razing || d.resistance > 0 || sim.occupied {
                 continue;
             }
             own_endpoints.push(i);
@@ -6490,7 +5762,7 @@ fn raze_forecast_single_pass(
         let Some(d) = c.detail.as_ref() else {
             continue;
         };
-        if d.resistance > 0 || sim.is_unannexed_outpost(view) {
+        if d.resistance > 0 || sim.occupied {
             continue;
         }
         let y = pre_phase_yields.get(&c.id).copied().unwrap_or(Yields::ZERO);
@@ -6565,7 +5837,13 @@ fn raze_forecast_single_pass(
                     break;
                 }
                 let can_divert = sim.can_divert_factory_steel(view, &known_techs);
-                supply.release_item(view.rule_experiments, &known_techs, item, can_divert);
+                supply.release_item(
+                    sim.view.id,
+                    view.rule_experiments,
+                    &known_techs,
+                    item,
+                    can_divert,
+                );
                 sim.switch_production_for(None, false);
                 advance_sim_queue(
                     view,
@@ -6587,7 +5865,13 @@ fn raze_forecast_single_pass(
                 && sim_placement_blocked(view, &units, &aircraft_counts, air_cap, sim, &edits, item)
             {
                 let can_divert = sim.can_divert_factory_steel(view, &known_techs);
-                supply.release_item(view.rule_experiments, &known_techs, item, can_divert);
+                supply.release_item(
+                    sim.view.id,
+                    view.rule_experiments,
+                    &known_techs,
+                    item,
+                    can_divert,
+                );
                 sim.switch_production_for(None, false);
                 sim.production_queue.insert(0, item);
                 advance_sim_queue(
@@ -6794,7 +6078,7 @@ fn raze_forecast_single_pass(
                             &known_techs,
                             BuildingKind::Factory,
                         );
-                        let factory_online = sim.factory_online(view);
+                        let factory_online = sim.factory_online();
                         supply.complete_item(
                             producing,
                             d.resistance > 0,
@@ -6955,7 +6239,7 @@ fn raze_forecast_single_pass(
     if dest_pre.population != 2
         || city.occupation_lock.is_some()
         || dest_detail.resistance > 0
-        || dest_pre.is_unannexed_outpost(view)
+        || dest_pre.occupied
     {
         return finish(RazeForecast::Survives, Some(&pre_phase6_supply));
     }
@@ -6977,7 +6261,7 @@ fn raze_forecast_single_pass(
                 continue;
             };
             let c_pre = &pre_phase6_cities[&c.id];
-            if d.resistance > 0 || c_pre.is_unannexed_outpost(view) {
+            if d.resistance > 0 || c_pre.occupied {
                 continue;
             }
             let (min_delta, max_delta) = hidden_tile_yield_bounds(
@@ -7056,7 +6340,7 @@ fn raze_forecast_single_pass(
             continue;
         };
         let c_pre = &pre_phase6_cities[&c.id];
-        if d.resistance > 0 || c.occupation_lock.is_some() || c_pre.is_unannexed_outpost(view) {
+        if d.resistance > 0 || c.occupation_lock.is_some() || c_pre.occupied {
             continue;
         }
         let c_egypt = matches!(c_pre.producing, Some(ProductionItem::Building { .. }))
@@ -7544,8 +6828,7 @@ fn raze_forecast_single_pass(
 /// Fast-path check for whether `orders` contains an order that can make a prospective raze
 /// forecast uncertain without exposing hidden map state:
 /// - `Action::ChooseFreeTechs`: can reveal fog-masked strategic deposits on own tiles.
-/// - `Order::SetCityDisposition { disposition: CityDispositionChoice::Annex, .. }` or
-///   `Order::Raze { razing: false, .. }`: can restore a commercial road endpoint and resume a
+/// - `Order::Raze { razing: false, .. }`: can restore a commercial road endpoint and resume a
 ///   previously suspended incoming strategic resource lease whose supplier capacity is hidden.
 pub fn orders_may_make_raze_uncertain(orders: &[Order]) -> bool {
     orders.iter().any(|o| {
@@ -7553,9 +6836,6 @@ pub fn orders_may_make_raze_uncertain(orders: &[Order]) -> bool {
             o,
             Order::Action {
                 action: Action::ChooseFreeTechs { .. }
-            } | Order::SetCityDisposition {
-                disposition: CityDispositionChoice::Annex,
-                ..
             } | Order::Raze { razing: false, .. }
         )
     })
@@ -7607,164 +6887,12 @@ pub fn prospective_raze_is_uncertain(view: &PlayerView, orders: &[Order], city: 
     )
 }
 
-/// Queued conquest disposition choice for `city`, if any (TS `pendingDispositionOrder`).
-pub(crate) fn pending_disposition(orders: &[Order], city: CityId) -> Option<CityDispositionChoice> {
-    orders.iter().rev().find_map(|o| match *o {
-        Order::SetCityDisposition {
-            city: id,
-            disposition,
-        } if id == city => Some(disposition),
-        _ => None,
-    })
-}
-
-/// True when `city` is an unannexed outpost (`Pending` or `Occupied`), which cannot build or automate.
-pub(crate) fn is_unannexed_outpost(d: &CityDetail) -> bool {
-    matches!(
-        d.disposition,
-        CityDisposition::Pending | CityDisposition::Occupied
-    )
-}
-
-/// True when `city` has no unanswered `Pending` conquest disposition (TS `hasAnsweredDisposition`).
-pub(crate) fn has_answered_disposition(city: &CityView, orders: &[Order]) -> bool {
-    let Some(d) = city.detail.as_deref() else {
-        return true;
-    };
-    if d.disposition != CityDisposition::Pending {
-        return true;
-    }
-    if pending_disposition(orders, city.id).is_some() {
-        return true;
-    }
-    orders
-        .iter()
-        .any(|o| matches!(*o, Order::Raze { city: id, razing } if id == city.id && razing))
-}
-
-fn effective_disposition(city: &CityView, orders: &[Order]) -> CityDisposition {
-    if let Some(choice) = pending_disposition(orders, city.id) {
-        return if choice == CityDispositionChoice::Occupy {
-            CityDisposition::Occupied
-        } else {
-            CityDisposition::Annexed
-        };
-    }
+/// Whether an idle `city` gets its next build without the player: a colony, or a province city
+/// whose governor has something to build (TS `governorBuilds`).
+pub(crate) fn governor_builds(city: &CityView) -> bool {
     city.detail
-        .as_deref()
-        .map_or(CityDisposition::Annexed, |d| d.disposition)
-}
-
-fn effective_province_seat(city: &CityView, orders: &[Order]) -> bool {
-    orders
-        .iter()
-        .rev()
-        .find_map(|o| match *o {
-            Order::SetProvinceSeat { city: id, active } if id == city.id => Some(active),
-            _ => None,
-        })
-        .unwrap_or_else(|| city.detail.as_deref().is_some_and(|d| d.province_seat))
-}
-
-fn effective_province_override(city: &CityView, orders: &[Order]) -> bool {
-    orders
-        .iter()
-        .rev()
-        .find_map(|o| match *o {
-            Order::SetCityProvinceOverride { city: id, manual } if id == city.id => Some(manual),
-            _ => None,
-        })
-        .unwrap_or_else(|| {
-            city.detail
-                .as_deref()
-                .is_some_and(|d| d.province_manual_override)
-        })
-}
-
-fn effective_province_programme(
-    seat: CityId,
-    view: &PlayerView,
-    orders: &[Order],
-) -> ProvinceProgramme {
-    orders
-        .iter()
-        .rev()
-        .find_map(|o| match *o {
-            Order::SetProvinceProgramme {
-                seat: id,
-                programme,
-            } if id == seat => Some(programme),
-            _ => None,
-        })
-        .or_else(|| {
-            view.provinces
-                .iter()
-                .find(|p| p.seat == seat)
-                .map(|p| p.programme)
-        })
-        .unwrap_or(ProvinceProgramme::Develop)
-}
-
-/// True when `city` is an Annexed member of a Province operating in abstracted Option B2 mode
-/// (not manually overridden, Seat not retiring; TS `isProvinceManagedMember`).
-pub(crate) fn is_province_managed_member(
-    view: &PlayerView,
-    city: &CityView,
-    orders: &[Order],
-) -> bool {
-    if city.owner == view.me && city.detail.as_ref().is_some_and(|d| d.colony) {
-        return true;
-    }
-    if !view.rule_experiments.provinces || city.owner != view.me {
-        return false;
-    }
-    let Some(d) = city.detail.as_deref() else {
-        return false;
-    };
-    if effective_disposition(city, orders) != CityDisposition::Annexed {
-        return false;
-    }
-    if effective_province_seat(city, orders) {
-        return false;
-    }
-    let Some(seat_id) = d.province_of else {
-        return false;
-    };
-    let seat_retiring = orders.iter().rev().find_map(|o| match *o {
-        Order::SetProvinceSeat { city: id, active } if id == seat_id => Some(!active),
-        _ => None,
-    });
-    if seat_retiring == Some(true) {
-        return false;
-    }
-    !effective_province_override(city, orders)
-}
-
-/// True when core's provincial scheduler has a legal paid build ready for this idle member city
-/// under its Seat's active programme and no explicit production order overrides it this turn
-/// (TS `provinceWillScheduleBuild`).
-pub(crate) fn province_will_schedule_build(
-    view: &PlayerView,
-    city: &CityView,
-    orders: &[Order],
-) -> bool {
-    if city.owner == view.me && city.detail.as_ref().is_some_and(|d| d.colony) {
-        return true;
-    }
-    if !is_province_managed_member(view, city, orders) {
-        return false;
-    }
-    if orders.iter().any(|o| is_production_order(o, city.id)) {
-        return false;
-    }
-    let Some(d) = city.detail.as_deref() else {
-        return false;
-    };
-    let Some(seat_id) = d.province_of else {
-        return false;
-    };
-    let programme = effective_province_programme(seat_id, view, orders);
-    d.province_scheduled_programmes.contains(&programme)
+        .as_ref()
+        .is_some_and(|d| d.colony || (d.province.is_some() && d.governor_next.is_some()))
 }
 
 /// TS `tombOnAfterOrders`: whether Egypt's Royal Tomb work stops every city at this turn's end.
@@ -7781,8 +6909,7 @@ fn tomb_on(view: &PlayerView, orders: &[Order]) -> bool {
         .unwrap_or_else(|| view.actions.tomb.as_ref().is_some_and(|t| t.working))
 }
 
-/// A subset of TS `pendingDecisions`: offers and calls to arms to answer, pending conquest
-/// dispositions, free technologies to choose, units' promotions to choose, units needing orders,
+/// A subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to choose, units' promotions to choose, units needing orders,
 /// idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
 /// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, the treasury,
 /// aircraft, released garrisons, refused builds and blocked queue heads, and automation previews.
@@ -7795,28 +6922,6 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
     if view.finished || !alive {
         return Vec::new();
     }
-    let mut disposition_cities: Vec<&CityView> = if view.rule_experiments.provinces {
-        view.cities
-            .iter()
-            .filter(|c| {
-                c.owner == view.me
-                    && c.detail
-                        .as_deref()
-                        .is_some_and(|d| d.disposition == CityDisposition::Pending)
-                    && !has_answered_disposition(c, orders)
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
-    disposition_cities.sort_by_key(|c| c.id);
-    let disposition_decisions: Vec<Decision> = disposition_cities
-        .into_iter()
-        .map(|c| Decision::City {
-            id: c.id,
-            label: format!("Decide conquered city: {} (Annex, Occupy, or Raze)", c.name),
-        })
-        .collect();
     // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
     let tomb = tomb_on(view, orders);
     let mut cities: Vec<&legatum_core::view::CityView> = view
@@ -7826,10 +6931,10 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
             !tomb
                 && c.owner == view.me
                 && c.occupation_lock.is_none()
-                && !province_will_schedule_build(view, c, orders)
+                && !governor_builds(c)
                 && !is_razing_final_turn(view, c, orders)
                 && c.detail.as_ref().is_some_and(|d| {
-                    !is_unannexed_outpost(d)
+                    !d.occupied
                         && !automated(view, c.id, orders)
                         && effective_production(orders, c.id, d.producing).is_none()
                 })
@@ -7890,7 +6995,6 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
             }
         })
         .collect();
-    out.extend(disposition_decisions);
     // The free technologies persist until they are chosen (TS: after offers, sieges and goals, before units).
     if view.actions.free_techs.is_some() && crate::goals::ordered_free_techs(orders).is_none() {
         let n = crate::goals::free_tech_target(view);
@@ -8048,12 +7152,9 @@ mod tests {
                 view: city_view,
                 population: city_view.population,
                 food_stored: 0,
-                disposition: CityDisposition::Annexed,
+                occupied: false,
                 razing: false,
-                province_seat: false,
-                province_programme: None,
-                province_pattern: Vec::new(),
-                province_manual_override: false,
+                governed: false,
                 producing: d.producing,
                 production_queue: Vec::new(),
                 production_stored: 0,
@@ -8066,6 +7167,19 @@ mod tests {
             };
             let (rules, techs) = (view.rule_experiments, &s.player(me).techs);
             let supply = SimSupply::from_view(&view, None, false);
+            if industry {
+                for building in [BuildingKind::MunitionsWorks, BuildingKind::ChipFab] {
+                    let item = ProductionItem::Building { building };
+                    assert_eq!(
+                        sim_start_supply_blocked(&view, rules, techs, &sim, item, &supply),
+                        resources::start_blocker(&s, c, item).is_some()
+                    );
+                    assert_eq!(
+                        supply.can_supply_buy(&view, rules, techs, &sim, item),
+                        resources::buy_blocker(&s, c, item).is_none()
+                    );
+                }
+            }
             let blocked = sim_start_supply_blocked(&view, rules, techs, &sim, factory, &supply);
             assert_eq!(!blocked, start, "industry={industry} iron={iron}");
             assert_eq!(
@@ -8187,7 +7301,6 @@ mod tests {
                 orders,
                 Faction::Switzerland,
                 &state.player(me).techs,
-                &mut BTreeSet::new(),
                 &mut supply,
             );
             let refused = legatum_core::rules::validate_orders(state, me, orders).len();
@@ -8285,109 +7398,47 @@ mod tests {
         ));
     }
 
-    /// Under Provinces Beta (#3351, #3369), an unanswered `Pending` conquest emits a conquest
-    /// disposition prompt (`Decide conquered city: ...`) rather than a production prompt, and
-    /// unannexed outposts (`Pending` or `Occupied`) never emit a `Choose what ... builds` prompt
-    /// — including when `Annex` is queued this turn (matching TS `idleCitiesNeedingProduction`
-    /// in `app/src/ui/forecastWarnings.ts` where `isUnannexedOutpost` checks `detail.disposition`).
+    /// A province city asks for nothing while its governor has a build for it, and an occupied city
+    /// never asks.
     #[test]
-    fn pending_decisions_respects_provinces_conquest_disposition() {
+    fn pending_decisions_leave_province_cities_to_their_governors() {
         let mut state = game_with(
             &[0, 1],
             &[Faction::Switzerland, Faction::Rome],
             RelationState::Peace,
         );
         state.setup.rule_experiments.provinces = true;
-        let _home = city(&mut state, 0, hex(2, 2));
-        let outpost = city(&mut state, 0, hex(6, 2));
-        {
-            let c = state.cities.get_mut(&outpost).unwrap();
-            c.founder = PlayerId(1);
-            c.is_capital = false;
-            c.original_capital = false;
-            c.population = 1;
-            c.resistance = 0;
-            c.disposition = CityDisposition::Pending;
-            c.producing = None;
-            c.production_queue.clear();
-        }
+        let home = city(&mut state, 0, hex(2, 2));
+        let far = city(&mut state, 0, hex(6, 2));
+        let own = &mut state.player_mut(PlayerId(0)).provinces;
+        own.hand_run = vec![home];
+        own.next_id = 1;
+        own.provinces = vec![legatum_core::Province {
+            id: 0,
+            name: "Raetia".into(),
+            focus: Default::default(),
+            cities: vec![far],
+        }];
         let mut view = view_of(state, 0);
-        let has_disposition_prompt = |v: &PlayerView, orders: &[Order]| {
-            pending_decisions(v, orders).iter().any(|d| {
-                matches!(
-                    d,
-                    Decision::City { id, label }
-                        if *id == outpost && label.starts_with("Decide conquered city:")
-                )
-            })
+        let asks = |v: &PlayerView, orders: &[Order]| -> Vec<CityId> {
+            pending_decisions(v, orders)
+                .iter()
+                .filter_map(|d| match d {
+                    Decision::City { id, .. } => Some(*id),
+                    _ => None,
+                })
+                .collect()
         };
-        let has_build_prompt = |v: &PlayerView, orders: &[Order]| {
-            pending_decisions(v, orders).iter().any(|d| {
-                matches!(
-                    d,
-                    Decision::City { id, label }
-                        if *id == outpost && label.starts_with("Choose what ")
-                )
-            })
-        };
-
-        // Unanswered Pending emits the conquest disposition prompt, NOT a build prompt.
-        assert!(has_disposition_prompt(&view, &[]));
-        assert!(!has_build_prompt(&view, &[]));
-
-        // Answering with Occupy, Raze, or Annex clears the disposition prompt; none of them emit
-        // a build prompt on the same turn because `detail.disposition` is still `Pending`
-        // (matching `app/src/ui/forecastWarnings.ts::idleCitiesNeedingProduction`).
-        for disposition in [
-            CityDispositionChoice::Occupy,
-            CityDispositionChoice::Raze,
-            CityDispositionChoice::Annex,
-        ] {
-            let orders = [Order::SetCityDisposition {
-                city: outpost,
-                disposition,
-            }];
-            assert!(!has_disposition_prompt(&view, &orders), "{disposition:?}");
-            assert!(!has_build_prompt(&view, &orders), "{disposition:?}");
+        fn detail(v: &mut PlayerView, id: CityId) -> &mut CityDetail {
+            let c = v.cities.iter_mut().find(|c| c.id == id).unwrap();
+            c.detail.as_mut().unwrap()
         }
-
-        // Occupied outpost emits neither prompt (with or without queued Annex).
-        view.cities
-            .iter_mut()
-            .find(|c| c.id == outpost)
-            .unwrap()
-            .detail
-            .as_mut()
-            .unwrap()
-            .disposition = CityDisposition::Occupied;
-        assert!(!has_disposition_prompt(&view, &[]));
-        assert!(!has_build_prompt(&view, &[]));
-        assert!(!has_build_prompt(
-            &view,
-            &[Order::SetCityDisposition {
-                city: outpost,
-                disposition: CityDispositionChoice::Annex,
-            }]
-        ));
-
-        // Once Annexed, an idle city asks for production unless on its final raze turn.
-        view.cities
-            .iter_mut()
-            .find(|c| c.id == outpost)
-            .unwrap()
-            .detail
-            .as_mut()
-            .unwrap()
-            .disposition = CityDisposition::Annexed;
-        assert!(!has_disposition_prompt(&view, &[]));
-        assert!(has_build_prompt(&view, &[]));
-        assert!(!has_build_prompt(
-            &view,
-            &[Order::Raze {
-                city: outpost,
-                razing: true,
-            }]
-        ));
+        assert!(detail(&mut view, far).governor_next.is_some());
+        assert_eq!(asks(&view, &[]), [home]);
+        detail(&mut view, far).governor_next = None;
+        assert_eq!(asks(&view, &[]), [home, far]);
+        detail(&mut view, far).occupied = true;
+        assert_eq!(asks(&view, &[]), [home]);
     }
 
     /// Under Strategic Industry (#3384), converting a working Factory to a Haber–Bosch Plant
@@ -8713,7 +7764,7 @@ mod tests {
     }
 
     #[test]
-    fn post_annex_buy_cost_hangar_and_factory_unlock_match_core_raze_forecast() {
+    fn buy_cost_hangar_and_factory_unlock_match_core_raze_forecast() {
         use legatum_core::rules::resolve_turn;
         use legatum_core::state::{Aircraft, BankedProduction};
         use legatum_core::view::player_view;
@@ -8732,14 +7783,13 @@ mod tests {
             building: BuildingKind::Factory,
         };
 
-        // --- Part 1: Post-Annex BuyItem(Fighter) respects exact Gold cost & hangar cap ---
-        let build_outpost_case = |gold: i32, fill_outpost_hangar: bool| {
+        // --- Part 1: BuyItem(Fighter) respects exact Gold cost & hangar cap ---
+        let build_base_case = |gold: i32, fill_hangar: bool| {
             let mut s = game_with(
                 &[0, 1],
                 &[Faction::Russia, Faction::Rome],
                 RelationState::Peace,
             );
-            s.setup.rule_experiments.provinces = true;
             for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
                 s.player_mut(p0).techs.insert(t.id);
             }
@@ -8748,9 +7798,9 @@ mod tests {
             let _enemy = city(&mut s, 1, hex(10, 8));
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
-            let outpost = city(&mut s, 1, hex(2, 7));
+            let base = city(&mut s, 1, hex(2, 7));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-            legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+            legatum_core::rules::battle::capture_city(&mut s, base, p0, &mut Vec::new());
 
             // 1 Oil deposit = 3 Oil total. 2 existing Fighters at home leave 1 spare Oil.
             {
@@ -8762,16 +7812,14 @@ mod tests {
             }
             let settler_cost = economy::production_cost(&s, p0, settler);
             {
-                let o = s.cities.get_mut(&outpost).unwrap();
+                let o = s.cities.get_mut(&base).unwrap();
                 o.resistance = 0;
                 o.occupied_from = None;
-                o.disposition = CityDisposition::Occupied;
             }
             {
                 let d = s.cities.get_mut(&dest).unwrap();
                 d.resistance = 0;
                 d.occupied_from = None;
-                d.disposition = CityDisposition::Annexed;
                 d.razing = true;
                 d.population = 2;
                 d.producing = None;
@@ -8782,8 +7830,8 @@ mod tests {
                 });
             }
             let cap = data::air_base_cap(&s.player(p0).techs);
-            if fill_outpost_hangar {
-                // Give P0 a second Oil deposit (6 Oil total). With `cap` planes at `outpost` plus
+            if fill_hangar {
+                // Give P0 a second Oil deposit (6 Oil total). With `cap` planes at `base` plus
                 // `5 - cap` planes across `home`/`dest` (5 planes total), spare Oil is exactly 1:
                 // if BuyItem(Fighter) were wrongly allowed it would leave 0 Oil and raze `dest`.
                 let t = s.map.get_mut(hex(2, 1)).unwrap();
@@ -8792,13 +7840,13 @@ mod tests {
                 t.resource = Some(Resource::Oil);
                 t.improved = true;
             }
-            let mut add_plane = |base: CityId| {
+            let mut add_plane = |at: CityId| {
                 let id = UnitId(s.next_unit_id);
                 s.next_unit_id += 1;
                 s.aircraft.push(Aircraft {
                     id,
                     kind: UnitKind::Fighter,
-                    city: base,
+                    city: at,
                     hp: 100,
                     xp: 0,
                     promotions: Vec::new(),
@@ -8809,9 +7857,9 @@ mod tests {
             };
             add_plane(home);
             let dest_plane = add_plane(dest);
-            if fill_outpost_hangar {
+            if fill_hangar {
                 for _ in 0..cap {
-                    add_plane(outpost);
+                    add_plane(base);
                 }
                 for _ in (cap + 2)..5 {
                     add_plane(home);
@@ -8820,29 +7868,23 @@ mod tests {
             resources::update_supply(&mut s, &mut Vec::new());
             legatum_core::visibility::update_explored(&mut s);
             legatum_core::validation::check_state(&s)
-                .expect("post-Annex buy cost fixture must satisfy check_state");
-            (s, dest, outpost, dest_plane)
+                .expect("buy cost fixture must satisfy check_state");
+            (s, dest, base, dest_plane)
         };
 
         let fighter_buy_price = {
-            let (s, _, _, _) = build_outpost_case(0, false);
+            let (s, _, _, _) = build_base_case(0, false);
             let prod = economy::production_cost(&s, p0, fighter);
             economy::buy_price_for(&s, p0, prod)
         };
 
         // 1a. One Gold short -> BuyItem(Fighter) fails -> 1 Oil stays free -> EarlyTank starts -> survives.
         {
-            let (s, dest, outpost, _plane) = build_outpost_case(fighter_buy_price - 1, false);
-            let orders = vec![
-                Order::SetCityDisposition {
-                    city: outpost,
-                    disposition: CityDispositionChoice::Annex,
-                },
-                Order::BuyItem {
-                    city: outpost,
-                    item: fighter,
-                },
-            ];
+            let (s, dest, base, _plane) = build_base_case(fighter_buy_price - 1, false);
+            let orders = vec![Order::BuyItem {
+                city: base,
+                item: fighter,
+            }];
             let view = player_view(&s, p0);
             let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
             assert!(!is_razing_final_turn(&view, dest_view, &orders));
@@ -8856,17 +7898,11 @@ mod tests {
 
         // 1b. Exact Gold -> BuyItem(Fighter) succeeds -> 0 Oil left -> banked Settler completes -> razed.
         {
-            let (s, dest, outpost, plane) = build_outpost_case(fighter_buy_price, false);
-            let orders = vec![
-                Order::SetCityDisposition {
-                    city: outpost,
-                    disposition: CityDispositionChoice::Annex,
-                },
-                Order::BuyItem {
-                    city: outpost,
-                    item: fighter,
-                },
-            ];
+            let (s, dest, base, plane) = build_base_case(fighter_buy_price, false);
+            let orders = vec![Order::BuyItem {
+                city: base,
+                item: fighter,
+            }];
             let errs = legatum_core::rules::validate_orders(&s, p0, &orders);
             assert!(errs.is_empty(), "validate_orders failed: {errs:?}");
             let view = player_view(&s, p0);
@@ -8880,19 +7916,13 @@ mod tests {
             assert!(!after.cities.contains_key(&dest));
         }
 
-        // 1c. Outpost hangar full -> BuyItem(Fighter) rejected -> EarlyTank starts -> survives.
+        // 1c. Base hangar full -> BuyItem(Fighter) rejected -> EarlyTank starts -> survives.
         {
-            let (s, dest, outpost, _plane) = build_outpost_case(5000, true);
-            let orders = vec![
-                Order::SetCityDisposition {
-                    city: outpost,
-                    disposition: CityDispositionChoice::Annex,
-                },
-                Order::BuyItem {
-                    city: outpost,
-                    item: fighter,
-                },
-            ];
+            let (s, dest, base, _plane) = build_base_case(5000, true);
+            let orders = vec![Order::BuyItem {
+                city: base,
+                item: fighter,
+            }];
             let view = player_view(&s, p0);
             let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
             assert!(!is_razing_final_turn(&view, dest_view, &orders));

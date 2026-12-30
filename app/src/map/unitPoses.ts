@@ -3,8 +3,9 @@ import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
-import { deathPos, DEATH_MS, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
+import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
 
@@ -23,21 +24,18 @@ const IN_THE_AIR: Record<AirSpot['clip'], Clip> = { cruise: Clip.Rest, strike: C
 export const CONTACT = 0.35;
 const STRIKE_MS = 1000;
 const HIT_MS = 620;
-/** A fallen body lies still from here on, and fades. */
-const LIES = 0.66;
-/** Vehicles, and guns with their powder beside them. A blow hardly moves one, and one that is lost burns and goes down slowly. */
+/** Vehicles, and guns with their powder beside them. One that is lost burns. */
 export const MACHINES: ReadonlySet<string> = new Set(['FieldCannon', 'Howitzer', 'Artillery', 'RocketArtillery', 'EarlyTank', 'Tank', 'MainBattleTank', 'MechanisedInfantry', 'CombatDrone', 'HunterKiller', 'AutonomousArmour']);
-const MACHINE_LIES = 0.35;
-/** How far a blow shoves what it strikes, in world units, and how long until it stands in its place again. */
+/** Strength of each kind of shot. All but tracked and wheeled vehicles add three world units before scaling. */
 const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6, ball: 6, shell: 7, rocket: 8, drone: 5, bombs: 5 };
 const SHOVE_MS = 560, SHOVE_MOST = 9;
-/** How far a body gives under a blow, for each unit of its height, at the hardest shove, and a machine or an aircraft. */
-const BENDS = 0.13, ROCKS = 0.05, SWAYS = 0.16, LEAN_MOST = 0.3;
+/** How far a body gives under a blow, for each unit of its height, at the hardest shove and under several blows at once. */
+const BENDS = 0.24, ROCKS = 0.05, LEAN_MOST = 0.3;
 /** How far its own shot rocks a machine back. */
 const KICKS: Partial<Record<UnitKind, number>> = { FieldCannon: 0.04, Howitzer: 0.05, Artillery: 0.05, RocketArtillery: 0.035, EarlyTank: 0.04, Tank: 0.07, MainBattleTank: 0.07, MechanisedInfantry: 0.025, AutonomousArmour: 0.045 };
-/** The blow is at its deepest after this long. */
+/** When the gun reaches the end of its recoil, and when it settles. */
 const DEEP_MS = 70, LEAN_MS = 600;
-/** The share of a shove that a machine gives, and that there is room for before a town's houses or beside a partner. */
+/** Share of a shove taken by a vehicle, and the share there is room for before a town or beside a partner. */
 const HEAVY = 0.3, TIGHT = 0.35;
 /** How far apart two of one side keep as one attacks or walks past the other, middle to middle, in world units. */
 const PASS = 21;
@@ -56,10 +54,10 @@ const CORNER_MS = 80;
 const SLIP_MS = 90;
 
 interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number }
-interface Member { unit: UnitView; death?: number }
+interface Member { unit: UnitView; death?: number; atContact?: boolean }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
-interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt }
+interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -124,36 +122,64 @@ function roomFor(b: Beat, u: UnitView, everyone: readonly Member[], view: Player
   // An enemy in the hex is the one that struck.
   return view.cities.some(c => same(c.pos)) || everyone.some(m => m.unit.id !== u.id && allied(m.unit.owner, u.owner) && !(m.death! <= b.at) && same(hexOf(m.unit, plan, b.at))) ? TIGHT : 1;
 }
-/** How far a piece stands from its place at `t` for the blows it took: driven back at once, and slowly up again. */
-function shoved(beats: readonly Beat[], t: number, death: number | undefined, room: (b: Beat) => number): Pt {
-  // The whole of it, which has a limit, and what there is room for.
-  const whole = { x: 0, y: 0 }, given = { x: 0, y: 0 };
+/** Vehicles flinch and rock. Other pieces scale both the step back and the bend by weight. */
+type Give = number | 'vehicle';
+function giveOf({ kind, faction }: UnitPiece): Give {
+  if (isStaticMountBase(kind) && mountFactions[kind] === faction) return 0.65;
+  if (isArmourKind(kind) || kind === 'MechanisedInfantry' || kind === 'RocketArtillery') return 'vehicle';
+  if (kind === 'CombatDrone' || unitClass(kind) === 'Air') return 0.65;
+  if (MACHINES.has(kind)) return 0.75;
+  return unitClass(kind) === 'Mounted' ? 0.85 : 1;
+}
+
+// A fatal melee hit can still push the defender on the frame his fall begins.
+const tooLate = (b: Beat, m: Member) => m.death !== undefined && (m.atContact ? b.at > m.death : b.at >= m.death);
+
+/** The base follows the body. A vehicle reaches the end of its shorter shove in 60 ms. */
+function shoved(beats: readonly Beat[], t: number, member: Member, weight: Give, room: (b: Beat) => number): Pt {
+  if (!beats.length) return { x: 0, y: 0 };
+  const vehicle = weight === 'vehicle';
+  const whole = { x: 0, y: 0 }, given = { x: 0, y: 0 }, shake = { x: 0, y: 0 };
   for (const b of beats) {
     const dt = t - b.at;
-    // The blow that fells it has the fall itself.
-    if (!b.shove || dt <= 0 || dt >= SHOVE_MS || death !== undefined && b.at >= death) continue;
-    const k = b.shove * (dt < 60 ? 1 - (1 - dt / 60) ** 2 : 1 - smooth((dt - 60) / (SHOVE_MS - 60))), x = Math.sin(b.heading) * k, y = -Math.cos(b.heading) * k, give = room(b);
+    if (!b.shove || dt <= 0 || dt >= SHOVE_MS || tooLate(b, member)) continue;
+    const dx = Math.sin(b.heading), dy = -Math.cos(b.heading);
+    // Keep the shake from fxUnits on vehicles. Elsewhere remove it without disturbing a lunge or shot.
+    const f = vehicle ? 0 : flinch(dt);
+    shake.x += dx * f; shake.y += dy * f;
+    const k = vehicle ? b.shove * (dt < 60 ? 1 - (1 - dt / 60) ** 2 : 1 - smooth((dt - 60) / (SHOVE_MS - 60)))
+      : Math.min(SHOVE_MOST, 3 + b.shove) * smooth(dt / 100) * (1 - smooth((dt - 160) / (SHOVE_MS - 160)));
+    const x = dx * k, y = dy * k, give = room(b) * (vehicle ? HEAVY : weight);
     whole.x += x; whole.y += y;
     given.x += x * give; given.y += y * give;
   }
   const k = Math.min(1, SHOVE_MOST / (Math.hypot(whole.x, whole.y) || 1));
-  return { x: given.x * k, y: given.y * k };
+  return { x: given.x * k - shake.x, y: given.y * k - shake.y };
 }
 
-/** How much of a lean is left at `dt` after the blow: over at once, back more slowly, and a very little past upright before it rests. */
+/** How much recoil remains after a gun fires or a vehicle takes a hit. */
 function spring(dt: number): number {
-  if (dt <= 0 || dt >= LEAN_MS) return 0;
   if (dt < DEEP_MS) return smooth(dt / DEEP_MS);
   const k = (dt - DEEP_MS) / (LEAN_MS - DEEP_MS);
   return (1 - k) ** 2 * Math.cos(Math.PI * k);
 }
+/** The upper body takes the blow first, then braces a little forward while the base returns. */
+function brace(dt: number): number {
+  if (dt < 120) return smooth(dt / DEEP_MS);
+  if (dt < 400) return 1 - 1.08 * smooth((dt - 120) / 280);
+  return -0.08 * (1 - smooth((dt - 400) / (LEAN_MS - 400)));
+}
 /** How far a piece leans at `t`, for each unit of its height, away from the blows it took and from its own shots. */
-function leaning(beats: readonly Beat[], t: number, death: number | undefined, kind: UnitKind): Pt {
+function leaning(beats: readonly Beat[], t: number, member: Member, kind: UnitKind, give: Give): Pt {
   if (!beats.length) return { x: 0, y: 0 };
-  const out = { x: 0, y: 0 }, give = unitClass(kind) === 'Air' || kind === 'CombatDrone' ? SWAYS : MACHINES.has(kind) ? ROCKS : BENDS;
+  const out = { x: 0, y: 0 };
   for (const b of beats) {
-    if (death !== undefined && b.at >= death) continue;
-    const k = spring(t - b.at) * (b.clip === Clip.Strike ? KICKS[kind] ?? 0 : give * Math.min(1, 0.4 + b.shove / 12));
+    if (tooLate(b, member)) continue;
+    const dt = t - b.at;
+    if (dt <= 0 || dt >= LEAN_MS) continue;
+    const k = b.clip === Clip.Strike ? spring(dt) * (KICKS[kind] ?? 0)
+      : give === 'vehicle' ? spring(dt) * ROCKS * Math.min(1, 0.4 + b.shove / 12)
+      : give * BENDS * Math.min(1, 0.6 + b.shove / 16) * brace(dt);
     out.x += Math.sin(b.heading) * k; out.y -= Math.cos(b.heading) * k;
   }
   const k = Math.min(1, LEAN_MOST / (Math.hypot(out.x, out.y) || 1));
@@ -178,8 +204,10 @@ function starts(b: Beat, steps: readonly FxStep[] | undefined): number {
   return road ? Math.min(road.t1, b.clip === Clip.Strike ? Math.max(b.from, b.at - CHARGE * (road.t1 - road.t0) / (road.path.length - 1)) : b.at) : b.from;
 }
 
-/** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and ends as it fades. */
-interface Wait { until: number; end: number }
+/** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and goes on as it fades (`fallTimes`). */
+interface Wait { until: number; end: number; strike?: Beat }
+/** The least time the half hex over a body takes. */
+const HURRY_MS = 238;
 const waitLists = new WeakMap<CombatPlan, Map<FxStep, Wait>>();
 const edgeOf = (s: FxStep) => 1 - 0.5 / (s.path.length - 1);
 const eased = (s: FxStep, t: number) => glideEase((t - s.t0) / (s.t1 - s.t0), s.path.length - 1);
@@ -187,12 +215,25 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   const known = waitLists.get(plan);
   if (known) return known;
   const waits = new Map<FxStep, Wait>();
-  const bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), until: d.t + DEATH_MS * LIES, end: d.t + DEATH_MS }));
+  const { enter, entered, lies, gone } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), atContact: d.atContact, fell: d.t, until: d.t + enter, end: d.t + entered }));
   for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
-    const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.end - DEATH_MS <= s.t1)
+    const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
       .sort((a, b) => b.end - a.end)[0];
-    // Someone who marches on in the next round has no time to wait.
-    if (body && eased(s, body.until) > edgeOf(s) && !(steps[i + 1]?.t0 < body.end)) waits.set(s, body);
+    // Someone who marches on soon hurries over the rest, or has no time to wait at all.
+    if (!body) return;
+    let end = Math.min(body.end, steps[i + 1]?.t0 ?? Infinity);
+    let until = body.until;
+    let strike: Beat | undefined;
+    if (body.atContact && plan.clashes.some(c => !c.lunge && c.attacker === id && c.defender === body.id && c.t === body.fell && c.t >= s.t0)) {
+      // Only the winner draws back his weapon while he waits. Leave a later strike its full wind-up.
+      for (const b of beatsOf(plan).get(id) ?? []) if (b.clip === Clip.Strike) {
+        if (b.at === body.fell) strike = b;
+        if (b.at > body.fell) end = Math.min(end, starts(b, steps));
+      }
+      // About a quarter of the body remains this far into the smooth fade.
+      until = Math.min(body.fell + lies + (gone - lies) * 0.68, end - HURRY_MS);
+    }
+    if (until >= body.until && end - until >= HURRY_MS && eased(s, until) > edgeOf(s)) waits.set(s, { until, end, strike });
   });
   waitLists.set(plan, waits);
   return waits;
@@ -216,14 +257,14 @@ function cutShort(beats: readonly Beat[], i: number, death: number | undefined, 
 /** Everyone this view, or the fight on screen, may show, and the selected aircraft over its city. */
 function members(view: PlayerView, plan: CombatPlan | undefined, plane: UnitView | null): Member[] {
   const out: Member[] = [];
-  const add = (unit: UnitView, death?: number) => {
-    if (footing(view, unit.pos) >= 0) out.push({ unit, death });
+  const add = (unit: UnitView, loss?: FxDeath) => {
+    if (footing(view, unit.pos) >= 0) out.push({ unit, death: loss?.t, atContact: loss?.atContact });
   };
   for (const u of view.units) add(u);
   if (plane) add(plane);
   const living = new Set(view.units.map(u => u.id));
   // Only a fight built from this seat's own events of this turn can add someone the view no longer lists.
-  if (plan?.seat === view.me && plan.turn === view.turn) for (const d of plan.deaths) if (!living.has(d.unit.id)) add(d.unit, d.t);
+  if (plan?.seat === view.me && plan.turn === view.turn) for (const d of plan.deaths) if (!living.has(d.unit.id)) add(d.unit, d);
   return out;
 }
 
@@ -249,7 +290,7 @@ function slotsAt(everyone: readonly Member[], plan: CombatPlan | undefined, t: n
   const put = <T>(to: Map<string, T[]>, key: string, one: T) => { const list = to.get(key); if (list) list.push(one); else to.set(key, [one]); };
   for (const m of everyone) {
     const steps = plan?.moves.get(m.unit.id);
-    if (m.death !== undefined && t >= m.death + DEATH_MS) continue;
+    if (m.death !== undefined && plan && t >= m.death + fallTimes(plan).gone) continue;
     const at = Math.min(t, m.death ?? t), key = hexKey(plan ? whereabouts(m, plan, t) : m.unit.pos), end = (s: FxStep) => waits?.get(s)?.end ?? s.t1;
     if (steps?.some(s => at >= s.t0 && at <= end(s))) { if (within(stepPos(steps, at))) put(passing, key, m.unit); }
     else put(staying, key, { unit: m.unit, came: Math.max(-Infinity, ...(steps ?? []).filter(s => end(s) < at).map(end)) });
@@ -516,7 +557,9 @@ const alliedOf = (view: PlayerView): Allied => {
 const slotOffset = (m: Member, plan: CombatPlan, t: number, slot: number | undefined, towns: ReadonlySet<string>): Pt =>
   slot === undefined ? { x: 0, y: 0 } : (towns.has(hexKey(whereabouts(m, plan, t))) ? townStack : pieceOffset)(slot);
 
-interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [Map<FxClash, (Pt & { home: number }) | null>, Map<FxClash, (Pt & { home: number }) | null>]> }
+type Side = 'attacker' | 'defender';
+type ContactCache = Map<FxClash, Partial<Record<Side, (Pt & { home: number }) | null>>>;
+interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [ContactCache, ContactCache]> }
 const fightCache = new WeakMap<PlayerView, WeakMap<CombatPlan, Map<number | null, FightContext>>>();
 function fightContext(view: PlayerView, plan: CombatPlan, plane: UnitView | null): FightContext {
   let byPlan = fightCache.get(view);
@@ -534,7 +577,7 @@ function fightContext(view: PlayerView, plan: CombatPlan, plane: UnitView | null
 }
 
 /** Where a member stands at `t`, before slide-into-place, shoves and giving-way. Shared by `pose` and `contactPlace`. */
-function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undefined, t: number, slots: ReadonlyMap<number, number>, towns: ReadonlySet<string>, piece: UnitPiece | undefined, waits: ReadonlyMap<FxStep, Wait> | null | undefined, opts: { walk?: Walk; ghost?: Pt; unitPos?: Pt; unitShift?: Pt } = {}) {
+function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undefined, t: number, slots: ReadonlyMap<number, number>, towns: ReadonlySet<string>, piece: UnitPiece, waits: ReadonlyMap<FxStep, Wait> | null | undefined, opts: { walk?: Walk; ghost?: Pt; unitPos?: Pt; unitShift?: Pt } = {}) {
   const { unit: u, death } = member, fallen = death !== undefined && t >= death;
   const steps = plan?.moves.get(u.id), step = fallen ? undefined : steps?.find(s => t >= s.t0 && t <= (waits?.get(s)?.end ?? s.t1));
   const wait = step && waits?.get(step), road = step ? step.path : opts.walk && opts.walk.share > 0 && opts.walk.share < 1 ? opts.walk.path : undefined;
@@ -548,7 +591,7 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
   // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
   const under = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
     : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : footing(view, u.pos);
-  const elephant = !stacked && !!piece && elephantWithGear(view, piece, home);
+  const elephant = !stacked && elephantWithGear(view, piece, home);
   if (elephant) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
   const still = { ...at }, shift = opts.ghost ? undefined : opts.unitShift;
   if (shift) { at.x += shift.x; at.y += shift.y; }
@@ -558,22 +601,24 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
     const back = Math.max(0, (ELEPHANT_ASIDE.x * dx + ELEPHANT_ASIDE.y * dy) / far) * lungeAmount(t - c.t, timesOf(c, plan!), c.mounted) / lungeReach(c.mounted);
     at.x -= dx / far * back; at.y -= dy / far * back;
   }
-  return { at, middle, still, here, town, slot, stacked, home, elephant, step, wait, road, leg, moved, fallen };
+  return { at, middle, still, here, town, slot, stacked, home, elephant, step, wait, road, leg, moved, fallen, piece };
 }
 
 /** Final world coordinates of a located member after its slide-into-place, shoves and giving-way. */
 function finishPlace(base: ReturnType<typeof locateMember>, slip: Pt, member: Member, view: PlayerView, plan: CombatPlan | undefined, t: number, all: readonly Member[], allied: Allied, small: ReadonlySet<string>, giving: ReturnType<typeof givingWay> | undefined, rooms: Map<Beat, number>, own: readonly Beat[]) {
   const { unit: u, death } = member;
-  const back = plan ? shoved(own, t, death, b => {
+  // Every unit on water is drawn as a ship, even a rider with a distinctive mount.
+  const give = !own.length ? 0 : isWaterTerrain(view.tiles[base.home]?.terrain) ? 0.65 : giveOf(base.piece);
+  const back = plan ? shoved(own, t, member, give, b => {
     let room = rooms.get(b);
-    if (room === undefined) rooms.set(b, room = (MACHINES.has(u.kind) ? HEAVY : 1) * roomFor(b, u, all, view, plan, allied));
+    if (room === undefined) rooms.set(b, room = roomFor(b, u, all, view, plan, allied));
     return room;
   }) : { x: 0, y: 0 };
   // One who falls stays where he was struck.
   const way = { ...(plan && giving?.at(member, base.fallen ? death! : t) || { x: 0, y: 0 }) }, rest = { x: base.still.x + slip.x, y: base.still.y + slip.y };
   // Before a small town the board sets out the places anew, and makes room there itself (`Board::feet`).
   if (small.has(base.here)) { const c = world(pixelToHex(base.middle.x, base.middle.y, HEX_SIZE)), k = smooth((span(c, rest) - 16) / 15); way.x *= k; way.y *= k; }
-  return { x: base.at.x + slip.x + back.x + way.x, y: base.at.y + slip.y + back.y + way.y, home: base.home, way };
+  return { x: base.at.x + slip.x + back.x + way.x, y: base.at.y + slip.y + back.y + way.y, home: base.home, way, give };
 }
 
 /** Residual slide-into-place offset at `t` after a recent stack change, matching `pose`'s `SLIP_MS` ease. */
@@ -599,19 +644,21 @@ function slipAt(member: Member, view: PlayerView, plan: CombatPlan, t: number, a
   }
 }
 
-/** Where a clash's attacker stands in world coordinates at contact (`clash.t`), including stack, slide, lunge and giving-way offsets, so a gun flash and its smoke stay anchored in world space as the attacker pulls back. */
-export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, clash: FxClash): (Pt & { home: number }) | null {
-  const { view } = input, plan = input.fx?.plan;
-  if (!plan || clash.attacker == null || plan.seat !== view.me || plan.turn !== view.turn) return null;
+/** Where either piece stands in world coordinates at contact (`clash.t`), including stack, slide, lunge and giving-way offsets, so the smoke and dirt stay where they started. */
+export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, clash: FxClash, role: Side = 'attacker'): (Pt & { home: number }) | null {
+  const { view } = input, plan = input.fx?.plan, id = clash[role];
+  if (!plan || id == null || plan.seat !== view.me || plan.turn !== view.turn) return null;
   const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t: clash.t } } as RenderInput, true));
   const airUnit = shownPlane({ view, selectedAir: input.selectedAir } as RenderInput, true);
   const airKey = airUnit?.id ?? null;
   let pair = ctx.places.get(airKey);
   if (!pair) ctx.places.set(airKey, pair = [new Map(), new Map()]);
   const cache = pair[Number(!!input.reducedMotion)]!;
-  if (cache.has(clash)) return cache.get(clash)!;
-  const member = ctx.all.find(m => m.unit.id === clash.attacker);
-  if (!member || member.death !== undefined && clash.t >= member.death + DEATH_MS) { cache.set(clash, null); return null; }
+  let places = cache.get(clash);
+  if (!places) cache.set(clash, places = {});
+  if (places[role] !== undefined) return places[role];
+  const member = ctx.all.find(m => m.unit.id === id);
+  if (!member || member.death !== undefined && clash.t >= member.death + fallTimes(plan).gone) { places[role] = null; return null; }
   const t = clash.t, steps = plan.moves.get(member.unit.id);
   const base = locateMember(member, view, plan, t, slotsAt(ctx.all, plan, t, ctx.allied), ctx.towns, unitPiece(view, member.unit), waitsOf(plan), {
     unitPos: steps?.length ? stepPos(steps, Math.min(t, member.death ?? t)) : undefined, unitShift: fxUnits(plan, t).shift.get(member.unit.id),
@@ -619,7 +666,7 @@ export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedA
   const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, view, plan, t, ctx.all, ctx.allied, ctx.towns, airUnit);
   const { x, y, home } = finishPlace(base, slip, member, view, plan, t, ctx.all, ctx.allied, ctx.small, ctx.giving, ctx.rooms, beatsOf(plan).get(member.unit.id) ?? []);
   const place = { x, y, home };
-  cache.set(clash, place);
+  places[role] = place;
   return place;
 }
 
@@ -682,7 +729,7 @@ export function unitPoser() {
         const ghost = death === undefined ? undefined : input.ghosts?.find(g => g.unit.id === u.id);
         if (death !== undefined && !ghost) return;
         const t = fx?.t ?? 0, steps = fx?.plan.moves.get(u.id), walk = input.walks?.get(u.id);
-        const base = locateMember(member, view, fx?.plan, t, slots, towns, shown!.pieces[index], waits, {
+        const base = locateMember(member, view, fx?.plan, t, slots, towns, shown!.pieces[index]!, waits, {
           walk, ghost, unitPos: input.unitPos.get(u.id), unitShift: input.unitShift?.get(u.id),
         });
         const { middle, still, town, slot, stacked, home, elephant, step, wait, road, leg, moved, fallen } = base;
@@ -706,9 +753,10 @@ export function unitPoser() {
 
         // A blow on its way interrupts nothing until it lands.
         const own = beats?.get(u.id) ?? [];
-        const running = [...own].reverse().filter(b => t >= starts(b, steps) && (t < b.to || fallen));
+        const running = [...own].reverse().filter(b => t >= starts(b, steps) && (t < b.to || fallen || (b === wait?.strike && t < wait.until)));
         const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
-        const fighting = beat && !(wait && t >= wait.until);
+        // A second attack may begin exactly as the winner arrives.
+        const fighting = beat && (!wait || t < wait.until || (wait.strike && t === wait.end && beat !== wait.strike));
         let clip = Clip.Rest, progress = 0, total = 0, fade = 0;
         if (leg && !fighting) {
           clip = Clip.Walk;
@@ -719,6 +767,12 @@ export function unitPoser() {
           total = wait ? legs + 1 : legs;
           progress = wait ? leg.across + Math.max(0, leg.across - (legs - 1))
             : legs * (step ? clamp((t - step.t0) / (step.t1 - step.t0)) : walk!.elapsed);
+          if (wait?.strike && t >= wait.until) {
+            // The strike ends in guard. Begin a fresh walking step there and let the feet
+            // keep their ordinary, linear clock while the base eases across the last half hex.
+            total = 1;
+            progress = (t - wait.until) / (wait.end - wait.until);
+          }
           m.rolled += m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
           m.done = leg.done;
         }
@@ -739,17 +793,27 @@ export function unitPoser() {
         if (fighting && beat.clip === Clip.Strike) {
           clip = Clip.Strike;
           progress = t < beat.at ? CONTACT * (t - beat.from) / Math.max(1, beat.at - beat.from) : CONTACT + (1 - CONTACT) * (t - beat.at) / (beat.to - beat.at);
+          if (beat === wait?.strike && t >= beat.at) {
+            // The spear is still extended at 48% of the clip. Stay at contact briefly,
+            // reach that pose at a quarter second, then recover up to the step.
+            const elapsed = t - beat.at, hold = 60, withdraw = 250, extended = 0.48;
+            progress = elapsed < withdraw ? CONTACT + (extended - CONTACT) * clamp((elapsed - hold) / (withdraw - hold))
+              : extended + (1 - extended) * (elapsed - withdraw) / (wait.until - beat.at - withdraw);
+          }
         } else if (fighting) {
           // He faces the blow before it lands. One he has no time to recover from only shoves and tips him.
           clip = Clip.Hit;
           progress = cutShort(own, own.indexOf(beat), death, steps, waits) ? 0 : Math.max(0, (t - beat.at) / (beat.to - beat.at));
         }
         if (fallen) {
-          const k = (t - death!) / DEATH_MS;
           clip = Clip.Fall;
-          progress = k;
-          const lies = MACHINES.has(u.kind) ? MACHINE_LIES : LIES;
-          fade = smooth((k - lies) / (1 - lies));
+          const k = clamp((t - death!) / DEATH_MS);
+          // Leave idle twice as fast and still land at the end of the original fall.
+          progress = member.atContact ? k + k * (1 - k) ** 2 : k;
+          fade = fallenAway(fx!.plan, t - death!);
+          // A rider and his horse go over toward the player (the board has both falls), and never change sides on the way down.
+          m.left ??= Math.sin((fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180) > 0;
+          total = Number(m.left);
         }
 
         const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
@@ -766,8 +830,8 @@ export function unitPoser() {
         settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         next.set(u.id, m);
 
-        const { x, y, way } = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
-        const lean = leaning(own, t, death, u.kind as UnitKind);
+        const { x, y, way, give } = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
+        const lean = leaning(own, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, x, y, m.facing, smooth(m.turn),
           clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);

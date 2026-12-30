@@ -126,11 +126,8 @@ fn city(s: &mut GameState, p: u8, at: Hex) -> CityId {
             founded_turn: 1,
             resistance: 0,
             razing: false,
-            province_seat: false,
-            province_programme: None,
-            province_pattern: Vec::new(),
-            province_manual_override: false,
-            disposition: legatum_core::CityDisposition::Annexed,
+            governor_pick: None,
+            forge_declined: false,
         },
     );
     s.map.get_mut(at).unwrap().owner = Some(PlayerId(p));
@@ -999,7 +996,7 @@ fn former_ally_stays_in_closed_land_then_can_attack_once_war_is_declared_on_it()
         target: h(7, 5),
     };
     assert!(!validate_orders(&s, PlayerId(0), std::slice::from_ref(&shot)).is_empty());
-    // It can't start the War from in there (rules 200); the other side can.
+    // It can't start the War from in there (#4136); the other side can.
     assert!(!validate_orders(&s, PlayerId(0), &[war(1)]).is_empty());
     let (s, _) = step(&s, &[(1, vec![war(0)])]);
     assert_eq!(s.units[&archer].pos, h(6, 5));
@@ -2980,7 +2977,7 @@ fn surprise_war_validation_matches_resolution_across_defensive_entrant_cases() {
                 s = open_borders(&s, 0, 2);
                 s.map.get_mut(h(4, 3)).unwrap().improved = true;
                 let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(4, 3));
-                // Only a unit the borders grew over can be inside as the War starts (rules 200).
+                // Only a unit the borders grew over can be inside as the War starts (#4136).
                 s.diplomacy.as_mut().unwrap().grown_over.insert(u, h(4, 3));
                 (war(1), Order::Pillage { unit: u }, false, true)
             }
@@ -3816,7 +3813,7 @@ fn surprise_war_hidden_border_and_unmet_entrant_leak_no_information() {
     assert!(validate_orders(&s, PlayerId(0), &[war(1), explore_unmet]).is_empty());
 }
 
-// No War by choice while your units are inside the enemy's land (rules 200, issue 4136).
+// No War by choice while your units are inside the enemy's land (issue 4136).
 
 /// Gives `owner` the tiles within one of `at`.
 fn hold_land(s: &mut GameState, owner: u8, at: Hex) {

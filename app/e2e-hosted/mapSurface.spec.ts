@@ -312,13 +312,20 @@ test.describe('optional Rust map surface', () => {
       await page.addInitScript(skipPeopleIntro);
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Single Player/ }).click();
-      await page.getByRole('radiogroup', { name: 'Game', exact: true }).getByRole('radio', { name: /^Blitz/ }).click();
+      await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
       await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
       await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
       const picker = page.locator('dialog[data-testid="faction-stage"][open]');
-      await picker.getByRole('option', { name: /India/ }).click();
+      await picker.getByRole('option', { name: /Germany/ }).click();
       await picker.getByTestId('faction-confirm').click();
-      await setMapSeed(page, '424242');
+      await setMapSeed(page, '424244');
+      // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
+      // finish a mission in time and win on VP.
+      await page.evaluate(() => {
+        const store = (window as unknown as Host).legatum, start = store.getState().startGame;
+        store.setState({ startGame: (setup, options) => start({ ...setup, turn_limit: 40,
+          rule_experiments: { ...setup.rule_experiments, start_settlers: 3, tech_cost_percent: 50 } }, options) });
+      });
       await page.getByRole('button', { name: /^Start game/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
       await clearOverlays(page);
@@ -330,7 +337,7 @@ test.describe('optional Rust map surface', () => {
       };
       if (view === '3d') await choose('3d');
       const line: Turn[] = [];
-      for (let turn = 1; turn <= 90; turn++) {
+      for (let turn = 1; turn <= 41; turn++) {
         await mode(page, view);
         const { hash, fog } = await snapshot(page);
         const over = await page.evaluate(() => { const v = (window as unknown as Host).legatum.getState().views![0]; return v.finished ? v.winner === v.team : null; });
@@ -465,32 +472,6 @@ test.describe('optional Rust map surface', () => {
       if (target === '2d') expect(await snapshot(page)).toEqual(before);
       else expect(game(await snapshot(page))).toEqual(game(before));
     }
-    expect(errors).toEqual([]);
-  });
-
-  test('Settings switches the live map to 3D, remembers it and returns to 2D', async ({ page, baseURL }) => {
-    const { requests, errors } = await watch(page, baseURL!);
-    for (const target of ['3d', '2d'] as const) {
-      // Continue the same save in a fresh document to exercise the saved choice on the second pass.
-      await openLateRace(page);
-      await clearOverlays(page);
-      const current = target === '3d' ? '2d' : '3d';
-      await mode(page, current);
-      const before = await snapshot(page);
-      const group = await mapSettings(page);
-      await expect(group.getByRole('button', { name: current.toUpperCase() })).toHaveAttribute('aria-pressed', 'true');
-      if (current === '2d') expect(requests).toEqual([]);
-      const choice = group.getByRole('button', { name: target.toUpperCase() });
-      await choice.click();
-      await expect(choice).toHaveAttribute('aria-pressed', 'true');
-      await page.getByRole('button', { name: 'Close settings' }).click();
-      await mode(page, target);
-      expect(game(await snapshot(page))).toEqual(game(before));
-    }
-    expect(requests).toContain(modulePath);
-    expect(requests).toContain(binaryPath);
-    await expect(surface(page)).toHaveCount(0);
-    await zoom(page);
     expect(errors).toEqual([]);
   });
 
@@ -832,33 +813,6 @@ test.describe('optional Rust map surface', () => {
       if (next === '1') expect(state.fog).toEqual(first.fog);
     }
     expect(errors).toEqual([]);
-  });
-
-  transition('an empire that falls goes on to watch, seat by seat', async (page, swap, kept) => {
-    const fallen = holdFixture({ teams: [0, 1, 2], noSettler: [1] });
-    fallen.players.forEach(p => { p.isHuman = p.id === 1; });
-    fallen.setup.players.forEach((p, i) => { p.is_human = i === 1; });
-    await resume(page, coreFixture(fallen), 1);
-    await requestMode(page, '3d');
-    await mode(page, '3d');
-    const alive = await snapshot(page);
-    await endPlanning(page);
-    const watching = page.getByRole('button', { name: 'Watch the rest of the game', exact: true });
-    await expect(watching).toBeVisible({ timeout: 60_000 });
-    await swap();
-    await watching.click();
-    const perspective = page.getByTestId('spectator-perspective');
-    await expect(perspective).toHaveValue('god');
-    if (kept) return;
-    await mode(page, '3d');
-    const god = await snapshot(page);
-    expect(god.fog).not.toEqual(alive.fog);
-    for (const next of ['0', '2', 'god']) {
-      await perspective.selectOption(next);
-      await mode(page, '3d');
-      if (next === 'god') expect((await snapshot(page)).fog).toEqual(god.fog);
-      else expect((await snapshot(page)).fog).not.toEqual(god.fog);
-    }
   });
 
   test('the same attack has the same forecast, order and next-turn hash', async ({ browser, baseURL }) => {
@@ -1363,6 +1317,59 @@ test.describe('optional Rust map surface', () => {
     // `still/town_color` only draws for tall late-era towns, but shares the exact layout, buffers, depth, MSAA and targets of `still/solid_color`.
     expect({ ...audit.asyncPipes['still/town_color'], key: '' }).toEqual({ ...audit.syncPipes['still/solid_color'], key: '' });
     expect(errors).toEqual([]);
+  });
+
+  test('Settings switches the live map to 3D, remembers it and returns to 2D', async ({ page, baseURL }) => {
+    const { requests, errors } = await watch(page, baseURL!);
+    for (const target of ['3d', '2d'] as const) {
+      // Continue the same save in a fresh document to exercise the saved choice on the second pass.
+      await openLateRace(page);
+      await clearOverlays(page);
+      const current = target === '3d' ? '2d' : '3d';
+      await mode(page, current);
+      const before = await snapshot(page);
+      const group = await mapSettings(page);
+      await expect(group.getByRole('button', { name: current.toUpperCase() })).toHaveAttribute('aria-pressed', 'true');
+      if (current === '2d') expect(requests).toEqual([]);
+      const choice = group.getByRole('button', { name: target.toUpperCase() });
+      await choice.click();
+      await expect(choice).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('button', { name: 'Close settings' }).click();
+      await mode(page, target);
+      expect(game(await snapshot(page))).toEqual(game(before));
+    }
+    expect(requests).toContain(modulePath);
+    expect(requests).toContain(binaryPath);
+    await expect(surface(page)).toHaveCount(0);
+    await zoom(page);
+    expect(errors).toEqual([]);
+  });
+
+  transition('an empire that falls goes on to watch, seat by seat', async (page, swap, kept) => {
+    const fallen = holdFixture({ teams: [0, 1, 2], noSettler: [1] });
+    fallen.players.forEach(p => { p.isHuman = p.id === 1; });
+    fallen.setup.players.forEach((p, i) => { p.is_human = i === 1; });
+    await resume(page, coreFixture(fallen), 1);
+    await requestMode(page, '3d');
+    await mode(page, '3d');
+    const alive = await snapshot(page);
+    await endPlanning(page);
+    const watching = page.getByRole('button', { name: 'Watch the rest of the game', exact: true });
+    await expect(watching).toBeVisible({ timeout: 60_000 });
+    await swap();
+    await watching.click();
+    const perspective = page.getByTestId('spectator-perspective');
+    await expect(perspective).toHaveValue('god');
+    if (kept) return;
+    await mode(page, '3d');
+    const god = await snapshot(page);
+    expect(god.fog).not.toEqual(alive.fog);
+    for (const next of ['0', '2', 'god']) {
+      await perspective.selectOption(next);
+      await mode(page, '3d');
+      if (next === 'god') expect((await snapshot(page)).fog).toEqual(god.fog);
+      else expect((await snapshot(page)).fog).not.toEqual(god.fog);
+    }
   });
 
   transition('a turn that moves the fog lands while the GPU is held', async (page, swap, kept) => {

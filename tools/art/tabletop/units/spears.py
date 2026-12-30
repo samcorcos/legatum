@@ -15,13 +15,14 @@ Ptolemaic mould in the Allard Pierson Museum. Ours is 50 cm, not the 64 to 66 of
 Legionary: banded armour after the Corbridge hoard; helmet with brow and neck guard after British Museum 1950,0706.1; the shield's
 height and its deep curve after the one from Dura-Europos (Yale 1933.715: 105.5 cm high, 30 deep), a little flatter and wider.
 Barbarian Spearman: Tacitus, Germania 17 for the pelts and the cloak held by a clasp, and 6 for shield and short spear."""
-import argparse, json, sys, tempfile
+import argparse, sys, tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import footman as F  # noqa: E402
+from walk import walked  # noqa: E402
 from footman import (B, CHEST_AT, CLOAK, HEAD_AT, HEM, HIPS, MOST, ROOT, SHIELD, WEAPON, across, around, bent, bump, closed, facing, grid, hanging,  # noqa: E402
                     mix, noise, ring, share, skull, smooth, tone, trunk, tube, unit)
 
@@ -784,15 +785,15 @@ def hoplite_clips(man):
     """A long thrust from under the arm to the height of his shoulder, past the edge of the shield as it swings aside. His grip never changes."""
     guard = dict(left=(1.2, 9.4, 28.2), face=(.16, .98, .06), el=(1, -.2, -.5))
     strike = [(0, {}),
-              (.1, dict(hip=(-.7, -1.2, 22.4), hips=(-2, 0, -22), chest=(-5, -2, -34), head=(-4, 0, 2), grip=(-10., .2, 30.2), point=(.05, .62, .78), left=(4.6, 9., 27.), face=(.36, .93, .06), cloak=(4, 0))),
-              (.22, dict(hip=(-1.3, -2.2, 21.8), hips=(-5, 0, -32), chest=(-12, -4, -50), head=(-2, 0, 0), grip=(-9.6, -4.2, 28.), point=(.16, 1, .06), er=(-1, -.5, .1), cloak=(12, 3), hem=(8, 0), **guard)),
+              (.11, dict(hip=(-.7, -1.8, 21.8), hips=(-2, 0, -22), chest=(-5, -2, -34), head=(-4, 0, 2), grip=(-10.8, -.8, 29.), point=(.06, .94, .34), left=(4.6, 9., 27.), face=(.36, .93, .06), cloak=(4, 0))),
+              (.21, dict(hip=(-1.3, -2.8, 21.), hips=(-3, 0, -28), chest=(-13, -4, -52), fl=(3.8, 3.2, 1.2), head=(-2, 0, 0), grip=(-10.6, -6.8, 27.), point=(.14, 1, -.08), er=(-1, -.5, .1), cloak=(12, 3), hem=(8, 0), **guard)),
               (.35, dict(hip=(.4, 2.4, 21.2), hips=(8, 2, 12), chest=(15, 4, 30), head=(6, 0, 4), fl=(3.7, 5., 0), tl=(12, 0), fr=(-3.7, -1.9, 0), tr=(-42, 26),
-                         grip=(-4.4, 11.4, 30.8), point=(.14, 1, .02), er=(-1, .2, .3), left=(5.4, 6., 27.), face=(.62, .78, .06), el=(1, -.4, -.5), cloak=(-4, -3), hem=(-8, 0))),
-              (.44, dict(hip=(.5, 2.7, 21.1), hips=(9, 2, 13), chest=(18, 4, 33), head=(7, 0, 4), fl=(3.7, 5., 0), tl=(12, 0), fr=(-3.7, -1.9, 0), tr=(-42, 28),
-                         grip=(-4., 11.8, 30.7), point=(.14, 1, .01), er=(-1, .2, .3), left=(5.6, 5.7, 27.), face=(.66, .75, .06), el=(1, -.4, -.5), cloak=(16, -3), hem=(4, 0))),
-              (.61, dict(hip=(-.5, .2, 22.1), hips=(-1, 0, -14), chest=(-4, -2, -26), head=(0, 0, 2), fl=(3.9, 2.8, 0), tl=(18, 0), tr=(-39, 4), grip=(-9.2, 1.6, 28.2), point=(.12, 1, .16), er=(-1, -.3, .1),
+                         grip=(-4.4, 14., 30.8), point=(.14, 1, .02), er=(-1, .2, .3), left=(5.4, 6., 27.), face=(.62, .78, .06), el=(1, -.4, -.5), cloak=(-4, -3), hem=(-8, 0))),
+              (.54, dict(hip=(.5, 3.2, 20.8), hips=(9, 2, 13), chest=(18, 4, 33), head=(7, 0, 4), fl=(3.7, 5., 0), tl=(12, 0), fr=(-3.7, -1.9, 0), tr=(-42, 28),
+                         grip=(-4., 14.2, 30.7), point=(.14, 1, .01), er=(-1, .2, .3), left=(5.6, 5.7, 27.), face=(.66, .75, .06), el=(1, -.4, -.5), cloak=(16, -3), hem=(4, 0))),
+              (.72, dict(hip=(-.5, .2, 22.1), hips=(-1, 0, -14), chest=(-4, -2, -26), head=(0, 0, 2), fl=(3.9, 3.3, 1.2), tl=(18, 0), tr=(-39, 4), grip=(-9.2, 1.6, 28.2), point=(.12, 1, .16), er=(-1, -.3, .1),
                          left=(2.2, 9.2, 28.), face=(.2, .97, .06), cloak=(14, 2), hem=(16, 0))),
-              (.8, dict(hip=(-.4, -.6, 22.5), chest=(-4, -1, -20), grip=(-9.8, 2.8, 30.), point=(.02, .4, .9), left=(5.2, 8.6, 26.4), face=(.45, .89, .06), cloak=(3, 0), hem=(6, 0))),
+              (.88, dict(hip=(-.4, -.6, 22.5), chest=(-4, -1, -20), grip=(-9.8, 2.8, 30.), point=(.02, .4, .9), left=(5.2, 8.6, 26.4), face=(.45, .89, .06), cloak=(3, 0), hem=(6, 0))),
               (1, {})]
     slope = dict(grip=(-8.2, 5.4, 30.6), point=(-.12, -.45, .9), er=(-.5, -.6, -1))
     return [('march', man.clip(*march(HOPLITE, slope, 23)), LOOP), ('strike', man.clip(strike, 61, 23), BLOW), ('fall', man.clip(falls(man, HOPLITE, cloak=True, el=(1, -.3, .3)), 40, 23), DROP)]
@@ -1427,16 +1428,17 @@ RAIDER = dict(hip=(.1, -.3, 21.7), hips=(3, 0, -14), chest=(7, 0, -24), head=(-3
 def raider_clips(man):
     """He knocks the other's guard aside with the shield, and drives the spear up from below with a long step."""
     strike = [(0, {}),
-              (.1, dict(hip=(-.5, -1.2, 21.4), hips=(1, 0, -22), chest=(3, -2, -40), grip=(-10.2, -2.6, 23.6), point=(.2, .97, -.14), left=(5.8, 9., 26.), face=(.16, .98, .08), cloak=(4, 0))),
-              (.22, dict(hip=(-.9, -2., 20.9), hips=(-1, 0, -30), chest=(0, -4, -54), head=(0, 0, 2), grip=(-10., -6., 23.2), point=(.24, .97, -.02), left=(4.2, 10.4, 27.), face=(-.02, .99, .1), cloak=(9, 3), hem=(8, 0))),
-              (.35, dict(hip=(.7, 2.8, 20.3), hips=(11, 2, 12), chest=(23, 3, 30), head=(4, 0, 6), fl=(4., 6.4, 0), tl=(8, 0), fr=(-4., -2.8, 0), tr=(-50, 26), grip=(-4.6, 12., 27.6), point=(.12, .98, .16),
+              (.12, dict(hip=(-.7, -1.9, 20.5), hips=(1, 0, -22), chest=(3, -2, -40), grip=(-10.6, -4.4, 21.6), point=(.18, .96, -.31), left=(5.8, 9., 26.), face=(.16, .98, .08), cloak=(4, 0))),
+              (.21, dict(hip=(-1., -2.6, 19.8), hips=(2, 0, -26), chest=(-3, -4, -56), fl=(4.1, 4.4, 1.5), head=(0, 0, 2), grip=(-10.4, -7.4, 21.2), point=(.2, .98, -.22), left=(4.2, 10.4, 27.), face=(-.02, .99, .1), cloak=(9, 3), hem=(8, 0))),
+              (.35, dict(hip=(.7, 2.8, 20.3), hips=(11, 2, 12), chest=(23, 3, 30), head=(4, 0, 6), fl=(4., 6.4, 0), tl=(8, 0), fr=(-4., -2.8, 0), tr=(-50, 26), grip=(-4.6, 14.8, 27.6), point=(.18, .98, .16),
                          left=(12., 4., 25.6), face=(.8, .6, .06), el=(.5, -1, -.5), cloak=(4, -3), hem=(-4, 0))),
-              (.44, dict(hip=(.8, 3.1, 20.2), hips=(12, 2, 13), chest=(25, 3, 33), head=(4, 0, 6), fl=(4., 6.4, 0), tl=(8, 0), fr=(-4., -2.8, 0), tr=(-50, 28), grip=(-4.2, 12.4, 28.2), point=(.12, .98, .2),
+              (.52, dict(hip=(.8, 3.5, 20.5), hips=(12, 2, 13), chest=(25, 3, 33), head=(4, 0, 6), fl=(4., 6.4, 0), tl=(8, 0), fr=(-4., -2.8, 0), tr=(-50, 28), grip=(-4.2, 15., 29.4), point=(.16, .98, .26),
                          left=(12.2, 3.6, 25.4), face=(.82, .57, .06), el=(.5, -1, -.5), cloak=(18, -3), hem=(6, 0))),
-              (.62, dict(hip=(-.2, .2, 21.4), hips=(3, 0, -14), chest=(8, -1, -26), fl=(4.2, 4.2, 0), tl=(11, 0), tr=(-47, 5), grip=(-9.8, -.6, 24.2), point=(.2, .98, -.04), left=(7.2, 7.4, 25.6), face=(.34, .94, .06), cloak=(16, 2), hem=(16, 0))),
-              (.8, dict(hip=(0, -.5, 21.6), chest=(7, 0, -28), grip=(-9.6, -.4, 23.4), point=(.18, .96, -.22), cloak=(3, 0), hem=(6, 0))),
+              (.73, dict(hip=(-.2, .2, 21.4), hips=(3, 0, -14), chest=(8, -1, -26), fl=(4.2, 4.6, 1.3), tl=(11, 0), tr=(-47, 5), grip=(-9.8, -.6, 24.2), point=(.2, .98, -.04), left=(7.2, 7.4, 25.6), face=(.34, .94, .06), cloak=(16, 2), hem=(16, 0))),
+              (.88, dict(hip=(0, -.5, 21.6), chest=(7, 0, -28), grip=(-9.6, -.4, 23.4), point=(.18, .96, -.22), cloak=(3, 0), hem=(6, 0))),
               (1, {})]
-    walk = dict(chest=(9, 0, -14), hips=(4, 0, -8), grip=(-9.8, 2.4, 25.6), point=(.08, .42, .9), er=(-.85, -.7, -.5), left=(8., 5.6, 24.4))
+    # Keep the low carry close to his guard. A charge can cut from any row of the walk straight to the wind-up.
+    walk = dict(chest=(9, 0, -14), hips=(4, 0, -8), grip=(-9.8, .2, 23.6), point=(.16, .96, -.19), er=(-1, -.5, .1), left=(8., 5.6, 24.4))
     return [('march', man.clip(*march(RAIDER, walk, 23, sway=1.25)), LOOP), ('strike', man.clip(strike, 61, 23), BLOW), ('fall', man.clip(falls(man, RAIDER, cloak=True), 40, 23), DROP)]
 
 
@@ -1487,33 +1489,6 @@ STEPS = {'cycles': .5, 'passes': True, 'feet': [{'bones': [12], 'lift': .5625, '
 HEEL, TOE = 1.5, 1.9  # How far his sole reaches behind his ankle, and ahead of the ball of his foot.
 # Shares of the library's walk: his reach, as wide as the stone has room for, the height of a swinging foot, and the sway and turn of his hips.
 REACH, LIFT, SWAY, TURN = .56, .22, 1.5, 2.4
-
-
-def walked(count):
-    """`Walk_Loop` of ual.npz on his axes, in `count` rows from where the left heel lands. Of each foot, how far ahead and how high it is, in legs, and how far its
-    heel is up; of the hips, their way from the middle in legs, and their tip and yaw."""
-    data, rest = np.load(ROOT / 'tools/art/tabletop/ual.npz'), json.loads((ROOT / 'tools/art/tabletop/ual.json').read_text())
-    (first, many, _), rest = rest['clips']['walk'], rest['rest']
-    names, flip, leg = list(data['names']), np.diag([1., -1, 1]), rest['thigh_l'][2] - rest['foot_l'][2]
-
-    def place(bone, p):
-        k = names.index(bone)
-        return (data['R'][first:first + many, k] @ np.array(p) + data['T'][first:first + many, k]) @ flip / leg
-
-    def turns(bone):
-        r = flip @ data['R'][first:first + many, names.index(bone)] @ flip
-        return np.degrees(np.stack([-np.arcsin(r[:, 2, 1]), np.arcsin(-r[:, 2, 0]), np.arctan2(-r[:, 0, 1], r[:, 1, 1])], 1))
-
-    def even(v):
-        at = np.arange(count) / count * (many - 1)
-        return np.stack([np.interp(at, np.arange(many), c) for c in v.T], 1)
-
-    def foot(s):
-        y, z, up = even(np.c_[place(f'foot_{s}', rest[f'foot_{s}'])[:, 1:], turns(f'foot_{s}')[:, 0]]).T
-        return np.stack([y, z, sum(w * np.roll(up, d) for d, w in ((-2, .1), (-1, .25), (0, .3), (1, .25), (2, .1)))], 1)  # It comes down flat within one row, too fast to be mixed.
-
-    hips = place('pelvis', (np.array(rest['thigh_l']) + rest['thigh_r']) / 2)
-    return {s: foot(s) for s in 'lr'}, even(np.c_[hips - hips.mean(0), turns('pelvis')[:, 1:]])
 
 
 def stride(stance, more, bones=21, count=32):

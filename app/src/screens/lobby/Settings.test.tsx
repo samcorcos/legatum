@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { buildSetup, newLobby, setBlitz, type Lobby } from '../../lobby';
+import { buildSetup, newLobby } from '../../lobby';
 import { configFromLobby } from '../../staging';
 import { Settings } from './Settings';
 
@@ -46,14 +46,7 @@ it.each(['solo', 'host'] as const)('has no team preset control for %s: teams are
   expect(host.textContent).not.toContain('Co-op');
 });
 
-it('flags Blitz mode with a clear Beta badge in solo setup', () => {
-  act(() => root.render(<Settings lobby={newLobby('solo', '42')} onChange={vi.fn()} />));
-  const tag = host.querySelector('[data-testid=seg-tag-blitz]');
-  expect(tag?.textContent).toBe('Beta');
-  expect(host.querySelector('[data-testid=seg-tag-standard]')).toBeNull();
-});
-
-it('offers Limited wars as a beta, off by default and off in Blitz', () => {
+it('offers Limited wars as a beta, off by default', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();
@@ -62,10 +55,9 @@ it('offers Limited wars as a beta, off by default and off in Blitz', () => {
   expect(buildSetup(lobby).rule_experiments?.limited_wars).toBeFalsy();
   act(() => { input.click(); });
   expect(buildSetup(lobby).rule_experiments).toMatchObject({ limited_wars: true });
-  expect(buildSetup(setBlitz(lobby, true)).rule_experiments?.limited_wars).toBeFalsy();
 });
 
-it('offers Provinces & Outposts in Advanced settings', () => {
+it('offers Provinces in Advanced settings', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();
@@ -88,27 +80,19 @@ it('offers Provinces & Outposts in Advanced settings', () => {
   expect(buildSetup(lobby).rule_experiments).toBeUndefined();
 });
 
-it('gates beta rules to Standard games and clears them when switching to Blitz', () => {
-  let lobby: Lobby = { ...newLobby('solo', '42'), provinces: true };
+it('keeps Campaigns opt-in and independent of Provinces', () => {
+  let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();
-  expect(buildSetup(lobby).industry).toBe(true);
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ provinces: true });
-
-  // Switch to Blitz: Provinces turns off.
-  lobby = setBlitz(lobby, true);
-  render();
-  expect(lobby.blitz).toBe(true);
-  expect(lobby.provinces).toBeFalsy();
-  expect(host.querySelector('[data-testid=beta-toggle-provinces]')?.textContent).toContain('Available in Standard games.');
-  const provInput = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!;
-  expect(provInput.disabled).toBe(true);
-  expect(provInput.checked).toBe(false);
-  expect(buildSetup({ ...lobby, provinces: true }).industry).toBe(true);
-  expect(buildSetup({ ...lobby, provinces: true }).rule_experiments).toBeUndefined();
-
-  // Switching back to Standard re-enables Provinces.
-  lobby = setBlitz(lobby, false);
-  render();
-  expect(host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!.disabled).toBe(false);
+  const input = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-campaigns] input')!;
+  expect(input.checked).toBe(false);
+  expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
+  act(() => { input.click(); });
+  const provinces = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!;
+  act(() => { provinces.click(); });
+  expect(buildSetup(lobby).rule_experiments).toMatchObject({ campaigns: true, provinces: true });
+  expect(configFromLobby(lobby)).toMatchObject({ campaigns: true, provinces: true });
+  act(() => { input.click(); });
+  expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
+  expect(buildSetup(lobby).rule_experiments?.provinces).toBe(true);
 });

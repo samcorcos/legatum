@@ -7,7 +7,8 @@ import { useAdvisor } from '../ui/advisorModel';
 import { toggleOverlay } from '../map/overlays';
 import { airState, isFighter, rebaseOptions, reconBlocker } from '../airWing';
 import { cityAutomationFocus, setCityAutomation } from '../automation';
-import { isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
+import { isOccupied } from '../limitedWars';
+import { provincesOn } from '../provinces';
 import { pendingAirOrder } from '../orders';
 import {
   toggleAutoExploreSelected,
@@ -218,7 +219,7 @@ export function handleGameKey(e: KeyboardEvent) {
       const view = s.views?.[s.seat];
       const curOrders = s.orders[s.seat] ?? [];
       const city = s.selection?.kind === 'city' ? view?.cities.find((c) => c.id === s.selection?.id && c.owner === view.me) : undefined;
-      if (view && city && !isUnannexedOutpost(city) && !isProvinceManagedMember(view, city, curOrders) && city.occupation_lock == null) {
+      if (view && city && !provincesOn(view) && !isOccupied(city) && !city.detail?.colony && city.occupation_lock == null) {
         e.preventDefault();
         const focus = cityAutomationFocus(city.id, view, curOrders);
         s.editOrders((orders) => setCityAutomation(orders, city.id, focus ? null : 'Economy'));

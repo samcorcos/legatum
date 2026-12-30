@@ -178,6 +178,19 @@ def turned(axis, degrees):
     return m
 
 
+def firing(t):
+    """Shares of a vehicle's aiming turn, recoil stroke and suspension travel in a one-second strike."""
+    def between(start, end):
+        u = min(1, max(0, (t - start) / (end - start)))
+        return u * u * (3 - 2 * u)
+    aim = between(0, .13) - between(.13, .31)
+    # Leave the two samples around .35 on target, even with 32 rows. The barrel
+    # stops against the buffer first. The heavier hull follows, then rebounds.
+    recoil = between(.366, .412) - between(.47, .96)
+    spring = between(.366, .48) - 1.24 * between(.48, .71) + .24 * between(.71, .98)
+    return aim, recoil, spring
+
+
 OUT = np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]], float)  # a lathe's axis to the vehicle's left
 AHEAD = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float)  # and ahead
 
@@ -259,15 +272,13 @@ def dots(tris, apart):
     return (np.stack([at >> 24, at >> 12 & 4095, at & 4095], -1) - 2048) * speck
 
 
-def openness(tris, at, out, ways=64, cell=0.2):
-    """How much of the sky over each place is free, seen along `ways` directions: 1 for all of it."""
+def sky_views(tris, ways, cell=0.2):
+    """Where the model blocks the light from each direction. Every armour plate sees the same model."""
     solid = dots(tris, cell * 0.8)
     k = np.arange(ways) + 0.5
     z = 1 - k / ways
     a = k * math.pi * (3 - math.sqrt(5))
     r = np.sqrt(1 - z * z)
-    here = at + out * 0.22
-    free, whole = np.zeros(len(at)), np.zeros(len(at))
     for w in np.stack([r * np.cos(a), r * np.sin(a), z], -1):
         x = np.cross(w, [0.3, 0.8, 0.52])
         x /= np.linalg.norm(x)
@@ -278,6 +289,18 @@ def openness(tris, at, out, ways=64, cell=0.2):
         size = g.max(0) + 2
         top = np.full(size[0] * size[1], -1e9)
         np.maximum.at(top, g[:, 0] * size[1] + g[:, 1], solid @ w)
+        yield w, flat, low, cell, size, top
+
+
+def openness(tris, at, out, ways=64, cell=0.2):
+    """How much of the sky over each place is free, seen along `ways` directions: 1 for all of it."""
+    return light(sky_views(tris, ways, cell), at, out)
+
+
+def light(views, at, out):
+    here = at + out * 0.22
+    free, whole = np.zeros(len(at)), np.zeros(len(at))
+    for w, flat, low, cell, size, top in views:
         c = np.floor((here @ flat - low) / cell).astype(int)
         ok = ((c >= 0) & (c < size)).all(1)
         seen = np.ones(len(at))

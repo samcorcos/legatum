@@ -12,7 +12,7 @@ import { withThe } from './resources';
 import { allianceTerms, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
-import { limitedWarLines, ownedCityCount, settlementTerms } from './limitedWars';
+import { actHeadline, demandName, limitedWarLines, ownedCityCount, settlementTerms } from './limitedWars';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, WarCall } from './types';
 
 export const treatyName = (p: Pick<PeaceProposal, 'kind'>) => treatyLabel(p.kind);
@@ -30,10 +30,10 @@ export function actionLabel(action: DiplomaticAction, view: PlayerView): string 
 
 /** What accepting says. */
 export function acceptLabel(p: PeaceProposal | undefined, view: PlayerView): string {
-  return isPeace(p) ? `Accept ${peaceScope(view, p!).subject}` : p ? `Accept ${treatyName(p)}` : 'Accept Peace';
+  return isPeace(p) ? `Accept ${demandName(view, p!) ?? peaceScope(view, p!).subject}` : p ? `Accept ${treatyName(p)}` : 'Accept Peace';
 }
 export function declineLabel(p: PeaceProposal | undefined, view: PlayerView): string {
-  return isPeace(p) ? `Decline ${peaceScope(view, p!).subject}` : 'Decline';
+  return isPeace(p) ? `Decline ${demandName(view, p!) ?? peaceScope(view, p!).subject}` : 'Decline';
 }
 
 export type ForYou = { tone: 'cost' | 'gain' | 'note'; text: string; icon?: string };
@@ -234,15 +234,15 @@ function stateText(relation: Relation, view: PlayerView, { security = true }: { 
   const { breachCost } = allianceTerms(ownedCityCount(view));
   const s = relation.security;
   const waiver = upkeepWaiver(view, other);
-  const upkeep = noGold ? '.' : waiver ? `. ${waiver.replace(/^none/, 'No upkeep')}.` : '; you pay 1 Gold a turn for each of your own cities.';
+  const upkeep = noGold ? '.' : waiver ? ` (${waiver.replace(/^none/, 'no upkeep')}).` : '; you pay 1 Gold a turn for each of your own cities.';
   const lines = [`Shared sight, open borders and mutual defence${upkeep}`];
   if (s && security) {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.
     lines.push(view.turn + 1 < s.protected_until
       ? (noGold
-          ? `Protected until turn ${s.protected_until}: leaving is unavailable until then. Declaring war on an ally is a betrayal.`
-          : `Protected until turn ${s.protected_until}: leaving before then costs ${breachCost} Gold and is a betrayal. Declaring war on an ally is a betrayal.`)
-      : 'You can leave now at no cost. Declaring war on an ally is a betrayal.');
+          ? `Protected until turn ${s.protected_until}: leaving is unavailable until then, and declaring War is a betrayal.`
+          : `Protected until turn ${s.protected_until}: leaving before then costs ${breachCost} Gold and, like declaring War, is a betrayal.`)
+      : 'You can leave now at no cost, but declaring War is a betrayal.');
   }
   if (relation.guarantee_until > view.turn) {
     lines.push(`Peace truce with ${withThe(empireTitle(view, other))} remains guaranteed through turn ${relation.guarantee_until - 1}, even if this Alliance ends.`);
@@ -322,7 +322,7 @@ export function offerForecast(p: PeaceProposal, view: PlayerView, accept: Diplom
 
 /** The offer's headline names its proposer; the scope line gives the pairwise effect. */
 export function offerHeadline(p: PeaceProposal, view: PlayerView): string {
-  return incomingOfferHeadline(empireTitle(view, p.from), p);
+  return actHeadline(view, p) ?? incomingOfferHeadline(empireTitle(view, p.from), p);
 }
 
 export const TEAMMATE_RULE = "Teammates share diplomacy. If teammates give conflicting orders, the lower-numbered seat's order is used and the other is dropped.";
@@ -337,7 +337,8 @@ export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forec
   const what = offerLabel(p);
   const other = proposalCounterparty(forecastView, p, forecastView.team);
   const scope = isPeace(p) ? peaceScope(forecastView, p) : null;
-  const done = answerDecision(scope ? [accepting ? `Accepted ${scope.subject}; when both teams agree, it ${scope.ending}.` : `Declined ${scope.subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${withThe(empireTitle(forecastView, other))} ${accepting ? 'accepted' : 'declined'}`,
+  const subject = scope && (demandName(forecastView, p) ?? scope.subject);
+  const done = answerDecision(scope ? [accepting ? `Accepted ${subject}; when both teams agree, it ${scope.ending}.` : `Declined ${subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${withThe(empireTitle(forecastView, other))} ${accepting ? 'accepted' : 'declined'}`,
     (orders) => queueDiplomacy(orders, action.order, forecastView), p.id);
   if (done && chain) goToNextAnswer();
 }

@@ -54,7 +54,8 @@ pub fn score(state: &mut GameState, p: PlayerId, n: u32) {
             counts: Vec::new(),
             ran: None,
             auto: false,
-            taken: Default::default(),
+            targets: Vec::new(),
+            travellers: Default::default(),
             gifts: Default::default(),
             done_in: None,
         };

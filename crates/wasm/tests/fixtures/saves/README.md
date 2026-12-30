@@ -1,6 +1,6 @@
 # Playtest save fixtures
 
-Small saves taken from playtest games and regenerated (`*.current.legatum`) at the current core rules version, so they load under `legatum_core::RULES_VERSION`. A save from an older rules version is refused with an explicit error rather than migrated, so only current copies are kept.
+The game JSON in each test copy uses `"save_version":"current"`. Test helpers supply the engine number before loading. Player saves always carry the actual version.
 
 - `p892-alliance-loop-t20.current.legatum` (the alliance-offer loop; `crates/wasm/tests/p892_alliance_loop.rs`)
 - `p892-blue-rects-t117.current.legatum` (Switzerland, turn 117; the map-chunk-cache Playwright spec and `current_browser_fixtures.rs`)

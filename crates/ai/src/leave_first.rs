@@ -1,4 +1,4 @@
-//! No War by choice while our units are inside the enemy's land (rules 200): the AI walks them
+//! No War by choice while our units are inside the enemy's land (#4136): the AI walks them
 //! out, then declares.
 //!
 //! The planner chooses its wars as if the units were already out (`as_if_outside`). When it

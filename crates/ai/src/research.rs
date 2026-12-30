@@ -58,6 +58,9 @@ pub(crate) fn is_military_tech(tech: TechId) -> bool {
     )
 }
 
+/// What the technology for the troops a mission waits for is worth on top.
+const MISSION_UNIT_TECH: i32 = 200;
+
 /// Follow the active rules, including the earlier Coal reveal in Industry.
 fn reveals_resource(rules: legatum_core::experiments::RuleExperiments, tech: TechId) -> bool {
     legatum_core::resources::Resource::STRATEGIC
@@ -209,6 +212,9 @@ impl Planner<'_> {
                     ) && self.mongol_iron_push();
                 let air_bonus = self.air_tech_bonus(o.tech, o.cost.total);
                 let mut value = self.tech_value_with(o.tech, &signals) + air_bonus;
+                if self.mission_wants_unit_tech(o.tech) {
+                    value += MISSION_UNIT_TECH;
+                }
                 if signals.war_plan && military {
                     value += self.decisions.war_lean;
                 }

@@ -562,21 +562,31 @@ export interface UnavailableOption {
   production_banked: number;
 }
 
-export type CityDisposition = 'Annexed' | 'Pending' | 'Occupied';
-export type CityDispositionChoice = 'Annex' | 'Occupy' | 'Raze';
-export type ProvinceProgramme = 'Develop' | 'Industrialize' | 'Fortify';
+/** What a province's governor puts first (core `provinces::ProvinceFocus`). */
+export type ProvinceFocus = 'Balanced' | 'Food' | 'Industry' | 'Gold' | 'Science';
 
-/** Core `provinces::ProvinceView`: one of this empire's provincial Seats. */
-export interface ProvinceView {
-  seat: CityId;
+/** Core `provinces::Province`: up to five neighbouring cities one governor develops. */
+export interface Province {
+  id: number;
   name: string;
-  programme: ProvinceProgramme;
-  members: CityId[];
-  pattern: BuildingKind[];
-  remaining_pattern_production: number;
-  estimated_turns?: number | null;
-  manual_overrides?: CityId[];
+  focus: ProvinceFocus;
+  cities: CityId[];
 }
+
+/** Core `provinces::ProvincesView`: your own hand-run cities and provinces. */
+export interface ProvincesView {
+  hand_run: CityId[];
+  provinces: Province[];
+  /** The name the next new province takes; null when the list has run out. */
+  next_name: string | null;
+  /** Province cities that may take an empty hand-run place, largest first. */
+  replacements: CityId[];
+  /** Ask about `replacements` now. After a no they stay available without a prompt. */
+  offer: boolean;
+}
+
+/** Where a city founded on a tile would go (core `provinces::Joins`). A null name: the province is named after the city. */
+export type ProvinceJoins = 'HandRun' | { Province: { id: number; name: string } } | { NewProvince: { name: string | null } };
 
 export interface CityDetail {
   /** Net change from sharing and trade already included in this city's Food yield. */
@@ -647,14 +657,17 @@ export interface CityDetail {
   walls_repair_blocked?: boolean;
   /** Items this city makes only from a population (Settler at 2, upgrade buildings), reached or not. */
   population_unlocks?: PopulationUnlock[];
-  /** Conquest disposition under `rule_experiments.provinces` (omitted when Annexed / off). */
-  disposition?: CityDisposition;
-  province_seat?: boolean;
+  /** Held in a limited war, not owned. */
+  occupied?: boolean;
   colony?: boolean;
-  province_of?: CityId | null;
-  province_manual_override?: boolean;
-  annex_remaining_production?: number | null;
-  province_scheduled_programmes?: ProvinceProgramme[];
+  /** Provinces (Beta): the province this city is in; absent in a city run by hand. */
+  province?: number;
+  /** The governor picked the current build, so it gets +10% Production. */
+  governed?: boolean;
+  /** What the governor builds next if nobody orders anything. */
+  governor_next?: ProductionItem;
+  /** The governor asks whether to build a Forge here. */
+  asks_forge?: boolean;
 }
 
 /** The tile a city's next growth claims, with what it adds. */
@@ -730,9 +743,6 @@ export interface CityView {
 /** One way a player scored: the core's `types::VpSource`. */
 export type VpSource = { kind: 'Mission'; chapter: number; route: number } | { kind: 'CapitalTaken'; capital: CityId };
 
-/** The parts of a Blitz score, in the engine's order. */
-export type ScorePart = 'Cities' | 'Buildings' | 'Technologies' | 'Citizens' | 'Vp';
-
 export interface PlayerPublic {
   id: PlayerId;
   name: string;
@@ -744,8 +754,6 @@ export interface PlayerPublic {
   is_human: boolean;
   alive: boolean;
   vp: number;
-  /** Blitz only: [part, how many, points] per part. Absent or empty in a standard game. */
-  score?: [ScorePart, number, number][];
   /** What the VP are made of, by id: missions and captured capitals. */
   vp_sources: [VpSource, number][];
   capitals_taken?: [CityId, string][];
@@ -961,7 +969,7 @@ export interface PeaceProposal {
 /** Limited wars (Beta): one city a settlement covers (core `limited_wars::Claim`). */
 export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
 /** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
-export interface Settlement { cities: CityId[]; claims: SettlementClaim[] }
+export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean }
 /** One side's weariness of a War, by cause; `total` is capped at 100 (core `limited_wars::Weariness`). */
 export interface Weariness { total: number; turns: number; units: number; cities: number; /** Every city it owns is occupied. */ overrun?: boolean }
 export interface ClaimView extends SettlementClaim {
@@ -980,12 +988,18 @@ export interface WarFront {
   ends_turn?: number;
   /** Not announced yet, but time alone brings Peace by the end of this turn. */
   due_turn?: number;
+  /** Conquests your team and the enemy will still have when that Peace comes. */
+  at_deadline?: [number, number];
   /** That clock waits: a side holds its victory target. */
   waits?: boolean;
   /** Occupied cities, then those the viewer may ask for. */
   cities?: ClaimView[];
   /** Teams that could unite against the viewer, and against the enemy. */
   joiners?: TeamId[]; enemy_joiners?: TeamId[];
+  /** The viewer may impose Peace now, and the enemy may on the viewer, as far as the viewer can tell. */
+  impose?: boolean; imposed_on?: boolean;
+  /** Enemy empires whose every city is in `cities`: taking them all puts that empire out of the game. */
+  last_cities?: PlayerId[];
 }
 /** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
@@ -993,6 +1007,8 @@ export interface LimitedWarsView {
   conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number }[];
   /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
   target: number; memory: number;
+  /** The team near victory: its neighbours turn on it before any conqueror. */
+  first_target?: TeamId | null;
   wars?: WarFront[];
   /** Percent of the viewer's city Gold lost to weariness. */
   gold_percent: number;
@@ -1309,6 +1325,25 @@ export interface DeedProgress {
   total?: [number, number];
 }
 
+/** A rival city a mission names (core `missions::TargetView`). Its name is public; how far it is, only your team's. */
+export interface MissionTarget {
+  city: CityId;
+  name: string;
+  /** Whom it has to be taken from. */
+  owner: PlayerId;
+  /** Your own city, held by that empire's army. */
+  own?: boolean;
+  /** No city of the kind the mission asks for is known, so this is the nearest of any. */
+  stand_in?: boolean;
+  /** The turn your army took it, while the mission still waits for more. */
+  taken?: number;
+  /** The unit to bring home. */
+  captor?: UnitId;
+  /** Your army closed the ring the mission asks for around it. */
+  ringed?: boolean;
+  done?: boolean;
+}
+
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
 export interface MissionCity {
   wonders?: { option: ProductionOption; other_sites: WonderPreview[] }[];
@@ -1318,6 +1353,8 @@ export interface MissionCity {
   deeds?: DeedProgress[];
   /** What the city would make first for it, by itself. */
   next?: ProductionItem;
+  /** The rival cities the mission would name if it began here. */
+  targets?: MissionTarget[];
 }
 
 /**
@@ -1343,6 +1380,10 @@ export interface MissionView {
   prize_given?: boolean;
   /** A later use for the building in this city, only on the first completion turn. */
   prize_use?: string;
+  /** The rival cities it names, while under way. A rival's only where you know the city and its owner. */
+  targets?: MissionTarget[];
+  /** Your units on its journey, with the cities each has been to. */
+  travellers?: [UnitId, CityId[]][];
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */
@@ -1353,13 +1394,19 @@ export interface MissionView {
   cities?: MissionCity[];
 }
 
+export interface Campaign {
+  city: CityId; at: Hex; name: string; owner: PlayerId; members: UnitId[]; stopped: string | null;
+  recovering: UnitId[]; quiet: number; stalled: number; lost: number;
+}
+
 export interface PlayerView {
+  campaigns?: Campaign[];
   /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
   observer?: boolean;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
-  /** Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and catch-up forecasts. */
-  provinces?: ProvinceView[];
+  /** Provinces (Beta): your hand-run cities and provinces. Absent when off. */
+  provinces?: ProvincesView;
   /** Extra Gold per turn if this empire gains one city. */
   added_city_upkeep?: number;
   army_breakdown?: ArmyContribution[];
@@ -1504,8 +1551,6 @@ export interface EmpireHistory {
   production?: number[];
   /** Map tiles owned after the turn; absent for a game recorded before it was kept. */
   territory?: number[];
-  /** Score after the turn; only a score game (Blitz) records it. */
-  score?: number[];
 }
 
 export type Chronicle =
@@ -1530,6 +1575,8 @@ export type Chronicle =
 export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
+  | { type: 'SetCampaign'; city: CityId; members: UnitId[] }
+  | { type: 'CampaignReport'; groups: Campaign[] }
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
   | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
@@ -1538,7 +1585,7 @@ export type Order =
   /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
   | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; food_per_turn?: number; resources?: ResourceTerm[] }
   /** Limited wars (Beta): Peace naming the cities that change owner. */
-  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[] }
+  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[]; impose?: boolean }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
@@ -1553,10 +1600,9 @@ export type Order =
   | { type: 'Raze'; city: CityId; razing?: boolean }
   | { type: 'SetProduction'; city: CityId; item: ProductionItem }
   | { type: 'SetCityAutomation'; city: CityId; focus: CityBuildFocus | null; picked?: ProductionItem | null }
-  | { type: 'SetProvinceSeat'; city: CityId; active: boolean }
-  | { type: 'SetProvinceProgramme'; seat: CityId; programme: ProvinceProgramme }
-  | { type: 'SetCityProvinceOverride'; city: CityId; manual: boolean }
-  | { type: 'SetCityDisposition'; city: CityId; disposition: CityDispositionChoice }
+  | { type: 'SetProvinceFocus'; province: number; focus: ProvinceFocus }
+  | { type: 'RunByHand'; city: CityId | null }
+  | { type: 'DeclineForge'; city: CityId }
   | { type: 'SetProductionQueue'; city: CityId; queue: ProductionItem[] }
   | { type: 'BuyItem'; city: CityId; item: ProductionItem }
   | { type: 'SetResearch'; tech: TechId }
@@ -1749,6 +1795,8 @@ export type Event =
   | { type: 'AgeBegan'; era: number; first: PlayerId }
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
   | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
+  /** A mission names a rival city, in place of `old` (`why`: what became of that one). Without a city none is known now. Told to the mission's team and to the named empire's. */
+  | { type: 'MissionTarget'; player: PlayerId; chapter: number; route: number; city?: CityId; name?: string; owner?: PlayerId; old?: string; why: 'gone' | 'changed' | 'missed' | 'found' }
   /** A mission scored. `again`: it was done before and its city is held again. Public. */
   | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean; prize?: MissionPrize }
   /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */
@@ -1799,8 +1847,7 @@ export type Event =
   /** A team that was holding its VP target dropped below it (or was eliminated): its count is back to zero. Public. */
   | { type: 'VictoryHoldBroken'; team: TeamId; turns_held: number; vp: number; target: number }
   | { type: 'GameWon'; team: TeamId; reason: string }
-  | { type: 'ProvinceFormed'; owner: PlayerId; seat: CityId; name: string; at: Hex }
-  | { type: 'CityDispositionSet'; owner: PlayerId; city: CityId; disposition: CityDispositionChoice }
+  | { type: 'ProvinceFormed'; owner: PlayerId; city: CityId; name: string; at: Hex }
   | { type: 'GameDrawn'; reason: string };
 
 
@@ -1934,8 +1981,6 @@ export interface GameSetup {
   ai_alliances?: boolean;
   /** Deals (rules 61): Gold in offers, gifts to any met empire not at War, Open Borders. Omitted when off. */
   deals?: boolean;
-  /** Blitz (decision 2026-12/18): the engine sets the 40-turn limit and the Blitz rules itself. Omitted for a standard game. */
-  blitz?: boolean;
   /** Industry (Beta) (#3333): uneven Coal/Oil fields, Steel & Machines supply, and road corridors. Omitted when off. */
   industry?: boolean;
   /** Core rule experiments (only the switches the app reads); omitted when all default. */
@@ -1947,16 +1992,18 @@ export interface RuleSwitches {
   faction_rules_off?: string[];
   start_met?: boolean;
   start_settlers?: number;
+  tech_cost_percent?: number;
   walls_cost?: number;
   decadence_slope?: number; vp_target?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */
   no_purchase_under_threat?: boolean;
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
-  /** Beta: Provinces & Outposts (#3333). */
+  /** Beta: Provinces (#4107). */
   provinces?: boolean;
   /** Beta: Limited wars (#4041). */
   limited_wars?: boolean;
+  campaigns?: boolean;
   colonies?: boolean;
 }
 

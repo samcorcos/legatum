@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/sparta.md`.
 use super::prelude::*;
-use crate::types::UnitKind;
+use crate::types::{BuildingKind, UnitKind};
 
 pub(super) const TREE: Tree = Tree {
     title: "The wall of men",
@@ -8,33 +8,30 @@ pub(super) const TREE: Tree = Tree {
     missions: [
         [
             Mission {
-                name: "Send the rebels abroad",
-                why: "Angry young men are a danger at home. Overseas they are a colony.",
-                history: "The Spartan colony of Taras in Italy began with men the city wanted gone. Aristotle says they were the illegitimate sons of citizens, caught planning a revolt and sent abroad to settle.",
+                name: "Take the rich valley",
+                why: "Better soil lies over the mountains. Take it, and make its people feed your army.",
+                history: "Sparta conquered the Messenians and turned them into helots, bound to land they no longer owned. The Spartan poet Tyrtaeus said they carried half their crop to their masters, like donkeys worn out by heavy loads.",
+                site: &[Frontier(5)],
+                deeds: &[Take {
+                    aim: Aim::Nearest,
+                    cities: 1,
+                    terms: Terms::Keep,
+                }],
+                prize: Prize::Building {
+                    building: BuildingKind::Granary,
+                },
+            },
+            Mission {
+                name: "Raise boys as soldiers",
+                why: "Take the boys young and feed them little. Nobody will want to fight the men.",
+                history: "Spartan boys left home at seven to live in companies. Plutarch says that from twelve they had one coat a year, slept on rushes they broke off by hand, and stole to eat. Any who were caught were whipped, for stealing so badly.",
                 site: &[Provincial],
                 deeds: &[
-                    Found(2),
                     Muster {
                         class: Melee,
                         units: 2,
                     },
-                ],
-                prize: Prize::Units {
-                    unit: UnitKind::Spearman,
-                    count: 2,
-                },
-            },
-            Mission {
-                name: "Live without walls",
-                why: "Let others hide behind stone. Show them that your soldiers are wall enough.",
-                history: "Classical Sparta was a group of villages with no city wall. Plutarch quotes a letter saying men defend a city better than bricks. He could not tell whether the letter was real.",
-                site: &[Provincial],
-                deeds: &[
-                    Garrison {
-                        units: 4,
-                        turns: 10,
-                    },
-                    Grow(2),
+                    Veterans { level: 1, units: 2 },
                 ],
                 prize: Prize::Building {
                     building: Roadworks,
@@ -43,100 +40,101 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Raise boys as soldiers",
-                why: "Take the boys young and feed them little. Nobody will want to fight the men.",
-                history: "Spartan boys left home at seven to live in companies. Plutarch says that from twelve they had one coat a year, slept on rushes they broke off by hand, and stole to eat. Any who were caught were whipped, for stealing so badly.",
-                site: &[Provincial],
-                deeds: &[Build(Agoge), Road, Grow(3)],
+                name: "Free the city and leave",
+                why: "Drive the tyrants out of a rival city, then give it back to its people and go home.",
+                history: "In 510 BC King Cleomenes of Sparta besieged the tyrants of Athens. They left after their children were captured on the way out. Herodotus reports an Athenian story that a rival family had bribed the oracle at Delphi to send the Spartans.",
+                site: &[Frontier(6)],
+                deeds: &[Take {
+                    aim: Aim::Heights,
+                    cities: 1,
+                    terms: Terms::Return,
+                }],
                 prize: Prize::Units {
                     unit: UnitKind::Pikeman,
                     count: 2,
                 },
             },
             Mission {
-                name: "Take the rich valley",
-                why: "Better soil lies over the mountains. Take it, and make its people feed your army.",
-                history: "Sparta conquered the Messenians and turned them into helots, bound to land they no longer owned. The Spartan poet Tyrtaeus said they carried half their crop to their masters, like donkeys worn out by heavy loads.",
-                site: &[Frontier(5)],
-                deeds: &[Conquer(1), Veterans { level: 2, units: 2 }],
-                prize: Prize::Building { building: Mill },
+                name: "Camp on their doorstep",
+                why: "Stay on their land all year, and they will lose their fields and their workers.",
+                history: "In 413 BC King Agis of Sparta built a fort at Decelea, in sight of Athens, and kept soldiers there all year. Thucydides says Athens lost all its sheep, and more than twenty thousand slaves escaped, many of them craftsmen.",
+                site: &[Frontier(6)],
+                deeds: &[Encamp { units: 2, turns: 3 }, Raid(2)],
+                prize: Prize::Building { building: Agoge },
             },
         ],
         [
             Mission {
-                name: "Arm your serfs",
-                why: "The people you hold in bondage outnumber you. Arm the boldest and send them far away.",
-                history: "Sparta held a whole people, the helots, in bondage. Thucydides says about two thousand of the bravest were promised freedom, crowned, then secretly killed. Sparta sent 700 others far away to fight as soldiers under Brasidas.",
-                site: &[Frontier(5)],
+                name: "Refuse the peace",
+                why: "Others have signed away your hills, so fight on with the best men you have.",
+                history: "In 1479 Venice made peace with the Ottomans and gave up part of Mani, south of Sparta. Korkodeilos Kladas, a captain of its Greek soldiers, rebelled. Venice put a price on his head. He beat one Ottoman force, then escaped by sea.",
+                site: &[Highland],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 4,
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::TheirLand,
                     },
-                    Raid(3),
+                    Veterans { level: 2, units: 2 },
                 ],
-                prize: Prize::Gold { amount: 400 },
+                prize: Prize::Units {
+                    unit: UnitKind::Arquebusier,
+                    count: 1,
+                },
             },
             Mission {
-                name: "Find the silver for war",
-                why: "Your enemy is richer than you. Find the silver to pay an army that can beat it.",
-                history: "Sparta needed a fleet to beat Athens, and Persia paid for it. When Prince Cyrus asked Lysander what would please him most, he asked for one more obol, a small silver coin, a day for each sailor.",
-                site: &[Distant(4)],
-                deeds: &[Treasury(350), Work(Gold, 7)],
+                name: "Build the hill city",
+                why: "A strong castle on a hill draws people up, and they will build a great city below it.",
+                history: "In 1249 a Frankish lord built a castle at Mystras, near Sparta. The Byzantines received it in 1262. From 1348 it was the capital of their lands in southern Greece, with a palace, fine churches and the philosopher Plethon.",
+                site: &[Provincial, Highland],
+                deeds: &[Wonder(None), Fortify(1)],
                 prize: Prize::Building { building: Bank },
             },
         ],
         [
             Mission {
-                name: "Build from the spoils",
-                why: "Let the losers pay for the one building in Sparta that everybody talks about.",
-                history: "Pausanias thought the Persian Portico the most striking sight in Sparta’s marketplace. It was built from spoils of the Persian wars, with marble figures of Persians on its pillars. Over time the Spartans altered it until it was large and splendid.",
-                site: &[Provincial],
-                deeds: &[Wonder(None), Veterans { level: 2, units: 2 }],
+                name: "Camp round the capital",
+                why: "Their greatest city needs food from outside, so camp around it until it falls.",
+                history: "In 1821 Theodoros Kolokotronis, with men from Mani among his troops, set camps around Tripolitsa, the Ottoman capital of southern Greece, until its food ran out. When it fell the Greeks killed thousands of Muslims, women and children among them, and enslaved others.",
+                site: &[Frontier(7)],
+                deeds: &[
+                    Encamp { units: 2, turns: 3 },
+                    Take {
+                        aim: Aim::Largest,
+                        cities: 1,
+                        terms: Terms::Taken,
+                    },
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,
                     count: 2,
                 },
             },
             Mission {
-                name: "Hold the open city",
-                why: "Smoke is rising across the river and you have no walls. Find enough men to hold.",
-                history: "About 370 BC a Theban army marched into Sparta’s valley. Women who had never seen an enemy there watched the smoke of burning farms. The unwalled city held, after promising freedom to any helot who fought for it.",
-                site: &[Small(7), Provincial],
-                deeds: &[Road, Grow(3), Garrison { units: 4, turns: 7 }],
-                prize: Prize::Building { building: Factory },
-            },
-        ],
-        [
-            Mission {
-                name: "Save a foreign army",
-                why: "Your old soldiers know more than other people’s generals. Lend them out.",
-                history: "In 255 BC Rome was beating Carthage. Xanthippus, a hired soldier trained at Sparta, said its generals were to blame, drilled the army and won. Polybius says he then sailed away before envy could ruin him.",
+                name: "Lend out your captains",
+                why: "Send your best men to a far war, and they will learn how others fight.",
+                history: "Theodoros Kolokotronis, an outlaw from Sparta’s part of Greece, fled to the island of Zante. There he joined Greek troops in British service as a captain and helped drive the French from a nearby island. In 1821 he led Greeks against the Ottomans.",
                 site: &[Provincial],
-                deeds: &[GreatDeed, Abroad { units: 2, turns: 6 }],
-                prize: Prize::Gold { amount: 1000 },
-            },
-            Mission {
-                name: "Move up to the castle",
-                why: "The open valley is no longer safe. Build high, and people will climb to join you.",
-                history: "In 1249 a Frankish lord built a castle at Mystras, on a steep hill near Sparta. Years of war followed, and the people of Sparta left their open city to settle under its walls.",
-                site: &[Distant(4)],
-                deeds: &[Fortify(2), Road, Grow(4)],
-                prize: Prize::Units {
-                    unit: UnitKind::Howitzer,
-                    count: 1,
-                },
+                deeds: &[Veterans { level: 2, units: 1 }, Voyage(8)],
+                prize: Prize::Building { building: Factory },
             },
         ],
         [
             Mission {
                 name: "Beat them on the beach",
                 why: "The men are away and troop ships are in the bay. Pick up whatever is sharp.",
-                history: "In 1826 an Egyptian army tried to crush Mani, south of Sparta. While the men of Mani held a wall at Verga, it landed troops at Diros. Greek accounts say women left the harvest and attacked them with sickles.",
+                history: "In 1826 an Egyptian army tried to crush Mani, south of Sparta. While the men of Mani held a wall at Verga, it landed troops at Diros and burned two villages. Greek accounts say women left the harvest and attacked them with sickles.",
                 site: &[Provincial, Coastal],
-                deeds: &[Fortify(1), Repel(4)],
+                deeds: &[
+                    Fortify(1),
+                    Rout {
+                        units: 2,
+                        by: Some(Melee),
+                        place: Place::Anywhere,
+                    },
+                ],
                 prize: Prize::Units {
-                    unit: UnitKind::Infantry,
+                    unit: UnitKind::Howitzer,
                     count: 1,
                 },
             },
@@ -144,8 +142,8 @@ pub(super) const TREE: Tree = Tree {
                 name: "Rebuild Sparta",
                 why: "Your people have a country again. Bring them down from the hill to a new city.",
                 history: "After independence the new Greek state built Sparta again on its ancient site, with wide streets and squares. Most people left Mystras, ruined in the war, and came back down to the valley.",
-                site: &[Provincial, Small(10)],
-                deeds: &[Link(2), Grow(5), Garrison { units: 4, turns: 8 }],
+                site: &[Provincial, Small(8)],
+                deeds: &[Link(2), Grow(3)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -153,42 +151,76 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Answer the call for help",
-                why: "Sparta once came too late. Build the road and keep the friends to be there in time.",
-                history: "In 490 BC an Athenian runner begged Sparta for help against Persia. The Spartans said their law made them wait for the full moon. In 1982 British airmen retraced the run in under two days.",
-                site: &[Distant(6)],
-                deeds: &[Road, Friends(2), Garrison { units: 4, turns: 8 }],
+                name: "Call the emigrants home",
+                why: "Your sons work far away, so call them home to help take the forts on the hills.",
+                history: "When Greece went to war with the Ottoman Empire in 1912, thousands of Greeks came home from America to fight. In 1913 the Greek army broke through at the fort of Bizani and took Ioannina, which became part of Greece.",
+                site: &[Frontier(7)],
+                deeds: &[
+                    Take {
+                        aim: Aim::Heights,
+                        cities: 1,
+                        terms: Terms::Hold(3),
+                    },
+                    Voyage(8),
+                ],
                 prize: Prize::Units {
-                    unit: UnitKind::MechanisedInfantry,
+                    unit: UnitKind::Artillery,
                     count: 1,
                 },
             },
             Mission {
-                name: "Press the olives",
-                why: "War made Sparta famous. The trees on its hills can make it rich.",
-                history: "Modern Sparta lies in one of the main olive regions of Greece. Its old power company building is now a museum of olive oil. The oldest things on show are fossil olive leaves from Santorini, 50,000 to 60,000 years old.",
-                site: &[Provincial, Small(10)],
-                deeds: &[Build(Supermarket), Road, Grow(4)],
+                name: "Live on their letters",
+                why: "Let your young people work in a friendly country, and they will send their wages home.",
+                history: "By 1910 about three quarters of the young men around Sparta had left, most of them for the United States. Greeks there wrote home and sent money. Nearly every village in Greece gained from it, and many families paid off their debts.",
+                site: &[Provincial],
+                deeds: &[Friends(1), Treasury(600)],
+                prize: Prize::Building {
+                    building: ResearchLab,
+                },
+            },
+        ],
+        [
+            Mission {
+                name: "Answer the call for help",
+                why: "An ally is under attack far away, so send the most experienced soldiers you have.",
+                history: "In 1950 Greece sent an infantry unit called the Sparta Battalion to defend South Korea. Its men came from all over Greece. One night in January 1951 they held Hill 381 against a Chinese attack, fighting hand to hand.",
+                site: &[Provincial],
+                deeds: &[GreatDeed, Abroad { units: 1, turns: 3 }],
+                prize: Prize::Building {
+                    building: Supermarket,
+                },
+            },
+            Mission {
+                name: "Run the old road",
+                why: "A runner once came to Sparta to ask for help, so open that road again.",
+                history: "In 490 BC an Athenian ran to Sparta to ask for help against Persia. In 1982 John Foden and other British airmen followed his route, about 250 kilometres, to the statue of Leonidas in Sparta. A yearly race began in 1983.",
+                site: &[Provincial],
+                deeds: &[Road, Tour(2)],
                 prize: Prize::Gold { amount: 1000 },
             },
         ],
         [
             Mission {
                 name: "Help the freed city",
-                why: "People you once held down built walls to keep you out. Now help their city stand.",
-                history: "Thebes broke Sparta’s army, then built the walled city of Messene in 369 BC for Messenians who had been helots. It ended Spartan rule over them. Since 1986 archaeologists have uncovered its theatre, stadium and mighty walls.",
+                why: "People you once held down now rule themselves. Help their walls stand, and make friends.",
+                history: "Thebes broke Sparta’s army, then built the walled city of Messene in 369 BC for the Messenians, many of whom had been helots. This ended Spartan rule over them. Since 1986 archaeologists have uncovered its theatre, stadium and walls.",
                 site: &[Conquered],
-                deeds: &[Fortify(2), Repel(3), Grow(3)],
-                prize: Prize::Building {
-                    building: ResearchLab,
-                },
+                deeds: &[Fortify(2), Friends(1), Grow(2)],
+                prize: Prize::Gold { amount: 1200 },
             },
             Mission {
-                name: "Build a lasting city",
-                why: "Raise a city so grand that nobody in times to come can doubt what Sparta was.",
-                history: "Thucydides warned that if Sparta were ever deserted, its temples and scattered villages would make people doubt that it had been so strong. The ruins of Athens, he thought, would make that city look twice as powerful as it was.",
-                site: &[Provincial],
-                deeds: &[Build(StockExchange), Fortify(3), Grow(5)],
+                name: "Stand with the few",
+                why: "You will never have many soldiers, so show what a few of the best can do.",
+                history: "In 480 BC Leonidas held the pass of Thermopylae against Persia with three hundred Spartans and thousands of allies. Most allies left before the end. The men of Thespiae chose to stay and died with him. His statue now stands in modern Sparta.",
+                site: &[Frontier(4)],
+                deeds: &[
+                    Veterans { level: 1, units: 2 },
+                    Rout {
+                        units: 2,
+                        by: Some(Melee),
+                        place: Place::Anywhere,
+                    },
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
                     count: 3,

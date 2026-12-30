@@ -46,6 +46,8 @@ fn order_tag(order: &Order) -> &'static str {
         Order::WithdrawProposal { .. } => "WithdrawProposal",
         Order::SetAutomation { .. } => "SetAutomation",
         Order::SetAutoFire { .. } => "SetAutoFire",
+        Order::SetCampaign { .. } => "SetCampaign",
+        Order::CampaignReport { .. } => "CampaignReport",
         Order::MoveUnit { .. } => "MoveUnit",
         Order::MoveUnitPath { .. } => "MoveUnitPath",
         Order::SleepUnit { .. } => "SleepUnit",
@@ -84,10 +86,9 @@ fn order_tag(order: &Order) -> &'static str {
         Order::GiveGold { .. } => "GiveGold",
         Order::BuyCity { .. } => "BuyCity",
         Order::PursueMission { .. } => "PursueMission",
-        Order::SetProvinceSeat { .. } => "SetProvinceSeat",
-        Order::SetProvinceProgramme { .. } => "SetProvinceProgramme",
-        Order::SetCityProvinceOverride { .. } => "SetCityProvinceOverride",
-        Order::SetCityDisposition { .. } => "SetCityDisposition",
+        Order::SetProvinceFocus { .. } => "SetProvinceFocus",
+        Order::RunByHand { .. } => "RunByHand",
+        Order::DeclineForge { .. } => "DeclineForge",
     }
 }
 
@@ -101,6 +102,8 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "WithdrawProposal",
     "SetAutomation",
     "SetAutoFire",
+    "SetCampaign",
+    "CampaignReport",
     "MoveUnit",
     "MoveUnitPath",
     "SleepUnit",
@@ -137,10 +140,9 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "GiveGold",
     "BuyCity",
     "PursueMission",
-    "SetProvinceSeat",
-    "SetProvinceProgramme",
-    "SetCityProvinceOverride",
-    "SetCityDisposition",
+    "SetProvinceFocus",
+    "RunByHand",
+    "DeclineForge",
 ];
 
 const ALL_PERKS: &[VeteranPerk] = &[
@@ -688,6 +690,52 @@ fn assert_deep_invariants(state: &GameState, context: &str) {
     }
 }
 
+/// Provinces: every city an empire holds is run by hand or sits in exactly one province.
+fn assert_province_invariants(state: &GameState, context: &str) {
+    for p in state.players.iter().filter(|p| p.alive) {
+        let e = &p.provinces;
+        assert!(
+            e.hand_run.len() <= 5,
+            "{context}: {:?} runs too many by hand",
+            p.id
+        );
+        let mut listed: Vec<CityId> = e.hand_run.clone();
+        for province in &e.provinces {
+            assert!(
+                (1..=5).contains(&province.cities.len()),
+                "{context}: {:?} province {} has {} cities",
+                p.id,
+                province.name,
+                province.cities.len()
+            );
+            listed.extend(&province.cities);
+        }
+        let count = listed.len();
+        listed.sort();
+        listed.dedup();
+        assert_eq!(
+            listed.len(),
+            count,
+            "{context}: {:?} lists a city twice",
+            p.id
+        );
+        for c in state.cities.values().filter(|c| c.owner == p.id) {
+            let governed = e.of(c.id).is_some();
+            assert_eq!(
+                listed.contains(&c.id),
+                c.occupied_from.is_none(),
+                "{context}: {} is in the wrong place",
+                c.name
+            );
+            assert!(
+                governed || c.governor_pick.is_none(),
+                "{context}: a governor picked for {}, which has none",
+                c.name
+            );
+        }
+    }
+}
+
 fn add_city(state: &mut GameState, player: PlayerId, pos: Hex) -> CityId {
     let settler = spawn_unit(state, player, UnitKind::Settler, pos);
     legatum_core::rules::cities::found_city(state, settler, &mut Vec::new())
@@ -747,7 +795,6 @@ fn make_rich_midgame(seed: u64, faction_offset: usize) -> GameState {
         barbarians: true,
         ai_alliances: false,
         deals: true,
-        blitz: false,
         industry: false,
         rule_experiments: Default::default(),
     };
@@ -1182,6 +1229,7 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::ProposeSettlement {
             to: pick_team(&mut rng),
             cities: vec![sample_city],
+            impose: false,
         });
         list.push(Order::Coalition {
             against: pick_team(&mut rng),
@@ -1265,6 +1313,11 @@ fn generate_exhaustive_fuzz_orders(
             path: vec![pick_hex(&mut rng, sample_unit_pos)],
             stop_reason: Some(ExploreStopReason::Threatened),
         });
+        list.push(Order::SetCampaign {
+            city: sample_city,
+            members: vec![sample_unit],
+        });
+        list.push(Order::CampaignReport { groups: Vec::new() });
         list.push(Order::SetAutoFire {
             unit: sample_unit,
             enabled: true,
@@ -1320,36 +1373,23 @@ fn generate_exhaustive_fuzz_orders(
             route: 1,
             city: Some(sample_city),
         });
-        list.push(Order::SetProvinceSeat {
-            city: sample_city,
-            active: rng.chance(50),
-        });
-        list.push(Order::SetProvinceProgramme {
-            seat: sample_city,
-            programme: pick(
+        list.push(Order::SetProvinceFocus {
+            province: rng.range(0, 4) as u32,
+            focus: pick(
                 &mut rng,
                 &[
-                    legatum_core::ProvinceProgramme::Develop,
-                    legatum_core::ProvinceProgramme::Industrialize,
-                    legatum_core::ProvinceProgramme::Fortify,
+                    legatum_core::provinces::ProvinceFocus::Balanced,
+                    legatum_core::provinces::ProvinceFocus::Food,
+                    legatum_core::provinces::ProvinceFocus::Industry,
+                    legatum_core::provinces::ProvinceFocus::Gold,
+                    legatum_core::provinces::ProvinceFocus::Science,
                 ],
             ),
         });
-        list.push(Order::SetCityProvinceOverride {
-            city: sample_city,
-            manual: rng.chance(50),
+        list.push(Order::RunByHand {
+            city: rng.chance(70).then_some(sample_city),
         });
-        list.push(Order::SetCityDisposition {
-            city: sample_city,
-            disposition: pick(
-                &mut rng,
-                &[
-                    legatum_core::CityDispositionChoice::Annex,
-                    legatum_core::CityDispositionChoice::Occupy,
-                    legatum_core::CityDispositionChoice::Raze,
-                ],
-            ),
-        });
+        list.push(Order::DeclineForge { city: sample_city });
         list.push(Order::SetProduction {
             city: sample_city,
             item: pick_prod_item(&mut rng, sample_city_pos),
@@ -1517,6 +1557,10 @@ fn all_order_variants_adversarial_fuzz_and_deep_invariants() {
     // aircraft, promotions, razing, treaties, GPT/resource deals, modern techs, wonders).
     for (i, &seed) in [9001_u64, 9002].iter().enumerate() {
         let mut state = make_rich_midgame(seed, i * 6);
+        // The first game also plays with Provinces and Limited wars on.
+        let provinces = i == 0;
+        state.setup.rule_experiments.provinces = provinces;
+        state.setup.rule_experiments.limited_wars = provinces;
         for step in 0..10 {
             let orders = generate_exhaustive_fuzz_orders(&state, seed, step, &mut seen_tags);
             total_orders_processed += orders.values().map(Vec::len).sum::<usize>();
@@ -1539,6 +1583,9 @@ fn all_order_variants_adversarial_fuzz_and_deep_invariants() {
                     panic!("resolve_turn panicked: midgame seed={seed} step={step}: {panic}")
                 });
             assert_deep_invariants(&next, &format!("midgame seed={seed} step={step}"));
+            if provinces {
+                assert_province_invariants(&next, &format!("midgame seed={seed} step={step}"));
+            }
             state = next;
         }
     }
@@ -2181,7 +2228,6 @@ fn simultaneous_order_submission_permutation_invariance() {
         barbarians: false,
         ai_alliances: false,
         deals: true,
-        blitz: false,
         industry: false,
         rule_experiments: Default::default(),
     };
@@ -2703,7 +2749,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         barbarians: true,
         ai_alliances: false,
         deals: true,
-        blitz: false,
         industry: false,
         rule_experiments: Default::default(),
     };

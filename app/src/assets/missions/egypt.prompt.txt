@@ -1,28 +1,28 @@
-# Egypt: the 16 slots since 2026-12-27 (#3520)
+# Egypt: the 16 slots since 2026-12-30 (#4022)
 
 File name: egypt-<chapter>-<route>.webp. Chapter 1 is the Classical Age, 8 the Future.
-The prompts of the existing paintings are further down under their OLD ids (last column). Do not match them by the new slot number.
+The prompts of the existing paintings are further down under their OLD ids (last column); a painting with no old id has its prompt under its new slot. Do not match them by the new slot number.
 
 | Slot | Mission | Painting | Old id |
 | --- | --- | --- | --- |
-| 1-1 | Feed the starving south | existing | 1-1 |
-| 1-2 | Pay the tomb builders | existing | 2-1 |
-| 2-1 | Watch the desert road | existing | 3-1 |
-| 2-2 | Farm the Fayum | existing | 1-2 |
+| 1-1 | Bring home the myrrh | OpenAI (#4190) | |
+| 1-2 | Rush the narrow pass | OpenAI (#4190) | |
+| 2-1 | Pay the tomb builders | existing | 2-1 |
+| 2-2 | Make peace with Hatti | OpenAI (#4190) | |
 | 3-1 | Open the books to all | existing | 2-2 |
 | 3-2 | Raise the river regiment | existing | 3-2 |
-| 4-1 | Carry the Nile to port | existing | 1-3 |
-| 4-2 | Drill the farmers | existing | 3-3 |
-| 5-1 | Rescue the old kings | existing | 2-3 |
-| 5-2 | Dig the Suez Canal | existing |  |
-| 6-1 | Take back the canal | existing | 3-4 |
-| 6-2 | Lift the temples | existing | 2-4 |
+| 4-1 | Walk a giraffe to Paris | OpenAI (#4190) | |
+| 4-2 | Let them into the town | OpenAI (#4190) | |
+| 5-1 | Dig the Suez Canal | existing | |
+| 5-2 | Drill the farmers | existing | 3-3 |
+| 6-1 | Lift the temples | existing | 2-4 |
+| 6-2 | Take back the canal | existing | 3-4 |
 | 7-1 | Keep bread cheap | existing | 1-4 |
-| 7-2 | Cross the canal | existing |  |
-| 8-1 | Harvest the desert sun | existing |  |
-| 8-2 | Reunite the treasure | OpenAI edit |  |
+| 7-2 | Cross the canal | existing | |
+| 8-1 | Reunite the treasure | OpenAI edit | |
+| 8-2 | Trade land for peace | OpenAI (#4190) | |
 
-## egypt-8-2.webp — art review edit for #3522
+## egypt-8-1.webp — art review edit for #3522
 
 2026-12-28 · OpenAI built-in image generation, opaque 1536 × 1024 PNG, resized with Lanczos to 768 × 512 WebP at quality 82. Reference: the previous egypt-8-2.webp at 6c2ed4f0d.
 
@@ -41,16 +41,13 @@ No national cross, coat of arms or flag. No text, numerals, emblems, gore, frame
 
 Same settings as the OpenAI paintings below: original 1536x1024 PNG, Lanczos WebP 768x512, quality 82, method 6. Style references (current files): egypt-2-2.webp, egypt-1-2.webp, egypt-5-1.webp.
 
-egypt-5-2
+egypt-5-1
 Dig the Suez Canal. Isthmus of Suez, Egypt, 1868. One tall wooden and iron steam bucket dredger with a slim black funnel floats in a broad new channel, its chain of buckets rising in a clear diagonal and a long spout pouring wet sand onto the high bank. Pale desert banks run back to a thin line of blue sea. In the left foreground two Egyptian labourers in faded indigo and unbleached cotton galabiyyas and wrapped headcloths rest from behind beside an abandoned pickaxe and a woven earth basket, looking at the machine. Dry morning light, a thin smudge of steam. No large ships, no modern excavators, no whips, no overseers. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms, crosses or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
 egypt-7-2
 Cross the canal. Suez Canal, Egypt, 6 October 1973, mid afternoon. Two Egyptian army engineers seen from behind in plain sand coloured fatigues and simple steel helmets lean into a thick canvas hose on a small pontoon, driving one bright white arc of water into a towering bank of golden sand on the far side. The jet has already carved a deep notch and wet sand slides down in dark tongues into the blue green canal. Farther along the water a few tiny rubber boats cross. Clear hard light, drifting dust. The water jet and the notch are the only subject. No shooting, no explosions, no wounded, no enemy soldiers, no aircraft, no unit badges. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms, crosses or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
-egypt-8-1
-Harvest the desert sun. Solar park in the desert near Aswan, Egypt, 2019. Elevated three quarter view over long perfectly parallel rows of dark blue solar panels sweeping in a strong diagonal across flat pale gold sand to low rocky hills. In the foreground a single Egyptian technician seen from behind in a plain ochre work shirt, trousers and a white cotton headscarf wipes sand from one panel with a long soft brush, leaving a clean gleaming stripe that reflects the sky. Early light, heat haze on the horizon. No pylons in the foreground, no logos, no vehicles, no wind turbines. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms, crosses or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
-
-egypt-8-2 (superseded by the art review edit above)
+egypt-8-1 (superseded by the art review edit above)
 Reunite the treasure. A great modern museum hall near Giza, Egypt, 2025, at dusk. Seen from behind in deep shadow, an Egyptian grandmother in a long plain dark dress and headscarf holds the hand of a small girl in a yellow frock. They stand before one tall glass case in which a gilded ancient Egyptian chariot with two slender six spoked wheels glows in warm light. Through a high slanted window behind it the simple triangle of one distant pyramid stands against a violet evening sky. Pale stone floor with soft reflections. The golden chariot is the single bright subject. No burial mask, no coffins, no mummies, no hieroglyphs, no labels, no other visitors. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms, crosses or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
 ---
@@ -71,24 +68,6 @@ Provenance note: Generated via Google Gemini image generation (`gemini-nano-bana
 ---
 
 ## Branch 1: Bread
-
-### egypt-1-1 — Ankhtifi's grain
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
-Style references: `people-egypt-512.png`, `russia-1-1.png`.
-Prompt:
-In a sunlit ancient Upper Egyptian provincial courtyard during a dry famine year (First Intermediate Period, c. 2100 BC), three monumental rounded beehive-domed mudbrick granary silos with small square wooden upper hatches anchor the left half of the scene. Below the warm ochre mudbrick domes, two dignified ancient Egyptian overseers in plain unbleached white pleated linen kilts and short dark wigs scoop golden barley from wide woven reed baskets into coarse linen grain sacks held open by two calm, grateful villagers in simple wrapped linen garments (modest full dress, natural hands and faces). Across the low mudbrick courtyard wall on the right, parched yellow-ochre limestone desert cliffs rise sharply above a narrow distant strip of the low Nile under a pale dry sunlit sky. Strict 3:2 landscape, edge-to-edge full bleed. Strong simple focal silhouette that reads clearly at 120x80 px: the bold rounded ochre granary domes on the left balanced against open sunlit cliffs and figures distributing golden grain in the center-right. Bright crisp dry-season morning light casting clean raw-umber shadows across packed earth. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and restrained parchment-compatible pigments: parchment ivory, sun-baked ochre, raw umber, warm barley gold, weathered mudbrick sienna, muted Nile slate-blue. Strictly no hieroglyphs, no cartouches, no text, no letters, no numerals, no flags, no emblems, no borders, no frames, no named ruler portrait, no nudity, no violence, no cartoon outlines, no photorealism, no 3D render look.
-
-### egypt-1-2 — The farmers' complaint
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
-Style references: `people-egypt-512.png`, `russia-1-1.png`.
-Prompt:
-A wide elevated late-afternoon view across a newly reclaimed Ptolemaic royal agricultural estate in Egypt's Fayum oasis (257 BC). Straight newly dug earthen irrigation canals and rectangular dark-loam fields cut diagonally across the broad sunlit plain on the right, showing uneven patches of young green wheat shoots, muddy waterlogged furrows, and dry cracked ochre margins where novices made farming mistakes. In the left foreground beside a low earthen canal dike and a pair of slender date palms, two Egyptian peasant farmers in simple weathered cream-and-ochre linen tunics point calmly toward a misaligned irrigation sluice while speaking with a Ptolemaic estate scribe in a plain draped ivory wool chiton and himation holding an unrolled completely blank papyrus scroll (no writing) and a reed pen. Strict 3:2 landscape, edge-to-edge full bleed. Strong simple focal shape readable at 120x80 px: the three standing figures framed by palms on the left bank overlooking bold diagonal reflective water canals and patched sunlit fields sweeping right toward distant hazy desert ridges. Warm golden late-afternoon oblique sunlight casting long cool slate-umber shadows across wet mud banks. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments: warm alluvial umber, parchment ivory, muted olive wheat-green, dusty Fayum ochre, mineral canal blue, soft terracotta. Strictly no Greek or Egyptian lettering, no hieroglyphs, no text on the papyrus, no flags, no emblems, no borders, no frames, no named ruler portrait, no cartoon outlines, no photorealism, no 3D render look.
-
-### egypt-1-3 — The Mahmudiyya Canal
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
-Style references: `people-egypt-512.png`, `russia-1-1.png`.
-Prompt:
-A sweeping panoramic elevated vista of the monumental excavation of the Mahmudiyya Canal across the flat western Nile Delta toward Alexandria in 1819. Cutting boldly from the lower-center foreground straight into the distant hazy horizon is a colossal, deep V-shaped earthen canal trench with stepped wet-clay embankments and raw muddy spoil ridges. Along the steep sloping earth walls, long rhythmic lines of tiny distant 19th-century Egyptian peasant labourers in simple muted indigo, raw-umber, and unbleached cotton galabiyyas and wrapped headcloths carry woven reed baskets of excavated earth up the banks (dignified collective labour, no violence, no whips, no blood). Along the windward right embankment, pale windblown ochre desert sand already drifts in soft tongues over the fresh mud ridge; sparse date palms rise dimly against a dusty, pale amber khamsin midday sky. Strict 3:2 landscape, edge-to-edge full bleed. Strong, unmistakable simple focal silhouette readable at 120x80 px: the dramatic dark diagonal channel cutting deep through bright sunlit pale ochre spoil banks under a luminous hazy sky. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and restrained parchment-compatible pigments: dusty khamsin ochre, wet delta raw umber, pale sand ivory, muted indigo and linen accents, dusty slate-ochre haze. Strictly no modern machinery, no excavators, no steam cranes, no flags, no banners, no emblems, no text, no letters, no numerals, no borders, no frames, no cartoon outlines, no photorealism, no 3D render look.
 
 ### egypt-1-4 — The price of bread
 Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
@@ -112,21 +91,12 @@ Style references: `people-egypt-512.png`, `russia-1-1.png`.
 Prompt:
 Inside the serene, sunlit limestone-arched reading hall of Cairo's medieval Fatimid House of Knowledge (Dar al-Ilm, 1005 AD). Warm midday shafts of golden sunlight slant diagonally through tall pointed horseshoe stone arches and carved timber mashrabiya lattice screens onto woven muted-terracotta floor carpets and polished stone flagstones. Seated cross-legged at low dark-walnut wooden reading desks (rahle) in the center foreground, three dignified ordinary townsfolk and scholars of varied walks of life in modest 11th-century Egyptian linen tunics and wrapped cloth turbans (muted indigo, parchment cream, burnt ochre, raw umber) calmly study open books and dip reed qalam pens into small brass inkwells beside neat stacks of completely blank cream handmade paper sheets (strictly no readable Arabic text, no calligraphy, no lettering on any page). Along the recessed back wall stand tall carved cedar shelving alcoves filled with horizontal stacks of leather-bound codices and clay ink jars. Strict 3:2 landscape, edge-to-edge full bleed. Strong simple focal structure readable at 120x80 px: the rhythmic silhouette of tall dark stone arches framing glowing sunlit pools of bright cream paper and seated readers in the center. Warm golden interior dappled daylight against cool umber stone shadows. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments: warm limestone ivory, golden sun-ochre, burnt terracotta carpet, raw cedar umber, muted indigo, brass ochre. Strictly no Arabic script, no calligraphy, no inscriptions on arches or walls, no text, no letters, no numerals, no flags, no crescents, no emblems, no borders, no frames, no named caliph portrait, no cartoon outlines, no photorealism, no 3D render look.
 
-### egypt-2-3 — The hidden kings
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
-Style references: `people-egypt-512.png`, `russia-1-1.png`.
-Prompt:
-A hushed, atmospheric early-morning dawn vista along the Nile riverbank below the towering pink-ochre desert cliffs of Luxor (western Thebes) in July 1881. Moored cleanly beside the low muddy river landing in the center-left is a slender late-19th-century dark-hulled Nile paddle-wheel river steamer with a cream wooden cabin deck and a tall narrow black iron smokestack emitting a faint thin wisp of pale morning smoke (completely plain hull and stack, strictly no flags, no pennants, no lettering, no boat name). Along a sloping plank gangway from the steep earthen riverbank on the right, four calm Egyptian workmen in plain off-white cotton galabiyyas and wrapped cloth turbans carefully carry a long, plain sealed rectangular pale-pine wooden packing crate (strictly plain unpainted timber slats, no exposed mummies, no painted sarcophagus faces, no hieroglyphs, no stencils or text) toward the deck, where two other identical sealed wooden crates rest neatly under a canvas awning. Across the calm silvery-blue Nile water, sunlit rosy-gold limestone cliffs rise sharply into a cool luminous rose-and-parchment dawn sky. Strict 3:2 landscape, edge-to-edge full bleed. Strong simple focal silhouette readable at 120x80 px: the crisp dark horizontal steamboat and tall black funnel reflected in pale dawn river water against towering golden-rose cliffs. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments: cool Nile slate-blue, luminous dawn rose-ivory, sunlit limestone ochre, deep iron charcoal, weathered pine timber, raw umber shadows. Strictly no flags, no pennants, no Egyptian or Ottoman crescents, no hieroglyphs, no crate stencils, no lettering, no numerals, no borders, no frames, no cartoon outlines, no photorealism, no 3D render look.
-
 ### egypt-2-4 — Abu Simbel
 Prompt: see OpenAI paintings below.
 
 ---
 
 ## Branch 3: The gates
-
-### egypt-3-1 — The Semna dispatches
-Prompt: see OpenAI paintings below.
 
 ### egypt-3-2 — The river regiment
 Prompt: see OpenAI paintings below.
@@ -143,9 +113,6 @@ OpenAI built-in image_gen.imagegen (tools.image_gen__imagegen), model ID undiscl
 egypt-2-4
 Abu Simbel, Egypt during the 1960s rescue of the temples. Low three-quarter view across the sandy construction site. Dominating the left foreground a monumental weathered sandstone face block of an ancient Egyptian colossus, carved as an idealised temple sculpture with striped headdress and flat saw-cut sides, firmly cradled in stout timber on the ground. Two tiny Egyptian engineers in pale shirts and 1960s white hard hats viewed from behind inspecting the block. Behind, stepped cut sandstone hillside with scaffolding and the lifting cables of a crane descending from above. A sliver of Lake Nasser glows blue on the right. Matte dusty sunlight and pale ochre cliffs like the examples. No hieroglyphs, signs, logos, portrait likeness, modern machinery in foreground or inscriptions. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
-egypt-3-1
-Semna in Nubia, Middle Kingdom Egypt circa 1800 BC. Long low evening light throws sharp shadows across a winding trail of human footprints and little donkey hoof prints leading from the sandy foreground towards a fortress of battered mudbrick walls with square projecting bastions on a rocky bluff overlooking the upper Nile cataracts. In the middle distance a slim Egyptian scout in an ivory linen kilt and short sleeveless linen tunic crouches with his back to us examining the tracks, his companion stands with a slender wooden spear. Short dark bobbed hair. No animals visible, no pyramids, no medieval masonry or towers. Thin glazes, subtle canvas tooth. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
-
 egypt-3-2
 Bahri Mamluk mounted guard, Rawda island on the Nile opposite Cairo, Egypt in 1250. One imposing chestnut Arabian horse standing still on the riverbank, anatomically exact profile against the silver green river. The anonymous mounted Mamluk seen from behind in three-quarter view wears a conical iron helmet over a mail aventail, dark lamellar cuirass, muted indigo long coat and leather riding boots in stirrups, a recurved bow in its case at his side. Further along the bank two tiny riders near low barracks, distant lateen sail and hazy medieval Cairo on the far bank, soft dawn. No flags, no heraldic devices, no combat, no modern buildings. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
@@ -155,5 +122,30 @@ Egypt's fellah conscripts circa 1835. Across a dusty village track at harvest we
 egypt-3-4
 Suez Canal Egypt July 1956 at blue dusk. Intimate interior, a dark walnut 1950s valve radio with woven tan speaker grille, two ivory knobs and a narrow amber glowing completely blank tuning window on a small wooden table. Two Egyptian canal employees in short sleeved ivory and pale blue open collared shirts with short wavy dark hair seen obliquely from behind either side, leaning in to listen intently. Through open shutters beyond the radio a single distant 1950s cargo steamer on the canal against a strip of rose sunset and flat sandy banks. Warm lamplight, cool deep slate shadows. Plain walls. No portrait, no microphone, no words, numbers, dial labels, signage, lettering, emblems or flags anywhere, unsigned. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
-egypt-3-1
-Semna in Nubia, Middle Kingdom Egypt circa 1800 BC. Long low evening light on a heavily trodden sandy path leading along a rocky bluff overlooking the upper Nile cataracts, beneath a massive hill fort of mudbrick walls with square projecting bastions. Two slim bronze skinned Egyptian scouts with short dark bobbed hair, ivory linen kilts and short sleeveless linen tunics, rear view, one crouching to examine the jumble of overlapping scuffed footprints in windblown sand, his companion standing with a slender wooden spear. Farther away a tiny pack donkey with two panniers following a distant traveller out towards the desert. No neat rows of marks, no pyramids, no medieval masonry or towers. Subtle canvas tooth. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### egypt-1-1: Bring home the myrrh
+New Kingdom Egypt, circa 1470 BCE. Broad wooden ship with high curved ends, large square linen sail furled on its yard, moored on the left at a sandy Red Sea landing. On the beach two brown-skinned Egyptian porters in plain white linen kilts with close-cropped dark hair carry a living myrrh sapling in a woven basket suspended from one stout pole across their shoulders. Sparse green leaves and crooked little branches stand out against pale sky. More basketed saplings on deck. Clear turquoise shallows and distant dry hills. No pyramids, no writing, no palms.
+
+### egypt-1-2: Rush the narrow pass
+The Aruna pass into the Jezreel valley on the way to Megiddo, circa 1457 BCE. Wide landscape seen from a distance: sheer sunlit pale limestone cliffs covered with sparse scrub oak open onto a broad grassy plain in the foreground. In the middle distance a tiny Egyptian chariot team races straight towards the viewer out of the gorge, throwing up clouds of dust that hide most of the vehicle. Two bay horses abreast seen from directly in front, simple light yoke across their withers. Behind them on the small chariot stand two distant clean-shaven brown-skinned Egyptian men, short cropped hair, bare torsos and white linen kilts, driver holding reins and archer carrying a bow. Group small, less than one quarter of frame height, dramatic natural sunlight and shadow on the towering cliffs dominate. No helmets or beards, no Roman clothes, no pyramids, no battle.
+
+### egypt-2-2: Make peace with Hatti
+Ramesses II receives a treaty from Hatti, Egypt circa 1259 BCE. Focus on the gleaming plain BACK of a modest thin rectangular silver tablet being passed horizontally between a Hittite envoy in a long ochre fringed robe and low cap and an Egyptian court official with dark bobbed wig and pleated white linen, broad blue bead collar. Both seen from behind in three-quarter rear view looking down at the tablet, their arms framing the silver against a dark background. A shaded Egyptian palace audience hall with plain painted papyrus columns, warm light. No glyphs, no writing visible, no crowns.
+
+### egypt-4-1: Walk a giraffe to Paris
+France, June 1827. Full figure of one young Nubian giraffe with angular chestnut patches walking in profile along a country road towards Paris. Its head clear against the pale blue sky, hooves fully visible. An Egyptian and a Sudanese keeper from behind in long loose cotton robes and wrapped white turbans walking beside it with a simple lead rope. Small brown dairy cow behind. Distant limestone village with tiled roofs, rows of poplars, green fields of Burgundy. No African savanna, no modern buildings, no Eiffel tower.
+
+Edit of the 768×512 painting, without the shared suffix:
+Remove the entire distant city skyline, cathedral, bridge and river at right. Continue the patchwork of green fields and woodland to the horizon there. Leave the nearby village at left, giraffe, cow and both men with white turbans and long robes unchanged. No flags or lettering. Same 3:2.
+
+### egypt-4-2: Let them into the town
+Rosetta, Egypt, March 1807. Seen from behind, a small column of British redcoat infantry in short red jackets, white crossed belts, pale trousers, tall black cylindrical stovepipe shakos, dark square packs, flintlock muskets on their shoulders, entering a narrow winding street. Towering Ottoman Egyptian houses of alternating dark and red brick close in on both sides, projecting enclosed wooden lattice windows in deep shadow overhead. Empty street ahead, high strip of hot light. Before the ambush, no firing, no casualties, no civilians.
+
+### egypt-8-2: Trade land for peace
+Sinai peninsula, April 1982, a deserted military checkpoint after withdrawal. A wide open pair of simple chain-link gate panels in a perimeter fence with a few strands of barbed wire flank a pale dusty track winding into an immense empty desert. A small abandoned low sand-coloured concrete guard post with narrow dark window and sandbags at left. Advancing morning light, subdued ochre sand, distant rugged russet granite mountains dissolving into blue haze. No people, vehicles, weapons, signs or flags.
