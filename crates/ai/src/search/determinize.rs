@@ -1136,7 +1136,8 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         },
         occupied_from: c
             .occupied_from
-            .or((c.owner == me).then_some(c.occupation_lock).flatten()),
+            .or((c.owner == me).then_some(c.occupation_lock).flatten())
+            .or(c.freed_for),
         walls_breached_by: c.walls_breached.then_some(me),
         founded_turn: 1,
         resistance: 0,
