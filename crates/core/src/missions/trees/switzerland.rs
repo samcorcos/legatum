@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/switzerland.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{Artillery, Howitzer, Phalangite, Pikeman, Rifleman};
+use crate::types::UnitKind::{Artillery, Howitzer, Phalangite, Rifleman};
 
 pub(super) const TREE: Tree = Tree {
     title: "Three valleys the whole world trusts",

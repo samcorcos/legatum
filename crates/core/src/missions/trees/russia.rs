@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/russia.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{Archer, Arquebusier, FieldCannon, Howitzer, Pikeman, Rifleman, Tank};
+use crate::types::UnitKind::{Archer, Arquebusier, Howitzer, Pikeman, Rifleman, Tank};
 
 pub(super) const TREE: Tree = Tree {
     title: "The gathering of the lands",
