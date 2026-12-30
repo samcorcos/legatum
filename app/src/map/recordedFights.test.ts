@@ -30,7 +30,10 @@ function beside(plan: CombatPlan, c: FxClash, events: Event[]): boolean {
     const at = stepPos(steps, c.t);
     return Math.hypot(at.x - x, at.y - y) / HEX;
   };
-  const share = c.lunge ? 0 : 0.5;
+  // This checks the planned road, before the pose delays a winner's advance. A vehicle
+  // that stays put doesn't lunge either, so check for the step into the target hex.
+  const enters = c.attacker != null && plan.moves.get(c.attacker)?.some(s => s.t0 <= c.t && c.t <= s.t1 && s.path.some(p => p.x === c.to.x && p.y === c.to.y));
+  const share = c.lunge || c.vehicle && !enters ? 0 : 0.5;
   return off(c.attacker, c.from.x + (c.to.x - c.from.x) * share, c.from.y + (c.to.y - c.from.y) * share) < 0.1 && (events.some((e) => e.type === 'Battle' && e.meeting && attackerUnit(e.attacker) === c.attacker && e.defender.kind === 'Unit' && e.defender.unit === c.defender) || off(c.defender, c.to.x, c.to.y) < 0.1);
 }
 const blow = (c: FxClash) => `${c.attacker}>${c.defender}`;
