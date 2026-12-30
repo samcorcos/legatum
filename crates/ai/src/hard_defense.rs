@@ -1730,9 +1730,17 @@ impl Planner<'_> {
                 continue;
             }
             let Some(u) = escort else {
-                let unsafe_next = self
-                    .planned_arrival(s)
-                    .is_some_and(|a| self.snipe_exposed(a));
+                // A Settler falling back into one of our cities from a tile an enemy can also reach
+                // next turn gains nothing by waiting there (#4157): it keeps going unless the
+                // tile it would stop on can be taken this turn.
+                let falls_back = heading_home && self.snipe_exposed(s.pos);
+                let unsafe_next = self.planned_arrival(s).is_some_and(|a| {
+                    if falls_back {
+                        self.settler_capturable_this_turn(a)
+                    } else {
+                        self.snipe_exposed(a)
+                    }
+                });
                 if !found
                     && !self.settler_capturable_this_turn(s.pos)
                     && unsafe_next
@@ -2671,6 +2679,32 @@ mod tests {
             let (outbound, guarded) = plan(home, enemy, defended, site);
             assert_eq!(guarded, outbound);
         }
+    }
+
+    #[test]
+    fn a_settler_falling_back_does_not_stop_on_a_tile_no_safer_than_the_next() {
+        let (home, from) = (Hex::new(4, 6), Hex::new(8, 6));
+        let unit = legatum_core::UnitId(1);
+        let after_guard = |enemy| {
+            let v = ViewBuilder::new(28, 20)
+                .city(1, ME, home, 3)
+                .unit(1, ME, UnitKind::Settler, from)
+                .unit(50, ENEMY, UnitKind::Spearman, enemy)
+                .build();
+            let mut p = planner(&v);
+            assert!(p.snipe_exposed(from) && p.snipe_exposed(Hex::new(6, 6)));
+            assert!(!p.settler_capturable_this_turn(from));
+            p.unit_order(unit, Order::MoveUnit { unit, to: home });
+            p.guard_exposed_settlers(&[]);
+            p.orders.clone()
+        };
+        // The enemy reaches either tile only next turn: the Settler goes on home.
+        assert_eq!(
+            after_guard(Hex::new(8, 3)),
+            vec![Order::MoveUnit { unit, to: home }]
+        );
+        // It could take the Settler this turn where it would stop, so the Settler waits.
+        assert_eq!(after_guard(Hex::new(7, 4)), vec![Order::SkipUnit { unit }]);
     }
 
     #[test]
