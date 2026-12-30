@@ -8,7 +8,6 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
-import { besiegeConstantinople, buyCityState } from '../src/test/buyCityState';
 import { siegeFixture } from '../src/test/siegeFixture';
 import { setMapSeed } from './mapSeed';
 import { stageGreatDeed } from './vpStage';
@@ -145,28 +144,6 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     expect(await outside(page)).toEqual([]);
     await settled(page.getByTestId('world-map'));
     await page.screenshot({ path: info.outputPath(`world-map-${kind}-${size.width}.png`) });
-  });
-
-  test('a siege of Constantinople says the empire is at stake before End turn anyway', async ({ page }, info) => {
-    test.setTimeout(120_000);
-    const fx = buyCityState('buyer');
-    besiegeConstantinople(fx);
-    await openGame(page, coreFixture(fx.state), { turn: fx.turn, phone: true, waitTurn: false, waitLoaded: false });
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-    const stake = 'Lose this city and your empire falls.';
-    const next = page.locator('.m-next');
-    await expect(next.locator('b')).toHaveText('Constantinople');
-    await expect(next).toContainText(stake);
-    await expect(next).toHaveAccessibleName(`Next decision: Constantinople. ${stake}`);
-    const line = next.locator('.m-next-stake');
-    expect(await line.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight + 1)).toBe(true);
-    expect(await smallestText(next)).toBeGreaterThanOrEqual(12);
-    expect(await outside(page)).toEqual([]);
-    await page.screenshot({ path: info.outputPath(`stake-next-${size.width}.png`) });
-    await page.locator('.m-turn').tap();
-    const row = page.getByRole('button', { name: /Constantinople is under attack/ });
-    await expect(row).toContainText(stake);
-    await page.screenshot({ path: info.outputPath(`stake-this-turn-${size.width}.png`), animations: 'disabled' });
   });
 
   test('in the Lens sheet, Yields on is ticked and framed, never filled like the chosen lens', async ({ page }, info) => {

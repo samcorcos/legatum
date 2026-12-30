@@ -152,8 +152,6 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-next > span { flex: 1; min-width: 0; line-height: 1.1; }
 .m-next small { display: block; font: 500 12px/1.2 var(--sans); color: var(--primary-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-next b { display: block; font: 600 20px/1.05 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-next:has(.m-next-stake) { height: auto; min-height: 54px; padding-block: 6px; }
-.m-next small.m-next-stake { margin-top: 2px; white-space: normal; }
 .m-next.plain { padding-left: 20px; }
 .m-next.quiet { background: var(--m-paper); color: var(--ink); border-color: var(--ink); }
 .m-next.quiet small { color: var(--ink-2); }

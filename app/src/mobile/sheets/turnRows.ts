@@ -65,7 +65,7 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
       case 'siege': {
         const city = view.cities.find((c) => c.id === d.id);
         const alarm = alarms.find((a) => a.cityId === d.id);
-        return { key, alarm: true, icon: 'ui-alert', subject: city?.name ?? 'Your city', rest: 'is under attack', sub: alarm ? [cap(alarm.forecast.short), alarm.stake].filter(Boolean).join('. ') : undefined };
+        return { key, alarm: true, icon: 'ui-alert', subject: city?.name ?? 'Your city', rest: 'is under attack', sub: alarm ? cap(alarm.forecast.short) : undefined };
       }
       case 'treasury': {
         const kind = view.economy.bankruptcy?.disband?.kind;
