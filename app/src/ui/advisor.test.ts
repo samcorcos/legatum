@@ -1,7 +1,8 @@
 import { withThe } from '../resources';
 import { describe, expect, it, vi } from 'vitest';
 import * as cityFire from '../cityFire';
-import { FixtureClient } from '../test/fixtureEngine';
+import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
+import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { neighbors, tileIndex } from '../hex';
 import type { Order, TechId } from '../types';
@@ -604,12 +605,26 @@ describe('one decision at a time', () => {
     const wonderOrder: Order = { type: 'SetProduction', city: city.id, item: wonderItem };
     const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary' } }, seen, []);
     expect(duringWonder).toMatchObject({ id: `city:${city.id}`, current: 2 });
-    expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: wonderHex } });
+    expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the ringed tile.', target: { kind: 'tile', hex: wonderHex } });
     const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary' } }, seen, []);
-    expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
+    expect(duringTouch?.steps[2].instruction).toBe('Tap the ringed tile.');
     const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam' } }, seen, []);
     expect(wrongWonder?.current).toBe(1);
     expect(view.turn).toBeGreaterThan(0);
+  });
+
+  it('rings the planned tile once the player chooses the wonder for a mission', () => {
+    const save = improvementCity({ techs: ['Masonry', 'IronWorking'] });
+    save.turn = 85;
+    beginWonder(save, 0);
+    const view = viewFromFixture(save, 0);
+    const city = view.cities.find((c) => c.detail)!;
+    const site = city.detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === 'MaribDam')!.item;
+    if (site.kind !== 'Wonder') throw new Error('Expected a wonder site');
+    const ctx: AdvisorContext = { view, orders: [], selection: { kind: 'city', id: city.id }, humans: 1, touch: false,
+      plan: [{ type: 'SetProduction', city: city.id, item: site }], placingBuild: { city: city.id, building: site.building } };
+    const advice = advisorSuggestion(ctx, ['welcome', 'report', 'howToWin', 'tileImprovements'], []);
+    expect(advice?.steps[advice.current]?.target).toEqual({ kind: 'tile', hex: site.tile });
   });
 
   it('sends a world wonder back to the tile that holds its progress, not the tile the plan picked', async () => {
@@ -673,7 +688,7 @@ describe('one decision at a time', () => {
     expect(why).not.toMatch(/%/);
   });
 
-  it('uses the city name alone, but keeps the article for units and marked tiles', async () => {
+  it('uses the city name alone, but keeps the article for units and ringed tiles', async () => {
     const { view, city, unit, plan, ctx } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;
     const to = neighbors(unit.pos)[0];
@@ -683,7 +698,7 @@ describe('one decision at a time', () => {
     };
     const move: Order = { type: 'MoveUnit', unit: unit.id, to };
     const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
-    expect(lastStep(move, true)?.instruction).toBe('Tap the marked tile, then tap it again.');
+    expect(lastStep(move, true)?.instruction).toBe('Tap the ringed tile, then tap it again.');
     view.units.push({ ...unit, id: 9999, kind: 'Horseman', owner: rival.id, pos: to });
     expect(lastStep(move, true)?.instruction).toBe('Tap the Horseman, then tap it again.');
     expect(lastStep(shot, false)?.instruction).toBe('Click the Horseman.');
@@ -702,7 +717,7 @@ describe('one decision at a time', () => {
     view.barbarian_camps = [{ pos: to, visible: true }];
     const move: Order = { type: 'MoveUnit', unit: unit.id, to };
     const step = advisorSuggestion(ctx([plan[0], plan[2]], { kind: 'unit', id: unit.id }, [move]), ['welcome', 'autoExplore'], []);
-    expect(step?.steps.at(-1)).toEqual({ instruction: 'Right-click the marked tile. On a trackpad, click with two fingers.', target: { kind: 'tile', hex: to } });
+    expect(step?.steps.at(-1)).toEqual({ instruction: 'Right-click the ringed tile. On a trackpad, click with two fingers.', target: { kind: 'tile', hex: to } });
     expect(step?.why).toBe('Walking in clears the barbarian camp.');
   });
 

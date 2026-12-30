@@ -5,7 +5,7 @@ import { test, expect } from '../fixtures';
 import { endPlanning } from '../turnActions';
 import { fromOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
-import { FixtureClient, createState, makeStandardSetup, newBarbarians, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
+import { beginWonder, FixtureClient, createState, makeStandardSetup, newBarbarians, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { SIZES, dismissCelebrations, loadFixture, openReport, parkMouse, scrollWithinReport, selectThing, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
@@ -60,6 +60,7 @@ async function tambosCard(page: import('@playwright/test').Page, size: { name: s
 /** The Grand Canal card: its +2 Gold is +2 Food for the Inca. */
 async function canalCard(page: import('@playwright/test').Page, size: { name: string; width: number; height: number }) {
   const setup = incaCity();
+  beginWonder(setup.fixture, 0, setup.city);
   await loadFixture(page, coreFixture(setup.fixture), 2);
   await selectThing(page, 'city', setup.city);
   const card = page.locator('.production-choice[data-item^="w:GrandCanal"], .production-choice[data-item="b:GrandCanal"]').first();

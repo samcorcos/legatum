@@ -42,6 +42,8 @@ const TOO_LATE_AT: i32 = 100 - 10 * WEARY_PER_TURN;
 const POINT_COST: i32 = 25;
 /// And from that strength on: more than any city is worth.
 const WAR_COST: i32 = 100;
+/// What keeping a city is worth on top, when a mission asks for exactly that.
+const MISSION_CITY: i32 = 30;
 
 /// One side's reading of a War's possible ends.
 struct Outlook<'a> {
@@ -298,6 +300,10 @@ impl Planner<'_> {
                 value -= if occupied(c) { worth } else { 2 * worth };
             } else {
                 value += worth;
+                // A mission that asks for the land is worth more than the land.
+                if o.team == v.team && self.mission_keeps(c.city) {
+                    value += MISSION_CITY;
+                }
                 points += c.points;
             }
         }
@@ -622,6 +628,8 @@ impl Planner<'_> {
                 .cities
                 .iter()
                 .filter(|c| occupied(c) && v.team_of(c.holder) == holder)
+                // One a mission asks us to give back is not claimed.
+                .filter(|c| holder != v.team || !self.mission_returns(c.city))
                 .collect();
             held.sort_by_key(|c| (Reverse(self.settled_value(c.city)), c.city));
             held.into_iter().map(|c| c.city).collect()

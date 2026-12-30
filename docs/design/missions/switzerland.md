@@ -1,96 +1,88 @@
 # Switzerland mission sources
 
-Some episodes are a little earlier or later than their Age.
+Some episodes are a little earlier or later than their Age. The first two are about the Celtic peoples who lived there in Roman times.
 
 ## Classical
 
-### Open the pass
+### Send Rome under the yoke
 
-A hospice on the Gotthard Pass appears in records from 1237. Monks ran it at first, but by 1433 the community of Airolo had taken charge. [Historical Dictionary of Switzerland, Gotthard](https://hls-dhs-dss.ch/de/articles/007466/2016-08-30/). The chapel’s precise consecration date is uncertain.
+The dead consul, the captured army and the yoke are in [Caesar, Gallic War, book 1](https://www.gutenberg.org/cache/epub/10657/pg10657.txt). The hostages and half the property are in [Livy, summary of book 65](https://www.livius.org/sources/content/livy?level=13.5). The year and the battle near Agen are in [Historical Dictionary of Switzerland, Divico](https://hls-dhs-dss.ch/de/articles/010330).
 
-**Trade-off** Feed travellers from a minor settlement before putting its own trades to work.
+**Disputed or uncertain** Later writers name Divico as the leader. The card leaves him out, because Caesar mentions him only 49 years later. The Helvetii are not the direct ancestors of the Confederates.
 
-### Win foreign trade
+### Keep the toll road
 
-From the early 15th century pack trains took salt and hard Sbrinz cheese from central Switzerland over the Brünig, Grimsel and Gries passes to Val Formazza in Italy. They returned with wine, spices and textiles. [Swissinfo, Old alpine trading route revived](https://www.swissinfo.ch/eng/banking-fintech/old-alpine-trading-route-revived/995202).
+The heavy tolls, the legion, the attack on the camp at Octodurus, the claimed dead, the burned village and the march away are in [Caesar, Gallic War, book 3](https://www.gutenberg.org/cache/epub/10657/pg10657.txt).
 
-**Trade-off** Give a trading partner both coin and access to your land before the mint can earn its keep.
+**Disputed or uncertain** Only Caesar’s side of the story survives. He says more than a third of over 30,000 attackers were killed, which is probably too high. He calls it a Roman victory, yet the legion left the pass.
 
 ## Medieval
 
 ### Swear the oath
 
-In 1291 the communities of Uri, Schwyz and Nidwalden pledged mutual aid against violence. Their charter also forbade anyone to buy the office of judge. [Swiss Confederation, Federal Charter of 1291](https://www.admin.ch/en/federal-charter-1291). The charter records a pact. Its later role as a national founding document is a separate matter.
+The pact of 1291 is in [Swiss Confederation, Federal Charter of 1291](https://www.admin.ch/en/federal-charter-1291). The battle at Morgarten in November 1315, the renewed pact of December and its rule on foreign policy are in [Historical Dictionary of Switzerland, Morgarten War](https://hls-dhs-dss.ch/de/articles/008726/).
 
-**Trade-off** Tie up a town far from the capital on a redoubt that Swiss money cannot buy, and keep two units there.
+**Disputed or uncertain** The place and course of the battle are debated. The charter records a pact. Its later role as a national founding document is a separate matter.
 
 ### Take the duke’s treasure
 
-The surrender and execution of the 412 defenders, the relief army, the captured camp and artillery, and the soldiers who melted down or cut up the treasure are in [Swiss National Museum, The Battle of Grandson](https://blog.nationalmuseum.ch/en/2020/06/the-battle-of-grandson/).
+The surrender and execution of the 412 defenders, the relief army, the captured camp and artillery, and the soldiers who melted down or cut up the treasure are in [Swiss National Museum, The Battle of Grandson](https://blog.nationalmuseum.ch/en/2020/06/the-battle-of-grandson/). That the army came too late to save the castle is in [Historical Dictionary of Switzerland, Burgundian Wars](https://hls-dhs-dss.ch/fr/articles/008883).
 
 **Disputed or uncertain** Each side lost only some 300 to 400 men, so the booty is remembered more than the fighting.
 
-**Trade-off** Go to War for plunder while every extra soldier costs you 3 Gold a turn.
-
 ## Renaissance
 
-### Bridge the gorge
+### Hold the gate to Italy
 
-In March 1608 a horse carrying Hugh O’Neill’s money slipped into the Schöllenen Gorge by the Devil’s Bridge. The travellers recovered the horse. A search the next day failed to recover the money. [Swiss National Museum, Flight of the Earls](https://blog.nationalmuseum.ch/en/2025/08/flight-of-the-earls-through-switzerland/), quoting the travellers’ account.
+The capture in 1500 and the Treaty of Arona in 1503 are in [Swiss National Museum, The Battle of Novara](https://blog.nationalmuseum.ch/en/2022/06/at-the-height-of-swiss-power-the-battle-of-novara/). The three castles and the wall across the whole valley are in [Historical Dictionary of Switzerland, Bellinzona](https://hls-dhs-dss.ch/it/articles/002031/). The rule of the three cantons is in [Historical Dictionary of Switzerland, Italian campaigns](https://hls-dhs-dss.ch/it/articles/008893/).
 
-**Trade-off** A town away from the capital raises two riders and a road and must still grow by two.
+**Disputed or uncertain** The museum says Swiss forces took the town. Its people had also risen against the French and turned to the Confederates.
 
 ### Hire out the pikes
 
-Swiss military contractors supplied soldiers for campaigns of fixed duration. French kings were early customers, and a company known as the Hundred Swiss guarded the king himself. [Swiss National Museum, Swiss mercenaries](https://blog.nationalmuseum.ch/en/2026/09/swiss-mercenaries-flag-flying-fearsome-fighters/).
+Sforza’s 40,000 ducats a year, his weak position and the battle of 1513 are in [Swiss National Museum, The Battle of Novara](https://blog.nationalmuseum.ch/en/2022/06/at-the-height-of-swiss-power-the-battle-of-novara/). How Swiss contractors supplied soldiers is in [Swiss National Museum, Swiss mercenaries](https://blog.nationalmuseum.ch/en/2026/09/swiss-mercenaries-flag-flying-fearsome-fighters/).
 
-**Trade-off** Pay three soldiers to serve abroad and still find fresh infantry for an outlying town.
+**Disputed or uncertain** Two years later the French beat the Swiss at Marignano, and Sforza lost Milan.
 
 ## Industrial
 
-### Mint the franc
-
-Before Switzerland adopted a common currency in 1850, even bishops and abbeys had held the right to mint coins. Foreign money also circulated in many places. [Swiss National Museum, Swiss franc](https://blog.nationalmuseum.ch/en/2020/08/swiss-franc/).
-
-**Trade-off** Bring two towns into a provincial banking network while delaying purchases despite the Swiss discount.
-
 ### End the civil war
 
-In 1847 General Guillaume Henri Dufour forced Fribourg to surrender before federal troops advanced on Lucerne. He urged restraint during the Swiss civil war. Soldiers did very little looting. [Swiss National Museum, Sonderbund War](https://blog.nationalmuseum.ch/2019/08/der-sonderbundskrieg/).
+The surrender of Fribourg and Lucerne, Dufour’s orders, the little looting, the 93 dead and the losers’ part in the constitution are in [Swiss National Museum, Sonderbund War](https://blog.nationalmuseum.ch/2019/08/der-sonderbundskrieg/).
 
-**Trade-off** Press a campaign while three experienced soldiers protect an expensive frontier redoubt.
+**Disputed or uncertain** Counts of the dead differ slightly. About 500 people were wounded.
+
+### Mint the franc
+
+The single currency of 1850, the bishops’ and abbeys’ right to mint and the foreign money are in [Swiss National Museum, Swiss franc](https://blog.nationalmuseum.ch/en/2020/08/swiss-franc/). The agreement signed in Paris on 23 December 1865 is in [Historical Dictionary of Switzerland, Latin Monetary Union](https://hls-dhs-dss.ch/fr/articles/013662).
+
+**Disputed or uncertain** The franc became law in 1850, and the old coins were exchanged over the next two years.
 
 ## Machine
 
 ### Tunnel the Alps
 
-The strike of 1875, the workers killed by police from Altdorf, and the fumes, dust and disease are in [Swiss National Museum, Vela’s memorial](https://blog.nationalmuseum.ch/en/2023/01/vincenzo-velas-victims-of-labour-memorial/). The breakthrough of 29 February 1880 is in [Gotthard Tunnel](https://en.wikipedia.org/wiki/Gotthard_Tunnel).
+The strike of 1875, the workers killed by police from Altdorf, and the fumes, dust and disease are in [Swiss National Museum, Vela’s memorial](https://blog.nationalmuseum.ch/en/2023/01/vincenzo-velas-victims-of-labour-memorial/). The breakthrough of 29 February 1880 is in [Amsterdam University Press, chapter on the Gotthard](https://www.cambridge.org/core/product/identifier/9789048521166%23C2/type/BOOK_PART).
 
-**Disputed or uncertain** The museum says several workers were killed. Wikipedia says four. The card follows the museum.
+**Disputed or uncertain** The museum says several workers were killed. Other accounts say four. A test drill broke through a day before the official breakthrough.
 
-**Trade-off** Spend a wonder’s Production in a far hill town that would rather grow.
+### Fight for a second home
 
-### Master the watch
+Cendrars, the Foreign Legion and the wound of 28 September 1915 are in [Swissinfo, Swiss tell of horror in the trenches](https://www.swissinfo.ch/eng/culture/swiss-tell-of-horror-in-the-trenches-of-1914-18/38189524). The 2,939 dead are in [Swissinfo, Tribute to Swiss volunteers](https://www.swissinfo.ch/eng/society/wwi_ceremony-pays-tribute-to-swiss-volunteers-who-fought-in-first-world-war/44535688).
 
-After fires in the Jura, La Chaux-de-Fonds and Le Locle laid out parallel strips of houses and workshops. Watchmaking sustained both towns on land poorly suited to farming. [UNESCO, Watchmaking Town Planning](https://whc.unesco.org/en/list/1302/).
-
-**Trade-off** Add two residents while the factory earns money instead of building amenities.
+**Disputed or uncertain** Nobody knows exactly how many Swiss volunteered. Switzerland itself stayed neutral, and some Swiss served Germany.
 
 ## World War
 
 ### Man the mountain forts
 
-Guisan’s report of 25 July 1940, the encirclement by the Axis powers and the move into the Réduit are in [Historical Dictionary of Switzerland, Rütli-Rapport](https://hls-dhs-dss.ch/de/articles/017340/). That the plan would have left the population of the middle region unprotected is in [Swiss Federal Archives, Memories of active service and réduit](https://www.bar.admin.ch/en/memories-of-active-service-and-reduit).
+The air fights of May and June 1940, German pressure and the ban of 20 June are in [Historical Dictionary of Switzerland, Air Force](https://hls-dhs-dss.ch/de/articles/008687/2020-04-27/). Guisan’s report of 25 July 1940, the encirclement by the Axis powers and the move into the Réduit are in [Historical Dictionary of Switzerland, Rütli-Rapport](https://hls-dhs-dss.ch/de/articles/017340/). That the plan would have left the population of the middle region unprotected is in [Swiss Federal Archives, Memories of active service and réduit](https://www.bar.admin.ch/en/memories-of-active-service-and-reduit).
 
-**Disputed or uncertain** Historians disagree over whether Germany meant to attack and why it did not. The [Historical Dictionary, Réduit](https://hls-dhs-dss.ch/de/articles/008696/) also names economic cooperation with Germany as a reason the pressure eased.
-
-**Trade-off** Upgrade a redoubt that Gold cannot buy, far from the cities that pay for it.
+**Disputed or uncertain** Historians disagree over whether Germany meant to attack and why it did not. The [Historical Dictionary, Réduit](https://hls-dhs-dss.ch/de/articles/008696/) also names economic cooperation with Germany as a reason the pressure eased. The number of aircraft shot down appears only in popular accounts, so the card gives none.
 
 ### Care for the wounded
 
-In 1864 a committee in Geneva persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem. The committee became the International Committee of the Red Cross. [ICRC, Our history](https://www.icrc.org/en/our-history).
-
-**Trade-off** Equip a small town to feed the wounded and finance relief across the border even at the expense of interest.
+The committee of 1864 and its treaty are in [ICRC, Our history](https://www.icrc.org/en/our-history). The prisoners’ agency, its letters and its seven million cards are in [Swissinfo, How the ICRC stood by First World War prisoners](https://www.swissinfo.ch/eng/swiss-politics/how-the-icrc-stood-by-first-world-war-prisoners/38367030).
 
 ## Modern
 
@@ -100,23 +92,11 @@ In the Second World War the Swiss National Bank took in gold from Germany, the U
 
 **Disputed or uncertain** How much the bank knew about the victims’ gold, and when, is argued over, and so are the totals. The card gives neither.
 
-**Trade-off** Complete the great deed, and keep four units still for eight turns at a far city.
-
-### Dam the high valley
-
-The 3,000 workers, the 285 metres, the seven-day week, the shared beds, where the men came from and Godard’s film are in [Swissinfo, Grande Dixence](https://www.swissinfo.ch/eng/climate-adaptation/grande-dixence-seven-things-you-need-to-know-about-europes-tallest-dam/89876159). The company’s own page also gives three thousand men. [Grande Dixence, history](https://www.grande-dixence.ch/en/about-us/a-genuine-technological-and-human-achievement-603).
-
-**Disputed or uncertain** Sources start the work in 1950 or 1951 and end it between 1961 and 1965, so the card gives no dates.
-
-**Trade-off** A far town builds the Factory and its roads before the richer cities do.
-
-## Future
-
 ### Become the crossroads
 
 The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino. [Federal Office of Transport, Gotthard Base Tunnel](https://www.bav.admin.ch/en/nrla-new-rail-link-through-the-alps).
 
-**Trade-off** Four roads and two mines go to a far hill town that must still feed four more people.
+## Future
 
 ### Give the world the Web
 
@@ -124,10 +104,14 @@ All of this is in [CERN, The birth of the Web](https://home.cern/science/computi
 
 **Disputed or uncertain** CERN belongs to many countries and its site crosses the French border, so the card says near Geneva.
 
-**Trade-off** Stop building for eight turns, and leave 840 Gold unspent.
+### Stand between two armies
+
+The armistice of 1953, the first Swiss group of about 150 and the five officers there today are in [Swiss Armed Forces, NNSC](https://www.vtg.admin.ch/en/nnsc-2). The Swedes beside them and North Korea’s refusal since 1995 are in [Swissinfo, Swiss mark 60 years in Korea](https://www.swissinfo.ch/eng/swiss-politics/swiss-mark-60-years-of-military-presence-in-korea/36541100).
+
+**Disputed or uncertain** How much the commission could ever check is debated. The card takes no side between the two Koreas.
 
 ## Three weakest missions
 
-- **Care for the wounded** uses Food and gifts because armies cannot offer medical care.
-- **Bridge the gorge** can count later mounted units in place of packhorses.
-- **Give the world the Web** is mostly saving and research. The risk is the unspent Gold.
+- **Care for the wounded** uses Food and Gold because armies cannot offer medical care.
+- **Keep the toll road** ends in a withdrawal that Caesar calls a victory, so the outcome depends on who tells it.
+- **Give the world the Web** is mostly building, research and gifts. The risk is the Gold given away.

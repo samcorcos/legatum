@@ -976,7 +976,7 @@ impl Planner<'_> {
             return Err(crate::deals::TreatyVeto::Private);
         }
         if (oath_target == Some(other) && kind == TreatyKind::Alliance)
-            || (kind == TreatyKind::Peace && !self.wants_peace(other))
+            || (kind == TreatyKind::Peace && !self.peace_decision(other, Some(order)).0)
         {
             if kind == TreatyKind::Alliance {
                 self.alliance_hard_veto(other)?;
@@ -1494,6 +1494,7 @@ impl Planner<'_> {
                         .filter(|city| v.team_of(city.owner) == against)
                         .map(|city| {
                             self.mission_denial_value(city)
+                                + 100 * self.conquest_victory_value(city)
                                 + self.greece_captive_tech_value(city)
                                 + self.weakness_value(city)
                         })
@@ -1675,7 +1676,8 @@ impl Planner<'_> {
             decisions.retain(|existing| !matches!(existing, Order::DeclareWar { .. }));
             decisions.push(order);
         }
-        // Deals (rules 61): Hard's coalition Gold to a partner fighting the leader.
+        // Deals (rules 61): Gold a mission asks for, and Hard's aid to a partner fighting the
+        // leader.
         let declaring = self.war_before_gifts(&decisions);
         if deals && let Some(gift) = self.plan_coalition_gift(&declaring) {
             decisions.push(gift);
@@ -2053,7 +2055,7 @@ impl Planner<'_> {
         // Apply the same campaign assessment to incoming peace as to our own offers.
         // Otherwise an opponent can end a live siege by proposing peace, only for us
         // to declare again once the same border opportunity reappears.
-        if (kind == TreatyKind::Peace && !self.wants_peace(other))
+        if (kind == TreatyKind::Peace && !self.peace_decision(other, Some(order)).0)
             || (kind == TreatyKind::Alliance
                 && self
                     .conquest_city()
@@ -2198,6 +2200,14 @@ impl Planner<'_> {
                         "Mission partners",
                         if self.wants_friends() { 35 } else { 0 },
                     ),
+                    (
+                        "Their mission names our city",
+                        // Never in the way of standing together against a leader.
+                        -40 * i32::from(
+                            shared_leader.is_none()
+                                && self.named_by_rivals().iter().any(|(_, t)| *t == other),
+                        ),
+                    ),
                     ("Shared enemy", 25 * i32::from(shared_enemy)),
                     ("Wars joined by either side", war_value),
                     (
@@ -2282,8 +2292,16 @@ impl Planner<'_> {
                     .iter()
                     .map(|(_, x)| x)
                     .sum();
+                let holds = crate::hold::rival_hold_of(self.view(), other).is_some();
+                let mission = if self.mission_peace() || (self.mission_settles(other) && !holds) {
+                    60
+                } else if self.mission_holds_out(other) {
+                    -60
+                } else {
+                    0
+                };
                 floor.max(sum)
-                    + if self.mission_peace() { 60 } else { 0 }
+                    + mission
                     + self.fresh_war_peace_penalty(other, age, disengage_coalition)
                     - self.vp_peace_cost(other)
             }
@@ -3046,8 +3064,68 @@ impl Planner<'_> {
         self.wants_peace_why(against).0
     }
 
+    pub(crate) fn visible_home_threats(
+        &self,
+        against: TeamId,
+    ) -> impl Iterator<Item = legatum_core::UnitId> + '_ {
+        self.ctx
+            .enemy_units
+            .iter()
+            .filter(move |u| {
+                u.military
+                    && self.view().team_of(u.owner) == against
+                    && self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos.distance(u.pos) <= 3)
+            })
+            .map(|u| u.id)
+    }
+
+    pub(crate) fn peace_unit_pressure(&self, against: TeamId, order: Option<&Order>) -> i32 {
+        let visible = self.visible_home_threats(against);
+        let fresh = matches!(order, Some(Order::RespondToProposal { proposal, .. })
+            if self.view().diplomacy.proposals.iter().any(|p| p.id == *proposal
+                && p.needs.contains(&self.view().team) && self.fresh_peace_reply(p, against)));
+        if !fresh {
+            return visible.count() as i32 * 15;
+        }
+        let mut units: BTreeSet<_> = visible.collect();
+        let plan = &self.campaigns.plan;
+        if plan
+            .front_states
+            .get(&against)
+            .is_some_and(|&(turn, _)| turn + 1 == self.view().turn)
+            && let Some(previous) = plan.home_threats.get(&against)
+        {
+            units.extend(previous);
+        }
+        // Observations can still be available when the planner has no previous turn.
+        units.extend(
+            self.ctx
+                .remembered_threats
+                .iter()
+                .filter(|o| {
+                    self.view().team_of(o.owner) == against
+                        && o.seen_turn + 1 == self.view().turn
+                        && self
+                            .ctx
+                            .own_cities
+                            .iter()
+                            .any(|c| c.pos.distance(o.pos) <= 3)
+                })
+                .map(|o| o.unit),
+        );
+        units.len() as i32 * 15
+    }
+
     /// `wants_peace` with the gate that decided it (diagnostics: `peace_diagnosis`).
     pub(crate) fn wants_peace_why(&self, against: TeamId) -> (bool, &'static str) {
+        self.peace_decision(against, None)
+    }
+
+    fn peace_decision(&self, against: TeamId, order: Option<&Order>) -> (bool, &'static str) {
         let danger_from_party = self.endangered_by(against);
         let reversal = self.severe_war_reversal(against);
         let acute_danger = danger_from_party || reversal;
@@ -3085,6 +3163,14 @@ impl Planner<'_> {
         }
         if self.mission_peace() && crate::hold::rival_hold_of(self.view(), against).is_none() {
             return (true, "Peace mission");
+        }
+        if self.mission_settles(against)
+            && crate::hold::rival_hold_of(self.view(), against).is_none()
+        {
+            return (true, "Mission waits for Peace");
+        }
+        if !acute_danger && self.mission_holds_out(against) {
+            return (false, "Mission holds a city");
         }
         if self.view().cities.iter().any(|city| {
             self.view().team_of(city.owner) == against
@@ -3128,52 +3214,7 @@ impl Planner<'_> {
                 .filter(|u| u.military)
                 .map(|u| (100 - u.hp).max(0) / 4)
                 .sum();
-            // A rival already at our city makes the current war costly too. Price that
-            // pressure against its chance of using Peace as a healing window. When answering
-            // a freshly-arrived incoming Peace proposal from `against` (created last turn),
-            // also count 1-turn-old remembered threats near our cities so pulling back after
-            // proposing Peace does not immediately erase last turn's pressure (#2239).
-            let fresh_peace_offer = self.view().diplomacy.proposals.iter().any(|p| {
-                p.kind == TreatyKind::Peace
-                    && p.from == against
-                    && p.needs.contains(&self.view().team)
-                    && p.created_turn + 1 == self.view().turn
-            });
-            let remembered_pressure = if fresh_peace_offer {
-                self.ctx
-                    .remembered_threats
-                    .iter()
-                    .filter(|o| {
-                        self.view().team_of(o.owner) == against
-                            && o.seen_turn + 1 >= self.view().turn
-                            && !self.ctx.enemy_units.iter().any(|u| u.id == o.unit)
-                            && self
-                                .ctx
-                                .own_cities
-                                .iter()
-                                .any(|c| c.pos.distance(o.pos) <= 3)
-                    })
-                    .count() as i32
-                    * 15
-            } else {
-                0
-            };
-            let home_pressure = self
-                .ctx
-                .enemy_units
-                .iter()
-                .filter(|u| {
-                    u.military
-                        && self.view().team_of(u.owner) == against
-                        && self
-                            .ctx
-                            .own_cities
-                            .iter()
-                            .any(|c| c.pos.distance(u.pos) <= 3)
-                })
-                .count() as i32
-                * 15
-                + remembered_pressure
+            let home_pressure = self.peace_unit_pressure(against, order)
                 + self.ctx.own_cities.iter().filter(|c| c.hp <= 100).count() as i32 * 20;
             if risk > 25 + healing + home_pressure {
                 return (false, "rival would redeclare");

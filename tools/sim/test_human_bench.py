@@ -14,6 +14,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import human_bench as hb
 
 
+class FixtureInputs(unittest.TestCase):
+    def test_cross_build_checkpoints_use_temporary_numeric_positions(self):
+        def read_position(cmd, **kwargs):
+            self.assertNotIn("--fixture", cmd)
+            position = Path(cmd[2])
+            self.assertNotEqual(position, hb.REPO_ROOT / "scenarios/opening-race.json")
+            data = json.loads(position.read_text())["state"]
+            self.assertEqual(data["encoding"], "json")
+            self.assertIsInstance(json.loads(data["data"])["save_version"], int)
+
+        manifest = {"checkpoints": [{"path": "scenarios/opening-race.json"}]}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(hb, "subprocess") as process:
+            process.run.side_effect = read_position
+            hb._run_checkpoints_arm(Path("sim"), Path(tmp), manifest, runs=1, threads=1, ai_params=None)
+            process.run.assert_called_once()
+
+
 def make_proxy_game(
     seed: int,
     proxy_seat: int,

@@ -225,6 +225,27 @@ pub fn visible_events(
                     }
                     return Some(VisibleEvent::Complete(told));
                 }
+                // The empire whose city is named learns that, not what was named before.
+                Event::MissionTarget {
+                    player,
+                    city: Some(city),
+                    owner: Some(owner),
+                    chapter,
+                    route,
+                    name,
+                    ..
+                } if !teammates.contains(player) && teammates.contains(owner) => {
+                    return Some(VisibleEvent::Complete(Event::MissionTarget {
+                        player: *player,
+                        chapter: *chapter,
+                        route: *route,
+                        city: Some(*city),
+                        name: name.clone(),
+                        owner: Some(*owner),
+                        old: None,
+                        why: crate::missions::Retarget::Found,
+                    }));
+                }
                 // A settlement names each city only to its parties and to whoever knows the city.
                 Event::WarSettled {
                     ceded,
@@ -300,9 +321,9 @@ pub fn visible_events(
                     call.team == before.team || call.ally == before.team
                 }
                 Event::OrderSuperseded { decision } => decision.team == before.team,
-                Event::MissionBegun { player, .. } | Event::MissionLost { player, vp: 0, .. } => {
-                    teammates.contains(player)
-                }
+                Event::MissionBegun { player, .. }
+                | Event::MissionTarget { player, .. }
+                | Event::MissionLost { player, vp: 0, .. } => teammates.contains(player),
                 Event::AgeBegan { .. }
                 | Event::MissionCompleted { .. }
                 | Event::MissionLost { .. }

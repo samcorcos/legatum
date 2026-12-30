@@ -547,7 +547,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         // The pair is still shut while neither mission above it is done: the engine's words say which open it.
         const shut = missions[0] && viewOf(after, viewer, missions[0])?.blocker;
         const later = !!missions[0] && !!tree?.missions.some((m) => m.chapter > missions[0]!.chapter);
-        const rule = shut ? `${shut}.` : `Do one or both, each in its own city.${later ? ' Either one opens the next Age’s missions.' : ''}`;
+        const rule = shut ? `${shut}.` : `Do one or both, each in its own city.${later ? ' Either one opens the next Age’s missions when that Age begins.' : ''}`;
         if (own && tree && missions[0]) push(i, viewer, { tier: 'major', at: null, title: 'New missions', effect: shut ? 'Two missions wait for you' : 'Two missions open to you', kicker: `The ${ageName(eraName(e.era - 1))} begins`,
           lore: '', details: [], deltas: [], chapter: { faction: own, tree: tree.title, ageName: ageName(eraName(e.era - 1)), missions, rule, ...(missions[0].chapter === 1 ? { win: winRule(after) } : {}) } });
         break;

@@ -1,3 +1,4 @@
+import { rulesVersion } from './rules-version.mjs';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -18,11 +19,6 @@ const describe = (() => {
 // package.json's `homepage` is the one place it is written; LEGATUM_SITE_URL overrides it for another host.
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { homepage: string; version: string };
 const siteUrl = (process.env.LEGATUM_SITE_URL || pkg.homepage).replace(/\/+$/, '');
-
-// The engine's rules version (crates/core/src/lib.rs), which an online game must match: read here so the
-// title screen knows it without loading the engine. src/platform/online.test.ts checks it against the engine.
-const rulesVersion = Number(/pub const RULES_VERSION: u32 = (\d+);/.exec(readFileSync(new URL('../crates/core/src/lib.rs', import.meta.url), 'utf8'))?.[1]);
-if (!Number.isInteger(rulesVersion)) throw new Error('RULES_VERSION not found in crates/core/src/lib.rs');
 
 export default defineConfig({
   // The website build (scripts/build-web.sh sets LEGATUM_WEBP=1) serves the bundled PNG art as WebP; the dev server and a plain `npm run build` keep PNG.

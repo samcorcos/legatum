@@ -1,8 +1,6 @@
 //! Research and sources: `docs/design/missions/russia.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{
-    Archer, FieldCannon, Howitzer, HunterKiller, Pikeman, Rifleman, Tank,
-};
+use crate::types::UnitKind::{Archer, Arquebusier, Howitzer, Pikeman, Rifleman, Tank};
 
 pub(super) const TREE: Tree = Tree {
     title: "The gathering of the lands",
@@ -11,10 +9,17 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Guard the steppe edge",
-                why: "Riders raid your farms from the open grassland. Build a town that can hold them off.",
-                history: "The princes of Kyiv, in what is now Ukraine, ruled the first Rus state. Volodymyr the Great, who reigned until 1015, lined the rivers near his capital with forts to keep out the Pechenegs, horse nomads who raided from the steppe.",
-                site: &[Distant(4), Small(4)],
-                deeds: &[Build(Granary), Grow(2), Garrison { units: 2, turns: 5 }],
+                why: "Riders raid your farms from the open grassland. Wall the border and beat them there.",
+                history: "The princes of Kyiv, in what is now Ukraine, ruled the first Rus state. Volodymyr the Great lined the rivers near his capital with forts against the Pechenegs, horse nomads from the steppe. Yaroslav the Wise routed their army in about 1037.",
+                site: &[Frontier(5)],
+                deeds: &[
+                    Fortify(0),
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Home,
+                    },
+                ],
                 prize: Prize::Units {
                     unit: Archer,
                     count: 2,
@@ -22,13 +27,11 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Win the fur trade",
-                why: "Your forests are full of furs. Find someone rich and cold to sell them to.",
-                history: "German merchants in Novgorod lived behind a fence, under strict rules of their own. They came for furs, and for wax to light the churches of the west.",
+                why: "The furs are far away and the buyers are here. Fetch them and open a market.",
+                history: "In the twelfth and thirteenth centuries men of Novgorod travelled as far as the Ural Mountains and took furs as tribute from the peoples who lived there. German merchants bought the furs in Novgorod, along with wax and honey.",
                 site: &[Provincial],
-                deeds: &[Build(Market), Friends(1), Treasury(140)],
-                prize: Prize::Building {
-                    building: Roadworks,
-                },
+                deeds: &[Voyage(8), Build(Market)],
+                prize: Prize::Gold { amount: 250 },
             },
         ],
         [
@@ -42,16 +45,16 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Take Kazan by river",
-                why: "Kazan blocks your way east. Float a fortress down to its door.",
-                history: "Ivan the Terrible wanted the Tatar city of Kazan and needed a base beside it. In 1551 the parts of a whole fortress were made far upriver at Uglich and floated down the Volga. It stood in four weeks, and Kazan fell the next year.",
-                site: &[Frontier(5)],
+                why: "Kazan blocks your way east. Put a fortress at its door, then take it and hold it.",
+                history: "Ivan the Terrible wanted the Tatar city of Kazan and needed a base beside it. In 1551 the parts of a whole fortress were floated down the Volga and put up in four weeks. Ivan conquered Kazan the next year and ended its khanate.",
+                site: &[River, Frontier(5)],
                 deeds: &[
-                    Conquer(1),
-                    Muster {
-                        class: Ranged,
-                        units: 2,
+                    Fortify(0),
+                    Take {
+                        aim: Aim::River,
+                        cities: 1,
+                        terms: Terms::Hold(3),
                     },
-                    Grow(2),
                 ],
                 prize: Prize::Units {
                     unit: Pikeman,
@@ -61,50 +64,67 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Raise a city on a marsh",
-                why: "Nobody would choose this ground. Build here and you have your window on the west.",
-                history: "In 1703 Peter the Great set some twenty thousand conscripts to wall Hare Island with earth against the Swedes. The city of St Petersburg grew up around the fort.",
-                site: &[Distant(4), Small(7)],
-                deeds: &[Fortify(1), Grow(3), Road],
-                prize: Prize::Building { building: Bank },
+                name: "Win back Moscow",
+                why: "Foreign soldiers hold your city. Have a town pay for an army, and win it back.",
+                history: "In 1611, with a Polish garrison in Moscow, a butcher named Kuzma Minin persuaded the townspeople of Nizhny Novgorod to pay for an army. Prince Pozharsky commanded it and besieged Moscow. The garrison surrendered in October 1612.",
+                site: &[Distant(4)],
+                deeds: &[
+                    Take {
+                        aim: Aim::Lost,
+                        cities: 1,
+                        terms: Terms::Hold(3),
+                    },
+                    Work(Gold, 4),
+                ],
+                prize: Prize::Units {
+                    unit: Arquebusier,
+                    count: 1,
+                },
             },
             Mission {
                 name: "Arm the runaways",
-                why: "The men who fled your taxes ride better than your army. Give them land and a war.",
-                history: "Many of the first Cossacks were peasants who had run from serfdom to the open steppe, where they plundered friend and enemy alike. In time the tsars gave their communities land and freedom from tax. In return the runaways’ descendants rode in the tsar’s wars.",
+                why: "Men who fled your lords ride better than your army. Arm them, and pay off their victims.",
+                history: "Many early Cossacks were runaways from serfdom who lived by raiding. In 1637 Don Cossacks took the Ottoman port of Azov and destroyed its garrison. The tsar did not want a war over it, and in 1642 he ordered them to give it back.",
                 site: &[Frontier(4)],
                 deeds: &[
                     Muster {
                         class: Mounted,
-                        units: 3,
+                        units: 1,
                     },
-                    Repel(2),
-                    Raid(2),
+                    Gift(100),
                 ],
-                prize: Prize::Units {
-                    unit: FieldCannon,
-                    count: 1,
-                },
+                prize: Prize::Building { building: Bank },
             },
         ],
         [
             Mission {
-                name: "Open the road to Irkutsk",
-                why: "A town weeks from anywhere is only yours if a cart can reach it.",
-                history: "Post stations on the road sold hot food and fresh horses. Princess Maria Volkonskaya came this way in the winter of 1827 to join the rebel prince she had married, in chains at the mines. To go on from Irkutsk, she signed away her title.",
-                site: &[Distant(5), Small(8)],
-                deeds: &[Road, Build(Market), Grow(2)],
-                prize: Prize::Building { building: Factory },
+                name: "Raise a city on a marsh",
+                why: "Nobody would choose this ground, but it is your way to the sea. Wall it and hold it.",
+                history: "In 1703 Peter the Great set some twenty thousand conscripts to wall Hare Island with earth against the Swedes. The city of St Petersburg grew up around the fort. Swedish armies attacked it in 1704, 1705 and 1708, and failed to take it.",
+                site: &[Coastal, Frontier(6)],
+                deeds: &[
+                    Fortify(1),
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Anywhere,
+                    },
+                    Grow(1),
+                ],
+                prize: Prize::Building { building: Bank },
             },
             Mission {
                 name: "Outlast Napoleon",
-                why: "Do not risk your army in one battle. Dig in, keep your best men and let hunger win.",
-                history: "In 1812 Kutuzov gave up Moscow to Napoleon to save his army. Napoleon waited there five weeks for peace, but the tsar never answered his messages. At Tarutino the Russians dug in and gathered fresh troops, and it was Napoleon who had to leave.",
-                site: &[River, Provincial],
+                why: "Do not risk everything in one battle. Let him come deep, then destroy his army.",
+                history: "In 1812 Kutuzov gave up Moscow to save his army. Napoleon waited there five weeks for a peace the tsar never offered, then marched out with about 95,000 men. Battle, hunger and cold destroyed most of them before they left Russia.",
+                site: &[Provincial, River],
                 deeds: &[
-                    Fortify(2),
-                    Veterans { level: 1, units: 3 },
-                    Garrison { units: 4, turns: 7 },
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Home,
+                    },
+                    Work(Food, 4),
                 ],
                 prize: Prize::Units {
                     unit: Rifleman,
@@ -114,19 +134,26 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Open village schools",
-                why: "Half your villages cannot read. Start with one that has never had a school.",
-                history: "From 1864 elected local councils, the zemstvos, opened schools and hospitals. The writer and doctor Anton Chekhov was elected to one. He drew the plans for village schools and bought the materials himself, and at one opening the peasants brought him bread and salt.",
-                site: &[Provincial, Small(9)],
-                deeds: &[Build(Mill), Build(University), Grow(3)],
-                prize: Prize::Gold { amount: 800 },
+                name: "Cross Siberia by rail",
+                why: "One line of track turns a dozen lonely towns into a country. Lay it, then ride it.",
+                history: "The railway across Siberia was begun at Vladivostok in 1891. Most of its builders were exiles and convicts. By 1916, when the last bridge was finished, some 2.5 million peasants short of land had moved east.",
+                site: &[Distant(6)],
+                deeds: &[Link(3), Tour(3)],
+                prize: Prize::Building { building: Factory },
             },
             Mission {
-                name: "Cross Siberia by rail",
-                why: "One line of track turns a dozen lonely towns into a country.",
-                history: "In 1891, at Vladivostok, Nicholas, heir to the Russian throne, filled the first wheelbarrow for this railway. Some 2.5 million peasants short of land moved east in the years that followed.",
-                site: &[Frontier(5)],
-                deeds: &[Link(3), Improve(Farm, 3), Grow(3)],
+                name: "Lay rails to the oasis",
+                why: "The last army sent here ran out of supplies. Lay your road first, then march.",
+                history: "In 1880 General Skobelev began a railway into the desert to supply his war on the Turkmen. In January 1881 he stormed their fortress of Geok Tepe and massacred some 8,000 people, women and children among them. Russia kept the land.",
+                site: &[Distant(5)],
+                deeds: &[
+                    Road,
+                    Take {
+                        aim: Aim::Nearest,
+                        cities: 1,
+                        terms: Terms::Keep,
+                    },
+                ],
                 prize: Prize::Units {
                     unit: Howitzer,
                     count: 1,
@@ -135,23 +162,31 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Move the factories east",
-                why: "The front is coming closer. Put your factories where no bomber can reach them.",
-                history: "When Germany invaded in 1941, the Soviet Union moved more than 1,500 factories east. Some machines were set up under the open sky before there were walls. At Chelyabinsk several plants became one, called Tank City, which built 18,000 tanks.",
-                site: &[Distant(5), Small(10)],
-                deeds: &[Build(Factory), Road, Work(Science, 6)],
+                name: "Hold the ruined city",
+                why: "Do not give up another street. Hold it, feed it and build up its walls.",
+                history: "At Stalingrad in 1942 soldiers fought over single houses while civilians hid in the cellars. German bombing may have killed 40,000 people. In November Soviet armies met behind the Germans and trapped about 220,000 men, the last of whom surrendered in February.",
+                site: &[River],
+                deeds: &[
+                    Garrison { units: 3, turns: 4 },
+                    Fortify(1),
+                    Improve(Farm, 2),
+                ],
+                prize: Prize::Gold { amount: 1000 },
+            },
+            Mission {
+                name: "Bring the banners home",
+                why: "The war ends in their capital. Take it, make peace and bring your soldiers home.",
+                history: "The Red Army took Berlin in May 1945. Historians estimate that Soviet soldiers raped about 100,000 women and girls there. On 24 June troops marched across Red Square in Moscow and threw some 200 captured German banners to the ground.",
+                site: &[Capital],
+                deeds: &[Take {
+                    aim: Aim::Capital,
+                    cities: 1,
+                    terms: Terms::Triumph,
+                }],
                 prize: Prize::Units {
                     unit: Tank,
                     count: 1,
                 },
-            },
-            Mission {
-                name: "Hold the ruined city",
-                why: "Do not give up another street. Stay so close that their bombers cannot strike.",
-                history: "At Stalingrad in 1942 the Soviet general Chuikov kept his men so close to the Germans that German aircraft risked hitting their own side. Soldiers fought over single houses while civilians hid in the cellars. German bombing may have killed 40,000 people in the city.",
-                site: &[Frontier(5)],
-                deeds: &[Repel(4), Fortify(2), Veterans { level: 2, units: 2 }],
-                prize: Prize::Gold { amount: 1000 },
             },
         ],
         [
@@ -159,8 +194,8 @@ pub(super) const TREE: Tree = Tree {
                 name: "Build a city of science",
                 why: "Your best minds are crowded into one capital. Give them a forest and a laboratory.",
                 history: "In 1958 the mathematician Mikhail Lavrentyev went to live in a woodman’s cabin in Wolf Ravine, to found a town for scientists in the Siberian forest. His young researchers slept in bunkhouses that froze through by morning. The next summer they renamed it Golden Valley.",
-                site: &[Distant(5), Small(12)],
-                deeds: &[Build(ResearchLab), Link(2), Grow(4)],
+                site: &[Provincial],
+                deeds: &[Build(ResearchLab), Work(Science, 6), Grow(2)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -176,23 +211,20 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Lay a second line east",
-                why: "The old line runs too near a rival’s border. Lay another where nobody lives yet.",
-                history: "In 1974, fearing that China could cut the older line, the Soviet leader Brezhnev called for young volunteers to build this one. Prisoners had laid its first track. A golden spike was driven in 1984, but most of the railway was not yet working.",
-                site: &[Distant(5)],
-                deeds: &[Link(2), Grow(4), Build(Roadworks)],
-                prize: Prize::Gold { amount: 1000 },
+                name: "Break ice to the Pole",
+                why: "No ship has sailed to the top of the world. Send one there and bring it home.",
+                history: "On 9 August 1977 the Soviet nuclear icebreaker Arktika left Murmansk. Eight days later it became the first surface ship to reach the North Pole, after breaking through some 1,200 nautical miles of old ice. It was back by 22 August.",
+                site: &[Coastal],
+                deeds: &[Voyage(10), Build(ResearchLab)],
+                prize: Prize::Gold { amount: 1200 },
             },
             Mission {
                 name: "Shake hands in orbit",
                 why: "You have filled the land. Now meet your oldest rival half way, above the sky.",
                 history: "In July 1975 a Soviet Soyuz and an American Apollo docked in orbit, and their crews shook hands. Alexei Leonov handed his guests tubes with vodka labels. Inside were borsch and blackcurrant juice.",
                 site: &[Provincial],
-                deeds: &[Friends(2), Gift(490), Build(ResearchLab)],
-                prize: Prize::Units {
-                    unit: HunterKiller,
-                    count: 3,
-                },
+                deeds: &[Friends(2), Peace(8), Build(ResearchLab)],
+                prize: Prize::Gold { amount: 3000 },
             },
         ],
     ],

@@ -144,7 +144,7 @@ fn prize_text(faction: Faction, p: Prize) -> PrizeText {
         prize: p,
         name: prize(faction, p),
         rule: match p {
-            Prize::Gold { .. } | Prize::Food { .. } => "Paid when you finish.".into(),
+            Prize::Gold { .. } | Prize::Food { .. } => "Paid when the mission is done.".into(),
             Prize::Units { count: 1, .. } => "Appears in or near the mission’s city.".into(),
             Prize::Units { .. } => "They appear in or near the mission’s city.".into(),
             Prize::Building { .. } => {
@@ -279,18 +279,49 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             "Have Open Borders or an Alliance with {}",
             count(n, "rival team", "rival teams")
         ),
-        Deed::Conquer(n) => format!(
-            "{} {}",
-            match faction {
-                Faction::Celts => "Sack or capture",
-                Faction::Byzantium => "Capture or buy",
-                _ => "Capture",
-            },
-            count(n as i32, "rival city", "rival cities")
+        Deed::Take { aim, cities, terms } => take(whose, faction, aim, cities, terms),
+        Deed::Ring(n) => {
+            format!("Before it falls, have units on {n} land tiles beside it, or on all if fewer")
+        }
+        Deed::Rout { units, by, place } => {
+            let n = count(units as i32, "rival military unit", "rival military units");
+            let with = match by {
+                None => "",
+                Some(UnitClass::Melee) => " with melee units",
+                Some(UnitClass::Ranged) => " with ranged units",
+                Some(UnitClass::Mounted) => " with mounted units",
+                Some(UnitClass::Air) => " from the air",
+            };
+            let at = match place {
+                Place::Anywhere => String::new(),
+                Place::Home => format!(" within {HOME_RANGE} tiles of the city"),
+                Place::TheirLand => " on an enemy’s land".into(),
+            };
+            format!("Destroy {n}{with}{at}")
+        }
+        Deed::Encamp { units, turns } => format!(
+            "Keep {} on enemies’ land for {turns} turns in a row",
+            count(units, "military unit", "military units")
         ),
-        Deed::Camps(n) => format!(
-            "Clear {}",
-            count(n as i32, "barbarian camp", "barbarian camps")
+        Deed::Tribute(n) => format!(
+            "Make rivals pay {} {n} Gold in all when they make Peace",
+            whose.pick("you", "them")
+        ),
+        Deed::Subsidy(n) => format!(
+            "Give {n} Gold to empires at War with a rival, while {} at Peace with both",
+            whose.pick("you are", "they are")
+        ),
+        Deed::Buy(n) => format!("Buy {}", count(n as i32, "rival city", "rival cities")),
+        Deed::Voyage(n) => {
+            format!("Send one unit from the city to at least {n} tiles away, then bring it back")
+        }
+        Deed::Tour(n) => format!(
+            "Send one unit from the city to {}, then bring it back",
+            count(
+                n,
+                whose.pick("other city of yours", "other city of theirs"),
+                whose.pick("other cities of yours", "other cities of theirs")
+            )
         ),
         Deed::Found(n) => format!("Found {}", count(n as i32, "new city", "new cities")),
         Deed::Link(n) => format!(
@@ -300,10 +331,6 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                 whose.pick("other city of yours", "other city of theirs"),
                 whose.pick("other cities of yours", "other cities of theirs")
             )
-        ),
-        Deed::Repel(n) => format!(
-            "Destroy {} within {REPEL_RANGE} tiles of the city",
-            count(n as i32, "enemy unit", "enemy units")
         ),
         Deed::Raid(n) => format!(
             "Pillage {}",
@@ -337,6 +364,52 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
         Deed::GreatDeed => great_deed(own, whose.subject(), faction),
         Deed::Wonder(Some(b)) => format!("Build the {} here", building_name_for(faction, b)),
         Deed::Wonder(None) => "Build any world wonder here".into(),
+    }
+}
+
+/// What `Take` asks for. The names stand in the view: this is the rule that chose them.
+fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> String {
+    let own = whose.own();
+    let sacks = faction == Faction::Celts && !matches!(aim, Aim::Capital | Aim::Lost);
+    let verb = if sacks { "Sack" } else { "Take" };
+    let which = target_rule(whose, aim, cities);
+    let them = if cities == 1 { "it" } else { "them" };
+    let end = match terms {
+        Terms::Taken => String::new(),
+        Terms::Hold(n) => format!(" and hold {them} for {n} turns in a row"),
+        Terms::Keep => format!(" and keep {them} when {own} War ends"),
+        Terms::Return => format!(" and give {them} back when {own} War ends"),
+        Terms::Triumph => {
+            format!(", make Peace, then bring a unit that held {them} home to {own} capital")
+        }
+    };
+    format!("{verb} {which}{end}")
+}
+
+/// "one of the 3 nearest rival cities on the coast". Distances are from the mission's city.
+pub fn target_rule(whose: Whose, aim: Aim, cities: u8) -> String {
+    let named = usize::from(cities) + super::targets::SPARE;
+    let n = match cities {
+        1 => "one".into(),
+        2 => "two".into(),
+        n => n.to_string(),
+    };
+    match aim {
+        Aim::Nearest => format!("{n} of the {named} nearest rival cities"),
+        Aim::Port => format!("{n} of the {named} nearest rival cities on the coast"),
+        Aim::River => format!("{n} of the {named} nearest rival cities on a river"),
+        Aim::Heights => {
+            format!("{n} of the {named} nearest rival cities next to Hills or Mountains")
+        }
+        Aim::Largest => format!(
+            "{n} of the {named} nearest cities of the largest rival {} know",
+            whose.subject()
+        ),
+        Aim::Capital => format!("{n} of the {named} nearest rival capitals"),
+        Aim::Lost => format!(
+            "back a city {} lost (if none, {n} of the {named} nearest rival cities)",
+            whose.subject()
+        ),
     }
 }
 
@@ -416,9 +489,20 @@ pub struct MissionText {
     /// Which deed counts Gold given to other teams.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gift: Option<usize>,
+    /// Only Gold for an empire at War with a rival counts for it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub subsidy: bool,
     /// Which of `deeds` is the city's growth, if one is: its count is the city's population.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grow: Option<usize>,
+    /// Which deed names rival cities, if one does (`MissionView::targets`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take: Option<usize>,
+    /// What must happen to them once taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<Terms>,
+    /// It can't be done without fighting a rival empire.
+    pub fights: bool,
     /// Which deed is the world wonder, which the player chooses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wonder: Option<usize>,
@@ -463,8 +547,18 @@ pub fn tree(faction: Faction) -> TreeText {
                     rival_deeds: deeds(Whose::Theirs, m),
                     great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
                     treasury: m.deeds.iter().position(|d| matches!(d, Deed::Treasury(_))),
-                    gift: m.deeds.iter().position(|d| matches!(d, Deed::Gift(_))),
+                    gift: m
+                        .deeds
+                        .iter()
+                        .position(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_))),
+                    subsidy: m.deeds.iter().any(|d| matches!(d, Deed::Subsidy(_))),
                     grow: m.deeds.iter().position(|d| matches!(d, Deed::Grow(_))),
+                    take: m.deeds.iter().position(|d| matches!(d, Deed::Take { .. })),
+                    terms: m.deeds.iter().find_map(|d| match d {
+                        Deed::Take { terms, .. } => Some(*terms),
+                        _ => None,
+                    }),
+                    fights: m.deeds.iter().any(|d| d.fights()),
                     wonder: m.deeds.iter().position(|d| matches!(d, Deed::Wonder(_))),
                     vp: slot.vp(),
                     age: slot.age(),
