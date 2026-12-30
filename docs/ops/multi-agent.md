@@ -256,10 +256,22 @@ Because Claude, ChatGPT, and Gemini may authenticate via the same GitHub user, e
 ### 2. Human-only fence (never peer-merged by agents)
 Do **not** merge autonomously if a PR matches **any** of these. Complete permissible agent review and preparation first; apply `needs-human` and notify the maintainer only when the action is ready under the criteria above:
 - **Outside / fork PR that misses the outside-PR bar:** `headRepositoryOwner != samcorcos`, or the author is not `samcorcos`, and the PR does not meet every condition in [Outside pull requests](#outside-pull-requests-when-an-agent-may-merge) (any doubt counts as missing it). A same-repo branch outside the agent naming convention (`claude/*`, `chatgpt/*`, `gemini/*`) or with missing author labels is not an outside PR; it stays human-merged.
-- **Governance or security paths:** touches `.github/workflows/`, `tools/gates/`, `infra/`, `SECURITY.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `docs/ops/multi-agent.md` — **except** same-repo `dependabot[bot]` PRs that only bump SHA-pinned first-party (`actions/*`, `github/*`) `uses:` lines in existing `.github/workflows/*.yml` files to commits at least 7 days old (mechanically enforced by `is_dependabot_first_party_action_bump` in `tools/gates/peer_review.py`, #1879).
+- **Governance or security paths:** touches `.github/workflows/`, `tools/gates/`, `infra/`, `SECURITY.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `docs/ops/multi-agent.md` — **except** same-repo `dependabot[bot]` PRs that only bump SHA-pinned first-party (`actions/*`, `github/*`) `uses:` lines in existing `.github/workflows/*.yml` files to commits at least 7 days old (mechanically enforced by `is_dependabot_first_party_action_bump` in `tools/gates/peer_review.py`, #1879), and **except** [CI speed changes](#ci-speed-changes).
 - **Principles charters:** changes `docs/design/principles-of-*.md`, unless the PR quotes and dates the maintainer's own words approving that change and the reviewer confirms the edit says no more than they do.
 - **Unsettled design / new mechanic** that is not settled in the design doc (`docs/design/`) and has no Claude `legatum-design-reviewer` verdict or maintainer sign-off.
 - **`mode:bakeoff` PR:** leave comparison and winner selection to the maintainer (a third agent may post an objective comparison comment).
+
+### CI speed changes
+
+The maintainer agreed on 2026-12-30 that agents may merge changes that only affect how fast CI runs or when it is scheduled, after independent review. A same-repo PR qualifies only when all of these hold:
+
+- **Files:** in the fenced paths above, it changes only `.github/workflows/ci.yml`, `ai-bench.yml`, `ai-bench-profile.yml`, `e2e-nightly.yml` or `render-3d-nightly.yml`.
+- **What changes:** only runner type (GitHub's free hosted runners), splitting of jobs, job order, caching, `concurrency`, timeouts, or worker counts.
+- **What does not change:** `permissions`, secrets, tokens, which events trigger a workflow, deploys, and the third-party actions used and their pinned versions.
+- **No check is lost:** every test and gate still runs, on the same events, and still blocks `ci-ok` if it fails. Moving a check to nightly, or skipping it in more cases, counts as removing it.
+- **Proof:** the PR shows CI times before and after. The independent reviewer confirms each point above in the comment with the verdict.
+
+Anything else in `.github/workflows/`, or any doubt, stays with the maintainer.
 
 ### Outside pull requests: when an agent may merge
 
