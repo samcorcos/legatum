@@ -1,6 +1,6 @@
 // Answering an offer or a call to arms, on whichever table shows it: Accept, Decline and Decide later, their keys, and the
 // guard that keeps a double click from answering the next offer unread.
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { withLocalDiplomacy } from '../diplomacy';
 import { useGame } from '../store';
 import type { DiplomaticAction, PlayerView } from '../types';
@@ -44,7 +44,8 @@ export function ReplyActs({ id, accept, decline, acceptLabel = 'Accept', primary
   onAnswer(a: DiplomaticAction): void; onLater(): void;
 }) {
   const later = useRef<HTMLButtonElement>(null), shownAt = useRef(returned ? performance.now() : -Infinity);
-  useLayoutEffect(() => { later.current?.focus({ preventScroll: true }); }, []);
+  // After the dialog is open (Table's layout effect): opening it puts the focus on its first button.
+  useEffect(() => { later.current?.focus({ preventScroll: true }); }, []);
   const early = () => tooSoon(id) || performance.now() - shownAt.current < SWAP_GUARD_MS;
   const answer = (a: DiplomaticAction | undefined) => {
     if (!a || a.blocked_reason || early()) return;
