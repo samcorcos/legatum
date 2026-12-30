@@ -206,8 +206,10 @@ function starts(b: Beat, steps: readonly FxStep[] | undefined): number {
 
 /** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and goes on as it fades (`fallTimes`). */
 interface Wait { until: number; end: number; strike?: Beat }
-/** The least time the half hex over a body takes. */
-const HURRY_MS = 238;
+/** The least time the half hex over a body takes, and how long a winner takes over it if nothing hurries him. */
+const HURRY_MS = 238, STEP_IN_MS = 500;
+/** The least time in which a man on foot takes two steps there. */
+const TWO_STEPS_MS = 400;
 const waitLists = new WeakMap<CombatPlan, Map<FxStep, Wait>>();
 const edgeOf = (s: FxStep) => 1 - 0.5 / (s.path.length - 1);
 const eased = (s: FxStep, t: number) => glideEase((t - s.t0) / (s.t1 - s.t0), s.path.length - 1);
@@ -219,19 +221,22 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
     const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
       .sort((a, b) => b.end - a.end)[0];
-    // Someone who marches on soon hurries over the rest, or has no time to wait at all.
+    // Someone who marches on soon, or falls there himself, hurries over the rest, or has no time to wait at all.
     if (!body) return;
-    let end = Math.min(body.end, steps[i + 1]?.t0 ?? Infinity);
+    const soon = Math.min(steps[i + 1]?.t0 ?? Infinity, plan.deaths.find(d => d.unit.id === id && d.t > body.fell)?.t ?? Infinity);
+    let end = Math.min(body.end, soon);
     let until = body.until;
     let strike: Beat | undefined;
     if (body.atContact && plan.clashes.some(c => !c.lunge && c.attacker === id && c.defender === body.id && c.t === body.fell && c.t >= s.t0)) {
+      // About a quarter of the body remains this far into the smooth fade.
+      const sets = body.fell + lies + (gone - lies) * 0.68;
+      end = Math.min(sets + STEP_IN_MS, soon);
       // Only the winner draws back his weapon while he waits. Leave a later strike its full wind-up.
       for (const b of beatsOf(plan).get(id) ?? []) if (b.clip === Clip.Strike) {
         if (b.at === body.fell) strike = b;
         if (b.at > body.fell) end = Math.min(end, starts(b, steps));
       }
-      // About a quarter of the body remains this far into the smooth fade.
-      until = Math.min(body.fell + lies + (gone - lies) * 0.68, end - HURRY_MS);
+      until = Math.min(sets, end - HURRY_MS);
     }
     if (until >= body.until && end - until >= HURRY_MS && eased(s, until) > edgeOf(s)) waits.set(s, { until, end, strike });
   });
@@ -770,8 +775,10 @@ export function unitPoser() {
           if (wait?.strike && t >= wait.until) {
             // The strike ends in guard. Begin a fresh walking step there and let the feet
             // keep their ordinary, linear clock while the base eases across the last half hex.
-            total = 1;
-            progress = (t - wait.until) / (wait.end - wait.until);
+            // A man slides less in two short steps. A horse's one round is as long as the way.
+            const takes = wait.end - wait.until;
+            total = takes >= TWO_STEPS_MS && giveOf(base.piece) === 1 && !isWaterTerrain(view.tiles[home]?.terrain) ? 2 : 1;
+            progress = total * (t - wait.until) / takes;
           }
           m.rolled += m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
           m.done = leg.done;
