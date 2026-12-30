@@ -1,4 +1,4 @@
-// Ending the turn: every Ready / End turn entry point (desktop turn bar, phone shell, keys) goes through these.
+// Ending the turn: every Ready / End turn entry point (turn bar, console, keys) goes through these.
 import { awayPlayers } from './awayPlayers';
 import { readySelected } from './commands';
 import { feel } from './feel';
@@ -56,7 +56,7 @@ export function confirmEndTurn() {
 }
 
 /** End the turn for this seat now, with no review (the caller has already asked). */
-export function commitReady(seat: Seat) {
+function commitReady(seat: Seat) {
   const s = useGame.getState();
   const view = s.views?.[seat];
   if (!view || view.finished || s.busy || s.resolvingToEnd) return;

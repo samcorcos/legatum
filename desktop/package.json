@@ -61,7 +61,7 @@
           ]
         }
       ],
-      "icon": "../mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+      "icon": "icon.png"
     },
     "win": {
       "target": [
@@ -72,7 +72,7 @@
           ]
         }
       ],
-      "icon": "../mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+      "icon": "icon.png"
     },
     "linux": {
       "target": [
@@ -90,7 +90,7 @@
         }
       ],
       "category": "Game",
-      "icon": "../mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
+      "icon": "icon.png",
       "executableName": "legatum"
     }
   }

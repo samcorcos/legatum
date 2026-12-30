@@ -1,4 +1,4 @@
-// What a film's caption says (desktop and phone): the event in plain words, never only a name. No JSX.
+// What a film's caption says: the event in plain words, never only a name. No JSX.
 import type { Moment } from './moments';
 
 export const ERA_FILM_KICKER = 'Your empire has advanced';

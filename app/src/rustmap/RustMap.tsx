@@ -17,7 +17,7 @@ import { clampCamera, emptyGesture, gestureStep, isDoubleTap, LONG_PRESS_MS, zoo
 import { pingsFor } from '../teamPing';
 import { notifyMapCamera, registerMapCamera } from '../map/camera';
 import { CompassRose } from '../map/CompassRose';
-import { COMPASS_CLIMB, placeCompass as compassPlace, type CompassObstacle } from '../map/compass';
+import { placeCompass as compassPlace } from '../map/compass';
 import { useMapLens } from '../map/useMapLens';
 import { MapLensBar, useSettleCard } from '../map/MapLensBar';
 import { useSettleInspector } from '../map/settleInspector';
@@ -25,7 +25,7 @@ import { deskShellOn } from '../desktop/flag';
 import { observeHudLayout } from '../map/hudObserver';
 import { MAP_ARIA_LABEL } from '../map/mapLabel';
 import { setMapProjector } from '../map/screenPos';
-import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from '../map/tapOrders';
+import { sameOrderContext, tapOrder, type TapOrder } from '../map/tapOrders';
 import { pointerIntent } from '../map/intent';
 import { MapCards, useHoverReady, useMapPreview, useTouchDismiss } from '../map/MapCards';
 import { clearTouch, setTapPreview, setTouchInfo, useMapTouch } from '../map/mapTouch';
@@ -34,7 +34,6 @@ import type { CardAnchor } from '../ui/usePlacedCard';
 import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { addWaypointSelected, selectedOwnUnit } from '../commands';
 import { feel } from '../feel';
-import { visibleTilePoint } from '../celebrate/visibleTile';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { coarsePointer } from '../ui/useCoarsePointer';
 import { applyTap, cardAnchorOf, selectAt, turnOf, type MapTap, type TapAsk } from './input';
@@ -54,19 +53,9 @@ const GHOST_CLICK_MS = 600;
 const GHOST_CLICK_PX = 24;
 /** The panels a hover card and the rings' labels keep clear of: the seat bar is taken by its drawn children
  * (its own box is a tall column down the right, open map and all). */
-const PANELS = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
+const PANELS = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome';
 
-/** The panels that can cover a tile, relative to the map (MapCanvas `hudObstacles`). */
-function hudObstacles(box: HTMLElement, game: Element, phone: boolean): Box[] {
-  const r = box.getBoundingClientRect();
-  return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar > *, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
-    .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
-    .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
-}
-
-/** `shell`: drawn under the phone-native shell, as MapCanvas's. */
-export default function RustMap({ webgl, onFail, shell = false }: { webgl: boolean; onFail: () => void; shell?: boolean }) {
-  const phone = shell;
+export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () => void }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvasEl = useRef<HTMLCanvasElement | null>(null);
   const inspectorRef = useRef<HTMLElement>(null);
@@ -85,7 +74,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   };
   const [dragTarget, setDragTarget] = useState<Hex | null>(null);
   // A finger, not a mouse: known before the first touch, as the ordinary map's banners know it, so the first frame on a
-  // phone fades a banner only over the selected unit. The first pointer then says which it is.
+  // touch screen fades a banner only over the selected unit. The first pointer then says which it is.
   const touch = useRef(coarsePointer());
   const pointerKind = useRef('mouse');
   // The worker's own words for the waiting tap: a unit that fights only at range previews a shot (mode `ranged`)
@@ -123,11 +112,11 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const eyes = useGame((s) => (s.observer.active ? `observe ${s.observer.perspective}` : s.spectator.watching ? `watch ${s.spectator.perspective}` : 'play'));
   const selUnit = view && selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) ?? null : null;
   const ownSel = selUnit && view && !view.finished && !readOnly && selUnit.owner === view.me ? selUnit : null;
-  const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget, shell });
+  const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget });
   const { tapPreview, touchInfo, aim, intent, shiftHeld, previewTarget, pathInfo } = preview;
   const tileHoverReady = useHoverReady(hover?.hex);
   // The desktop-native frame (GameScreen chooses it the same way): the lens is one label on the minimap.
-  const desk = !useGame((st) => isReadOnlyObserver(st) || st.spectator.unlocked) && !phone && deskShellOn();
+  const desk = !useGame((st) => isReadOnlyObserver(st) || st.spectator.unlocked) && deskShellOn();
   // The lens and overlays, as MapCanvas has them: the page scores the Settle sites (for the lens bar and the site card)
   // and the worker draws them.
   const mapLens = useMapLens(view, ownSel, seat, orders);
@@ -312,13 +301,12 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const air = useGame((s) => s.air);
   const airHeld = useGame((s) => s.airHeld);
   useEffect(() => {
-    // The phone shell tags what the selected unit can hit.
     tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), {
       tap: workerTap(useMapTouch.getState().tapPreview), hover: hovered.current, touch: touch.current, drag: dragTarget, stops: shiftHeld,
-    }, shell)) });
+    })) });
     tell.current();
     sendPanels();
-  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, improve, place, air, orderErrors, airHeld, client, seat, eyes, webgl, onFail, shell]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, improve, place, air, orderErrors, airHeld, client, seat, eyes, webgl, onFail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!focus) return;
@@ -330,13 +318,11 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   // The compass keeps clear of the same panels (MapCanvas `placeCompass`); the map's own names are the worker's, so it
   // does not yet step around them.
   const panels = useRef<Box[]>([]);
-  const compassPanels = useRef<CompassObstacle[]>([]);
+  const compassPanels = useRef<Rect[]>([]);
   placeCompass.current = () => {
     const el = compassRef.current, box = wrap.current, frame = navigation.current;
     if (!el || !box || !frame) return;
-    // The phone shell's Turn medallion and notices hold the corner: the rose may step up past them a short way (#2131).
-    const climb = el.closest('.game')?.querySelector('.m-shell') ? COMPASS_CLIMB : 0;
-    const { x, y, covered } = compassPlace(frame, camera.current, box.clientWidth, box.clientHeight, compassPanels.current, undefined, climb);
+    const { x, y, covered } = compassPlace(frame, camera.current, box.clientWidth, box.clientHeight, compassPanels.current);
     const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
     if (el.classList.contains('covered') !== covered) el.classList.toggle('covered', covered);
@@ -350,45 +336,14 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     if (!box) return;
     return observeHudLayout(box, PANELS, () => {
       const o = box.getBoundingClientRect();
-      const found = [...document.querySelectorAll(PANELS)].map((e) => ({ e, r: e.getBoundingClientRect() }));
-      panels.current = found.map(({ r }) => ({ left: r.left - o.left, top: r.top - o.top, right: r.right - o.left, bottom: r.bottom - o.top }));
-      compassPanels.current = found.map(({ e, r }) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height, climb: e.matches('.m-turn, .m-notes > *') }));
+      const found = [...document.querySelectorAll(PANELS)].map((e) => e.getBoundingClientRect());
+      panels.current = found.map((r) => ({ left: r.left - o.left, top: r.top - o.top, right: r.right - o.left, bottom: r.bottom - o.top }));
+      compassPanels.current = found.map((r) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }));
       sendPanels();
       placeCompass.current();
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => placeCompass.current(), [view]);
-
-  // On a phone the tapped tile's card stands at the foot; the map glides once so the tapped tile stays in view above it.
-  const touchKey = phone && touchInfo ? `${touchInfo.hex.q},${touchInfo.hex.r}` : null;
-  useEffect(() => {
-    const box = wrap.current, game = box?.closest('.game');
-    if (!touchKey || !touchInfo || !box || !game) return;
-    const world = hexToPixel(touchInfo.hex, HEX_SIZE);
-    let glide = 0;
-    const frame = requestAnimationFrame(() => {
-      const r = box.getBoundingClientRect(), b = inspectorRef.current?.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const start = { ...camera.current };
-      const origin = { x: (world.x - start.x) * start.zoom + r.width / 2, y: (world.y - start.y) * start.zoom + r.height / 2 };
-      const obstacles = [...hudObstacles(box, game, phone), ...(b ? [{ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }] : [])];
-      const visible = visibleTilePoint(origin, HEX_SIZE * start.zoom + 8, { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles);
-      if (!visible) return;
-      const target = { x: start.x + (origin.x - visible.x) / start.zoom, y: start.y + (origin.y - visible.y) / start.zoom };
-      if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
-      const t0 = performance.now();
-      const step = (t: number) => {
-        const k = still ? 1 : Math.min(1, (t - t0) / 300);
-        const ease = 1 - (1 - k) ** 3;
-        camera.current.x = start.x + (target.x - start.x) * ease;
-        camera.current.y = start.y + (target.y - start.y) * ease;
-        look.current();
-        if (k < 1) glide = requestAnimationFrame(step);
-      };
-      step(t0);
-    });
-    return () => { cancelAnimationFrame(frame); cancelAnimationFrame(glide); };
-  }, [touchKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keyboard panning (arrows and WASD), as MapCanvas.
   useEffect(() => {
@@ -444,9 +399,9 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     const box = wrap.current, p = hexToPixel(h, HEX_SIZE), c = camera.current;
     return { x: (p.x - c.x) * c.zoom + (box?.clientWidth ?? 0) / 2, y: (p.y - c.y) * c.zoom + (box?.clientHeight ?? 0) / 2 };
   };
-  const placement = (point: Point): 'top' | 'bottom' => (phone || point.y <= (wrap.current?.clientHeight ?? 0) / 2 ? 'bottom' : 'top');
+  const placement = (point: Point): 'top' | 'bottom' => (point.y <= (wrap.current?.clientHeight ?? 0) / 2 ? 'bottom' : 'top');
   // Desktop: the Settle site card stands beside the inspected hex; the camera re-places it as it moves.
-  const placeInspector = useSettleInspector({ phone, hex: touchInfo?.hex ?? null, open: !!inspectedSite, inspectorRef, wrapRef: wrap, toScreen, zoom: () => camera.current.zoom });
+  const placeInspector = useSettleInspector({ hex: touchInfo?.hex ?? null, open: !!inspectedSite, inspectorRef, wrapRef: wrap, toScreen, zoom: () => camera.current.zoom });
   /** Under the Settle lens a click on a site opens its card (occupied sites too) instead of selecting, as on MapCanvas. */
   const inspectsSite = (hex: Hex) => useGame.getState().mode === 'normal' && lens === 'settle' && !!siteAt(hex);
 
@@ -466,7 +421,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   /** Order at once (a right-click, a drag's release, a click in move or ranged mode). */
   const orderNow = async (hex: Hex) => {
     const answer = await answerFor(hex, true, null);
-    if (answer) applyTap(answer, hex, shell);
+    if (answer) applyTap(answer, hex);
   };
   /** Give the previewed order, as a second tap on its tile does (the touch card's Confirm). */
   const confirmOrder = async (order: TapOrder) => {
@@ -479,15 +434,14 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     rustTap.current = null;
     // A first-tap answer here means the worker no longer sees the preview: the order is the same as a right-click's.
     if (answer?.action === 'preview') await orderNow(order.target);
-    else if (answer) applyTap(answer, order.target, shell);
+    else if (answer) applyTap(answer, order.target);
   };
   /** A click that selects (MapCanvas `clickHex`). */
-  const clickHex = (hex: Hex) => selectAt(hex, shell);
+  const clickHex = (hex: Hex) => selectAt(hex);
 
   const gesture = useRef(emptyGesture());
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef<Tap | null>(null);
-  const previewTap = useRef<PreviewTap | null>(null);
   const lastTouchUp = useRef<{ x: number; y: number; at: number } | null>(null);
   // The handlers below are bound once; they reach this render's helpers through a ref.
   const live = useRef({ answerFor, orderNow, setHover, hexAt, placement, inspectsSite });
@@ -513,16 +467,13 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     const onMap = (e: Event) => e.target === canvasEl.current || e.target === box;
     const preview = (order: TapOrder, hex: Hex, point: Point, context: boolean) => {
       if (!context) feel.preview();
-      previewTap.current = { point, cam: { ...camera.current } };
       setTapPreview(order);
       setTouchInfo({ hex, context, placement: live.current.placement(point) });
     };
     /** A finger's tap or long press (MapCanvas `touchHex`): select, preview with the touch card, or confirm. */
     const touchHex = async (point: Point, context: boolean) => {
       const waiting = useMapTouch.getState().tapPreview;
-      // The phone shell: tapping the same spot again confirms the preview even after the map glided under the finger.
-      const again = !context && shell && waiting && retapsPreview(previewTap.current, point, camera.current);
-      const hex = again ? waiting.target : hexAt(point);
+      const hex = hexAt(point);
       const s = useGame.getState();
       const v = s.views?.[s.seat];
       if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { clearTouch(); return; }
@@ -553,15 +504,15 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
         }
         if (answer.action === 'select') selects = true;
         // No way there, or a team at Peace: the first tap previews with its card (no path; Declare War…), as on
-        // MapCanvas, except that the phone shell asks about War at once.
-        else if (first && (answer.action === 'unreachable' || (answer.action === 'peaceful' && !shell))) {
+        // MapCanvas.
+        else if (first && (answer.action === 'unreachable' || answer.action === 'peaceful')) {
           rustTap.current = null;
           preview((local as { order: TapOrder }).order, hex, point, false);
           return;
         } else {
           clearTouch();
           rustTap.current = null;
-          applyTap(answer, hex, shell);
+          applyTap(answer, hex);
           return;
         }
       }
@@ -582,8 +533,8 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
         return;
       }
       // Long-press inspects without cycling away from the selected unit.
-      if (!context) selectAt(hex, shell);
-      setTouchInfo(context || !phone ? { hex, context, placement: live.current.placement(point) } : null);
+      if (!context) selectAt(hex);
+      setTouchInfo({ hex, context, placement: live.current.placement(point) });
     };
     const step = (event: GestureEvent) => {
       const next = gestureStep(gesture.current, event, camera.current, size());
@@ -620,7 +571,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
         // A mouse selects with its left button, and orders with it only in move or ranged mode. Ping marks the tile.
         // Under the Settle lens a site opens its card.
         if (!pingMode && live.current.inspectsSite(hex)) setTouchInfo({ hex, context: false, placement: live.current.placement(intent.point) });
-        else if (pingMode || mode === 'normal') selectAt(hex, shell);
+        else if (pingMode || mode === 'normal') selectAt(hex);
         else void live.current.orderNow(hex);
       } else void touchHex(intent.point, false);
     };
@@ -685,7 +636,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       Object.assign(camera.current, zoomCamera(camera.current, size(), at(e), at(e), Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0018))));
       look.current();
     };
-    // A tap selects on pointerup, which can open the phone's unit sheet under the finger; the browser then sends that
+    // A tap selects on pointerup, which can open a panel under the finger; the browser then sends that
     // tap's own click to whatever now stands there. Swallow that one click (#1623), as MapCanvas does.
     const swallow = (e: MouseEvent) => {
       const up = lastTouchUp.current;
@@ -726,7 +677,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       document.removeEventListener('pointerdown', pressed, true);
       window.removeEventListener('blur', blur);
     };
-  }, [shell]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cards sit beside the hovered hex, clear of the selected unit, the docked panels and the city banners the worker last drew (as MapCanvas's `cardAnchor`, plus the lit picker tiles).
   const cardAnchor: CardAnchor | null = hover ? cardAnchorOf(hover.hex, toScreen, HEX_SIZE * camera.current.zoom, {
@@ -741,7 +692,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     <div ref={wrap} className="map-wrap" data-rust-map data-game-map tabIndex={0} role="application" aria-label={MAP_ARIA_LABEL}
       onPointerDownCapture={(e) => { pointerKind.current = e.pointerType || 'mouse'; }}>
       <CompassRose ref={compassRef} />
-      <MapLensBar view={view} ownSel={ownSel} lens={mapLens} phone={phone} desk={desk} onInspect={() => setHover(null)} />
+      <MapLensBar view={view} ownSel={ownSel} lens={mapLens} desk={desk} onInspect={() => setHover(null)} />
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={pointerKind.current === 'mouse'} gesturing={gestureContacts.current > 0} tileHoverReady={tileHoverReady}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} canPing={canPing}

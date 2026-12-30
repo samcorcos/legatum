@@ -1,6 +1,5 @@
 // What a rival did this turn that the banners over the map tell: a victory point gained (who, how, the new count) and an
-// era entered. Pure, from the viewer's public events; drawn by the desktop banner (`ui/EraNotice.tsx`) and the phone's
-// one-line notice (`mobile/moments/RivalNotice.tsx`). The turn report keeps every line.
+// era entered. Pure, from the viewer's public events; drawn by the banner (`ui/EraNotice.tsx`). The turn report keeps every line.
 import { empireIfMet, empireOfPlayer, headNameIfMet, UNKNOWN_EMPIRE, unmetTeam } from './empires';
 import { upperFirst } from './plural';
 import { withThe } from './resources';
@@ -24,10 +23,7 @@ export interface PointNotice {
  * Every VP a rival gained this turn, from the viewer's public events: who, how, and the new count on the track. Points
  * that already have a public card (a capital taken) are left to that card, so nothing is told twice.
  */
-export function rivalPointNotices(events: readonly Event[], view: PlayerView, turn: number = view.turn, { labels = false }: {
-  /** Name the empire by the race's label ("Switzerland · AI 2"), as the phone does everywhere, not its people. */
-  labels?: boolean;
-} = {}): PointNotice[] {
+export function rivalPointNotices(events: readonly Event[], view: PlayerView, turn: number = view.turn): PointNotice[] {
   const team = new Set(view.players.filter((p) => p.team === view.team).map((p) => p.id));
   const out: PointNotice[] = [];
   const add = (i: number, player: PlayerId, vp: number, text: string) => {
@@ -36,9 +32,7 @@ export function rivalPointNotices(events: readonly Event[], view: PlayerView, tu
     const unmet = unmetTeam(view, p.team);
     // "the Celts", "the Romans": the people, as the alarms name them; in a team of several, the member that scored.
     const alone = view.players.filter((x) => x.team === p.team).length === 1;
-    const named = unmet ? UNKNOWN_EMPIRE : alone && !labels ? headNameIfMet(view, p.team) : withThe(empireOfPlayer(view, player));
-    // A label wraps as one piece ("Switzerland · AI 2"), never between "AI" and its number.
-    const name = labels ? named.replace(/ /g, '\u00a0') : named;
+    const name = unmet ? UNKNOWN_EMPIRE : alone ? headNameIfMet(view, p.team) : withThe(empireOfPlayer(view, player));
     const s = view.standings?.find((x) => x.team === p.team);
     out.push({ key: `${turn}:${i}`, player, faction: p.faction, unmet,
       title: `${vp === 1 ? 'A point' : `${vp} points`} for ${name}${s ? `: ${s.vp} of ${s.target}` : ''}`, text });

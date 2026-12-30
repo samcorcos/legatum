@@ -29,7 +29,6 @@ export interface TurnBucketSummary {
  * `newGameMs` is the engine making the map, and `firstDrawMs` until the first map was drawn on screen.
  */
 export interface PerfLoadFunnel {
-  startedAtPhoneWidth?: boolean;
   titleMs?: number;
   wasmMs?: number;
   wasmDownloadMs?: number;
@@ -223,7 +222,6 @@ export function wasmResourceTiming(entries?: readonly PerformanceEntry[]): WasmR
 }
 
 export class PerfCollector {
-  private startedAtPhoneWidth?: boolean;
   private titleMs: number | null = null;
   private wasmMs: number | null = null;
   private startToTurn1Ms: number | null = null;
@@ -331,13 +329,8 @@ export class PerfCollector {
     this.buckets[this.lastTurn.bucket].addLastIo(extraMs);
   }
 
-  getStartedAtPhoneWidth() {
-    return this.startedAtPhoneWidth;
-  }
-
   /** Reset per-game samples while preserving session load funnel (titleMs, wasmMs) and renderer mode. */
-  resetGame(startedAtPhoneWidth?: boolean) {
-    this.startedAtPhoneWidth = startedAtPhoneWidth;
+  resetGame() {
     this.startToTurn1Ms = null;
     this.newGameMs = null;
     this.markGameReplaced();
@@ -352,7 +345,6 @@ export class PerfCollector {
 
   summary(frameHealth: FrameHealth = getGameFrameHealth()): PerfSummary {
     const load: PerfLoadFunnel = {};
-    if (this.startedAtPhoneWidth !== undefined) load.startedAtPhoneWidth = this.startedAtPhoneWidth;
     if (this.titleMs !== null) load.titleMs = this.titleMs;
     if (this.wasmMs !== null) load.wasmMs = this.wasmMs;
     if (this.wasmResource) {
@@ -402,9 +394,8 @@ export const recordStartToTurn1Ms = (durationMs: number) => collector.recordStar
 export const setRendererMode = (mode: RendererMode) => collector.setRendererMode(mode);
 export const recordEndTurn = (turn: number, sample: TurnTimingSample) => collector.recordEndTurn(turn, sample);
 export const addTurnIoMs = (turn: number, extraMs: number) => collector.addTurnIoMs(turn, extraMs);
-export const getStartedAtPhoneWidth = () => collector.getStartedAtPhoneWidth();
-export const resetGamePerf = (startedAtPhoneWidth?: boolean) => {
-  collector.resetGame(startedAtPhoneWidth);
+export const resetGamePerf = () => {
+  collector.resetGame();
   resetGameFrameTelemetry();
 };
 export const getPerfSummary = (): PerfSummary => collector.summary();

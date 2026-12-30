@@ -114,4 +114,4 @@ By Eyal's matrix we are honestly the **Entertainer**: we make it for ourselves, 
 - Session summary, "good place to stop" cue, and chronicle entries into the game archive.
 - *Tests*: summary contents from a fixture session; cue timing with a fake clock; autosave-on-hide.
 
-"Feel" is verified without ears or hands: the mapping is a pure function with unit tests, `window.__feelLog` records haptic and sound-hook names in order, screenshots show each tier's layout, and reduced-motion runs assert that nothing moves. Real haptics still need a device (plans/mobile.md M4).
+"Feel" is verified without ears or hands: the mapping is a pure function with unit tests, `window.__feelLog` records haptic and sound-hook names in order, screenshots show each tier's layout, and reduced-motion runs assert that nothing moves. Real haptics still need a device.

@@ -2,7 +2,7 @@ import { Cinematic } from './Cinematic';
 import './eraTakeover.css';
 import type { Moment } from './moments';
 
-// The raid film as a held moment (the rules and wait/finish machine are `raidFilmModel.ts`, shared with the phone).
+// The raid film as a held moment (the rules and wait/finish machine are `raidFilmModel.ts`).
 import { markRaidFilmSeen, useRaidFilm } from './raidFilmModel';
 
 export { markRaidFilmSeen, raidFilmWanted, type RaidFilmPhase } from './raidFilmModel';

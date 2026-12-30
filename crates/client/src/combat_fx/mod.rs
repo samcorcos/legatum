@@ -14,8 +14,8 @@ mod plan;
 mod queue;
 
 pub use air::{
-    AirPose, FIGHTER_CLIMB_MS, INTERCEPT_BURSTS, INTERCEPT_FALL_MS, INTERCEPT_LABEL_MS,
-    intercept_end, intercept_impacts, intercept_poses,
+    AirPose, FIGHTER_CLIMB_MS, INTERCEPT_FALL_MS, INTERCEPT_LABEL_MS, intercept_end,
+    intercept_impacts, intercept_poses,
 };
 pub use cues::{
     CUE_DRIFT, CUE_FADE_MS, CUE_HOLD_MS, CUE_LEAVE_FADE_MS, CUE_MIN_MS, Cue, Tone, battle_cues,
@@ -532,19 +532,6 @@ pub fn fx_units(plan: &CombatPlan, t: f64) -> FxUnits {
         });
     }
     out
-}
-
-/// Is anything of the plan still on screen at `t`?
-pub fn fx_live(plan: &CombatPlan, t: f64) -> bool {
-    t >= 0.0 && t < plan.total
-}
-
-/// Where a fallen unit was when its blow landed.
-pub fn death_pos(plan: &CombatPlan, d: &Death) -> Pt {
-    match plan.moves.get(&d.unit.id) {
-        Some(steps) => step_pos(steps, d.t),
-        None => world(d.unit.pos),
-    }
 }
 
 /// A bar's value as it shows at `t`: each blow drains it over a short moment. None when the plan does not touch it.

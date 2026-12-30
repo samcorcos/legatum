@@ -60,7 +60,7 @@ pub struct Chunks {
     frame: u64,
     /// Chunks asked to be painted so far (tests and measurements).
     paints: u64,
-    /// Paint on rayon's threads (the app) or on the caller's thread before returning (tests, the PNG tool).
+    /// Paint on rayon's threads (the map) or on the caller's thread before returning (tests, the PNG tool).
     background: bool,
 }
 

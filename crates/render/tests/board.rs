@@ -2295,15 +2295,15 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
             assert_eq!(board.pose_units(&row), [1]);
             gpu.picture_at(&mut board, [320, 240], 0.)
         };
-        let [gone, half, whole] = [1., 0.5, 0.].map(&mut draw);
-        let (mut seen, mut off, mut even) = (0, 0., 0);
+        let [gone, last, half, whole] = [1., 0.95, 0.5, 0.].map(&mut draw);
+        let (mut seen, mut off, mut even, mut left) = (0, 0., 0, 0.);
         let (mut all, mut between) = (0, 0);
-        for ((x, y, a), (b, c)) in (gone.enumerate_pixels()).zip(half.pixels().zip(whole.pixels()))
-        {
+        let steps = last.pixels().zip(half.pixels().zip(whole.pixels()));
+        for ((x, y, a), (z, (b, c))) in gone.enumerate_pixels().zip(steps) {
             // Who fell is measured on his stand: his shadow beside it goes sooner than he does.
             let on = clip == 8. || (130..190).contains(&x) && (128..164).contains(&y);
             for i in 0..3 {
-                let [a, b, c] = [a, b, c].map(|p| f32::from(p.0[i]));
+                let [a, z, b, c] = [a, z, b, c].map(|p| f32::from(p.0[i]));
                 if (a - c).abs() > 60. {
                     let share = (b - a) / (c - a);
                     all += 1;
@@ -2311,17 +2311,22 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
                     if on {
                         seen += 1;
                         off += share;
+                        left += (z - a) / (c - a);
                         even += usize::from((0.25..0.85).contains(&share));
                     }
                 }
             }
         }
         assert!(seen > 500, "{kind}: {seen}");
-        let share = off / seen as f32;
+        let [share, left] = [off, left].map(|sum| sum / seen as f32);
         eprintln!(
-            "drew a {kind}: {seen} values differ, half gone shows {share}, {even} alike, {between} of {all} between"
+            "drew a {kind}: {seen} values differ, half gone shows {share}, nearly gone {left}, {even} alike, {between} of {all} between"
         );
-        assert!((0.35..0.65).contains(&share), "{kind}: {share}");
+        // Through one who fell the land shows in what is left of his shadow, so a tank half gone looks more than half there.
+        let most = if clip == 8. { 0.65 } else { 0.8 };
+        assert!((0.35..most).contains(&share), "{kind}: {share}");
+        // Nothing is left to go out from one frame to the next.
+        assert!(left < 0.15, "{kind}: {left}");
         assert!(even * 100 > seen * 90, "{kind}: {even} of {seen}");
         assert!(between * 100 > all * 95, "{kind}: {between} of {all}");
     }

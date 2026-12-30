@@ -4291,7 +4291,13 @@ mod tests {
         }
     }
 
-    /// When an attacker before a small town is struck mid-lunge (or just before/after contact), the flinch and shove rotate its
+    /// The page's net hit displacement for a foot unit sharing a town (unitPoses.ts, shoved).
+    fn town_shove(dt: f32, strength: f32) -> f32 {
+        let back = relief::smooth(0., 100., dt) * (1. - relief::smooth(160., 560., dt));
+        (3. + strength).min(9.) * back * 0.35
+    }
+
+    /// When an attacker before a small town is struck mid-lunge (or just before/after contact), the shove rotates its
     /// offset from rest as the lunge retreats. The partner sharing the town must keep clear without jumping to the opposite side.
     #[test]
     fn struck_attacker_mid_lunge_never_shifts_partner_in_town() {
@@ -4326,24 +4332,6 @@ mod tests {
             [168., 100., 550.],
             [280. * 0.42, 0., 280. * 0.9],
         ];
-        let flinch = |dt: f32| {
-            if !(0. ..=260.).contains(&dt) {
-                return 0.;
-            }
-            let k = dt / 260.;
-            (k * std::f32::consts::PI * 5.).sin() * (1. - k) * 2.6
-        };
-        let shove = |dt: f32, amt: f32| {
-            if dt <= 0. || dt >= 560. {
-                return 0.;
-            }
-            let k = if dt < 60. {
-                1. - (1. - dt / 60.).powi(2)
-            } else {
-                1. - relief::smooth(0., 1., (dt - 60.) / 500.)
-            };
-            amt * k * 0.35
-        };
         let heading = |[dx, dy]: [f32; 2]| (-dx).atan2(dy);
         let row = |unit: f32,
                    [rx, ry]: [f32; 2],
@@ -4404,10 +4392,10 @@ mod tests {
             let dt = step_ms as f32;
             for t in (1340..=2420).step_by(step_ms as usize) {
                 let k = lunge_amt((t - 1700) as f32, mounted, pace) * geom::HEX_W;
-                let hit = flinch((t - blow_t) as f32) + shove((t - blow_t) as f32, blow_amt);
+                let hit = town_shove((t - blow_t) as f32, blow_amt);
                 let att_off = [ac * k + bc * hit, as_ * k + bs * hit];
                 let part_off = if partner_hit {
-                    let ph = flinch((t - 1700) as f32) + shove((t - 1700) as f32, 5.);
+                    let ph = town_shove((t - 1700) as f32, 5.);
                     [bc * ph, bs * ph]
                 } else {
                     [0., 0.]
@@ -4577,25 +4565,6 @@ mod tests {
                     0.4 * (1. - ease((dt - stay) / back))
                 }
             };
-            let flinch = |dt: f32| {
-                if !(0. ..=260.).contains(&dt) {
-                    return 0.;
-                }
-                let k = dt / 260.;
-                (k * std::f32::consts::PI * 5.).sin() * (1. - k) * 2.6
-            };
-            let shove = |dt: f32| {
-                if dt <= 0. || dt >= 560. {
-                    return 0.;
-                }
-                let k = if dt < 60. {
-                    1. - (1. - dt / 60.).powi(2)
-                } else {
-                    1. - relief::smooth(0., 1., (dt - 60.) / 500.)
-                };
-                5. * k * 0.35
-            };
-
             let t0 = 1420.0_f32;
             let t1 = t0 + step_ms * 0.94;
             let contact = t0 + step_ms * 1.5;
@@ -4685,7 +4654,7 @@ mod tests {
                 let k = lunge_step(t - contact) * geom::HEX_W;
                 let (bx, by) = blow.map_or((0., 0.), |(bt, b_side)| {
                     let (bs, bc) = (b_side as f32 * FRAC_PI_3).sin_cos();
-                    let h = flinch(t - bt) + shove(t - bt);
+                    let h = town_shove(t - bt, 5.);
                     (bc * h, bs * h)
                 });
                 let place = [m_at[0] + ac * k + bx, m_at[1] + as_ * k + by];
