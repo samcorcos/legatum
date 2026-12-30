@@ -2257,13 +2257,20 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
     }
 }
 
-/// Draws one of `kind` alone on level land, `gone` so far, as the clip of that number leaves it.
-fn going<'a>(gpu: &'a Gpu, kind: &str, clip: f32) -> impl FnMut(f32) -> image::RgbaImage + 'a {
+const TEAL: [u8; 4] = [20, 80, 100, 255];
+
+/// Draws one of `kind` in its owner's colour, alone on level land, `gone` so far, as the clip of that number leaves it.
+fn going<'a>(
+    gpu: &'a Gpu,
+    kind: &str,
+    color: [u8; 4],
+    clip: f32,
+) -> impl FnMut(f32) -> image::RgbaImage + 'a {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let unit = serde_json::json!({"id": 1, "kind": kind, "color": [20, 80, 100, 255]});
+    let unit = serde_json::json!({"id": 1, "kind": kind, "color": color});
     board
         .update_units(&serde_json::json!([0, [unit]]).to_string())
         .unwrap();
@@ -2300,7 +2307,8 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         ("Tank", 4.),
         ("MechanisedInfantry", 4.),
     ] {
-        let [gone, last, late, half, whole] = [1., 0.95, 0.9, 0.5, 0.].map(going(&gpu, kind, clip));
+        let [gone, last, late, half, whole] =
+            [1., 0.95, 0.9, 0.5, 0.].map(going(&gpu, kind, TEAL, clip));
         let (mut seen, mut off, mut even, mut left) = (0, 0., 0, 0.);
         let (mut all, mut between) = (0, 0);
         for (x, y, a) in gone.enumerate_pixels() {
@@ -2345,6 +2353,52 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+/// Only the land shows through what fades, never a part of it that the nearer parts hide. Drawn for two owners, a piece looks the
+/// same wherever its solid self hides the owner's colour.
+#[test]
+fn what_fades_still_hides_its_own_parts() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut wrong = vec![];
+    for (kind, clip) in [
+        ("JetBomber", 8.),
+        ("Spearman", 4.),
+        ("Horseman", 4.),
+        ("Tank", 4.),
+        ("MechanisedInfantry", 4.),
+    ] {
+        let [one, two] = [TEAL, [230, 60, 30, 255]]
+            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, clip)));
+        let apart = |k: usize, x, y| {
+            let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
+            (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
+        };
+        let (mut owned, mut leaks) = (0, [0; 3]);
+        for (x, y, land) in one[0].enumerate_pixels() {
+            if land == one[1].get_pixel(x, y) || apart(0, x, y) > 0 {
+                continue;
+            }
+            match apart(1, x, y) {
+                0 => {
+                    for (k, leak) in leaks.iter_mut().enumerate() {
+                        *leak += usize::from(apart(k + 2, x, y) > 4);
+                    }
+                }
+                61.. => owned += 1,
+                _ => {}
+            }
+        }
+        eprintln!(
+            "drew a {kind}: the owner's colour in {owned} places, and through it in {leaks:?} at half, 0.7 and 0.9 gone"
+        );
+        if owned < 200 || leaks.iter().any(|&n| n > 20) {
+            wrong.push(kind);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
 /// The shadow of one who fell goes with him, a little at a time, and what is left of it never lies as a dark patch on what the
 /// land shows through.
 #[test]
@@ -2361,7 +2415,7 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
     let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
     let mut wrong = vec![];
     for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
-        let mut draw = going(&gpu, kind, 4.);
+        let mut draw = going(&gpu, kind, TEAL, 4.);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
         // Where a trace of him is left at the end he lay himself. The rest that was darker lay in his shadow.
