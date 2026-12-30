@@ -4,7 +4,7 @@
     python3 tools/art/tabletop/units/civil_modern.py [UNIT ...]            write assets/tabletop/unit-<unit>/
     python3 tools/art/tabletop/units/civil_modern.py --check [UNIT ...]    make them again elsewhere and compare every byte
 
-It reads its input from Git at SOURCE, needs NumPy and Pillow (made with 1.26.4 and 10.2.0), and ends with roll.py and idle.py.
+It reads its input from Git at SOURCE, needs NumPy and Pillow (made with 1.26.4 and 10.2.0), and ends with roll.py, walk.py and idle.py.
 kit.py turns the old figure and paints it in space. figure.py takes its hands, arms, feet, clothes and weapons off and makes new ones, and poses the clips.
 Axes: x east, y south, z up. A figure faces +y, so his left is +x."""
 import sys, tempfile
@@ -14,7 +14,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import B, Pack, idle, mix, noise, rgb, step  # noqa: E402
 from figure import X, Y, Z, Along, Figure, Hand, Poser, about, at, basis, between, curve, drop_forward, elbow, fall, first_hit, foot, hand_paint, join, keys, limb, march, tuck, turned, turns, unit  # noqa: E402
-import roll  # noqa: E402
+import roll, walk  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = '7450f6e19f3f2c27316f774be2e4493509fe028f'
@@ -518,14 +518,15 @@ def drape(fig, level, name, size, tone, rows, folds, deep, J, columns, stripes=0
     P[:, -1] = P[:, 0]
 
     def hold(p):
-        """Hips above, then the thigh and the calf of the leg that is nearer there."""
+        """Her hips, and a little below them the thigh and the calf of the leg that is nearer there. Held by the legs alone, it would close round
+        each as they pass one another."""
         z = p[:, 2]
         far = {}
         for s in 'lr':
             line = np.array([J[f'foot_{s}'], J[f'calf_{s}'], J[f'thigh_{s}']])
             far[s] = np.hypot(p[:, 0] - np.interp(z, line[:, 2], line[:, 0]), p[:, 1] - np.interp(z, line[:, 2], line[:, 1]))
         left = step(far['r'] - far['l'], -3.5, 3.5)
-        low = .85 * step(z, J['pelvis'][2], J['pelvis'][2] - 6)
+        low = .27 * step(z, J['pelvis'][2], J['pelvis'][2] - 6)
         shin = step(z, J['calf_l'][2] + 5.5, J['calf_l'][2] - 6)  # Cloth bends over a knee in a long curve.
         return [(B['pelvis'], 1 - low), (B['thigh_l'], low * left * (1 - shin)), (B['calf_l'], low * left * shin),
                 (B['thigh_r'], low * (1 - left) * (1 - shin)), (B['calf_r'], low * (1 - left) * shin)]
@@ -611,7 +612,7 @@ def remake_settler(pack, J):
 def settler_clips(pack):
     p, staff = Poser(pack, SETTLER_HANDS), CROOK[0][4]
     strap, one = SETTLER_HANDS['l'].grip, np.eye(3)
-    walk = march(p, up=1.7, ahead=(3.4, 1.2), lean=-7, sway=.55, bob=.3, twist=4, nod=3)
+    walk = march(p, lean=-7, sway=1.1, bob=.7, twist=11, nod=3)
 
     def rest(row, tail=0., pull=0.):
         """Her left hand keeps the strap, and the shawl's end swings."""
@@ -640,11 +641,15 @@ def settler_clips(pack):
 
     def drop(row, t):
         k = down(row, t)
+        for s in 'lr':  # Her feet come together under the hem and go down with it.
+            J = pack.J[f'foot_{s}']
+            now, under = at(row[B[f'foot_{s}']], J), at(row[B['pelvis']], J * [.6, .3, 1] + [0, 0, 1.2])
+            p.leg(row, s, now + (under - now) * step(t, .2, .6) - J, np.array([62, 0, 0]) * step(t, .2, .62))
         place = keys([(0, *staff), (.2, -9.6, 3.6, 31), (.4, -11.6, -1.5, 21), (.64, -13.2, -9, 3.6), (1, -13.2, -9, 3.4)], t)
         p.hold(row, [20], staff, turns([(0, one), (.2, tip(4)), (.64, tip(82, -6, 14)), (1, tip(82, -6, 14))], t), place, [('r', 0)])
         rest(row, -10 * k)
 
-    p.clip('march', 52, 1., go, True, stride=31.528)
+    p.clip('march', 48, 1., go, True, stride=31.528)
     p.clip('strike', 72, 1.3, blow, hit=.35)
     p.clip('fall', 44, .7, drop)
     p.write(pack)
@@ -666,6 +671,7 @@ def scout_clips(pack):
     walk = march(p, ahead=(1.4, 5.5), lean=-6, twist=7)
 
     def go(row, t):
+        t = (t + .5) % 1  # His right foot stands behind, so it goes first (walk.py).
         side = walk(row, t)
         # The staff is lifted with the left foot, swings ahead and is set down again.
         k = keys([(0, 0), (.0625, 0), (.27, 1), (.48, 0), (1, 0)], t)[0]
@@ -1085,6 +1091,8 @@ def build(unit, folder):
     tuck(pack, most=(.8, 1.3 if unit == 'scout' else .7))  # The far cloak has long flat sides.
     pack.write(folder)
     roll.repair(folder)
+    if unit in walk.UNITS:
+        walk.write(folder, unit)
     data, listed = idle.made(folder, unit)
     (folder / 'poses.f32').write_bytes(data.tobytes())
     (folder / 'manifest.json').write_text(idle.json.dumps(listed, sort_keys=True) + '\n')

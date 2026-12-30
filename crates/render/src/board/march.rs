@@ -401,12 +401,19 @@ mod tests {
         };
         for foot in &gait.feet {
             let bears = |i: usize| foot.lifted((i % count) as f32 / count as f32) == 0.;
+            // One who stands wide may walk as wide, and no wider.
+            let stands = (pack.corners.iter().zip(&b.holds))
+                .filter(|(c, h)| {
+                    c.position[2] < 3.6 && share(h, &foot.bones[foot.bones.len() - 1..]) > 240
+                })
+                .map(|(c, _)| c.position[0].hypot(c.position[1]))
+                .fold(9.5, f32::max);
             let (mut back, mut side) = (0., [f32::MAX, f32::MIN]);
             for i in 0..count {
                 let (at, low, far) = sole(2 * i, foot);
                 assert!(low > -0.02, "{name} row {i}: a sole {low} in the stone");
                 assert!(
-                    far < if bears(i) { 9.5 } else { 10.8 },
+                    far < if bears(i) { stands } else { 10.8 },
                     "{name} row {i}: a sole at {far}"
                 );
                 if bears(i) {
@@ -510,12 +517,18 @@ mod tests {
         }
     }
 
-    /// The Spearman's feet pass under him. Each leads in turn, level on the stone while it bears weight, and no joint opens.
+    /// The feet of these pass under them. Each leads in turn, level on the stone while it bears weight, and no joint opens.
     #[test]
     fn a_man_whose_feet_pass_under_him_stays_whole() {
+        for name in ["unit-foot", "unit-scout", "unit-settler"] {
+            stays_whole(name);
+        }
+    }
+
+    fn stays_whole(name: &str) {
         use glam::{DMat3, DVec3, dvec3};
         type Part = (DMat3, DVec3);
-        let mut pack = pack::Pack::read(&pack::files("unit-foot")).unwrap();
+        let mut pack = pack::Pack::read(&pack::files(name)).unwrap();
         let read = |what: &serde_json::Value| what.to_string();
         let gait: Gait = serde_json::from_str(&read(&pack.manifest["gait"])).unwrap();
         let [march, idle]: [Clip; 2] = ["march", "idle"]
@@ -556,18 +569,24 @@ mod tests {
         for (i, row) in walk.iter().enumerate() {
             for k in gait.feet.iter().map(foot) {
                 let (now, next) = (row[k].0, walk[(i + 1) % count][k].0);
-                assert!(bent(&now) < 1e-4, "row {i}: foot {k} is out of shape");
-                assert!((now.determinant() - 1.).abs() < 1e-4, "row {i}: foot {k}");
+                assert!(
+                    bent(&now) < 1e-4,
+                    "{name} row {i}: foot {k} is out of shape"
+                );
+                assert!(
+                    (now.determinant() - 1.).abs() < 1e-4,
+                    "{name} row {i}: foot {k}"
+                );
                 let turn = now.transpose() * next;
                 let trace = turn.x_axis.x + turn.y_axis.y + turn.z_axis.z;
                 let angle = ((trace - 1.) / 2.).clamp(-1., 1.).acos().to_degrees();
-                assert!(angle < 20., "row {i}: foot {k} turns by {angle}");
+                assert!(angle < 20., "{name} row {i}: foot {k} turns by {angle}");
             }
         }
 
         // All that a move draws: between two rows, and as he sets off and stops, from any moment of his standing.
         let mut drawn: Vec<Vec<Part>> = walk.to_vec();
-        for (steps, tick) in [1., 2.].iter().flat_map(|s| (0..=240).map(move |t| (s, t))) {
+        for (steps, tick) in [2., 4.].iter().flat_map(|s| (0..=240).map(move |t| (s, t))) {
             let (phase, rest) = step(tick as f32 / 240., *steps, 21);
             let ([a, z], part) = march.at(phase);
             let on = f64::from(part) / 255.;
@@ -598,12 +617,12 @@ mod tests {
                 (turn * joint + way).length()
             };
             let most = drawn.iter().map(gap).fold(0., f64::max);
-            assert!(most < 0.01, "his {what} parts by {most}");
+            assert!(most < 0.01, "{name}: his {what} parts by {most}");
         }
         // Halfway between two turns a bone is a little short.
         for k in gait.feet.iter().map(foot) {
             let least = (drawn.iter().map(|r| r[k].0.determinant())).fold(1., f64::min);
-            assert!(least > 0.95, "foot {k} shrinks to {least}");
+            assert!(least > 0.95, "{name}: foot {k} shrinks to {least}");
         }
     }
 
