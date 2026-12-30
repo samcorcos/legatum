@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Refresh checked-in current-rule test positions after RULES_VERSION changes.
 
-Usage: python3 tools/sim/refresh-save-version-fixtures.py OLD NEW
+Usage: python3 tools/sim/refresh-save-version-fixtures.py OLD NEW [OLD_EDITION NEW_EDITION]
+
+The second pair is for a new `missions::EDITION`. A position with a mission in it is refused then:
+its progress belongs to the old trees.
 
 Only .current copies, the three playtest3 combat positions, and shipped scenario
 positions are touched. Original user saves and explicit old-save refusal fixtures
@@ -24,10 +27,20 @@ def replace_version(raw: bytes, old: int, new: int) -> tuple[bytes, int]:
     return pattern.subn(lambda match: match['prefix'] + str(new).encode(), raw)
 
 
+def replace_edition(raw: bytes, old: int, new: int) -> bytes:
+    if old == new:
+        return raw
+    if b'base_population' in raw:
+        raise ValueError('a mission of the old trees is recorded here')
+    pattern = re.compile(rb'(?P<prefix>\\?"mission_edition\\?"\s*:\s*)' + str(old).encode() + rb'(?=[,}])')
+    return pattern.sub(lambda match: match['prefix'] + str(new).encode(), raw)
+
+
 def main() -> None:
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: refresh-save-version-fixtures.py OLD NEW")
-    old, new = map(int, sys.argv[1:])
+    if len(sys.argv) not in (3, 5):
+        raise SystemExit("usage: refresh-save-version-fixtures.py OLD NEW [OLD_EDITION NEW_EDITION]")
+    old, new, *editions = map(int, sys.argv[1:])
+    edition = tuple(editions or (0, 0))
     if old == new:
         raise SystemExit("versions must differ")
     roots = [ROOT / 'crates/wasm/tests/fixtures', ROOT / 'app/e2e/saves', ROOT / 'app/src/test/fixtures']
@@ -40,6 +53,7 @@ def main() -> None:
         updated, count = replace_version(raw, old, new)
         if count == 0:
             continue
+        updated = replace_edition(updated, *edition)
         # Parse the wrapper or state before writing it back.
         json.loads(updated)
         path.write_bytes(gzip.compress(updated, mtime=0) if compressed else updated)
@@ -61,6 +75,7 @@ def main() -> None:
             continue  # merged from a branch that already bumped to NEW
         if count != 1:
             raise ValueError(f'{path}: expected one embedded state version {old}, got {count}')
+        updated = replace_edition(updated, *edition)
         json.loads(updated)
         new_data = (base64.b64encode(gzip.compress(updated, mtime=0)).decode()
                     if encoded['encoding'] == 'gzip-base64' else updated.decode())

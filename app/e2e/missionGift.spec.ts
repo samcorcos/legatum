@@ -4,9 +4,9 @@ import { active, key, openMissionGame } from './missionSave';
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`mission gift at ${size.width}`, () => {
   test.use({ viewport: size });
   test('choose a recipient, split a gift and cancel', async ({ page }) => {
-    await openMissionGame(page, { deals: true, faction: 'Switzerland', missions: { [key(1, 2)]: active(35, 'Basel', 2, [0, 0, 0]) } });
+    await openMissionGame(page, { deals: true, missions: { [key(3, 2)]: active(35, 'Basel', 2, [0, 0]) } });
     await page.getByTestId('open-missions').click();
-    await page.getByTestId('mission-1-2').click();
+    await page.getByTestId('mission-3-2').click();
     const card = page.getByTestId('mission-card'), who = card.getByLabel('Give Gold to'), amount = card.getByRole('spinbutton');
     await expect(who).toBeVisible();
     await who.selectOption({ index: 1 });
@@ -35,7 +35,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 
   test('a one-sided Trade explains how to give a mission gift without blocking the deal', async ({ page }) => {
-    await openMissionGame(page, { deals: true, faction: 'Switzerland', missions: { [key(1, 2)]: active(35, 'Basel', 2, [0, 0, 0]) } });
+    await openMissionGame(page, { deals: true, missions: { [key(3, 2)]: active(35, 'Basel', 2, [0, 0]) } });
     await page.evaluate(() => {
       const game = (window as unknown as { legatum: { getState(): { set(values: object): void } } }).legatum.getState();
       // This save has a road to the Mongols.

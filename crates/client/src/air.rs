@@ -6524,7 +6524,7 @@ mod tests {
         use legatum_core::state::Aircraft;
         use legatum_core::validation::check_state;
         use legatum_core::{Faction, ProductionItem, player_view, resolve_turn, validate_orders};
-        use std::collections::{BTreeMap, BTreeSet};
+        use std::collections::BTreeMap;
 
         let p0 = PlayerId(0);
         let settler = ProductionItem::Unit {
@@ -6546,8 +6546,8 @@ mod tests {
             let _enemy_cap = city(&mut s, 1, hex(10, 8));
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
-            // The mission asks for a town far from the capital.
-            let host = city(&mut s, 0, hex(2, 9));
+            // The mission asks for the capital.
+            let host = home;
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
 
             // Complete one mission of every Age before it, so the great deed's is unlocked.
@@ -6566,7 +6566,8 @@ mod tests {
                         done: Some(1),
                         scoring: true,
                         counts: vec![0; slot.mission(Faction::Egypt).deeds.len()],
-                        taken: BTreeSet::new(),
+                        targets: Vec::new(),
+                        travellers: Default::default(),
                         gifts: Default::default(),
                         done_in: None,
                         ran: None,
@@ -6909,7 +6910,7 @@ mod tests {
             BuildingKind, Faction, ProductionItem, TechId, player_view, resolve_turn,
             validate_orders,
         };
-        use std::collections::{BTreeMap, BTreeSet};
+        use std::collections::BTreeMap;
 
         let p0 = PlayerId(0);
         let settler = ProductionItem::Unit {
@@ -6964,7 +6965,8 @@ mod tests {
                     done: Some(1),
                     scoring: true,
                     counts: vec![0; prev.mission(Faction::India).deeds.len()],
-                    taken: BTreeSet::new(),
+                    targets: Vec::new(),
+                    travellers: Default::default(),
                     gifts: Default::default(),
                     done_in: None,
                     ran: None,

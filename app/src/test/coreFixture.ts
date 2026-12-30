@@ -10,7 +10,7 @@ export function coreFixture(s: MState): string {
   // Every empire starts knowing the technologies its game's tree leaves out (core `data::skipped_techs`).
   const leftOut = (s.setup as { rule_experiments?: { industry?: boolean } }).rule_experiments?.industry ? RULES.industry.techsLeftOut : RULES.techsLeftOut;
   return JSON.stringify({
-    save_version: RULES.saveVersion, mission_edition: 2,
+    save_version: RULES.saveVersion, mission_edition: 3,
     world_age: s.world_age ?? 1,
     ...(s.barbarians ? { barbarians: s.barbarians } : {}),
     diplomacy: s.diplomacy,

@@ -825,6 +825,8 @@ fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missio
         .find(|s| s.mission(faction).deeds.iter().copied().any(&deed))
         .unwrap_or_else(|| panic!("{faction:?} has no such mission"));
     view.missions.push(MissionView {
+        targets: Vec::new(),
+        travellers: Default::default(),
         player: view.me,
         chapter: slot.chapter,
         route: slot.route,

@@ -1216,15 +1216,16 @@ fn air_upgrade_respects_byzantium_city_buy_gold_floor() {
 }
 
 #[test]
-fn a_city_bought_for_a_conquest_mission_is_worth_more() {
+fn a_city_bought_for_a_mission_is_worth_more() {
     use legatum_core::missions::{Deed, DeedProgress, MissionView, Slot, Status};
     let mut v = buyer_view(400, 1000);
-    let conquers = |d: &Deed| matches!(d, Deed::Conquer(_));
-    let Some(slot) = Slot::all().find(|s| s.mission(Faction::Byzantium).deeds.iter().any(conquers))
-    else {
-        return;
-    };
+    let buys = |d: &Deed| matches!(d, Deed::Buy(_));
+    let slot = Slot::all()
+        .find(|s| s.mission(Faction::Byzantium).deeds.iter().any(buys))
+        .expect("Byzantium buys a city for a mission");
     let mut mission = MissionView {
+        targets: Vec::new(),
+        travellers: Default::default(),
         player: ME,
         chapter: slot.chapter,
         route: slot.route,

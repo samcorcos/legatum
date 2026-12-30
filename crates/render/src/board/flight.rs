@@ -429,7 +429,7 @@ impl Air {
         stand.tip = [c, s].map(|k| (roll.tan() * k * f32::from(i16::MAX)).round() as i16);
         // It turns whole (`leant` in models.wgsl).
         stand.tint[2] = 128;
-        stand.tint[3] = 128 + (127. * self.shown.clamp(0., 1.)).round() as u8;
+        stand.tint[3] = crate::board::models::shows(self.shown);
     }
 }
 
@@ -479,7 +479,7 @@ impl Flight {
         let grown = (1. + east * east + south * south).sqrt();
         let [a, b, both] = [south * south, east * east, -east * south].map(|v| v / (1. + grown));
         // What stands leans over its rod instead (`leant`).
-        let stands = s.tint[2] == super::lean::FLIES;
+        let stands = s.tint[2] < 128 && s.tint[2] & 3 == super::lean::FLIES;
         let tipped = Mat4::from_cols(
             vec3(1. + a, both, east).extend(0.),
             vec3(both, 1. + b, south).extend(0.),

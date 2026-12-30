@@ -3,6 +3,7 @@ import { Game, initSync, explore_step, mission_trees } from '../wasm-pkg/legatum
 import { WasmClient } from '../wasmClient';
 import { FACTIONS, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, unitStatsFor } from '../data';
 import { tileIndex } from '../hex';
+import { missionTree } from '../missions/catalog';
 import type { Faction, GameSetup, Hex, UnitKind, PlayerView, Order, TurnResult, OrderError, AttackMode, BattleForecast, CityAssaultForecast, AlongsideAttack, ProductionItem, CityYields, BuildingKind } from '../types';
 import type { MCity, MPlayer, MState, MUnit } from './fixtureState';
 import { coreFixture } from './coreFixture';
@@ -144,32 +145,21 @@ export function loadFixturePair(s: MState, makeCore: () => WasmClient) {
 }
 
 /** Resolve an arranged scene in Rust; callers may copy only the derived field they need. */
-/** The mission that asks for each people's great deed: its chapter and route, and how many deeds it has. */
-const GREAT_DEED_MISSION: Partial<Record<Faction, [chapter: number, route: number, deeds: number]>> = {
-  Rome: [2, 2, 2], Athens: [4, 1, 2], Byzantium: [4, 1, 2], Celts: [4, 1, 2], Germany: [4, 1, 3], Mongols: [4, 2, 2],
-  Sparta: [5, 1, 2], Egypt: [6, 2, 3], Inca: [7, 1, 3], Switzerland: [7, 1, 3], India: [7, 2, 3],
-};
 /** Opens the Age of the mission with this save key, as when an empire has entered it. */
 const openAge = (s: MState, key: number) => { s.world_age = Math.max(s.world_age ?? 1, Math.ceil(key / 2) + 1); };
-/** Puts the mission that asks for `player`'s great deed under way in `cityId` (its first city), so the deed can be done. */
-export function beginGreatDeed(s: MState, player: number, cityId?: number): void {
-  const p = s.players[player]!, slot = GREAT_DEED_MISSION[p.faction];
+/** Puts the mission of `player`'s people that asks for this deed under way in `cityId` (its first city). */
+function beginMission(s: MState, player: number, asks: 'great_deed' | 'wonder', cityId?: number): void {
+  const p = s.players[player]!, text = missionTree(p.faction)?.missions.find((m) => m[asks] !== undefined);
   const city = s.cities.find((c) => c.owner === player && (cityId === undefined || c.id === cityId));
-  if (!slot || !city) throw new Error(`${p.faction} has no great deed to begin`);
-  const key = (slot[0] - 1) * 2 + slot[1];
+  if (!text || !city) throw new Error(`${p.faction} has no such mission to begin`);
+  const key = (text.chapter - 1) * 2 + text.route;
   openAge(s, key);
-  p.missions = { ...p.missions, [key]: { city: city.id, city_name: city.name, started: s.turn, base_population: city.population, base_gold: p.gold, active: true, counts: Array<number>(slot[2]).fill(0) } };
+  p.missions = { ...p.missions, [key]: { city: city.id, city_name: city.name, started: s.turn, base_population: city.population, base_gold: p.gold, active: true, counts: Array<number>(text.deeds.length).fill(0) } };
 }
-/** The mission (its save key) that asks each people for a world wonder: any, but Egypt's is the Suez Canal and the Mongols' the Grand Canal. */
-const WONDER_MISSION: Record<Faction, number> = {
-  Athens: 9, Aztecs: 12, Byzantium: 13, Celts: 13, Egypt: 10, Germany: 15, Inca: 6, India: 12, Mongols: 5, Rome: 13, Russia: 14, Sparta: 7, Switzerland: 9,
-};
-/** Puts the mission that asks for a world wonder under way in `cityId` (`player`'s first city), so the city can build one. */
-export function beginWonder(s: MState, player: number, cityId?: number): void {
-  const p = s.players[player]!, city = s.cities.find((c) => c.owner === player && (cityId === undefined || c.id === cityId))!;
-  openAge(s, WONDER_MISSION[p.faction]);
-  p.missions = { ...p.missions, [WONDER_MISSION[p.faction]]: { city: city.id, city_name: city.name, started: s.turn, base_population: city.population, base_gold: p.gold, active: true, counts: [0, 0] } };
-}
+/** So the people's great deed can be done. */
+export const beginGreatDeed = (s: MState, player: number, cityId?: number): void => beginMission(s, player, 'great_deed', cityId);
+/** So the city can build a world wonder: any, but Egypt's mission asks for the Suez Canal and the Mongols' for the Grand Canal. */
+export const beginWonder = (s: MState, player: number, cityId?: number): void => beginMission(s, player, 'wonder', cityId);
 /** Gives `player` `n` VP from early missions, which nobody can take away. */
 export function scoreMissions(s: MState, player: number, n: number): void {
   const p = s.players[player]!, city = s.cities.find((c) => c.owner === player), missions = { ...p.missions };

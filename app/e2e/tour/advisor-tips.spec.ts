@@ -218,7 +218,7 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     await expect(card).toHaveCount(0);
   });
 
-  test('barbarian guns fire over hills: once, near a camp after half the empires know Steel', async ({ page }) => {
+  test('barbarian guns fire over hills: once, near a camp after half the empires know Indirect Fire', async ({ page }) => {
     test.setTimeout(120_000);
     await start(page);
     const camp = await page.evaluate(() => {
@@ -233,6 +233,7 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
       const west = (p: { q: number; r: number }) => p.q + p.r / 2 < unit.pos.q + unit.pos.r / 2 - 2;
       const pos = at(v.tiles.findIndex((t, i) => t.explored && t.owner === null && dist(at(i), unit.pos) >= 3 && dist(at(i), unit.pos) <= 5 && west(at(i))));
       v.barbarian_camps = [{ pos, visible: true }];
+      // The Industry tree displays the Steel technology as Indirect Fire.
       v.research.catalog = v.research.catalog.map((t) => (t.tech === 'Steel' ? { ...t, known_by: v.players.length } : t));
       g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
       s.select(null);
