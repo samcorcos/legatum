@@ -931,17 +931,22 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // Reserve the place where each unit falls. Following its march would move every marker it passes.
   const resourceCovers = pieces.map((p) => p.rect);
   const losses = new Map<number, { front: Point; rect: Rect; badge: Rect; alpha: number }>();
+  const reserveLoss = (u: UnitView, at: Point, alpha: number) => {
+    const faction = factionOf.get(u.owner);
+    const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, faction));
+    if (spot.foot.x < -60 || spot.foot.x > w + 60 || spot.foot.y < -60 || spot.badge.y > h + 60) return;
+    const badge = badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u));
+    const rect = pieceRect(spot, badge, z);
+    // The marker returning under the word would move it halfway through the read time.
+    if (!far && (alpha > 0 || inp.ghosts?.some((g) => g.unit.id === u.id))) resourceCovers.push(rect);
+    losses.set(u.id, { front: spot.front, rect, badge, alpha });
+  };
   if (table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn) {
-    for (const death of fxNow.plan.deaths) {
-      const u = death.unit, faction = factionOf.get(u.owner);
-      const spot = pieceSpot(cam, w, h, deathPos(fxNow.plan, death), pieceHeight(view, u, faction));
-      if (spot.foot.x < -60 || spot.foot.x > w + 60 || spot.foot.y < -60 || spot.badge.y > h + 60) continue;
-      const flag = badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u));
-      const rect = pieceRect(spot, flag, z);
-      const alpha = lossAlpha(fxNow.t - death.t);
-      // The marker returning under the word would move it halfway through the read time.
-      if (!far && (alpha > 0 || inp.ghosts?.some((g) => g.unit.id === u.id))) resourceCovers.push(rect);
-      losses.set(u.id, { front: spot.front, rect, badge: flag, alpha });
+    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - d.t));
+  } else if (table && !fxNow && !inp.reducedMotion) {
+    // A survivor's number can outlast the playback. Keep its neighbour's space until the cues end.
+    for (const { fallen: e } of inp.cues ?? []) {
+      if (e) reserveLoss({ id: e.unit, owner: e.owner, kind: e.unit_kind, pos: e.at, military: true } as UnitView, hxCenter(e.at), 0);
     }
   }
   const medallions: Rect[] | undefined = table && inp.cues?.length ? [] : undefined;

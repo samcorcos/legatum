@@ -309,3 +309,28 @@ it('holds the loss still as the winner and its damage number cross onto that hex
     expect(next.dy).toBeCloseTo(first.dy);
   }
 });
+
+it('keeps the survivor’s number still when the last fight ends before the number fades', () => {
+  const { input } = shotScene(true);
+  input.cam.zoom = 0.9;
+  input.cam.table!.board.look(input.cam, W, H);
+  const pos = { q: A.q, r: A.r - 1 };
+  input.view.units = [{ ...input.fx!.plan.deaths[0].unit, id: 8, owner: 0, pos }];
+  input.modeledUnits = new Map();
+  input.ghosts = [];
+  input.cues = [
+    { unit: 7, fallen: { type: 'UnitDestroyed', unit: 7, owner: 1, unit_kind: 'Archer', at: A }, text: 'Destroyed', tone: 'good', hex: A, alpha: 1, rise: 0 },
+    { unit: 8, text: '−25', tone: 'bad', hex: pos, alpha: 1, rise: 0 },
+  ];
+  const sample = () => {
+    const fillText = vi.fn();
+    draw(paper({ fillText, measureText: (s: string) => ({ width: s.length * 10 }) }), input);
+    expect(fillText.mock.calls.some(([s]) => s === 'Destroyed')).toBe(false);
+    return fillText.mock.calls.find(([s]) => s === '−25');
+  };
+  input.fx!.t = 2900;
+  const before = sample();
+  expect(before).toBeDefined();
+  input.fx = null;
+  expect(sample()).toEqual(before);
+});
