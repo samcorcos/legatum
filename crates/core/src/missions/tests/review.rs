@@ -279,8 +279,11 @@ fn a_mission_keeps_every_queued_build() {
     // A Spearman under way with more behind it is one of the player's builds too.
     s.cities.get_mut(&town).unwrap().producing = Some(SPEARMAN);
     s.player_mut(P0).techs.insert(TechId::Masonry);
-    begin(&mut s, named(Faction::Rome, "Settle among enemies"), town);
-    let begun = play(&s, vec![]);
+    let walls = named(Faction::Rome, "Settle among enemies");
+    open_age(&mut s, 3);
+    finish(&mut s, slot(1, 1), town);
+    found(&mut s, P1, at(12, 8));
+    let begun = play(&s, pursue(walls, Some(town)));
     let rest = &line(&begun)[1..];
     assert_eq!(rest, [SPEARMAN; 5], "{:?}", line(&begun));
 }

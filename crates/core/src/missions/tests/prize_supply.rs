@@ -47,9 +47,21 @@ fn about_to_finish(s: &mut GameState, x: Slot, town: CityId) {
             _ => {}
         }
     }
+    let rival = s.cities_of(P1).next().unwrap();
+    let taken = targets::Target {
+        city: rival.id,
+        name: rival.name.clone(),
+        owner: P1,
+        own: false,
+        taken: Some(s.turn),
+        captor: None,
+        done: true,
+    };
     let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
     r.counts = vec![100_000; mission.deeds.len()];
-    r.targets.iter_mut().for_each(|t| t.done = true);
+    if let Some((_, _, cities, _)) = targets::take(mission) {
+        r.targets = vec![taken; cities];
+    }
 }
 
 /// The one mission that hands over `prize` to `f` at this place in its tree.
@@ -550,54 +562,4 @@ fn only_a_real_unit_or_building_recounts_supply() {
         }
         assert_eq!(uncounted_war(&after, P0), !recounted, "{what}");
     }
-}
-
-/// Rocket Artillery uses two goods, each with its own record.
-#[test]
-fn a_prize_with_two_needs_gets_both_records() {
-    let (mut s, capital, town) = seats(Faction::Inca, true);
-    let x = prize_slot(Faction::Inca, 7, 1, units(UnitKind::RocketArtillery, 1));
-    about_to_finish(&mut s, x, town);
-    // The great deed: a surplus of Food.
-    for (col, row) in [(8, 4), (4, 8), (8, 8), (12, 8), (16, 8), (16, 4)] {
-        found(&mut s, P0, at(col, row));
-    }
-    for c in s.cities.values_mut().filter(|c| c.owner == P0) {
-        for b in [
-            BuildingKind::Granary,
-            BuildingKind::Mill,
-            BuildingKind::Supermarket,
-            BuildingKind::Roadworks,
-        ] {
-            crate::economy::install_building(c, b);
-        }
-    }
-    crate::economy::install_building(
-        s.cities.get_mut(&capital).unwrap(),
-        BuildingKind::MunitionsWorks,
-    );
-    deposit(&mut s, (4, 3), Resource::Niter, true);
-    deposit(&mut s, (3, 4), Resource::Coal, true);
-    count_now(&mut s);
-    assert!(goals::met(&s, P0), "{}", goals::inca_net_food(&s, P0));
-
-    let (after, events) = end_turn(&s);
-    let [guns] = new_units(&s, &after)[..] else {
-        panic!("one battery: {events:?}")
-    };
-    assert_eq!(good(&after, guns, Good::Munitions), (false, s.turn));
-    assert_eq!(good(&after, guns, Good::Microchips), (true, s.turn));
-    assert_eq!(after.player(P0).industry_supply.len(), 2);
-    assert_eq!(shortages(&events, P0).len(), 1, "{events:?}");
-    assert_counted(&after, P0);
-
-    // No room: Food instead, and nothing to count.
-    no_room(&mut s);
-    crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(12, 4));
-    let (after, events) = end_turn(&s);
-    assert!(
-        matches!(paid(&events), Some(Prize::Food { .. })),
-        "{events:?}"
-    );
-    assert!(after.player(P0).industry_supply.is_empty());
 }

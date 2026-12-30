@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// record keeps its counts by the deed's place and its mission by the slot, so a game begun with
 /// other trees would be misread. **Raise it whenever a tree's deeds or slots change**; a test
 /// (`the_edition_changes_with_the_deeds`) fails until you do.
-pub const EDITION: u32 = 2;
+pub const EDITION: u32 = 3;
 
 /// Why a saved game's missions can't be read here: they are of other trees than these.
 pub fn check_edition(state: &GameState) -> Result<(), String> {

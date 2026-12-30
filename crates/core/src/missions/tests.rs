@@ -473,6 +473,7 @@ const PRIZE_PLURALS: &[(&str, &str)] = &[
     ("Keshig", "Keshigs"),
     ("Knight", "Knights"),
     ("Legionary", "Legionaries"),
+    ("Main Battle Tank", "Main Battle Tanks"),
     ("Mechanised Infantry", "Mechanised Infantry"),
     ("Panzer", "Panzers"),
     ("Phalangite", "Phalangites"),
@@ -682,7 +683,7 @@ fn an_age_opens_after_either_mission_of_the_age_before() {
     // An Age later the pair opens to everyone, but the last one never does.
     open_age(&mut s, 5);
     assert_eq!(status(&s, P0, slot(3, 1)), Status::Available);
-    open_age(&mut s, 8);
+    open_age(&mut s, 9);
     assert!(locked(&s, P0, slot(8, 1)).unwrap().ends_with(" first"));
     finish(&mut s, slot(7, 2), town);
     assert_eq!(status(&s, P0, slot(8, 1)), Status::Available);
@@ -1565,7 +1566,7 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
         c.buildings.insert(b);
         below = data::building_predecessor(b);
     }
-    c.population = 6;
+    c.population = 10;
     c.food_stored = 50;
     c.producing = Some(old);
     apply_order(
