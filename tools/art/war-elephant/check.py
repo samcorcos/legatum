@@ -108,6 +108,13 @@ def main(folder):
     def within(what, value, span):
         say(what, f"{value:.2f} (wanted {span[0]} to {span[1]})", span[0] <= value <= span[1])
 
+    # Gait::plant in march.rs takes the supporting legs from row zero and the body from the walk.
+    # Their hip pivots must still agree in the original body frame.
+    body = pack.poses[0, B["body"]]
+    say("body at rest keeps the walk's origin", "identity", np.array_equal(body, np.eye(3, 4)))
+    for leg, joints in PARTS["legs"].items():
+        gap = np.linalg.norm((pack.poses[0, B[leg + ".upper"]] - body) @ [*joints[0], 1])
+        say(f"{leg} hip at rest", f"{gap:.6f}", gap < 1e-4)
     strike = pack.list["clips"]["strike"]
     first = strike["first"]
     for row in (first, first + strike["count"] - 1, pack.list["clips"]["fall"]["first"]):
@@ -122,28 +129,29 @@ def main(folder):
         say(f"{who} keeps his weapon in hand", f"{far:.3f}", far < .05)
     for k in range(len(pack.levels)):
         v, faces, hold = pack.level(k)
-        p = v["p"].astype(float)
-        bone = hold[:, 0][np.arange(len(p)), hold[:, 1].argmax(1)]
+        mesh = v["p"].astype(float)
+        rest = pack.posed(k, 0)
+        bone = hold[:, 0][np.arange(len(mesh)), hold[:, 1].argmax(1)]
         own = lambda *names: np.isin(bone, [k for n, k in B.items() if n in names or n.split(".")[0] in names])  # noqa: E731
-        x, y, z = p.T
+        x, y, z = rest.T
         # What the bending costs: one look at the poses for each bone that holds a corner, no more than the pack before it.
         held = int((hold[np.unique(faces), 1] > 0).sum())
         say("bones held, over all corners", f"{held} (at most {goal['shares'][k]})", held <= goal["shares"][k])
-        print(f"level {k}: {len(faces)} triangles, {len(p)} corners")
+        print(f"level {k}: {len(faces)} triangles, {len(mesh)} corners")
         animal = own("body", "hind", "fore", "head", "ear", "trunk", "tail")
         solid = ~own("stone")
         within("top of the back", z[own("body") & (y < -8) & (y > -16)].max(), goal["back"])
         within("top of the head", z[own("head")].max(), goal["head"])
         within("neck rider's head", z[own("mahout.head")].max(), goal["mahout_head"])
         within("top of the piece", z.max(), goal["top"])
-        within("nose to tail", np.ptp(y[animal]), goal["length"])
+        # The painting measures the raised trunk. At rest the tusks set the forward extent.
+        within("nose to tail with trunk raised", np.ptp(mesh[animal, 1]), goal["length"])
         within("body width with its cloth", np.ptp(x[own("body")]), goal["width"])
         far = np.hypot(x[solid], y[solid]).max()
         say("reach from the middle", f"{far:.2f}", far <= goal["reach"])
         stone = np.hypot(x[~solid], y[~solid]).max()
         say("stone", f"{stone:.3f}", abs(stone - goal["stone"]) < 1e-3)
         top = PARTS["stone_top"]
-        rest = pack.posed(k, 0)
         for east in (1, -1):
             for south in (1, -1):
                 foot = own(f"{'fore' if south > 0 else 'hind'}.{'left' if east > 0 else 'right'}.foot")
@@ -152,7 +160,7 @@ def main(folder):
                 say(f"foot {'east' if east > 0 else 'west'} {'fore' if south > 0 else 'hind'}", f"{gap:+.3f} off the stone, {edge:.1f} out", abs(gap) <= goal["feet_off_stone"] and edge < 18.7)
         # An Asian elephant's ears: against its height at the shoulder, as measured on photographs from the side.
         for side in ("left", "right"):
-            q, tall = p[own(f"ear.{side}")], z[own("body")].max() - top
+            q, tall = rest[own(f"ear.{side}")], z[own("body")].max() - top
             root = np.array(PARTS["joints"][f"ear.{side}"])
             within(f"{side} ear's height", np.ptp(q[:, 2]) / tall, goal["ear"]["height"])
             within(f"{side} ear's breadth", np.linalg.norm((q - root)[:, :2], axis=1).max() / tall, goal["ear"]["breadth"])
@@ -170,31 +178,31 @@ def main(folder):
         flat = (np.ptp(n, axis=1).max(1) <= 2)[soft].mean()
         say("flat triangles", f"{flat:.1%}", flat <= goal["flat_share"])
         # A pack's cross products point inward, against the corners' own directions.
-        q = p[faces]
+        q = mesh[faces]
         cross = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
         wrong = ((cross * n.sum(1)).sum(1) > 0) & (np.linalg.norm(cross, axis=1) > 0.02)
         say("triangles that face the wrong way", f"{wrong.mean():.2%}", wrong.mean() < 0.03)
         # The howdah sits on the back along its whole length: its lowest timber is at or under the top of the cloth.
-        box, back = (dots(p, faces[own(who)[faces].all(1)], 0.5) for who in ("howdah", "body"))
+        box, back = (dots(rest, faces[own(who)[faces].all(1)], 0.5) for who in ("howdah", "body"))
         lift = []
         for at in np.linspace(box[:, 1].min() + 1, box[:, 1].max() - 1, 5):
             low, high = (who[(np.abs(who[:, 1] - at) < 0.6) & (np.abs(who[:, 0]) < 7), 2] for who in (box, back))
             lift.append(low.min() - high.max())
         say("howdah over the back, back to front", " ".join(f"{g:+.1f}" for g in lift), max(lift) <= 0.1)
-        stray = loose(p, faces)
+        stray = loose(rest, faces)
         say("loose parts", stray or "none", not stray)
         # Each rider or load, and what it rests on: pairs of corners that touch at rest must stay together. Every level moves alike.
         pairs = []
         for rider, seat in (("mahout", ("body", "head")), ("warrior", ("howdah",)), ("howdah", ("body",))):
             # The man himself: his hands may let go of what they rest on.
             mine, under = np.flatnonzero(own(rider) if rider == "howdah" else bone == B[rider]), np.flatnonzero(own(*seat))
-            apart = np.linalg.norm(p[mine][:, None] - p[under][None], axis=2)
+            apart = np.linalg.norm(rest[mine][:, None] - rest[under][None], axis=2)
             best = np.argsort(apart.min(1))[:12]
             pairs.append((rider, mine[best], under[apart.argmin(1)[best]]))
         for name, clip in pack.list["clips"].items():
             rows = range(clip["first"], clip["first"] + clip["count"], 3)
             for rider, a, b in pairs if k == 0 else ():
-                part = max(np.abs(np.linalg.norm(q[a] - q[b], axis=1) - np.linalg.norm(p[a] - p[b], axis=1)).max() for q in (pack.posed(k, r) for r in rows))
+                part = max(np.abs(np.linalg.norm(q[a] - q[b], axis=1) - np.linalg.norm(rest[a] - rest[b], axis=1)).max() for q in (pack.posed(k, r) for r in rows))
                 say(f"{rider} leaves its seat in the {name}", f"{part:.2f}", part < 0.7)
             if k == 0:
                 # The driver's knees are behind the ears: an ear may lie against a leg, but not go into it.
@@ -235,7 +243,7 @@ def main(folder):
                         say(f"{foot} slides in the strike", f"{slide:.3f}", slide < .06)
                     else:
                         # The walk still uses the original stride and supporting feet.
-                        stance = p if name == "march" else rest
+                        stance = mesh if name == "march" else rest
                         up[foot] = np.linalg.norm(contact - stance[mine], axis=2).max(axis=1) > .05
                 most = sum(up.values()).max()
                 say(f"feet in the air at once in the {name}", most, most <= {"march": 2, "strike": 2, "idle": 0}[name])
