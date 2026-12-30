@@ -317,11 +317,34 @@ fn abroad_sends_a_unit_into_an_open_border() {
     v.diplomacy.open_borders.push((v.team, TeamId(2)));
     let mut p = hard(&v);
     assert!(p.wants_friends());
-    p.mission_troops(&[&v.units[1]]);
+    p.send_abroad();
     assert!(p.orders.contains(&Order::MoveUnit {
         unit: UnitId(2),
         to: target
     }));
+}
+
+/// The AI's Scout goes before a soldier, and the city's only defender never goes.
+#[test]
+fn abroad_prefers_a_scout_and_leaves_a_threatened_city_its_defender() {
+    let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
+    let i = v.index(off(8, 3)).unwrap();
+    v.tiles[i].owner = Some(ENEMY);
+    v.diplomacy.open_borders.push((v.team, TeamId(2)));
+    let sent = |v: &PlayerView| {
+        let mut p = hard(v);
+        p.send_abroad();
+        p.posted_abroad.iter().copied().collect::<Vec<_>>()
+    };
+    let mut scouted = v.clone();
+    let mut scout = v.units[1].clone();
+    (scout.id, scout.kind) = (UnitId(77), UnitKind::Scout);
+    scout.pos = v.cities[0].pos.neighbors()[3];
+    scouted.units.push(scout);
+    assert_eq!(sent(&scouted), [UnitId(77)]);
+    let mut p = hard(&v);
+    p.ctx.threat.fill(500);
+    assert!(p.last_defender(&v.units[0]));
 }
 
 #[test]
@@ -622,14 +645,14 @@ fn abroad_keeps_arrivals_until_the_counter_finishes() {
     v.tiles[i].owner = Some(ENEMY);
     v.diplomacy.open_borders.push((v.team, TeamId(2)));
     let mut p = hard(&v);
-    p.mission_troops(&[&v.units[1]]);
+    p.send_abroad();
     assert!(p.has_acted(UnitId(2)));
     assert!(!p.orders.iter().any(|o| matches!(o, Order::MoveUnit { .. })));
     for d in &mut v.missions[0].deeds {
         d.done = true;
     }
     let mut p = hard(&v);
-    p.mission_troops(&[&v.units[1]]);
+    p.send_abroad();
     assert!(!p.has_acted(UnitId(2)));
 }
 

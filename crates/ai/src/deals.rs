@@ -9221,6 +9221,28 @@ mod tests {
                 )),
                 "{label} must still send OpenBorders immediately on a non-retry turn"
             );
+
+            // It pays for the passage while it has no partner, and only then: an empire that
+            // gains nothing from ours refuses a free offer.
+            v.economy.gold = 200;
+            let terms = |v: &PlayerView, difficulty| {
+                let mut p = hard_planner(v, faction);
+                p.difficulty = difficulty;
+                p.offer_terms(TeamId(1), TreatyKind::OpenBorders)
+            };
+            for difficulty in [
+                legatum_core::AiDifficulty::Easy,
+                legatum_core::AiDifficulty::Normal,
+                legatum_core::AiDifficulty::Hard,
+            ] {
+                assert_eq!(terms(&v, difficulty), (PASSAGE_GOLD, 0), "{label}");
+            }
+            let mut poor = v.clone();
+            poor.economy.gold = PASSAGE_GOLD - 1;
+            assert_eq!(terms(&poor, legatum_core::AiDifficulty::Normal), (0, 0));
+            let mut idle = v.clone();
+            idle.missions.clear();
+            assert_eq!(terms(&idle, legatum_core::AiDifficulty::Normal), (0, 0));
         }
     }
 
