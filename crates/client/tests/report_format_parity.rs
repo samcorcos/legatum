@@ -2957,6 +2957,49 @@ fn city_sacks_and_gradual_razing() {
         .text,
         "You razed at this tile and gained 30 Gold"
     );
+    for (event, suffix) in [
+        (
+            Event::CityRazeTick {
+                city,
+                owner: PlayerId(0),
+                from: PlayerId(2),
+                at: hex(2, 2),
+                population_left: 2,
+                gold: 0,
+                food: Some(10),
+            },
+            "(+10 Food)",
+        ),
+        (
+            Event::CityRazed {
+                city,
+                from: PlayerId(2),
+                by: PlayerId(0),
+                at: hex(2, 2),
+                original_capital: false,
+                sack_gold: None,
+                camp: None,
+                ordered: true,
+                bombed: false,
+                food: Some(10),
+            },
+            "and gained 10 Food",
+        ),
+        (
+            Event::CityCaptured {
+                city,
+                from: PlayerId(2),
+                to: PlayerId(0),
+                bounty: None,
+                food: Some(80),
+            },
+            "and gained 80 Food",
+        ),
+    ] {
+        let line = format_one(&v, event);
+        assert!(line.text.ends_with(suffix), "{}", line.text);
+        assert!(!line.text.contains("Gold"));
+    }
     let tick_own = format_one(
         &v,
         Event::CityRazeTick {

@@ -3755,7 +3755,7 @@ fn build_player_view(
             observed.revenue_office_upkeep_savings = (c.owner == me)
                 .then(|| economy::revenue_office_upkeep_savings(state, c))
                 .filter(|savings| *savings > 0);
-            add_city_facts(state, me, c, vis, &mut observed);
+            add_city_facts(state, c, vis, &mut observed);
             observed
         })
         .collect();
@@ -4106,13 +4106,7 @@ fn knows(state: &GameState, team: TeamId, other: TeamId) -> bool {
 /// The facts about a city that the player's view and the observer's both show, `visible` or
 /// remembered: its Great Works, who founded it, the Walls and wonder it is building, and what
 /// taking it from Switzerland pays `me`.
-fn add_city_facts(
-    state: &GameState,
-    me: PlayerId,
-    c: &City,
-    visible: bool,
-    observed: &mut CityView,
-) {
+fn add_city_facts(state: &GameState, c: &City, visible: bool, observed: &mut CityView) {
     observed.great_works = c
         .buildings
         .iter()
@@ -4281,7 +4275,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                 state.era_of(c.owner),
             );
             observed.walls_breached = c.walls_breached_by.is_some();
-            add_city_facts(state, perspective, c, true, &mut observed);
+            add_city_facts(state, c, true, &mut observed);
             observed
         })
         .collect();

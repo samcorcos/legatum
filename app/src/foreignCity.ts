@@ -53,8 +53,8 @@ export function celticCapture(view: PlayerView, city: Pick<CityView, 'owner' | '
 export const OWN_BOUNTY_SHOWN = 25;
 
 /**
- * About how much Gold a captor takes with this city (core `capture_bounty`: a Switzerland city pays from its
- * treasury), or null: none, out of sight, an owner you have not met (only a Swiss city pays, so it would name them), a viewer with no Gold, or your own city's bounty too small to defend over.
+ * The capture reward in Gold, or Food for Inca displays that support it (core `capture_bounty`: a Switzerland city pays from its
+ * treasury), or null: none, out of sight, an owner you have not met (only a Swiss city pays, so it would name them), a Gold-only display for the Inca, or your own city's bounty too small to defend over.
  */
 export function captureBounty(view: PlayerView, city: Pick<CityView, 'owner' | 'visible' | 'capture_bounty'>, showFood = false): number | null {
   if ((!showFood && isNoGoldPlayer(view)) || !city.visible || unmetPlayer(view, city.owner) || city.capture_bounty === undefined || city.capture_bounty === null) return null;

@@ -1336,8 +1336,6 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 format!(" (+{healed} health)")
             } else if *gold > 0 {
                 format!(" (+{gold} Gold)")
-            } else if let Some(f) = food {
-                format!(" (+{f} Food)")
             } else {
                 food.as_ref()
                     .map(|f| format!(" ({})", ctx.food_gain(f)))

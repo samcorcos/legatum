@@ -1033,6 +1033,20 @@ describe('razed cities in the report', () => {
     expect(formatEvent(event, ctx).text).toContain("sacked Hollow Crown's city at this tile and carried off 175 Gold");
   });
 
+  it('reports Inca Food for each raze tick and a Swiss capture', () => {
+    const at = { q: 2, r: 2 };
+    const cases: [Event, string][] = [
+      [{ type: 'CityRazeTick', city: 1, owner: 0, from: 2, at, population_left: 2, food: 10 }, '(+10 Food)'],
+      [{ type: 'CityRazed', city: 1, from: 2, by: 0, at, ordered: true, food: 10 }, 'and gained 10 Food'],
+      [{ type: 'CityCaptured', city: 1, from: 2, to: 0, food: 80 }, 'and gained 80 Food'],
+    ];
+    for (const [event, reward] of cases) {
+      const line = formatEvent(event, ctx);
+      expect(line.text).toContain(reward);
+      expect(line.text).not.toContain('Gold');
+    }
+  });
+
   it('reports an ordered raze and its private Gold without calling it a Celtic sack', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 30, ordered: true };
     expect(formatEvent(event, ctx).text).toBe('You razed at this tile and gained 30 Gold');
