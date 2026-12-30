@@ -321,8 +321,11 @@ fn hard_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
         set_relation(&mut s, 0, 2, RelationState::War, 1);
         set_relation(&mut s, 1, 2, RelationState::War, 1);
         if on_frontline {
-            // Visible non-Scout combat unit of Team 1 pressing leader Team 2's city h(24, 15).
+            // Visible non-Scout combat unit of Team 1 pressing leader Team 2's city h(24, 15),
+            // observed by a Sparta Scout.
+            spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(21, 15));
             spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(22, 15));
+            visibility::update_explored(&mut s);
             visibility::reveal_all_to_team(&mut s, PlayerId(0));
         }
         let mut v = view_with(

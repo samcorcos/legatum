@@ -6680,6 +6680,12 @@ mod tests {
         // ranks first in the control.
         spawn_unit(
             &mut s,
+            PlayerId(0),
+            UnitKind::Scout,
+            Hex::new(p3_pos.q - 3, p3_pos.r),
+        );
+        spawn_unit(
+            &mut s,
             PlayerId(1),
             UnitKind::Spearman,
             Hex::new(p3_pos.q - 2, p3_pos.r),
@@ -6690,6 +6696,7 @@ mod tests {
             UnitKind::Spearman,
             Hex::new(p3_pos.q - 2, p3_pos.r + 1),
         );
+        visibility::update_explored(&mut s);
         visibility::reveal_all_to_team(&mut s, p0);
         s.players[1].gold = 100;
         s.players[2].gold = 150;
@@ -8815,13 +8822,21 @@ mod tests {
     fn coalition_gift_caps_at_half_the_public_gold_gap() {
         let mut s = three_player_state(false);
         s.turn = GIFT_EVERY_TURNS * 4;
-        // Put a visible frontline Spearman for Team 1 near leader Team 2's city (24, 15).
+        // Put a visible frontline Spearman for Team 1 near leader Team 2's city (24, 15),
+        // observed by a P0 Scout so Team 1 has visible frontline pressure.
+        spawn_unit(
+            &mut s,
+            PlayerId(0),
+            UnitKind::Scout,
+            Hex::from_offset(21, 15),
+        );
         spawn_unit(
             &mut s,
             PlayerId(1),
             UnitKind::Spearman,
             Hex::from_offset(22, 15),
         );
+        visibility::update_explored(&mut s);
         visibility::reveal_all_to_team(&mut s, PlayerId(0));
         for r in &mut s.diplomacy.as_mut().unwrap().relations {
             if r.between(TeamId(0), TeamId(2)) || r.between(TeamId(1), TeamId(2)) {
@@ -9628,7 +9643,7 @@ mod tests {
             &mut s_force,
             PlayerId(1),
             UnitKind::Spearman,
-            Hex::from_offset(9, 5), // dist 5 from (4, 6)
+            Hex::from_offset(8, 5), // dist 5 from (4, 6)
         );
         visibility::update_explored(&mut s_force);
         let mut v_force = player_view(&s_force, PlayerId(0));
@@ -9706,9 +9721,10 @@ mod tests {
             &mut s_ours,
             PlayerId(0),
             UnitKind::Spearman,
-            Hex::from_offset(22, 15), // inside enemy's CITY_SIGHT
+            Hex::from_offset(21, 15), // dist 3: inside enemy CITY_SIGHT (3), outside <=2 siege veto
         );
         visibility::update_explored(&mut s_ours);
+        visibility::reveal_all_to_team(&mut s_ours, PlayerId(0));
         let mut v_ours_lose = player_view(&s_ours, PlayerId(0));
         v_ours_lose.players[0].army = 40;
         v_ours_lose.players[1].army = 100;
@@ -9888,7 +9904,7 @@ mod tests {
             .values_mut()
             .filter(|c| c.pos == Hex::from_offset(4, 6))
         {
-            c.hp = c.max_hp / 2;
+            c.hp = legatum_core::data::CITY_HP / 2;
         }
         visibility::update_explored(&mut s_dmg);
         assert!(planner(&make_view(&s_dmg)).borders_threat(TeamId(1), Threat::End));
