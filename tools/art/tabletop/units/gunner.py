@@ -18,10 +18,10 @@ from guns import T, ease, stone
 sys.path.insert(0, str(G.HERE.parent))
 import idle  # noqa: E402
 
-SHEET = (1792, 1664)
-KIT = (0, 1024)  # where the gun's own part of the sheet starts
+SHEET = (1024, 1024)
+KIT = (0, 384)  # where the gun's own part of the sheet starts
 # The gunner's parts of the old sheet, one for each copy, and where they lie on this one: left, top, side.
-MOVED = (((1024, 0, 1024), (0, 0)), ((0, 1024, 768), (1024, 0)), ((1536, 1024, 256), (1024, 768)))
+MOVED = (((1024, 0, 1024), (0, 0), 384), ((0, 1024, 768), (384, 0), 384), ((1536, 1024, 256), (768, 0), 256))
 SMALL = 0.79
 FROM, STANDS = np.array([-8.4, -8.0, G.STONE]), np.array([-9.6, -7.6, G.STONE])
 LONGER = 1.12  # the rammer reaches down the whole bore
@@ -200,8 +200,8 @@ def played(keys, t):
 
 # At the shot: he leans out clear of the wheel and turns his face from the vent, takes the blast, straightens, and brings the sponge down
 # towards the muzzle, ready for the next round.
-CLEAR = dict(at=(-1.7, 0.4, -1.5), hips=(2, -5, 5), chest=(10, -9, 10), head=(10, -4, 6), grip=(-11.6, -2.6, 18.8), shaft=(-0.52, 0.10, 1))
-BLAST = dict(at=(-2.3, -0.2, -1.9), hips=(1, -7, 8), chest=(14, -13, 14), head=(16, -6, 12), grip=(-12.6, -3.0, 17.9), shaft=(-0.64, 0.0, 1))
+CLEAR = dict(at=(-1.7, 0.4, -1.5), hips=(2, -5, 5), chest=(10, -9, 10), head=(10, -4, 6), grip=(-14.6, -7, 19), shaft=(-0.52, -0.02, 1))
+BLAST = dict(at=(-2.3, -0.2, -1.9), hips=(1, -7, 8), chest=(14, -13, 14), head=(16, -6, 12), grip=(-15.6, -7.4, 18.1), shaft=(-0.64, -0.12, 1))
 UP = dict(at=(-0.6, 0.8, -0.7), hips=(0, -2, 0), chest=(2, -3, 0), head=(-4, 0, -44), grip=(-9.8, -1.9, 19.9), shaft=(-0.40, 0.22, 1))
 READY = dict(at=(0.5, 1.9, -1.1), hips=(-2, 1, -8), chest=(-7, 2, -10), head=(2, 0, -44), grip=(-9.0, -0.4, 18.4), shaft=(-0.22, 0.80, 0.70))
 DRILL = [(0, {}), (0.12, dict(REST, at=(0.4, 1.3, -0.5), head=(-3, 0, -56))), (0.28, CLEAR), (0.35, CLEAR), (0.42, BLAST), (0.50, BLAST), (0.68, UP), (0.84, READY), (1, {})]
@@ -215,13 +215,17 @@ def marching(t):
         w = min(max(((t - start) % 1) / 0.44, 0), 1)
         lift[s] = math.sin(math.pi * w) ** 1.5 if w < 1 else 0
         base = REST[f"foot_{s}"]
-        row[f"foot_{s}"] = (base[0], base[1] + 1.6 * lift[s], base[2] + 3.4 * lift[s], -20 * lift[s] * math.cos(math.pi * w) - 6 * lift[s], 0, 0)
-    sway = lift["r"] - lift["l"]
-    row["at"] = np.array(REST["at"]) + [0.45 * -sway, 0.3, 0.35 * (lift["l"] + lift["r"]) - 0.2]
-    row["hips"] = (0, 2.0 * sway, -4 - 4 * sway)
-    row["chest"] = (-3, -2.0 * sway - 1, -4 + 5 * sway)
-    row["grip"] = np.array(REST["grip"]) + [0.2 * -sway, 0.25, 0.4 * (lift["l"] + lift["r"]) + 0.3]
-    row["shaft"] = (-0.34 + 0.03 * sway, 0.12, 1)
+        # His right boot starts almost four units behind the left. Let it pass the other boot at the top of the step.
+        reach = 2 if s == "l" else 5.6
+        row[f"foot_{s}"] = (base[0], base[1] + reach * lift[s], base[2] + 3.8 * lift[s], -20 * lift[s] * math.cos(math.pi * w) - 6 * lift[s], 0, 0)
+    sway, rise = lift["r"] - lift["l"], lift["r"] + lift["l"]
+    # Shift onto the supporting leg and counter the turn of the hips with his shoulders and rammer.
+    row["at"] = np.array(REST["at"]) + [0.6 * sway, 0.3, 0.9 * rise - 0.65]
+    row["hips"] = (0, 2 * sway, -4 - 7 * sway)
+    row["chest"] = (-6 + 2 * rise, -2 * sway - 1, -4 + 12 * sway)
+    row["head"] = (2 - 3 * rise, 0, -64 - 4 * sway)
+    row["grip"] = np.array(REST["grip"]) + [0.6 * sway, 0.7 - 0.65 * sway, rise - 0.2]
+    row["shaft"] = (-0.34 + 0.06 * sway, 0.2 - 0.1 * sway, 1)
     return REST | row
 
 
@@ -236,18 +240,19 @@ def standing(t):
                        shaft=(-0.34 + 0.012 * w(1, 0.2), 0.10 + 0.010 * breath, 1))
 
 
-# Hit: he is thrown back, his knees give, he sits down hard and lies back. The rammer leaves his left hand first and rolls away.
+# He reels, drops to his knees and folds over beside the trail. The rammer falls lengthwise outside him.
 STRUCK = dict(at=(-0.6, -1.0, -0.9), hips=(9, -2, 4), chest=(16, -6, 10), head=(14, 0, -10), grip=(-10.0, -1.4, 20.5), shaft=(-0.45, 0.25, 1),
               free_l=(1, -3.2, -2.6, 23.5))
-BUCKLED = dict(at=(-1.6, -3.6, -6.2), hips=(28, -5, 8), chest=(10, -8, 12), head=(-12, 0, 4), grip=(-15.0, -1.5, 15.0), shaft=(-0.9, 0.5, 0.7),
-               free_l=(1, -2.6, -6.4, 17.0), free_r=(0.5, -14.5, -5.0, 16.5))
-SAT = dict(at=(-2.0, -6.4, -9.4), hips=(52, -6, 10), chest=(18, -8, 12), head=(6, 0, 10), grip=(-19.0, -1.2, 7.0), shaft=(-0.8, 0.9, 0.18),
-           foot_l=(-0.4, 1.4, 0.1, 14, 0, -6), foot_r=(-0.8, 3.4, 0.1, 10, 0, 14), free_l=(1, -1.6, -12.4, 9.0), free_r=(1, -16.6, -12.0, 9.5))
-LYING = dict(at=(-2.2, -7.2, -10.1), hips=(80, -4, 10), chest=(12, -4, 10), head=(-6, 0, 26), grip=(-20.0, -1.0, 3.6), shaft=(-0.70, 1.0, 0.0),
-             foot_l=(-0.6, 2.4, 0.1, 18, 0, -8), foot_r=(-1.2, 3.4, 0.2, 12, 0, 20), free_l=(1, -1.6, -16.4, 4.0), free_r=(1, -17.0, -17.2, 4.0))
-for fallen in (BUCKLED, SAT, LYING):
+BUCKLED = dict(at=(-1.5, -2.1, -5.0), hips=(12, -5, 6), chest=(-15, -8, 8), head=(-18, 0, 4), grip=(-15.0, -1.5, 15.0), shaft=(-0.5, 0.8, 0.7),
+               free_l=(1, -4.4, -4.2, 15.0), free_r=(0.5, -14.5, -5.0, 15.5))
+KNEEL = dict(at=(-1.5, -2.8, -6.0), knees=(1, 0.5, 0.9), hips=(4, -6, 4), chest=(-35, 3, 5), head=(-16, 0, 4), grip=(-17.0, -0.8, 7.0), shaft=(0.02, 1.0, 0.18),
+             foot_l=(-0.4, -1.2, 1.65, -32, 0, -6), foot_r=(-0.8, 0.8, 0.5, -30, 0, 14), free_l=(1, -4.6, -1.4, 7.0), free_r=(1, -15.6, -4, 6.5))
+DOWN = dict(at=(-2.45, -2.4, -8.8), hips=(-77, -8, 6), chest=(-14, -3, 27), head=(0, 0, -12), grip=(-16.5, 2.1, 4.0), shaft=(-0.17, 1, 0),
+            foot_l=(0, -8, 1.8, -70, 0, -6), foot_r=(1, -2.8, -0.1, -80, 0, 14), knees=(1, 0.2, 0.28),
+            free_l=(1, -5.7, -0.4, 5.1), free_r=(1, -15, -2.8, 5.4), elbow_l=(0.8, -0.3, -0.1))
+for fallen in (BUCKLED, KNEEL):
     fallen["elbow_l"] = (0.8, -0.5, 0)
-END = [(0, {}), (0.16, STRUCK), (0.42, BUCKLED), (0.64, SAT), (0.84, LYING), (1, LYING)]
+END = [(0, {}), (0.13, STRUCK), (0.29, BUCKLED), (0.4, KNEEL), (0.68, DOWN), (1, DOWN)]
 
 
 def hands(fig, v, hold, f):
@@ -307,7 +312,8 @@ def plain_red(sheet, box):
 def longer(fig, v, hold):
     on = hold["b"][:, 0] == SHAFT
     p = v["p"][on].astype(float)
-    v["p"][on] = p + np.outer((p - fig.grip) @ fig.along, fig.along) * (LONGER - 1)
+    # Move the shaft through his grip so that its lower end clears the stone.
+    v["p"][on] = p + np.outer((p - fig.grip) @ fig.along * (LONGER - 1) + 4.75, fig.along)
 
 
 def skinned(rows, v, hold):
@@ -323,8 +329,7 @@ def whole(m):
     return np.concatenate([m, np.tile([[[0, 0, 0, 1.0]]], (len(m), 1, 1))], 1)
 
 
-def level(fig, k, g, rest, old):
-    """One copy: the stone, the gunner in his new stance, and the gun."""
+def soldier(fig, k, rest, old):
     (a, n), (b, m) = fig.levels[k]["corners"], fig.levels[k]["indices"]
     v, hold, f = fig.v[a:a + n].copy(), fig.hold[a:a + n].copy(), fig.f[b:b + m].reshape(-1, 3).astype(int)
     f = f[(hold["b"][f, 0] >= 3).all(1)]
@@ -337,11 +342,28 @@ def level(fig, k, g, rest, old):
         v, hold, f = epaulettes(fig, v, hold, f, k == 0, plain_red(old, MOVED[k][0]))
     skinned(rest, v, hold)
     v["p"] = (v["p"] - FROM) * SMALL + STANDS
-    (x, y, side), to = MOVED[k]
+    (x, y, side), to, size = MOVED[k]
     was = v["uv"] / 65535 * (2048, 1792)
     assert ((was > np.array([x, y]) - 1) & (was < np.array([x, y]) + side + 1)).all()
-    v["uv"] = np.round((was - (x, y) + to) / SHEET * 65535)
-    # His stone comes with the gun's part of the sheet.
+    v["uv"] = np.round(((was - (x, y)) * size / side + to) / SHEET * 65535)
+    # The uniform, boots and trousers are separate shells. Keep each whole, including the corners shared by two bones.
+    part = pieces(v["p"], f)
+    detail = np.isin(hold["b"][:, 0], [7, 8, 9, 10, 11, 15, 16, 17, SHAFT])
+    keep = np.isin(part[f[:, 0]], part[detail])
+    return v, hold, f, keep
+
+
+def level(fig, k, g, men):
+    """Keep the face, arms, hands and rammer. Borrow the uniform and legs from the next copy down."""
+    vs, hs, fs = [], [], []
+    for copy, detail in ((k, True), (min(k + 1, 2), False)):
+        v, hold, f, keep = men[copy]
+        faces = f[keep == detail]
+        used = np.unique(faces)
+        fs.append(np.searchsorted(used, faces) + sum(map(len, vs)))
+        vs.append(v[used])
+        hs.append(hold[used])
+    v, hold, f = map(np.concatenate, (vs, hs, fs))
     bottom, faces = stone(fig.listed, "gun", k)
     bottom["uv"] = np.round((bottom["uv"] / 65535 * (2048, 1792) - (1280, 1280) + (768, KIT[1])) / SHEET * 65535)
     base, order = np.concatenate([bottom, v]), np.concatenate([faces, f + len(bottom)])
@@ -358,7 +380,7 @@ def moved(rows, back):
     return (small @ whole(rows) @ back @ big)[:, :3]
 
 
-MARCH, STRIKE, FALL, IDLE = 48, 64, 45, 24
+MARCH, STRIKE, FALL, IDLE = 24, 41, 45, 14
 SHIFT = 0.27  # metres the gun runs back
 
 
@@ -371,20 +393,49 @@ def runs(t):
     return 1 - ease((t - 0.30) / 0.33)
 
 
+def broken_wheel(k, axle, r, tail, trunnion):
+    """The linchpin breaks. The wheel rolls off the stone and topples as the bare axle comes down."""
+    foot = np.array([0.76 * k, axle[1], G.STONE])
+    edge = foot * [-1, 1, 1]
+    line = foot - (tail - [0.30 * k, 0, 0])
+    line /= np.linalg.norm(line)
+    # Tip about the sound wheel and the trail until the broken end of the axle is just above the stone.
+    tilt = math.degrees(math.asin((r - 0.13 * k) / (1.84 * k * line[1])))
+    for i in range(FALL):
+        t = i / (FALL - 1)
+        up = 3.2 * math.sin(math.pi * min(t / 0.34, 1))
+        down = ease((t - 0.16) / 0.30) - 0.10 * math.sin(math.pi * min(max((t - 0.46) / 0.16, 0), 1))
+        roll = G.tipped(line, -tilt * down)
+        body = G.after(np.column_stack([roll, foot - roll @ foot + [0, 0, 0.12 * down]]), G.about_x(up + 0.44 * down, tail))
+        fall = ease((t - 0.20) / 0.36) ** 1.3 - 0.07 * math.sin(math.pi * min(max((t - 0.56) / 0.18, 0), 1))
+        barrel = G.after(body, G.about_x(-(G.PARTS["gun"]["elevation"] + 6) * fall, trunnion))
+        # As the rim clears the edge, the wheel drops to the grass. The long nave props it up on its side.
+        go = 1 - (1 - min(max((t - 0.08) / 0.72, 0), 1)) ** 2
+        lean = 90 * ease((t - 0.30) / 0.55) ** 1.4
+        spin = G.about_x(-math.degrees(0.98 * k * go / r), axle)
+        tip = T.turned(1, -lean)
+        sine, cosine = -tip[0, 2], tip[2, 2]
+        height = max(0.046 * k * sine, 0.245 * k * sine - 0.65 * k * cosine)
+        drop = (G.STONE - 0.25) * ease((t - 0.52) / 0.19)
+        away = np.array([-0.45 * k * go, 0.98 * k * go, height + 0.02 * go - drop])
+        wheel = G.after(np.column_stack([tip, edge + away - tip @ edge]), spin)
+        yield body, barrel, wheel
+
+
 def cannon():
     fig = Figure()
-    guns = [G.cannon(k) for k in (2, 1, 0)]
-    near = guns[0]
+    near, small = G.cannon(True), G.cannon(False)
     near.measure()
     rest = fig.pose(REST)
     back = np.linalg.inv(whole(rest))
     back[[0, 1, 2, 22, 23]] = np.eye(4)
     old = Image.open(BytesIO(G.source("gun", "paint.webp"))).convert("RGB")
-    parts = [level(fig, k, g, rest, old) for k, g in enumerate(guns)]
+    men = [soldier(fig, k, rest, old) for k in range(3)]
+    parts = [level(fig, k, g, men) for k, g in enumerate((near, small, small))]
     ground = np.asarray(old.crop((1280, 1280, 1536, 1536)), float)
     sheet = Image.new("RGB", SHEET, (124, 116, 100))
-    for (x, y, side), to in MOVED:
-        sheet.paste(old.crop((x, y, x + side, y + side)), to)
+    for (x, y, side), to, size in MOVED:
+        sheet.paste(old.crop((x, y, x + side, y + side)).resize((size, size), Image.Resampling.LANCZOS), to)
     sheet.paste(Image.fromarray((G.paint("gun", ground, near, None) + 0.5).astype("u1")), KIT)
     out = BytesIO()
     sheet.save(out, "WEBP", quality=G.QUALITY["gun"], method=6)
@@ -413,9 +464,9 @@ def cannon():
         body = G.after(go, G.about_x(hop, tail))
         wheel = G.after(body, G.about_x(-math.degrees(far / r), axle))
         put(played(DRILL, t), body, (wheel, wheel))
-    lost = G.lost("gun", near, k, axle, r, tail, trunnion, near.turn[:, 2])
-    for i, (_, body, _, barrel, left, right) in enumerate(lost):
-        put(played(END, i / (FALL - 1)), body, (left, right), barrel)
+    lost = broken_wheel(k, axle, r, tail, trunnion)
+    for i, (body, barrel, right) in enumerate(lost):
+        put(played(END, i / (FALL - 1)), body, (body, right), barrel)
     for i in range(IDLE):
         put(standing(i / IDLE))
         rows[-1][list(HANDS.values())] = rows[-1][SHAFT]
@@ -431,4 +482,9 @@ def cannon():
                               ("fall", FALL, dict(seconds=0.7)), ("idle", IDLE, dict(loop=True, seconds=7.0))):
         listed["clips"][name] = {"first": first, "count": count, **more}
         first += count
-    return parts, out.getvalue(), np.round(np.stack(rows), 5).astype("<f4"), listed
+    poses = np.round(np.stack(rows), 5).astype("<f4")
+    for v, _, hold in parts:
+        shaft = v["p"][hold["b"][:, 0] == SHAFT]
+        up = poses[:, SHAFT, 2]
+        assert (up[:, :3] @ shaft.T + up[:, 3:]).min() >= G.STONE, "rammer through stone"
+    return parts, out.getvalue(), poses, listed
