@@ -1090,30 +1090,24 @@ pub struct CityDetail {
     /// growth notice can name what the new population unlocked.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub population_unlocks: Vec<PopulationUnlock>,
-    /// Provinces (#3333): conquest disposition of this city (omitted when Annexed).
-    #[serde(
-        default,
-        skip_serializing_if = "crate::provinces::CityDisposition::is_annexed"
-    )]
-    pub disposition: crate::provinces::CityDisposition,
-    /// Provinces (#3333): true when this city is an active provincial Seat.
+    /// Held in a limited war, not owned (`limited_wars::is_occupied`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub province_seat: bool,
+    pub occupied: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colony: bool,
-    /// Provinces (#3333): the governing provincial Seat for this member city, if any.
+    /// Provinces: the province this city is in (`Province::id`). None in a city run by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub province_of: Option<CityId>,
-    /// Provinces (#3333): opt-in manual production override for a province member city.
+    pub province: Option<u32>,
+    /// Provinces: the governor picked the active build, so it is built with the boost.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub province_manual_override: bool,
-    /// Provinces (#3333): remaining paid Production to match the nearest Seat's Pattern.
+    pub governed: bool,
+    /// Provinces: what the governor builds after the active item if nobody orders anything. Only
+    /// in a person's own full view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub annex_remaining_production: Option<i32>,
-    /// Provinces (#3333): standing programmes under which core's scheduler will pick a legal paid
-    /// build on this idle member city (`provinces::scheduled_programmes_for_city`). Omitted when empty.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub province_scheduled_programmes: Vec<crate::provinces::ProvinceProgramme>,
+    pub governor_next: Option<ProductionItem>,
+    /// Provinces: the governor asks whether to build a Forge here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asks_forge: bool,
 }
 
 /// A tile a city can buy, with its ring and price.
@@ -1817,10 +1811,12 @@ pub struct PlayerView {
     /// Only this player's failed founding locations; no enemy city or rejection reason.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
-    /// Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and
-    /// catch-up Production forecasts. Empty when `provinces` is off or no Seats exist.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub provinces: Vec<crate::provinces::ProvinceView>,
+    /// Provinces (Beta): the viewer's own hand-run cities and provinces.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::provinces::ProvincesView::is_empty"
+    )]
+    pub provinces: crate::provinces::ProvincesView,
     /// Explored, otherwise-foundable tiles inside the real founding gap of any city. Only the blocked tile is exposed;
     /// a city on unexplored land contributes no identity, owner or center position to the view.
     #[serde(default, skip_serializing_if = "shared_set_is_empty")]
@@ -2110,7 +2106,7 @@ impl PlayerView {
             units: Shared::from(units),
             cities: Shared::from(cities),
             failed_city_sites: BTreeSet::new(),
-            provinces: Vec::new(),
+            provinces: Default::default(),
             city_gap_blocked: Shared::default(),
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -3178,19 +3174,12 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         walls_repair_blocked: false,
         attacked_last_turn: false,
         population_unlocks: Vec::new(),
-        disposition: if crate::limited_wars::is_occupied(state, c) {
-            crate::provinces::CityDisposition::Occupied
-        } else if crate::provinces::enabled(state) {
-            c.disposition
-        } else {
-            crate::provinces::CityDisposition::Annexed
-        },
-        province_seat: crate::provinces::enabled(state) && c.province_seat,
+        occupied: crate::limited_wars::is_occupied(state, c),
         colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
-        province_of: crate::provinces::governing_seat(state, c),
-        province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
-        annex_remaining_production: None,
-        province_scheduled_programmes: Vec::new(),
+        province: crate::provinces::province_of(state, c).map(|p| p.id),
+        governed: crate::provinces::boosted(c, c.producing),
+        governor_next: None,
+        asks_forge: false,
     }
 }
 
@@ -3778,7 +3767,7 @@ fn build_player_view(
             units,
             cities: cities.into(),
             failed_city_sites: Default::default(),
-            provinces: Vec::new(),
+            provinces: Default::default(),
             city_gap_blocked,
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -4012,7 +4001,7 @@ fn build_player_view(
         units,
         cities: cities.into(),
         failed_city_sites: player.failed_city_sites.clone(),
-        provinces: crate::provinces::views(state, me),
+        provinces: crate::provinces::view(state, me),
         city_gap_blocked,
         observed_threats: visibility::threat_observations(state, me, visible),
         barbarian_camps: state
@@ -4712,7 +4701,7 @@ fn city_detail(
     let idle_production_cap = crate::rules::cities::bank_cap(state, c);
     let idle_production_waste = if c.producing.is_none()
         && c.resistance == 0
-        && !crate::provinces::is_unannexed_outpost(state, c)
+        && !crate::limited_wars::is_occupied(state, c)
     {
         ((production - corridor_out).max(0) - (idle_production_cap - c.production_stored).max(0))
             .max(0)
@@ -5100,7 +5089,7 @@ fn city_detail(
         growth_breakdown,
         turns_to_grow: if c.resistance > 0
             || c.razing
-            || crate::provinces::is_unannexed_outpost(state, c)
+            || crate::limited_wars::is_occupied(state, c)
             || c.producing
                 .is_some_and(|item| crate::rules::cities::egypt_building(state, c, item))
                 && economy::production_blocker(state, c, c.producing.expect("checked"), false)
@@ -5182,7 +5171,7 @@ fn city_detail(
         resistance: c.resistance,
         turns_to_starve: (!c.razing
             && c.resistance == 0
-            && !crate::provinces::is_unannexed_outpost(state, c)
+            && !crate::limited_wars::is_occupied(state, c)
             && surplus < 0
             && c.population > 1)
             .then(|| c.food_stored / -surplus + 1),
@@ -5212,19 +5201,14 @@ fn city_detail(
             && c.walls_damage > 0
             && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
         population_unlocks,
-        disposition: if crate::limited_wars::is_occupied(state, c) {
-            crate::provinces::CityDisposition::Occupied
-        } else if crate::provinces::enabled(state) {
-            c.disposition
-        } else {
-            crate::provinces::CityDisposition::Annexed
-        },
-        province_seat: crate::provinces::enabled(state) && c.province_seat,
+        occupied: crate::limited_wars::is_occupied(state, c),
         colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
-        province_of: crate::provinces::governing_seat(state, c),
-        province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
-        annex_remaining_production: crate::provinces::annex_remaining_production(state, c),
-        province_scheduled_programmes: crate::provinces::scheduled_programmes_for_city(state, c),
+        province: crate::provinces::province_of(state, c).map(|p| p.id),
+        governed: crate::provinces::boosted(c, c.producing),
+        governor_next: crate::provinces::province_of(state, c)
+            .filter(|_| state.player(c.owner).is_human)
+            .and_then(|p| crate::governor::choose(state, c, p.focus, c.producing, Some(supply))),
+        asks_forge: crate::provinces::asks_forge(state, c, Some(supply)),
         yields,
     }
 }

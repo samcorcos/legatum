@@ -450,13 +450,13 @@ pub fn city_has_working_forge(state: &GameState, city: &City) -> bool {
 /// Whether `city` currently operates a working `MunitionsWorks`.
 pub fn city_has_working_munitions_works(state: &GameState, city: &City) -> bool {
     city.resistance == 0
-        && !crate::provinces::buildings_dormant(state, city)
+        && !crate::limited_wars::is_occupied(state, city)
         && city.buildings.has_building(BuildingKind::MunitionsWorks)
 }
 
 pub fn city_has_working_chip_fab(state: &GameState, city: &City) -> bool {
     city.resistance == 0
-        && !crate::provinces::buildings_dormant(state, city)
+        && !crate::limited_wars::is_occupied(state, city)
         && city.buildings.has_building(BuildingKind::ChipFab)
 }
 
@@ -701,7 +701,7 @@ pub(crate) fn supply_summary_with_raw(
     let mut direct_niter_used = 0i32;
 
     for c in state.cities_of(player) {
-        if !crate::provinces::buildings_dormant(state, c)
+        if !crate::limited_wars::is_occupied(state, c)
             && c.buildings.has_building(BuildingKind::FertilizerWorks)
         {
             direct_niter_used += 1;

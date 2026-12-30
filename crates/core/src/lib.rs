@@ -26,6 +26,7 @@ pub mod food;
 pub mod forecast;
 pub mod game;
 pub mod goals;
+pub mod governor;
 pub mod hex;
 pub mod history;
 pub mod improvements;
@@ -39,6 +40,7 @@ pub mod missions;
 pub mod orders;
 pub mod path;
 pub mod projects;
+pub mod province_names;
 pub mod provinces;
 pub mod research;
 pub mod resources;
@@ -202,7 +204,8 @@ pub mod rules;
 /// 196: A unit or building a mission hands over is counted for supply the turn it arrives (#4056). `EmpireHistory::score` records each empire's score every turn in a `score_victory` game (#2235), omitted when empty.
 /// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
-pub const RULES_VERSION: u32 = 198;
+/// 199: Provinces (Beta, #4107) replaces Provinces & Outposts: five cities run by hand, governors for the rest, no Annex/Occupy/Raze choice. In Limited Wars (Beta) an occupied city can be razed. Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and loses the old beta's city fields.
+pub const RULES_VERSION: u32 = 199;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -228,7 +231,7 @@ pub use game::{new_game, try_new_game};
 pub use hex::Hex;
 pub use industry::{ManufacturedGood, SupplyBottleneck, SupplyKind};
 pub use orders::{Order, OrderError};
-pub use provinces::{CityDisposition, CityDispositionChoice, ProvinceProgramme, ProvinceView};
+pub use provinces::{Joins, Province, ProvinceFocus, ProvincesView};
 pub use resources::{Resource, ResourceClass, SupplyUser};
 pub use rules::{resolve_turn, validate_orders};
 pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup, dice_reads};

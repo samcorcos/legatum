@@ -969,26 +969,49 @@ fn the_announcement_reopens_the_talks() {
 }
 
 #[test]
-fn an_occupied_city_seats_no_province() {
+fn an_occupied_city_joins_no_province_until_it_is_yours() {
     let mut w = world();
     w.s.setup.rule_experiments.provinces = true;
+    crate::provinces::reconcile(&mut w.s, &mut Vec::new());
     let town = w.b[1];
     take(&mut w.s, town, A);
-    for t in [TechId::Engineering, TechId::Feudalism] {
-        w.s.player_mut(A).techs.insert(t);
-    }
+    let (s, _) = turn(&w.s, &[]);
+    let own = &s.player(A).provinces;
+    assert!(!own.hand_run.contains(&town) && own.of(town).is_none());
+    // Its rightful owner keeps the place for it.
+    assert!(s.player(B).provinces.hand_run.contains(&town));
+}
+
+#[test]
+fn burning_an_occupied_city_pays_each_turn_and_counts_as_a_conquest() {
+    let mut w = world();
+    let town = w.b[1];
+    take(&mut w.s, town, A);
     let c = w.s.cities.get_mut(&town).unwrap();
-    c.buildings.insert(BuildingKind::Roadworks);
-    c.resistance = 0;
-    let why = refused(
-        &w.s,
-        A,
-        Order::SetProvinceSeat {
-            city: town,
-            active: true,
-        },
+    (c.population, c.resistance) = (2, 1);
+    let raze = Order::Raze {
+        city: town,
+        razing: true,
+    };
+    assert_eq!(
+        validate_orders(&w.s, A, std::slice::from_ref(&raze)),
+        Vec::new()
     );
-    assert!(why.contains("occupied"), "{why}");
+    let ticks = |events: &[Event]| {
+        events.iter().any(|e| {
+            matches!(e, Event::CityRazeTick { city, gold, .. }
+                if *city == town && *gold == crate::data::RAZE_GOLD_PER_POP)
+        })
+    };
+    let (s, events) = turn(&w.s, &[(A, raze)]);
+    assert!(ticks(&events), "{events:?}");
+    let (s, events) = turn(&s, &[]);
+    assert!(!s.cities.contains_key(&town));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityRazed { city, sack_gold: Some(crate::data::RAZE_GOLD_PER_POP), .. } if *city == town
+    )));
+    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 1);
 }
 
 #[test]

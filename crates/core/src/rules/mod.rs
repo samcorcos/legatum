@@ -411,28 +411,25 @@ pub fn resolve_turn(
     // Same-turn bids on one tile are tried in their line of succession, not by empire id.
     let first_bought_unit = s.next_unit_id;
     let mut evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
-    let mut manual_production: BTreeSet<CityId> = BTreeSet::new();
     match cities::defer_contested_tile_buys(&s, &orders) {
         None => {
             for (p, os) in &orders {
-                cities::apply_city_orders_with_manual(
+                cities::apply_city_orders_with_evacuations(
                     &mut s,
                     *p,
                     os,
                     &mut evacuated,
-                    &mut manual_production,
                     &mut events,
                 );
             }
         }
         Some((kept, deferred)) => {
             for (p, os) in &kept {
-                cities::apply_city_orders_with_manual(
+                cities::apply_city_orders_with_evacuations(
                     &mut s,
                     *p,
                     os,
                     &mut evacuated,
-                    &mut manual_production,
                     &mut events,
                 );
             }
@@ -441,9 +438,6 @@ pub fn resolve_turn(
             }
         }
     }
-    // Any city that entered the turn Pending and received no SetCityDisposition / Raze order
-    // defaults cleanly to Occupied before movement captures any new cities this turn.
-    crate::provinces::resolve_unanswered_pending(&mut s, &mut events);
     let standby = bought_standby(&s, first_bought_unit);
     for (p, os) in &orders {
         actions::apply_actions(&mut s, *p, os, &mut events);
@@ -467,10 +461,7 @@ pub fn resolve_turn(
             os.iter().any(|o| {
                 matches!(
                     o,
-                    Order::BuyTile { .. }
-                        | Order::Raze { .. }
-                        | Order::SetCityDisposition { .. }
-                        | Order::Action { .. }
+                    Order::BuyTile { .. } | Order::Raze { .. } | Order::Action { .. }
                 )
             })
         });
@@ -521,8 +512,7 @@ pub fn resolve_turn(
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     // 6-10. Cities (including city healing), gold and upkeep, research, borders.
-    let production =
-        cities::process_cities_recorded_with_manual(&mut s, &manual_production, &mut events);
+    let production = cities::process_cities_recorded(&mut s, &mut events);
     cities::process_research(&mut s, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
@@ -654,7 +644,8 @@ pub fn resolve_turn(
     units::wake_unhealable(&mut s, &mut events);
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
-    crate::provinces::schedule_member_builds_except(&mut s, &manual_production);
+    crate::provinces::reconcile(&mut s, &mut events);
+    crate::provinces::schedule(&mut s, None);
     battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
     crate::history::record(state, &mut s, &events, &production);
@@ -941,11 +932,8 @@ pub(crate) mod test_support {
             founded_turn: 1,
             resistance: 0,
             razing: false,
-            province_seat: false,
-            province_programme: None,
-            province_pattern: Vec::new(),
-            province_manual_override: false,
-            disposition: crate::provinces::CityDisposition::Annexed,
+            governor_pick: None,
+            forge_declined: false,
         }
     }
 

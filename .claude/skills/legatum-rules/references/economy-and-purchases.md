@@ -139,7 +139,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
 - **Events** (team-private): `ResourcesRevealed{player, resource, city, sources, supply}` (field renamed from
   `per_turn`)  and `SupplyShortage{player, resource, idle, supplied, used, reason?}` whenever
   the idle count changes (idle 0 with `used` > 0: covered again; idle 0 with `used` 0: the last user was lost, nothing came back, and the report says "No building or unit uses Coal any more", `format.ts` `SupplyShortage`).
-  When users go idle with zero supply, the count records the first applicable reason. These include a missed delivery, all working deposits leased out, held deposits yielding nothing (enemy occupation or an ungarrisoned outpost), then no known deposit. Only the owner and full observers get the reason. Teammates and older reports show totals. A changed reason alone sends no event.
+  When users go idle with zero supply, the count records the first applicable reason. These include a missed delivery, all working deposits leased out, held deposits yielding nothing (enemy occupation), then no known deposit. Only the owner and full observers get the reason. Teammates and older reports show totals. A changed reason alone sends no event.
 - **View:** `PlayerView.supply: Vec<SupplyView{resource, revealed_by, revealed, supplied: Breakdown (one line
   per deposit, "Iron near Lugano, with a Mine" 3), used: Breakdown ("Forge in Lugano" 1, "Pikeman ×3" 3), idle:
   [labels, newest first], held: ["Forge in Bern"], undelivered: [{from, amount, road_blocked}], spare}>`; `ProductionOption.supply_need` and

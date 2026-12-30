@@ -592,7 +592,7 @@ fn yields_for_item<const FULL: bool>(
     let mut y = YieldsBuilder::<FULL> { y: base };
     y.y.focus = focus;
     y.y.focus_reason = focus_reason;
-    if city.resistance > 0 || crate::provinces::is_unannexed_outpost(state, city) {
+    if city.resistance > 0 || crate::limited_wars::is_occupied(state, city) {
         return y.y;
     }
     let inca_food_upkeep =
@@ -612,6 +612,7 @@ fn yields_for_item<const FULL: bool>(
         crate::eras::all_researched(&owner.techs),
         owner.science_conversion,
         owner.tomb_work,
+        crate::provinces::boosted(city, item),
         &mut y,
     );
     y.y
@@ -633,6 +634,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     all_researched: bool,
     science_conversion: ScienceConversion,
     tomb_work: bool,
+    governor: bool,
     y: &mut YieldsBuilder<FULL>,
 ) {
     if faction == Faction::Egypt && rules.egypt_nile() {
@@ -640,6 +642,14 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     }
     if faction == Faction::Inca && rules.inca_mita() {
         mita_city(inca_food_upkeep, y);
+    }
+    // The governor's own pick, projects included, is made with more Production.
+    if governor && y.y.total.production > 0 {
+        let extra = crate::provinces::boost(y.y.total.production);
+        y.add(
+            || format!("Governor (+{}%)", crate::provinces::GOVERNOR_BOOST_PERCENT),
+            Yields::new(0, extra, 0, 0),
+        );
     }
     // A Gold or Science project turns part of the city's retained (non-exported) Production into
     // Gold or Science; after the Nile, so an Egyptian city converts the build progress its surplus
@@ -804,7 +814,7 @@ pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
     let Some(city) = state.cities.get(&city_id) else {
         return 0;
     };
-    if city.resistance > 0 || crate::provinces::is_unannexed_outpost(state, city) {
+    if city.resistance > 0 || crate::limited_wars::is_occupied(state, city) {
         return 0;
     }
     let owner = state.player(city.owner);
@@ -814,7 +824,7 @@ pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
         upkeep_unit_count(state, city.owner) as i32,
         state
             .cities_of(city.owner)
-            .filter(|c| c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c))
+            .filter(|c| c.resistance == 0 && !crate::limited_wars::is_occupied(state, c))
             .map(|c| (c.id, c.population)),
         city_id,
     )
@@ -943,14 +953,8 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         y.note(|| format!("Resistance after capture ({} turns left)", city.resistance));
         return y.y;
     }
-    if crate::provinces::is_unannexed_outpost(state, city) {
-        if crate::limited_wars::is_occupied(state, city) {
-            y.note("Occupied: it pays nobody until Peace settles who owns it");
-        } else if city.disposition == crate::provinces::CityDisposition::Pending {
-            y.note("Awaiting conquest disposition: choose Annex, Occupy, or Raze");
-        } else {
-            y.note("Occupied outpost: zero yields (resource & road outpost only)");
-        }
+    if crate::limited_wars::is_occupied(state, city) {
+        y.note("Occupied: it pays nobody until Peace settles who owns it");
         return y.y;
     }
 
@@ -1373,6 +1377,8 @@ pub struct CityYieldInputs<'a> {
     pub corridor_export: i32,
     pub fertilized_farms: i32,
     pub item: Option<ProductionItem>,
+    /// The governor picked `item` (`provinces::boosted`).
+    pub governor: bool,
 }
 
 /// Compute total city yields from pre-summed tile yields (`city center + fresh water + worked
@@ -1428,6 +1434,7 @@ pub fn city_totals_from_tiles(
         inputs.all_researched,
         inputs.science_conversion,
         inputs.tomb_work,
+        inputs.governor,
         &mut y,
     );
     y.y.total
@@ -1594,7 +1601,7 @@ pub fn city_upkeep(state: &GameState, p: PlayerId) -> i32 {
     }
     let cities = state
         .cities_of(p)
-        .filter(|c| !crate::provinces::is_unannexed_outpost(state, c))
+        .filter(|c| !crate::limited_wars::is_occupied(state, c))
         .count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
     city_upkeep_total(state, p, cities, liable)
@@ -1609,7 +1616,7 @@ fn city_upkeep_charge_and_offset(state: &GameState, p: PlayerId) -> (i32, i32, V
     }
     let cities = state
         .cities_of(p)
-        .filter(|c| !crate::provinces::is_unannexed_outpost(state, c))
+        .filter(|c| !crate::limited_wars::is_occupied(state, c))
         .count() as i32;
     let gross = city_upkeep_total(state, p, cities, cities);
     let net = city_upkeep(state, p);
@@ -1626,7 +1633,7 @@ fn revenue_offices_label(offices: &[String]) -> String {
 
 fn exempt_india_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &City> {
     state.cities_of(p).filter(move |city| {
-        !crate::provinces::is_unannexed_outpost(state, city)
+        !crate::limited_wars::is_occupied(state, city)
             && state.player(p).faction == Faction::India
             && !state
                 .setup
@@ -1651,7 +1658,7 @@ pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
     }
     let cities = state
         .cities_of(p)
-        .filter(|c| !crate::provinces::is_unannexed_outpost(state, c))
+        .filter(|c| !crate::limited_wars::is_occupied(state, c))
         .count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
     city_upkeep_total(state, p, cities + 1, liable + 1)
@@ -1661,7 +1668,7 @@ pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
 /// Gold saved each turn if this owned city builds an Indian Revenue Office now.
 pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
     let p = city.owner;
-    if crate::provinces::is_unannexed_outpost(state, city)
+    if crate::limited_wars::is_occupied(state, city)
         || state.player(p).faction != Faction::India
         || state
             .setup
@@ -1673,7 +1680,7 @@ pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
     }
     let cities = state
         .cities_of(p)
-        .filter(|c| !crate::provinces::is_unannexed_outpost(state, c))
+        .filter(|c| !crate::limited_wars::is_occupied(state, c))
         .count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
     city_upkeep_total(state, p, cities, liable) - city_upkeep_total(state, p, cities, liable - 1)
@@ -3025,23 +3032,6 @@ pub(crate) fn buy_check_cached<R: Reason>(
             R::word(|| crate::limited_wars::occupied_refusal(&city.name)),
         ));
     }
-    if crate::provinces::is_occupied_outpost(state, city) {
-        return Some((
-            BuyBlock::Resistance,
-            R::word(|| {
-                format!(
-                    "{} is an Occupied outpost; annex it first to buy",
-                    city.name
-                )
-            }),
-        ));
-    }
-    if crate::provinces::is_pending_disposition(state, city) {
-        return Some((
-            BuyBlock::Resistance,
-            R::word(|| format!("Choose Annex, Occupy, or Raze for {} first", city.name)),
-        ));
-    }
     if state.setup.rule_experiments.no_purchase_under_threat
         && matches!(item, ProductionItem::Unit { unit } if data::unit_stats(unit).military)
         && *cache
@@ -3183,7 +3173,8 @@ pub trait ProductionCheckEnv {
     fn faction(&self) -> Faction;
     fn era(&self) -> u8;
     fn city_name(&self) -> &str;
-    fn disposition(&self) -> crate::provinces::CityDisposition;
+    /// Held in a limited war, not owned.
+    fn occupied(&self) -> bool;
     fn population(&self) -> i32;
     fn wall_tier(&self) -> u8;
     fn walls_upgrades(&self) -> u8;
@@ -3231,12 +3222,8 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
     fn city_name(&self) -> &str {
         &self.city.name
     }
-    fn disposition(&self) -> crate::provinces::CityDisposition {
-        if crate::limited_wars::is_occupied(self.state, self.city) {
-            crate::provinces::CityDisposition::Occupied
-        } else {
-            self.city.disposition
-        }
+    fn occupied(&self) -> bool {
+        crate::limited_wars::is_occupied(self.state, self.city)
     }
     fn population(&self) -> i32 {
         self.city.population
@@ -3642,25 +3629,9 @@ pub fn production_item_check<R: Reason>(
     let rules = env.rules();
     let faction = env.faction();
     let era = env.era();
-    if rules.limited_wars && env.disposition() == crate::provinces::CityDisposition::Occupied {
+    if rules.limited_wars && env.occupied() {
         return Some(R::word(|| {
             crate::limited_wars::occupied_refusal(env.city_name())
-        }));
-    }
-    if rules.provinces && env.disposition() == crate::provinces::CityDisposition::Occupied {
-        return Some(R::word(|| {
-            format!(
-                "{} is an Occupied outpost; annex it first to build",
-                env.city_name()
-            )
-        }));
-    }
-    if rules.provinces && env.disposition() == crate::provinces::CityDisposition::Pending {
-        return Some(R::word(|| {
-            format!(
-                "Choose Annex, Occupy, or Raze for {} first",
-                env.city_name()
-            )
         }));
     }
     if matches!(
@@ -3788,10 +3759,7 @@ pub(crate) fn wonder_building_allowed_at_era(
     mission: Option<(crate::missions::Slot, Option<CityId>)>,
     era: u8,
 ) -> bool {
-    if crate::limited_wars::is_occupied(state, city)
-        || crate::provinces::is_occupied_outpost(state, city)
-        || crate::provinces::is_pending_disposition(state, city)
-    {
+    if crate::limited_wars::is_occupied(state, city) {
         return false;
     }
     let player = state.player(city.owner);
@@ -4233,6 +4201,7 @@ mod tests {
                 corridor_export: 0,
                 fertilized_farms: fertilizer_farms(&s, c).len() as i32,
                 item: c.producing,
+                governor: crate::provinces::boosted(c, c.producing),
             };
             let got = city_totals_from_tiles(&inputs, tile_totals, knows, |b| {
                 crate::resources::idle_tier_in(s.setup.rule_experiments, owner, cid, b).is_some()

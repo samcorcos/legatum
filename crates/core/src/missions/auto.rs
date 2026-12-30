@@ -138,6 +138,15 @@ fn wanted(
     })
 }
 
+/// What `city`'s mission would have it make next, for the governor to leave room for.
+pub(crate) fn wants(
+    state: &GameState,
+    city: CityId,
+    planning: Option<(PlayerId, &BitSet)>,
+) -> Option<ProductionItem> {
+    before_queue(state, city, planning.map(|(_, sight)| sight), &[])
+}
+
 /// What the city's mission wants now, if one is under way there.
 fn before_queue(
     state: &GameState,
