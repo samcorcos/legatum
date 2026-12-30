@@ -700,6 +700,7 @@ mod tests {
         for row in 0..48_u8 {
             let first = f32::from(row) / 48.;
             let gait = Gait {
+                passes: false,
                 cycles: 1.,
                 feet: vec![pair(first, 1), pair((first + 0.5) % 1., 2)],
                 wheels: vec![],
@@ -709,6 +710,7 @@ mod tests {
         }
         for (first, stands) in [(0., true), (0.0625, false)] {
             let gait = Gait {
+                passes: false,
                 cycles: 1.,
                 feet: vec![pair(first, 1), pair(first + 0.5, 2)],
                 wheels: vec![],
