@@ -156,6 +156,10 @@ pub struct Ctx<'a> {
     land_region: std::cell::OnceCell<Vec<u32>>,
     /// Same border and embarkation assumptions, but with the opposite Mountain access.
     other_peak_regions: std::cell::OnceCell<Vec<u32>>,
+    /// Lazy per-defender land connectivity labels for components touching `own_cities`, under
+    /// prospective war against `self.view.team` (explored land only, Mountains iff
+    /// `can_cross_mountains(defender)`, borders via `passage_allowed` plus `self.view.team`).
+    defender_land_regions: std::cell::RefCell<BTreeMap<PlayerId, Vec<u32>>>,
     /// Connected components of explored tiles passable to our units (`move_costs != 0`):
     /// matches `land_region` before Currency and includes Coast crossings once embarked.
     /// Encoded as `0 = None`, `root + 1 = Some(root)`.
@@ -332,6 +336,7 @@ impl<'a> Ctx<'a> {
             site_score: LazySites::new(view),
             land_region: std::cell::OnceCell::new(),
             other_peak_regions: std::cell::OnceCell::new(),
+            defender_land_regions: std::cell::RefCell::new(BTreeMap::new()),
             move_region: Vec::new(),
             move_costs: Vec::new(),
             entry: view.entry_table(me, legatum_core::UnitKind::Spearman),
@@ -590,6 +595,74 @@ impl<'a> Ctx<'a> {
             return false;
         };
         let regions = self.regions_for(unit.owner);
+        regions[a] != 0 && regions[a] == regions[b]
+    }
+
+    /// Whether `from` owned or occupied by `defender` can reach `to` (one of our own cities) over
+    /// explored passable land once `defender` joins a war against our team (`self.view.team`).
+    ///
+    /// Uses only public/explored `PlayerView` data:
+    /// - Explored tiles only; Ocean and Coast are impassable (strictly land-connected).
+    /// - Mountains are passable iff `view.can_cross_mountains(defender)` (e.g. Switzerland).
+    /// - Borders: unowned tiles, our team's territory (war target), and any owner `defender` may
+    ///   legally enter (`passage_allowed`: its own team, allies including the war target, active
+    ///   enemies, open borders, Courier Halls); closed neutral borders block passage.
+    pub(crate) fn defender_land_reachable(&self, defender: PlayerId, from: Hex, to: Hex) -> bool {
+        let (Some(a), Some(b)) = (self.view.index(from), self.view.index(to)) else {
+            return false;
+        };
+        let mut cache = self.defender_land_regions.borrow_mut();
+        let regions = cache.entry(defender).or_insert_with(|| {
+            let v = self.view;
+            let n = v.tiles.len();
+            let crosses_mountains = v.can_cross_mountains(defender);
+            let mut open_owner = [false; 256];
+            for p in &v.players {
+                open_owner[p.id.0 as usize] =
+                    p.team == v.team || v.passage_allowed(defender, UnitKind::Spearman, Some(p.id));
+            }
+            open_owner[PlayerId::BARBARIAN.0 as usize] =
+                v.passage_allowed(defender, UnitKind::Spearman, Some(PlayerId::BARBARIAN));
+            let passable = |i: usize| -> bool {
+                let tile = &v.tiles[i];
+                if !tile.explored {
+                    return false;
+                }
+                let terrain_ok = match tile.terrain {
+                    Some(Terrain::Mountains) => crosses_mountains,
+                    Some(t) => t.is_land(),
+                    None => false,
+                };
+                if !terrain_ok {
+                    return false;
+                }
+                tile.owner.is_none_or(|o| open_owner[o.0 as usize])
+            };
+            let mut regs = vec![0u32; n];
+            let table = neighbor_table(v.width, v.height);
+            let mut stack = Vec::with_capacity(64);
+            for home in &self.own_cities {
+                let Some(start) = v.index(home.pos) else {
+                    continue;
+                };
+                if regs[start] != 0 || !passable(start) {
+                    continue;
+                }
+                let label = (start as u32) + 1;
+                regs[start] = label;
+                stack.push(start);
+                while let Some(i) = stack.pop() {
+                    for &j in &table[i] {
+                        let j = j as usize;
+                        if j != OFF_MAP && regs[j] == 0 && passable(j) {
+                            regs[j] = label;
+                            stack.push(j);
+                        }
+                    }
+                }
+            }
+            regs
+        });
         regions[a] != 0 && regions[a] == regions[b]
     }
 

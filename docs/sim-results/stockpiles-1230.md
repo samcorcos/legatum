@@ -103,6 +103,8 @@ City count matters more than the size of the biggest upgrade. **This does not te
 
 **`Gate: FAIL`** (`tools/sim/human_bench.py`, all three parts, all splits, `46d54ad25b` against `eb2c792cb8`).
 
+This does not hold the merge. The gate limits changes to Hard's defaults, not deliberate rules changes ([README](human-bench/README.md)), and stockpiles are a rules change the maintainer asked for. The lost peace offer below is still being traced (#4200).
+
 | Part | Master | Stockpiles |
 |---|---:|---:|
 | Checkpoints held or won | 118 of 224 | 96 of 224 (10 gained, 32 lost, p = 0.001) |
