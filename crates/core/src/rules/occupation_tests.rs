@@ -1191,6 +1191,9 @@ fn a_guard_at_peace_with_the_attacker_steps_aside_and_the_city_can_fall() {
             let foe = unit(&mut f.s, 0, kind, at.neighbor(5));
             if crowded {
                 // No free tile anywhere: the city still falls, and the guard is lost.
+                // Not even beside the Settler it took with the city, which it could join.
+                f.s.units
+                    .retain(|id, u| u.owner != PlayerId(2) || *id == f.friend);
                 let tiles: Vec<Hex> = f.s.map.hexes().collect();
                 for h in tiles {
                     if f.s.units_at(h).next().is_none() && f.s.city_at(h).is_none() {
@@ -1216,7 +1219,10 @@ fn a_guard_at_peace_with_the_attacker_steps_aside_and_the_city_can_fall() {
             assert_eq!(next.cities[&f.city].owner, owner, "{events:#?}");
             match next.units.get(&f.friend) {
                 None => assert!(crowded),
-                Some(u) => assert_eq!((crowded, u.pos.distance(at), u.hp), (false, 1, health)),
+                Some(u) => {
+                    assert_eq!((crowded, u.pos.distance(at)), (false, 1));
+                    assert!(u.hp >= health, "the attack never touches it");
+                }
             }
         }
     }

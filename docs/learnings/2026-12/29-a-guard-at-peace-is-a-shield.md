@@ -5,3 +5,5 @@
 Code that finds a city's garrison by `unit.owner == city.owner` misses a guard. The forecast counted the guard and the battle didn't, so a forecast capture failed. Use `occupation::garrisons`.
 
 A test empire whose only city has been captured is eliminated at the end of that turn. Give it a second city before testing anything on the next turn.
+
+When you narrow a rule, first restore master's version of every test you rewrote for the wider one. #4135 first freed cities for any empire at Peace with the captor, then only for allies. The tests rewritten for the first version hid that the narrower one let the Celts burn the occupied city of an empire at Peace, which master prevents.
