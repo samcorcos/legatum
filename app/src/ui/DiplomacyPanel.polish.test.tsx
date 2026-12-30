@@ -5,10 +5,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { useGame, type TurnReport } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
+import { PeaceTalks } from '../negotiation/PeaceTalks';
 import { empireTitle } from '../empires';
 import { hiddenEmpire, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
 import { possessiveName } from '../plural';
@@ -30,6 +31,7 @@ async function start({ proposals = [] as PeaceProposal[], edit = (_: PlayerView)
   return view;
 }
 beforeEach(() => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);

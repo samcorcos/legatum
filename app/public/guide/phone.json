@@ -170,7 +170,7 @@
     },
     {
      "k": "p",
-     "t": "**Make a deal** opens the deal table. Pick the agreement and put Gold, Gold a turn, Food a turn or strategic resources on either side. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, supply and treasuries change."
+     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or strategic resources. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, supply and treasuries change."
     },
     {
      "k": "p",
@@ -222,7 +222,7 @@
     },
     {
      "k": "p",
-     "t": "A Peace offer is between two teams. Both must agree. It ends only the war between them. Wars with their allies go on, and both Alliances stay. Making Peace on your own is not a betrayal. An incoming Peace offer opens full-screen peace talks once; choose Decide later to leave it under Empires in Diplomacy, where Answer brings it back. At War, Make a deal opens the deal table with Peace chosen. Declaring War opens a full-screen declaration that names who joins and who is asked to join."
+     "t": "A Peace offer is between two teams. Both must agree. It ends only the war between them. Wars with their allies go on, and both Alliances stay. Making Peace on your own is not a betrayal. An incoming Peace offer opens full-screen peace talks once; choose Decide later to leave it under Empires in Diplomacy, where Answer brings it back. At War, Make a deal opens the table to make Peace. Declaring War opens a full-screen declaration that names who joins and who is asked to join."
     },
     {
      "k": "p",
@@ -2588,11 +2588,11 @@
     },
     {
      "k": "dt",
-     "t": "A / C / D"
+     "t": "A / D"
     },
     {
      "k": "dd",
-     "t": "On an open offer: accept, make a counter-offer or decline. On a call to arms, A joins the war and D declines."
+     "t": "On an open offer: accept or decline. On a call to arms, A joins the war and D declines."
     },
     {
      "k": "dt",
