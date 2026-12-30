@@ -1043,7 +1043,7 @@ fn only_an_empire_not_at_war_with_the_living_owner_frees_it() {
 }
 
 #[test]
-fn peace_signed_the_same_turn_comes_after_the_city_is_freed() {
+fn a_city_freed_the_turn_peace_is_accepted_goes_home_and_the_offer_lapses() {
     let mut f = held(&[0, 1, 2]);
     city(&mut f.s, 1, hex(9, 1), 2);
     let (a, b) = (f.s.team_of(PlayerId(0)), f.s.team_of(PlayerId(1)));
@@ -1073,10 +1073,11 @@ fn peace_signed_the_same_turn_comes_after_the_city_is_freed() {
     // The first turn healed nothing that matters: the garrison is still dying at 0 city health.
     f.s.cities.get_mut(&f.city).unwrap().hp = 0;
     let (next, events) = resolve_turn(&f.s, &os);
-    assert!(!next.diplomacy.as_ref().unwrap().at_war(a, b));
     assert_eq!(next.cities[&f.city].owner, PlayerId(1), "{events:#?}");
-    // Nobody fights the city's owner any more, so the guard has left.
-    assert_ne!(next.units[&f.friend].pos, next.cities[&f.city].pos);
+    // The offer's terms named the city (`limited_wars::WAR_MOVED_ON`), so the War goes on and the
+    // guard stays.
+    assert!(next.diplomacy.as_ref().unwrap().at_war(a, b));
+    assert_eq!(next.units[&f.friend].pos, next.cities[&f.city].pos);
 }
 
 #[test]
