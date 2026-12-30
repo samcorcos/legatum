@@ -5,18 +5,18 @@ Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Futu
 
 | Slot | Mission | Painting |
 | --- | --- | --- |
-| byzantium-1-1 | Win back Carthage | none: the game shows the people’s seal |
-| byzantium-1-2 | Set foe against foe | none: the game shows the people’s seal |
+| byzantium-1-1 | Win back Carthage | OpenAI (#4190) |
+| byzantium-1-2 | Set foe against foe | OpenAI (#4190) |
 | byzantium-2-1 | Break the great siege | existing (Sixty days), moved from 1-1 |
-| byzantium-2-2 | Drive out your hireling | none: the game shows the people’s seal |
+| byzantium-2-2 | Drive out your hireling | OpenAI (#4190) |
 | byzantium-3-1 | Climb in by night | existing (The gate at night), moved from 4-1 |
-| byzantium-3-2 | Buy back the hill town | none: the game shows the people’s seal |
-| byzantium-4-1 | Hold the Danube fort | none: the game shows the people’s seal |
+| byzantium-3-2 | Buy back the hill town | OpenAI (#4190) |
+| byzantium-4-1 | Hold the Danube fort | OpenAI (#4190) |
 | byzantium-4-2 | Speak for the sultan | existing (Masters of languages), moved from 5-1 |
-| byzantium-5-1 | Take Edirne back | none: the game shows the people’s seal |
-| byzantium-5-2 | Shut the straits | none: the game shows the people’s seal |
-| byzantium-6-1 | Throw them off the pass | none: the game shows the people’s seal |
-| byzantium-6-2 | Feed the starving port | none: the game shows the people’s seal |
+| byzantium-5-1 | Take Edirne back | OpenAI (#4190) |
+| byzantium-5-2 | Shut the straits | OpenAI (#4190) |
+| byzantium-6-1 | Throw them off the pass | OpenAI (#4190) |
+| byzantium-6-2 | Feed the starving port | OpenAI (#4190) |
 | byzantium-7-1 | Read the erased words | existing (Words under words), moved from 7-2 |
 | byzantium-7-2 | Restore Hagia Sophia | existing, moved from 7-1 |
 | byzantium-8-1 | Find the lost harbour | existing (Ships under the station) |
@@ -56,3 +56,40 @@ Ottoman court chief interpreter, Constantinople 1670. Three small figures in con
 
 byzantium-3-4 (1536, 1024)
 Edit this supplied painting locally. Preserve the existing 1536x1024 landscape 3:2 composition, all lighting, palette, refined oil brushwork, framing and every unrelated detail. Replace only the Western hooded figure at right in this modern St Catherine's Monastery library, Sinai, with a Greek Orthodox monk seen from behind in the same position. His head is clearly visible from behind, wearing a low black cylindrical soft clerical cap (skoufia) with grey hair showing below the cap at the nape, ears visible. Plain matte black Orthodox rason robe with broad sleeves falling uninterrupted from shoulders to bottom edge, no belt, no cord, absolutely no hood or shoulder cape or layered cowl. Keep the library, window, violet lamps, imaging stand, book and table exactly as they are. No text, letters, readable glyphs, national cross, coat of arms or flag, crosses, emblems, maker marks, border or watermark.
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### byzantium-1-1: Win back Carthage
+Carthage, North Africa, September 533. Still life in the Vandal palace just taken by the East Roman army. A prepared royal lunch untouched on a low table, silver dishes of figs and grapes, flat loaves, roast fowl, two-handled wine jug and glass cups. Empty gilded late antique chair with purple cushion. Mosaic floor and marble columns framing a distant Mediterranean harbour and palms. No people, utensils of later eras, domes or minarets.
+
+### byzantium-1-2: Set foe against foe
+Pontic grassland near the Sea of Azov around AD 551. East Roman envoy seen from behind in cream tunic with purple shoulder panels and dark wool cloak quietly handing a heavy closed leather purse to an Utigur horseman in belted russet wrap coat, trousers and boots, face turned away. Small saddled steppe pony at his side, felt tents and windswept dry grass under low clouds. Uneasy diplomatic exchange. No victims, fighting, visible currency or stirrups.
+
+### byzantium-2-2: Drive out your hireling
+Dorystolon on the lower Danube in 971. Seen from behind, two Byzantine sentries wearing iron lamellar vests over dark madder tunics, simple conical iron helmets and long wooden spears with iron points stand on an earthen siege bank. Beyond them the squat rectangular stone towers and walls of a low fortified town directly against the broad river, narrow oared wooden boats beneath the walls. Low wooded opposite bank. No domes or later castles.
+
+### byzantium-3-2: Buy back the hill town
+Mystras in the Peloponnese about 1400. A small knot of townspeople seen from behind in plain long late Byzantine wool tunics, shawls and linen head coverings holding rough wooden staves on a steep lane. They face a palace of pale stone with pointed arched windows, amid hillside houses, clustered small red tile domes of Byzantine churches and high hilltop fortress. Muted distant Taygetus slopes. Protest, no fighting or fire.
+
+### byzantium-4-1: Hold the Danube fort
+Silistra on the lower Danube, 1854. Two Ottoman infantrymen from behind in dark navy short jackets and loose blue trousers, red fezzes with dark tassels. One sits on an ammunition chest, one looks out over a worn defensive earthwork of woven wicker gabions and sandbags. A long wood stocked percussion musket leans against the parapet. Broad river glimpsed at right beyond flat floodplain under a clouded sky. No action or wounded.
+
+### byzantium-5-1: Take Edirne back
+Edirne in July 1913. Deserted dusty Ottoman street on the approach to the Selimiye Mosque. One monumental central lead-grey dome flanked by exactly four exceptionally tall slender pointed minarets, each with three balconies. Low timber and plaster Ottoman houses with closed wooden shutters, tiled roofs. In foreground a single overturned empty wooden handcart. Flat dry summer light, sober sense of evacuation. No people, spectacle, smoke, banners or signs.
+
+### byzantium-5-2: Shut the straits
+Gallipoli peninsula 1915. An empty narrow First World War Ottoman trench bends out of sight through dry scrub on a hillside above the Dardanelles. Rough timber revetments, pale sandbags, a dented metal water flask and abandoned folded brown army blanket. Across the still blue-grey strait lies the low hazy Asian shore. Dull cloud cover, entirely sober. No people, theatrical light, explosions, monuments or flags.
+
+### byzantium-6-1: Throw them off the pass
+Pindus mountains, northwest Greece, November 1940. A small group of Greek infantry far from the viewer in khaki greatcoats and low rounded steel helmets with rifles on leather slings, leading laden pack mules up a precarious snow-dusted mountain trail. Dark fir trees below jagged limestone peaks and heavy cold clouds. Figures from behind, quiet effort, no combat, vehicles or symbols.
+
+### byzantium-6-2: Feed the starving port
+Piraeus, occupied Greece in late 1941. Turkish relief grain arriving by cargo steamer. Two dock workers from behind in patched wool coats and flat caps steady a rope cargo net full of plain burlap grain sacks being lowered onto a stone quay beside a weathered riveted black steamship hull, cropped close to the hull with a cargo derrick above. Unmarked wooden medicine crates nearby. Overcast restrained palette, no crowds, spectacle, military, markings or signs.
+
+Edit of the 768×512 painting, without the shared suffix:
+Remove the visible Acropolis temple and its hill from the left background. Replace with a low horizon of plain dockside warehouses under the same grey sky. Keep the two workers, grain sacks, rope sling and steamer exactly as before. No letters, signs, numbers or flags. 3:2.
