@@ -1468,9 +1468,6 @@ mod nitrogen {
     const PLANT: ProductionItem = ProductionItem::Building {
         building: BuildingKind::HaberBoschPlant,
     };
-    const TANK: ProductionItem = ProductionItem::Unit {
-        unit: UnitKind::Tank,
-    };
 
     fn fixture() -> GameState {
         let mut s = industry_sandbox([Faction::Germany, Faction::Rome]);

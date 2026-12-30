@@ -2826,7 +2826,7 @@ pub enum BuyBlock {
     WallsNeedProduction,
     EgyptBuildingsNeedFood,
     NoSpawnTile,
-    /// No strategic supply to spare for the item (`resources::buy_blocker`).
+    /// Too little of a material in stock for the item (`stockpile::buy_blocker`).
     Resource,
     NotEnoughGold,
     /// Experiment `no_purchase_under_threat`: an enemy military unit stands within
