@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it } from 'vitest';
 import { aircraftAsUnit } from '../airWing';
 import { hexAt, hexToPixel } from '../hex';
@@ -884,76 +885,119 @@ function march(kind: string, path: ReturnType<typeof hex>[], dt = 10, again?: { 
   }
   return { rows, ends };
 }
+/** Seat 0's machine crosses from 37 to `to` in a replay of `total` ms: its one unit, and what else the plan has. */
+function drive(kind: string, to: number, [t0, t1]: [number, number], total: number, more: Partial<CombatPlan> = {}, from = 37) {
+  const step = { t0, t1, path: [pt(from), pt(to)], from: pt(from), to: pt(to) };
+  return frame({ ...plan(), shots: [], clashes: [], deaths: [], ghosts: new Map(), moves: new Map([[1, [step]]]), total, ...more }, 0, v => { v.units = [unit(1, kind, 0, to)]; });
+}
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const RESTS = -0.8;
 /** Which way it is drawn, given how the packs of machines rest (`base.rest`, and `Pose::turn` in board.rs). */
-const drawnWay = (r: Row) => -0.8 + Math.atan2(Math.sin(r.facing + 0.8), Math.cos(r.facing + 0.8)) * r.turned;
-const EACH_WAY = [[38, 39], [53, 70], [52, 68], [36, 35], [20, 4], [21, 6]].map(to => [37, ...to]);
+const drawnWay = (r: Row, rests = RESTS) => rests + wrap(r.facing - rests) * r.turned;
+/** How far it went sideways to the way it is drawn, on average, from one frame to the next. */
+const sideways = (a: Row, b: Row) => {
+  const way = drawnWay(a) + wrap(drawnWay(b) - drawnWay(a)) / 2;
+  return Math.abs((b.x - a.x) * Math.cos(way) + (b.y - a.y) * Math.sin(way));
+};
+const AROUND = [38, 53, 52, 36, 20, 21], EACH_WAY = [[38, 39], [53, 70], [52, 68], [36, 35], [20, 4], [21, 6]].map(to => [37, ...to]);
+
+it('knows how every machine rests', () => {
+  const packs = { FieldCannon: 'gun', Howitzer: 'howitzer', Artillery: 'artillery', RocketArtillery: 'rockets', EarlyTank: 'landship', Tank: 'tank', MainBattleTank: 'main-battle-tank', MechanisedInfantry: 'carrier', AutonomousArmour: 'autonomous-armour' };
+  for (const [kind, pack] of Object.entries(packs)) {
+    const { rest } = JSON.parse(readFileSync(`../assets/tabletop/unit-${pack}/manifest.json`, 'utf8')).base as { rest: number };
+    expect(march(kind, [37, 38].map(hex)).rows.at(-1)!.facing, kind).toBeCloseTo(rest, 5);
+  }
+});
 
 it('turns a machine back as it slows down, and never slides it sideways', () => {
-  for (const tiles of EACH_WAY) for (const legs of [1, 2]) {
-    const { rows, ends } = march('Tank', tiles.slice(0, legs + 1).map(hex));
-    const stop = rows.findIndex(r => r.t >= ends);
-    expect(rows[Math.floor(stop * 0.6)]!.turned).toBe(1);
+  for (const dt of [10, 1000 / 60, 1000 / 30]) for (const tiles of EACH_WAY) for (const legs of [1, 2]) {
+    const { rows, ends } = march('Tank', tiles.slice(0, legs + 1).map(hex), dt), stop = rows.findIndex(r => r.t >= ends - 0.01);
+    const ahead = drawnWay(rows[Math.floor(stop * 0.6)]!), all = Math.abs(wrap(RESTS - ahead)), share = (r: Row) => Math.abs(wrap(drawnWay(r) - ahead)) / all;
     // It has begun to turn when it stands, but only just.
-    expect(rows[stop]!.turned).toBeLessThan(0.95);
-    expect(rows[stop]!.turned).toBeGreaterThan(0.8);
+    expect(share(rows[stop]!)).toBeLessThan(0.22);
+    expect(share(rows[stop]!)).toBeGreaterThan(0.05);
     let aside = 0;
     for (let i = 1; i < rows.length; i++) if (rows[i]!.t > ends - 250) {
-      const way = drawnWay(rows[i]!);
-      aside += Math.abs((rows[i]!.x - rows[i - 1]!.x) * Math.cos(way) + (rows[i]!.y - rows[i - 1]!.y) * Math.sin(way));
-      expect(Math.abs(rows[i]!.turned - rows[i - 1]!.turned)).toBeLessThan(0.03);
+      aside += sideways(rows[i - 1]!, rows[i]!);
+      expect(Math.abs(share(rows[i]!) - share(rows[i - 1]!))).toBeLessThan(0.003 * dt);
     }
-    // In map units: 2.5 pixels at the usual zoom, for the one that has to turn the furthest.
-    expect(aside).toBeLessThan(2);
-    expect(rows.at(-1)).toMatchObject({ turned: 0, settling: false });
+    // In map units: 3 pixels at the usual zoom, for the one that has to turn the furthest.
+    expect(aside).toBeLessThan(2.4);
+    expect(drawnWay(rows.at(-1)!)).toBeCloseTo(RESTS, 6);
+    expect(rows.at(-1)!.settling).toBe(false);
+  }
+});
+
+it('goes no further sideways in a replay that runs faster', () => {
+  for (const to of AROUND) for (const rate of [1, 2, 4]) {
+    const f = drive('Tank', to, [0, 470], 1000), run = player(), ms = 1000 / 60;
+    let was: Row | undefined, aside = 0, last: Row | undefined;
+    for (let t = 0; t <= 1000 + ms * rate; t += ms * rate) {
+      last = run.show(f.at(Math.min(t, 1000)), ms).get(1)!;
+      if (was && t > 280 && t <= 470 + ms * rate) aside += sideways(was, last);
+      was = last;
+    }
+    expect(aside, `to ${to} at ${rate}x`).toBeLessThan(rate === 4 ? 7 : 4.5);
+    expect(drawnWay(last!)).toBeCloseTo(RESTS, 6);
   }
 });
 
 it('has a winning machine turned back by the end of the replay, without sliding it sideways', () => {
-  // How long the replay goes on after he stops (ms).
-  for (const drives of [false, true]) for (const over of [410, 660]) for (const to of [38, 53, 52, 36, 20, 21]) {
-    const duelled = duel(), step = { ...duelled.moves.get(1)![0]!, path: [pt(37), pt(to)], from: pt(37), to: pt(to) }, fallen = unit(2, 'Spearman', 1, to);
-    const p: CombatPlan = { ...duelled, clashes: [{ ...duelled.clashes[0]!, from: pt(37), to: pt(to) }],
-      deaths: [{ ...duelled.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]), moves: new Map([[1, [step]]]) };
-    // Or he waits for nobody, and drives the whole way at once.
-    if (drives) { p.deaths = []; p.ghosts = new Map(); p.clashes = []; p.moves = new Map([[1, [{ ...step, t0: 1700 + 730, t1: 1700 + 1438 }]]]); }
-    const f = frame(p, 0, v => { v.units = [unit(1, 'Tank', 0, to)]; }), run = player();
+  // How long the replay goes on after he stops (ms). He waits for the one who fell, or drives the whole way at once.
+  for (const drives of [false, true]) for (const over of [410, 660]) for (const to of AROUND) {
+    const fallen = unit(2, 'Spearman', 1, to), won = duel();
+    const make = (total: number) => drives ? drive('Tank', to, [1700 + 730, 1700 + 1438], total) : drive('Tank', to, [won.moves.get(1)![0]!.t0, won.moves.get(1)![0]!.t1], total,
+      { clashes: [{ ...won.clashes[0]!, from: pt(37), to: pt(to) }], deaths: [{ ...won.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]) });
     let ends = 2400;
-    while (Math.hypot(one(f.at(ends), 1)!.x - pt(to).x, one(f.at(ends), 1)!.y - pt(to).y) > 0.01) ends += 10;
+    while (Math.hypot(one(make(9000).at(ends), 1)!.x - pt(to).x, one(make(9000).at(ends), 1)!.y - pt(to).y) > 0.01) ends += 10;
     expect(ends - 1700).toBeGreaterThan(1100);
-    p.total = ends + over;
+    const f = make(ends + over), run = player();
     let aside = 0, was: Row | undefined;
-    for (let t = 1400; t <= p.total + 300; t += 10) {
+    for (let t = 1400; t <= ends + over + 300; t += 10) {
       const row = run.show(f.at(t), 10).get(1)!;
-      if (was && t > ends - 210 && t <= ends) aside += Math.abs((row.x - was.x) * Math.cos(drawnWay(row)) + (row.y - was.y) * Math.sin(drawnWay(row)));
-      if (t === ends - 220) expect(row.turned).toBe(1);
-      if (t === ends) expect(row.turned).toBeLessThan(0.95);
-      if (t > ends + over) expect(row.turned).toBe(0);
-      if (was && t > ends - 210) expect(Math.abs(row.turned - was.turned)).toBeLessThan(1.5 * 10 / 530);
+      if (was && t > ends - 210) {
+        if (t <= ends) aside += sideways(was, row);
+        expect(Math.abs(wrap(drawnWay(row) - drawnWay(was)))).toBeLessThan(Math.PI * 1.5 * 10 / 530);
+      }
+      if (t >= ends + over) expect(drawnWay(row)).toBeCloseTo(RESTS, 6);
       was = row;
     }
     expect(aside).toBeLessThan(2.5);
   }
 });
 
-it('takes a new order in the middle of its turn without a jump', () => {
-  for (const after of [20, 200, 500]) {
-    const { rows, ends } = march('FieldCannon', [33, 34, 35].map(hex), 10, { after, path: [35, 51].map(hex) });
-    for (let i = 1; i < rows.length; i++) if (rows[i]!.t > ends - 100) {
-      const [a, b] = [drawnWay(rows[i - 1]!), drawnWay(rows[i]!)];
-      expect(Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)))).toBeLessThan(0.2);
-    }
-    const half = rows.find(r => r.t >= ends + after + 260)!;
-    expect(half.turned).toBe(1);
-    expect(rows.at(-1)!.turned).toBe(0);
+it('is turned back in time however many frames were skipped', () => {
+  // The frames stop well before he does, and go on once he stands, or after the replay.
+  for (const [from, to] of [[2930, 3150], [2500, 3400], [3150, 3700]] as const) {
+    const f = drive('Tank', 20, [2430, 3138], 3560), run = player();
+    for (let t = 2400; t <= from; t += 10) run.show(f.at(t), 10);
+    let row: Row | undefined;
+    for (let t = to; t <= 3560; t += 10) row = run.show(f.at(t), t === to ? to - from : 10).get(1)!;
+    // The first picture without the replay.
+    if (to > 3560) row = run.show(quiet(v => { v.units = [unit(1, 'Tank', 0, 20)]; })(), to - from).get(1)!;
+    expect(drawnWay(row!)).toBeCloseTo(RESTS, 6);
   }
 });
 
+it('takes a new order in the middle of its turn without a jump, whichever way it goes', () => {
+  // Every first and second direction, so that some cross the angle opposite to how it rests.
+  for (const first of AROUND) for (const second of [-17, -16, -1, 1, 16, 17].map(d => first + d)) for (const after of [20, 200, 500]) {
+    if (Math.hypot(pt(second).x - pt(first).x, pt(second).y - pt(first).y) > HEX_SIZE * 1.8) continue;
+    const { rows, ends } = march('FieldCannon', [37, first].map(hex), 10, { after, path: [first, second].map(hex) });
+    for (let i = 1; i < rows.length; i++) if (rows[i]!.t > ends - 100)
+      expect(Math.abs(wrap(drawnWay(rows[i]!) - drawnWay(rows[i - 1]!))), `37 ${first} ${second} after ${after} at ${rows[i]!.t}`).toBeLessThan(0.26);
+    const goes = Math.atan2(pt(first).x - pt(second).x, pt(second).y - pt(first).y);
+    expect(Math.abs(wrap(drawnWay(rows.find(r => r.t >= ends + after + 260)!) - goes))).toBeLessThan(0.05);
+    expect(drawnWay(rows.at(-1)!)).toBeCloseTo(RESTS, 6);
+  }
+});
+
+/** The board blends him with how he stands over the first and the last eighth of a hex of his march (`march::step`). */
+const standsUp = (r: Row) => Math.min(r.progress, r.total - r.progress) < 0.1249;
 it('keeps the gunner pushing until his gun stands, and then lets him get up', () => {
   for (const legs of [1, 2, 4]) {
     const { rows, ends } = march('FieldCannon', [33, 34, 35, 36, 37].slice(0, legs + 1).map(hex)), walks = rows.filter(r => r.clip === WALK);
-    // The board blends him with how he stands over the first and the last eighth of a hex of his march (`march::step`).
-    const up = (r: Row) => Math.min(r.progress, r.total - r.progress) < 0.1249;
-    expect(walks.filter(r => r.t > 160 && r.t < ends && up(r))).toEqual([]);
+    expect(walks.filter(r => r.t > 160 && r.t < ends && standsUp(r))).toEqual([]);
     expect(walks.at(-1)!.t).toBeGreaterThan(ends + 150);
     expect(walks.at(-1)!.t).toBeLessThan(ends + 250);
     for (let i = 1; i < walks.length; i++) expect(walks[i]!.progress).toBeGreaterThanOrEqual(walks[i - 1]!.progress);
@@ -966,25 +1010,57 @@ it('keeps the gunner pushing until his gun stands, and then lets him get up', ()
   }
 });
 
-it('raises a little dust behind a machine that rolls, and none under a still picture, a man or a boat', () => {
-  const most = (kind: string, change = {}, land = 'Grassland') => {
-    const poser = unitPoser(), show = quiet(v => { v.units = [{ ...v.units[0]!, kind: kind as UnitView['kind'] }]; for (const t of v.tiles) t.terrain = land as typeof t.terrain; });
-    let n = 0, last = { dust: 0, settling: true };
-    for (let t = 10; t <= 4000; t += 10) {
-      const k = t / 2000, input = Object.assign(show(k < 1 ? { id: 1, path: [33, 34, 35, 36, 37].map(hex), elapsed: k, share: glideEase(k, 4) } : undefined), change);
-      poser.cast(input);
-      const { dust, settling } = poser.pose(input, t);
-      // It lies behind: the piece goes east.
-      if (k < 1) for (const d of dust) expect(d.x).toBeLessThan(input.unitPos.get(1)!.x - 10);
-      n = Math.max(n, dust.length);
-      last = { dust: dust.length, settling };
-    }
-    expect(last).toEqual({ dust: 0, settling: false });
-    return n;
-  };
-  expect(most('Tank')).toBeGreaterThan(4);
-  expect(most('Tank')).toBeLessThanOrEqual(10);
-  for (const n of [most('Tank', { reducedMotion: true }), most('Spearman'), most('HunterKiller'), most('Tank', {}, 'Coast')]) expect(n).toBe(0);
+it('has the gunner push until the stop also when a blow is due, and up before it', () => {
+  for (const hit of [700, 750, 900]) {
+    const struck = { ...plan().clashes[0]!, attacker: null, defender: 1, from: pt(35), to: pt(34), t: hit, lunge: true };
+    const f = drive('FieldCannon', 34, [0, 470], 2000, { clashes: [struck] }, 33), run = player();
+    const rows = Array.from({ length: 120 }, (_, i) => ({ t: i * 10, ...run.show(f.at(i * 10), 10).get(1)! })), walks = rows.filter(r => r.clip === WALK);
+    expect(walks.filter(r => r.t > 160 && r.t < Math.min(470, hit - 220 - 60) && standsUp(r)), `${hit}`).toEqual([]);
+    // Up, within one frame, as the next movement takes over.
+    expect(walks.at(-1)!.total - walks.at(-1)!.progress).toBeLessThan(0.03);
+  }
+});
+
+it('hands nothing on to another machine that takes the place of a gun', () => {
+  const p = player(), show = (kind: string) => quiet(v => { v.units = [unit(1, kind, 0, 34)]; });
+  for (let t = 10; t < 300; t += 10) p.show(show('FieldCannon')({ id: 1, path: [33, 34].map(hex), elapsed: t / 500, share: glideEase(t / 500, 1) }), 10);
+  const drawn = p.show(show('Howitzer')()), row = drawn.get(1)!;
+  expect(row.clip).toBe(REST);
+  expect(drawnWay(row)).toBeCloseTo(RESTS, 6);
+});
+
+/** The dust of a march from 33 on over `tiles`, frame by frame. */
+function dusty(kind: string, land: (tile: number) => object = () => ({}), change: (t: number) => object = () => ({}), legs = 4) {
+  const poser = unitPoser(), path = [33, 34, 35, 36, 37].slice(0, legs + 1).map(hex), ends = legs * 500;
+  const show = quiet(v => { v.units = [{ ...v.units[0]!, kind: kind as UnitView['kind'], pos: path.at(-1)! }]; v.tiles.forEach((t, i) => Object.assign(t, land(i))); });
+  return Array.from({ length: 400 }, (_, i) => {
+    const t = i * 10 + 10, k = t / ends, input = Object.assign(show(k < 1 ? { id: 1, path, elapsed: k, share: glideEase(k, legs) } : undefined), change(t));
+    poser.cast(input);
+    const { dust, settling } = poser.pose(input, t);
+    return { t, dust, settling, x: input.unitPos.get(1)?.x };
+  });
+}
+it('raises a little dust behind a machine that rolls, and none under a man or a boat', () => {
+  const tank = dusty('Tank'), most = (rows: typeof tank) => Math.max(...rows.map(r => r.dust.length));
+  expect(most(tank)).toBeGreaterThan(4);
+  expect(most(tank)).toBeLessThanOrEqual(10);
+  // It lies behind: the piece goes east.
+  for (const { dust, x } of tank) if (x !== undefined) for (const d of dust) expect(d.x).toBeLessThan(x - 10);
+  expect(tank.at(-1)).toMatchObject({ dust: [], settling: false });
+  for (const rows of [dusty('Spearman'), dusty('HunterKiller'), dusty('Tank', () => ({ terrain: 'Coast' }))]) expect(most(rows)).toBe(0);
+});
+
+it('leaves dust only on dry land the player sees, and none once motion is off', () => {
+  // It comes ashore, or out of the dark, from 33.
+  for (const land of [{ terrain: 'Coast' }, { visible: false }]) {
+    const rows = dusty('Tank', i => i === 33 ? land : {}), edge = (pt(33).x + pt(34).x) / 2;
+    expect(rows.some(r => r.dust.length > 0)).toBe(true);
+    for (const { dust } of rows) for (const d of dust) expect(d.x).toBeGreaterThan(edge - 0.01);
+  }
+  const off = dusty('Tank', undefined, t => ({ reducedMotion: t > 260 }), 1);
+  expect(off.some(r => r.t <= 260 && r.dust.length > 0)).toBe(true);
+  for (const r of off) if (r.t > 260) expect(r.dust).toEqual([]);
+  expect(off.find(r => r.t > 500)!.settling).toBe(false);
 });
 
 /** Unit 4 at 38 is struck at each of `hits`, and strikes at each of `strikes`. */
