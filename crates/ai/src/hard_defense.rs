@@ -857,7 +857,7 @@ impl Planner<'_> {
     /// The melee support pass misses a lone Archer. Give a doomed garrison
     /// one reachable replacement, keeping other city guards and commitments in place.
     pub(crate) fn protect_occupations(&mut self) {
-        if !self.hard_defense() || !self.view().rule_experiments.limited_wars {
+        if !self.hard_defense() {
             return;
         }
         let v = self.view();
@@ -1862,7 +1862,6 @@ mod tests {
             .unit(2, ME, UnitKind::Spearman, at.neighbor(0))
             .unit(3, ENEMY, UnitKind::Archer, at.neighbor(3))
             .build();
-        v.rule_experiments.limited_wars = true;
         v.cities[0].hp = 0;
         v.cities[0].occupation_lock = Some(ENEMY);
         v.units[0].occupation_lock = Some(ENEMY);
@@ -1884,7 +1883,6 @@ mod tests {
             .unit(2, ME, UnitKind::Spearman, at.neighbor(0))
             .unit(3, ENEMY, UnitKind::Archer, at.neighbor(3))
             .build();
-        v.rule_experiments.limited_wars = true;
         v.cities[0].hp = 0;
         v.units[0].hp = 1;
         let charge = Order::MoveUnit {
@@ -1895,13 +1893,6 @@ mod tests {
         p.orders.push(charge.clone());
         p.protect_occupations();
         assert_eq!(p.orders, vec![Order::SkipUnit { unit: UnitId(2) }]);
-        // In a standard game a dead garrison costs no city, so the charge goes ahead.
-        v.rule_experiments.limited_wars = false;
-        let mut p = planner(&v);
-        p.orders.push(charge.clone());
-        p.protect_occupations();
-        assert_eq!(p.orders, vec![charge.clone()]);
-        v.rule_experiments.limited_wars = true;
         v.units.pop();
         let mut p = planner(&v);
         p.orders.push(charge.clone());

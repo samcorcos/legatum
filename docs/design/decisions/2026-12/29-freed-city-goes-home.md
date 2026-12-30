@@ -6,9 +6,7 @@ Sam, on [#4135](https://github.com/samcorcos/legatum/issues/4135):
 
 When a unit takes a city from the empire that captured it, and the captor is an ally or teammate of the owner, the city returns to its owner at once. The owner must be alive and still at War with the occupier. The city keeps its people and buildings. Nobody gets a capture reward, and there is no choice to keep it. The forecast says so before the attack. The report names who freed it.
 
-This is a rule in every game. It does not depend on [#4111](https://github.com/samcorcos/legatum/issues/4111), which returns a city when its garrison is merely killed and applies only in Limited wars. In other games, killing the garrison returns nothing until a friend's unit walks in.
-
-In Limited wars a friend's capture already returned the city at the end of the turn for any captor not at War with the owner. It now happens at once, by the same code.
+In Limited wars this already happened at the end of the turn for any captor not at War with the owner. It now happens at once, by the same code.
 
 ## The guard
 

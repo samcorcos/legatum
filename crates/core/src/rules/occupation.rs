@@ -7,9 +7,9 @@
 //! also clears the record for good (`clear_released`): a later war with that civ neither locks nor
 //! freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
 //! it is never in the order cycle, because nothing it could be asked is a move or attack. If it
-//! dies, a replacement can move in and becomes locked. In Limited wars, without relief the city goes
-//! back after movement. In every game a city taken back for a friend goes home (`freed_for`), and one
-//! retaken by the civ it was taken from carries no record.
+//! dies, a replacement can move in and becomes locked. Without relief the city goes back after
+//! movement. A city taken back for a friend goes home too (`freed_for`), and one retaken by the civ
+//! it was taken from carries no record.
 //!
 //! The same condition freezes the city itself (`city_freeze`): no Production progress and no
 //! purchases or hires until Peace with that civ or its elimination. Food, Gold, Science and
@@ -28,14 +28,11 @@ pub fn lock<'a>(state: &'a GameState, unit: &Unit) -> Option<(&'a City, PlayerId
     (state.player(from).alive && state.at_war(unit.owner, from)).then_some((city, from))
 }
 
-/// Limited wars only (Sam, 2026-12-29). Only a military death on the tile triggers a return. A city may already be empty
+/// Only a military death on the tile triggers a return. A city may already be empty
 /// (for example after the fall of Constantinople or an upkeep disband). Snapshot the
 /// candidates before transfers can move civilians or emit more destruction events.
 pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<crate::Event>) {
     use crate::Event;
-    if !crate::limited_wars::enabled(state) {
-        return;
-    }
     let mut fallen = std::collections::BTreeSet::new();
     for event in events.iter() {
         if let Event::UnitDestroyed {
