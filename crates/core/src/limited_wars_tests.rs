@@ -1144,7 +1144,7 @@ fn the_view_counts_the_conquests_still_remembered_when_a_peace_takes_effect() {
     let d = w.s.diplomacy.as_mut().unwrap();
     d.limited.conquests.push(Conquest { team, turn, points });
     let l = player_view(&w.s, A).diplomacy.limited.clone().unwrap();
-    let c = l.conquests[0];
+    let c = &l.conquests[0];
     assert_eq!((c.points, c.at_signing, c.at_answer), (1, 1, 0));
     assert_eq!((c.remembered(41), c.remembered(42)), (1, 0));
     // When a rival's are forgotten is not told.
