@@ -535,8 +535,8 @@ pub(crate) fn upgrade_location_blocker(
     player: PlayerId,
     pos: Hex,
 ) -> Option<String> {
-    if crate::provinces::in_unannexed_outpost_territory(state, player, pos) {
-        return Some("units cannot upgrade in an occupied outpost".into());
+    if crate::limited_wars::in_occupied_territory(state, player, pos) {
+        return Some("units cannot upgrade in an occupied city".into());
     }
     if data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,

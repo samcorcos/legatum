@@ -57,7 +57,7 @@ it('offers Limited wars as a beta, off by default', () => {
   expect(buildSetup(lobby).rule_experiments).toMatchObject({ limited_wars: true });
 });
 
-it('offers Provinces & Outposts in Advanced settings', () => {
+it('offers Provinces in Advanced settings', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();

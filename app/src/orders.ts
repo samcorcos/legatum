@@ -89,7 +89,6 @@ export function orderUnit(o: Order): UnitId | null {
 }
 
 export function orderCity(o: Order): CityId | null {
-  if (o.type === 'SetProvinceProgramme') return o.seat;
   return 'city' in o ? o.city : null;
 }
 
@@ -155,8 +154,7 @@ export function setProductionQueue(
   standing?: readonly ProductionItem[],
 ): Order[] {
   const kept = keptUnderMission(orders, city), rest = orders.filter((o) => !isProductionOrder(o, city) || kept.has(o));
-  // Reverting an initially empty queue drops the redundant empty-queue order so core's provincial
-  // scheduler still runs; non-empty queues always emit
+  // Reverting an initially empty queue drops the redundant empty-queue order; non-empty queues always emit
   // an explicit SetProductionQueue so the waiting head starts.
   if (standing?.length === 0 && queue.length === 0 && !kept.size) {
     return rest;
@@ -510,14 +508,12 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       if (o.city === null) return `${now?.city !== undefined ? `${city(now.city)}: ` : ''}stop ${name}`;
       return `${city(o.city)}: ${now ? 'move' : 'begin'} ${name}${now ? ' here' : ''}`;
     }
-    case 'SetProvinceSeat':
-      return `${city(o.city)}: ${o.active ? 'designate provincial Seat' : 'retire provincial Seat'}`;
-    case 'SetProvinceProgramme':
-      return `${city(o.seat)}: set provincial programme to ${o.programme}`;
-    case 'SetCityProvinceOverride':
-      return `${city(o.city)}: ${o.manual ? 'manual build override' : 'return to provincial coordination'}`;
-    case 'SetCityDisposition':
-      return `${city(o.city)}: ${o.disposition.toLowerCase()}`;
+    case 'SetProvinceFocus':
+      return `${view.provinces?.provinces.find((p) => p.id === o.province)?.name ?? 'Province'}: focus on ${o.focus === 'Balanced' ? 'everything' : o.focus}`;
+    case 'RunByHand':
+      return o.city === null ? 'Leave every province city to its governor' : `${city(o.city)}: run by hand`;
+    case 'DeclineForge':
+      return `${city(o.city)}: no Forge`;
     case 'SetProductionQueue':
       return `${city(o.city)}: ${o.queue.length ? o.queue.map((item, i) => `${i + 1}. ${itemName(item, cityFaction(o.city))}`).join(' → ') : 'clear production queue'}`;
     case 'BuyItem':
