@@ -149,10 +149,10 @@ export function configFromLobby(l: Lobby): StagingConfig {
     ...(l.turnTimerSeconds ? { turn_timer_seconds: l.turnTimerSeconds } : {}),
     // Deals are on in every new game, online too (the host's WASM passes it to the setup).
     deals: true,
-    ...(l.provinces && !l.blitz ? { provinces: true } : {}),
+    ...(l.provinces ? { provinces: true } : {}),
     ...(l.campaigns ? { campaigns: true } : {}),
-    ...(l.limitedWars && !l.blitz ? { limited_wars: true } : {}),
-    ...(l.colonies && !l.blitz ? { colonies: true } : {}),
+    ...(l.limitedWars ? { limited_wars: true } : {}),
+    ...(l.colonies ? { colonies: true } : {}),
     seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}) })),
   };
 }

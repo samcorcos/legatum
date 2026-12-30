@@ -919,7 +919,6 @@ pub(crate) mod test_support {
             barbarians: false,
             rule_experiments: Default::default(),
             deals: false,
-            blitz: false,
             industry: false,
         };
         let mut state =

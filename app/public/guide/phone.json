@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the team with the most VP wins. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",
@@ -1320,42 +1320,6 @@
     },
     {
      "k": "h",
-     "t": "Blitz"
-    },
-    {
-     "k": "p",
-     "t": "The game ends after turn 40. The team with the highest score wins."
-    },
-    {
-     "k": "p",
-     "t": "Score: 100 per city, 50 per building, 40 per technology, 10 per population and 100 per VP."
-    },
-    {
-     "k": "p",
-     "t": "Every empire starts with 3 extra Settlers, and research costs half."
-    },
-    {
-     "k": "p",
-     "t": "If scores tie, the team with more VP wins. If that ties too, the team with more population wins."
-    },
-    {
-     "k": "p",
-     "t": "Anything you build, found or take on the last turn counts. An empire with no cities scores 0."
-    },
-    {
-     "k": "p",
-     "t": "Taking every rival capital wins at once, as in a standard game."
-    },
-    {
-     "k": "p",
-     "t": "Holding your team's VP target (10 VP solo, +10 per teammate) for 10 turns also wins at once."
-    },
-    {
-     "k": "p",
-     "t": "Every empire's score is public, met or not."
-    },
-    {
-     "k": "h",
      "t": "The coalition"
     },
     {
@@ -1774,11 +1738,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest."
+     "t": "**Strength:** Each city earns +1 Gold for every 2 population."
     },
     {
      "k": "p",
      "t": "**Price:** Military unit upkeep is triple: 3 Gold a turn instead of 1."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Every 100 Gold in your treasury earns +1 Gold a turn in interest."
     },
     {
      "k": "p",
@@ -1834,7 +1802,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food."
+     "t": "**Strength:** Cities can be founded 3 tiles apart, closer than anyone else."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Each of your cities gets +1 Food."
     },
     {
      "k": "p",
@@ -2162,7 +2134,11 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."
+     "t": "**Price:** You have no Production."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** A city that is building doesn't grow: switch it to Grow to grow it."
     },
     {
      "k": "p",
@@ -2210,11 +2186,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Roman units gain +50% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold."
+     "t": "**Strength:** Clearing a camp on a valid site founds a city instead of paying Gold."
     },
     {
      "k": "p",
      "t": "**Price:** Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your units get +50% strength against barbarians."
     },
     {
      "k": "p",
@@ -2310,11 +2290,19 @@
     },
     {
      "k": "p",
-     "t": "**Price:** You have no Gold. Each military unit past two costs 3 Food a turn, paid by your cities."
+     "t": "**Price:** You have no Gold."
     },
     {
      "k": "p",
-     "t": "**Strength:** Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
+     "t": "**Price:** Each military unit past two costs 3 Food a turn, paid by your cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** You start with a Warak'aq instead of a Spearman."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
     },
     {
      "k": "p",
@@ -2330,7 +2318,7 @@
     },
     {
      "k": "p",
-     "t": "Tambos compared with the Roadworks: +1 Food, costs 70 less Production, links cities within 10 tiles (14 with Railways); friendly units resting here heal +10 health faster."
+     "t": "Tambos compared with the Roadworks: +1 Food, costs 70 less Production, links cities within 10 tiles (14 with Railways); units resting here heal 10 more health."
     },
     {
      "k": "p",

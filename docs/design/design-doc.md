@@ -18,7 +18,7 @@ Every design decision is tested against these pillars:
 8. **Nobody waits.** All players submit orders at once, then everything resolves together, like Diplomacy.
 9. **Strategic diversity, no dominant strategy.** Every viable strategy (rush, wide, defensive expand, economic, diplomatic) has a real counter, rock-paper-scissors style, so the best plan depends on your faction, the map, your neighbours and what opponents are doing, and players adapt instead of repeating one recipe. Expansion is the core loop: staying small ("tall") is deliberately not a viable strategy. The measure: in the simulations, winning strategies stay varied (winner-archetype entropy) and no archetype beats every other in the matchup matrix. AI tuning must not converge on one meta.
 
-**Platform and seats:** Web (static web app; the desktop app wraps the same build and plays offline; see [ARCHITECTURE.md](../../ARCHITECTURE.md)). The design target is two humans on a permanent team plus 6 AI empires, played in 3–6 hours; solo (defaulting to five AI opponents on a Standard map; Blitz defaults to four empires on a Small map) and other seat counts (2–8) are supported. Personal project, built so a commercial release stays possible.
+**Platform and seats:** Web (static web app; the desktop app wraps the same build and plays offline; see [ARCHITECTURE.md](../../ARCHITECTURE.md)). The design target is two humans on a permanent team plus 6 AI empires, played in 3–6 hours; solo (defaulting to five AI opponents on a Standard map) and other seat counts (2–8) are supported. Personal project, built so a commercial release stays possible.
 
 ## Principles charters
 
@@ -90,7 +90,7 @@ The core loop, which every mechanic must serve:
 
 **Yields (4):** Food, Production, Gold and Science (borders expand through population and tile purchases, and diplomacy uses Gold and treaties). Strategic deposits (Iron, Horses, Niter, Coal, Oil, Silicon) and Industry manufacturing chains (Steel, Munitions, Machines, Microchips) gate military and industrial power.
 
-**Map sizes and pace:** Small (40 × 26, 2–4 empires, default 4), Standard (48 × 32, 5–8 empires, default 6), and Large (60 × 40, 8 empires). Standard games play until victory with a 500-turn fallback limit (`DEFAULT_TURN_LIMIT`); **Blitz** is a 40-turn mode decided on score ([2026-12-18 decision](decisions/2026-12/18-blitz-mode.md)). There are no Quick or Marathon speeds.
+**Map sizes and pace:** Small (40 × 26, 2–4 empires, default 4), Standard (48 × 32, 5–8 empires, default 6), and Large (60 × 40, 8 empires). Games play until victory with a 500-turn fallback limit (`DEFAULT_TURN_LIMIT`). There are no Quick or Marathon speeds.
 
 ## Core tradeoffs
 
@@ -152,7 +152,7 @@ Enduring combat and campaign philosophy lives in [Principles of Warfare](princip
 
 ## Victory and anti-snowball
 
-A team wins immediately by being the **last team standing** or the **sole team still holding an original capital of its own** (every rival's original capital has fallen), or by reaching its **victory-point target** (10 VP for each member) and holding it for ten turns (`crates/core/src/scoring.rs`). If nobody wins before the turn limit (500 turns by default), the highest VP wins; in **Blitz**, the highest score after turn 40 wins. Points count live on a public track, so everyone always knows the race.
+A team wins immediately by being the **last team standing** or the **sole team still holding an original capital of its own** (every rival's original capital has fallen), or by reaching its **victory-point target** (10 VP for each member) and holding it for ten turns (`crates/core/src/scoring.rs`). If nobody wins before the turn limit (500 turns by default), the highest VP wins. Points count live on a public track, so everyone always knows the race.
 
 | Point source | How it works |
 | --- | --- |
@@ -170,7 +170,9 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
-**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Limited wars, Campaigns, Colonies) and Blitz (a 40-turn game decided on score).
+**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Limited wars, Campaigns, Colonies).
+
+A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026-12/29-remove-blitz.md)).
 
 ## AI plan
 

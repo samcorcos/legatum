@@ -730,9 +730,6 @@ export interface CityView {
 /** One way a player scored: the core's `types::VpSource`. */
 export type VpSource = { kind: 'Mission'; chapter: number; route: number } | { kind: 'CapitalTaken'; capital: CityId };
 
-/** The parts of a Blitz score, in the engine's order. */
-export type ScorePart = 'Cities' | 'Buildings' | 'Technologies' | 'Citizens' | 'Vp';
-
 export interface PlayerPublic {
   id: PlayerId;
   name: string;
@@ -744,8 +741,6 @@ export interface PlayerPublic {
   is_human: boolean;
   alive: boolean;
   vp: number;
-  /** Blitz only: [part, how many, points] per part. Absent or empty in a standard game. */
-  score?: [ScorePart, number, number][];
   /** What the VP are made of, by id: missions and captured capitals. */
   vp_sources: [VpSource, number][];
   capitals_taken?: [CityId, string][];
@@ -1516,8 +1511,6 @@ export interface EmpireHistory {
   production?: number[];
   /** Map tiles owned after the turn; absent for a game recorded before it was kept. */
   territory?: number[];
-  /** Score after the turn; only a score game (Blitz) records it. */
-  score?: number[];
 }
 
 export type Chronicle =
@@ -1948,8 +1941,6 @@ export interface GameSetup {
   ai_alliances?: boolean;
   /** Deals (rules 61): Gold in offers, gifts to any met empire not at War, Open Borders. Omitted when off. */
   deals?: boolean;
-  /** Blitz (decision 2026-12/18): the engine sets the 40-turn limit and the Blitz rules itself. Omitted for a standard game. */
-  blitz?: boolean;
   /** Industry (Beta) (#3333): uneven Coal/Oil fields, Steel & Machines supply, and road corridors. Omitted when off. */
   industry?: boolean;
   /** Core rule experiments (only the switches the app reads); omitted when all default. */
@@ -1961,6 +1952,7 @@ export interface RuleSwitches {
   faction_rules_off?: string[];
   start_met?: boolean;
   start_settlers?: number;
+  tech_cost_percent?: number;
   walls_cost?: number;
   decadence_slope?: number; vp_target?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */

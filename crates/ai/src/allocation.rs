@@ -1180,64 +1180,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn finish_for_score_respects_reserved_production() {
-        let spear = ProductionItem::Unit {
-            unit: UnitKind::Spearman,
-        };
-        let market = ProductionItem::Building {
-            building: BuildingKind::Market,
-        };
-        let mut v = ViewBuilder::new(14, 14)
-            .city_with_detail(1, ME, off(6, 6), 3)
-            .producing(1, spear, 100)
-            .build();
-        v.turn = 37;
-        v.turn_limit = Some(40);
-        v.rule_experiments.score_victory = true;
-        let d = v.cities[0].detail.as_mut().unwrap();
-        let mut m = d.options[0].clone();
-        m.item = market;
-        m.turns = 4;
-        m.resource_blocker = None;
-        d.options
-            .retain(|o| matches!(o.item, ProductionItem::Unit { .. }));
-        d.options.push(m);
-
-        // Control: finish_for_score switches city 1 from Spearman to Market.
-        let mut ctl = full_hard(Faction::India, 1);
-        let ctl_orders = ctl.orders(&v);
-        assert!(
-            ctl_orders.contains(&Order::SetProduction {
-                city: CityId(1),
-                item: market,
-            }),
-            "control must exercise finish_for_score switching to Market: {ctl_orders:?}"
-        );
-
-        // Reserved Item(Spearman) and Preserve both survive finish_for_score.
-        for constraint in [
-            ProductionConstraint::Item(spear),
-            ProductionConstraint::Preserve,
-        ] {
-            let mut b = full_hard(Faction::India, 1);
-            let mut a = OperationAllocation::default();
-            a.reserved_production_cities.insert(CityId(1), constraint);
-            b.set_allocation(a.clone());
-            let orders = b.orders(&v);
-            assert_eq!(
-                effective_city_production(&v, &orders, CityId(1)),
-                Some(spear),
-                "finish_for_score must not overwrite {constraint:?}: {orders:?}"
-            );
-            assert!(
-                audit_final_order_ownership(&v, &orders, &a).is_empty(),
-                "ownership violations for {constraint:?}: {:?}",
-                audit_final_order_ownership(&v, &orders, &a)
-            );
-        }
-    }
-
-    #[test]
     fn execute_snipe_and_execute_hold_skip_protected_units() {
         use crate::plan::{Plan, PlanKind};
 

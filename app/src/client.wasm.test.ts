@@ -381,14 +381,12 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         }
         // The race: the same teams in the same order and ranks, the same empires hidden as not met, and the same
         // people's painting on each row (the row's first member, none for an unmet empire).
-        if (!view.players.some((p) => p.score?.length)) {
-          const race = call<{ team: number; rank: number; unmet: boolean; face: string | null }[]>(view, { m: 'race' });
-          const tracks = buildTracks(view, { aliveOnly: true });
-          expect(race.map((r) => [r.team, r.rank]), 'race order').toEqual(tracks.map((t) => [t.team, t.rank]));
-          expect(race.map((r) => r.unmet), 'unmet empires').toEqual(tracks.map((t) => unmetTeam(view, t.team)));
-          const faces = new Map(buildVpModel(view).rows.map((r) => [r.team, r.unmet ? null : r.members[0]!.faction]));
-          expect(race.map((r) => r.face), 'faces').toEqual(tracks.map((t) => faces.get(t.team)));
-        }
+        const race = call<{ team: number; rank: number; unmet: boolean; face: string | null }[]>(view, { m: 'race' });
+        const tracks = buildTracks(view, { aliveOnly: true });
+        expect(race.map((r) => [r.team, r.rank]), 'race order').toEqual(tracks.map((t) => [t.team, t.rank]));
+        expect(race.map((r) => r.unmet), 'unmet empires').toEqual(tracks.map((t) => unmetTeam(view, t.team)));
+        const faces = new Map(buildVpModel(view).rows.map((r) => [r.team, r.unmet ? null : r.members[0]!.faction]));
+        expect(race.map((r) => r.face), 'faces').toEqual(tracks.map((t) => faces.get(t.team)));
         units += own.length;
       }
       expect(units).toBeGreaterThan(0);

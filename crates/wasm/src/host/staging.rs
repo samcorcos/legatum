@@ -646,7 +646,6 @@ impl Room {
                 ..legatum_core::experiments::RuleExperiments::default()
             },
             deals: self.config.deals,
-            blitz: false,
             industry: true,
         }
     }
