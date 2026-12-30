@@ -6153,12 +6153,7 @@ pub(crate) mod tests {
 
         assert_eq!(cost(&s, inside), None, "needs Feudalism");
         s.players[0].techs.insert(TechId::Feudalism);
-        // Phalangite→Pikeman also uses 1 Iron supply: an Iron deposit inside the border.
-        s.players[0]
-            .techs
-            .extend([TechId::BronzeWorking, TechId::IronWorking]);
-        s.map.get_mut(at(3, 3).neighbors()[0]).unwrap().resource =
-            Some(crate::resources::Resource::Iron);
+        // In this fixture the Phalangite already paid the Iron the Pikeman needs.
         // 2 x (76 - 55) = 42, doubled for Standard costs.
         assert_eq!(cost(&s, inside), Some(84));
         assert_eq!(cost(&s, outside), None, "outside own territory");
@@ -6430,7 +6425,6 @@ pub(crate) mod tests {
             s.cities.get_mut(&id).unwrap(),
             BuildingKind::FertilizerWorks,
         );
-        crate::resources::update_supply(&mut s, &mut vec![]);
         let after = player_view(&s, P0);
         for (h, bonus) in [(wheat, 2), (farm, 2), (pillaged, 0)] {
             assert_eq!(

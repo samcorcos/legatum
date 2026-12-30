@@ -1,5 +1,5 @@
 use super::*;
-use crate::diplomacy::{ActiveGptDeal, ActiveResourceDeal, RelationState};
+use crate::diplomacy::{ActiveGptDeal, RelationState};
 use crate::resources::Resource;
 use crate::rules::cities::tests::P2;
 use crate::view::player_view;
@@ -104,69 +104,6 @@ fn a_hidden_enemy_on_the_road_changes_no_advice() {
     };
     assert_eq!(play(&open, vec![]).cities[&town].producing, None);
     assert_eq!(play(&hidden, vec![]).cities[&town].producing, Some(works));
-}
-
-/// Imported Iron comes by road. A party to a deal is told when nothing arrives (user, 2026-12-28,
-/// #3695), so no soldier is advised that the city can't be supplied for.
-#[test]
-fn a_cut_import_advises_no_soldier_that_needs_it() {
-    let mut s = test_game(&[
-        (Faction::Rome, 0),
-        (Faction::Athens, 1),
-        (Faction::India, 2),
-    ]);
-    s.setup.deals = true;
-    peace(&mut s);
-    let war = [s.team_of(P0), s.team_of(P2)];
-    for r in &mut s.diplomacy.as_mut().unwrap().relations {
-        if war.contains(&r.a) && war.contains(&r.b) {
-            r.state = RelationState::War;
-        }
-    }
-    found(&mut s, P0, at(3, 6));
-    let town = found(&mut s, P0, at(3, 14));
-    found(&mut s, P1, at(15, 6));
-    found(&mut s, P2, at(15, 16));
-    open_age(&mut s, 2);
-    s.player_mut(P0).is_human = true;
-    for p in [P0, P1] {
-        let techs = [
-            TechId::BronzeWorking,
-            TechId::IronWorking,
-            TechId::Mathematics,
-        ];
-        s.player_mut(p).techs.extend(crate::eras::era_techs(0));
-        s.player_mut(p).techs.extend(techs);
-    }
-    s.map.get_mut(at(15, 6)).unwrap().resource = Some(Resource::Iron);
-    crate::roads::connect(&mut s.map, at(3, 6), &[at(15, 6)]);
-    explore_all(&mut s);
-    let deal = ActiveResourceDeal {
-        from: P1,
-        to: P0,
-        resource: Resource::Iron,
-        amount: 1,
-        turns_left: 10,
-    };
-    s.diplomacy.as_mut().unwrap().resource_deals.push(deal);
-    let hidden = with_hidden(&s, P2, at(9, 6));
-    let x = named(Faction::Rome, "Give land to the poor");
-    let advised = |s: &GameState| {
-        let next = player_view(s, P0)
-            .missions
-            .iter()
-            .find(|m| (m.chapter, m.route) == (x.chapter, x.route))
-            .and_then(|m| m.cities.iter().find(|c| c.city == town)?.next);
-        let Some(item @ ProductionItem::Unit { unit }) = next else {
-            assert!(next.is_none());
-            return None;
-        };
-        let order = Order::SetProduction { city: town, item };
-        assert!(rules::validate_orders(s, P0, &[order]).is_empty());
-        crate::resources::unit_need(unit)
-    };
-    assert_eq!(advised(&s), Some(Resource::Iron));
-    assert_eq!(advised(&hidden), None);
 }
 
 /// Rome's "Feed the city" saves what the empire earns: Gold per turn from a deal is left out as

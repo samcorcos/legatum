@@ -684,11 +684,10 @@ fn boundary_unaffordable_buys_and_upgrades() {
         TechId::Masonry,
         TechId::Mathematics,
     ]);
-    // The Phalangite uses 1 Iron (the Classical era's resource): an owned deposit supplies it.
-    let iron = Hex::new(4, 3);
-    let tile = base.map.get_mut(iron).unwrap();
-    tile.resource = Some(legatum_core::Resource::Iron);
-    tile.owner = Some(p);
+    // The Phalangite costs 10 Iron (the Classical era's resource).
+    base.player_mut(p)
+        .stock
+        .insert(legatum_core::industry::SupplyKind::Iron, 10);
     let upgrade_cost =
         legatum_core::rules::units::upgrade_cost_for(base.player(p).faction, UnitKind::Spearman)
             .unwrap();

@@ -609,9 +609,8 @@ pub fn building_need_for(player: &Player, building: BuildingKind) -> Option<Reso
     building_need_with(Default::default(), &player.techs, building)
 }
 
-/// Rule-aware building strategic supply need: in `industry` mode, `University`, `Bank`,
-/// `StockExchange`, and `ResearchLab` consume no strategic supply, while `Forge` (Iron) and
-/// `Factory` (Coal, waived by Fusion Power) remain the industrial foundation.
+/// The strategic resource a building costs. With `industry` on, only a Forge (Iron) and a
+/// Fertilizer Works (Niter) cost one.
 pub fn building_need_in(
     rules: crate::experiments::RuleExperiments,
     player: &Player,
@@ -678,8 +677,8 @@ pub fn unit_need_in(
 }
 
 /// Whether `unit` consumes raw `resource` under `rules` (directly, or indirectly via Munitions
-/// [`Niter` + `Coal`] or Machines [`Oil`] in `industry` mode). Used for raw supply accounting,
-/// `in_use` and `exportable_spare`.
+/// [`Niter` + `Coal`] or Machines [`Oil`] in `industry` mode). Used to tell which raw
+/// resources matter to an empire.
 pub fn unit_uses_resource_in(
     rules: crate::experiments::RuleExperiments,
     unit: UnitKind,
