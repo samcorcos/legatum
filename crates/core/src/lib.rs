@@ -210,7 +210,7 @@ pub mod rules;
 /// 202: Blitz is removed (#4223): `GameSetup::blitz`, `RuleExperiments::score_victory`, `EmpireHistory::score` and `PlayerPublic::score` are gone, and VP alone decides a game that reaches the turn limit. A standard game plays as in 201.
 /// 203: Provinces (Beta, #4107) replaces Provinces & Outposts: five cities run by hand, governors for the rest, no Annex/Occupy/Raze choice. Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and loses the old beta's city fields.
 /// 204: Campaigns (Beta, #4171) saves private city objectives and applies host-planned recovery.
-pub const RULES_VERSION: u32 = 203;
+pub const RULES_VERSION: u32 = 204;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
