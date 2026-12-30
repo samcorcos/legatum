@@ -9,6 +9,7 @@ pub mod army;
 pub mod bitset;
 pub mod buy_city;
 pub mod calendar;
+pub mod campaigns;
 pub mod caravans;
 pub mod colonies;
 pub mod combat;
@@ -208,8 +209,9 @@ pub mod rules;
 /// 201: Limited wars (Beta, #4124): a team may impose Peace on an enemy whose every city is occupied, one of them by it, while it has a free city of its own (`Order::ProposeSettlement::impose`, `Settlement::imposed`, both omitted when false). Games without the beta play as in 200.
 /// 202: Blitz is removed (#4223): `GameSetup::blitz`, `RuleExperiments::score_victory`, `EmpireHistory::score` and `PlayerPublic::score` are gone, and VP alone decides a game that reaches the turn limit. A standard game plays as in 201.
 /// 203: Provinces (Beta, #4107) replaces Provinces & Outposts: five cities run by hand, governors for the rest, no Annex/Occupy/Raze choice. Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and loses the old beta's city fields.
-/// 204: Strategic resources and Industry goods pile up and are spent (2026-12-30, #4200, `stockpile`), in every game. Each deposit pays its number each turn, with no cap; whatever used 1 supply costs 10 once. A build sets its materials aside and pays when it finishes; purchases, upgrades and Siege pay at once. Nothing has material upkeep, idles or fights unsupplied. Works leave 10 of each material. A deal moves a lump once, when signed; the 30-turn resource leases, their renewals and the shortage events are gone. `Player::stock` replaces `supply` and `industry_supply`, and `DiplomacyState::resource_deals` is removed.
-pub const RULES_VERSION: u32 = 204;
+/// 204: Campaigns (Beta, #4171) saves private city objectives and applies host-planned recovery.
+/// 205: Strategic resources and Industry goods pile up and are spent (2026-12-30, #4200, `stockpile`), in every game. Each deposit pays its number each turn, with no cap; whatever used 1 supply costs 10 once. A build sets its materials aside and pays when it finishes; purchases, upgrades and Siege pay at once. Nothing has material upkeep, idles or fights unsupplied. Works leave 10 of each material. A deal moves a lump once, when signed; the 30-turn resource leases, their renewals and the shortage events are gone. `Player::stock` replaces `supply` and `industry_supply`, and `DiplomacyState::resource_deals` is removed.
+pub const RULES_VERSION: u32 = 205;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

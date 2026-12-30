@@ -1717,6 +1717,8 @@ pub struct PlayerView {
     /// Added Gold per turn if this empire gains one city; zero while the next city is free.
     #[serde(default)]
     pub added_city_upkeep: i32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub campaigns: Vec<crate::campaigns::Campaign>,
     #[serde(
         default,
         skip_serializing_if = "crate::experiments::RuleExperiments::is_default"
@@ -2028,6 +2030,7 @@ impl PlayerView {
         let cities: Vec<CityView> = self.cities.iter().map(CityView::slim_for_combat).collect();
         Self {
             added_city_upkeep: self.added_city_upkeep,
+            campaigns: Vec::new(),
             rule_experiments: self.rule_experiments,
             ai_alliances: self.ai_alliances,
             diplomacy: self.diplomacy.clone(),
@@ -3683,6 +3686,7 @@ fn build_player_view(
     let (Some(income), Some(forecasts)) = (income, forecasts) else {
         return PlayerView {
             added_city_upkeep: crate::economy::added_city_upkeep(state, me),
+            campaigns: state.player(me).campaigns.clone(),
             rule_experiments: state.setup.rule_experiments,
             ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
             diplomacy: crate::diplomacy::tactical_view(state).into(),
@@ -3916,6 +3920,7 @@ fn build_player_view(
     };
     PlayerView {
         added_city_upkeep: crate::economy::added_city_upkeep(state, me),
+        campaigns: state.player(me).campaigns.clone(),
         rule_experiments: state.setup.rule_experiments,
         ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
         diplomacy: diplomacy.into(),
