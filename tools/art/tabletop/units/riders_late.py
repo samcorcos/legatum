@@ -802,6 +802,39 @@ def blend(a, b, t):
 RAISED = 14, -14, 170  # The sabre as he carries it: up, over his head, its edge to the rear as in the painting.
 
 
+def cavalry_rider(nape):
+    hold = kit.Hold((-9.9, -7.9, 40.2), *blade(*RAISED)[:, :2].T)
+    return kit.Rider(waist=(-.25, -1.67, 32.1), nape=nape, right=((-4.3, -2.0, 35.6), (-8.2, -4.6, 34.9)), left=((2.6, -2.5, 35.9), (4.5, .2, 32.3)),
+                      hold=hold, rein=(.9, 5.7, 32.), rein_axes=((.35, .1, .95), (-.35, .9, .05)),
+                      hips=((2.03, -1.87, 27.24), (-1.78, -1.73, 26.97)), knees=((5.48, .5, 22.44), (-5.44, .79, 22.41)), feet=((8.3, 1.6, 17.), (-8.3, 1.6, 17.)))
+
+
+def cavalry_cut(rider, strike):
+    """Wind up above the right shoulder, cut down beside the neck and recover from a low guard."""
+    n = len(strike)
+    for i, m in enumerate(strike):
+        s = i / (n - 1)
+        swing, out, roll = kit.spline([(0, RAISED), (.07, (-12, 4, 105)), (.14, (-60, 20, 8)), (.18, (-48, 23, 0)),
+                                       (.28, (80, 8, 17)), (.35, (109, 0, 17)), (.47, (128, 0, 4)), (.56, (128, 0, 4)),
+                                       (.70, (42, 15, 5)), (.88, (4, 6, 112)), (1, RAISED)], s)
+        # Swing in a plane turned to his right. Keep the point out there until the hand comes back up.
+        sweep = kit.spline([(0, 0), (.18, 0), (.28, 16), (.35, 22), (.41, 22), (.5, 39), (.60, 53), (.74, 55), (.9, 0), (1, 0)], s)
+        grip = kit.spline([(0, rider.hold.grip), (.14, (-8.4, -5, 44)), (.17, (-8, -3, 44)), (.28, (-10.1, 7.7, 31.5)),
+                           (.35, (-10.5, 10.4, 29.5)), (.41, (-10.5, 10.1, 29)), (.49, (-11, 5, 27.9)), (.55, (-11.6, 2.8, 28.5)),
+                           (.73, (-12, 1, 37)), (.88, (-10, -5, 41)), (1, rider.hold.grip)], s)
+        hips = kit.spline([(0, (0, 0, 0)), (.2, (0, -.4, 1.5)), (.35, (-.4, 1.5, 1.5)), (.46, (-.5, 1.3, .3)), (.7, (0, .2, 0)), (1, (0, 0, 0))], s)
+        chest = kit.spline([(0, (0, 0, 0)), (.14, (11, 2, 26)), (.18, (6, 0, 17)), (.33, (-34, -13, -28)),
+                            (.46, (-26, -14, -15)), (.57, (-20, -12, -9)), (.8, (-2, -2, 6)), (1, (0, 0, 0))], s)
+        head = kit.spline([(0, (0, 0, 0)), (.14, (-8, 0, -22)), (.18, (-5, 0, -15)), (.33, (21, 7, 26)),
+                           (.46, (17, 7, 18)), (.57, (14, 7, 12)), (.8, (2, 1, -4)), (1, (0, 0, 0))], s)
+        elbow = kit.spline([(0, rider.E - rider.S), (.2, (-4, -2, 1)), (.35, (-2, -1, 3)), (.45, (-2, -1, 3)), (.55, (-4, 0, 1)), (.75, (-3, -1, 1)), (1, rider.E - rider.S)], s)
+        if i:  # As his arm swings past straight, the elbow stays on the side it was on.
+            elbow = kit.unit(elbow) + 2.5 * rider.was * (1 - float(kit.step(.8, .97, s)))
+        axes = turn((0, 0, 1), sweep) @ blade(swing, out, roll)
+        rein = rider.rein + [0, kit.spline([(0, 0), (.2, -.8), (.36, 1.2), (.7, 0), (1, 0)], s), 0]
+        rider.pose(m, m[1], hips, (0, 0, 0), chest, head, grip, axes, elbow, rein=rein)
+
+
 def cavalry():
     pack = Pack('cavalry')
     v = pack.v
@@ -838,10 +871,8 @@ def cavalry():
     v['open'][pack.bone == HEAD] = np.maximum(v['open'][pack.bone == HEAD], 95)
     v['extra'][np.isin(pack.bone, HORSE), 1] = 60
 
-    hold = kit.Hold((-9.9, -7.9, 40.2), *blade(*RAISED)[:, :2].T)
-    rider = kit.Rider(waist=(-.25, -1.67, 32.1), nape=nape, right=((-4.3, -2.0, 35.6), (-8.2, -4.6, 34.9)), left=((2.6, -2.5, 35.9), (4.5, .2, 32.3)),
-                      hold=hold, rein=(.9, 5.7, 32.), rein_axes=((.35, .1, .95), (-.35, .9, .05)),
-                      hips=((2.03, -1.87, 27.24), (-1.78, -1.73, 26.97)), knees=((5.48, .5, 22.44), (-5.44, .79, 22.41)), feet=((8.3, 1.6, 17.), (-8.3, 1.6, 17.)))
+    rider = cavalry_rider(nape)
+    hold = rider.hold
     sheet = kit.Sheet(pack.rgb, AREA)
     size = sheet.size
     cloth = sheet.patch('sleeve', 176, 260, sleeve_paint(NAVY, NAVY, RED, 21))
@@ -876,20 +907,7 @@ def cavalry():
         rise, lag = rising(i / len(march))
         rider.pose(m, m[1], hips=(0, .9 * rise, 1.9 * rise), chest=(-6 - 7 * rise, 0, 0), head=(4 + 6 * rise, 0, 0),
                    grip=hold.grip + [.4, .6 + .9 * lag, .2 + 1.5 * lag], axes=blade(RAISED[0] - 4 + 8 * lag, *RAISED[1:]), rein=rider.rein + [0, .3 + .4 * rise, .15])
-    n = len(strike)
-    for i, m in enumerate(strike):
-        s = i / (n - 1)
-        swing, out, roll = kit.spline([(0, RAISED), (.08, (-8, 0, 120)), (.2, (-72, 12, 6)), (.26, (-60, 12, 0)), (.35, (66, 10, 0)), (.42, (140, 0, 0)),
-                                       (.52, (215, -10, 0)), (.64, (262, 4, 10)), (.8, (335, 4, 100)), (.94, (373, -14, 168)), (1, (374, -14, 170))], s)
-        grip = kit.spline([(0, tuple(hold.grip)), (.1, (-8.6, -6.6, 42.6)), (.2, (-6.6, -5.2, 43.4)), (.26, (-6.6, -3.8, 43.6)), (.35, (-7.0, 7.4, 37.2)), (.42, (-7.8, 6.2, 31.4)),
-                           (.52, (-9.4, -2.4, 29.2)), (.64, (-10.2, -7.2, 32.4)), (.8, (-10.4, -7.6, 37.6)), (.94, tuple(hold.grip)), (1, tuple(hold.grip))], s)
-        hips = kit.spline([(0, (0, 0, 0)), (.2, (0, -.4, 1.5)), (.35, (-.4, 1.5, 1.5)), (.46, (-.5, 1.3, .3)), (.7, (0, .2, 0)), (1, (0, 0, 0))], s)
-        chest = kit.spline([(0, (0, 0, 0)), (.2, (9, 2, 20)), (.26, (8, 2, 18)), (.36, (-24, -5, -24)), (.46, (-27, -9, -20)), (.64, (-9, -4, 8)), (.85, (0, 0, 3)), (1, (0, 0, 0))], s)
-        head = kit.spline([(0, (0, 0, 0)), (.2, (-7, 0, -18)), (.36, (17, 3, 20)), (.46, (18, 4, 15)), (.64, (7, 2, -6)), (.85, (0, 0, -2)), (1, (0, 0, 0))], s)
-        elbow = kit.spline([(0, tuple(rider.E - rider.S)), (.2, (-3.4, -2, 1.5)), (.35, (-3.4, 0, -1.6)), (.55, (-3.2, -1, -2.6)), (.75, (-3.2, -1, -2.6)), (1, tuple(rider.E - rider.S))], s)
-        if i:  # As his arm swings past straight, the elbow stays on the side it was on.
-            elbow = kit.unit(elbow) + 2.5 * rider.was * (1 - float(kit.step(.8, .97, s)))
-        rider.pose(m, m[1], hips, (0, 0, 0), chest, head, grip, blade(swing, out, roll), elbow, rein=rider.rein + [0, kit.spline([(0, 0), (.2, -.8), (.36, 1.2), (.7, 0), (1, 0)], s), 0])
+    cavalry_cut(rider, strike)
     carried = blade(70, 25, 90)
     for i, m in enumerate(fall):
         thrown(rider, m, i / (len(fall) - 1), carried)
