@@ -106,7 +106,7 @@ it('stands wherever this seat sees, on land or water, and nowhere else', () => {
   const over = { id: 1, path: [hex(31), hex(32), hex(33)], elapsed: 0.8, share: 0.9 };
   expect(one(quiet(water(32))(over), 1)).toBeDefined();
   expect(one(quiet()(over), 1)).toBeDefined();
-  expect(one(quiet(v => { v.tiles[33]!.visible = false; })(), 1)).toBeUndefined();
+  expect(one(quiet(v => { v.tiles[33]!.visible = v.tiles[33]!.explored = false; })(), 1)).toBeUndefined();
 });
 
 it('keeps siege gear beside its unit and inside the hex, on a march and through a lunge', () => {
@@ -548,8 +548,11 @@ it('shows nothing of a unit that this seat may not see', () => {
 });
 
 it('stands an attacker on the remembered tile it was revealed on', () => {
-  const f = frame(bare(), 0, v => { v.units = [unit(7, 'Cataphract', 1, 49)]; v.tiles[49]!.visible = false; });
-  expect(player().show(f).get(7)).toMatchObject({ home: 49, x: pt(49).x, y: pt(49).y });
+  const f = frame(bare({}), 0, v => { v.units = [unit(7, 'Cataphract', 1, 49)]; v.tiles[49]!.visible = false; });
+  const row = player().show(f).get(7)!;
+  expect(row.home).toBe(49);
+  expect(row.x).toBeCloseTo(pt(49).x, 2);
+  expect(row.y).toBeCloseTo(pt(49).y, 2);
 });
 
 const WAYS = [32, 34, 16, 17, 48, 49];

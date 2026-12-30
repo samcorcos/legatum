@@ -268,7 +268,7 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
     expect(theirs(early(2), 'ladders')).toEqual([]);
     expect(theirs(early(3), 'siege-tower')).toEqual([]);
     expect(theirs(early(2), 'siege-tower')).toHaveLength(1);
-    expect(units({ ...view, tiles: view.tiles.map((t, i) => i === at(own.pos) ? { ...t, visible: false } : t) }, own.id)).toHaveLength(1);
+    expect(units({ ...view, tiles: view.tiles.map((t, i) => i === at(own.pos) ? { ...t, visible: false, explored: false } : t) }, own.id)).toHaveLength(1);
     expect(leaks(view, 'update_improvements', [JSON.stringify([view.me, [{ tile: fog, kind: 'Farm' }]])])).toHaveLength(1);
     const works = (site: object, t: object) => leaks({ ...view, tiles: view.tiles.map((u, i) => i === fog ? { ...u, improvement: { kind: 'Farm', ...t } as typeof u.improvement } : u) },
       'update_improvements', [JSON.stringify([view.me, [{ tile: fog, kind: 'Farm', upgraded: false, pillaged: false, ...site }]])]);
