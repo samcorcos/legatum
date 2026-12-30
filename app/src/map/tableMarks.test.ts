@@ -123,6 +123,16 @@ describe('a unit\'s badge', () => {
     expect(weaponSpot(from, { from, to }, { reach: 30, side: 5 })).toEqual({ x: 30, y: 5 });
   });
 
+  it('measures reach from the defender’s stand without turning the weapon towards its stack slot', () => {
+    const to = { x: 0, y: 0 }, defender = { x: 16.704, y: -4.32 };
+    const spear = { reach: 32.1, side: 0.5, strike: 'thrust' as const };
+    const west = weaponSpot({ x: 37.4, y: 0 }, { from: { x: 62, y: 0 }, to }, spear, defender);
+    expect(west).toEqual({ x: defender.x + 12, y: defender.y });
+    const east = weaponSpot({ x: -37.4, y: 0 }, { from: { x: -62, y: 0 }, to }, spear, defender);
+    expect(east.x).toBeLessThan(defender.x);
+    expect(Math.hypot(east.x - defender.x, east.y - defender.y)).toBeCloseTo(12);
+  });
+
   it('keeps an overshooting hand weapon on the struck side even for a diagonal attack', () => {
     const from = { x: 0, y: 0 }, to = { x: -36, y: 48 }, stand = { x: -18, y: 24 };
     for (const strike of ['thrust', 'cut'] as const) {

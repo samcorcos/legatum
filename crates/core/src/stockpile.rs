@@ -304,6 +304,18 @@ pub fn has_input(free: i32, comes_in: i32, claimed: i32) -> bool {
     (free - KEPT).max(comes_in) > claimed
 }
 
+/// What comes in of `kind` (`comes_in`, from its row) beside `plants` Haber–Bosch Plants being built
+/// or just bought. Each stops 1 of the `steel` that comes in, and Machines are made of Steel.
+pub fn comes_in_beside(kind: SupplyKind, comes_in: i32, steel: i32, plants: i32) -> i32 {
+    if kind == SupplyKind::Machines && plants > 0 {
+        comes_in
+            .min(steel - plants * industry::STEEL_PER_FORGE)
+            .max(0)
+    } else {
+        comes_in
+    }
+}
+
 /// The Factories that make no Steel only because a Haber–Bosch Plant is being built there.
 fn converting(state: &GameState, p: PlayerId) -> i32 {
     let plant = |c: &&City| {
@@ -317,7 +329,8 @@ fn converting(state: &GameState, p: PlayerId) -> i32 {
 /// What comes in of each material every turn, before any works take from it. A good counts only as
 /// far as its inputs come in too. Goods made from what is in stock stop when that runs out, and
 /// they would make this change with every order that spends or keeps a material. Nor does it
-/// change when a city starts a Haber–Bosch Plant: that counts among what works take ([`works_take`]).
+/// change when a city starts a Haber–Bosch Plant: that counts among what works take ([`works_take`],
+/// [`comes_in_beside`]).
 fn comes_in(state: &GameState, p: PlayerId, deposits: &[Deposit]) -> BTreeMap<SupplyKind, i32> {
     let mut out: BTreeMap<SupplyKind, i32> = Resource::STRATEGIC
         .into_iter()
@@ -408,9 +421,16 @@ fn input_shortage<R: Reason>(
             &own
         }
     };
+    let steel = rows.iter().find(|row| row.kind == SupplyKind::Steel);
+    let steel = steel.map_or(0, |row| row.comes_in);
+    let plants = state
+        .cities_of(p)
+        .filter(|c| Some(c.id) != except && c.producing == Some(industry::PLANT))
+        .count() as i32;
     let (row, free, claimed) = rows.iter().find_map(|row| {
         let &(_, free, claimed) = low.iter().find(|(kind, ..)| *kind == row.kind)?;
-        (!has_input(free, row.comes_in, claimed)).then_some((row, free, claimed))
+        let comes_in = comes_in_beside(row.kind, row.comes_in, steel, plants);
+        (!has_input(free, comes_in, claimed)).then_some((row, free, claimed))
     })?;
     Some(R::word(|| input_text(row.kind, free, claimed, &row.hint)))
 }
