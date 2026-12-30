@@ -46,8 +46,8 @@
 //! When an empire takes a Byzantium's current capital (`City::is_capital`), that Byzantium falls in
 //! the same turn ([`collapse`], after every army has moved, so a town entered that turn is its
 //! captor's whatever the unit ids; #4123). Whoever holds the capital then is the
-//! conqueror. If that is Byzantium or its teammate, or Byzantiums hold each other's capitals in a
-//! closed loop, the capital goes home and Byzantium stands. A Byzantium that conquered and then
+//! conqueror. If that is Byzantium, its teammate or its ally, or Byzantiums hold each other's capitals
+//! in a closed loop, the capital goes home and Byzantium stands. A Byzantium that conquered and then
 //! falls leaves its conquest to its own conqueror, by the same rule. When one falls:
 //!
 //! - Every army keeps the Byzantine towns it holds, the conqueror's and anyone else's.
@@ -888,9 +888,10 @@ pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &m
     resolve_falls(state, &falls, events);
 }
 
-/// Whether an army of `holder` in `byz`'s capital saves it instead of conquering it.
+/// Whether an army of `holder` in `byz`'s capital saves it instead of conquering it: a teammate's
+/// or an ally's (`occupation::freed_for`, #4135).
 fn rescues(state: &GameState, holder: PlayerId, byz: PlayerId) -> bool {
-    state.same_team(holder, byz)
+    state.same_team(holder, byz) || state.allied(holder, byz)
 }
 
 /// `byz` stands and gets its capital back from the army that holds it. A capital that was sacked

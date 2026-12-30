@@ -1,6 +1,6 @@
 //! Byzantium's Buy a city and the fall of Constantinople (`buy_city`).
 use legatum_core::buy_city;
-use legatum_core::diplomacy::RelationState;
+use legatum_core::diplomacy::{Relation, RelationState};
 use legatum_core::experiments::FactionRule;
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::{City, Map};
@@ -1001,6 +1001,80 @@ fn a_conquest_that_passes_to_a_teammate_goes_home_instead() {
         assert_eq!(camps(&next), [s.cities[&other].pos], "{tag}");
         let points = limited_wars::conquest_points(&next, s.team_of(SELLER));
         assert_eq!(points, 2, "{tag}");
+    }
+}
+
+fn ally(s: &mut GameState, a: PlayerId, b: PlayerId) {
+    let (a, b) = (s.team_of(a), s.team_of(b));
+    let relations = &mut s.diplomacy.as_mut().unwrap().relations;
+    let ours = |r: &&mut Relation| (r.a, r.b) == (a.min(b), a.max(b));
+    relations.iter_mut().find(ours).unwrap().state = RelationState::Alliance;
+}
+
+/// `SELLER` storms the capital and Byzantium's ally takes it from them the same turn. That frees
+/// it (#4135), even from a Celtic ally that would sack it.
+#[test]
+fn an_ally_rescues_the_capital() {
+    for friend in [Faction::Athens, Faction::Celts] {
+        let (mut s, cities) = collapse_world(&[]);
+        s.player_mut(THIRD).faction = friend;
+        ally(&mut s, BYZ, THIRD);
+        // Not an original capital, so the Celts may sack it.
+        s.cities.get_mut(&cities[0]).unwrap().original_capital = false;
+        for u in s.units.values_mut().filter(|u| u.owner == SELLER) {
+            u.hp = 1;
+        }
+        let late = spawn_unit(&mut s, THIRD, UnitKind::Spearman, h(1, 5));
+        s.units.get_mut(&late).unwrap().goto = Some(s.cities[&cities[0]].pos);
+        let (mut next, events) = step(&s, &[]);
+        assert_eq!(fell(&events), [], "{friend:?}: {events:#?}");
+        assert!(next.player(BYZ).alive, "{friend:?}");
+        for city in &cities {
+            let c = &next.cities[city];
+            assert_eq!((c.owner, c.occupied_from), (BYZ, None), "{friend:?}");
+        }
+        assert_eq!(next.capital_of(BYZ).map(|c| c.id), Some(cities[0]));
+        assert_eq!(camps(&next), [], "{friend:?}");
+        let freed: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::CityLiberated { from, to, by, .. } => Some((*from, *to, *by)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(freed, [(SELLER, BYZ, Some(THIRD))], "{friend:?}");
+        assert_eq!(limited_wars::conquest_points(&next, s.team_of(THIRD)), 0);
+        // It is still the capital: losing it later ends the empire.
+        next.units.clear();
+        storm(&mut next, cities[0], SELLER, h(4, 5));
+        let (last, events) = step(&next, &[]);
+        assert_eq!(fell(&events), [(BYZ, SELLER)], "{friend:?}");
+        assert!(!last.player(BYZ).alive, "{friend:?}");
+    }
+}
+
+/// `THIRD`'s Byzantium takes ours while our ally `SELLER` takes `THIRD`'s, and so inherits ours.
+/// Ours goes home and only `THIRD` falls.
+#[test]
+fn a_conquest_that_passes_to_an_ally_goes_home_instead() {
+    for first in [BYZ, THIRD] {
+        let (mut s, [ours, town, theirs, other]) = reciprocal(first);
+        ally(&mut s, BYZ, SELLER);
+        for u in s.units.values_mut().filter(|u| u.owner == BYZ) {
+            u.owner = SELLER;
+        }
+        let (next, events) = step(&s, &[]);
+        assert_eq!(fell(&events), [(THIRD, SELLER)], "first {first:?}");
+        assert!(next.player(BYZ).alive && !next.player(THIRD).alive);
+        assert_eq!(next.cities[&theirs].owner, SELLER);
+        for city in [ours, town] {
+            let c = &next.cities[&city];
+            assert_eq!((c.owner, c.occupied_from), (BYZ, None), "first {first:?}");
+        }
+        assert_eq!(next.capital_of(BYZ).map(|c| c.id), Some(ours));
+        assert_eq!(camps(&next), [s.cities[&other].pos], "first {first:?}");
+        let points = limited_wars::conquest_points(&next, s.team_of(SELLER));
+        assert_eq!(points, 2, "only THIRD's capital");
     }
 }
 
