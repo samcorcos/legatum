@@ -236,6 +236,23 @@ fn ai_takes_the_first_replacement_only_when_asked() {
     }
 }
 
+/// Taking a province's only city ends the province, so its new focus must come first.
+#[test]
+fn a_focus_goes_before_the_replacement_that_ends_its_province() {
+    let mut v = province_view();
+    v.provinces.replacements = vec![CityId(2)];
+    v.provinces.offer = true;
+    v.economy.gold_per_turn.total = -1;
+    let mut p = crate::fixture::planner(&v, 7);
+    p.plan_provinces();
+    let focus = Order::SetProvinceFocus {
+        province: 0,
+        focus: ProvinceFocus::Gold,
+    };
+    let city = Some(CityId(2));
+    assert_eq!(p.orders, [focus, Order::RunByHand { city }]);
+}
+
 #[test]
 fn a_province_earns_gold_until_there_is_some_to_spare() {
     let mut v = province_view();
