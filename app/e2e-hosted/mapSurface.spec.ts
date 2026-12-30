@@ -1536,6 +1536,7 @@ test.describe('optional Rust map surface', () => {
         expect(god.players[1].alive).toBe(false);
         expect(god.finished).toBe(false);
         await audit.verdict(freeze === 'elimination');
+        expect(errors).toEqual([]);
         if (freeze === 'elimination') return;
         await guest.getByRole('button', { name: 'Watch the rest of the game' }).click();
         for (const next of [0, 2, 'god'] as const) {
@@ -1549,9 +1550,9 @@ test.describe('optional Rust map surface', () => {
           if (next !== 'god') expect(view.tiles.some(t => !t.explored)).toBe(true);
           if (next === 0) expect((await snapshotOnline(guest)).fog).toEqual(hostView.fog);
           await audit.verdict(freeze === 'seat change');
+          expect(errors).toEqual([]);
           if (freeze === 'seat change') return;
         }
-        expect(errors).toEqual([]);
       } finally { await host.close(); }
     });
   });

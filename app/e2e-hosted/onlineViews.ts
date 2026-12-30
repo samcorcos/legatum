@@ -48,7 +48,7 @@ export async function guestConnection(guest: Page) {
 /** Play a seeded match up to the turn before the guest falls. The saved position is never edited. */
 function lastStand() {
   const game = new Game(JSON.stringify({
-    seed: '9001', width: 40, height: 26, turn_limit: null, barbarians: true, deals: true, industry: true,
+    seed: '9012', width: 40, height: 26, turn_limit: null, barbarians: true, deals: true, industry: true,
     players: [
       { name: 'Ada', faction: 'Athens', team: 0, is_human: true },
       { name: 'Alice', faction: 'India', team: 1, is_human: true },
