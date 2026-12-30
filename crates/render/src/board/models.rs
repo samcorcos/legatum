@@ -955,17 +955,18 @@ mod tests {
 
     #[test]
     fn a_larger_piece_keeps_its_stone_and_its_footing() {
-        for name in [
-            "unit-landship",
-            "unit-walker",
-            "unit-artillery",
-            "unit-howitzer",
-            "unit-gun",
-        ] {
+        let sizes: BTreeMap<&str, f32> =
+            serde_json::from_str(include_str!("../../../../app/src/map/unitScale.json")).unwrap();
+        for (name, scale) in sizes {
+            assert!(
+                crate::board::cast::PIECES.contains(&name.strip_prefix("unit-").unwrap()),
+                "{name}"
+            );
             let mut pack = Pack::read(&crate::board::pack::files(name)).unwrap();
             let moves = Moves::read(name, &mut pack).unwrap();
             let base = moves.base.unwrap();
-            assert!(base.scale > 1., "{name}");
+            assert_eq!(base.scale, scale, "{name}");
+            assert!(scale > 1., "{name}");
             let bend = pack.bend.as_ref().unwrap();
             let mut radius = 0_f32;
             for (corner, hold) in pack.corners.iter().zip(&bend.holds) {
