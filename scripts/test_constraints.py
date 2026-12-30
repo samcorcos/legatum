@@ -113,7 +113,20 @@ class Readings(unittest.TestCase):
 
     def test_jobs_that_never_ran_do_not_count(self):
         job = {"conclusion": "success", "created_at": iso(0), "started_at": iso(1), "completed_at": iso(3)}
-        self.assertEqual(c.job_times([job, {**job, "conclusion": "skipped"}, {**job, "completed_at": None}]), [(60, 120)])
+        self.assertEqual(c.job_times([job, {**job, "conclusion": "skipped"}, {**job, "completed_at": None}]), [(60, 120, False)])
+        self.assertEqual(c.job_times([{**job, "labels": ["macos-26"]}]), [(60, 120, True)])
+
+    def test_open_pull_requests_are_sorted_by_what_holds_them(self):
+        def pr(number, mergeable="MERGEABLE", ci="SUCCESS", review="SUCCESS", draft=False, ready=None):
+            return {"number": number, "isDraft": draft, "createdAt": iso(0), "mergeable": mergeable,
+                    "timelineItems": {"nodes": [{"createdAt": iso(ready)}] if ready else []},
+                    "commits": {"nodes": [{"commit": {"status": {"context": {"state": review}},
+                                                      "ci": {"nodes": [{"checkRuns": {"nodes": [{"conclusion": ci}]}}]}}}]}}
+        prs = [pr(1), pr(2, "CONFLICTING"), pr(3, ci=None), pr(4, review="FAILURE"), pr(5, draft=True), pr(6, ready=7)]
+        answer = {"data": {"repository": {"pullRequests": {"nodes": prs}}}}
+        with unittest.mock.patch.object(c, "gh", lambda *_: answer):
+            self.assertEqual(c.open_prs(at(8)), {"ready": 5, "conflict": [2], "approved_and_green": [1, 6],
+                                                 "age_h_p50": 8, "age_h_p90": 8})
 
     def test_day_old_row_must_be_near_a_day_old(self):
         rows = [{"at": iso(0)}, {"at": iso(20)}]
