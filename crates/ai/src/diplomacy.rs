@@ -5590,6 +5590,7 @@ mod multifront_tests {
         //    never relies on seeded `wary_draw` (consistent across 16 seeds & turns 100..116).
         let mut v_pact = build_view(4, vec![TeamId(0)]);
         v_pact.diplomacy.pact = Some(PactView {
+            betrayal_through: None,
             target: enemy_t,
             members: vec![v_pact.team, third_t],
             launched: Some(96),
@@ -5734,6 +5735,7 @@ mod multifront_tests {
                 .into();
             if with_launched_pact {
                 v.diplomacy.pact = Some(PactView {
+                    betrayal_through: None,
                     target: enemy_t,
                     members: vec![me_t, third_t],
                     launched: Some(20),
@@ -5769,6 +5771,7 @@ mod multifront_tests {
                 });
                 for accept in [true, false] {
                     v.diplomacy.actions.push(DiplomaticAction {
+                        betrayed_teams: Vec::new(),
                         order: Order::RespondToProposal {
                             proposal: pid,
                             accept,
@@ -5786,6 +5789,7 @@ mod multifront_tests {
                 }
             } else {
                 v.diplomacy.actions.push(DiplomaticAction {
+                    betrayed_teams: Vec::new(),
                     order: Order::ProposeTreaty {
                         to: enemy_t,
                         kind: TreatyKind::Peace,
