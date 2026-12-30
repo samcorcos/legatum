@@ -32,6 +32,7 @@ Maintainer-owned, enduring philosophy for each major vertical lives here. When t
 | [Principles of Economy](principles-of-economy.md) | Resources, production, industry chains, trade, growth |
 | [Principles of Empire Management](principles-of-empire-management.md) | Turn size, scaling decisions, automation, delegation, advice |
 | [Principles of Factions](principles-of-factions.md) | A people's broken rules, drawbacks, asymmetry, balance |
+| [Principles of the Map](principles-of-the-map.md) | Map generation, asymmetric resources, start placement, fog of war |
 | [Principles of Victory](principles-of-victory.md) | Missions, scoring, victory conditions, pacing |
 | [Principles of Warfare](principles-of-warfare.md) | One-on-one combat, unit counters, terrain, defences, occupation |
 
@@ -73,7 +74,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 ## Map and core loop
 
-The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
+Enduring philosophy for map generation, starting placement, and fog of war lives in [Principles of the Map](principles-of-the-map.md). The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
 
 **Presentation:** the **3D tabletop map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for phones, installed apps, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
 

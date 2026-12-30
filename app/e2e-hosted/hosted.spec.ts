@@ -5,6 +5,7 @@
 // game to that upload Worker (src/platform/gameUpload.ts): the test answers those itself, so a test game never
 // lands in the real bucket, and checks that the game was sent.
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { flatMap } from '../e2e/fixtures';
 import { setMapSeed } from '../e2e/mapSeed';
@@ -364,8 +365,13 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save to file…', exact: true }).click();
-  const file = await (await download).path();
-  expect(readFileSync(file, 'utf8')).toContain('"legatum-save"');
+  const done = await download;
+  expect(done.suggestedFilename()).toBe(`legatum-turn-${turn}.legatum`);
+  const file = await done.path();
+  const raw = readFileSync(file);
+  expect(raw[0]).toBe(0x1f);
+  expect(raw[1]).toBe(0x8b);
+  expect(gunzipSync(raw).toString('utf8')).toContain('"legatum-save"');
 
   // Orders entered this turn survive a reload: they are kept a moment after each change, beside the autosave.
   await clear(page);

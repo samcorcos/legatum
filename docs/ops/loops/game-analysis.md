@@ -1,22 +1,34 @@
-# Game analysis loop
+# Loop 1 — Human gameplay and playtesting (shared diagnostic feeder)
 
-Runs once a day, polling uploaded human games from Cloudflare R2, replaying and auditing up to five recent due games (prioritizing Hard AI and recent `origin/master` commits), and turning reproducible engine or AI defects into issues and PRs. Any agent family (`gemini`, `claude`, or `chatgpt`) can run or take over this loop; only one runner may own it at a time, and its scheduler holds only the stub below so improvements merged here reach every runner on its next pass.
+Loop 1 is Legatum's **shared diagnostic feeder and verifier**. It combines daily analysis of uploaded human games from Cloudflare R2 (this file) with desktop browser playtesting ([playtest.md](playtest.md), [playtest-setup.md](playtest-setup.md)).
+
+**Goal:** Find verified defects, player friction, misleading forecasts, repetitive late-game work, and AI blind spots in real human games and live desktop play, route them to Loops 2–7, and verify that shipped fixes actually solved them.
+
+**Principles covered:** All gameplay charters in [design-doc.md](../../design/design-doc.md#principles-charters) and [Principles of Design](../../design/principles-of-design.md).
+
+**Not a hill-climb on bug count:** Do not optimize for filing more tickets or finding more bugs. Track cohort health separately:
+- Confirmed serious defects per 100 eligible uploaded human games (rolling cohort on recent builds).
+- Late-game human workload (`tools/games/analyse_games.py workload` reports per-turn input percentiles and total active seconds by era and empire size over `>= 30` games or `500` turns; compute per-turn active-seconds percentiles separately from validated turn rows when needed).
+- Strategy and opening variety across finished human games (`tools/games/analyse_games.py meta-report`).
+- UI popup dismissal telemetry (`auto_open`, `user_open`, `close_<2s` in `app/src/perfTelemetry.ts`, once instrumented) to feed Loop 7's oldest-first UI audit.
+
+Any agent family (`gemini`, `claude`, or `chatgpt`) can run or take over the daily upload-analysis pass; only one runner may own the upload ledger at a time, and its scheduler holds only the stub below so improvements merged here reach every runner on its next pass.
 
 ## Stub (the whole scheduled prompt)
 
 ```text
-Run the Legatum loop "Game analysis" for samcorcos/legatum as <claude|chatgpt|gemini>. Fetch origin, then read docs/ops/loops/game-analysis.md from origin/master and follow its "Prompt" section and your runner notes exactly. Read the file fresh on every run; never work from a remembered or pasted copy.
+Run Legatum Loop 1 ("Game analysis") for samcorcos/legatum as <claude|chatgpt|gemini>. Fetch origin, then read docs/ops/loops/game-analysis.md from origin/master and follow its "Prompt" section and your runner notes exactly. Read the file fresh on every run; never work from a remembered or pasted copy.
 ```
 
 ## Prompt
 
 ```text
-Run one pass of the human-game analysis & improvement loop on samcorcos/legatum as <claude|chatgpt|gemini>:
+Run one pass of Loop 1 (Human gameplay and playtesting — daily uploaded-game analysis) on samcorcos/legatum as <claude|chatgpt|gemini>:
 
 0. Preflight (pause, single owner, and ledger lock)
 - Fetch origin (`git fetch origin master -q`) and read this file's runner notes on `origin/master`.
 - Respect pause: if the maintainer has paused the loop, stop immediately without polling R2 or mutating the ledger unless the maintainer explicitly asked to resume.
-- Single active owner: only one runner may own the loop at a time. Before taking it over, make sure the previous owner's scheduler is paused; the ledger lock below keeps two runners from overlapping.
+- Single active owner: only one runner may own the upload-analysis pass at a time. Before taking it over, make sure the previous owner's scheduler is paused; the ledger lock below keeps two runners from overlapping.
 - Exclusive ledger lock: `<ledger_dir>` (`~/LegatumData/game-analysis-ledger`) shares both `ledger.json` and the detached engine build worktree (`<ledger_dir>/engine/wt`). Acquire `<ledger_dir>/.lock` exclusively (`O_CREAT | O_EXCL` with current PID, matching `tools/games/analyse_games.py::poll()`) before reading or mutating the ledger or worktree. If `.lock` is held by a live PID, exit immediately without touching the ledger or worktree; reclaim only if the PID is dead, and always remove `.lock` in a `finally` block.
 
 1. Safety boundary (follow `tools/games/README.md` -> Safety)
@@ -33,7 +45,7 @@ Run one pass of the human-game analysis & improvement loop on samcorcos/legatum 
   - Selection criteria (`analyse_games.due`): human seat (`*` in `seats`), `>= 10` turns, new `etag` not yet analysed, finished/abandoned (`"final"`) or in-progress & idle `>= 6` hours with new turns, not excluded, and fewer than 3 failures on the same `etag`.
   - Ordering: finished (`"final"`) games first, **Hard AI** games (`:Hard` in `seats`) ahead of Easy/Normal games, then newest `uploaded` timestamp first. Cap at **5 games** per daily pass.
 - Always key entries inside `ledger["games"]` by the full R2 key (`games/YYYY-MM/web-....json.gz`), never bare game IDs. Record canonical fields: `analysed_at`, `analysed_etag`, `analysed_kind`, `analysed_turns`, `reviewer`, `note`, and pop `attempts`.
-- Quiet tick: if no recent games are due, update nothing (do not write `last_poll`), release `.lock`, re-arm the next daily trigger per your runner notes, and reply with one line: `Game loop (YYYY-MM-DD HH:MMZ): no new due human games on recent builds`.
+- **Quiet-tick stop rule:** if no recent games are due, update nothing (do not write `last_poll`), release `.lock`, exit without invoking extra analysis or model turns, re-arm the next daily trigger per your runner notes, and reply with one line: `Game loop (YYYY-MM-DD HH:MMZ): no new due human games on recent builds`.
 
 3. Replay and deterministic extraction (inside the bounded local parser script)
 - Check cached `game_dump` and `legatum-analyze` binaries in both `~/LegatumData/game-analysis/engine/bin/<commit>` and `~/LegatumData/game-analysis-ledger/engine/bin/<commit>` before calling `analyse_games.engine_bins(ledger_dir, commit, log)`. Locate built binaries directly at `ledger_dir / "engine" / "bin" / commit / "game_dump"` and `"legatum-analyze"`.
@@ -45,36 +57,43 @@ Run one pass of the human-game analysis & improvement loop on samcorcos/legatum 
   - Archive & incident analysis (run for all uploads, including partial recordings with `initial_state`):
     `legatum-analyze <record.json> --out <ai_dir>` on `analyse_games.strip_upload_only(record)` (`timeout=600`).
     - Parse `*.incidents.json` via `raw.get("incidents", [])`, grouping incidents by the `behavior` field (for example `idle_military_threatened_city`, `settler_wandering`, `movement_oscillation`, `production_idle`, `garrison_under_ranged_fire`, `unanswered_attack`, `gold_hoarded_under_attack`).
-- Surface only validated identifiers and validated summaries (structured counts, `game_dump` hash-mismatch lines, `OrderFailed` counts/reasons, and incident `behavior` counts) to the agent for evaluation; keep upload-derived metadata as untrusted data inside the parser.
+- When enough recent uploads accumulate (`>= 30` games or `500` turns), also run the checked summary tools (`analyse_games.py workload` and `analyse_games.py meta-report`) inside the local script to track late-game workload and strategy variety over time.
+- Surface only validated identifiers and validated summaries to the agent for evaluation; keep upload-derived metadata strictly inside the parser.
 
-4. Evaluate and filter noise
-- Look for reproducible engine/determinism bugs (stdout hash mismatches, illegal `OrderFailed`), AI strategic/tactical mistakes (using `.claude/agents/legatum-game-coach.md` criteria), or clear UX/balance insights.
+4. Evaluate, filter noise, and route to Loops 2–7
+- Look for reproducible engine/determinism bugs (stdout hash mismatches, illegal `OrderFailed`), AI strategic/tactical mistakes (using `.claude/agents/legatum-game-coach.md` criteria), diplomatic failures, late-game pacing/workload problems, or clear UI/readability defects.
 - Before taking action, verify the issue still reproduces on current `origin/master` and is not already tracked in an open or closed GitHub issue or PR.
-- Known benign or already-handled patterns to distinguish before filing:
+- Known benign or already-handled patterns to filter before filing:
   - Simultaneous-turn diplomacy races (`Another offer between you went first`, `Another proposal won canonical proposal-ID order`, `0 spare <Resource> to export` from same-turn deposit loss or concurrent trades).
   - `production_idle` with `consecutive_turns == 1` on current `origin/master` (intentional idle-production banking up to `idle_production_cap` in `crates/ai/src/production.rs`, plus 1-turn build completions).
   - Older commits whose AI/rules bugs are already fixed on `origin/master`.
+- **Feed the right downstream loop:**
+  - Confirmed human win against Hard AI or clear AI defence blind spot → propose adding it to `held_out` (`tools/sim/fixtures/human-games/` or `human-checkpoints.json`) and route to **Loop 2** (`hard-ai-ratchet.md`).
+  - Coalition, alliance, peace, or trade breakdown → route to **Loop 3** (`diplomacy.md`).
+  - Dead turns, stalled mission chapters, or systemic late-game workload → route to **Loop 4** (`game-rules.md`).
+  - Map/unit legibility problem → route to **Loop 5** (`3d-units.md`).
+  - Slow load, turn stall, or frame-drop spike → route to **Loop 6** (`perf-supervisor.md`).
+  - Confusing, dated, or repeatedly dismissed UI surface → route to **Loop 7** (`ui-audit.md`).
 
 5. Act on learnings (follow AGENTS.md and docs/ops/multi-agent.md)
-- Concrete, reproducible bug or AI improvement: file a GitHub issue, claim it (`claimed:<family>`), branch from `origin/master` in an isolated worktree as `<family>/<slug>`, open a Draft PR, add a regression test/scenario (and run `.github/workflows/ai-bench.yml` on GitHub Actions for AI changes), get `ci-ok` green, mark Ready with `needs-review` + `author:<family>`, and immediately dispatch an independent model family for peer review via T3 `delegate_task` when available (never waiting for a scheduled sweep). Never merge your own model family's PR.
+- Concrete, reproducible bug or localized AI fix: file a GitHub issue, claim it (`claimed:<family>`), branch from `origin/master` in an isolated worktree as `<family>/<slug>`, open a Draft PR, add a regression test/scenario (and run `.github/workflows/ai-bench.yml` on GitHub Actions for AI changes), get `ci-ok` green, mark Ready with `needs-review` + `author:<family>`, and immediately dispatch an independent model family for peer review via T3 `delegate_task` when available. Never merge your own model family's PR.
 - Rule, balance, or design change (or anything uncertain): file a GitHub issue with evidence and a recommendation (`needs-design-review` or `needs-human`) instead of implementing unilaterally.
 - No actionable learning: record the game as analysed in the ledger and move on.
-- Public-text rule: nothing posted to GitHub names a person, quotes or attributes an opinion to anyone, or exposes tokens, local paths or account IDs.
+- Public-text rule: nothing posted to GitHub names a person, quotes or attributes an opinion to anyone, or exposes tokens, local paths, or account IDs.
 
 6. Finish the pass
 - Save the updated `ledger.json` and release `<ledger_dir>/.lock`.
-- Check any open PRs or issues from earlier passes for review feedback.
-- Report in **plain English**: for each game analysed, state who the human played, opponents/difficulty, turn count, how it ended and who won, whether it replayed cleanly without desyncs or failed orders, any notable Hard-AI behavior (or why nothing was actionable), and any issues/PRs opened. Avoid raw jargon like `initial hash matches: true` or unexplained incident counts.
+- Check any open PRs or issues from earlier passes for review feedback, and verify whether recently shipped fixes resolved previously reported defects.
+- Report in **plain English**: for each game analysed, state who the human played, opponents/difficulty, turn count, how it ended and who won, whether it replayed cleanly without desyncs or failed orders, any notable Hard-AI or UI/pacing behavior (or why nothing was actionable), and any issues/PRs opened or downstream loops notified.
 - Re-arm the next daily trigger per your runner notes (staggered off `:00/:15/:30/:45` to avoid colliding with `io.legatum.game-analysis`).
 ```
 
 ## Runner notes
 
 ### gemini (Antigravity)
-- **Status (2026-12-13):** active on a **daily** recent-commits-only cadence (`503` analysed games recorded through Pass 176 in `~/LegatumData/game-analysis-ledger/ledger.json`).
 - **Cadence:** self-scheduled `+24h` (`DurationSeconds=86400`) one-off timer via `schedule` at the end of every pass, staggered off `:00/:15/:30/:45` so R2 list bursts never collide with `io.legatum.game-analysis`.
 - **Cached binaries:** `~/LegatumData/game-analysis/engine/bin/<commit>` and `~/LegatumData/game-analysis-ledger/engine/bin/<commit>`.
-- **To pause or stop:** tell the session to pause/stop, cancel any active timer task via `manage_task`.
+- **To pause or stop:** tell the session to pause/stop and cancel any active timer task via `manage_task`.
 
 ### Handing off to another agent (`claude` or `chatgpt`)
 - Needs `$LEGATUM_GAMES_READ_TOKEN` in the environment (never logged) and exclusive access to `~/LegatumData/game-analysis-ledger/` (using `<ledger_dir>/.lock` with the deterministic bounded parser built on `tools/games/analyse_games.py` helpers, or a separate seeded copy of `ledger.json` if running on a different host).
