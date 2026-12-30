@@ -352,13 +352,23 @@ says whether it is on.
     so Inca can acquire Oil and other materials. For coalition gifts
     (`plan_coalition_gift`), `Order::GiveGold` targets a specific player, so a moneyless proposer skips gifting and Gold-using
     proposers filter out living moneyless players when picking a recipient.
+  - **World market AI** (`crates/ai/src/market.rs`, #4202, every level). Once every other order of the turn is known, the AI buys
+    what completes its next uses of a material while they are worth more than the price, and sets `max_gold` to that worth or to the
+    Gold it has free. It sells stock with less worth than the price, in lots of 10, and never stock with no use for under half its first price. It keeps back what its works leave
+    alone (`SetReserve`) and its unused imports. It trades at most 30 of a material a turn and holds at most 30 unused imports. It uses
+    hand orders, never the standing sale. It sells to the market whoever is buying.
   - **Food and commercial roads (rules 176, 185).** The AI looks for connected partners. It can offer 2 Gold per turn per Food needed by cities on roads facing starvation. It avoids another purchase during an active import deal and values incoming Food at the starvation premium up to `food_need()`, plus (only when the actual proposer or AI itself is a moneyless Inca empire via `no_gold_for_food_barter`, never granting growth-Food GPT to a Gold teammate on a mixed team) a modest growth value for connected cities (`TRADE_INCOMING_GPT_PERCENT` = `21` lump Gold per Food/turn, strictly below outgoing Food's `30` cost, capped after existing incoming Food imports so zero arbitrage exists while enabling Inca Food-for-Oil barter; incoming Food can credit outgoing strategic resources as well as outgoing GPT, never lump cash). Sales use the connected export limit and strategic-resource seller checks (`crates/ai/src/deals.rs::food_need`, `food_terms_value`, `plan_trade_offers`).
   - **Strategic resources & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037, #3937, #4200, gated behind
     `DiplomacyView::deals`): prices a lump by the uses of 10 it pays for over the next 30 turns, best use first
-    (`supply_value::lump_milli_cached`), so material no plan needs is worth nothing. It bids 40 Gold for each Production a turn a use
-    is worth, at most 240 a use (`resource_buy_gold`), and asks 50, at least 50 a use, with 85% of that to allies
-    (`resource_ask_gold`), so its bid is always below its ask. It sells only what its own plans leave over (`surplus`), at most three
-    uses to a deal (`MAX_LOTS`). It never sells (`resource_sell_refused`) to threats, runaway leaders, betrayers, enemies of
+    (`supply_value::lump_milli_cached`), so material no plan needs is worth nothing. A unit's strength counts `supply_war_percent` percent at war, and
+    a Fighter missing from the guard counts its whole Production (`guard_uses`). It bids 40 Gold for each Production a turn a use
+    is worth (`resource_buy_gold`) and asks 50, with 85% of that to allies (`resource_ask_gold`), both more in proportion once its
+    treasury is over ten turns of income (`gold_worth_percent`), so its bid is always below its ask. It never bids above the world
+    market's price for the same amount or asks below what the market pays. It counts the market as moved by its own unused
+    purchases and by its sales it has not made again (`market.rs::most_to_pay`, `least_to_take`, `Trades`), and asks at least half of the material's
+    first price. It sells only what its own plans leave over (`surplus`), never what it bought and has not used, at most three
+    uses to a deal (`MAX_LOTS`). It buys from anyone it is not at War with or planning to attack. From a threat it buys last, and for at most 80% of the market's
+    price (`bid_to`, #4202, #4278). It never sells (`resource_sell_refused`) to threats, runaway leaders, betrayers, enemies of
     its living allies, or, even if currently allied, any team that is `pact.target`, `diplomatic_target()` or
     `containment_target()`. Standalone `TreatyKind::Trade` uses an
     asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and

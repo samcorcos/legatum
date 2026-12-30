@@ -157,6 +157,9 @@ pub struct CampaignMemory {
     /// on the same city unless the city is forecast to fall within 2 turns.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub defend_cooldowns: std::collections::BTreeMap<CityId, u32>,
+    /// What it bought and has not used, and sold and has not made again (`market.rs`).
+    #[serde(default, skip_serializing_if = "crate::market::Trades::is_empty")]
+    pub(crate) trades: crate::market::Trades,
 }
 
 /// Observer-only version of the campaign's visible capture gate. It uses exactly the

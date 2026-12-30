@@ -1243,3 +1243,48 @@ pub(crate) fn connect_markets(s: &mut GameState) {
         }
     }
 }
+
+/// `n` neighbours with a city each at Peace, Iron revealed, joined by roads, deals on.
+pub(crate) fn peaceful_deals_game(n: usize) -> GameState {
+    let mut setup = GameSetup::all_ai(77);
+    setup.width = 28;
+    setup.height = 20;
+    setup.deals = true;
+    setup.barbarians = false;
+    setup.players.truncate(n);
+    // Road discovery puts the neighbor in range of the military threat check.
+    // Use equal-strength Spearmen on both sides instead of Sparta's stronger unit.
+    setup.players[1].faction = Faction::Rome;
+    let mut s = game::blank_game(
+        &setup,
+        state::Map::new(setup.width, setup.height, Terrain::Grassland),
+    );
+    for i in 0..n {
+        let pid = PlayerId(i as u8);
+        let pos = Hex::from_offset(3 + (i as i32) * 7, 10);
+        let settler = game::spawn_unit(&mut s, pid, UnitKind::Settler, pos);
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        let city_id = s
+            .cities
+            .values()
+            .find(|c| c.owner == pid)
+            .expect("founded")
+            .id;
+        s.cities.get_mut(&city_id).unwrap().population = 4;
+        s.players[i].gold = 500;
+        // Iron, and the Phalangite that costs it.
+        s.players[i].techs.insert(legatum_core::TechId::IronWorking);
+        s.players[i].techs.insert(legatum_core::TechId::Mathematics);
+    }
+    let teams = s.teams();
+    if let Some(d) = s.diplomacy.as_mut() {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = diplomacy::RelationState::Peace;
+        }
+    }
+    s.turn = 6;
+    connect_markets(&mut s);
+    visibility::update_explored(&mut s);
+    s
+}
