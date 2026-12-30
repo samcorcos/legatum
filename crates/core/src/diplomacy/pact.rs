@@ -1302,6 +1302,16 @@ mod tests {
         let (after, _) = turn(&next, &[]);
         let d = after.diplomacy.as_ref().unwrap();
         assert!(d.at_war(team(A), team(LEADER)) && !d.at_war(team(B), team(LEADER)));
+        // Joining after the launch, B declares nothing while units are inside, and drops out.
+        let member = |s: &GameState| {
+            let pact = s.diplomacy.as_ref().unwrap().pact.as_ref();
+            pact.is_some_and(|p| p.members.contains_key(&team(B)))
+        };
+        let (joined, _) = turn(&after, &[join(B)]);
+        assert!(!member(&after) && member(&joined));
+        let (late, _) = turn(&joined, &[]);
+        let d = late.diplomacy.as_ref().unwrap();
+        assert!(!d.at_war(team(B), team(LEADER)) && !member(&late));
         // Clear of the land, B can go to War like anyone.
         let mut out = after.clone();
         out.units.get_mut(&id).unwrap().pos = Hex::from_offset(20, 9);

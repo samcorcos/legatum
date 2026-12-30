@@ -1356,7 +1356,7 @@
     },
     {
      "k": "p",
-     "t": "Every member who can declare War on the leader does so in the same turn, before any movement, when one of three things happens. Two or more members who can declare War have as many army points near the leader as the leader has. The leader starts holding its victory target. Or the leader declares War on a member; the leader's Declare War screen warns of this. An empire that joins after the War has started declares War at the start of its next turn. Until then the strip lists it under Still to declare War, and its button, Declare War now, starts that War this turn. Members may still sign Peace on their own; a member that is not at War with the leader after that turn leaves the coalition. The coalition breaks up when the leader no longer leads by 3 VP and is not close to winning."
+     "t": "Every member who can declare War on the leader does so in the same turn, before any movement, when one of three things happens. Two or more members who can declare War have as many army points near the leader as the leader has. The leader starts holding its victory target. Or the leader declares War on a member; the leader's Declare War screen warns of this. If you join after the coalition has gone to War, you declare War at the start of your next turn if you can. If you’re still at Peace at the end of that turn, you leave the coalition. Members may still sign Peace on their own; a member that is not at War with the leader after that turn leaves the coalition. The coalition breaks up when the leader no longer leads by 3 VP and is not close to winning."
     },
     {
      "k": "p",

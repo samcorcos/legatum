@@ -496,70 +496,11 @@ fn path_avoiding(
 ) -> Option<Vec<legatum_core::Hex>> {
     let map = view.tiles.terrain_map(view.width, view.height);
     let to_idx = map.index(to)?;
-    let step = step_avoiding(view, kind, from, Some(to), avoid)?;
-    let path = legatum_core::path::find_path_by_index_dir(map, from, to, |ai, bi, dir| {
-        step(ai, bi, dir, bi == to_idx)
-    })?;
-    (!path.is_empty()).then_some(path)
-}
-
-/// `path_avoiding` to the cheapest tile to reach of those `wanted`, however far.
-fn path_to_nearest(
-    view: &PlayerView,
-    kind: legatum_core::UnitKind,
-    from: legatum_core::Hex,
-    avoid: &std::collections::BTreeSet<legatum_core::Hex>,
-    wanted: impl Fn(legatum_core::Hex) -> bool,
-) -> Option<Vec<legatum_core::Hex>> {
-    use std::cmp::Reverse;
-    let map = view.tiles.terrain_map(view.width, view.height);
-    let start = map.index(from)?;
-    let step = step_avoiding(view, kind, from, None, avoid)?;
-    let mut best = vec![(i32::MAX, start); map.len()];
-    best[start].0 = 0;
-    let mut open = std::collections::BinaryHeap::from([Reverse((0, start))]);
-    while let Some(Reverse((cost, ai))) = open.pop() {
-        if cost > best[ai].0 {
-            continue;
-        }
-        let at = map.hex_at(ai);
-        if ai != start && wanted(at) {
-            let back = std::iter::successors(Some(ai), |i| Some(best[*i].1));
-            let mut path: Vec<_> = back
-                .take_while(|i| *i != start)
-                .map(|i| map.hex_at(i))
-                .collect();
-            path.reverse();
-            return Some(path);
-        }
-        for (dir, next) in at.neighbors().into_iter().enumerate() {
-            if let Some(bi) = map.index(next)
-                && let Some(more) = step(ai, bi, dir, false)
-                && cost + more < best[bi].0
-            {
-                best[bi] = (cost + more, ai);
-                open.push(Reverse((cost + more, bi)));
-            }
-        }
-    }
-    None
-}
-
-/// What a step from one tile to the next costs on such a route: `(from, to, direction, whether it
-/// is the last)`. `goal` is the destination, if the route has a set one.
-fn step_avoiding<'a>(
-    view: &'a PlayerView,
-    kind: legatum_core::UnitKind,
-    from: legatum_core::Hex,
-    goal: Option<legatum_core::Hex>,
-    avoid: &'a std::collections::BTreeSet<legatum_core::Hex>,
-) -> Option<impl Fn(usize, usize, usize, bool) -> Option<i32> + 'a> {
-    let map = view.tiles.terrain_map(view.width, view.height);
-    let attack = goal.is_some_and(|to| view.can_attack_peak(view.me, kind, to));
+    let attack = view.can_attack_peak(view.me, kind, to);
     let entry = view.entry_table(view.me, kind);
-    let open_idx = move |i: usize| entry.can_enter(view, view.tiles[i].owner);
+    let open_idx = |i: usize| entry.can_enter(view, view.tiles[i].owner);
     let exits = (!open_idx(map.index(from)?))
-        .then(|| view.exit_distances_for(map, view.me, |h| view.index(h).is_some_and(&open_idx)));
+        .then(|| view.exit_distances_for(map, view.me, |h| view.index(h).is_some_and(open_idx)));
     let can_embark = view.can_embark_coast(view.me);
     let coast = |i: usize| !map.tiles[i].terrain.is_land();
     let enemy_at = |h: legatum_core::Hex| {
@@ -571,12 +512,12 @@ fn step_avoiding<'a>(
                 .iter()
                 .any(|c| c.pos == h && view.at_war(view.me, c.owner))
     };
-    Some(move |ai: usize, bi: usize, dir: usize, last: bool| {
+    let path = legatum_core::path::find_path_by_index_dir(map, from, to, |ai, bi, dir| {
         let b = map.hex_at(bi);
-        if !last && (avoid.contains(&b) || enemy_at(b)) {
+        if bi != to_idx && (avoid.contains(&b) || enemy_at(b)) {
             return None;
         }
-        let base = if last && attack {
+        let base = if bi == to_idx && attack {
             legatum_core::data::mountain_cost(view.tiles[bi].road != 0)
         } else {
             view.tile_move_cost_for(view.me, b)?
@@ -594,7 +535,8 @@ fn step_avoiding<'a>(
             return Some(base + i32::from(view.has_unbridged_river(map.hex_at(ai), b)));
         }
         map.step_cost_dir(ai, bi, dir)
-    })
+    })?;
+    (!path.is_empty()).then_some(path)
 }
 
 /// Occupation lock: a locked unit cannot leave its city, disband, or shoot out of it,

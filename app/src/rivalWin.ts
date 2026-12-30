@@ -292,11 +292,7 @@ export function pactLaunchTeams(view: PlayerView, team: TeamId): TeamId[] {
 }
 
 /** When the coalition against you declares War, for the tooltip on its figure. */
-export const PACT_AGAINST_YOU_RULE = 'Members who can declare War on you do so together, when their army points near you match yours or when you start holding your victory target.';
+export const PACT_AGAINST_YOU_RULE = 'Members who can declare War do so together when their nearby army points match yours or you start holding your victory target.';
 
 /** What joining promises, for the Join button's tooltip. */
-export function pactRule(view: PlayerView, pact: PactView): string {
-  const people = headNameIfMet(view, pact.target);
-  const have = /^an? /i.test(people) ? 'has' : 'have';
-  return `Free. Members who can declare War on ${people} do so together once they have as many army points near ${people} as ${people} ${have}.`;
-}
+export const PACT_RULE = 'Joining is free. Members who can declare War do so together when their nearby army points match the leader’s.';
