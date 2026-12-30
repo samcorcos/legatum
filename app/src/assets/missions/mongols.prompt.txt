@@ -4,22 +4,22 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 
 | Slot | Mission | Painting | Episode in the older record |
 | --- | --- | --- | --- |
-| mongols-1-1 | Close the hunting ring | none yet: the game shows the people’s seal |  |
+| mongols-1-1 | Close the hunting ring | OpenAI (#4190) |  |
 | mongols-1-2 | Keep spare horses | existing | Spare mounts |
 | mongols-2-1 | Build the horse post | existing | A change of horses |
 | mongols-2-2 | Seize the craftsmen | existing | The captive craftsmen |
 | mongols-3-1 | Carry rice to the north | existing |  |
-| mongols-3-2 | Ring Baghdad | none yet: the game shows the people’s seal |  |
-| mongols-4-1 | Make Beijing trade | none yet: the game shows the people’s seal |  |
-| mongols-4-2 | Catch the emperor | none yet: the game shows the people’s seal |  |
-| mongols-5-1 | Win back Kyakhta | none yet: the game shows the people’s seal |  |
+| mongols-3-2 | Ring Baghdad | OpenAI (#4190) |  |
+| mongols-4-1 | Make Beijing trade | OpenAI (#4190) |  |
+| mongols-4-2 | Catch the emperor | OpenAI (#4190) |  |
+| mongols-5-1 | Win back Kyakhta | OpenAI (#4190) |  |
 | mongols-5-2 | Drive out the warlord | existing | The road to Urga |
 | mongols-6-1 | Pay for a tank brigade | existing |  |
-| mongols-6-2 | Hold the Khalkha River | none yet: the game shows the people’s seal |  |
+| mongols-6-2 | Hold the Khalkha River | OpenAI (#4190) |  |
 | mongols-7-1 | Return the wild horses | existing |  |
-| mongols-7-2 | Find a third neighbour | none yet: the game shows the people’s seal |  |
+| mongols-7-2 | Find a third neighbour | OpenAI (#4190) |  |
 | mongols-8-1 | Power every tent | existing | Sunlight for the ger |
-| mongols-8-2 | Guard the gate at Hillah | none yet: the game shows the people’s seal |  |
+| mongols-8-2 | Guard the gate at Hillah | OpenAI (#4190) |  |
 
 ## OpenAI paintings for #3522
 
@@ -104,3 +104,46 @@ Rejected trials
 3-1 Early 13th century Mongolia. A solitary cavalry rider in brown lamellar armour over a blue deel and low conical helmet travelling across open windswept steppe with spare mounts. Wide lateral view, three clearly separated stocky Mongolian horses walking towards left in single file, rider on lead bay, two riderless remounts one pale dun and one dark chestnut following. All hooves visible. Sun breaks through grey storm clouds. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
 3-2 Samarkand 1220. Captive craftsmen leaving the city under guard. Two central Asian artisans in worn long robes and turbans carrying a small wooden tool chest and bundles walk away from us down a dusty road. A Mongol guard in lamellar and fur trimmed cap beside them with upright spear. Distant adobe city gate, blue tiled dome and haze behind. Subdued sorrowful daylight, no wounds, chains or fighting. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### mongols-1-1: Close the hunting ring
+Winter on the Mongolian steppe in the thirteenth century. Wide elevated view. Horsemen spaced far apart make a vast curved ring around a small herd of gazelles on a snow-dusted plain. Two nearby mounted hunters from behind in long brown fur-lined belted deels, fur hats and leather boots on shaggy small Mongolian horses. Recurved bows in leather cases at their hips. Pale grass and distant blue ridges. No blood, shooting or animals harmed.
+
+### mongols-3-2: Ring Baghdad
+Baghdad on the Tigris, winter 1258 before the surrender. Quiet grim view over a long freshly dug earthen embankment with rough timber palisade curving across a flat plain to a pontoon bridge of wooden boats blocking the river. Far beyond, a sprawling low buff brick city with scattered plain brick domes and slender cylindrical minarets, groves of date palms. Two tiny Mongol sentries from behind in felt coats. Heavy grey sky. No fires, destruction, pageantry or casualties.
+
+Edit of the 768×512 painting, without the shared suffix:
+Finish the pontoon bridge across the Tigris. Extend the row of boats with wooden decking all the way leftwards, crossing the ENTIRE width of the image to the left edge, passing behind the sentries. There must be a continuous bridge from the right palisade to beyond the left edge, no gap in midstream. Retain the guards, town and overcast sky. No flags, letters or signatures. 3:2.
+
+Edit of the 768×512 painting, without the shared suffix:
+Preserve the composition, era, figures, bridge of boats, architecture and palette of this 3:2 oil painting of Baghdad. Remove every patch of white snow or ice on the ground, replace with bare damp brown earth and occasional sparse dry grass. No snow, no text, no flags.
+
+### mongols-4-1: Make Beijing trade
+Sixteenth century horse market on the Ming frontier north of Beijing, 1551. An unarmoured Mongol herdsman in a belted dark blue wrap robe and fur edged cap presents a stocky bay pony on a loose lead to a Ming merchant in grey cross-collared long gown and black cloth cap, both seen from behind. Bundles of silk, a corral of horses, distant rammed earth wall and squat grey brick gatehouse with upturned tiled eaves. No Qing queues, writing or insignia.
+
+### mongols-4-2: Catch the emperor
+Tumu in northern China, 1449. A lone Ming emperor from behind, wearing a plain ochre-gold round collar robe with a dark jade belt and small black gauze cap, walking unarmed between two mounted Oirat guards on compact horses in iron lamellar armour and plain conical helmets with neck flaps. No ceremonial hats. Dry grassland and dusty low hills. Matter-of-fact captivity, no triumph, humiliation, violence or banners.
+
+Edit of the 768×512 painting, without the shared suffix:
+Erase the small white scribbles at the extreme bottom right and replace with natural ochre grass and rocks. No trace of writing, marks, letters, signature or watermark. Keep everything else in the painting exactly as is. 3:2.
+
+### mongols-5-1: Win back Kyakhta
+Mongolian side of Kyakhta on 18 March 1921. A small group of Mongolian partisans from behind riding shaggy ponies down a snowy slope towards a frontier trading settlement of low wooden buildings, timber stockades and grey tiled Chinese shop roofs. Riders in muted heavy fur lined deels with tied belts and winter fur hats, one long wood stocked bolt-action rifle slung over a shoulder. Sparse pines, thawing snow, cold daylight. No fire, victims or Soviet emblems.
+
+### mongols-6-2: Hold the Khalkha River
+Khalkhin Gol in eastern Mongolia August 1939. A convoy of olive drab Soviet ZIS-5 three-ton trucks with boxy single cabs, canvas-covered cargo beds and two axles drives away along two dusty wheel tracks on a treeless summer steppe beside a winding river. At left two Mongolian cavalrymen in khaki tunics and soft peaked caps watch from their small horses, backs to viewer. Low horizon and large white clouds, no battle, markings, stars or vehicles after 1939.
+
+### mongols-7-2: Find a third neighbour
+Gobi Desert, Mongolia summer 1991. A small diplomatic party entirely from behind walking towards a single traditional round white felt ger with dark horizontal straps and an orange wooden door on a gravel plain. Two men in early 1990s loose dark business suits and one Mongolian host in long blue deel and yellow sash. Tan Bactrian camels far off, bare low rust-coloured hills and broad luminous sky. No visible faces, leaders, vehicles, symbols or writing.
+
+### mongols-8-2: Guard the gate at Hillah
+Hillah Iraq in February 2004. Sober view from inside a shaded sandbagged guard post over the shoulder of an anonymous Mongolian sentry seen entirely from the back in desert camouflage fatigues and covered round combat helmet. A dusty access road with pale concrete barriers, a distant plain cargo truck and date palms beyond the gate in the flat Euphrates plain. Still moment, no action or explosion, no visible victims, signs, patches or heroic lighting.
+
+Edit of the 768×512 painting, without the shared suffix:
+Turn the single tiny distant truck around so its FRONT faces the viewer, with two windshield panes, headlights and a radiator grille visible. It is approaching the gate from far away. Preserve its small size and distance. Retain the observer from behind, walls, gate and trees unchanged. No visible action, lettering, numbers, flags or signatures. 3:2.
