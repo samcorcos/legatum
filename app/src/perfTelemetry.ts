@@ -2,6 +2,7 @@
 // Zero JSON serialization or sorting on hot paths: raw samples stay in bounded integer arrays
 // and are summarized only when building an upload checkpoint.
 import { getGameFrameHealth, resetGameFrameTelemetry, type FrameHealth } from './frameTelemetry';
+import { BUILD_ID } from './platform/versions';
 import { currentBootPhase, deviceClass, probeDevice, setBootPhase, type BootPhase, type AppShell, type BrowserFamily, type FormFactor, type OsFamily, type PriorLoads } from './loadTelemetry';
 
 export type TurnBucketName = 'early' | 'mid' | 'late';
@@ -59,6 +60,8 @@ export interface PerfEnv {
 
 export interface PerfSummary {
   v: 1;
+  /** The website build that played (its engine can be older: a deploy reuses an unchanged one). */
+  build?: string;
   load: PerfLoadFunnel;
   turns: Partial<Record<TurnBucketName, TurnBucketSummary>>;
   frame?: FrameHealth;
@@ -374,6 +377,7 @@ export class PerfCollector {
     if (this.heapMb !== undefined) env.heapMb = this.heapMb;
 
     const out: PerfSummary = { v: 1, load, turns, env };
+    if (BUILD_ID) out.build = BUILD_ID;
     if (frameHealth.frames > 0) out.frame = frameHealth;
     return out;
   }
