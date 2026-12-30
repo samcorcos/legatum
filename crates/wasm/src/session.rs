@@ -2142,7 +2142,7 @@ mod tests {
 
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
         let profile = |s: &Session, seat| s.brain(PlayerId(seat)).unwrap().plan_profile().unwrap();
-        // The three levels think alike (only their faction may differ), whoever builds the brain.
+        // The three levels think alike, whoever builds the brain.
         let assert_levels_search = |s: &Session, want| {
             for seat in [1, 2, 3] {
                 assert_eq!(profile(s, seat).search, Some(want), "seat {seat}");
@@ -2162,13 +2162,14 @@ mod tests {
                 profile(&session, seat).search
             );
         }
-        let mut same_people = setup.clone();
-        for p in &mut same_people.players {
-            p.faction = legatum_core::Faction::Rome;
+        let mut all_hard = setup.clone();
+        for p in &mut all_hard.players {
+            (p.difficulty, p.search) = (AiDifficulty::Hard, false);
         }
-        let same_people = Session::new(&same_people, |_| BrainKind::Scripted);
-        assert_eq!(profile(&same_people, 1), profile(&same_people, 3));
-        assert_eq!(profile(&same_people, 2), profile(&same_people, 3));
+        let all_hard = Session::new(&all_hard, |_| BrainKind::Scripted);
+        for seat in [1, 2, 3] {
+            assert_eq!(profile(&session, seat), profile(&all_hard, seat));
+        }
 
         let spec = "fast";
         let expected_cfg = legatum_ai::search::SearchConfig::fast_hard();

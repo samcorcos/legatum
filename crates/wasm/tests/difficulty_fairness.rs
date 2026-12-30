@@ -10,8 +10,25 @@ use legatum_wasm::session::{BrainKind, make_brain_with_hard_search};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-/// What an easier AI level changes in the players' first views.
-const ALLOWED: [&str; 0] = [];
+/// All an easier AI level may change in the players' first views: yields, the turns they take to
+/// finish something, and the units' handicap. Never Gold in hand, costs, sight or choices.
+const ALLOWED: [&str; 15] = [
+    ".cities[].detail.building_rate",
+    ".cities[].detail.idle_yields.",
+    ".cities[].detail.options[].turns",
+    ".cities[].detail.options[].yields.",
+    ".cities[].detail.yields.",
+    ".economy.science_per_turn.",
+    ".players[].difficulty",
+    ".players[].economy",
+    ".players[].science",
+    ".research.available[].turns",
+    ".research.catalog[].income_change[].yields.",
+    ".research.catalog[].turns",
+    ".research.unlocks[].cities[].build_turns",
+    ".research.unlocks[].cities[].yields_after.",
+    ".units[].handicap",
+];
 
 fn views_for(state: &GameState) -> Vec<PlayerView> {
     let public = public_view(state);
@@ -178,7 +195,8 @@ fn an_easier_ai_starts_equal_but_for_the_handicap() {
             let json = |v: &PlayerView| serde_json::to_value(v).unwrap();
             differences(&json(l), &json(r), "", &mut changed);
         }
-        let allowed: BTreeSet<String> = ALLOWED.iter().map(|p| p.to_string()).collect();
-        assert_eq!(changed, allowed, "{level:?}");
+        assert!(changed.contains(".units[].handicap"));
+        changed.retain(|path| !ALLOWED.iter().any(|a| path.starts_with(a)));
+        assert!(changed.is_empty(), "{level:?} also changes {changed:?}");
     }
 }
