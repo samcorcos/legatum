@@ -1235,6 +1235,7 @@ impl Planner<'_> {
                     || matches!(detail.producing, Some(Item::Project { .. }))
                     || detail.turns_to_complete.is_none_or(|t| t > 3))
             {
+                self.mission_work.insert((c.id, item));
                 self.orders.push(Order::SetProduction { city: c.id, item });
             }
         }
