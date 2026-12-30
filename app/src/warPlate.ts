@@ -1,15 +1,11 @@
 // What the Declare War plate says (Civ 6's war moment): the facts between you, what happens if you declare, each
-// side's army points, the Alliances offered with it and the coalition it launches or joins. Shared by the desktop plate
-// (celebrate/PeaceTalks.tsx::WarPlate, through ui/DeclareWarPrompt.tsx) and the phone's war plate
-// (mobile/pages/race/WarPeacePlate.tsx). Pure: no JSX.
-import { aircraftAsUnit } from './airWing';
-import type { GameClient } from './client';
+// side's army points, the Alliances offered with it and the coalition it launches or joins. Drawn by
+// celebrate/PeaceTalks.tsx::WarPlate, through ui/DeclareWarPrompt.tsx. Pure: no JSX.
 import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
-import { queuedWarTeams, relationWith, warDeclaration, withQueuedWars } from './diplomacy';
+import { relationWith, warDeclaration } from './diplomacy';
 import { warLines } from './diplomacyTerms';
 import { empireMembers, empireTitle, headNameIfMet, titleIfMet, unmetTeam } from './empires';
-import { forecastModel, forecastStrip } from './forecastModel';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
 import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, waiverNote } from './rivalWin';
@@ -109,44 +105,8 @@ export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, alli
 
 type WarPrompt = NonNullable<ReturnType<typeof useGame.getState>['warPrompt']>;
 
-/**
- * What the attack does if War starts now, as the forecast strip would say it once at War: "Scout destroyed, you lose
- * 12 health" (a target at Peace still gets its forecast, pillar 5). The forecast counts this declaration and the wars
- * already queued (#2099). Null when War starts later, or there is nothing to forecast.
- */
-export function warAttackOutcome(client: Pick<GameClient, 'forecast'>, prompt: WarPrompt, orders: readonly Order[]): string | null {
-  const { view, target } = prompt;
-  if (prompt.unit === null || !target) return null;
-  const war = warDeclaration(view, prompt.team);
-  if (!('action' in war) || war.action.effective_turn !== view.turn) return null;
-  const plane = prompt.air ? (view.aircraft ?? []).find((a) => a.id === prompt.unit) : undefined;
-  const base = plane ? view.cities.find((c) => c.id === plane.city) : undefined;
-  const unit = plane && base ? aircraftAsUnit(plane, base) : view.units.find((u) => u.id === prompt.unit);
-  if (!unit) return null;
-  const queued = queuedWarTeams(view, orders);
-  const wars = [...new Set([...queued, prompt.team])];
-  const ranged = !!prompt.ranged || !!plane;
-  let f;
-  try { f = client.forecast(view.me, unit.id, target, ranged ? 'Ranged' : 'Melee', undefined, wars); } catch { return null; }
-  if (!f || f.bombard) return null;
-  // The forecast needs this War, and a War names an empire. You have not declared it yet, so a stranger stays one (#2805).
-  const known = withQueuedWars(view, queued), projected = withQueuedWars(view, wars);
-  const warView = projected.diplomacy ? { ...projected, diplomacy: { ...projected.diplomacy, strangers: wars.filter((t) => unmetTeam(known, t)) } } : projected;
-  const m = forecastModel(f, ranged, warView, unit, target, [...orders]);
-  const s = forecastStrip(f, m, { ranged, air: !!plane });
-  if (!s.you || !s.them) return null;
-  const them = s.them, you = s.you;
-  const theirs = m.city && m.win >= 100 && /capture/.test(m.winLabel) ? `${m.city.name} captured`
-    : them.lost ? `${them.name} destroyed`
-      : them.walls && them.walls.after > 0 && them.hp === them.after ? `${them.name}’s Walls lose ${them.walls.hp - them.walls.after} health`
-        : them.hp === them.after ? `${them.name} unhurt` : `${them.name} loses ${them.hp - them.after} health`;
-  const yours = you.lost ? `your ${you.name} is destroyed` : you.hp === you.after ? `your ${you.name} is unhurt` : `you lose ${you.hp - you.after} health`;
-  return `${theirs}, ${yours}`;
-}
-
-/** An attack-triggered declaration keeps its planned attack when War can start this turn: what it says and its button.
- * `outcome` (warAttackOutcome) replaces "this turn" with what the attack does. */
-export function warPromptTerms(prompt: WarPrompt, outcome?: string | null): { attackText?: string; confirmLabel: string; allies: TeamId[] } {
+/** An attack-triggered declaration keeps its planned attack when War can start this turn: what it says and its button. */
+export function warPromptTerms(prompt: WarPrompt): { attackText?: string; confirmLabel: string; allies: TeamId[] } {
   const view = prompt.view;
   const unit = view.units.find((u) => u.id === prompt.unit);
   const plane = prompt.air ? (view.aircraft ?? []).find((a) => a.id === prompt.unit) : undefined;
@@ -163,16 +123,8 @@ export function warPromptTerms(prompt: WarPrompt, outcome?: string | null): { at
     : '';
   const war = warDeclaration(view, prompt.team);
   const now = 'action' in war && war.action.effective_turn === view.turn;
-  const targetEsc = targetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const tidyOutcome = outcome
-    ? outcome
-        .replace(new RegExp(`^${targetEsc} loses `), 'it loses ')
-        .replace(new RegExp(`^${targetEsc} destroyed\\b`), 'it is destroyed')
-        .replace(new RegExp(`^${targetEsc} unhurt\\b`), 'it is unhurt')
-        .replace(new RegExp(`^${targetEsc}’s `), 'its ')
-    : outcome;
   const attackText = prompt.target && (unit || plane)
-    ? now ? `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} their ${targetName}${tidyOutcome ? `: ${tidyOutcome}.` : ' this turn.'}${pursuit}`
+    ? now ? `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} their ${targetName} this turn.${pursuit}`
       : prompt.ranged ? `War starts next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
         : `War starts next turn; your ${unitName} attacks then.${pursuit}`
     : undefined;

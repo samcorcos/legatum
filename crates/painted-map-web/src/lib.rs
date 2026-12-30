@@ -1,7 +1,7 @@
 //! The painted map in the browser: `legatum-render` drawing on an `OffscreenCanvas` with WebGPU, or WebGL2 where
 //! there is none. The web app runs it in a worker behind `?rustmap=1` (`app/src/rustmap/rustmap.worker.ts`), which hands it
 //! one player's filtered view, the camera, and a way to read the art. The page tells it what the player has in hand
-//! (`RustMap::turn`): it draws the selection, reach, route and pending orders the iPhone draws
+//! (`RustMap::turn`): it draws the selection, reach, route and pending orders
 //! (`legatum_client::marks`), and answers what a tap does (`legatum_client::map_tap`). The page also says which lens
 //! is on (`RustMap::lens`): it draws the Settle lens's sites and the Yields overlay's icons.
 
@@ -23,7 +23,7 @@ mod wasm {
 
     /// The folder the art is offered under (`app/src/rustmap/art.ts`).
     const TERRAIN: &str = "terrain";
-    /// New chunk textures a frame, as on iPhone.
+    /// New chunk textures a frame.
     const CHUNK_UPLOADS_PER_FRAME: usize = 2;
     /// Frames in a row the canvas may give nothing to draw on.
     const MISSES: u32 = 10;
@@ -203,8 +203,8 @@ mod wasm {
 
         /// What the player has in hand (JSON: `Turn` in `app/src/rustmap/input.ts`: `orders`, `selected` as
         /// `{kind: "unit" | "city" | "air", id}`, `tap`, `hover`, `mode`, `touch`, the aircraft picker `air`, and the tile
-        /// pickers `improve`, `place` and `buys`, the failing orders' indices `errors`, and the phone's target
-        /// `tags`): the marks and the banners' fade follow it.
+        /// pickers `improve`, `place` and `buys`, and the failing orders' indices `errors`): the marks and
+        /// the banners' fade follow it.
         pub fn turn(&mut self, turn: &str) -> Result<(), JsError> {
             let piece_update = self.session.set_turn(turn).map_err(js)?;
             self.apply_pieces(piece_update);
@@ -279,7 +279,7 @@ mod wasm {
             }
             let land = chunks.visible(&camera, w, h);
             self.renderer.set_chunks(&self.device, &self.queue, &land);
-            let (quads, tags) = pieces.visible_layers(&camera, w, h);
+            let quads = pieces.visible(&camera, w, h);
             let quads = filter_upload_sprites(quads, max_tex_dim);
             self.renderer.set_sprites(&self.device, &self.queue, &quads);
             // The marks over the pieces, and the air rings' labels on screen, clear of the banners just drawn.
@@ -287,8 +287,6 @@ mod wasm {
             let mut avoid = pieces.banner_covers();
             avoid.extend_from_slice(&self.session.avoid);
             top.extend(self.session.overlay.ring_labels(&camera, w, h, &avoid));
-            // The phone's target tags go over the picker marks, so a reticle never covers one (render.ts).
-            top.extend(tags);
             let top = filter_upload_sprites(top, max_tex_dim);
             self.renderer
                 .set_top_sprites(&self.device, &self.queue, &top);

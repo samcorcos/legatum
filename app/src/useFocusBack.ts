@@ -1,4 +1,3 @@
-// Shared by the desktop city panel and the phone city page (mobile pages can't import desktop panels).
 import { useCallback, useRef } from 'react';
 
 /** Keep it (or Escape) gives the keyboard back to the Raze button it came from. The confirm replaced that button, so the

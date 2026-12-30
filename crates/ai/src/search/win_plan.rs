@@ -3033,7 +3033,7 @@ mod tests {
 
         let u_egress_move = spawn_unit(&mut state, me, UnitKind::Spearman, x_inner);
         let u_egress_path = spawn_unit(&mut state, me, UnitKind::Spearman, w_inner);
-        // Borders grew over both, so they don't hold up the War on X (rules 199).
+        // Borders grew over both, so they don't hold up the War on X (rules 200).
         (state.diplomacy.as_mut().unwrap().grown_over).extend([u_egress_move, u_egress_path]);
 
         let view = player_view(&state, me);

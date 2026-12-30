@@ -104,7 +104,7 @@ const onTheWay = (c: AskContext, city: CityView, item: ProductionItem) => queueO
   || accepted(c).some((o) => o.type === 'BuyItem' && o.city === city.id && sameItem(o.item, item));
 const pick = (u: UnitView, name: 'siege' | 'heal' | 'upgrade'): Show => ({ label: 'Show me', ring: { kind: 'control', name }, go: (s) => {
   const v = s.views?.[s.seat];
-  // A phone shows a waiting promotion in place of the unit's orders: put it off, as its Later does. Next still asks for it.
+  // A waiting promotion opens over the unit's orders: put it off, as its Later does. Next still asks for it.
   if (u.promotion_choices && v) s.set({ promotionModalOpen: false, promotionModalDismissed: { ...s.promotionModalDismissed, [v.me]: v.turn } });
   s.select({ kind: 'unit', id: u.id }, true);
 } });

@@ -1,7 +1,7 @@
 // An offer from another empire, opened to answer: first their terms, read as two columns with Accept, Counter-offer,
 // Decline and Decide later; Counter-offer turns the same card into the deal table, and sending changed terms replaces
 // their offer (core `diplomacy::COUNTERED`). A call to arms uses the same card with nothing to negotiate. The draft is
-// `dealDraft.ts`, shared with the deal table and the phone.
+// `dealDraft.ts`, shared with the deal table.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AskForCity, canAskDealPrice, Side, useTermErrors, Verdict } from './DealTable';
 import { armyLine, Plate, Top } from './PeaceTalks';

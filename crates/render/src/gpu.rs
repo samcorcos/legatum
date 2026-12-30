@@ -9,7 +9,6 @@
 
 use crate::camera::Camera;
 use crate::chunks::Painted;
-use crate::effects::FxFrame;
 use crate::palette;
 use crate::pieces::SpriteQuad;
 use crate::scene::{CHUNK, Mesh, SPRITE, VIGNETTE, Vertex};
@@ -48,8 +47,6 @@ pub struct MapRenderer {
     /// painted marks.
     top_mesh: MeshBuffers,
     top_sprites: SpriteLayer,
-    /// The turn's fights ([`crate::effects`]), over everything.
-    effects: EffectsLayer,
     format: wgpu::TextureFormat,
     msaa: Option<(wgpu::TextureView, u32, u32)>,
 }
@@ -160,7 +157,6 @@ impl MapRenderer {
             overlay_sprites: SpriteLayer::default(),
             top_mesh: MeshBuffers::default(),
             top_sprites: SpriteLayer::default(),
-            effects: EffectsLayer::default(),
             format,
             msaa: None,
         }
@@ -295,11 +291,6 @@ impl MapRenderer {
         );
     }
 
-    /// Show this moment of the fighting over the pieces (call every frame while it plays, then once with nothing).
-    pub fn set_effects(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, frame: FxFrame) {
-        self.effects.set(device, queue, &self.chunk_layout, frame);
-    }
-
     fn msaa_view(&mut self, device: &wgpu::Device, w: u32, h: u32) -> &wgpu::TextureView {
         if !matches!(self.msaa, Some((_, mw, mh)) if mw == w && mh == h) {
             let tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -380,7 +371,6 @@ impl MapRenderer {
             self.sprites.draw(&mut pass);
             self.top_mesh.draw(&mut pass, &self.no_chunk);
             self.top_sprites.draw(&mut pass);
-            self.effects.draw(&mut pass);
         }
         queue.submit([encoder.finish()]);
     }
@@ -484,14 +474,6 @@ impl SpriteLayer {
                 (q.alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
             ];
             let style = [SPRITE, 0, 0, 0];
-            let turned = |[x, y]: [f32; 2]| match q.turn {
-                Some(([cx, cy], angle)) => {
-                    let (sin, cos) = angle.sin_cos();
-                    let (dx, dy) = (x - cx, y - cy);
-                    [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos]
-                }
-                None => [x, y],
-            };
             for (pos, uv) in [
                 ([x0, y0], [u0, v0]),
                 ([x1, y0], [u1, v0]),
@@ -501,7 +483,7 @@ impl SpriteLayer {
                 ([x0, y1], [u0, v1]),
             ] {
                 vertices.push(Vertex {
-                    pos: turned(pos),
+                    pos,
                     color,
                     uv,
                     style,
@@ -525,53 +507,6 @@ impl SpriteLayer {
                 pass.set_bind_group(1, group, &[]);
                 let first = k as u32 * 6;
                 pass.draw(first..first + 6, 0..1);
-            }
-        }
-    }
-}
-
-/// A frame of effects: one mesh whose runs each sample one texture, kept while it is on screen.
-#[derive(Default)]
-struct EffectsLayer {
-    runs: Vec<(
-        Arc<tiny_skia::Pixmap>,
-        wgpu::BindGroup,
-        std::ops::Range<u32>,
-    )>,
-    mesh: MeshBuffers,
-}
-
-impl EffectsLayer {
-    fn set(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        layout: &wgpu::BindGroupLayout,
-        frame: FxFrame,
-    ) {
-        let old = std::mem::take(&mut self.runs);
-        for (pixels, range) in frame.runs {
-            let known = self.runs.iter().chain(&old);
-            let group = match known.into_iter().find(|r| Arc::ptr_eq(&r.0, &pixels)) {
-                Some(r) => r.1.clone(),
-                None => {
-                    let (w, h) = (pixels.width(), pixels.height());
-                    let view = upload(device, queue, w, h, pixels.data(), TEXELS);
-                    chunk_bind(device, layout, &view)
-                }
-            };
-            self.runs.push((pixels, group, range));
-        }
-        self.mesh.set(device, &frame.mesh);
-    }
-
-    fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        if let Some((v, i, _)) = &self.mesh.buffers {
-            pass.set_vertex_buffer(0, v.slice(..));
-            pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
-            for (_, group, range) in &self.runs {
-                pass.set_bind_group(1, group, &[]);
-                pass.draw_indexed(range.clone(), 0, 0..1);
             }
         }
     }

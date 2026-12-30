@@ -28,7 +28,6 @@ function focusables(root: HTMLElement): HTMLElement[] {
   )].filter((el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true');
 }
 
-/** Moved to `warPlate.ts` (shared with the phone's war plate). */
 export { armyRows, warFacts };
 
 export function armyLine(view: PlayerView, team: TeamId, extras: TeamId[] = []): string | null {
@@ -167,11 +166,10 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   </Plate>;
 }
 
-/** Explicit arbitration between manual `diplomacyTakeover` requests and automatic incoming Peace offers (shared with phone via `usePeaceOffer.ts`). */
+/** Explicit arbitration between manual `diplomacyTakeover` requests and automatic incoming Peace offers (`usePeaceOffer.ts`). */
 export type { PeaceTalksScreen };
 
-/** The turn story owns the screen first; each pending Peace offer then opens once for this seat via shared `usePeaceOffer`.
- * The phone shell has its own plates (mobile/pages/race/), so this mounts only on the desktop layouts. */
+/** The turn story owns the screen first; each pending Peace offer then opens once for this seat via `usePeaceOffer`. */
 export function PeaceTalks() {
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);

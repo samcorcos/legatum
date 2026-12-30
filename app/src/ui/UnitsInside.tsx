@@ -1,5 +1,5 @@
 // The units that hold up a War or an Alliance (core `diplomacy::units_inside`): whose they are, where, and a way to them.
-// The reason above the list is the engine's own. Shared by the desktop plates and the phone's.
+// The reason above the list is the engine's own.
 import { itemName } from '../data';
 import { sameDiplomaticAction } from '../diplomacy';
 import { empireOfPlayer, placeName } from '../empires';

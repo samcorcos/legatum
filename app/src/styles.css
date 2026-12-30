@@ -175,8 +175,6 @@ p {
 .units-inside li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
 .units-inside .link { flex: none; }
 .peace-talks.war .units-inside .link { color: inherit; }
-.m-rpage .units-inside li, .m-sheet .units-inside li { min-height: 44px; }
-.m-rpage .units-inside .link, .m-sheet .units-inside .link { min-height: 44px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -873,12 +871,6 @@ dialog.settings-modal {
   letter-spacing: 0.02em;
   text-align: center;
 }
-/* Phones: centring the title between equal columns pushed it over "← Back". */
-@media (max-width: 600px) {
-  .setup-top { grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
-  .setup-top > :last-child:empty { display: none; }
-  .setup-top h2 { font-size: 26px; text-align: left; }
-}
 .setup-lede {
   max-width: 640px;
   margin: 16px auto 24px;
@@ -1106,8 +1098,7 @@ dialog.settings-modal {
 .tomb-readout { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font: 600 12px/1.1 var(--sans); white-space: nowrap; }
 .tomb-readout svg { color: var(--gilt, #8f6f1c); }
 /* Egypt's tomb readout: icon, "Royal Tomb 6/15" (as the race row counts it) and a thin progress underline.
-   Desktop drops the name early in the top bar's compaction, so the brand and Gold income stay; phones never
-   show it (the name ran over the Gold figure). */
+   Desktop drops the name early in the top bar's compaction, so the brand and Gold income stay. */
 .tomb-readout .tomb-short { display: inline; font: 600 16px/1 var(--num-font); }
 :is(.topbar[data-compact~='tomb'] .tomb-readout, .tomb-readout.is-short) .tomb-long { display: none; }
 .tomb-readout { position: relative; padding-bottom: 4px; }
@@ -1199,9 +1190,8 @@ dialog.settings-modal {
 .supply-tip .supply-idle-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 1px 0; }
 .supply-tip .supply-show-map { flex: none; font-size: 12px; }
 .supply-tip .supply-totals { color: var(--bad); }
-/* The sum under the users is set off, so it never reads as another user (a phone shows it above them). */
+/* The sum under the users is set off, so it never reads as another user. */
 .supply-tip .supply-used + .supply-totals { margin-top: 4px; border-top: 1px solid var(--frame); }
-.m-phone .supply-tip .supply-used + .supply-totals { margin-top: 0; border-top: 0; }
 .supply-tip .supply-missing-note { margin-bottom: 6px; }
 .supply-tip .supply-used { min-width: 0; }
 /* "2 of 2 Iron at work" is one title: both figures in the title's own face. */
@@ -1214,28 +1204,6 @@ dialog.settings-modal {
 .supply-tip .supply-user .supply-show-map { font-size: 13px; margin-bottom: -3px; }
 /* A long name that wraps keeps its lines close, so it reads as one entry: a user, a held build or a deposit. */
 .supply-tip .bd-row:not(.bd-total) { padding-block: 3px; line-height: 18px; }
-/* A phone slip is too narrow for a name beside its link: the link goes under the name. */
-.m-phone .supply-tip .supply-user { flex-wrap: wrap; row-gap: 0; }
-.m-phone .supply-tip .supply-user > .supply-show-cell { width: 100%; text-align: left; }
-.m-phone .supply-tip .supply-user > .supply-show-cell:empty { display: none; }
-/* The tap area is taller than the words: underline the words, not the area. */
-/* The negative margins keep that area from opening a gap around the words. */
-.m-phone .supply-tip .supply-missing-note .supply-show-map { position: relative; margin-block: -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
-/* Positioned, so the next row doesn't take the taps on the part it overlaps. */
-.m-phone .supply-tip .supply-user .supply-show-map { position: relative; margin-block: -16px -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
-/* A phone's slip has room for a few lines: the first title says how much is at work, so the users follow it at once. */
-.m-phone .tip-bubble .supply-tip, .m-phone .supply-tip .supply-used { margin-top: 0; }
-.m-phone .supply-tip .supply-used > .bd-title { display: none; }
-.m-phone .supply-tip .bd-title { padding-bottom: 4px; margin-bottom: 0; }
-.m-phone .supply-tip .bd-total { margin-top: 0; min-height: 22px; line-height: 22px; }
-.m-phone .supply-tip .bd-total > span:last-child { line-height: 22px; }
-/* A small phone's slip shows about four users, so the spare comes before them: it never waits behind a scroll. */
-.m-phone .supply-tip { display: flex; flex-direction: column; }
-.m-phone .supply-tip > :is(.bd-title, .supply-short-note, .supply-missing-note) { order: -3; }
-.m-phone .supply-tip > :is(.supply-totals, .bd-total) { order: -2; }
-.m-phone .supply-tip > .bd-total { border-top: 0; }
-.m-phone .supply-tip > .supply-spare-note { order: -1; }
-.m-phone .supply-tip > .supply-used { border-top: 1px solid var(--frame); }
 .supply-tip .supply-held > span:first-child { font-style: italic; color: var(--ink-2); }
 .supply-tip .supply-spare-note { margin-top: 2px; }
 .resource-reason-link { color: var(--bad); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; }
@@ -1467,7 +1435,7 @@ dialog.settings-modal {
   font-size: 11.5px;
   color: var(--muted);
 }
-/* An open menu sits above every HUD overlay (the phone's VP strip and sheet share the top bar's layer). */
+/* An open menu sits above every HUD overlay (they share the top bar's layer). */
 .topbar:has(.menu-pop) { z-index: 30; }
 .menu-pop { max-height: calc(100dvh - 72px); overflow-y: auto; overscroll-behavior: contain; }
 .menu-advanced > summary {
@@ -1475,12 +1443,6 @@ dialog.settings-modal {
   font-size: 12px;
   color: var(--muted);
   cursor: pointer;
-}
-/* Narrow screens: the Look options take their own row so each name and note fits. */
-@media (max-width: 600px) {
-  .settings-row { flex-wrap: wrap; }
-  .settings-row .seg { flex: 1 0 100%; margin: 0; }
-  .settings-row .seg.small button { height: auto; min-height: 44px; flex-direction: column; padding: 6px 8px; }
 }
 .settings-row {
   display: flex;
@@ -2398,17 +2360,6 @@ dialog.settings-modal {
   pointer-events: auto;
   overscroll-behavior: contain;
 }
-/* A phone slip is at most 280px wide (phone-native/02-spec.md, "Slip"). */
-.m-phone .tip-bubble.tip-pinned {
-  max-width: 280px;
-  min-height: 46px;
-  padding-right: 44px;
-  /* A shadow at the bottom edge while a long breakdown has more to scroll; the first layer scrolls with the text and covers it at the end. */
-  background:
-    linear-gradient(to top, var(--tip-bg) 40%, transparent) bottom / 100% 36px no-repeat local,
-    linear-gradient(to top, color-mix(in srgb, var(--ink) 28%, transparent), transparent) bottom / 100% 14px no-repeat scroll,
-    var(--tip-bg);
-}
 .tip-close {
   float: right;
   display: grid;
@@ -2421,14 +2372,6 @@ dialog.settings-modal {
   background: none;
   border: 1px solid transparent;
   cursor: pointer;
-}
-/* On a phone the × has the right margin to itself: it stays put while a long breakdown scrolls, and adds no height to a short one. */
-.m-phone .tip-pinned > .tip-close {
-  position: sticky;
-  top: -12px; /* sticky counts from inside the tip's 12px padding */
-  width: 44px;
-  height: 44px;
-  margin: -12px -44px -32px 0;
 }
 @media (hover: hover) {
   .tip-close:hover {
@@ -3605,23 +3548,6 @@ dialog.tech-modal::backdrop {
   align-items: flex-start;
   padding: 16px 16px 8px;
 }
-/* Phone sheet (embedded): one row, the turn stepper and a Filter control, so the events lead. */
-.report-head.compact {
-  align-items: center;
-  gap: 8px;
-  padding: 0 0 8px;
-  border-bottom: 1px solid var(--rule);
-}
-.report-head.compact .report-head-main { min-width: 0; }
-.report-head.compact .report-stepper { margin: 0; }
-/* How old the report is ("2 turns ago") sits under the turn number. */
-.report-head.compact .report-turn { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.report-filter-toggle {
-  flex: none;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-}
-.report-filters[hidden] { display: none; }
 .report-title { display: flex; align-items: baseline; gap: 8px; }
 .report-age { font: 500 12px/1 var(--sans); letter-spacing: normal; white-space: nowrap; color: var(--ink-2); }
 .report h3 {

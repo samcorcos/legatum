@@ -40,7 +40,7 @@ export const LegacyTrainingLine = TrainingLine;
 /** The rail's list for this turn: what still needs you, cities under attack, the goal, cities, orders and seats (the
  * decision list and the report move into the rail's own rows in increment 6). */
 export function LegacyThisTurn({ onDone }: { onDone: () => void }) {
-  return <SeatBar phoneDetails onDone={onDone} />;
+  return <SeatBar railList onDone={onDone} />;
 }
 
 /** The Victory race as it is today (the leaders, the rivals table, the coalition and your missions), in the

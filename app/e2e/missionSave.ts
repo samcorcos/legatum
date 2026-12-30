@@ -52,12 +52,12 @@ export function missionSave({ faction = 'Russia', deals = false, missions = LATE
   return JSON.stringify({ ...file, game });
 }
 
-export async function openMissionGame(page: Page, { phone = false, ...save }: { phone?: boolean } & Parameters<typeof missionSave>[0] = {}) {
+export async function openMissionGame(page: Page, save: Parameters<typeof missionSave>[0] = {}) {
   await seedSave(page, missionSave(save));
   await page.goto('/?client=wasm');
   const go = page.getByRole('button', { name: /^Continue/ }).first();
-  if (phone) await go.tap(); else await go.click();
+  await go.click();
   await page.waitForFunction(() => !!(window as unknown as { legatum?: { getState(): { views: unknown[] | null } } }).legatum?.getState().views && !document.querySelector('.loading-screen'), undefined, { timeout: 60_000 });
   // The save opens on a unit's promotion: put it off, so the map is free.
-  if (!phone) await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
 }

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Packs every cinematic into a built site for the iPhone app, so the app plays them with no connection (issue 2268).
+// Packs every cinematic into a built site for the desktop app, so the app plays them with no connection (issue 2268).
 // The website streams films from the cinematics host (app/src/assets/cinematics/manifest.json); the app reads the
 // same file from <dist>/cinematics/<id>/<sha256>.mp4 instead (app/src/celebrate/filmManifest.ts). Each download is
 // checked against the manifest's size and SHA-256, so a wrong or cut-off file fails the build instead of shipping.
-// The iPhone test build (.github/workflows/ios-testflight.yml) runs it on app/dist before wrapping it; the website's
-// deploy never does (Cloudflare Pages' file limit, and the website does not need to play offline).
+// tools/release/app-dist.sh runs it on app/dist for the desktop app; the website's deploy never does
+// (Cloudflare Pages' file limit, and the website does not need to play offline).
 //
 // Usage: node tools/release/bundle-films.mjs <dist> [--base <url>] [--manifest <path>]
 //   --base      fetch from this address instead of the manifest's baseUrl (tests use a local server)
