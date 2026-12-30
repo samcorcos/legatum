@@ -158,3 +158,172 @@ fn hiding_twice_changes_nothing() {
     super::unmet::hide_unmet(&mut twice);
     assert_eq!(once, twice);
 }
+
+fn set_state(s: &mut GameState, a: u8, b: u8, state: RelationState) {
+    let d = s.diplomacy.as_mut().unwrap();
+    let r = (d.relations.iter_mut())
+        .find(|r| r.between(TeamId(a), TeamId(b)))
+        .unwrap();
+    r.state = state;
+    if state == RelationState::Alliance {
+        r.security = Some(crate::diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 1,
+            protected_until: 9,
+            coalition_target: None,
+        });
+    }
+}
+
+/// The empires at War or allied with a people we know: a forecast says there is one, not which.
+#[test]
+fn a_treaty_forecast_does_not_say_which_unmet_empire_it_means() {
+    for state in [RelationState::War, RelationState::Alliance] {
+        for attacker_first in [true, false] {
+            let with = |other: u8| {
+                let mut s = game(Faction::Sparta);
+                s.setup.rule_experiments.vp_target = Some(9);
+                // The race table differs by seat, so a wrong seat shows.
+                crate::missions::fixture::score(&mut s, PlayerId(3), 2);
+                set_state(&mut s, 1, other, state);
+                let d = s.diplomacy.as_mut().unwrap();
+                let r = (d.relations.iter_mut())
+                    .find(|r| r.between(TeamId(1), TeamId(other)))
+                    .unwrap();
+                r.declarers = vec![TeamId(if attacker_first { other } else { 1 })];
+                s
+            };
+            let (a, b) = (with(2), with(3));
+            let forecasts = |v: &PlayerView| {
+                (v.diplomacy.actions.iter())
+                    .flat_map(|a| a.new_wars.iter().chain(&a.calls).copied())
+                    .collect::<Vec<_>>()
+            };
+            let (seen_a, seen_b) = (player_view(&a, ME), player_view(&b, ME));
+            assert_ne!(forecasts(&seen_a), forecasts(&seen_b), "the leak it guards");
+            assert_eq!(brain_views(&a), brain_views(&b));
+            assert_eq!(
+                forecasts(&brain_views(&a)[0]).len(),
+                forecasts(&seen_a).len(),
+                "a player sees that an unknown empire would come"
+            );
+        }
+    }
+}
+
+/// With one unknown empire left, a player can work out which it is.
+#[test]
+fn the_last_unmet_empire_is_named_in_a_forecast() {
+    let mut s = game(Faction::Sparta);
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(3));
+    set_state(&mut s, 1, 2, RelationState::Alliance);
+    let wars = |v: &PlayerView| {
+        (v.diplomacy.actions.iter())
+            .map(|a| (a.new_wars.clone(), a.calls.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert!(wars(&player_view(&s, ME)).iter().any(|w| !w.0.is_empty()));
+    assert_eq!(wars(&ai_view(&s, ME)), wars(&player_view(&s, ME)));
+}
+
+#[test]
+fn a_brain_reads_only_the_announced_conquests_of_an_unmet_empire() {
+    let with = |vp: u32, conquests: &[(u32, i32)]| {
+        let mut s = game(Faction::Sparta);
+        s.turn = 40;
+        s.setup.rule_experiments.limited_wars = true;
+        s.setup.rule_experiments.vp_target = Some(5);
+        if vp > 0 {
+            crate::missions::fixture::score(&mut s, UNMET, vp);
+        }
+        let d = s.diplomacy.as_mut().unwrap();
+        for &(turn, points) in conquests {
+            d.limited.conquests.push(crate::limited_wars::Conquest {
+                team: TeamId(2),
+                turn,
+                points,
+            });
+        }
+        s
+    };
+    // Near victory it is the target whatever it conquered, and nothing announces the point.
+    let (none, one) = (with(4, &[]), with(4, &[(39, 1)]));
+    assert_ne!(player_view(&none, ME), player_view(&one, ME));
+    assert_eq!(brain_views(&none), brain_views(&one));
+    // An announced conqueror shows its points, not when they are forgotten.
+    let (old, new) = (with(0, &[(21, 3)]), with(0, &[(39, 3)]));
+    assert_ne!(player_view(&old, ME), player_view(&new, ME));
+    assert_eq!(brain_views(&old), brain_views(&new));
+    let pact = brain_views(&new)[0].diplomacy.pact.clone().unwrap();
+    assert_eq!((pact.target, pact.conquest), (TeamId(2), Some(3)));
+}
+
+/// Seat 1 is in a coalition against seat 2, whose first city is `x` columns along.
+fn coalition(x: i32, members: &[u8], launched: Option<u32>) -> GameState {
+    use crate::{Hex, UnitKind};
+    let mut setup = GameSetup::all_ai(7);
+    setup.players.truncate(5);
+    setup.rule_experiments.vp_target = Some(6);
+    let map = crate::state::Map::new(60, 12, crate::Terrain::Grassland);
+    let mut s = crate::game::blank_game(&setup, map);
+    for (owner, x) in [(0, 2), (1, 20), (2, x), (3, 50), (4, 56)] {
+        let at = Hex::from_offset(x, 5);
+        let unit = crate::game::spawn_unit(&mut s, PlayerId(owner), UnitKind::Settler, at);
+        crate::rules::cities::found_city(&mut s, unit, &mut Vec::new()).unwrap();
+        crate::game::spawn_unit(&mut s, PlayerId(owner), UnitKind::Spearman, at);
+    }
+    crate::missions::fixture::score(&mut s, UNMET, 5);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.contacts = Some(Default::default());
+    d.meet(TeamId(0), TeamId(1));
+    d.pact = Some(crate::diplomacy::pact::CoalitionPact {
+        target: TeamId(2),
+        members: members.iter().map(|t| (TeamId(*t), 1)).collect(),
+        formed_turn: 1,
+        launched,
+    });
+    s
+}
+
+#[test]
+fn a_launched_coalition_does_not_say_how_far_away_an_unmet_target_is() {
+    let (near, far) = (coalition(28, &[1], Some(1)), coalition(35, &[1], Some(1)));
+    let strength = |s: &GameState| player_view(s, ME).diplomacy.pact.as_ref().unwrap().strength;
+    assert_ne!(strength(&near), strength(&far), "the leak it guards");
+    assert_eq!(
+        brain_views(&near).map(|v| v.diplomacy.pact.clone()),
+        brain_views(&far).map(|v| v.diplomacy.pact.clone())
+    );
+}
+
+#[test]
+fn a_coalition_does_not_say_which_unmet_empire_joined() {
+    let pact = |member: u8| {
+        let s = coalition(28, &[1, member], Some(1));
+        let seen = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+        assert!(seen.members.contains(&TeamId(member)), "the leak it guards");
+        brain_views(&s).map(|v| v.diplomacy.pact.clone().unwrap())
+    };
+    assert_eq!(pact(3), pact(4));
+    assert_eq!(pact(4)[0].members.len(), 2);
+    // Before the launch the screens show its army points, not each member's.
+    let s = coalition(28, &[1, 3], None);
+    assert!(
+        !player_view(&s, ME)
+            .diplomacy
+            .pact
+            .as_ref()
+            .unwrap()
+            .parts
+            .is_empty()
+    );
+    assert!(
+        ai_view(&s, ME)
+            .diplomacy
+            .pact
+            .as_ref()
+            .unwrap()
+            .parts
+            .is_empty()
+    );
+}

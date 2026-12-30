@@ -9,7 +9,7 @@
 //! its own included. The guess is computed only from facts the seat may see.
 
 use super::{PlayerPublic, PlayerView, TileView};
-use crate::diplomacy::RelationState;
+use crate::diplomacy::{NewWar, RelationState};
 use crate::{AiDifficulty, Faction, Order, PlayerId, TeamId};
 
 /// Stands for the people of an unmet empire (`PlayerPublic::unmet`). It says nothing about who plays: it is the
@@ -45,6 +45,16 @@ pub fn hide_unmet(view: &mut PlayerView) {
         return;
     }
     let hidden = |t: TeamId| teams.contains(&t);
+    // Those still in the game, by what every seat sees: the fewest VP first, then the seat.
+    let mut unknown: Vec<(u32, TeamId)> = teams
+        .iter()
+        .filter_map(|t| {
+            let mut living = view.players.iter().filter(|p| p.team == *t && p.alive);
+            living.next().map(|p| (p.vp, *t))
+        })
+        .collect();
+    unknown.sort_unstable();
+    let unknown: Vec<TeamId> = unknown.into_iter().map(|(_, t)| t).collect();
 
     let guess = Guess::from_known(view.players.iter().filter(|p| p.alive && !hidden(p.team)));
     let mut unmet: Vec<PlayerId> = Vec::new();
@@ -75,18 +85,33 @@ pub fn hide_unmet(view: &mut PlayerView) {
     d.alliances = crate::diplomacy::alliance_sides(&d.relations);
     d.open_borders.retain(|(a, b)| !secret(*a, *b));
     d.betrayals.retain(|b| !secret(b.by, b.against));
-    // What a treaty or war with an empire we have not met would bring names the wars it is in.
+    // A forecast says only "an unknown empire", so it keeps how many there are and not which. No screen shows
+    // what a treaty or war with an unknown empire itself would bring.
     for a in &mut d.actions {
-        let (Order::ProposeTreaty { to: with, .. } | Order::DeclareWar { against: with, .. }) =
+        if let Order::ProposeTreaty { to: with, .. } | Order::DeclareWar { against: with, .. } =
             a.order
-        else {
-            continue;
-        };
-        if hidden(with) {
+            && hidden(with)
+        {
             a.new_wars.clear();
             a.calls.clear();
             a.also_agree.clear();
+            continue;
         }
+        let names = Unnamed::new(&unknown, &a.new_wars, &a.calls, &a.also_agree);
+        for w in a.new_wars.iter_mut().chain(&mut a.calls) {
+            w.team = names.of(w.team);
+            w.enemy = names.of(w.enemy);
+        }
+        for t in &mut a.also_agree {
+            *t = names.of(*t);
+        }
+        a.new_wars.sort_unstable();
+        a.calls.sort_unstable();
+        a.also_agree.sort_unstable();
+    }
+    for c in d.calls.iter_mut().filter(|c| hidden(c.target)) {
+        c.target = Unnamed::new(&unknown, &[], &[], &[c.target]).of(c.target);
+        c.war_version = 0;
     }
     d.upkeep_waivers.retain(|(with, _)| !hidden(*with));
     // It lists the coalition's Alliances and wars, and no planner reads it.
@@ -94,7 +119,11 @@ pub fn hide_unmet(view: &mut PlayerView) {
     if let Some(p) = &mut d.pact {
         // The screens show the pact's army figures only between its first member and its launch
         // (`app/src/rivalWin.ts::pactLine`).
-        if p.members.is_empty() || p.launched.is_some() {
+        let shown = !p.members.is_empty() && p.launched.is_none();
+        let secret = hidden(p.target) || p.members.iter().any(|m| hidden(*m));
+        if secret && !shown {
+            // It counts the armies near the target, so it tells how far away that is.
+            p.strength = 0;
             if hidden(p.target) {
                 p.target_strength = view
                     .players
@@ -103,16 +132,25 @@ pub fn hide_unmet(view: &mut PlayerView) {
                     .map(|q| q.army)
                     .sum();
             }
-            if p.members.iter().any(|m| hidden(*m)) {
-                p.strength = 0;
-            }
         }
+        if secret {
+            // The breakdown by member; no planner reads it.
+            p.parts.clear();
+        }
+        // The target is public, so it stands for no member.
+        let others: Vec<TeamId> = (unknown.iter().copied())
+            .filter(|t| *t != p.target)
+            .collect();
+        let names = Unnamed::new(&others, &[], &[], &p.members);
+        for m in &mut p.members {
+            *m = names.of(*m);
+        }
+        p.members.sort_unstable();
     }
-    // The conqueror the neighbours may unite against is announced to everyone; other records are not.
-    let announced = d.pact.as_ref().map(|p| p.target);
+    // The conqueror the neighbours may unite against is announced, with its points in `PactView::conquest`.
+    // Nothing else about an unmet empire's conquests is.
     if let Some(l) = &mut d.limited {
-        l.conquests
-            .retain(|c| !hidden(c.team) || announced == Some(c.team));
+        l.conquests.retain(|c| !hidden(c.team));
     }
 
     // A mark or mission that names its people (the client's `hideUnmetLandmarks`), unless our team holds it.
@@ -155,6 +193,49 @@ pub fn hide_unmet(view: &mut PlayerView) {
         for t in view.tiles.iter_mut().filter(|t| station(t)) {
             t.landmark = None;
         }
+    }
+}
+
+/// Stand-ins for the empires a forecast calls "an unknown empire": each becomes one of `unknown`, chosen
+/// without looking at which it is. With one unknown empire left in the game, that is the right one, as a player
+/// could work out.
+struct Unnamed(Vec<(TeamId, TeamId)>);
+
+impl Unnamed {
+    fn new(unknown: &[TeamId], wars: &[NewWar], calls: &[NewWar], agree: &[TeamId]) -> Self {
+        // What the forecast says of each, with every other unknown empire left unnamed.
+        let known = |t: TeamId| (!unknown.contains(&t)).then_some(t);
+        let mut said: Vec<(Vec<(u8, Option<TeamId>)>, TeamId)> = unknown
+            .iter()
+            .map(|t| {
+                let pairs = |list: &[NewWar], kind: u8| {
+                    list.iter()
+                        .filter_map(|w| match (w.team == *t, w.enemy == *t) {
+                            (true, _) => Some((kind, known(w.enemy))),
+                            (_, true) => Some((kind + 1, known(w.team))),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                };
+                let mut lines = pairs(wars, 0);
+                lines.extend(pairs(calls, 2));
+                lines.extend(agree.iter().filter(|a| *a == t).map(|_| (4, None)));
+                lines.sort_unstable();
+                (lines, *t)
+            })
+            .filter(|(lines, _)| !lines.is_empty())
+            .collect();
+        said.sort_unstable();
+        Self(
+            said.into_iter()
+                .zip(unknown)
+                .map(|((_, t), stand_in)| (t, *stand_in))
+                .collect(),
+        )
+    }
+
+    fn of(&self, team: TeamId) -> TeamId {
+        (self.0.iter().find(|(t, _)| *t == team)).map_or(team, |(_, stand_in)| *stand_in)
     }
 }
 
