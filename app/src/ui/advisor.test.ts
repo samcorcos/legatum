@@ -248,6 +248,9 @@ describe('one decision at a time', () => {
     expect(occupied?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. While it holds the city, your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
     city.original_capital = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toContain(`Or select ${city.name} and raze it: your army is free once the city is destroyed.`);
+    city.detail!.raze_blocker = 'Wait until the turn after capture';
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
+    delete city.detail!.raze_blocker;
     city.detail!.captured = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
     expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
