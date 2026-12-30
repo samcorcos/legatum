@@ -168,13 +168,12 @@ p {
   border-bottom: 1px solid var(--rule-2);
 }
 
-/* The units that hold up a War, each with a way to it (ui/UnitsInside.tsx). Light on the dark war plate. */
+/* The units that hold up a War, each with a way to it (ui/UnitsInside.tsx). */
 .units-inside { font: 500 13px/1.35 var(--sans); }
 .units-inside p, .units-inside ul { margin: 0; padding: 0; list-style: none; }
 .units-inside ul { max-height: 132px; overflow-y: auto; }
 .units-inside li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
 .units-inside .link { flex: none; }
-.peace-talks.war .units-inside .link { color: inherit; }
 
 /* ---------- Buttons ---------- */
 .btn {

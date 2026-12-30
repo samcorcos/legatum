@@ -83,6 +83,12 @@ export function leaderPortraitUrl(faction: string, small = false): string | null
   return (small ? pick(smallPortraits, faction) : null) ?? pick(portraits, faction);
 }
 
+const largePortraits = import.meta.glob<string>('../assets/art/people-*-512.png', { eager: true, query: '?url', import: 'default' });
+/** The 512 px portrait (served as WebP), for art shown large: the leaders at the negotiating table. */
+export function largePortraitUrl(faction: string): string | null {
+  return pick(largePortraits, faction);
+}
+
 function crestUrl(faction: string): string | null {
   return pick(crests, faction);
 }
