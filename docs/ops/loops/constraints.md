@@ -1,6 +1,6 @@
 # Constraint loop (hourly)
 
-Finds the one thing that slows development down the most, fixes it, and proves the fix worked, so the maintainer does not have to find it first.
+Finds the largest causes of delay, fixes independent ones in parallel, and checks that each fix worked, so the maintainer does not have to find it first.
 
 It covers everything between the maintainer asking for something and players having it: building, testing, review, merge, deploy, machines, runners, and how agents work. It does not cover:
 
@@ -35,11 +35,12 @@ Be cheap. Most runs should measure, compare, and end in one or two lines. Do not
    - It worked: write the before and after in the issue, with a line `Confirm after: <UTC time>` 24 hours after the fix went live, and close it.
    - It did not: say so in the issue and undo it through a pull request with the same review, merge and approval rules as any other change. An undo goes before any new fix. Close the issue once the undo has merged.
 4. **Work on every cause you can at the same time.** Move the fixes being built forward, then start all the causes in #4392 that nobody is working on, except those waiting for the maintainer or being checked. Give each its own issue, branch and agent (T3 `delegate_task`, separate worktree).
-   - Wait only when two fixes would change the same files, or would move the same number so that you could not tell which one worked. Do the larger one first.
-   - Start fewer when the machines or the usage budget are short, and say so in the report.
+   - Compare each new fix with the ones being built or checked. Do them one after the other, larger first, if they change the same files, if one depends on the other, or if both would move the same direct measurement and no separate one can tell them apart. The second can start once the first has been checked on its direct effect.
+   - If several fixes went live within the same 24 hours, the daily totals show only their combined effect. Say so when you confirm them.
+   - Start fewer while the machines or the usage budget are short, and say so in the report. That is temporary: running fewer agents as a standing rule needs the maintainer.
    - If the list is empty or older than a day, do [Finding the constraint](#finding-the-constraint) first.
    - Do not fix a cause you have only guessed: the first job of its agent is to find out. Add a missing measurement to the script in a small pull request.
-   - A fix with no claim, commit or comment for 6 hours is abandoned: take it over or drop it.
+   - If building has been inactive for 6 hours, make the stale-claim and live-work checks in [multi-agent.md](../multi-agent.md) before taking it over or dropping it. Leave alone fixes that are waiting for review, the maintainer or enough cases.
 5. If nothing changed and nothing needs doing, say so in one line and stop.
 
 ### Finding the constraint

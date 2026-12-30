@@ -8,4 +8,4 @@
 
 **Why it was missed:** `docs/learnings/2026-12/30-constraint-loop-missed-review-order.md`.
 
-**Causes are fixed in parallel (maintainer, the same day):** "i assume once you find these things you work on them [in] parallel to the maximum extent possible?" Each cause gets its own issue, branch and agent. Two fixes wait for each other only if they change the same files or move the same number. This replaces the rule of building one fix at a time in `30-constraint-loop-does-not-wait-a-day.md`, which was the agent's choice, not his.
+**Causes are fixed in parallel (maintainer, the same day):** "i assume once you find these things you work on them [in] parallel to the maximum extent possible?" Each cause gets its own issue, branch and agent. Two fixes are done one after the other only if they change the same files, one depends on the other, or no measurement could tell their effects apart. This replaces the rule of building one fix at a time in `30-constraint-loop-does-not-wait-a-day.md`, which was the agent's choice, not his.
