@@ -263,15 +263,25 @@ Do **not** merge autonomously if a PR matches **any** of these. Complete permiss
 
 ### CI speed changes
 
-The maintainer agreed on 2026-12-30 that agents may merge changes that only affect how fast CI runs or when it is scheduled, after independent review. A same-repo PR qualifies only when all of these hold:
+The maintainer agreed on 2026-12-30 that agents may merge changes that only affect how fast CI runs or when it is scheduled, after independent review. This covers same-repo agent PRs (`claude/*`, `chatgpt/*`, `gemini/*`). Every point below must hold. Anything not listed as allowed, or any doubt, stays with the maintainer.
 
-- **Files:** in the fenced paths above, it changes only `.github/workflows/ci.yml`, `ai-bench.yml`, `ai-bench-profile.yml`, `e2e-nightly.yml` or `render-3d-nightly.yml`.
-- **What changes:** only runner type (GitHub's free hosted runners), splitting of jobs, job order, caching, `concurrency`, timeouts, or worker counts.
-- **What does not change:** `permissions`, secrets, tokens, which events trigger a workflow, deploys, and the third-party actions used and their pinned versions.
-- **No check is lost:** every test and gate still runs, on the same events, and still blocks `ci-ok` if it fails. Moving a check to nightly, or skipping it in more cases, counts as removing it.
-- **Proof:** the PR shows CI times before and after. The independent reviewer confirms each point above in the comment with the verdict.
+**Files:** the only fenced paths it touches are existing `ci.yml`, `ai-bench.yml`, `ai-bench-profile.yml`, `e2e-nightly.yml` or `render-3d-nightly.yml` in `.github/workflows/`. It does not change build scripts that the deploy also runs (`scripts/build-*.sh`, `tools/release/`).
 
-Anything else in `.github/workflows/`, or any doubt, stays with the maintainer.
+**Allowed:**
+- **Runners:** another of GitHub's free hosted runners, with the same operating system and graphics support the job needs. Never self-hosted or paid runners.
+- **Splitting and order:** how work is divided between jobs, `needs:`, `max-parallel` and worker counts. Every test still lands in exactly one job, and the checks that prove it stay.
+- **Caching:** keys and paths of caches only CI uses. Keys still cover every input. Caches are saved only where they are today (mostly `master`). The caches `deploy-web.yml` restores (such as `webp-v1-`) are not touched.
+- **Cancelling:** a newer push may cancel older runs of the same pull request, nothing else. Runs on `master` and in a merge group always finish.
+- **Timeouts:** never below twice the job's slowest recent successful run.
+- **Nightly start times:** at the same frequency or more often.
+
+**Never:**
+- changes to `permissions`, secrets, tokens, `persist-credentials`, deploys, or any `uses:` action or its pinned commit;
+- changes to `on:` other than a nightly start time, or to conditions and path filters in a way that runs a check less often;
+- a new download or remote script, or `${{ }}` inside a `run:` step (pass values through `env:`);
+- a check that is removed, skipped, moved to nightly, allowed to fail (`continue-on-error`, swallowed exit codes), missing from `ci-ok`, or run on a weaker build.
+
+**Proof:** the PR shows CI times before and after, except for a change of start time. The independent reviewer confirms each point in the comment with the verdict.
 
 ### Outside pull requests: when an agent may merge
 
