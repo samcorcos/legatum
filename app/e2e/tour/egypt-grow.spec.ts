@@ -9,7 +9,7 @@ import type { ProductionItem } from '../../src/types';
 import { SIZES, aim, loadFixture, mapSettled, selectThing, shot, type GameWindow } from './helpers';
 import { setOverlay, showMapOptions } from '../overlayHelpers';
 import { fromOffset, ring, within } from '../../src/hex';
-import { idxOf, spawnUnit } from '../../src/test/fixtureEngine';
+import { beginGreatDeed, idxOf, spawnUnit } from '../../src/test/fixtureEngine';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -66,6 +66,7 @@ for (const size of SIZES) test.describe(`egypt-grow tomb order ${size.name}`, ()
   test('e05-egypt-tomb-ordered', async ({ page }) => {
     test.setTimeout(120_000);
     const g = city('Egypt', null);
+    beginGreatDeed(g.s, 0, g.city.id);
     await loadFixture(page, coreFixture(g.s), 12);
     await selectThing(page, 'city', g.city.id);
     const growth = page.getByTestId('city-growth').first();
@@ -87,6 +88,7 @@ for (const size of SIZES) test.describe(`egypt-grow tomb order ${size.name}`, ()
   test('e06-egypt-pause-ordered', async ({ page }) => {
     test.setTimeout(120_000);
     const g = city('Egypt', { kind: 'Building', building: 'Granary' } as ProductionItem);
+    beginGreatDeed(g.s, 0, g.city.id);
     Object.assign(g.s.players[0], { tombWork: true, tombTurns: 6 });
     await loadFixture(page, coreFixture(g.s), 12);
     await selectThing(page, 'city', g.city.id);
