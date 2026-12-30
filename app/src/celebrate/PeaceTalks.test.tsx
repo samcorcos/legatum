@@ -154,7 +154,7 @@ it('a plain Peace offer can be answered with a demand for a city, and never wipe
   click('deal-ask-city');
   expect(send().disabled).toBe(true);
   act(() => demand().click());
-  expect(send().textContent).toBe('Send counter-offer');
+  expect(send().textContent).toBe('Send demands');
   // Their offer goes and comes back while the demand is drafted: it stays.
   for (const now of [[], theirs]) {
     act(() => useGame.setState({ views: [beta(now)] }));
