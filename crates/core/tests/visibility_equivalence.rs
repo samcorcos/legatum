@@ -30,16 +30,11 @@ fn original_visible_tiles(state: &GameState, team: TeamId) -> BitSet {
                 .map(|c| (c.pos, legatum_core::visibility::city_sight(state, c.owner))),
         );
     for (pos, base_radius) in sources {
-        let radius = base_radius
-            + i32::from(
-                state
-                    .map
-                    .get(pos)
-                    .is_some_and(|tile| tile.terrain == Terrain::Hills),
-            );
+        let radius =
+            base_radius + legatum_core::data::sight_bonus(state.map.get(pos).map(|t| t.terrain));
         for h in pos.within(radius) {
             if let Some(i) = state.map.index(h)
-                && los::visible(pos, h, |at| state.map.get(at).map(|tile| tile.terrain))
+                && los::sees(pos, h, |at| state.map.get(at).map(|tile| tile.terrain))
             {
                 seen.set(i);
             }
@@ -56,7 +51,7 @@ fn original_visible_tiles(state: &GameState, team: TeamId) -> BitSet {
             }
         }
     }
-    // Since rules 199: the tile of a unit that attacked this team last turn.
+    // Since rules 200: the tile of a unit that attacked this team last turn.
     for unit in state.units.values() {
         if unit.attack_revealed_turn.map(|turn| turn + 1) == Some(state.turn)
             && unit.attack_revealed_to.contains(&team)

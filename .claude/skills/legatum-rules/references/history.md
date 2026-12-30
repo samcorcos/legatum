@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 199 (2026-12-29).** An attack shows the attacked team the attacker's tile for its next turn, not only the unit (#4204). Before, the unit was listed on a tile still in fog and could not be shot back at.
+**Rules 200 (2026-12-30).** An attack shows the attacked team the attacker's tile for its next turn, not only the unit (#4204). Before, the unit was listed on a tile still in fog and could not be shot back at.
+
+**Rules 199 (2026-12-30).** New maps group Niter, Coal, Oil and Silicon in fields (#4161, see `economy-and-purchases.md`). Stored maps and save shape are unchanged.
 
 **Rules 198 (2026-12-29).** Only in Limited Wars (Beta), an occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.
 
