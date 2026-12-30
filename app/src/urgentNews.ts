@@ -10,12 +10,13 @@ export const urgentNews = (report: TurnReport | null, seat: number): ReportLine[
   (report?.lines[seat] ?? []).filter((l) => l.urgent)
     .sort((a, b) => URGENT_ORDER.indexOf(a.urgent!.kind) - URGENT_ORDER.indexOf(b.urgent!.kind));
 
-/** Opens the latest report at one line, its explanation unfolded. Behind a story card it waits for the card, as Turn report does. */
+/** Opens the latest report at one line, its explanation unfolded. Behind a story card it waits for the card, as Turn report does.
+ *  Asked again, the new `{ line }` brings the line back after the player hid its category or scrolled away. */
 export function openReportAt(line: ReportLine): void {
   const { report, seat, set } = useGame.getState();
   if (!report) return;
   feel.select();
-  set({ reportOpen: true, reportTurn: null, reportArrow: null, reportFocus: line, heldReportRequest: { report, seat } });
+  set({ reportOpen: true, reportTurn: null, reportArrow: null, reportFocus: { line }, heldReportRequest: { report, seat } });
 }
 
 /** Opens the deal that renews an ending lease, or null when this line is no lease or its seller can't be dealt with. */

@@ -172,8 +172,8 @@ export function TurnReport() {
   useEffect(() => {
     if (!open || !reportFocus) return;
     setFilter('team');
-    const line = typeof reportFocus === 'string' ? null : reportFocus;
-    const category = line ? line.category : reportFocus as EventCategory;
+    const line = typeof reportFocus === 'string' ? null : reportFocus.line;
+    const category = typeof reportFocus === 'string' ? reportFocus : reportFocus.line.category;
     setHidden((old) => { const next = new Set(old); next.delete(category); return next; });
     if (line?.details.length) setExpanded(line);
     const frame = requestAnimationFrame(() => document.querySelector(line ? '.rline.asked' : `.report-group[data-category="${category}"]`)?.scrollIntoView({ block: line ? 'center' : 'nearest', behavior: 'instant' }));
@@ -305,7 +305,7 @@ export function TurnReport() {
                 return (
                   <div
                     key={i}
-                    className={`rline ${l.tone} w${l.weight} ${l.at || l.reopenTech || l.reopenEra ? 'jump' : ''}${l.urgent && isLatest ? ' urgent' : ''}${l === reportFocus ? ' asked' : ''}`}
+                    className={`rline ${l.tone} w${l.weight} ${l.at || l.reopenTech || l.reopenEra ? 'jump' : ''}${l.urgent && isLatest ? ' urgent' : ''}${typeof reportFocus === 'object' && l === reportFocus.line ? ' asked' : ''}`}
                     data-tone={l.tone}
                   >
                     <Line className="rline-text"

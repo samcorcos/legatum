@@ -1378,6 +1378,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
             at: e.at, players: [e.owner], weight: stopped ? 2 : 1, tone: 'neutral',
             details: [stopped ? 'Support lasts one turn. Order it again while enemies can reach the city.'
               : 'Support lasts one turn. The order ends after a second quiet turn.'],
+            ...(stopped ? urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped supporting ${supported}`) : {}),
           });
         }
       }

@@ -32,7 +32,7 @@
 }
 /* The line about the last answer goes under the card, whose buttons stay still (ProvincePrompts.tsx measures it). */
 .game:has(> .pv-prompts) > .toast.decision-notice { top: calc(var(--prompts-bottom, 76px) + 8px); }
-.game:has(> .era-notice) > .pv-prompts { top: 136px; }
+.game:has(> .era-notice) > .pv-prompts { top: calc(136px + var(--era-notice-drop, 0px)); }
 .pv-prompts h3 { margin: 0 32px 2px 0; font: 600 18px/1.2 var(--display); }
 .pv-prompts-x { position: absolute; top: 4px; right: 4px; }
 .pv-prompts .btn { min-height: 30px; padding: 3px 12px; }

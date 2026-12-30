@@ -326,6 +326,16 @@ describe('urgent news in This Turn (#4132)', () => {
     expect($('.rline.asked .rline-details')?.hidden).toBe(false);
   });
 
+  it('See why again brings back a line whose category was hidden meanwhile', () => {
+    render(); news([taken]);
+    click('.urgent-first');
+    expect($('.rline.asked')).not.toBeNull();
+    act(() => [...host.querySelectorAll<HTMLButtonElement>('.report button[aria-pressed]')].find((b) => /combat/i.test(b.textContent!))!.click());
+    expect($('.rline.asked')).toBeNull();
+    click('.urgent-first');
+    expect($('.rline.asked')?.textContent).toContain('captured your Settler');
+  });
+
   it('Renew on an ending lease opens the deal, not the report', () => {
     useGame.setState({ views: [{ ...view, diplomacy: { ...view.diplomacy, deals: true } }] });
     render(); news([failed, lease()]);

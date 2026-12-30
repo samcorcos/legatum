@@ -328,7 +328,7 @@ export interface State {
   /** A player asked for this report while a story card or fight was holding it back. */
   heldReportRequest?: { report: TurnReport; seat: Seat };
   /** What the report opens at: a category, or one line of the latest report. */
-  reportFocus?: EventCategory | ReportLine;
+  reportFocus?: EventCategory | { line: ReportLine };
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
   alarmSeen: Seat[];
   /** Number of this turn's priority-ordered interstitials already dismissed by each local seat. */

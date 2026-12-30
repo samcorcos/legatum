@@ -189,5 +189,11 @@ describe('advisor: supporting a city', () => {
     const stop = blocked(`${MOVE_STOPPED_PREFIX}blocked by Ada's Spearman at 3,4`);
     expect(formatEvents([blocked("blocked by Ada's Spearman, which did not move"), stop], ctx).map((l) => l.text))
       .toEqual([`Your ${spearman} stayed beside ${city.name}: nobody attacked it. Needs orders`]);
+    // Only the stop asks for something, so only it is named in This Turn (#4132), and it is no bad news.
+    const urgentOf = (events: Event[]) => formatEvents(events, ctx).map((l) => [l.urgent, l.tone]);
+    expect(urgentOf([blocked("blocked by Ada's Spearman, which did not move")])).toEqual([[undefined, 'neutral']]);
+    expect(urgentOf([stop])).toEqual([[{ kind: 'stopped', label: `${spearman} stopped supporting ${city.name}` }, 'neutral']]);
+    const rival = v.players.find((p) => p.team !== v.team)!.id;
+    expect(urgentOf([{ ...stop, owner: rival } as Event]).every(([u]) => u === undefined)).toBe(true);
   });
 });

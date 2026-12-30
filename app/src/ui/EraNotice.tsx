@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { playerColor } from '../theme';
 import { rivalEraNotices, rivalPointNotices, type EraNoticeLine, type PointNotice } from '../rivalNotices';
@@ -9,6 +9,7 @@ import { useLossesShown } from '../celebrate/LossesCard';
 import { Icon } from './bits';
 import { EmpireCrest } from './vpParts';
 import { eraNumeral } from './eraResearch';
+import { useClearOfRibbon } from './useClearOfRibbon';
 import './EraNotice.css';
 
 /** How long a rival's era banner stays over the map. */
@@ -40,13 +41,15 @@ function usePointNotices(): PointNotice[] {
  * or its close button moves on. The turn report keeps every line.
  */
 function PointBanner({ notice, more, covered, next }: { notice: PointNotice; more: number; covered: boolean; next(): void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useClearOfRibbon(box, '--era-notice-drop', covered);
   useEffect(() => {
     if (covered) return;
     const timer = setTimeout(next, POINT_NOTICE_MS);
     return () => clearTimeout(timer);
   }, [covered, next]);
   if (covered) return null;
-  return <div className="toast era-notice point-notice" role="status" data-testid="point-notice" onClick={next}>
+  return <div ref={box} className="toast era-notice point-notice" role="status" data-testid="point-notice" onClick={next}>
     <EmpireCrest e={{ faction: notice.faction, ink: playerColor(notice.player), unmet: notice.unmet }} size={30} />
     <span className="point-notice-text"><b>{notice.title}</b><span>{notice.text}</span>{more > 0 && <small>{more} more to come</small>}</span>
     <button className="icon-btn" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); next(); }}><Icon name="ui-cross" size={12} /></button>
@@ -93,9 +96,12 @@ function EraBanner({ waiting }: { waiting: boolean }) {
     const timer = setTimeout(() => setDismissed(key), ERA_NOTICE_MS);
     return () => clearTimeout(timer);
   }, [key, waiting]);
-  if (!shown || waiting || dismissed === shown.key) return null;
+  const up = !!shown && !waiting && dismissed !== shown.key;
+  const box = useRef<HTMLDivElement>(null);
+  useClearOfRibbon(box, '--era-notice-drop', up);
+  if (!up) return null;
   const more = notices.length - 1;
-  return <div className={`toast era-notice${shown.first ? ' first' : ''}`} role="status" data-testid="era-notice" data-first={shown.first} onClick={() => setDismissed(shown.key)}>
+  return <div ref={box} className={`toast era-notice${shown.first ? ' first' : ''}`} role="status" data-testid="era-notice" data-first={shown.first} onClick={() => setDismissed(shown.key)}>
     <span className="era-notice-numeral" aria-hidden="true">{eraNumeral(shown.era - 1)}</span>
     <span className="era-notice-text"><b>{shown.text}</b>{more > 0 && <small> · {more} more in the turn report</small>}</span>
     <button className="icon-btn" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); setDismissed(shown.key); }}><Icon name="ui-cross" size={12} /></button>

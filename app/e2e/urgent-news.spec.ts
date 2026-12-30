@@ -63,6 +63,12 @@ async function putCardsAway(page: Page) {
   }).toPass({ timeout: 30_000 });
 }
 
+async function expectNoticeClearOfLeaders(page: Page) {
+  const notice = (await page.getByTestId('era-notice').boundingBox())!, leaders = (await page.getByRole('group', { name: 'Leader ribbon' }).boundingBox())!;
+  const apart = notice.x + notice.width <= leaders.x || notice.y >= leaders.y + leaders.height;
+  expect(apart, `notice ${JSON.stringify(notice)}, leaders ${JSON.stringify(leaders)}`).toBe(true);
+}
+
 const report = (page: Page) => page.getByRole('complementary', { name: 'Turn report' });
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
@@ -78,9 +84,18 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(report(page)).toHaveCount(0);
     await expect(news).toBeInViewport({ ratio: 1 });
     expect(await news.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    // The rival's era notice follows the cards and stays clear of the leaders' faces.
-    const notice = (await page.getByTestId('era-notice').boundingBox())!, leaders = (await page.getByRole('group', { name: 'Leader ribbon' }).boundingBox())!;
-    expect(notice.x + notice.width).toBeLessThanOrEqual(leaders.x);
+    // The rival's era notice follows the cards and never covers the leaders' faces, with a unit open or without. It is up
+    // for a few seconds, so both are measured before any picture.
+    await expectNoticeClearOfLeaders(page);
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+      s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id });
+    });
+    await expect(page.locator('.unit-panel')).toBeVisible();
+    await expectNoticeClearOfLeaders(page);
+    await shot(page, `${width}-unit`);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await expect(page.locator('.unit-panel')).toHaveCount(0);
     await shot(page, `${width}-closed`);
     await news.locator('.urgent-first').click();
     await expect(report(page).locator('.rline.asked')).toContainText('captured your Settler');
