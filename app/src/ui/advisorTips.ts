@@ -11,7 +11,7 @@ import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { STRATEGIC_RESOURCES, withArticle, withThe } from '../resources';
 import { COST, freeStock, materialShortage } from '../stockpile';
-import { siegeBlocker, upgradeCheck } from './UnitImprovements';
+import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { pendingSpend, siegeSupplyKinds } from './productionPurchases';
 import { effectiveProduction, productionQueue } from '../orders';
 import { isExploring } from '../automation';
@@ -395,10 +395,9 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const lack = (outside && materialShortage(spend.available({ type: 'UpgradeSiege', unit: outside.id }).stock, siegeSupplyKinds(v)))
     ?? blockers.find((b) => b.includes(`${COST} ${material}:`))?.replace(/^Siege: n/, 'N');
   if (lack) {
-    // With some coming in, waiting is enough. Only a raw resource is sold in deals.
-    const wait = !/\bready in\b/.test(lack) ? ''
-      : dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? `Wait, or buy ${material} in a deal. ` : `Wait for more ${material}. `;
-    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: wait + lack, target: null }] };
+    // With none coming in, the shortage itself says how to get some. Only a raw resource is sold in deals.
+    const deal = /\bready in\b/.test(lack) && dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? ` You can also buy ${material} in a deal.` : '';
+    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + deal, target: null }] };
   }
   const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && isOccupied(c))), outside.pos);
   if (outside && home) {
@@ -637,7 +636,7 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
     if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit, liveTarget)) continue;
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
-    const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(check.cost)} Gold`;
+    const priceText = upgradePrice(v, check);
     return { key: 'upgrade', kind: 'upgrade', title: `Upgrade your ${name}`,
       why: `Your ${name} can upgrade to ${to} ${priceText}.`, detail: spendingNote(v, orders),
       current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,

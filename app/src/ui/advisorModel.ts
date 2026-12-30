@@ -16,7 +16,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
-import { MICROCHIPS_RULE, MUNITIONS_RULE, revealedByTech, withThe } from '../resources';
+import { revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
@@ -190,16 +190,17 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds +10% health to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
       const faction = factionOf(view);
+      const inputs = (building: BuildingKind) => andList(leftBy(view, building).map(([kind]) => kind));
       const leaves = (building: BuildingKind) => `It leaves you ${andList(leftBy(view, building).map(([kind, keep]) => `${keep} ${kind}`))}.`;
       // In Industry (Beta) (#3333), Egypt's Workshop/Forge/Factory grant 0 Production and exist
       // strictly for the strategic Steel/Machines industrial chain.
       if (faction === 'Egypt' && view.rule_experiments?.industry) {
         if (item.building === 'Workshop') return `Workshop adds no Production for Egypt, but unlocks Forge and Factory in ${city.name} for Steel and Machines.`;
         if (item.building === 'Forge') return `Forge adds no Production for Egypt, but turns 1 Iron into 1 Steel in ${city.name}. ${leaves('Forge')}`;
-        if (item.building === 'Factory') return `Factory adds no Production for Egypt, but keeps your Forge Steel and assembles Machines in ${city.name} for armour and aircraft. ${leaves('Factory')}`;
+        if (item.building === 'Factory') return `Factory adds no Production for Egypt, but makes Machines for armour and aircraft. ${leaves('Factory')}`;
       }
-      if (item.building === 'ChipFab') return `${MICROCHIPS_RULE} ${leaves('ChipFab')}`;
-      if (item.building === 'MunitionsWorks') return `${MUNITIONS_RULE} ${leaves('MunitionsWorks')}`;
+      if (item.building === 'ChipFab') return `It makes Microchips from your ${inputs('ChipFab')}. ${leaves('ChipFab')}`;
+      if (item.building === 'MunitionsWorks') return `It makes Munitions from your ${inputs('MunitionsWorks')}. ${leaves('MunitionsWorks')}`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;

@@ -372,10 +372,10 @@ fn check_order(
         }
         Order::SetReserve { keep, .. } => {
             if !state.setup.rule_experiments.industry {
-                return Err("Works need Industry".into());
+                return Err("Your buildings use no resources in this game.".into());
             }
             if !(0..=crate::validation::MAX_STORED).contains(&keep) {
-                return Err("Works can't leave that amount".into());
+                return Err("Your buildings can't leave that amount.".into());
             }
         }
         Order::SetResearchGoal { tech: Some(tech) } if p.techs.contains(&tech) => {

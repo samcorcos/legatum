@@ -1,7 +1,6 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
 import { missionAt } from '../missions/model';
-import { thousands } from '../score';
 import { canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
@@ -13,7 +12,7 @@ import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pact
 import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
-import { siegeBlocker, upgradeCheck } from './UnitImprovements';
+import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { chipStockpiles, waitingBuilds } from './SupplyChips';
 import { COST, shortKind } from '../stockpile';
 import { provincesOn } from '../provinces';
@@ -197,22 +196,24 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const builds = short.filter((o) => shortKind(o.resource_blocker!) === chip.kind);
-      const deal = dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === chip.kind) ? ' You can also buy it from another empire in a deal.' : '';
+      const deals = dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === chip.kind);
       return lesson('stockpiles', `You need more ${chip.kind}`,
         builds.some((o) => costs(o.resource_blocker!, chip.kind))
-          ? `You save up ${chip.kind} over the turns. Something that needs it costs ${COST}, once. If you switch what the city builds, you get the ${COST} back.${deal}`
-          : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more of it before you build one.${deal}`,
+          ? `Something that needs ${chip.kind} costs ${COST}, once. Save up, ${deals ? 'or buy it in a deal' : 'then build'}.`
+          : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${deals ? ', or buy it in a deal' : ''}.`,
         [{ instruction: `${click} ${chip.kind} to see where it comes from.`, target: control('stockpile', chip.kind) }], 0);
     }
   }
-  // A build waits for a material that your own buildings keep turning into a good.
+  // More builds wait for a material at once than your own buildings leave you: they turn the rest into a good.
   if (!ctx.placingBuild && !ctx.selection && available('worksReserve')) {
     const waits = waitingBuilds(v).map((o) => o.resource_blocker!);
     for (const s of chipStockpiles(v)) {
       const good = s.income.parts.map(([label]) => /^Made into (.+)$/.exec(label)?.[1]).find(Boolean);
-      if (!good || !waits.some((reason) => costs(reason, s.kind))) continue;
+      const wanting = waits.filter((reason) => costs(reason, s.kind)).length;
+      if (!good || wanting * COST <= s.keep) continue;
+      const things = Math.max(2, wanting);
       return lesson('worksReserve', `Save more ${s.kind}`,
-        `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. Raise what they leave you to save more.`,
+        `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. To pay for ${things} things at once, raise what they leave you to ${things * COST}.`,
         [{ instruction: `${click} ${s.kind}, then + beside “Your buildings leave you ${s.keep}”.`, target: control('stockpileKeep', s.kind) }], 0);
     }
   }
@@ -428,7 +429,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const upgrade = upgradeCheck(unit, v, balance.gold, balance.stock);
     const liveTarget = upgrade && !upgrade.blocker && upgrade.cost != null ? upgrade.to : null;
     if (upgrade && !upgrade.blocker && upgrade.cost != null && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit, liveTarget))) {
-      const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(upgrade.cost)} Gold`;
+      const priceText = upgradePrice(v, upgrade);
       return lesson('modernize', 'Upgrade your experienced units',
         `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} ${priceText}. It keeps its promotions.`,
         [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);

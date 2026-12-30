@@ -27,7 +27,7 @@ Six random empires, Hard, all 13 peoples. **Best to worst win rate is 3.5x with 
 - Germany fell from 25.3% to 19.7% and the Inca went from 17.4% to 16.6% (within noise).
 - Each people has 888 to 955 seats, fewer than the 1,536 we ask for to settle one people's rate.
 - The median game is 266 turns in both. The slowest tenth went from 308 turns to 316.
-- 95 games were won by taking capitals and 2 by elimination, against 1 and 0 on master.
+- **More games end by conquest:** 95 of 2,000 games were won by taking capitals and 2 by elimination, against 1 and 0 on master. The cause was not studied.
 
 ## Stock held: median, and what the top tenth holds
 
@@ -50,6 +50,8 @@ Six random empires, Hard, all 13 peoples. **Best to worst win rate is 3.5x with 
 | 200 | 4.2 | 0.0 | 0.4 | 0.0 | 11.2 | 3.3 | 3.3 | 0.0 | 0.0 |
 | 250 | 5.2 | 0.0 | 1.1 | 0.0 | 14.1 | 7.7 | 9.7 | 0.0 | 1.0 |
 | 300 | 6.1 | 0.0 | 2.0 | 0.0 | 16.4 | 13.3 | 19.9 | 0.0 | 4.8 |
+
+Only builds, purchases, upgrades and Siege count here. What works turn into goods each turn is left out, so Coal, Oil and Silicon show almost no uses.
 
 ## Shortages: cities that can't start something for want of a material
 
@@ -87,7 +89,7 @@ Can the AI's prices be farmed? Two tests in `deals.rs` cover it. `no_purchase_an
 | Rushers (39%) | 7.5% | 7.3% |
 | Economic (9%) | 11.2% | 13.6% |
 
-These are the simulator's own labels (`crates/sim/src/diversity.rs::classify`). The balance between the three did not move.
+These are the simulator's own labels (`crates/sim/src/diversity.rs::classify`). Expanders and rushers did not move. Economic empires went from 11.2% to 13.6%.
 
 Win rate by cities at turn 150 and the most units ever upgraded in one turn by then:
 

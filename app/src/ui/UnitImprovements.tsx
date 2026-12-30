@@ -9,6 +9,7 @@ import { removeSiegeSelected, siegeSelected, upgradeSelected } from '../commands
 import { tileIndex } from '../hex';
 import { isOccupied } from '../limitedWars';
 import { Amounts } from './Amounts';
+import { andList } from '../rivalWin';
 import { thousands } from '../score';
 import { COST, costText, freeStock, materialShortage } from '../stockpile';
 import { goldOnHand, resolveUpgradePlan, siegeSupplyKinds, type ResolvedUpgradePlan, type Stock } from './productionPurchases';
@@ -116,7 +117,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0}
       primary={false} active={pending === 'RemoveSiege'} blocked={false} onClick={removeSiegeSelected}
-      tip={<><p>Removing Siege uses the unit’s turn. You get {costText(siegeSupplyKinds(view))} back at once.</p><p>You can equip it again in your own territory.</p></>} />}
+      tip={<><p>Removing Siege uses the unit’s turn and gives back {costText(siegeSupplyKinds(view))}.</p><p>You can equip it again in your own territory.</p></>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>
       <span className="act-needs"><b>Upgrade needs</b>{check.needs.map((n) =>
         <span key={n.label} className={n.met ? 'met' : 'unmet'}>
@@ -250,6 +251,12 @@ export function upgradeCheck(
     : supplyBlocker
     ?? (noGold && unit.upgrade_cost === null && !unit.upgrade_supply_blocker ? UPGRADE_INCA_CITY : null);
   return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, missingTech: hasTech ? null : tech, supplies, heldBack };
+}
+
+/** What an upgrade costs, in a sentence: "for 60 Gold and 10 Iron". */
+export function upgradePrice(view: PlayerView, { cost, supplies }: Pick<UpgradeCheck, 'cost' | 'supplies'>): string {
+  const parts = [...(isNoGoldPlayer(view) ? [] : [`${thousands(cost ?? 0)} Gold`]), ...supplies.map((kind) => `${COST} ${kind}`)];
+  return parts.length ? `for ${andList(parts)}` : 'for free';
 }
 
 /** Why Siege can't be equipped now: the core's reason, then the Gold and materials that queued orders already use. */

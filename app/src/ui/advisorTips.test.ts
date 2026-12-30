@@ -598,9 +598,9 @@ describe('siege tip', () => {
     // for Iron, instead of sending the unit home for nothing.
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
     v.stockpiles = [stockRow('Iron', 4, { income: 2 })];
-    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Wait for more Iron. Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' }] });
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' }] });
     v.diplomacy.deals = true;
-    expect(strategyTip(v, {})?.steps[0].instruction).toBe('Wait, or buy Iron in a deal. Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
+    expect(strategyTip(v, {})?.steps[0].instruction).toBe('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns. You can also buy Iron in a deal.');
     v.diplomacy.deals = false;
     v.stockpiles = [stockRow('Iron', 10)];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
@@ -673,7 +673,7 @@ describe('upgrade and buy tips follow the Hard plan', () => {
       v.stockpiles = [stockRow('Iron', iron)];
       return strategyTip(v, {}, false, null, orders, null, {}, [], plan);
     };
-    expect(tip(200, 20, [])?.why).toMatch(/for 60 Gold\.$/);
+    expect(tip(200, 20, [])?.why).toMatch(/for 60 Gold and 10 Iron\.$/);
     // One is ordered: the tip moves on to the other while there is Gold and Iron for it.
     expect(tip(120, 20, [plan[0]!])).toMatchObject({ id: 'tip:upgrade', steps: [{ target: { kind: 'tile', hex: second.pos } }, {}] });
     expect(tip(119, 20, [plan[0]!])?.id).not.toBe('tip:upgrade');
