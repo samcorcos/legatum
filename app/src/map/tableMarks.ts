@@ -91,6 +91,8 @@ const PANZER_SHOT = from(24.4, 0, 14.4);
 const AIM: Partial<Record<string, ShotStart>> = {
   // Rail at row 22, when the bolt clears the stock.
   // Bow hands during the volley, aligned with the arrow at full draw.
+  'unit-archer': { ...from(15.1, 0.4, 34.8), rear: from(-0.5, 1.82, 34.3) },
+  'unit-compositearcher': { ...from(13.2, 1, 24.7), rear: from(-0.8, 2.1, 24.1) },
 };
 /** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
 export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1, near = false): ShotStart {
