@@ -168,6 +168,11 @@ export function setProductionQueue(
   return [...rest.slice(0, index), { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
 }
 
+/** Whether `after` is the same city's queue as `before` with only builds added at the end. */
+export const extendsQueue = (before: Order | undefined, after: Order | undefined): boolean =>
+  before?.type === 'SetProductionQueue' && after?.type === 'SetProductionQueue' && before.city === after.city
+  && after.queue.length > before.queue.length && before.queue.every((item, i) => sameItem(item, after.queue[i]));
+
 export function productionQueue(orders: Order[], city: CityId, current: ProductionItem | null, tail: ProductionItem[] = []): ProductionItem[] {
   const pending = orders.findLast((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
   if (pending?.type === 'SetProductionQueue') return pending.queue;

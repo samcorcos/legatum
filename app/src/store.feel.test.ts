@@ -288,3 +288,16 @@ it('adding to a queue does not repeat a refusal the city panel already shows', a
   queue([wonder]);
   expect(useGame.getState().error).toBe('Rome cannot start Great Library: already built');
 });
+
+it('says a refusal again when an edit brings up a different build with the same message', async () => {
+  const client = await localGame();
+  const farm = (q: number) => ({ kind: 'Improvement', improvement: 'Farm', tile: { q, r: 0 } }) as ProductionItem;
+  const message = "Queue item 1: Rome cannot produce Farm: That tile isn't owned by Rome";
+  vi.spyOn(client, 'validate').mockReturnValue([{ index: 0, message }]);
+  const queue = (items: ProductionItem[]) => useGame.getState().editOrders((o) => setProductionQueue(o, 1, items), 'queue');
+  queue([farm(1), farm(2)]);
+  useGame.setState({ error: null }); // dismissed with ×
+  queue([farm(2)]);
+  expect(useGame.getState().error).toBe(message);
+  expect(feel.invalid).toHaveBeenCalledTimes(2);
+});

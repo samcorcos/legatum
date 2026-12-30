@@ -78,7 +78,7 @@ describe('bankruptcy warnings', () => {
     const nearby = { q: city.pos.q + 1, r: city.pos.r };
     view.economy.bankruptcy = { gold: { total: -3, parts: [['Treasury', 4], ['Unit upkeep', -7]] },
       disband: { unit: 12, kind: 'Pikeman', pos: nearby, city: null } };
-    expect(bankruptcyWarning(view)).toBe(`Next turn −3 Gold: Reisläufer near ${city.name} will be disbanded. Switch a city to a Gold project, or choose a unit to disband.`);
+    expect(bankruptcyWarning(view)).toBe(`Next turn −3 Gold: Reisläufer near ${city.name} will be disbanded. Switch a city to a Gold project.`);
     view.economy.bankruptcy.disband!.pos = city.pos;
     expect(disbandUnitLabel(view)).toBe(`Reisläufer in ${city.name}`);
     view.players.find((p) => p.id === view.me)!.faction = 'Byzantium';
@@ -95,9 +95,9 @@ describe('bankruptcy warnings', () => {
   it('identifies a completing unit by its city and avoids entity ids when the city is missing', () => {
     view.economy.bankruptcy = { gold: { total: -2, parts: [] },
       disband: { unit: null, kind: 'Archer', pos: city.pos, city: city.id } };
-    expect(bankruptcyWarning(view)).toBe(`Next turn −2 Gold: Archer (completing in ${city.name}) will be disbanded. Switch a city to a Gold project, or choose a unit to disband.`);
+    expect(bankruptcyWarning(view)).toBe(`Next turn −2 Gold: Archer (completing in ${city.name}) will be disbanded. Switch a city to a Gold project.`);
     view.economy.bankruptcy.disband!.city = 9999;
-    expect(bankruptcyWarning(view)).toBe('Next turn −2 Gold: Archer (completing in a city) will be disbanded. Switch a city to a Gold project, or choose a unit to disband.');
+    expect(bankruptcyWarning(view)).toBe('Next turn −2 Gold: Archer (completing in a city) will be disbanded. Switch a city to a Gold project.');
     expect(disbandUnitLabel(view)).not.toMatch(/#\d+/);
   });
 
