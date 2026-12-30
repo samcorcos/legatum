@@ -754,7 +754,19 @@ pub(crate) mod tests {
     use std::io::Read;
 
     pub(crate) fn saved(player: u8) -> legatum_core::PlayerView {
+        saved_with(player, &[])
+    }
+
+    /// The archived seat with these materials in stock, which the archive predates.
+    fn saved_with(
+        player: u8,
+        stock: &[(legatum_core::SupplyKind, i32)],
+    ) -> legatum_core::PlayerView {
         let mut state = saved_state();
+        state
+            .player_mut(legatum_core::PlayerId(player))
+            .stock
+            .extend(stock.iter().copied());
         // The archived views predate direct-to-newest upgrade quotes. Rebuild the view from
         // the archived state with enough Gold to expose those quotes for this counterfactual.
         state.player_mut(legatum_core::PlayerId(player)).gold = 10_000;
@@ -776,7 +788,8 @@ pub(crate) mod tests {
     }
 
     fn byzantium_refit_fixture() -> legatum_core::PlayerView {
-        let mut view = saved(3);
+        use legatum_core::SupplyKind::{Coal, Niter};
+        let mut view = saved_with(3, &[(Niter, 40), (Coal, 10)]);
         // Preserve the choice between refitting and buying when combat power grows more slowly.
         for detail in view
             .cities
@@ -937,7 +950,7 @@ pub(crate) mod tests {
     }
     #[test]
     fn modernization_return_replaces_staging_hold_with_legal_home_route() {
-        let mut v = saved(3);
+        let mut v = saved_with(3, &[(legatum_core::SupplyKind::Niter, 10)]);
         v.economy.gold = 1500;
         let id = v
             .units

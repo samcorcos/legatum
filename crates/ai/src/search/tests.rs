@@ -1183,6 +1183,7 @@ fn determinize_keeps_own_stock_and_only_what_the_view_shows_of_a_rivals() {
 
     let mut setup = GameSetup::all_ai(11);
     setup.deals = true;
+    setup.rule_experiments.industry = true;
     setup.players.truncate(3);
     let mut state = legatum_core::game::new_game(&setup);
     let (me, met, unmet) = (PlayerId(0), PlayerId(1), PlayerId(2));

@@ -1213,7 +1213,8 @@ mod tests {
         assert_eq!(Stock::after(&v, &clear).uses(SupplyKind::Machines), 2);
         assert_eq!(bomber_reserve(&v, &clear), 1);
         // Nothing is kept for a Bomber that can't be armed.
+        v.cities[0].detail.as_mut().unwrap().producing = None;
         v.stockpiles[0] = stockpile(SupplyKind::Munitions, 0, 0);
-        assert_eq!(bomber_reserve(&v, &clear), 0);
+        assert_eq!(bomber_reserve(&v, &[]), 0);
     }
 }

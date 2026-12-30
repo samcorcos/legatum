@@ -1777,11 +1777,18 @@ mod tests {
     }
 
     #[test]
-
     fn oil_demand_does_not_veto_a_valuable_bomber() {
-        let mut view = view_with_war();
-        view.aircraft.clear();
-        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Oil, 10, 3)].into();
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(3, ME, off(5, 12), 3)
+            .city(2, RIVAL, off(14, 8), 3)
+            .unit(1, ME, UnitKind::Scout, off(8, 8))
+            .unit(2, RIVAL, UnitKind::Spearman, off(9, 8))
+            .known_techs(&[legatum_core::TechId::Flight])
+            .build();
+        // Oil for one plane, and two cities without one.
+        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Oil, 10, 0)].into();
         assert!(crate::supply_value::unmet_cached(&view, &Default::default(), Resource::Oil) > 0);
         let city = view
             .cities

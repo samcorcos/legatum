@@ -12401,7 +12401,7 @@ mod coastal_fish_tests {
         let mut v = ViewBuilder::new(20, 14)
             .faction(Faction::Germany)
             .city_with_detail(1, ME, off(4, 5), 4)
-            .known_techs(&[TechId::BronzeWorking, TechId::IronWorking])
+            .known_techs(&[TechId::IronWorking, TechId::Mathematics])
             .build();
         let mut saves = |held, income, stored| {
             v.stockpiles = vec![stockpile(SupplyKind::Iron, held, income)].into();

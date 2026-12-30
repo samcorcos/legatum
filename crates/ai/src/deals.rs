@@ -1438,8 +1438,7 @@ impl Planner<'_> {
 
     /// How much of `resource` this AI can sell, in whole uses, without giving up anything it plans.
     fn surplus(&self, resource: Resource) -> i32 {
-        let lots = (self.available_resource(resource) / COST).min(MAX_LOTS);
-        (1..=lots)
+        (1..=self.available_resource(resource) / COST)
             .rev()
             .map(|lots| lots * COST)
             .find(|&amount| self.lump_worth(resource, -amount) == 0)
@@ -1662,7 +1661,7 @@ impl Planner<'_> {
                         .min()
                         .unwrap_or(0);
                     // The largest lot the buyer can pay for, else one use on credit.
-                    let affordable = (1..=spare / COST)
+                    let affordable = (1..=(spare / COST).min(MAX_LOTS))
                         .rev()
                         .map(|lots| lots * COST)
                         .find(|&n| self.resource_ask_gold(other, resource, n) <= other_treasury);
@@ -3443,7 +3442,9 @@ mod tests {
                 .id;
             s.cities.get_mut(&city_id).unwrap().population = 4;
             s.players[i].gold = 500;
+            // Iron, and the Phalangite that costs it.
             s.players[i].techs.insert(legatum_core::TechId::IronWorking);
+            s.players[i].techs.insert(legatum_core::TechId::Mathematics);
         }
         let teams = s.teams();
         if let Some(d) = s.diplomacy.as_mut() {

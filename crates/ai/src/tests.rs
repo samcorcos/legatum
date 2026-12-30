@@ -357,6 +357,8 @@ fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
         .unit(1, ME, UnitKind::Spearman, defender)
         .unit(2, ENEMY, UnitKind::Spearman, enemy)
         .ruin(ruin)
+        // Iron, and the Phalangite that costs it.
+        .known_techs(&[TechId::IronWorking, TechId::Mathematics])
         .build();
     view.stockpiles
         .push(legatum_core::stockpile::StockpileView {
