@@ -1078,8 +1078,21 @@ def movements(name, g):
         body = about_x(hop, spade)
         cradle = after(body, about_x(lay - 0.5 * hop, trunnion))
         rows.append(np.stack([still, body, cradle, after(cradle, shift(-along * recoil(t) * back * k)), body, body, *packed(g, body, False)]))
+    if name == "artillery":
+        # The uphill trail swings down at its pin until the lower edge of the spade bears on the stone.
+        pin = g.placed(TRAIL_PIN)
+        trail = np.concatenate(g.on[LEFT_TRAIL].p).reshape(-1, 3)
+        blade = g.placed(trail[trail[:, 2] < 0.01])
     for row in lost(name, g, k, axle, r, spade, trunnion):
-        rows.append(np.stack([*row, *packed(g, row[CARRIAGE], False)]))
+        body = row[CARRIAGE]
+        trails = packed(g, body, False)
+        if trails:
+            pivot = body[:, :3] @ pin + body[:, 3]
+            ends = blade @ body[:, :3].T + body[:, 3] - pivot
+            reach = np.hypot(ends[:, 1], ends[:, 2])
+            angle = np.arcsin(ends[:, 2] / reach) + np.arcsin((pivot[2] - STONE) / reach)
+            trails[1] = after(about_x(math.degrees(angle.min()), pivot), body)
+        rows.append(np.stack([*row, *trails]))
     return np.round(np.stack(rows), 5).astype("<f4")
 
 
@@ -1108,14 +1121,16 @@ def lost(name, g, k, axle, r, spade, trunnion):
     drop = PARTS[name]["elevation"] + {"howitzer": 5, "artillery": 5, "gun": 4}[name]
     for i in range(FALL):
         t = i / (FALL - 1)
-        up = 3.2 * math.sin(math.pi * min(t / 0.26, 1))
+        up = 3.2 * math.sin(math.pi * min(t / 0.30, 1))
         down = ease((t - 0.08) / 0.36) - 0.07 * math.sin(math.pi * min(max((t - 0.44) / 0.16, 0), 1))
         lean = math.radians(65 * down)
         # Allow for the width of the tyre when the wheel is on its side.
-        height = r * math.cos(lean) + k * (0.10 if name == "artillery" else 0.05) * math.sin(lean)
+        height = r * math.cos(lean) + k * (0.10 if name == "artillery" else 0.078) * math.sin(lean)
         angle = math.asin(max(0, r - height) / arm)
         roll = tipped(line, -math.degrees(angle))
-        body = after(np.column_stack([roll, foot - roll @ foot]), about_x(up, spade))
+        # The blast drives the axle back from the edge. Allow for the width of the supporting wheel as the axle tips.
+        back = [0, -0.21 * k * ease(t / 0.28) if name != "gun" else 0, 0]
+        body = after(np.column_stack([roll, foot - roll @ foot + back]), about_x(up + 0.36 * down, spade))
         bend = T.turned(1, -math.degrees(lean - angle * line[1]))
         wheel = after(body, np.column_stack([bend, hub - bend @ hub]))
         fall = ease((t - 0.12) / 0.36) - 0.06 * math.sin(math.pi * min(max((t - 0.48) / 0.16, 0), 1))
