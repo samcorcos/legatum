@@ -77,8 +77,6 @@ pub struct Defence {
 pub struct Built {
     pub name: String,
     pub picture: Picture,
-    /// Why it yields nothing now ("Idle, no Iron").
-    pub idle: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -177,11 +175,6 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
             .map(|b| Built {
                 name: item_name(&ProductionItem::Building { building: *b }, Some(faction)),
                 picture: item_picture(&ProductionItem::Building { building: *b }, faction),
-                idle: d
-                    .idle_buildings
-                    .iter()
-                    .find(|i| i.building == *b)
-                    .map(|i| format!("Idle, no {}", legatum_core::resources::name(i.resource))),
             })
             .collect(),
         tiles,

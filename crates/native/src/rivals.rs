@@ -262,7 +262,7 @@ pub struct EmpirePage {
     pub war: Option<WarRow>,
     /// An agreement can be drafted on the deal table now (the dock's Make a deal).
     pub can_deal: bool,
-    /// A deal queued to them with terms the offer rows don't show (a Trade, Gold a turn, leases).
+    /// A deal queued to them with terms the offer rows don't show (a Trade, Gold a turn, resources).
     pub deal_queued: Option<QueuedDeal>,
 }
 

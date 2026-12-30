@@ -130,19 +130,13 @@ pub fn pillage_gain(unit: &UnitView) -> Option<String> {
 /// TS `shortBlocker`: a refusal cut to the few words that fit under a button.
 pub fn short_blocker(why: &str) -> String {
     if let Some(rest) = why.strip_prefix("Needs ") {
-        let end = rest.find(['(', '.']).unwrap_or(rest.len());
+        let end = rest.find(['(', '.', ':']).unwrap_or(rest.len());
         let what = rest[..end].trim_end();
         if !what.is_empty() {
             return format!("Needs {what}");
         }
     }
-    if let Some(rest) = why.strip_prefix("No ")
-        && let Some(word) = rest.split_whitespace().next()
-        && rest[word.len()..].starts_with(" to spare")
-    {
-        return format!("No spare {word}");
-    }
-    // The core's upgrade refusals: "Upgrading to Pikeman: needs Iron: ...".
+    // The core's upgrade refusals: "Upgrading to Pikeman: needs 10 Iron: ...".
     if let Some(k) = why.find(": needs ") {
         let rest = &why[k + ": needs ".len()..];
         let end = rest.find([':', '.', '(', ',']).unwrap_or(rest.len());
@@ -182,7 +176,7 @@ pub fn plain_reason(why: &str) -> String {
         .strip_prefix("Upgrading to ")
         .or_else(|| text.strip_prefix("upgrading to "))
     {
-        // "Upgrading to Pikeman: needs Iron: ..." or "Upgrading to Pikeman needs Mathematics".
+        // "Upgrading to Pikeman: needs 10 Iron: ..." or "Upgrading to Pikeman needs Mathematics".
         if let Some((_, reason)) = rest.split_once(": ") {
             text = reason;
         } else if let Some(at) = rest.find(" needs ") {
@@ -201,18 +195,7 @@ pub fn plain_reason(why: &str) -> String {
         }
         _ => {}
     }
-    // All in use: how many, and which builds hold some, are on the supply's own table.
-    if let Some((none, rest)) = text.split_once(": all ")
-        && none.ends_with(" to spare")
-        && let Some(at) = rest.find("Bring another ")
-    {
-        let fix = rest[at..].split(" for +").next().unwrap_or_default();
-        return format!("{none}. {}", sentence(fix));
-    }
-    match text.split_once(": you have none yet. ") {
-        Some((needs, fix)) => format!("{needs}, and you have none. {}", sentence(fix)),
-        None => text,
-    }
+    text
 }
 
 /// A Found city blocker in the 2 to 4 words that fit under its orb; the full sentence is the tray's status line
@@ -548,8 +531,8 @@ mod tests {
         assert_eq!(short_blocker("Needs Gunpowder"), "Needs Gunpowder");
         assert_eq!(short_blocker("Needs 80 Gold (20 on hand)"), "Needs 80 Gold");
         assert_eq!(
-            short_blocker("No Iron to spare after your queued orders."),
-            "No spare Iron"
+            short_blocker("Needs 10 Iron: you have 4. +3 a turn, ready in 2 turns."),
+            "Needs 10 Iron"
         );
         assert_eq!(
             short_blocker("Units upgrade only in your territory"),
@@ -563,9 +546,9 @@ mod tests {
         // The core's upgrade refusal names what is missing.
         assert_eq!(
             short_blocker(
-                "Upgrading to Phalangite: needs Iron: Iron Working reveals Iron on the map."
+                "Upgrading to Phalangite: needs 10 Iron: you have 0. Iron Working reveals Iron on the map."
             ),
-            "Needs Iron"
+            "Needs 10 Iron"
         );
     }
 
@@ -585,12 +568,8 @@ mod tests {
                 "Siege can be added only in your territory.",
             ),
             (
-                "Upgrading to Phalangite: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.",
-                "Needs 1 Iron, and you have none. Bring an Iron deposit inside your borders.",
-            ),
-            (
-                "Upgrading to Phalangite: needs Iron: Iron Working reveals Iron on the map",
-                "Needs Iron: Iron Working reveals Iron on the map.",
+                "upgrading to Phalangite: needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.",
+                "Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.",
             ),
             (
                 "Upgrade costs 60 Gold, you have 10.",
