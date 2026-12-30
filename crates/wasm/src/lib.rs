@@ -4007,7 +4007,7 @@ mod bicycle_two_tests {
 
     #[test]
     fn game_set_hard_search_spec_validates_and_replays_deterministically() {
-        let mut setup = legatum_core::GameSetup::all_ai(7_100_003);
+        let mut setup = legatum_core::GameSetup::all_ai(7_100_005);
         setup.players.truncate(4);
         setup.width = 40;
         setup.height = 26;

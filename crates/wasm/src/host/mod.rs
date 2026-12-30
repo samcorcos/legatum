@@ -4835,7 +4835,7 @@ mod tests {
             3
         );
         assert!(legatum_ai::search::SearchConfig::live_hard().joint_tactics_air);
-        let mut setup = GameSetup::all_ai(7_100_003);
+        let mut setup = GameSetup::all_ai(7_100_005);
         setup.players.truncate(4);
         setup.width = 40;
         setup.height = 26;

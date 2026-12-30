@@ -227,9 +227,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-198 saved state as a current (rules-199) one, for analysis that starts from
+/// Read a rules-49 to rules-199 saved state as a current (rules-200) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 198) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 199) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -258,7 +258,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
         | Some(181) | Some(182) | Some(183) | Some(184) | Some(185) | Some(186) | Some(187)
         | Some(188) | Some(189) | Some(190) | Some(191) | Some(192) | Some(193) | Some(194)
-        | Some(195) | Some(196) | Some(197) | Some(198) => upgrade_value_from_50(v),
+        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
