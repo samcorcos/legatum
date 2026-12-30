@@ -1,6 +1,6 @@
 # Constraint loop (hourly)
 
-Finds the largest causes of delay, fixes independent ones in parallel, and checks that each fix worked, so the maintainer does not have to find it first.
+Finds the largest causes of delay, fixes independent ones in parallel, and checks that each fix worked, so the maintainer does not have to find them first.
 
 It covers everything between the maintainer asking for something and players having it: building, testing, review, merge, deploy, machines, runners, and how agents work. It does not cover:
 
