@@ -6563,10 +6563,6 @@ mod multifront_tests {
             record: Default::default(),
             upgrade_cost: None,
             upgrade_options: Vec::new(),
-            unsupplied: None,
-            unsupplied_manufactured: None,
-            also_unsupplied: None,
-            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         assert!(
