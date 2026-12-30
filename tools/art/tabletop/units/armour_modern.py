@@ -989,10 +989,10 @@ def poses(name, m):
     head, hinge = at(SIGHT), at((-1.29, 0.86, 1.42))
     still = np.tile(np.eye(3, 4), (RUNNING + 2 * len(m.wheels) + 2, 1, 1))
 
-    def body(hull=UP, by=(0, 0, 0), traverse=0.0, raised=0.0, back=0.0, part=np.eye(3, 4), other=np.eye(3, 4)):
+    def body(hull=UP, by=(0, 0, 0), traverse=0.0, raised=0.0, back=0.0, part=np.eye(3, 4), other=np.eye(3, 4), mount=np.eye(3, 4)):
         row = still.copy()
         row[HULL] = moved(hull, spring, by)
-        row[TURRET] = after(row[HULL], moved(turned(2, traverse), ring))
+        row[TURRET] = after(row[HULL], after(mount, moved(turned(2, traverse), ring)))
         row[GUN] = after(row[TURRET], moved(turned(0, raised), trunnion, turned(0, raised) @ [0, -back, 0]))
         row[LOOSE] = after(row[TURRET], part)
         row[OTHER] = after(row[TURRET if tank_ else HULL], other)
@@ -1013,9 +1013,13 @@ def poses(name, m):
         sink = smooth(t, 0.22, 0.5)
         shake = math.sin(math.tau * 3 * t) * math.exp(-t / 0.16) * 1.6
         hull = turned(1, 2.0 * sink + shake * 0.6) @ turned(0, 2.7 * sink + 1.8 * math.sin(math.pi * min(t / 0.3, 1)))
-        row = body(hull, (0, 0, jolt), (17 if tank_ else 42) * smooth(t, 0.04, 0.46), -8.5 * smooth(t, 0.12, 0.47), 0,
+        # The turret tears out of the ring and comes to rest across one track.
+        drop = smooth(t, 0.04, 0.5)
+        hop = 0.58 * math.sin(math.pi * min(t / 0.49, 1))
+        torn = moved(turned(1, -19 * drop), ring, np.array([-0.8 * drop, 0, hop + 0.19 * drop]) * k)
+        row = body(hull, (0, 0, jolt), (43 if tank_ else 73) * drop, -11 * drop, 0,
                    moved(turned(0, -18 * smooth(t, 0.1, 0.38)), head),
-                   moved(turned(1, -34 * smooth(t, 0, 0.12) + 9 * smooth(t, 0.12, 0.3)), hinge))
+                   moved(turned(1, -34 * smooth(t, 0, 0.12) + 9 * smooth(t, 0.12, 0.3)), hinge), torn)
         if tank_:
             # Each up and to its own side, once over, and flat on the stone clear of the belt. The left one swings wider: the
             # turret turns towards it.
