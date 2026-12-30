@@ -154,7 +154,7 @@ Scenario files are AI measurement positions with a checked start state, objectiv
 
 - **Format.** `crates/wasm/src/scenario.rs` defines the file format (a gzip and base64 encoded save, checked against a recorded hash). `crates/core/src/scenario.rs` defines objectives and scoring, which read only game state, so the runner and replays score a position identically.
 - **Files.** `scenarios/*.json` holds root-level test positions; `scenarios/lab/*.json` holds AI measurement cuts from saves. `scenarios/war/*.json` holds short wars cut from recorded human games (their builder was removed once they were made).
-- **AI baselines.** `legatum-sim scenario <file> --runs N` has the scripted AI play the scenario seat across many seeds and writes a report. Current human-benchmark evaluation runs through `tools/sim/human_bench.py` (`docs/sim-results/human-bench/README.md`) and `.github/workflows/ai-bench.yml`; historical human-seat and war-suite measurements live in [docs/sim-results/hard-vs-human/README.md](docs/sim-results/hard-vs-human/README.md).
+- **AI baselines.** `legatum-sim scenario --fixture <file> --runs N` has the scripted AI play the scenario seat across many seeds and writes a report. Current human-benchmark evaluation runs through `tools/sim/human_bench.py` (`docs/sim-results/human-bench/README.md`) and `.github/workflows/ai-bench.yml`; historical human-seat and war-suite measurements live in [docs/sim-results/hard-vs-human/README.md](docs/sim-results/hard-vs-human/README.md).
 
 ## Test layers
 
