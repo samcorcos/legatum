@@ -45,7 +45,7 @@ export function isGunKind(kind: UnitKind): kind is GunKind {
 }
 
 // Facing one another across a hex, the two long guns pass to the right of each other.
-export function gunTurn(kind: UnitKind, faction?: Faction): number {
+export function gunTurn(kind: UnitKind, faction: Faction | null | undefined): number {
   return kind === 'MainBattleTank' || kind === 'Tank' && faction === 'Germany' ? Math.PI / 36 : 0;
 }
 
