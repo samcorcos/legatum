@@ -620,7 +620,7 @@
     },
     {
      "k": "p",
-     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. On the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. Governors never build units, Walls or wonders, and they ask you before they build a Forge."
+     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. Governors never build units, Walls or wonders, and they ask you before they build a Forge."
     },
     {
      "k": "p",
