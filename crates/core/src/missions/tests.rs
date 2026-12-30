@@ -1530,6 +1530,9 @@ fn a_wonder_belongs_to_its_mission_and_nobody_races_for_it() {
 #[test]
 fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
     let (mut s, _, town) = game();
+    // With Industry a Research Lab needs no deposit.
+    s.setup.industry = true;
+    s.setup = crate::industry::apply(&s.setup);
     s.player_mut(P0).is_human = true;
     let (f, x, building, turns) = Faction::ALL
         .into_iter()

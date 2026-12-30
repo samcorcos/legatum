@@ -47,6 +47,7 @@ fn about_to_finish(s: &mut GameState, x: Slot, town: CityId) {
             _ => {}
         }
     }
+    let gifted = s.team_of(P1);
     let rival = s.cities_of(P1).next().unwrap();
     let taken = targets::Target {
         city: rival.id,
@@ -59,6 +60,7 @@ fn about_to_finish(s: &mut GameState, x: Slot, town: CityId) {
     };
     let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
     r.counts = vec![100_000; mission.deeds.len()];
+    r.gifts = [(gifted, 100_000)].into();
     if let Some((_, _, cities, _)) = targets::take(mission) {
         r.targets = vec![taken; cities];
     }

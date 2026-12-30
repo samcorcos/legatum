@@ -283,6 +283,7 @@ fn a_mission_keeps_every_queued_build() {
     open_age(&mut s, 3);
     finish(&mut s, slot(1, 1), town);
     found(&mut s, P1, at(12, 8));
+    explore_all(&mut s);
     let begun = play(&s, pursue(walls, Some(town)));
     let rest = &line(&begun)[1..];
     assert_eq!(rest, [SPEARMAN; 5], "{:?}", line(&begun));
