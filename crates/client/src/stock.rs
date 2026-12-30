@@ -104,9 +104,10 @@ impl<'v> PlannedStock<'v> {
     /// The first input a new Munitions Works or Chip Fab would lack (`stockpile::works_inputs`).
     fn short_input(&self, item: ProductionItem, except: Option<CityId>) -> Option<&StockpileView> {
         let inputs = stockpile::works_inputs(&self.techs, item);
-        inputs.iter().find_map(|&kind| {
-            let row = self.rows.iter().find(|row| row.kind == kind)?;
-            (!stockpile::has_input(self.free(kind, except), row.income.total)).then_some(row)
+        // In the engine's order, so both name the same material.
+        self.rows.iter().find(|row| {
+            inputs.contains(&row.kind)
+                && !stockpile::has_input(self.free(row.kind, except), row.income.total)
         })
     }
 
