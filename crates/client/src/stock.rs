@@ -130,7 +130,7 @@ impl<'v> PlannedStock<'v> {
             inputs.contains(&row.kind)
                 && !stockpile::has_input(
                     self.free(row.kind, except),
-                    stockpile::gross(&row.income),
+                    row.comes_in,
                     self.claimed(row, except),
                 )
         })
@@ -651,6 +651,40 @@ mod tests {
             for first in [&build, &buy] {
                 let case = format!("{niter} Niter, {first:?} first");
                 assert_as_the_engine(&s, &[first.clone(), second.clone()], &refused, &case);
+            }
+        }
+    }
+
+    /// What the works are told to leave changes how much Steel is made, not whether a Factory may start.
+    #[test]
+    fn a_changed_reserve_never_makes_the_plan_disagree_with_the_engine_about_a_factory() {
+        let (mut s, [a, b], _) = fixture();
+        s.setup.industry = true;
+        s.setup = industry::apply(&s.setup);
+        s.player_mut(ME).techs.extend(TechId::ALL);
+        s.cities.get_mut(&a).unwrap().population = 8;
+        for (city, building) in [(b, BuildingKind::Forge), (a, BuildingKind::Workshop)] {
+            let city = s.cities.get_mut(&city).unwrap();
+            legatum_core::economy::install_building(city, building);
+        }
+        let item = ProductionItem::Building {
+            building: BuildingKind::Factory,
+        };
+        let factory = Order::SetProduction { city: a, item };
+        for before in [10, 20] {
+            s.player_mut(ME).reserve = [(SupplyKind::Iron, before)].into();
+            for (steel, refused) in [(0, vec![1]), (11, vec![])] {
+                stock(
+                    &mut s,
+                    0,
+                    &[(SupplyKind::Iron, 11), (SupplyKind::Steel, steel)],
+                );
+                let keep = Order::SetReserve {
+                    kind: SupplyKind::Iron,
+                    keep: 30 - before,
+                };
+                let case = format!("{steel} Steel, {before} Iron kept before");
+                assert_as_the_engine(&s, &[keep, factory.clone()], &refused, &case);
             }
         }
     }

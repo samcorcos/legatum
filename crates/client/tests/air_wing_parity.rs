@@ -991,6 +991,7 @@ fn held(kind: SupplyKind, held: i32) -> StockpileView {
         set_aside_by: Vec::new(),
         keep: legatum_core::stockpile::KEPT,
         works_take: 0,
+        comes_in: 0,
         income: Default::default(),
         hint: "No more comes in.".into(),
         deposits: Vec::new(),

@@ -35,8 +35,7 @@ export function materialShortage(stock: readonly StockpileView[], kinds: readonl
  * take (core `stockpile::has_input`).
  */
 function hasInput(s: StockpileView): boolean {
-  const gross = s.income.parts.reduce((n, [, v]) => n + Math.max(0, v), 0);
-  return Math.max(freeStock(s) - KEPT, gross) > (s.works_take ?? 0);
+  return Math.max(freeStock(s) - KEPT, s.comes_in ?? 0) > (s.works_take ?? 0);
 }
 
 /**

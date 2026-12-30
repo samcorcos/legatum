@@ -3112,6 +3112,7 @@ fn resolve_boundary_pass(
                         return None;
                     }
                     deal_short_at_boundary(funding.as_mut().unwrap_or(after), &mut d, &p, player)
+                        .or_else(|| deal_resources_short(after, &p, player))
                 });
                 if let Some(reason) = reason {
                     d.proposals.remove(i);
@@ -3138,7 +3139,8 @@ fn resolve_boundary_pass(
                         &mut d,
                         &p,
                         player,
-                    );
+                    )
+                    .or_else(|| deal_resources_short(after, &p, player));
                     if let Some(reason) = short {
                         events.push(Event::ProposalInvalidated {
                             proposal: p,
@@ -3990,6 +3992,8 @@ fn check_resource_terms_accept(
 }
 
 /// Why a deal's strategic resources cannot be handed over at resolution.
+/// Checked before and after this turn's city sales: a seller can't sign away what a sold city's
+/// build frees, nor a buyer what a bought city's build has set aside.
 fn deal_resources_short(
     state: &GameState,
     p: &PeaceProposal,

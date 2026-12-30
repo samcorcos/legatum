@@ -392,6 +392,8 @@ export interface StockpileView {
   keep: number;
   /** What the works that stand take in a turn when nothing runs short. Omitted when 0. */
   works_take?: number;
+  /** What comes in every turn before works take from it, not counting goods made from stock alone. Omitted when 0. */
+  comes_in?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How to earn it when nothing comes in, or the technology that reveals it. */

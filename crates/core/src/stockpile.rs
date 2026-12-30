@@ -292,16 +292,38 @@ pub fn works_inputs(
         .collect()
 }
 
-/// Whether new works have an input: what comes in each turn, or what is free above the
+/// Whether new works have an input: what comes in each turn ([`comes_in`]), or what is free above the
 /// [`KEPT`] that works leave alone, is more than the works that stand or are being built take in
 /// a turn (`claimed`).
-pub fn has_input(free: i32, gross: i32, claimed: i32) -> bool {
-    (free - KEPT).max(gross) > claimed
+pub fn has_input(free: i32, comes_in: i32, claimed: i32) -> bool {
+    (free - KEPT).max(comes_in) > claimed
 }
 
-/// What comes in each turn before any works take from it.
-pub fn gross(income: &Breakdown) -> i32 {
-    income.parts.iter().map(|&(_, n)| n.max(0)).sum()
+/// What comes in of each material every turn, before any works take from it. A good counts only as
+/// far as its inputs come in too. Goods made from what is in stock stop when that runs out, and
+/// they would make this change with every order that spends or keeps a material.
+fn comes_in(state: &GameState, p: PlayerId, deposits: &[Deposit]) -> BTreeMap<SupplyKind, i32> {
+    let mut out: BTreeMap<SupplyKind, i32> = Resource::STRATEGIC
+        .into_iter()
+        .filter_map(|r| Some((r, SupplyKind::from_resource(r)?)))
+        .map(|(r, kind)| {
+            let paid: i32 = deposits
+                .iter()
+                .filter(|d| d.resource == r)
+                .map(|d| resources::deposit_row(state, p, d).1)
+                .sum();
+            (kind, paid + resources::plant_supply(state, p, r))
+        })
+        .collect();
+    if state.setup.rule_experiments.industry {
+        for good in GOODS {
+            let recipe = recipe(state.player(p), good);
+            let inputs = recipe.inputs.iter().map(|(kind, n)| out[kind] / n);
+            let runs = inputs.fold(runs(state, p, good), i32::min);
+            out.insert(good, recipe.output * runs);
+        }
+    }
+    out
 }
 
 /// What the works that stand take of `kind` in a turn when nothing runs short.
@@ -368,7 +390,7 @@ fn input_shortage<R: Reason>(
     };
     let (row, free, claimed) = rows.iter().find_map(|row| {
         let &(_, free, claimed) = low.iter().find(|(kind, ..)| *kind == row.kind)?;
-        (!has_input(free, gross(&row.income), claimed)).then_some((row, free, claimed))
+        (!has_input(free, row.comes_in, claimed)).then_some((row, free, claimed))
     })?;
     Some(R::word(|| input_text(row.kind, free, claimed, &row.hint)))
 }
@@ -687,6 +709,9 @@ pub struct StockpileView {
     /// What the works that stand take in a turn when nothing runs short.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub works_take: i32,
+    /// What comes in every turn before works take from it ([`comes_in`]), for [`has_input`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub comes_in: i32,
     /// The change at the end of this turn as things stand.
     pub income: Breakdown,
     /// How to earn it, or more of it.
@@ -717,6 +742,7 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
     let player = state.player(p);
     let deposits = resources::deposits(state, p);
     let mut income = income_from(state, p, &deposits);
+    let comes_in = comes_in(state, p, &deposits);
     Resource::STRATEGIC
         .into_iter()
         .filter_map(SupplyKind::from_resource)
@@ -735,6 +761,7 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
                     .collect(),
                 keep: reserve(player, kind),
                 works_take: standing_take(state, p, kind),
+                comes_in: comes_in.get(&kind).copied().unwrap_or(0),
                 income: income.remove(&kind).unwrap_or_default(),
                 hint: source_hint(state, p, kind, &deposits),
                 deposits: resource.map_or_else(Vec::new, |r| {
