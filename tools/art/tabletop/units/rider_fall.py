@@ -145,9 +145,10 @@ FALLEN = {
     'r.elbow': ((.24, (-.81, -.51, -.72)), (.44, (-1.01, -.32, -.75)), (.64, (-.77, -.48, -.76))),
     'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.01, -.74, -.35)), (.64, (.79, -.28, .45))),
 }
-# With the horse that kneels: his chest lands first, and then his arms and legs, which end limp and close to him. Found from FALLEN; check it in the same way.
+# With the horse that kneels: his chest lands first, and then his arms and legs, which end limp and close to him.
+# He lies near the horse, or the word "Destroyed" covers him when he faces E or W. Found from FALLEN; check it in the same way.
 LIMP = {
-    'path': ((0, (0, 0, 0)), (.12, (0, .1, -.3)), (.22, (-1.4, 1.4, -.9)), (.32, (-3.8, 4.9, -2.6)), (.41, (-8.7, 7.1, -6.6)), (.4775, (-14.7, 7.8, -14.1)), (.55, (-18.3, 8.3)), (.61, (-21.4, 9.6))),
+    'path': ((0, (0, 0, 0)), (.12, (0, .1, -.3)), (.22, (-1.4, 1.4, -.9)), (.32, (-3.8, 4.9, -2.6)), (.41, (-8.7, 7.1, -6.6)), (.4775, (-11.7, 7.8, -14.1)), (.55, (-14.3, 8.3)), (.61, (-15.4, 9.6))),
     'turn': ((0, (0, 0, 0)), (.12, (3, 0, 0)), (.22, (-6.2, -7.8, 5.1)), (.32, (-20.8, -18.7, 17.2)), (.41, (-39.3, -43.1, 7.1)), (.4775, (-65.2, -40.7, -6.3)), (.55, (-79.4, -13.8, 5.2)), (.61, (-65, 16.8, 29.9))),
     'chest': ((0, (0, 0, 0)), (.12, (-5, 0, 0)), (.24, (-5.9, -8.9, 1.5)), (.35, (-7.5, -3.4, 2.6)), (.455, (-.1, 4.5, 2.6)), (.55, (4, -4.4, 3.5)), (.61, (-14, -6.5, -2.8))),
     'head': ((0, (0, 0, 0)), (.12, (6, 0, 0)), (.24, (-5.2, -.5, .5)), (.35, (11, 1.5, 2.2)), (.47, (18.4, 4.8, 9.9)), (.652, (12.9, 8.5, 17.3)), (.73, (8.1, 8.4, 16.9))),
@@ -275,7 +276,7 @@ def fall_kneeling(rig, t):
 LET_GO = {'cuirassier': (.17, (-25, 21, 2.4), 40, 4)}
 # Or he takes it over with him, lets go as he comes down, and it lies with its end by that hand: when his hand starts across and how much higher
 # it comes down; how his fist tilts to lift the butt over the horse's neck, and when; when he lets go and it is down, where its grip lies, its heading.
-KEEPS = {'horseman': (.14, 4, (9.5, 33.7, 7.6), (.261, .381, .394, .571), (.48, .588), (33.4, 12.9, 1.67), 94)}
+KEEPS = {'horseman': (.14, 4, (3, 30.1, 10.8), (.262, .371, .41, .597), (.48, .577), (29.3, 13.8, 1.67), 92)}
 SWAPS = .25  # How long his hand takes from where it starts to where it breaks the fall.
 GLASS = np.array([-1., 1, 1])
 
