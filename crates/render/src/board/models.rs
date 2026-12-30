@@ -29,7 +29,8 @@ pub struct Stand {
     pub owner: [u8; 4],
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
-    /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`). The last says from 128 up to
+    /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`) and
+    /// how burnt it is (`lean::char`). The last says from 128 up to
     /// 254 how much shows of an aircraft that comes or goes (`flight::Air`) or of one who fell ([`shows`]).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the

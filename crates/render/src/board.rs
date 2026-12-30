@@ -2726,6 +2726,9 @@ impl Board {
                     });
                 } else {
                     lean::give(&mut body, p.lean, carriage);
+                    if p.clip == Some("fall") && lean::explodes(unit.kind) {
+                        lean::char(&mut body, p.share);
+                    }
                 }
                 let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 if let Some(lap) = lap.filter(|_| visible) {
