@@ -27,7 +27,7 @@ import { researchChosen } from '../orders';
 import { WONDER_LIST } from '../missions/model';
 import { adviceQuestion } from './ask/advice';
 import { openAsk, turnOf, useAsk, useCanAsk } from './ask/askState';
-import { advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
+import { askable, advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
 
@@ -604,7 +604,7 @@ export function Advisor() {
   useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: false }); }, [showing, tileTarget]);
   // What the player may ask about. It outlasts the card while something covers it, so the command bar opens on it.
   useEffect(() => {
-    if (!hidden) useAsk.setState({ advice: suggestion && !suggestion.acknowledge ? { at: turnOf(useGame.getState()), said: suggestion } : null });
+    if (!hidden) useAsk.setState({ advice: suggestion && askable(suggestion) ? { at: turnOf(useGame.getState()), said: suggestion } : null });
   });
   useEffect(() => { useAdvisor.setState({ quiet: hidden }); return () => useAdvisor.setState({ quiet: true }); }, [hidden]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
@@ -910,7 +910,7 @@ export function Advisor() {
   const step = suggestion.steps[suggestion.current];
   const welcome = suggestion.id === 'welcome';
   const lesson = suggestion.acknowledge && !welcome;
-  const ask = () => openAsk(suggestion.acknowledge ? undefined : 'advice');
+  const ask = () => openAsk(askable(suggestion) ? 'advice' : undefined);
   const person = <button type="button" className="advisor-seal" aria-label="Ask your advisor" title="Ask your advisor" disabled={!canAsk} onClick={ask}><AdvisorFigure size={modal || inPlacement || compact ? 24 : 48} /></button>;
   // Never apply stale geometry from another mode even for a single render before useLayoutEffect commits.
   const activePlacement = placement.kind === placementMode ? placement : initialPlacement(placementMode);
@@ -936,7 +936,7 @@ export function Advisor() {
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{keepTurns(suggestion.why)}</span>}
       </div>}
-      {!modal && !inPlacement && !compact && !suggestion.acknowledge && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>}
+      {!modal && !inPlacement && !compact && askable(suggestion) && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>}
       <div className="advisor-actions">
         {foot && <button className="advisor-link" aria-expanded={foot.expanded}
           onClick={() => setFoot({ ...foot, expanded: !foot.expanded })}>Why?</button>}

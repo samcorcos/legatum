@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { itemSummary } from '../../data';
 import { FixtureClient } from '../../test/fixtureEngine';
 import { settlementScores, settlementSite } from '../../settlement';
 import { advisorWhy, type Suggestion } from '../advisorModel';
+import { tileIndex } from '../../hex';
 import type { Hex } from '../../types';
 import { adviceLines, adviceQuestion } from './advice';
-import { factsFor, withoutNames } from './askClaude';
+import { factsFor, requestFor, withoutNames } from './askClaude';
 import type { AskContext } from './questions';
 
 const card = (about?: Suggestion['about'], why = 'This is a good place for a city.'): Suggestion => ({ id: 'x', title: 'Do this', why, steps: [], current: 0, about });
@@ -25,6 +27,7 @@ describe('a city site', () => {
     const said = card({ site: { unit: settler.id, pos: sites[0].pos } });
     expect(adviceQuestion(view, said)).toBe('Why settle here?');
     const text = adviceLines(view, [], said).join(' ');
+    expect(text).toMatch(/^This is the best spot for a city found so far.*\. The map rates it [a-z]+: /);
     expect(text).toContain('The next best spot is');
     expect(text).not.toContain('marks another spot');
     expect(text).toContain('can change');
@@ -51,7 +54,19 @@ describe('a city site', () => {
       seen.add(line);
     }
     expect([...seen].sort()).toHaveLength(3);
-    expect(advisorWhy({ type: 'MoveUnit', unit: settler.id, to: city.pos }, view, undefined, settler)).toBe('No safe city site is in reach right now.');
+    expect(advisorWhy({ type: 'MoveUnit', unit: settler.id, to: city.pos }, view, undefined, settler)).toBe(`Bring your Settler back to ${city.name}.`);
+  });
+  it('is never claimed for a Settler sent to a ruin, or away from other units', async () => {
+    const { view, settler, sites } = await opening(), ranked = new Set(sites.map((s) => JSON.stringify(s.pos)));
+    const to = settlementScores(view, settler, []).find((s) => !ranked.has(JSON.stringify(s.pos)))!.pos;
+    const why = (at: Hex) => advisorWhy({ type: 'MoveUnit', unit: settler.id, to: at }, view, undefined, settler);
+    expect(why(to)).toMatch(/place for a city|room for a city/);
+    const rival = { ...structuredClone(settler), id: 9999, owner: view.players.find((p) => p.team !== view.team)!.id, kind: 'Archer' as const, military: true };
+    view.units.push(rival);
+    expect(why(to)).toBe('Other units are close to your Settler.');
+    expect(why(settlementScores(view, settler, []).find((s) => s.rank === 1)!.pos)).toContain('best spot');
+    view.tiles[tileIndex(to, view.width, view.height)].ruin = true;
+    expect(why(to)).toBe('There is a ruin there.');
   });
 });
 
@@ -74,9 +89,53 @@ it('offers a tip as a subject, not as a “why”', async () => {
   expect(adviceQuestion((await opening()).view, card())).toBe('Ask about this');
 });
 
+it('judges a site as the map does when another Settler is bound for the best one', async () => {
+  const { view, settler, sites } = await opening(), to = sites[1].pos;
+  view.units.push({ ...structuredClone(settler), id: 9998, goto: sites[0].pos });
+  const why = advisorWhy({ type: 'MoveUnit', unit: settler.id, to }, view, undefined, settler, undefined, []);
+  const text = adviceLines(view, [], card({ site: { unit: settler.id, pos: to } })).join(' ');
+  expect(why.includes('best spot')).toBe(!text.includes('marks another spot'));
+});
+
+it('keeps its question after the city is lost', async () => {
+  const { view, city } = await opening(), said = card({ item: { kind: 'Unit', unit: 'Archer' }, city: city.id });
+  const was = adviceQuestion(view, said);
+  view.cities = [];
+  expect(adviceQuestion(view, said)).toBe(was);
+});
+
+it('words a repair and growth as the card does, and outlasts the city', async () => {
+  const { view, city } = await opening();
+  const item = { kind: 'Improvement', improvement: 'Mine' } as never;
+  expect(adviceQuestion(view, card({ item, city: city.id, repair: true }))).toBe(`Why repair Mine in ${city.name}?`);
+  expect(adviceQuestion(view, card({ item: { kind: 'Project', project: 'Grow' }, city: city.id }))).toBe(`Why grow ${city.name}?`);
+  expect(adviceQuestion(view, card({ item, city: 999 }))).toBe('Ask about this');
+});
+
+it('says each thing once, and keeps proper names', async () => {
+  const { view, city } = await opening(), units = ['Archer', 'Infantry'] as const;
+  for (const unit of units) {
+    const item = { kind: 'Unit', unit } as const, why = `You have few units. ${unit}: ${itemSummary(item, 'Greece' as never)}`;
+    const text = adviceLines(view, [], card({ item, city: city.id }, why)).join(' '), parts = text.split(/(?<=[.!?])\s+/);
+    expect(new Set(parts).size, text).toBe(parts.length);
+  }
+});
+
+it('sends no typed name in a question the bar wrote', async () => {
+  const { view, city } = await opening();
+  view.players[1].name = 'Zed';
+  const c: AskContext = { view, orders: [], errors: [], city, advice: null };
+  const sent = requestFor(c, 'why?', [{ question: 'Ally with Zed', answer: 'Zed is strong.', told: 'Player 2 is strong.', claude: false }]);
+  expect(sent).toContain('Ally with Player 2');
+  expect(sent).not.toContain('Zed');
+});
+
 it('takes players’ names out of what may be sent, whole names only', async () => {
   const { view } = await opening();
   view.players[0].name = 'Al (x)'; view.players[1].name = 'Bo';
+  view.players[1].name = 'Al (x) Bo';
+  expect(withoutNames('Al (x) Bo and Al (x).', view)).toBe('Player 2 and Player 1.');
+  view.players[1].name = 'Bo';
   expect(withoutNames('Bo is near. Bologna is not. Al (x) agrees.', view)).toBe('Player 2 is near. Bologna is not. Player 1 agrees.');
 });
 

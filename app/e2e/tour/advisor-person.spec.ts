@@ -2,6 +2,8 @@
 import type { Page } from '@playwright/test';
 import { openSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
+import { setMapSeed } from '../mapSeed';
+import { endPlanning } from '../turnActions';
 import { SIZES, shot, type GameWindow, type Size } from './helpers';
 
 const SAVE = 'sidebar-mid-t117.current.legatum.gz';
@@ -57,24 +59,29 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     await shot(page, size, '03-waiting-desk');
   });
   test('answers why a Settler goes there, and again a turn later', async ({ page }) => {
-    await open(page);
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await setMapSeed(page, '4545');
+    await page.getByRole('button', { name: /^Start game/ }).click();
     const card = page.getByTestId('advisor'), ask = page.getByTestId('advisor-reply'), bar = page.locator('dialog.command-bar');
-    for (const turn of [117, 118]) {
-      // Render only: the save has no Settler, so the player's Scout stands in for one, and the clock moves on.
-      await page.evaluate((turn) => {
+    for (const turn of [1, 2]) {
+      await expect(page.getByTestId('turn-number')).toHaveText(String(turn), { timeout: 60_000 });
+      await expect(card).toBeVisible();
+      // Render only: a game opens with no Settler, so the player's Scout stands in for a new one.
+      await page.evaluate(() => {
         const game = (window as unknown as GameWindow).legatum, s = game.getState(), views = structuredClone(s.views!), v = views[s.seat];
-        const settler = v.units.find((u) => u.owner === v.me && (u.kind === 'Scout' || u.kind === 'Settler'))!;
-        Object.assign(settler, { kind: 'Settler', military: false, goto: null, automation: null, standing_order: null, needs_orders: true, fortify: 0, moves_left: settler.max_moves });
-        v.turn = turn;
+        const settler = v.units.find((u) => u.owner === v.me && u.kind === 'Scout')!;
+        Object.assign(settler, { kind: 'Settler', military: false, created_turn: v.turn });
         game.setState({ views });
         game.getState().select({ kind: 'unit', id: settler.id });
-      }, turn);
+      });
       // Put off whatever comes before it.
       await expect(async () => {
-        if (!await ask.filter({ hasText: /^Why (settle here|move there)/ }).isVisible()) await card.getByRole('button', { name: /^(Got it|Not now)/ }).first().click({ timeout: 1000 });
+        if (!await ask.filter({ hasText: /^Why (settle here|move there)/ }).isVisible()) await card.getByRole('button', { name: /^(Got it|Not now|Continue)/ }).first().click({ timeout: 1000 });
         await expect(ask).toHaveText(/^Why (settle here|move there)\?$/, { timeout: 300 });
       }).toPass({ timeout: 30_000, intervals: [50] });
       await expect(ask).toHaveText(/^Why (settle here|move there)\?$/);
+      await expect(page.getByTestId('advisor-ring')).toBeVisible();
       await shot(page, size, `04-settler-${turn}`);
       const question = (await ask.textContent())!;
       await ask.click();
@@ -87,6 +94,7 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       await expect(bar).toBeHidden();
+      if (turn === 1) await endPlanning(page);
     }
   });
 });

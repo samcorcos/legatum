@@ -58,15 +58,19 @@ export const canAskClaude = (s: Pick<State, 'humans' | 'views' | 'seat'>) => ASK
 /** `can_show`: the Worker refuses a whole answer that points at a fact without it, so facts with no place of their own have it too: the page drops a `show` it has no place for. */
 export interface Fact { id: string; question: string; text: string; can_show: boolean }
 
-/** One question of the chat with its answer, Claude's or a written one. `told`: the answer without players' names, if it may hold one. `kept`: asked before or while the player had Claude off, so it is never sent. */
+/** One question of the chat with its answer, Claude's or a written one. `told`: the answer without players' names, for a question the bar wrote; that question loses them too. `kept`: asked before or while the player had Claude off, so it is never sent. */
 export interface Said { question: string; answer: string; told?: string; claude: boolean; kept?: boolean }
 
 /** The same game with no name a player typed for themselves: two empires of one people are told apart by seat. */
 export const unnamed = (c: AskContext): AskContext => ({ ...c, view: { ...c.view, players: c.view.players.map((p) => ({ ...p, name: `Player ${p.id + 1}` })) } });
 
 /** Words already written for the player, such as the advisor's, with those names taken out. */
-export const withoutNames = (text: string, v: AskContext['view']) => v.players.reduce((t, p) => p.name.trim()
-  ? t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), () => `Player ${p.id + 1}`) : t, text);
+export const withoutNames = (text: string, v: AskContext['view']) => {
+  // All at once, the longest first: "Ann Smith" before "Ann".
+  const named = v.players.filter((p) => p.name.trim()).sort((a, b) => b.name.length - a.name.length);
+  const any = named.map((p) => p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return any ? text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, 'gu'), (name) => `Player ${named.find((p) => p.name === name)!.id + 1}`) : text;
+};
 
 /** A cut can fall inside an emoji, which leaves half a character at that end. */
 const whole = (text: string) => text.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '');
@@ -109,7 +113,7 @@ export function factsFor(shown: AskContext, question: string, chat: readonly Sai
     ...named([question, past.at(-1)?.question ?? '']),
     // A fact like the others, so the Worker needs nothing new. The end of a long chat is what a follow-up is about.
     ...(past.length ? [{ id: 'chat', question: 'What have we said so far? The new question may follow on from this.',
-      text: whole(past.slice(-4).map((p) => `Player: ${p.question}\nYou: ${p.told ?? p.answer}`).join('\n').slice(-2000)), can_show: true }] : []),
+      text: whole(past.slice(-4).map((p) => `Player: ${p.told === undefined ? p.question : withoutNames(p.question, shown.view)}\nYou: ${p.told ?? p.answer}`).join('\n').slice(-2000)), can_show: true }] : []),
   ];
 }
 

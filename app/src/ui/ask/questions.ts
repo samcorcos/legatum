@@ -286,17 +286,18 @@ function win({ view: v }: AskContext): Answer {
   return { text, show: race, next: ['next', 'capture', 'settle'] };
 }
 
-const goodSites: Show = { label: 'Show me good sites', go: (s) => {
+/** For the Settler named, since the map's marks are for the one in hand. */
+const goodSites = (unit?: number): Show => ({ label: 'Show me good sites', go: (s) => {
   // An open city would cover the map.
-  s.select(null);
+  s.select(unit === undefined ? null : { kind: 'unit', id: unit });
   window.dispatchEvent(new CustomEvent('legatum:choose-lens', { detail: 'settle' }));
-} };
+} });
 function settle({ view: v }: AskContext): Answer {
   const rome = factionOf(v) === 'Rome';
   return {
     text: [`${factionOf(v) === 'Egypt' ? 'Look for Food, Gold and resources you need. Egypt builds with surplus Food.' : 'Look for Food and Production nearby, and for resources you need.'} The Settle lens shades good sites on the map and rings the best three.`,
       rome ? 'Rome trains no Settlers. A full-health melee veteran founds a city.' : 'A city needs 2 population to train a Settler, and gives up 1 when it is done.'],
-    show: goodSites,
+    show: goodSites(),
     next: ['food', 'production', 'defend'],
   };
 }
@@ -339,8 +340,8 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
 function why({ view: v, orders, advice }: AskContext): Answer {
   if (!advice) return { text: ['I have no suggestion for you right now.'], next: ['next', 'win', 'settle'] };
   const about = advice.about;
-  return { text: adviceLines(v, orders, advice), ...(about && 'site' in about ? { show: goodSites } : {}),
-    next: !about ? ['next', 'win'] : 'site' in about ? ['food', 'defend', 'win'] : 'tech' in about ? ['next', 'win'] : ['production', 'next', 'defend'] };
+  return { text: adviceLines(v, orders, advice), ...(about && 'site' in about ? { show: goodSites(about.site.unit) } : {}),
+    next: !about ? ['next', 'defend', 'win'] : 'site' in about ? ['food', 'defend', 'win'] : 'tech' in about ? ['next', 'win'] : ['production', 'next', 'defend'] };
 }
 
 function todo({ view: v, orders, errors, local, ready }: AskContext): Answer {
@@ -352,7 +353,7 @@ function todo({ view: v, orders, errors, local, ready }: AskContext): Answer {
 }
 
 export const QUESTIONS: Question[] = [
-  { id: 'advice', ask: (c) => c.advice ? c.advice.about ? adviceQuestion(c.view, c.advice) : c.advice.title : 'Ask about this', words: 'suggest recommend advise advice advisor reason', weak: 'why here there best', answer: why },
+  { id: 'advice', ask: (c) => c.advice ? c.advice.about ? adviceQuestion(c.view, c.advice) : c.advice.title : 'What do you suggest?', words: 'suggest recommend advise advice advisor reason', weak: 'why here there best', answer: why },
   { id: 'siege', ask: () => 'What units are good for attacking cities?', words: 'attack siege wall besiege assault take conquer break catapult', weak: 'unit city good best', answer: siege },
   { id: 'capture', ask: () => 'How do I capture a city?', words: 'capture take conquer raze seize', weak: 'city', answer: capture },
   { id: 'production', ask: (c) => c.city ? `How can ${c.city.name} build faster?` : 'How can my cities build faster?', words: 'production build faster hammer construct quicker improve slow', weak: 'city', answer: production },

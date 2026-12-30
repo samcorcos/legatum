@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { openAsk, useCanAsk } from './ask/askState';
 
-/** The advisor: one stand-in for every people until each has a painted adviser of its own (#4350). `look`: which way the eyes turn. */
-export const AdvisorFigure = ({ size, look = 0 }: { size: number; look?: -1 | 0 | 1 }) => {
+/** The advisor: one stand-in for every people until each has a painted adviser of its own (#4350). */
+export const AdvisorFigure = ({ size }: { size: number }) => {
   const disc = useId();
   return <svg className="advisor-person" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
     <circle cx="32" cy="32" r="30.5" fill="var(--panel-3)" stroke="var(--gilt)" strokeWidth="3" />
@@ -17,7 +17,7 @@ export const AdvisorFigure = ({ size, look = 0 }: { size: number; look?: -1 | 0 
       <path d="M20 35c2 13 7 21 12 21s10-8 12-21c-3 4-7 4-12 4s-9 0-12-4z" fill="#ece4d2" />
       <rect x="16" y="23" width="32" height="5" rx="2.5" fill="var(--gilt)" />
       <path d="M28.500 42.500q3.500 2.500 7 0" fill="none" stroke="#7a5a44" strokeWidth="1.800" strokeLinecap="round" />
-      <g className="advisor-eyes" transform={`translate(${look * 1.6} 0)`} fill="#241d14"><circle cx="26.500" cy="33.500" r="2.100" /><circle cx="37.500" cy="33.500" r="2.100" /></g>
+      <g className="advisor-eyes" fill="#241d14"><circle cx="26.500" cy="33.500" r="2.100" /><circle cx="37.500" cy="33.500" r="2.100" /></g>
     </g>
   </svg>;
 };

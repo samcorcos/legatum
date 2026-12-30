@@ -2,7 +2,7 @@
 import { isIndustryMode } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
-import { isBestSite, suggestedSite } from './ask/advice';
+import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
@@ -40,7 +40,9 @@ export interface Suggestion { id: string; title: string; why: string; /** A seco
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
   keepClear?: Hex[];
   /** What it recommends, so the player can ask why (`ask/advice.ts`). */
-  about?: { site: { unit: number; pos: Hex } } | { item: ProductionItem; city: number } | { tech: TechId } }
+  about?: { site: { unit: number; pos: Hex } } | { item: ProductionItem; city: number; repair?: boolean } | { tech: TechId } }
+/** Whether the player can ask about it: a recommendation or a tip, not a lesson or the welcome. */
+export const askable = (s: Suggestion) => !s.acknowledge || !!s.tip;
 export interface AdvisorContext {
   view: PlayerView;
   orders: Order[];
@@ -169,10 +171,10 @@ export function practiceKind(order: Order | undefined, view: PlayerView): Practi
 const learned = (practice: Practice, kind: PracticeKind | null) => kind !== null && (practice[kind] ?? 0) >= PRACTICE_TURNS;
 const validOrders = (ctx: AdvisorContext) => ctx.orders.filter((_, i) => !ctx.errors?.some((e) => e.index === i));
 
-/** What a unit or building is good for, in its card's own words: "Archer: strikes from 2 tiles away, and the target can't hit back." */
+/** What a unit or building is good for, in its card's own words: "Archer: Strikes from 2 tiles away, and the target can't hit back." */
 function cardReason(item: ProductionItem, faction: Faction): string {
   const text = itemSummary(item, faction);
-  return `${itemName(item, faction)}: ${/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text}${/[.!?]$/.test(text) ? '' : '.'}`;
+  return `${itemName(item, faction)}: ${text}${/[.!?]$/.test(text) ? '' : '.'}`;
 }
 
 /** One honest reason drawn from visible facts. Forecast odds appear only when the client supplies them. */
@@ -185,7 +187,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (item.kind === 'Unit' && item.unit === 'Scout') return 'A Scout can find city sites, ruins and rivals.';
     if (item.kind === 'Unit') {
       const near = view.units.filter((u) => u.military && isThreat(view, u.owner) && distance(u.pos, city.pos) <= 6);
-      if (near.length) return `Enemy units are near ${city.name}. A military unit can defend it.`;
+      if (near.length) return `Enemy units are near ${city.name}.`;
       const units = ownUnits(view).filter((u) => u.military).length, cities = ownCities(view).length;
       if (!units) return `You have no military units guarding ${city.name}.`;
       return `You have ${units} military ${units === 1 ? 'unit' : 'units'} for ${cities} ${cities === 1 ? 'city' : 'cities'}.`;
@@ -287,9 +289,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     const supported = supportedCity(view, unit, at);
     if (supported) return `Support ${supported.name}: your ${itemName({ kind: 'Unit', unit: unit.kind }, factionOf(view))} stays beside it, shares its damage and fights back.`;
     if (unit.kind === 'Settler') {
+      const queued = [...(queuedOrders ?? [])], errand = settlerErrand(view, unit, at, queued);
+      if (errand) return errand;
       const site = suggestedSite(view, unit, at);
-      if (site === null) return 'No safe city site is in reach right now.';
-      if (site && isBestSite(view, unit, at)) return 'This is the best spot for a city found so far.';
+      if (site === null) return 'You can’t found a city on that tile yet.';
+      if (site && siteRank(view, unit, at, queued) === 1) return 'This is the best spot for a city found so far.';
       return site && (site.band === 'Poor' || site.band === 'Fair') ? 'There is room for a city here.' : 'This is a good place for a city.';
     }
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
@@ -347,7 +351,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: (order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`)
       + (soldier ? ` ${cardReason(item!, factionOf(ctx.view))}` : ''),
-    about: item ? { item, city: city.id } : undefined,
+    about: item ? { item, city: city.id, ...(isRepair && { repair: true }) } : undefined,
     current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
@@ -366,7 +370,8 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
     { instruction: names[0] ? `${ctx.touch ? 'Tap' : 'Click'} ${names[0]}.` : 'Choose a technology.', target: techs[0] ? control('tech', techs[0]) : null },
     ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: `${ctx.touch ? 'Tap' : 'Click'} + on ${techName(tech, industry)} to queue it next.`, target: control('queueTech', tech) })),
   ];
-  const firstTech = techs[0];
+  // The one its step points at, once those before it are queued.
+  const firstTech = techs[matched] ?? techs[0];
   return { id: 'research', title, why: order && firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
     about: firstTech ? { tech: firstTech } : undefined, current: ctx.techOpen ? 1 + done : 0, steps };
 }
@@ -375,7 +380,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   if (cityFireIsLethal(ctx.view, unit) && order?.type !== 'RangedAttack') return null;
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
-  const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
+  const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') && !settlerErrand(ctx.view, unit, order.to, ctx.orders) ? order.to : null;
   const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
@@ -488,7 +493,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // Touch skips the welcome card and drops straight into the first live step, carrying the pan/zoom line there.
   const welcomeSeen = ctx.touch || seen.includes('welcome');
   // How to look around comes first on desktop: a player who can't move the map takes it for broken.
-  if (v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn and show you where to click. Click me to ask a question.",
+  if (v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn. Click me to ask a question.",
     detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
   // It names the map's controls, so it waits while Research covers them.
   if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open the Turn report.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
