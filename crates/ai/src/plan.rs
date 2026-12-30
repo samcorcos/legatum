@@ -249,6 +249,7 @@ mod late_capture_value_tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: view.team_of(ENEMY),
@@ -256,6 +257,7 @@ mod late_capture_value_tests {
                 vp: 4,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -5741,6 +5743,7 @@ mod march_past_reach_tests {
                 vp: 1,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             legatum_core::view::TeamStanding {
                 team: against,
@@ -5748,6 +5751,7 @@ mod march_past_reach_tests {
                 vp: 1,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();

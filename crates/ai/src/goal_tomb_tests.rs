@@ -41,6 +41,7 @@ fn egypt(turn: u32, vp: u32, target: u32) -> PlayerView {
         vp,
         target,
         victory_hold: None,
+        fought: true,
     }]
     .into();
     v.actions.tomb = Some(tomb(false, 0));

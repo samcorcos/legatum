@@ -11,6 +11,7 @@ import { andList, NEAR_VP } from '../rivalWin';
 import { contextFromViews, formatEvent, nearRule, victoryNearLine, type HoldCard, type ReportLine } from '../format';
 import { distance, hexEq } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
+import { FIGHT_TO_WIN, hasFought } from '../vp';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
 import { counted } from '../plural';
@@ -452,6 +453,8 @@ export function nearFacts(a: Alarm, view: PlayerView): AlarmFact[] {
   const facts: AlarmFact[] = [];
   const own = n.stance === 'self';
   facts.push({ tone: n.stance === 'rival' ? 'bad' : 'good', strong: true, text: own ? `Reach ${n.target} VP and hold it for ${turnsWord(HOLD_TURNS)} to win.` : `At ${n.target} VP they must hold it for ${turnsWord(HOLD_TURNS)} to win.` });
+  const standing = view.standings.find((s) => s.team === a.team);
+  if (standing && !hasFought(standing)) facts.push({ tone: own ? 'bad' : 'neutral', strong: own, text: own ? FIGHT_TO_WIN : 'They can’t win until they fight a rival.' });
   if (n.scored.length) for (const l of n.scored.slice(0, 3)) facts.push({ tone: 'neutral', text: l.text });
   else {
     const kinds = new Map<string, number>();

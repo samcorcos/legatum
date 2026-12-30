@@ -3515,6 +3515,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -3870,6 +3871,7 @@ mod tests {
                 vp: 4,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -3877,6 +3879,7 @@ mod tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -3913,6 +3916,7 @@ mod tests {
                 vp: 4,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -3920,6 +3924,7 @@ mod tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -3969,6 +3974,7 @@ mod tests {
                 vp: 6,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -3976,6 +3982,7 @@ mod tests {
                 vp: 3,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(3),
@@ -3983,6 +3990,7 @@ mod tests {
                 vp: 3,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4032,6 +4040,7 @@ mod tests {
                 vp: 8,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -4039,6 +4048,7 @@ mod tests {
                 vp: 8,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(0),
@@ -4046,6 +4056,7 @@ mod tests {
                 vp: 7,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4083,6 +4094,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4323,6 +4335,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4354,6 +4367,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4384,6 +4398,7 @@ mod tests {
             vp,
             target: 10,
             victory_hold,
+            fought: true,
         })
         .to_vec()
         .into();
@@ -4757,6 +4772,7 @@ mod multifront_tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .collect::<Vec<_>>()
             .into();
@@ -5089,6 +5105,7 @@ mod multifront_tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(1),
@@ -5096,6 +5113,7 @@ mod multifront_tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -5456,6 +5474,7 @@ mod multifront_tests {
                     vp,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .to_vec()
                 .into();
@@ -5768,6 +5787,7 @@ mod multifront_tests {
                     vp,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .to_vec()
                 .into();

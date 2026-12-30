@@ -937,6 +937,7 @@ fn economy_plan_lock_holds_during_rival_vp_hold() {
                 vp,
                 target: 10,
                 victory_hold,
+                fought: true,
             },
         )
         .to_vec()
@@ -1024,6 +1025,7 @@ fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_s
                 vp,
                 target: 10,
                 victory_hold,
+                fought: true,
             },
         )
         .to_vec()
@@ -1093,6 +1095,7 @@ fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_s
             vp,
             target: 10,
             victory_hold,
+            fought: true,
         },
     )
     .to_vec()
@@ -1146,6 +1149,7 @@ fn ally_deterrence_new_war_terms_prices_near_ally_and_omits_distant_ally() {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -1281,6 +1285,7 @@ fn make_arrival_view(
             vp,
             target: 10,
             victory_hold: None,
+            fought: true,
         })
         .to_vec()
         .into();
@@ -1617,6 +1622,7 @@ fn arrival_deterrence_expanded_leader_exemptions_tested_individually() {
             vp,
             target: 10,
             victory_hold: None,
+            fought: true,
         })
         .to_vec()
         .into();
@@ -1653,6 +1659,7 @@ fn arrival_deterrence_expanded_leader_exemptions_tested_individually() {
             vp,
             target: 10,
             victory_hold,
+            fought: true,
         },
     )
     .to_vec()
@@ -1760,6 +1767,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
         vp: 2,
         target: 10,
         victory_hold: None,
+        fought: true,
     });
     v.diplomacy.actions[0]
         .new_wars
@@ -1801,6 +1809,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         });
     }
     let add_war = |view: &mut legatum_core::PlayerView, other: legatum_core::TeamId| {

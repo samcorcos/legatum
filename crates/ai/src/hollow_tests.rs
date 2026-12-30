@@ -66,6 +66,7 @@ fn hollow_view(enemy_army: i32) -> PlayerView {
             vp: 3,
             target: 10,
             victory_hold: None,
+            fought: true,
         })
         .to_vec()
         .into();

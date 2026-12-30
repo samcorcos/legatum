@@ -403,6 +403,7 @@ mod tests {
                 vp,
                 target,
                 victory_hold: None,
+                fought: true,
             }]
             .into();
             let sites = [
@@ -457,6 +458,7 @@ mod tests {
             vp,
             target,
             victory_hold: None,
+            fought: true,
         }]
     }
 

@@ -904,6 +904,8 @@ export interface TeamStanding {
   target: number;
   /** Present while the team holds its VP target; it wins when `turns_held` reaches `turns_needed`. */
   victory_hold?: VictoryHold | null;
+  /** The team has fought a rival; until it has, it cannot win (core `scoring::has_fought`). Public for every team. */
+  fought?: boolean;
 }
 
 export interface Relation {

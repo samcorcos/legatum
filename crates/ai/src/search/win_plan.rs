@@ -1504,6 +1504,7 @@ mod tests {
                     turns_held: 2,
                     turns_needed: 5,
                 }),
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(1),
@@ -1511,6 +1512,7 @@ mod tests {
                 vp: 14,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -1535,6 +1537,7 @@ mod tests {
                 turns_held: 2,
                 turns_needed: 5,
             }),
+            fought: true,
         }]
         .into();
         let mut mem = WinPlanMemory::default();
@@ -1565,6 +1568,7 @@ mod tests {
                 vp: 10,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(1),
@@ -1572,6 +1576,7 @@ mod tests {
                 vp: 18,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -1790,6 +1795,7 @@ mod tests {
                 turns_held: 2,
                 turns_needed: 5,
             }),
+            fought: true,
         }]
         .into();
         war.players.iter_mut().find(|p| p.id == ME).unwrap().era = 4;
@@ -1962,6 +1968,7 @@ mod tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .into();
         let pid = ProposalId(77);
@@ -2021,6 +2028,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .into();
         let out = refine_turn(
@@ -2132,6 +2140,7 @@ mod tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .into();
         let pid = ProposalId(88);
@@ -2222,6 +2231,7 @@ mod tests {
                     vp: 2,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .into();
             let pid = ProposalId(99);
@@ -2346,6 +2356,7 @@ mod tests {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         });
         assert!(
             !accepted(&dv_neutral, pid, true),
@@ -2401,6 +2412,7 @@ mod tests {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         });
         let mut ally_city = dv_ally.cities[1].clone();
         ally_city.id = CityId(20);
@@ -3336,6 +3348,7 @@ mod tests {
                     vp: 2,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .into();
             let pid = ProposalId(101);

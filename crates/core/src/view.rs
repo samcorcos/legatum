@@ -1732,6 +1732,10 @@ pub struct TeamStanding {
     /// Set while the team holds its VP target: it wins when `turns_held` reaches `turns_needed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub victory_hold: Option<VictoryHold>,
+    /// The team has fought a rival (`scoring::has_fought`). Until it has, it cannot win. Public for
+    /// every team, met or not; it says nothing of where, when or whom it fought.
+    #[serde(default)]
+    pub fought: bool,
 }
 
 /// A team's progress towards winning by holding its VP target (public to every player).
@@ -3010,6 +3014,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                     turns_held: *held,
                     turns_needed: crate::data::VP_HOLD_TURNS,
                 }),
+                fought: scoring::has_fought(state, t),
             }
         })
         .collect();

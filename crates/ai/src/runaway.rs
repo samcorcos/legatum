@@ -1269,6 +1269,7 @@ mod tests {
                 vp,
                 target: 12,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();

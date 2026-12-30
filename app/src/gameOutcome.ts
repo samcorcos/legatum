@@ -37,8 +37,16 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
   // The GameWon event's own reason says whether a hold completed ("X held 10 of 10 VP for 10 turns");
   // a loaded save has no event, so a team at its target is taken to have held it.
   const held = gameWon === undefined ? winner.vp >= winner.target : /\bheld \d+ of \d+ VP for \d+ turns?\b/.test(gameWon);
+  const passedOver = tracks.some((t) => t !== winner && t.alive && !t.fought && t.vp >= winner.vp);
   if (held) return `${name} held the ${winner.target} VP target for ${turnsWord(holdTurns)}.`;
-  return `${name} had the most VP at the turn limit.`;
+  return `${name} had the most VP at the turn limit${passedOver ? ' among teams that had fought a rival' : ''}.`;
+}
+
+/** Why nobody won: a team that never fought a rival cannot win. */
+function drawReason(tracks: TeamTrack[]): string {
+  const living = tracks.filter((t) => t.alive), last = living[0];
+  if (!last || living.some((t) => t.fought)) return 'No team prevailed.';
+  return living.length === 1 ? 'The last empire standing never fought a rival, so nobody wins.' : 'Nobody had fought a rival by the turn limit, so nobody wins.';
 }
 
 /** A game the players ended themselves; it may have been won before "One more turn". */
@@ -111,7 +119,7 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
     : ended ? 'Game ended'
     : observer ? (draw ? 'Draw' : winner ? `${upperFirst(withThe(heroTitle))} ${pluralName(heroTitle) ? 'win' : 'wins'}` : 'Game over')
     : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
-  const reason = defeated ? null : ended ? endedReason(winner, observer) : winner ? winReason(winner, tracks, holdTurns, gameWon, observer) : 'No team prevailed.';
+  const reason = defeated ? null : ended ? endedReason(winner, observer) : winner ? winReason(winner, tracks, holdTurns, gameWon, observer) : drawReason(tracks);
   const tone: OutcomeTone = defeated ? 'fallen' : ended ? 'draw' : observer ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
   // A loss says where you finished and by how much, so a close defeat reads as a story.
   const you = mine && mine.members.length > 1 ? 'Your team' : 'You';
@@ -123,7 +131,7 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
   const counted = !!winner && !lastStanding(winner, tracks) && !byLastCapital(gameWon);
   const finish = !observer && mine
     ? (tone === 'lost' && winner
-        ? `${you} finished ${placeOf(tracks, mine)}${counted && winner.target === mine.target && winner.vp > mine.vp ? `, ${winner.vp - mine.vp} VP short` : ''}.`
+        ? `${you} finished ${placeOf(tracks, mine)}${counted && winner.target === mine.target && winner.vp > mine.vp ? `, ${winner.vp - mine.vp} VP short` : ''}.${counted && !mine.fought && mine.vp >= winner.vp ? ` ${you} never fought a rival, so ${you === 'You' ? 'you' : 'it'} could not win.` : ''}`
         : defeated && eliminationRank
           ? `${you} stood ${eliminationRank.tied ? 'tied for ' : ''}${ordinal(eliminationRank.rank)} at elimination.`
           : null)

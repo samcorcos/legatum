@@ -23,6 +23,7 @@ fn standing(team: u8, vp: u32, target: u32, held: Option<u32>) -> TeamStanding {
             turns_held,
             turns_needed: 10,
         }),
+        fought: true,
     }
 }
 

@@ -263,6 +263,9 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
     if state.vp_holds.keys().any(|team| !teams.contains(team)) {
         return Err(damaged("a victory-point hold names an unknown team"));
     }
+    if state.fought.iter().any(|team| !teams.contains(team)) {
+        return Err(damaged("a record of who has fought names an unknown team"));
+    }
     if map.road_hub.is_some_and(|hex| map.index(hex).is_none()) {
         return Err(damaged("the road hub is off the map"));
     }

@@ -1638,6 +1638,7 @@ pub(crate) mod tests {
             vp: 18,
             target: 20,
             victory_hold: None,
+            fought: true,
         }]
         .into();
         v.cities[0]

@@ -878,6 +878,7 @@ fn byz_collapse_retaliation_prices_stronger_neighbor_and_bomber_threat_only_for_
             vp: 10,
             target: 10,
             victory_hold: hold,
+            fought: true,
         });
     }
     assert_eq!(
@@ -1074,6 +1075,7 @@ fn hard_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
             vp: 3,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
         legatum_core::view::TeamStanding {
             team: enemy_team,
@@ -1081,6 +1083,7 @@ fn hard_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
     ];
     let prop_id = legatum_core::diplomacy::ProposalId(42);

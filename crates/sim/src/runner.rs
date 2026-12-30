@@ -1175,6 +1175,12 @@ pub fn record(index: usize, p: &Played, wall_ms: u64, keep_hashes: bool) -> Game
         victory_type: outcome.victory_type(),
         mirrored: false,
         winner_team: st.winner.map(|t| t.0),
+        never_fought: st
+            .teams()
+            .into_iter()
+            .filter(|t| !legatum_core::scoring::has_fought(st, *t))
+            .map(|t| t.0)
+            .collect(),
         winner_players: winners.iter().map(|x| x.id.0).collect(),
         winner_factions: winners.iter().map(|x| x.faction).collect(),
         turns: p.turns,

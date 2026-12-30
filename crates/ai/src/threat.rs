@@ -2185,6 +2185,7 @@ mod tests {
             vp,
             target: 10,
             victory_hold: None,
+            fought: true,
         };
         v.standings = vec![standing(0, 3), standing(2, 8), standing(3, 4)].into();
         let mut model = OpponentAssessments::default();
@@ -2432,6 +2433,7 @@ mod tests {
                 vp: 3,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -2439,6 +2441,7 @@ mod tests {
                 vp: 7,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();

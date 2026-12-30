@@ -11,6 +11,7 @@ import { empireVars } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { HOLD_TURNS } from '../victoryHold';
+import { FIGHT_RULE, FIGHT_TO_WIN, NOT_FOUGHT } from '../vp';
 import { CapitalChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
 import { STRONG_ARMY_RATIO, teamStats, type RivalStats } from '../raceView';
 import './rivals.css';
@@ -39,6 +40,9 @@ export const COLUMN_TIPS = {
   cities: <><b>Cities</b><div>How many cities it owns.</div></>,
   science: <><b>Science</b><div>Science per turn.</div></>,
 };
+
+/** On the portrait of a team that has not fought a rival, so cannot win yet; the line under the table says what it means. */
+const NoFightMark = () => <span className="rv-lock" data-testid="no-fight" aria-hidden="true"><Icon name="mark-lock" size={9} /></span>;
 
 /**
  * The rivals table (user, 2026-11-25, after Civ 6's rival list): every empire at a glance, ranked by VP, with its
@@ -76,8 +80,8 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         if (folded) {
           if (row !== rows.find((r) => folded.includes(r))) return null;
           return <div key={`unmet-fold-${row.target}`} className="rv-grid rv-row unmet rv-unmet-fold" role="row" data-testid="rivals-unmet-fold"
-            aria-label={`${folded.length} empires not met yet: 0 of ${row.target} VP each`}>
-            <span className="rv-who" role="cell"><span className="rv-crests"><span className="rv-unknown" aria-hidden="true">?</span></span><span className="rv-name-col"><span className="rv-name">{folded.length} empires</span></span></span>
+            aria-label={`${folded.length} empires not met yet: 0 of ${row.target} VP each${row.fought ? '' : `. ${NOT_FOUGHT}`}`}>
+            <span className="rv-who" role="cell"><span className="rv-crests"><span className="rv-unknown" aria-hidden="true">?</span>{!row.fought && <NoFightMark />}</span><span className="rv-name-col"><span className="rv-name">{folded.length} empires</span></span></span>
             <span className="rv-num rv-vp" role="cell"><b>0</b><small>/{row.target}</small></span>
             <span className="rv-hidden rv-x" role="cell">Not met yet</span>
           </div>;
@@ -109,6 +113,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
             {unmet ? <span className="rv-unknown" aria-hidden="true">?</span>
               : crests(row.members).map((m) => <PortraitRoundel key={m.id} faction={m.faction} size={22} color={m.ink} />)}
             {!unmet && row.members.length > MAX_CRESTS && <Tip hoverOnly className="rv-more" content={row.members.map((m) => empireOfPlayer(view, m.id)).join(', ')}>+{row.members.length - MAX_CRESTS + 1}</Tip>}
+            {!row.fought && <NoFightMark />}
           </span>
           <span className="rv-name-col">
             {nameTip ? <Tip hoverOnly placement="top" content={nameTip}><span className="rv-name">{keepSuffix(label)}</span></Tip> : <span className="rv-name">{keepSuffix(label)}</span>}
@@ -128,7 +133,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         </span>;
         const highlight = observing ? inspected : row.isMine;
         const cls = `rv-grid rv-row${highlight ? ' mine' : ''}${unmet ? ' unmet' : ''}${rel?.kind === 'war' ? ' at-war' : ''}${row.hold ? ' holding' : ''}`;
-        const aria = `${label}: ${row.vp} of ${row.target} VP${rel && !unmet ? `, ${rel.text}` : ''}${unmet ? '' : `, Gold ${s.gold}, army points ${s.army}, ${s.cities} cities, Science ${s.science} per turn`}`;
+        const aria = `${label}: ${row.vp} of ${row.target} VP${rel && !unmet ? `, ${rel.text}` : ''}${unmet ? '' : `, Gold ${s.gold}, army points ${s.army}, ${s.cities} cities, Science ${s.science} per turn`}${row.fought ? '' : `. ${NOT_FOUGHT}`}`;
         const style = unmet ? undefined : empireVars(row.members[0]);
         if (observing) {
           return <button key={row.team} type="button" className={cls} style={style} role="row" aria-label={`${aria}. ${inspected ? 'Return to God view' : 'Inspect view'}`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}</button>;
@@ -139,6 +144,8 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
           : <button type="button" className={cls} style={style} role="row" data-rival-team={String(row.team)} aria-label={`${aria}. Open Diplomacy`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}</button>;
         return <Fragment key={row.team}>{el}{below?.team === row.team && below.node}</Fragment>;
       })}
+      {rows.some((r) => !r.fought) && <Tip as="div" hoverOnly placement="left" className="rv-no-fight" content={FIGHT_RULE}>
+        <Icon name="mark-lock" size={11} />{!observing && mine && !mine.fought ? FIGHT_TO_WIN : `${NOT_FOUGHT}.`}</Tip>}
     </div>
   );
 }

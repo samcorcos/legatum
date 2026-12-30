@@ -29,6 +29,7 @@ fn standing(v: &mut PlayerView, vp: u32, target: u32) {
         vp,
         target,
         victory_hold: None,
+        fought: true,
     }]
     .into();
 }
@@ -679,6 +680,7 @@ fn with_rival(mut v: PlayerView, rival_vp: u32) -> PlayerView {
         vp: rival_vp,
         target: s[0].target,
         victory_hold: None,
+        fought: true,
     });
     v.standings = s.into();
     v

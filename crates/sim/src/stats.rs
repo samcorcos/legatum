@@ -200,6 +200,9 @@ pub struct GameRecord {
     pub winner_team: Option<u8>,
     pub winner_players: Vec<u8>,
     pub winner_factions: Vec<Faction>,
+    /// Teams that had not fought a rival by the end, so could not win (`scoring::has_fought`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub never_fought: Vec<u8>,
     /// Turns resolved.
     pub turns: u32,
     pub players: Vec<PlayerRecord>,
@@ -253,6 +256,7 @@ impl GameRecord {
             winner_team: None,
             winner_players: vec![],
             winner_factions: vec![],
+            never_fought: vec![],
             turns: 0,
             players: vec![],
             eliminations: vec![],

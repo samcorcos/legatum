@@ -1301,6 +1301,11 @@ pub struct GameState {
     /// is eliminated).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub vp_holds: BTreeMap<TeamId, u32>,
+    /// Teams that have fought a rival: a unit or city of theirs dealt or took damage in a battle
+    /// with another team's (`scoring::record_fights`). Barbarians don't count. Only ever grows, so
+    /// it outlasts the member who fought. A team not listed cannot win (`scoring::has_fought`).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub fought: BTreeSet<TeamId>,
     /// The first empire into each era (era index to player), set when it is entered
     /// (`Event::EraEntered`). Ancient has none: everyone starts there.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
