@@ -1,13 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { BUILDING_NAME } from '../data';
+import { BUILDING_NAME, FACTIONS, UNIT_KINDS } from '../data';
 import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Faction, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier, type CityTier } from './cityArt';
 import type { TownLook } from './cityOrigin';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';
 import { alarmBy } from './render';
-import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, townPlate, restingBadges, shotStart, TOWN_REACH, townBox, townCore, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, townPlate, restingBadges, shotStart, TOWN_REACH, townBox, townCore, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { CONTACT } from './unitPoses';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { FACTION_PALETTE } from '../theme';
@@ -103,9 +103,66 @@ describe('a unit\'s badge', () => {
     expect(shotStart(v, at, 'Mongols')).toEqual(shotStart(v, at, 'Rome'));
   });
 
+  it('keeps every shot at the shooter, even when a Keshig looks like a lancer', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Cataphract' }]), at = v.units[0];
+    const from = { x: 0, y: 0 }, to = { x: 200, y: 0 };
+    expect(clashStart(v, at, undefined).strike).toBe('thrust');
+    expect(weaponSpot(from, { from, to }, shotStart(v, at, undefined))).toEqual({ x: 14, y: 0 });
+    for (const kind of UNIT_KINDS) for (const faction of [undefined, ...FACTIONS]) {
+      expect(shotStart(v, { ...at, kind }, faction).strike, `${kind} of ${faction}`).toBeUndefined();
+    }
+  });
+
+  it('brings a short hand weapon to the defender’s rim but leaves a reaching point and a gun at their measured tips', () => {
+    const from = { x: 0, y: 0 }, to = { x: 60, y: 0 };
+    const point = (reach: number, side = 0) => weaponSpot(from, { from, to }, { reach, side, strike: 'thrust' });
+    expect(point(36)).toEqual({ x: 48, y: 0 });
+    const oblique = point(30, 8);
+    expect(Math.hypot(oblique.x - to.x, oblique.y - to.y)).toBeCloseTo(12);
+    expect(point(54)).toEqual({ x: 54, y: 0 });
+    expect(weaponSpot(from, { from, to }, { reach: 30, side: 5 })).toEqual({ x: 30, y: 5 });
+  });
+
+  it('measures reach from the defender’s stand without turning the weapon towards its stack slot', () => {
+    const to = { x: 0, y: 0 }, defender = { x: 16.704, y: -4.32 };
+    const spear = { reach: 32.1, side: 0.5, strike: 'thrust' as const };
+    const west = weaponSpot({ x: 37.4, y: 0 }, { from: { x: 62, y: 0 }, to }, spear, defender);
+    expect(west).toEqual({ x: defender.x + 12, y: defender.y });
+    const east = weaponSpot({ x: -37.4, y: 0 }, { from: { x: -62, y: 0 }, to }, spear, defender);
+    expect(east.x).toBeLessThan(defender.x);
+    expect(Math.hypot(east.x - defender.x, east.y - defender.y)).toBeCloseTo(12);
+  });
+
+  it('keeps an overshooting hand weapon on the struck side even for a diagonal attack', () => {
+    const from = { x: 0, y: 0 }, to = { x: -36, y: 48 }, stand = { x: -18, y: 24 };
+    for (const strike of ['thrust', 'cut'] as const) {
+      const p = weaponSpot(stand, { from, to }, { reach: 54, side: 3.7, strike });
+      expect(p.x).toBeCloseTo(-28.8);
+      expect(p.y).toBeCloseTo(38.4);
+    }
+    expect(weaponSpot(stand, { from, to }, { reach: 54, side: 0 }).x).toBeCloseTo(-50.4);
+  });
+
   it.each([
     ['crossbowman', 'Crossbowman', 'Rome', true], ['arquebusier', 'Arquebusier', 'Rome', true], ['musketman', 'Musketman', 'Rome', true],
-    ['rifleman', 'Rifleman', 'Rome', true], ['trench-infantry', 'TrenchInfantry', 'Rome', true],
+    ['rifleman', 'Rifleman', 'Rome', true],
+    ['scout', 'Scout', 'Rome', 20],
+    ['foot', 'Spearman', 'Rome', 19],
+    ['barbarian-spearman', 'Spearman', 'Rome', 19],
+    ['spartan-hoplite', 'Spearman', 'Sparta', 19],
+    ['eagle-warrior', 'Spearman', 'Aztecs', 19],
+    ['phalangite', 'Phalangite', 'Russia', 19],
+    ['legionary', 'Phalangite', 'Rome', 19],
+    ['gaesatae', 'Phalangite', 'Celts', 19],
+    ['pikeman', 'Pikeman', 'Rome', 19],
+    ['reislaufer', 'Pikeman', 'Switzerland', 19],
+    ['tagmatic-soldier', 'Pikeman', 'Byzantium', 19],
+    ['horseman', 'Horseman', 'Rome', 30],
+    ['cataphract', 'Cataphract', 'Rome', 30],
+    ['rider', 'Knight', 'Rome', 26],
+    ['elephant', 'Knight', 'India', 34],
+    ['cavalry', 'Cavalry', 'Russia', 30],
+    ['trench-infantry', 'TrenchInfantry', 'Rome', 19],
     ['gun', 'FieldCannon', 'Rome', true], ['howitzer', 'Howitzer', 'Rome', true], ['artillery', 'Artillery', 'Rome', true],
     ['tank', 'Tank', 'Rome', 3], ['panzer', 'Tank', 'Germany', 3], ['main-battle-tank', 'MainBattleTank', 'Rome', 3], ['autonomous-armour', 'AutonomousArmour', 'Rome', 3],
     ['rockets', 'RocketArtillery', 'Rome', false], ['chariot', 'Archer', 'Egypt', false], ['keshig', 'Cataphract', 'Mongols', false], ['walker', 'HunterKiller', 'Rome', 3],
@@ -125,15 +182,26 @@ describe('a unit\'s badge', () => {
       }
       return { ahead: to[1]!, right: -to[0]!, up: to[2]!, bone: skin[k * 8]! };
     }).filter((_, i) => own(i));
-    const v = view([{ pos: { q: 1, r: 1 }, kind }]), { reach, side, high } = shotStart(v, v.units[0], faction);
+    const v = view([{ pos: { q: 1, r: 1 }, kind, owner: pack === 'barbarian-spearman' ? 255 : 0 }]), { reach, side, high } = clashStart(v, v.units[0], faction);
     const off = (c: Omit<typeof corners[number], 'bone'>) => Math.hypot(c.ahead - reach, c.right - side, c.up - high);
-    // A number is the gun's bone, where the stone or the Hunter-Killer's feet reach as far as the gun: the middle of the muzzle's rim, where that bone ends.
+    // A number is the weapon's bone, where the stone or the Hunter-Killer's feet reach as far as the gun: the middle of the muzzle's rim, where that bone ends.
     const gun = corners.filter((c) => c.bone === barrel), end = Math.max(...gun.map((c) => c.ahead)), rim = gun.filter((c) => c.ahead > end - 0.2);
     const middle = (of: (c: typeof corners[number]) => number) => (Math.max(...rim.map(of)) + Math.min(...rim.map(of))) / 2;
     const tip = typeof barrel === 'number' ? { ahead: end, right: middle((c) => c.right), up: middle((c) => c.up) }
       : barrel ? corners.reduce((a, b) => b.ahead > a.ahead ? b : a) : corners.reduce((a, b) => off(b) < off(a) ? b : a), now = [tip.ahead, tip.right, tip.up].map((n) => n.toFixed(1)).join(', ');
     // The two bows have no such end, and the tubes lie behind the cab: there something of the model must be where the arrow starts.
     expect(off(tip), `unit-${pack} has changed: ${barrel ? 'its weapon ends' : 'the nearest part of it is'} at from(${now}), and its row in tableMarks.ts says ${reach}, ${side}, ${high}`).toBeLessThan(typeof barrel === 'number' ? 0.5 : barrel ? 3 : 2.5);
+  });
+
+  it.each(['tank', 'panzer', 'main-battle-tank', 'autonomous-armour'])('holds the muzzle on target across the two release samples of %s', (pack) => {
+    const at = `../assets/tabletop/unit-${pack}/`;
+    const { bones, clips: { strike } } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
+    const poses = readFileSync(`${at}poses.f32`);
+    const gun = (row: number) => poses.subarray((row * bones + 3) * 48, (row * bones + 4) * 48);
+    const first = strike.first + Math.floor(CONTACT * (strike.count - 1));
+    expect(strike.hit).toBe(CONTACT);
+    expect(gun(first)).toEqual(gun(first + 1));
+    expect(gun(first + 2)).not.toEqual(gun(first));
   });
 
   it('turns a weapon the way its piece faces, also where the piece stands beside the middle of its hex', () => {

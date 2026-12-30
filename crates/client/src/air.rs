@@ -729,9 +729,9 @@ pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<
                 .filter(|a| a.city == c.id && !disbanded.contains(&a.id))
                 .count()
                 + queued;
-            let blocker = if crate::plan::effective_unannexed_outpost(view, c, orders) {
+            let blocker = if c.detail.as_ref().is_some_and(|d| d.occupied) {
                 Some(format!(
-                    "{} is an occupied outpost and cannot base incoming aircraft",
+                    "{} is occupied and cannot base incoming aircraft",
                     c.name
                 ))
             } else {
@@ -1022,7 +1022,7 @@ pub struct AirOverlay {
     pub candidates: Vec<Hex>,
     /// What the open picker chooses; None while none is open.
     pub pick: Option<AirPick>,
-    /// The candidate pointed at (its target row hovered, or tapped once on a phone).
+    /// The candidate pointed at (its target row hovered).
     pub hover: Option<Hex>,
 }
 
@@ -1098,7 +1098,7 @@ pub fn air_order_line(view: &PlayerView, order: &Order) -> Option<crate::marks::
     })
 }
 
-/// Own aircraft with a target in reach and no answer yet this turn, by id (the native subset of TS
+/// Own aircraft with a target in reach and no answer yet this turn, by id (a subset of TS
 /// `aircraftNeedingOrders`: an aircraft with nothing to strike guards or waits by itself).
 pub fn aircraft_needing_orders<'v>(
     view: &'v PlayerView,
@@ -6070,372 +6070,56 @@ mod tests {
         }
     }
 
-    /// Provinces Beta (#3351): `rebase_options`, `projected_raze_lost_aircraft`, `validate_orders`,
-    /// and `resolve_turn` agree on `Pending`/`Occupied` outposts and `SetCityDisposition` orders
-    /// (`Occupy`, `Raze`, `Annex`).
+    /// An occupied city (Limited wars) bases no aircraft, as the core has it.
     #[test]
-    fn rebase_options_and_projected_raze_match_core_for_provinces_conquest_disposition() {
+    fn rebase_options_refuse_an_occupied_city_as_the_core_does() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
-        use legatum_core::provinces::{CityDisposition, CityDispositionChoice};
-        use legatum_core::state::Aircraft;
-        use legatum_core::{
-            Faction, Order, PlayerId, TechId, UnitKind, player_view, resolve_turn, validate_orders,
-        };
-        use std::collections::BTreeMap;
+        use legatum_core::{Faction, TechId, player_view, validate_orders};
 
         let p0 = PlayerId(0);
         let mut s = game_with(
             &[0, 1],
             &[Faction::Switzerland, Faction::Rome],
-            RelationState::Peace,
+            RelationState::War,
         );
-        s.setup.rule_experiments.provinces = true;
+        s.setup.rule_experiments.limited_wars = true;
         s.player_mut(p0).techs.insert(TechId::Flight);
         let home = city(&mut s, 0, hex(2, 2));
-        let dest = city(&mut s, 0, hex(6, 2));
-        let _enemy = city(&mut s, 1, hex(10, 6));
-        {
-            let c = s.cities.get_mut(&dest).unwrap();
-            c.founder = PlayerId(1);
-            c.is_capital = false;
-            c.original_capital = false;
-            c.population = 1;
-            c.resistance = 0;
-            c.disposition = CityDisposition::Pending;
-        }
-        let plane = s.alloc_unit_id();
-        s.aircraft.push(Aircraft {
-            id: plane,
-            kind: UnitKind::Fighter,
-            city: home,
-            hp: 100,
-            xp: 0,
-            promotions: Vec::new(),
-            name: None,
-            record: Default::default(),
-        });
-        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        city(&mut s, 1, hex(10, 6));
+        let dest = city(&mut s, 1, hex(6, 2));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        let c = s.cities.get_mut(&dest).unwrap();
+        c.resistance = 0;
+        c.population = 3;
+        assert_eq!(c.occupied_from, Some(PlayerId(1)));
+        legatum_core::rules::air::base_new(&mut s, home, UnitKind::Fighter);
+        let plane = s.aircraft[0].id;
         legatum_core::visibility::update_explored(&mut s);
-
         let view = player_view(&s, p0);
-
-        // 1. Unanswered Pending (defaults to Occupied) and explicit Occupy both block rebasing.
-        for (label, plan_orders) in [
-            ("Unanswered Pending -> Occupied", vec![]),
-            (
-                "Explicit Occupy",
-                vec![Order::SetCityDisposition {
-                    city: dest,
-                    disposition: CityDispositionChoice::Occupy,
-                }],
-            ),
-        ] {
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            assert!(!opt.available, "{label}: expected unavailable, got {opt:?}");
-            assert!(
-                opt.blocker
-                    .as_deref()
-                    .is_some_and(|b| b.contains("occupied outpost")),
-                "{label}: expected occupied-outpost blocker, got {:?}",
-                opt.blocker
-            );
-            let mut turn_orders = plan_orders;
-            turn_orders.push(Order::Rebase { plane, to: dest });
-            assert!(
-                !validate_orders(&s, p0, &turn_orders).is_empty(),
-                "{label}: core validate_orders should reject rebase into outpost"
-            );
-        }
-
-        // 2. SetCityDisposition(Raze) on pop-1 outpost blocks rebasing as final-turn raze.
-        let raze_orders = vec![Order::SetCityDisposition {
-            city: dest,
-            disposition: CityDispositionChoice::Raze,
-        }];
-        let opt_raze = rebase_options(&view, home, &raze_orders)
-            .into_iter()
-            .find(|o| o.city == dest)
-            .unwrap();
-        assert!(!opt_raze.available, "Raze pop-1 should block rebase");
-        assert!(
-            opt_raze
+        let options = rebase_options(&view, home, &[]);
+        let option = options.iter().find(|o| o.city == dest).unwrap();
+        assert_eq!(
+            option
                 .blocker
                 .as_deref()
-                .is_some_and(|b| b.contains("is razed this turn")),
-            "Raze pop-1 blocker mismatch: {:?}",
-            opt_raze.blocker
+                .map(|b| b.ends_with("cannot base incoming aircraft")),
+            Some(true),
+            "{option:?}"
         );
-        let mut raze_turn = raze_orders.clone();
-        raze_turn.push(Order::Rebase { plane, to: dest });
-        assert!(
-            !validate_orders(&s, p0, &raze_turn).is_empty(),
-            "core validate_orders should reject rebase into pop-1 city set to Raze"
-        );
-        assert!(
-            legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &raze_turn)
-                .is_empty(),
-            "rejected rebase into pop-1 razing city leaves plane at home"
-        );
-
-        // 3. SetCityDisposition(Annex) unlocks rebasing cleanly in both client and core.
-        let annex_orders = vec![Order::SetCityDisposition {
-            city: dest,
-            disposition: CityDispositionChoice::Annex,
-        }];
-        let opt_annex = rebase_options(&view, home, &annex_orders)
-            .into_iter()
-            .find(|o| o.city == dest)
-            .unwrap();
-        assert!(
-            opt_annex.available,
-            "Annexed city should allow rebase, got {opt_annex:?}"
-        );
-        let mut annex_turn = annex_orders;
-        annex_turn.push(Order::Rebase { plane, to: dest });
-        assert!(
-            validate_orders(&s, p0, &annex_turn).is_empty(),
-            "core validate_orders should allow Annex + Rebase"
-        );
-        let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, annex_turn)]));
-        assert!(next.cities.contains_key(&dest));
-        assert!(
-            next.aircraft
-                .iter()
-                .any(|a| a.id == plane && a.city == dest),
-            "plane should rebase safely into newly Annexed city"
-        );
+        let turn = [Order::Rebase { plane, to: dest }];
+        assert_eq!(validate_orders(&s, p0, &turn).len(), 1);
     }
 
-    /// R16 Finding 2: Disbanding the sole garrison of an `Occupied` outpost suppresses that
-    /// outpost's strategic deposits (`resources::deposits_only` / `provinces::deposit_suppressed_by_occupation`),
-    /// which cuts Oil supply (and `Machines` supply under Industry), blocking `EarlyTank` so the
-    /// banked Settler completes and destroys the razing destination and rebased Fighter. Keeping
-    /// the guard or annexing the outpost after disband restores Oil and saves the Fighter. Holds
-    /// with both Industry on and Industry off (Provinces on).
+    /// Under Provinces + Industry a governor fills its idle city BEFORE the core takes Phase 6
+    /// yields and matches Factory road corridors. The governor's Workshop draws `dest`'s
+    /// Production, so `dest` can't finish its Settler and survives. Without the road, or with the
+    /// player's own project there, nothing is drawn: `dest` and the Fighter are lost.
     #[test]
-    fn rebase_options_accounts_for_outpost_garrison_loss_and_annexation_r16() {
-        use crate::tests::{city, game_with, hex, unit};
-        use legatum_core::diplomacy::RelationState;
-        use legatum_core::provinces::{CityDisposition, CityDispositionChoice};
-        use legatum_core::resources::Resource;
-        use legatum_core::state::{Aircraft, BankedProduction};
-        use legatum_core::types::{BuildingKind, ImprovementKind};
-        use legatum_core::validation::check_state;
-        use legatum_core::{
-            Faction, ProductionItem, Terrain, player_view, resolve_turn, validate_orders,
-        };
-        use std::collections::BTreeMap;
-
-        let settler = ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        };
-        let spearman = ProductionItem::Unit {
-            unit: UnitKind::Spearman,
-        };
-        let early_tank = ProductionItem::Unit {
-            unit: UnitKind::EarlyTank,
-        };
-        let hill = hex(6, 2);
-        let desert = hex(10, 2);
-        let mine = ProductionItem::Improvement {
-            improvement: ImprovementKind::Mine,
-            tile: hill,
-        };
-        let p0 = PlayerId(0);
-
-        for industry_on in [true, false] {
-            for (label, disband_guard, annex_outpost, expect_safe) in [
-                (
-                    "Disband sole outpost guard -> Oil suppressed -> EarlyTank skipped -> dest razes",
-                    true,
-                    false,
-                    false,
-                ),
-                (
-                    "Keep outpost guard -> Oil active -> EarlyTank starts -> safe",
-                    false,
-                    false,
-                    true,
-                ),
-                (
-                    "Disband guard + Annex outpost -> Oil restored once -> EarlyTank starts -> safe",
-                    true,
-                    true,
-                    true,
-                ),
-            ] {
-                let mut s = game_with(
-                    &[0, 1],
-                    &[Faction::Russia, Faction::Rome],
-                    RelationState::Peace,
-                );
-                s.setup.rule_experiments.provinces = true;
-                if industry_on {
-                    s.setup.industry = true;
-                    legatum_core::industry::rules(&mut s.setup.rule_experiments);
-                }
-                for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
-                    s.player_mut(p0).techs.insert(t.id);
-                }
-                s.player_mut(p0).gold = 5000;
-
-                let _enemy_cap = city(&mut s, 1, hex(10, 8));
-                let home = city(&mut s, 0, hex(2, 2));
-                let dest = city(&mut s, 1, hex(8, 2));
-                legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-                let outpost = city(&mut s, 1, hex(2, 7));
-                legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
-                // Under #3378, active resource leases require a commercial road connecting P0 and P1.
-                legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 8)]);
-                for i in 0..s.map.len() {
-                    if s.map.tiles[i].is_road() {
-                        s.player_mut(p0).explored.set(i);
-                    }
-                }
-
-                // Iron & Coal in home; the ONLY improved Oil lies in the Occupied outpost at (3,7).
-                for (at, res) in [(hex(1, 2), Resource::Iron), (hex(2, 1), Resource::Coal)] {
-                    let t = s.map.get_mut(at).unwrap();
-                    t.owner = Some(p0);
-                    t.city = Some(home);
-                    t.resource = Some(res);
-                    t.improved = true;
-                }
-                {
-                    let t = s.map.get_mut(hex(3, 7)).unwrap();
-                    t.owner = Some(p0);
-                    t.city = Some(outpost);
-                    t.resource = Some(Resource::Oil);
-                    t.improved = true;
-                }
-                for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
-                    let t = s.map.get_mut(at).unwrap();
-                    t.terrain = terrain;
-                    t.owner = Some(p0);
-                    t.city = Some(dest);
-                }
-                let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
-                assert_eq!(settler_cost, 153);
-                {
-                    let h = s.cities.get_mut(&home).unwrap();
-                    h.population = 4;
-                    h.food_stored = 5;
-                    h.producing = None;
-                    h.production_queue.clear();
-                    h.buildings.insert(BuildingKind::Factory);
-                }
-                {
-                    let o = s.cities.get_mut(&outpost).unwrap();
-                    o.resistance = 0;
-                    o.occupied_from = None;
-                    o.disposition = CityDisposition::Occupied;
-                    o.producing = None;
-                    o.production_queue.clear();
-                }
-                {
-                    let c = s.cities.get_mut(&dest).unwrap();
-                    c.resistance = 0;
-                    c.occupied_from = None;
-                    c.disposition = CityDisposition::Annexed;
-                    c.population = 3;
-                    c.razing = true;
-                    c.tiles_claimed = 2;
-                    c.grown_tiles = vec![desert, hill];
-                    c.buildings.insert(BuildingKind::Factory);
-                    c.producing = Some(mine);
-                    c.production_stored = 0;
-                    c.production_queue = vec![early_tank, settler];
-                    c.production_banked.push(BankedProduction {
-                        item: settler,
-                        progress: settler_cost - 1,
-                    });
-                }
-                let guard = unit(&mut s, 0, UnitKind::Spearman, hex(2, 7));
-                let plane = s.alloc_unit_id();
-                s.aircraft.push(Aircraft {
-                    id: plane,
-                    kind: UnitKind::Fighter,
-                    city: home,
-                    hp: 100,
-                    xp: 0,
-                    promotions: Vec::new(),
-                    name: None,
-                    record: Default::default(),
-                });
-                legatum_core::resources::update_supply(&mut s, &mut Vec::new());
-                legatum_core::visibility::update_explored(&mut s);
-                check_state(&s).expect("R16 Finding 2 fixture must satisfy check_state");
-
-                let view = player_view(&s, p0);
-                let mut plan_orders = Vec::new();
-                if disband_guard {
-                    plan_orders.push(Order::DisbandUnit { unit: guard });
-                }
-                if annex_outpost {
-                    plan_orders.push(Order::SetCityDisposition {
-                        city: outpost,
-                        disposition: CityDispositionChoice::Annex,
-                    });
-                }
-                plan_orders.push(Order::BuyItem {
-                    city: dest,
-                    item: spearman,
-                });
-                let mut turn_orders = plan_orders.clone();
-                turn_orders.push(Order::Rebase { plane, to: dest });
-
-                let errs = validate_orders(&s, p0, &turn_orders);
-                assert!(
-                    errs.is_empty(),
-                    "industry={industry_on} {label}: validate_orders = {errs:?}"
-                );
-
-                let opt = rebase_options(&view, home, &plan_orders)
-                    .into_iter()
-                    .find(|o| o.city == dest)
-                    .unwrap();
-                let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-                    &s,
-                    p0,
-                    dest,
-                    &turn_orders,
-                );
-                let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
-                let survived =
-                    next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
-
-                assert_eq!(
-                    opt.available, expect_safe,
-                    "industry={industry_on} {label}: picker={opt:?}"
-                );
-                assert_eq!(
-                    projected_lost.is_empty(),
-                    expect_safe,
-                    "industry={industry_on} {label}: core projected_lost={projected_lost:?}"
-                );
-                assert_eq!(
-                    survived, expect_safe,
-                    "industry={industry_on} {label}: actual resolution survival"
-                );
-            }
-        }
-    }
-
-    /// R16 Finding 3: Under Provinces + Industry, core schedules idle province member builds
-    /// (`provinces::schedule_member_builds_except`) BEFORE taking Phase 6 yields and matching
-    /// Factory road corridors. When home (Seat on `Industrialize`) schedules an idle connected
-    /// member's `Workshop`, `dest` exports its Production and survives; removing the road, setting
-    /// manual override, or issuing an explicit manual skip (`SetProductionQueue([])`) prevents
-    /// scheduling/export and destroys `dest` and the Fighter.
-    #[test]
-    fn rebase_options_accounts_for_province_scheduled_corridor_recipient_r16() {
+    fn rebase_options_accounts_for_a_governors_corridor_recipient() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
-        use legatum_core::provinces::{CityDisposition, ProvinceProgramme};
+        use legatum_core::provinces::Province;
         use legatum_core::resources::Resource;
         use legatum_core::state::{Aircraft, BankedProduction};
         use legatum_core::types::BuildingKind;
@@ -6448,35 +6132,10 @@ mod tests {
         };
         let p0 = PlayerId(0);
 
-        for (label, with_road, manual_override, manual_skip, expect_safe) in [
-            (
-                "Road + Province Industrialize schedules recipient Workshop -> dest exports -> safe",
-                true,
-                false,
-                false,
-                true,
-            ),
-            (
-                "No road -> no corridor export -> dest completes Settler and razes",
-                false,
-                false,
-                false,
-                false,
-            ),
-            (
-                "Road + recipient manual override -> no Workshop scheduled -> dest razes",
-                true,
-                true,
-                false,
-                false,
-            ),
-            (
-                "Road + recipient manual skip (empty queue) -> no Workshop scheduled -> dest razes",
-                true,
-                false,
-                true,
-                false,
-            ),
+        for (label, with_road, own_project, expect_safe) in [
+            ("road and governor", true, false, true),
+            ("no road", false, false, false),
+            ("road, but the player's own project", true, true, false),
         ] {
             let mut s = game_with(
                 &[0, 1],
@@ -6517,24 +6176,20 @@ mod tests {
                 h.buildings.insert(BuildingKind::Factory);
                 h.buildings.insert(BuildingKind::Roadworks);
             }
-            legatum_core::provinces::on_building_completed(
-                &mut s,
-                home,
-                BuildingKind::Roadworks,
-                &mut Vec::new(),
-            );
-            assert!(
-                s.cities[&home].province_seat,
-                "{label}: home must become provincial Seat"
-            );
-            s.cities.get_mut(&home).unwrap().province_programme =
-                Some(ProvinceProgramme::Industrialize);
+            let own = &mut s.player_mut(p0).provinces;
+            own.hand_run = vec![home, dest];
+            own.next_id = 1;
+            own.provinces = vec![Province {
+                id: 0,
+                name: "Siberia".into(),
+                focus: legatum_core::ProvinceFocus::Industry,
+                cities: vec![recip],
+            }];
 
             {
                 let c = s.cities.get_mut(&dest).unwrap();
                 c.resistance = 0;
                 c.occupied_from = None;
-                c.disposition = CityDisposition::Annexed;
                 c.population = 2;
                 c.razing = true;
                 c.buildings.insert(BuildingKind::Factory);
@@ -6572,17 +6227,20 @@ mod tests {
             check_state(&s).expect("R16 Finding 3 fixture must satisfy check_state");
 
             let view = player_view(&s, p0);
+            let next = view.cities.iter().find(|c| c.id == recip).unwrap();
+            let next = next.detail.as_ref().unwrap().governor_next;
+            assert!(
+                matches!(next, Some(ProductionItem::Building { building })
+                    if legatum_core::industry::is_corridor_building(building)),
+                "{label}: {next:?}"
+            );
             let mut plan_orders = Vec::new();
-            if manual_override {
-                plan_orders.push(Order::SetCityProvinceOverride {
+            if own_project {
+                plan_orders.push(Order::SetProduction {
                     city: recip,
-                    manual: true,
-                });
-            }
-            if manual_skip {
-                plan_orders.push(Order::SetProductionQueue {
-                    city: recip,
-                    queue: Vec::new(),
+                    item: ProductionItem::Project {
+                        project: legatum_core::IndustryProject::Gold,
+                    },
                 });
             }
             let mut turn_orders = plan_orders.clone();
@@ -6923,258 +6581,6 @@ mod tests {
         }
     }
 
-    /// R17 Finding 2: Annexing an unguarded Oil outpost restores its 3-Oil deposit, which resumes
-    /// active outgoing Oil leases (`resources::capped_outgoing_exports`). With a 2-Oil lease, only
-    /// 1 Oil remains for the existing Fighter so Early Tank cannot start and the banked Settler
-    /// destroys the razing destination and rebased Fighter. With a 1-Oil lease, 2 Oil remains so
-    /// Early Tank starts and the Fighter survives. Holds with both Industry on and Industry off.
-    #[test]
-    fn rebase_options_accounts_for_capped_exports_on_outpost_annex_r17() {
-        use crate::tests::{city, game_with, hex, unit};
-        use legatum_core::diplomacy::{ActiveResourceDeal, RelationState};
-        use legatum_core::provinces::{CityDisposition, CityDispositionChoice};
-        use legatum_core::resources::Resource;
-        use legatum_core::state::{Aircraft, BankedProduction};
-        use legatum_core::types::{BuildingKind, ImprovementKind};
-        use legatum_core::validation::check_state;
-        use legatum_core::{
-            Faction, ProductionItem, Terrain, player_view, resolve_turn, validate_orders,
-        };
-        use std::collections::BTreeMap;
-
-        let settler = ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        };
-        let spearman = ProductionItem::Unit {
-            unit: UnitKind::Spearman,
-        };
-        let early_tank = ProductionItem::Unit {
-            unit: UnitKind::EarlyTank,
-        };
-        let hill = hex(6, 2);
-        let desert = hex(10, 2);
-        let mine = ProductionItem::Improvement {
-            improvement: ImprovementKind::Mine,
-            tile: hill,
-        };
-        let p0 = PlayerId(0);
-        let p1 = PlayerId(1);
-
-        for industry_on in [true, false] {
-            for (label, lease_oil, expect_safe) in [
-                (
-                    "2-Oil lease resumes on Annex -> 1 Oil left -> EarlyTank blocked -> dest razes",
-                    2,
-                    false,
-                ),
-                (
-                    "1-Oil lease control -> 2 Oil left -> EarlyTank starts -> safe",
-                    1,
-                    true,
-                ),
-            ] {
-                let mut s = game_with(
-                    &[0, 1],
-                    &[Faction::Russia, Faction::Rome],
-                    RelationState::Peace,
-                );
-                s.setup.deals = true;
-                s.setup.rule_experiments.provinces = true;
-                if industry_on {
-                    s.setup.industry = true;
-                    legatum_core::industry::rules(&mut s.setup.rule_experiments);
-                }
-                for p in [p0, p1] {
-                    for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
-                        s.player_mut(p).techs.insert(t.id);
-                    }
-                }
-                s.player_mut(p0).gold = 5000;
-                s.diplomacy
-                    .as_mut()
-                    .unwrap()
-                    .resource_deals
-                    .push(ActiveResourceDeal {
-                        from: p0,
-                        to: p1,
-                        resource: Resource::Oil,
-                        amount: lease_oil,
-                        turns_left: 10,
-                    });
-
-                let _enemy_cap = city(&mut s, 1, hex(10, 8));
-                let home = city(&mut s, 0, hex(2, 2));
-                let dest = city(&mut s, 1, hex(8, 2));
-                legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-                let outpost = city(&mut s, 1, hex(2, 7));
-                legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
-                // Under #3378, active resource leases require a commercial road connecting P0 and P1.
-                legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 8)]);
-                for i in 0..s.map.len() {
-                    if s.map.tiles[i].is_road() {
-                        s.player_mut(p0).explored.set(i);
-                    }
-                }
-
-                for (at, res) in [(hex(1, 2), Resource::Iron), (hex(2, 1), Resource::Coal)] {
-                    let t = s.map.get_mut(at).unwrap();
-                    t.owner = Some(p0);
-                    t.city = Some(home);
-                    t.resource = Some(res);
-                    t.improved = true;
-                }
-                {
-                    let t = s.map.get_mut(hex(3, 7)).unwrap();
-                    t.owner = Some(p0);
-                    t.city = Some(outpost);
-                    t.resource = Some(Resource::Oil);
-                    t.improved = true;
-                }
-                for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
-                    let t = s.map.get_mut(at).unwrap();
-                    t.terrain = terrain;
-                    t.owner = Some(p0);
-                    t.city = Some(dest);
-                }
-                let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
-                assert_eq!(settler_cost, 153);
-                {
-                    let h = s.cities.get_mut(&home).unwrap();
-                    h.population = 4;
-                    h.food_stored = 5;
-                    h.producing = None;
-                    h.production_queue.clear();
-                    h.buildings.insert(BuildingKind::Factory);
-                }
-                {
-                    let o = s.cities.get_mut(&outpost).unwrap();
-                    o.resistance = 0;
-                    o.occupied_from = None;
-                    o.disposition = CityDisposition::Occupied;
-                    o.producing = None;
-                    o.production_queue.clear();
-                }
-                {
-                    let c = s.cities.get_mut(&dest).unwrap();
-                    c.resistance = 0;
-                    c.occupied_from = None;
-                    c.disposition = CityDisposition::Annexed;
-                    c.population = 3;
-                    c.razing = false;
-                    c.food_stored = 4;
-                    c.tiles_claimed = 2;
-                    c.grown_tiles = vec![desert, hill];
-                    c.buildings.insert(BuildingKind::Factory);
-                    c.producing = Some(mine);
-                    c.production_stored = 0;
-                    c.production_queue = vec![early_tank, settler];
-                    c.production_banked.push(BankedProduction {
-                        item: settler,
-                        progress: settler_cost - 1,
-                    });
-                }
-                let guard = unit(&mut s, 0, UnitKind::Spearman, hex(2, 7));
-                let plane = s.alloc_unit_id();
-                s.aircraft.push(Aircraft {
-                    id: plane,
-                    kind: UnitKind::Fighter,
-                    city: home,
-                    hp: 100,
-                    xp: 0,
-                    promotions: Vec::new(),
-                    name: None,
-                    record: Default::default(),
-                });
-                legatum_core::resources::update_supply(&mut s, &mut Vec::new());
-                legatum_core::visibility::update_explored(&mut s);
-                check_state(&s).expect("R17 Finding 2 pre-turn fixture must satisfy check_state");
-
-                // Resolve one turn with only the guard disband so the lease stays active (9 turns
-                // left) and delivers 0 Oil while the outpost is unguarded.
-                let disband_orders = vec![Order::DisbandUnit { unit: guard }];
-                assert!(
-                    validate_orders(&s, p0, &disband_orders).is_empty(),
-                    "industry={industry_on} {label}: pre-turn disband invalid"
-                );
-                let (s, _) = resolve_turn(&s, &BTreeMap::from([(p0, disband_orders)]));
-                check_state(&s).expect("R17 Finding 2 post-disband state must satisfy check_state");
-                let deals = &s.diplomacy.as_ref().unwrap().resource_deals;
-                assert_eq!(deals.len(), 1);
-                assert_eq!(deals[0].turns_left, 9);
-                assert!(
-                    legatum_core::resources::effective_resource_transfers(&s).is_empty(),
-                    "industry={industry_on} {label}: unguarded outpost should suppress exports to 0"
-                );
-
-                let view = player_view(&s, p0);
-                let plan_orders = vec![
-                    Order::Raze {
-                        city: dest,
-                        razing: true,
-                    },
-                    Order::SetCityDisposition {
-                        city: outpost,
-                        disposition: CityDispositionChoice::Annex,
-                    },
-                    Order::BuyItem {
-                        city: dest,
-                        item: spearman,
-                    },
-                ];
-                let mut turn_orders = plan_orders.clone();
-                turn_orders.push(Order::Rebase { plane, to: dest });
-
-                let errs = validate_orders(&s, p0, &turn_orders);
-                assert!(
-                    errs.is_empty(),
-                    "industry={industry_on} {label}: validate_orders = {errs:?}"
-                );
-
-                let opt = rebase_options(&view, home, &plan_orders)
-                    .into_iter()
-                    .find(|o| o.city == dest)
-                    .unwrap();
-                let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-                    &s,
-                    p0,
-                    dest,
-                    &turn_orders,
-                );
-                let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
-                let survived =
-                    next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
-
-                assert_eq!(
-                    opt.available, expect_safe,
-                    "industry={industry_on} {label}: picker={opt:?}"
-                );
-                if !expect_safe {
-                    assert_eq!(
-                        projected_lost,
-                        vec![plane],
-                        "industry={industry_on} {label}: core projected_lost"
-                    );
-                    assert!(
-                        opt.blocker
-                            .as_deref()
-                            .is_some_and(|b| b.contains("is razed this turn")),
-                        "industry={industry_on} {label}: expected raze blocker, got {:?}",
-                        opt.blocker
-                    );
-                } else {
-                    assert!(
-                        projected_lost.is_empty(),
-                        "industry={industry_on} {label}: core projected_lost={projected_lost:?}"
-                    );
-                }
-                assert_eq!(
-                    survived, expect_safe,
-                    "industry={industry_on} {label}: actual resolution survival"
-                );
-            }
-        }
-    }
-
     /// #3378 surplus Food sharing + fog-of-war parity:
     /// - `feeder` (`CityId > dest`, `industry` OFF) shares surplus Food over an explored road with
     ///   `earlier` (`CityId < dest`), pushing `earlier` from pop 1 -> 2 so `earlier` completes a
@@ -7403,7 +6809,7 @@ mod tests {
     }
 
     /// #3378 road-gated resource lease parity + fog-of-war:
-    /// - Case A: Disconnected outgoing Oil lease delivers 0 even after annexing an Oil outpost,
+    /// - Case A: Disconnected outgoing Oil lease delivers 0 from a captured Oil city,
     ///   so `SimSupply` keeps all 3 Oil, `EarlyTank` starts, and `dest` survives.
     /// - Case B: Razing P0's sole commercial road endpoint (`dest`) disconnects P0's active Oil
     ///   import lease from P1, dropping Oil to 0 so `EarlyTank` is supply-blocked and `dest`
@@ -7416,7 +6822,6 @@ mod tests {
     fn rebase_options_and_projected_raze_account_for_road_gated_leases_and_fog_3378() {
         use crate::tests::{city, game_with, hex, unit};
         use legatum_core::diplomacy::{ActiveResourceDeal, RelationState};
-        use legatum_core::provinces::{CityDisposition, CityDispositionChoice};
         use legatum_core::resources::Resource;
         use legatum_core::state::{Aircraft, BankedProduction};
         use legatum_core::types::{BuildingKind, ImprovementKind};
@@ -7438,7 +6843,7 @@ mod tests {
             unit: UnitKind::EarlyTank,
         };
 
-        // --- Case A: Disconnected outgoing 2-Oil lease stays suspended on outpost Annex ---
+        // --- Case A: Disconnected outgoing 2-Oil lease stays suspended ---
         {
             let hill = hex(6, 2);
             let desert = hex(10, 2);
@@ -7452,7 +6857,6 @@ mod tests {
                 RelationState::Peace,
             );
             s.setup.deals = true;
-            s.setup.rule_experiments.provinces = true;
             for p in [p0, p1] {
                 for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
                     s.player_mut(p).techs.insert(t.id);
@@ -7495,13 +6899,11 @@ mod tests {
                 let o = s.cities.get_mut(&outpost).unwrap();
                 o.resistance = 0;
                 o.occupied_from = None;
-                o.disposition = CityDisposition::Occupied;
             }
             {
                 let c = s.cities.get_mut(&dest).unwrap();
                 c.resistance = 0;
                 c.occupied_from = None;
-                c.disposition = CityDisposition::Annexed;
                 c.population = 3;
                 c.tiles_claimed = 2;
                 c.grown_tiles = vec![desert, hill];
@@ -7531,10 +6933,6 @@ mod tests {
                 Order::Raze {
                     city: dest,
                     razing: true,
-                },
-                Order::SetCityDisposition {
-                    city: outpost,
-                    disposition: CityDispositionChoice::Annex,
                 },
                 Order::BuyItem {
                     city: dest,
@@ -8040,8 +7438,8 @@ mod tests {
         }
     }
 
-    /// R18: Reconnecting a suspended incoming strategic-resource lease (via outpost `Annex` or
-    /// stopping a raze) has unknown supplier capacity whenever `spare_supply == 0`:
+    /// R18: Reconnecting a suspended incoming strategic-resource lease (by stopping
+    /// a raze) has unknown supplier capacity whenever `spare_supply == 0`:
     /// - Reproducer: intact Oil (3) saves `dest`, pillaged Oil (2) razes `dest` + Fighter ->
     ///   picker must return `available: false` with resumed-import wording (not "free technology").
     /// - Definite controls: own Oil covering demand -> `available: true`; proven full via
@@ -8053,7 +7451,6 @@ mod tests {
     fn rebase_options_treats_reconnected_suspended_import_as_uncertain_r18() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::{ActiveResourceDeal, RelationState};
-        use legatum_core::provinces::{CityDisposition, CityDispositionChoice};
         use legatum_core::resources::Resource;
         use legatum_core::state::{Aircraft, BankedProduction};
         use legatum_core::types::{ImprovementKind, Terrain};
@@ -8073,153 +7470,134 @@ mod tests {
             unit: UnitKind::EarlyTank,
         };
 
-        let build_r18 = |oil_pillaged: bool,
-                         p0_own_oil: bool,
-                         p1_extra_oil: bool,
-                         home_fighters: usize,
-                         reconnect_via_stop_raze: bool| {
-            let hill = hex(6, 2);
-            let desert = hex(10, 2);
-            let mine = ProductionItem::Improvement {
-                improvement: ImprovementKind::Mine,
-                tile: hill,
-            };
-            let mut s = game_with(
-                &[0, 1],
-                &[Faction::Russia, Faction::Rome],
-                RelationState::Peace,
-            );
-            s.setup.deals = true;
-            s.setup.rule_experiments.provinces = true;
-            let t0 = s.team_of(p0);
-            let t1 = s.team_of(p1);
-            s.diplomacy.as_mut().unwrap().meet(t0, t1);
-            for p in [p0, p1] {
-                for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
-                    s.player_mut(p).techs.insert(t.id);
+        let build_r18 =
+            |oil_pillaged: bool, p0_own_oil: bool, p1_extra_oil: bool, home_fighters: usize| {
+                let hill = hex(6, 2);
+                let desert = hex(10, 2);
+                let mine = ProductionItem::Improvement {
+                    improvement: ImprovementKind::Mine,
+                    tile: hill,
+                };
+                let mut s = game_with(
+                    &[0, 1],
+                    &[Faction::Russia, Faction::Rome],
+                    RelationState::Peace,
+                );
+                s.setup.deals = true;
+                let t0 = s.team_of(p0);
+                let t1 = s.team_of(p1);
+                s.diplomacy.as_mut().unwrap().meet(t0, t1);
+                for p in [p0, p1] {
+                    for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                        s.player_mut(p).techs.insert(t.id);
+                    }
                 }
-            }
-            s.player_mut(p0).gold = 5000;
-            s.diplomacy
-                .as_mut()
-                .unwrap()
-                .resource_deals
-                .push(ActiveResourceDeal {
-                    from: p1,
-                    to: p0,
-                    resource: Resource::Oil,
-                    amount: 3,
-                    turns_left: 10,
-                });
-            let p1_cap = city(&mut s, 1, hex(10, 8));
-            let home = city(&mut s, 0, hex(2, 2));
-            let dest = city(&mut s, 1, hex(8, 2));
-            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-            let outpost = city(&mut s, 1, hex(2, 7));
-            legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+                s.player_mut(p0).gold = 5000;
+                s.diplomacy
+                    .as_mut()
+                    .unwrap()
+                    .resource_deals
+                    .push(ActiveResourceDeal {
+                        from: p1,
+                        to: p0,
+                        resource: Resource::Oil,
+                        amount: 3,
+                        turns_left: 10,
+                    });
+                let p1_cap = city(&mut s, 1, hex(10, 8));
+                let home = city(&mut s, 0, hex(2, 2));
+                let dest = city(&mut s, 1, hex(8, 2));
+                legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+                let outpost = city(&mut s, 1, hex(2, 7));
+                legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
 
-            // Connect only `outpost` (2,7) to `p1_cap` (10,8); leave `home` and `dest` off-road.
-            assert!(legatum_core::roads::connect(&mut s.map, hex(2, 7), &[hex(10, 8)]) > 0);
-            {
-                let t = s.map.get_mut(hex(11, 8)).unwrap();
-                t.owner = Some(p1);
-                t.city = Some(p1_cap);
-                t.resource = Some(Resource::Oil);
-                t.improved = true;
-                t.pillaged = oil_pillaged;
-            }
-            if p1_extra_oil {
-                let t = s.map.get_mut(hex(10, 9)).unwrap();
-                t.owner = Some(p1);
-                t.city = Some(p1_cap);
-                t.resource = Some(Resource::Oil);
-                t.improved = true;
-            }
-            if p0_own_oil {
-                let t = s.map.get_mut(hex(1, 2)).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(home);
-                t.resource = Some(Resource::Oil);
-                t.improved = true;
-            }
-            for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
-                let t = s.map.get_mut(at).unwrap();
-                t.terrain = terrain;
-                t.owner = Some(p0);
-                t.city = Some(dest);
-            }
-            let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
-            {
-                let o = s.cities.get_mut(&outpost).unwrap();
-                o.resistance = 0;
-                o.occupied_from = None;
-                if reconnect_via_stop_raze {
-                    o.disposition = CityDisposition::Annexed;
+                // Connect only `outpost` (2,7) to `p1_cap` (10,8); leave `home` and `dest` off-road.
+                assert!(legatum_core::roads::connect(&mut s.map, hex(2, 7), &[hex(10, 8)]) > 0);
+                {
+                    let t = s.map.get_mut(hex(11, 8)).unwrap();
+                    t.owner = Some(p1);
+                    t.city = Some(p1_cap);
+                    t.resource = Some(Resource::Oil);
+                    t.improved = true;
+                    t.pillaged = oil_pillaged;
+                }
+                if p1_extra_oil {
+                    let t = s.map.get_mut(hex(10, 9)).unwrap();
+                    t.owner = Some(p1);
+                    t.city = Some(p1_cap);
+                    t.resource = Some(Resource::Oil);
+                    t.improved = true;
+                }
+                if p0_own_oil {
+                    let t = s.map.get_mut(hex(1, 2)).unwrap();
+                    t.owner = Some(p0);
+                    t.city = Some(home);
+                    t.resource = Some(Resource::Oil);
+                    t.improved = true;
+                }
+                for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+                    let t = s.map.get_mut(at).unwrap();
+                    t.terrain = terrain;
+                    t.owner = Some(p0);
+                    t.city = Some(dest);
+                }
+                let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
+                {
+                    let o = s.cities.get_mut(&outpost).unwrap();
+                    o.resistance = 0;
+                    o.occupied_from = None;
                     o.razing = true;
                     o.population = 3;
-                } else {
-                    o.disposition = CityDisposition::Occupied;
                 }
-            }
-            {
-                let c = s.cities.get_mut(&dest).unwrap();
-                c.resistance = 0;
-                c.occupied_from = None;
-                c.disposition = CityDisposition::Annexed;
-                c.population = 3;
-                c.tiles_claimed = 2;
-                c.grown_tiles = vec![desert, hill];
-                c.producing = Some(mine);
-                c.production_queue = vec![early_tank, settler];
-                c.production_banked.push(BankedProduction {
-                    item: settler,
-                    progress: settler_cost - 1,
-                });
-            }
-            let mut planes = Vec::new();
-            for _ in 0..home_fighters {
-                let id = s.alloc_unit_id();
-                s.aircraft.push(Aircraft {
-                    id,
-                    kind: UnitKind::Fighter,
-                    city: home,
-                    hp: 100,
-                    xp: 0,
-                    promotions: Vec::new(),
-                    name: None,
-                    record: Default::default(),
-                });
-                planes.push(id);
-            }
-            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
-            legatum_core::visibility::update_explored(&mut s);
-            for i in 0..s.map.len() {
-                if s.map.tiles[i].is_road() {
-                    s.player_mut(p0).explored.set(i);
+                {
+                    let c = s.cities.get_mut(&dest).unwrap();
+                    c.resistance = 0;
+                    c.occupied_from = None;
+                    c.population = 3;
+                    c.tiles_claimed = 2;
+                    c.grown_tiles = vec![desert, hill];
+                    c.producing = Some(mine);
+                    c.production_queue = vec![early_tank, settler];
+                    c.production_banked.push(BankedProduction {
+                        item: settler,
+                        progress: settler_cost - 1,
+                    });
                 }
-            }
-            check_state(&s).expect("R18 fixture must satisfy check_state");
-            (s, home, dest, outpost, planes[0])
-        };
+                let mut planes = Vec::new();
+                for _ in 0..home_fighters {
+                    let id = s.alloc_unit_id();
+                    s.aircraft.push(Aircraft {
+                        id,
+                        kind: UnitKind::Fighter,
+                        city: home,
+                        hp: 100,
+                        xp: 0,
+                        promotions: Vec::new(),
+                        name: None,
+                        record: Default::default(),
+                    });
+                    planes.push(id);
+                }
+                legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+                legatum_core::visibility::update_explored(&mut s);
+                for i in 0..s.map.len() {
+                    if s.map.tiles[i].is_road() {
+                        s.player_mut(p0).explored.set(i);
+                    }
+                }
+                check_state(&s).expect("R18 fixture must satisfy check_state");
+                (s, home, dest, outpost, planes[0])
+            };
 
-        // 1. Exact R18 reproducer: intact Oil vs pillaged Oil (via Annex, and via Stop Raze).
-        for (label, oil_pillaged, via_stop_raze, expect_resolved_safe) in [
-            ("R18 Annex intact Oil", false, false, true),
-            ("R18 Annex pillaged Oil", true, false, false),
-            ("R18 Stop Raze pillaged Oil", true, true, false),
+        // 1. Exact R18 reproducer: intact Oil vs pillaged Oil.
+        for (label, oil_pillaged, expect_resolved_safe) in [
+            ("R18 intact Oil", false, true),
+            ("R18 pillaged Oil", true, false),
         ] {
-            let (s, home, dest, outpost, plane) =
-                build_r18(oil_pillaged, false, false, 2, via_stop_raze);
-            let reconnect_order = if via_stop_raze {
-                Order::Raze {
-                    city: outpost,
-                    razing: false,
-                }
-            } else {
-                Order::SetCityDisposition {
-                    city: outpost,
-                    disposition: CityDispositionChoice::Annex,
-                }
+            let (s, home, dest, outpost, plane) = build_r18(oil_pillaged, false, false, 2);
+            let reconnect_order = Order::Raze {
+                city: outpost,
+                razing: false,
             };
             let plan_orders = vec![
                 Order::Raze {
@@ -8266,15 +7644,15 @@ mod tests {
         // 2. Definite controls:
         // (a) P0's own Oil already covers 2 Fighters + EarlyTank -> available: true.
         {
-            let (s, home, dest, outpost, plane) = build_r18(true, true, false, 2, false);
+            let (s, home, dest, outpost, plane) = build_r18(true, true, false, 2);
             let plan_orders = vec![
                 Order::Raze {
                     city: dest,
                     razing: true,
                 },
-                Order::SetCityDisposition {
+                Order::Raze {
                     city: outpost,
-                    disposition: CityDispositionChoice::Annex,
+                    razing: false,
                 },
                 Order::BuyItem {
                     city: dest,
@@ -8299,15 +7677,15 @@ mod tests {
 
         // (b) P1 has public spare Oil > 0 (proves full 3-Oil delivery) -> available: true.
         {
-            let (s, home, dest, outpost, plane) = build_r18(false, false, true, 2, false);
+            let (s, home, dest, outpost, plane) = build_r18(false, false, true, 2);
             let plan_orders = vec![
                 Order::Raze {
                     city: dest,
                     razing: true,
                 },
-                Order::SetCityDisposition {
+                Order::Raze {
                     city: outpost,
-                    disposition: CityDispositionChoice::Annex,
+                    razing: false,
                 },
                 Order::BuyItem {
                     city: dest,
@@ -8341,15 +7719,15 @@ mod tests {
 
         // (c) 4 Fighters at home: even full 3-Oil delivery leaves spare -1 < 1 -> definite Razed.
         {
-            let (s, home, dest, outpost, plane) = build_r18(false, false, false, 4, false);
+            let (s, home, dest, outpost, plane) = build_r18(false, false, false, 4);
             let plan_orders = vec![
                 Order::Raze {
                     city: dest,
                     razing: true,
                 },
-                Order::SetCityDisposition {
+                Order::Raze {
                     city: outpost,
-                    disposition: CityDispositionChoice::Annex,
+                    razing: false,
                 },
                 Order::BuyItem {
                     city: dest,
@@ -8385,7 +7763,7 @@ mod tests {
         // - d = 2 (intermediate, pillaged Oil): home starts EarlyTank (spare 0), dest CANNOT start
         //   EarlyTank -> dest completes Settler -> RAZES!
         {
-            let (mut s, home, dest, outpost, plane) = build_r18(true, false, false, 1, false);
+            let (mut s, home, dest, outpost, plane) = build_r18(true, false, false, 1);
             assert!(home < dest, "home must process before dest");
             let base_settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
             {
@@ -8412,9 +7790,9 @@ mod tests {
                     city: dest,
                     razing: true,
                 },
-                Order::SetCityDisposition {
+                Order::Raze {
                     city: outpost,
-                    disposition: CityDispositionChoice::Annex,
+                    razing: false,
                 },
                 Order::BuyItem {
                     city: dest,
@@ -8464,7 +7842,7 @@ mod tests {
         use legatum_core::state::Aircraft;
         use legatum_core::validation::check_state;
         use legatum_core::{Faction, ProductionItem, player_view, resolve_turn, validate_orders};
-        use std::collections::{BTreeMap, BTreeSet};
+        use std::collections::BTreeMap;
 
         let p0 = PlayerId(0);
         let settler = ProductionItem::Unit {
@@ -8486,8 +7864,8 @@ mod tests {
             let _enemy_cap = city(&mut s, 1, hex(10, 8));
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
-            // The mission asks for a town far from the capital.
-            let host = city(&mut s, 0, hex(2, 9));
+            // The mission asks for the capital.
+            let host = home;
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
 
             // Complete one mission of every Age before it, so the great deed's is unlocked.
@@ -8506,7 +7884,8 @@ mod tests {
                         done: Some(1),
                         scoring: true,
                         counts: vec![0; slot.mission(Faction::Egypt).deeds.len()],
-                        taken: BTreeSet::new(),
+                        targets: Vec::new(),
+                        travellers: Default::default(),
                         gifts: Default::default(),
                         done_in: None,
                         ran: None,
@@ -8849,7 +8228,7 @@ mod tests {
             BuildingKind, Faction, ProductionItem, TechId, player_view, resolve_turn,
             validate_orders,
         };
-        use std::collections::{BTreeMap, BTreeSet};
+        use std::collections::BTreeMap;
 
         let p0 = PlayerId(0);
         let settler = ProductionItem::Unit {
@@ -8904,7 +8283,8 @@ mod tests {
                     done: Some(1),
                     scoring: true,
                     counts: vec![0; prev.mission(Faction::India).deeds.len()],
-                    taken: BTreeSet::new(),
+                    targets: Vec::new(),
+                    travellers: Default::default(),
                     gifts: Default::default(),
                     done_in: None,
                     ran: None,

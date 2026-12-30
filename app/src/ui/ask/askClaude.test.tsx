@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_ASK_URL', 'https://ask.example/'); });
-import rules from '../../rules.generated.json';
+import { RULES as rules } from '../../data';
 import { resetSessionUi, useGame } from '../../store';
 import { citiesFixture } from '../../test/citiesFixture';
 import { viewFromFixture } from '../../test/fixtureEngine';
@@ -12,7 +12,6 @@ import { CommandBar, useCommandBar } from '../CommandBar';
 import { MAX_BYTES, requestFor, useAskClaude } from './askClaude';
 import { chatOf, NO_CHAT, useChat } from './askState';
 import { AskSettings } from './AskSettings';
-import { SettingsPage } from '../../mobile/pages/SettingsPage';
 
 const openMenu = vi.fn();
 
@@ -492,13 +491,10 @@ it('a no that full storage refuses still ends the saved yes', () => {
   expect(useAskClaude.getState().allowed).toBeNull();
 });
 
-it('says what is sent beside the switch, on a computer and a phone', () => {
-  for (const screenOf of [<AskSettings />, <SettingsPage onClose={vi.fn()} onAccount={vi.fn()} />]) {
-    const { container } = render(screenOf);
-    expect(container.textContent).toContain('Let Claude answer typed questions');
-    expect(container.textContent).toContain('In solo and online games, Anthropic gets your typed questions, the chat so far and game facts, including city names');
-    cleanup();
-  }
+it('says what is sent beside the switch', () => {
+  const { container } = render(<AskSettings />);
+  expect(container.textContent).toContain('Let Claude answer typed questions');
+  expect(container.textContent).toContain('In solo and online games, Anthropic gets your typed questions, the chat so far and game facts, including city names');
 });
 
 /** As kept once Claude is back on, from Settings. */
@@ -756,10 +752,10 @@ it('answers “what are munitions for?” in the bar, and Claude can go on from 
   expect(sent(0).facts.some((f) => f.question.startsWith('What is Munitions'))).toBe(true);
 });
 
-it.each([['off', false], ['on', true]])('explains it on a phone too, with Claude %s', async (_, allowed) => {
+it.each([['off', false], ['on', true]])('explains it with Claude %s', async (_, allowed) => {
   choose(allowed);
   useGame.setState({ ...useGame.getInitialState(), ...industry(), seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
-  render(<CommandBar close={vi.fn()} />);
+  render(<CommandBar close={vi.fn()} places={{ menu: openMenu, sidebar: vi.fn() }} />);
   await type('what are munitions for?{Enter}');
   expect(status()).toMatch(/Riflemen.*each use 1/);
   expect(status()).not.toContain('don’t know');

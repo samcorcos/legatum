@@ -5,6 +5,7 @@
 //   cd app && npm run e2e:hosted -- rustmap
 // Without the package (scripts/build-rustmap.sh) only the first test applies. That the flag costs nobody else a download
 // is checked in e2e/turn-flow.spec.ts. WebGPU needs a real graphics card (LEGATUM_WEBGPU=1 also runs the map on it, on a Mac or a Linux host with /dev/dri/renderD128).
+import { currentSave } from '../src/test/currentSave.mjs';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { clearOverlays } from './clearOverlays';
@@ -20,7 +21,7 @@ type MapWindow = Window & {
   legatumRustMap?: { camera: { x: number; y: number; zoom: number }; redraw(): void; stats: Stats; toScreen(h: Hex): { x: number; y: number } };
 };
 
-const save = readFileSync(new URL('../../crates/wasm/tests/fixtures/saves/p892-sea-rect-t141.current.legatum', import.meta.url), 'utf8');
+const save = currentSave(readFileSync(new URL('../../crates/wasm/tests/fixtures/saves/p892-sea-rect-t141.current.legatum', import.meta.url), 'utf8'));
 const assets = new URL('../dist/assets/', import.meta.url);
 const built = existsSync(assets) && readdirSync(assets).some((f) => /^legatum_rustmap_bg-.*\.wasm$/.test(f));
 
@@ -671,15 +672,14 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) {
 
 // Shots for the polish lane (touch known up front, ring labels by their ring, hover cards off lit tiles), on both maps:
 // LEGATUM_SHOTS=<folder>.
-for (const [w, h] of [[1000, 600], [1440, 900], [390, 844]]) {
-  const phone = w < 500;
+for (const [w, h] of [[1000, 600], [1440, 900]]) {
   for (const [name, query] of [['rust', '&rustmap=webgl2'], ['ordinary', '']]) {
     test.describe(`polish shots ${name} ${w}x${h}`, () => {
-      test.use({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone });
+      test.use({ viewport: { width: w, height: h } });
       test(`the polish scenes on the ${name} map at ${w}x${h}`, async ({ page }) => {
         test.skip(!shots || (name === 'rust' && !built), 'LEGATUM_SHOTS names no folder');
         await playable(page, query);
-        // The first frame, before any touch: a unit beside a city, its banner whole on a phone.
+        // The first frame, before any touch: a unit beside a city, its banner whole.
         await page.evaluate(() => {
           const s = (window as unknown as MapWindow).legatum.getState();
           const v = s.views![s.seat];
@@ -691,15 +691,13 @@ for (const [w, h] of [[1000, 600], [1440, 900], [390, 844]]) {
         await page.screenshot({ path: `${shots}/${name}-${w}x${h}-first-frame.png` });
         // A purchase open, a lit tile hovered (a mouse only).
         const { tiles } = await aPurchase(page);
-        if (!phone) {
-          const p = await onPage(page, tiles[0]);
-          await page.mouse.move(p.x + 2, p.y + 2);
-          await page.mouse.move(p.x, p.y);
-          await page.waitForTimeout(1_200);
-        }
+        const p = await onPage(page, tiles[0]);
+        await page.mouse.move(p.x + 2, p.y + 2);
+        await page.mouse.move(p.x, p.y);
+        await page.waitForTimeout(1_200);
         await page.screenshot({ path: `${shots}/${name}-${w}x${h}-buy-hover.png` });
         // Off the map, onto the city panel: no hover card over the rings.
-        if (!phone) await page.mouse.move(100, h / 2);
+        await page.mouse.move(100, h / 2);
         // An airbase near the top of the screen, a Bomber and a Fighter in it: their rings' labels.
         await page.evaluate(() => {
           const game = (window as unknown as MapWindow).legatum;
@@ -733,11 +731,11 @@ for (const [w, h] of [[1000, 600], [1440, 900], [390, 844]]) {
 }
 
 // Screenshots of what stands around the map (minimap, lens bar, compass) and the lenses, on both maps, for the UI
-// review: LEGATUM_SHOTS=<folder>. The phone shell's Lens sheet too.
-for (const [w, h, phone] of [[1000, 600, false], [1440, 900, false], [390, 844, true]] as const) {
+// review: LEGATUM_SHOTS=<folder>.
+for (const [w, h] of [[1000, 600], [1440, 900]] as const) {
   for (const [name, query] of [['rust', '&rustmap=webgl2'], ['ordinary', '']]) {
     test.describe(`lens shots ${name} ${w}x${h}`, () => {
-      test.use({ viewport: { width: w, height: h }, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+      test.use({ viewport: { width: w, height: h } });
       test(`the minimap, lens bar and lenses on the ${name} map at ${w}x${h}`, async ({ page }) => {
         test.skip(!shots || (name === 'rust' && !built), 'LEGATUM_SHOTS names no folder');
         await playable(page, query);

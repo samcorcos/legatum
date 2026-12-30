@@ -61,8 +61,7 @@ The report groups measured turns by empire size and repeats the split within eac
 or divide `city_inputs` by `cities` for interactions per owned city per turn. `cities` and `units` sum the player's
 pre-resolution counts across turns. Use one checkpoint per campaign to avoid counting earlier turns twice.
 
-For a baseline, compare turns with **10 or more cities** within the same era, separating phone and desktop games
-when available. This follows the [earlier order study](../../docs/design/research/repetitive-input-2026-10-31.md).
+For a baseline, compare turns with **10 or more cities** within the same era. This follows the [earlier order study](../../docs/design/research/repetitive-input-2026-10-31.md).
 Check the median and the 90th percentile alongside active seconds, skips and order edits. Review repeated choices
 with [the order analysis](../analysis/repetitive_input.py) before calling any of those inputs busywork. A reduction
 in inputs can also mean that players have fewer interesting choices.
@@ -105,8 +104,7 @@ Anyone can upload a game, so everything in an upload is treated as hostile:
   uploaded game, newest first, holding only whole numbers that passed a range check (`telemetry_numbers`; rows
   with any bad field are dropped, and no string from a record is copied), beside the game's key and its engine
   commit, which are printed only when they match a fixed digits-and-hex pattern. The Worker checks a record's metadata and coach answers
-  only, so the tape and telemetry of an upload can hold any text. The `phone-funnel` command emits aggregate
-  counts without printing records or game IDs. The `perf-report` command (the weekly player performance report, `docs/ops/loops/player-perf-report.md`) prints p50/p90 of load, turn, frame and memory numbers by kind of device; it reads only whole numbers in range and device words from its own fixed lists (`perf_numbers`), so no text from a record reaches it. The `meta-report` command aggregates submitted military unit orders by class (plus unique-unit orders) and first tech picked per era across finished human games, split by AI difficulty and engine build prefix, showing `human_win`, `human_loss`, and `ai` side by side (`meta_numbers`); it reads only whole numbers in range and enum words from its own fixed lists (skipping `training` mode, unfinished, AI-only, short, and `stand_ins` turns), and prints counts only with no flags below 15 games. The coach reads `facts.md`.
+  only, so the tape and telemetry of an upload can hold any text. The `perf-report` command (the weekly player performance report, `docs/ops/loops/player-perf-report.md`) prints p50/p90 of load, turn, frame and memory numbers by kind of device; it reads only whole numbers in range and device words from its own fixed lists (`perf_numbers`), so no text from a record reaches it. The `meta-report` command aggregates submitted military unit orders by class (plus unique-unit orders) and first tech picked per era across finished human games, split by AI difficulty and engine build prefix, showing `human_win`, `human_loss`, and `ai` side by side (`meta_numbers`); it reads only whole numbers in range and enum words from its own fixed lists (skipping `training` mode, unfinished, AI-only, short, and `stand_ins` turns), and prints counts only with no flags below 15 games. The coach reads `facts.md`.
 - `install-mac.sh --token` hands the token to `wrangler` and `security` on stdin, never as an argument, so it
   never shows in the process list.
 - Every command has a timeout, so a crafted tape or a stuck model cannot hold the job's lock.
@@ -142,25 +140,9 @@ Settings: `LEGATUM_GAMES_URL` (the Worker), `LEGATUM_REPO` (where to fetch engin
 Reports are a first pass. The full post-game review is the `legatum-game-coach` agent; the hill-climb work
 replays the player's orders against changed AIs.
 
-## First-turn completion on phones
-
-Run the reader with its existing private read credential from an authorized machine.
-
-```sh
-python3 tools/games/analyse_games.py phone-funnel --start-date 2026-12-11
-```
-
-Pick one completed UTC day. The command selects uploaded games by the start time in the game ID and prints one
-aggregate with the observation time. A phone start means the viewport matched the app’s `max-width: 699px` rule when the local game began. Divide `phone_turn_one_completed` by `phone_starts` to get the completion rate among classified
-phone uploads. A completed first turn means the latest uploaded record has at least one completed turn.
-
-Compare cohorts after the same time has elapsed since each day ended. Uploads can arrive late, and resuming or
-rewinding can change a game's latest record. Report missing flags and unreadable games alongside the rate.
-Historical saves without the flag and games that never upload cannot establish the phone-start denominator.
-
 ## Load and performance by device
 
-Same credential. Prints a Markdown table (or `--json`) of the week's uploads, phones first.
+Same credential. Prints a Markdown table (or `--json`) of the week's uploads.
 
 ```sh
 python3 tools/games/analyse_games.py perf-report --hours 168

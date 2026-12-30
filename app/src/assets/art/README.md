@@ -34,7 +34,7 @@ Paired, unnamed adult portraits, one for each of the thirteen peoples (`Faction:
 | Russia | Russia | 18th-19th century |
 | Inca | Inca | 15th century |
 
-For the paired portraits, `people-<faction>.png` (archived outside git, not in the tree) is 1024 × 1024 (Russia and the Inca have none: their `.png` in the tree is a copy of the 512 px file), `people-<faction>-512.png` is 512 × 512, `people-<faction>-512.jpg` is the same picture as a JPEG quality 88, for the iPhone app's own screens (`tools/release/native-portraits.sh`), `people-<faction>-360.jpg` is 360 × 360 JPEG quality 88, and `people-<faction>-112.jpg` is 112 × 112 JPEG quality 88, resized from the 512 px file, for the round portraits (`PortraitRoundel` offers it beside the 360 px file and the browser picks by device pixels). The `.prompt.txt` file beside each original records its prompt and any final image edit. Japan is not a playable people: its portrait was removed on 2026-11-21 (git history has it), and the older review sheets in `docs/design/historical-factions/` and `docs/design/art-pass-2/` still show it.
+For the paired portraits, `people-<faction>.png` (archived outside git, not in the tree) is 1024 × 1024 (Russia and the Inca have none: their `.png` in the tree is a copy of the 512 px file), `people-<faction>-512.png` is 512 × 512, `people-<faction>-360.jpg` is 360 × 360 JPEG quality 88, and `people-<faction>-112.jpg` is 112 × 112 JPEG quality 88, resized from the 512 px file, for the round portraits (`PortraitRoundel` offers it beside the 360 px file and the browser picks by device pixels). The `.prompt.txt` file beside each original records its prompt and any final image edit. Japan is not a playable people: its portrait was removed on 2026-11-21 (git history has it), and the older review sheets in `docs/design/historical-factions/` and `docs/design/art-pass-2/` still show it.
 
 ## Random choice painting (2026-11-22)
 
@@ -43,8 +43,6 @@ For the paired portraits, `people-<faction>.png` (archived outside git, not in t
 ## Moment vignettes (art exploration, 2026-10-10)
 
 `moments/` holds nine square historical celebration paintings and three 16:9 takeover paintings for review. Each has a generated master PNG, a 512 px PNG derivative, a 256 px JPEG derivative at quality 88, and an adjacent `.prompt.txt`. These assets are not wired into the app. Compare directions and see the card-height budget in `docs/design/moment-vignettes/README.md` and `moment-vignettes-directions.png`.
-
-The full-width web phone card also offers `random-choice-1024.webp` via `srcSet`. To reproduce it, verify the archived `random-choice.png` against `tools/art/sources-manifest.json`, resize it with `sips -Z 1024` to a temporary PNG, then encode those bytes with `pngToWebp` from `app/vite-plugin-webp.ts`. Keep the 360 px JPEG for small placements and native packaging.
 
 ## Source direction
 
@@ -59,8 +57,8 @@ The full-width web phone card also offers `random-choice-1024.webp` via `srcSet`
 sips -s format jpeg -s formatOptions 88 -Z 1600 title-keyart-c-road-at-dawn.png --out title-keyart-c-road-at-dawn-1600.jpg
 ```
 
-The paired portraits use the same derivative commands (`sips -Z 1024`, `sips -Z 512`, then the 360 px JPEG above) under their `people-<faction>` names. The 112 px JPEG is made with Pillow: `Image.open('people-<faction>-512.png').convert('RGB').resize((112, 112), Image.LANCZOS).save('people-<faction>-112.jpg', 'JPEG', quality=88, optimize=True)`. The 512 px JPEG is the same command without the `resize`.
+The paired portraits use the same derivative commands (`sips -Z 1024`, `sips -Z 512`, then the 360 px JPEG above) under their `people-<faction>` names. The 112 px JPEG is made with Pillow: `Image.open('people-<faction>-512.png').convert('RGB').resize((112, 112), Image.LANCZOS).save('people-<faction>-112.jpg', 'JPEG', quality=88, optimize=True)`.
 
 ## Where the masters live
 
-The full-size `people-<faction>.png` paintings and `title-keyart-c-road-at-dawn.png` are not in the repository. `tools/art/sources-manifest.json` lists each (path, byte size, sha256); `python3 tools/art/fetch-sources.py app/src/assets/art/people-athens.png` (or `--all`) downloads it from the archive named by `LEGATUM_ART_SOURCES_URL` and verifies the hash. The app bundles only the 512 px, 360 px, 112 px and 1600 px derivatives, so a build and the tests never need a master. A new master is registered with `fetch-sources.py --add <path>` and uploaded to the archive; commit the manifest, not the file.
+The full-size `people-<faction>.png` paintings and `title-keyart-c-road-at-dawn.png` are not in the repository. `tools/art/sources-manifest.json` lists each (path, byte size, sha256); `python3 tools/art/fetch-sources.py app/src/assets/art/people-athens.png` (or `--all`) downloads it from the archive named by `LEGATUM_ART_SOURCES_URL` and verifies the hash. The app bundles only the 360 px, 112 px and 1600 px derivatives; the 512 px PNGs stay in the repository as the source for the smaller sizes. A build and the tests never need a master. A new master is registered with `fetch-sources.py --add <path>` and uploaded to the archive; commit the manifest, not the file.

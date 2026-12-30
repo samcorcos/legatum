@@ -23,10 +23,11 @@ import { RecordTally } from './TallyMarks';
 import { recordLine } from '../battleRecord';
 import { perkName, perkSummary } from '../promotion';
 import { ImproveRow } from './UnitImprovements';
-import { warForecast } from '../map/targetTags';
+import { warForecast } from '../map/warForecast';
 import { RelationBadge, RingMedallion } from './ringMedallion';
 import { relationKindOf } from '../diplomacy';
 import { useConnectionOver } from './turnLead';
+import { useAdvisorCardOpen } from './advisorModel';
 import { useScrollHint } from './useScrollHint';
 import { Star } from '../brand/ornaments';
 import { PlayerBadge } from './PlayerBadge';
@@ -43,7 +44,6 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
  * (lit tiles on the map), keeping a Fighter on guard, and a rebase to another city of yours with room. One order per aircraft per turn; a
  * Fighter that strikes has used its turn and does not intercept.
  */
-/** What a strike that lands does (shared with the phone's target list: forecastModel.ts). */
 export { strikeOutcome };
 
 export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerView; planeId: number }) {
@@ -61,6 +61,8 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const air = useGame((s) => s.air);
   const held = useGame((s) => s.airHeld[view.me]);
   const quiet = useConnectionOver();
+  // The order that leads keeps its place but not its fill while the advisor's card is open, as on the unit card (#4164).
+  const plain = useAdvisorCardOpen() || quiet;
   const plane = planes[0];
   if (!plane) return null;
   const setAir = (plane: number | null, what: AirPick | null, hover: Hex | null = null) => useGame.getState().set({ air: { plane, what, hover } });
@@ -71,7 +73,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const why = errorsWhere(orders, errors, (o) => airOrderPlane(o) === plane.id);
   const range = strikeRange(plane.kind);
   const shown = !observerActive && air.plane === plane.id ? air.what : null;
-  // What it can be told and which answer leads (airWing.ts::airChoices, shared with the phone's air tray).
+  // What it can be told and which answer leads (airWing.ts::airChoices).
   const { state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, answered, rebases, canRebase, reconWhy,
     healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary, status, refused, stopped, holdSleeps } = airChoices(view, city, plane, orders, errors, held, shown, observerActive);
   const name = itemName({ kind: 'Unit', unit: plane.kind }, faction);
@@ -117,7 +119,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const togglePick = (what: AirPick) => shown === what ? setAir(null, null) : setAir(plane.id, what);
   const toggleHold = () => holdSleeps ? sleepAir(plane.id) : holdAir(plane.id);
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
-  // One row per line it can upgrade along (airWing.ts::airUpgrades, shared with the phone's air wing page).
+  // One row per line it can upgrade along (airWing.ts::airUpgrades).
   const { options: upgrades, gold: goldBefore } = airUpgrades(view, plane, state, orders, errors);
   return <section aria-label="Aircraft unit card" data-testid="air-wing" className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: playerInk(plane.owner) }}
     data-selected-plane={planeId} data-plane={plane.id} data-air-state={state.kind}>
@@ -187,7 +189,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       </Tip></div>}
       {!observerActive && <div className="actions">
         {plane.promotion_choices && !view.finished && <VeteranPromotionPicker unit={plane} pending={pendingPromote} air />}
-        {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={strikePrimary && !quiet} expanded={shown === 'strike'} disabled={view.finished}
+        {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={strikePrimary && !plain} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => togglePick('strike')}
           tip={`${unlimited ? 'Choose a visible enemy from the list or map.' : `Pick a target within ${range} tiles, on the list or on the map.`} The target can't hit back.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
         {state.kind !== 'ordered' && <Action label="Recon…" icon="unit-scout" hotkey="A" keyShortcuts="A" expanded={shown === 'recon'} disabled={!!reconWhy}
@@ -208,10 +210,10 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
         <div className="unit-orders">
           {(showHold || showSkip || healOffered) && <div className={`act-pair${healOffered ? ' has-heal' : ''}${showHold ? '' : ' no-hold'}`}>
             {showHold && <Action label={holdLabel} icon={fighter ? 'fortify' : 'mark-sleep'} hotkey="F" keyShortcuts="F" disabled={view.finished}
-              primary={holdPrimary && !quiet} active={answered || (fighter && asleep)}
+              primary={holdPrimary && !plain} active={answered || (fighter && asleep)}
               onClick={toggleHold}
               tip={fighter ? (asleep ? 'Ask for orders again now.' : `${superiority} Stay active until damaged or given another order.`) : asleep ? 'Ask for orders again now.' : unlimited ? 'Wait: it stops asking each turn and wakes when an enemy is visible.' : `Wait: it stops asking each turn and wakes when an enemy is within ${range} tiles.`} />}
-            {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" keyShortcuts="H" disabled={view.finished} primary={healPrimary && !quiet} active={healing}
+            {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" keyShortcuts="H" disabled={view.finished} primary={healPrimary && !plain} active={healing}
               onClick={() => healAir(plane.id)}
               tip="Stands down until full health, then asks for orders again." />}
             {showSkip && <Action label="Skip this turn" icon="mark-skip" hotkey="Space" keyShortcuts="Space" disabled={view.finished} active={answered}

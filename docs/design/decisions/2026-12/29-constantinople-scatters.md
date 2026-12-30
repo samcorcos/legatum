@@ -4,7 +4,7 @@ User, 29 December 2026: "It's too much of a game flipper to capture Constantinop
 
 He confirmed option A of issue 4123, his own suggestion, the same day: "let's go ahead and do this in every game and make sure you update the description in the player card as well and any other documentation that's required."
 
-**Decided (rules 199), in every game, not only Limited wars:** the conqueror keeps Constantinople and the Byzantine cities already in its hands. Every other Byzantine city becomes a barbarian camp and sends a raid at the conqueror. It replaces "taking the capital takes every Byzantine city" (2026-11-07, rules 66).
+**Decided, in every game, not only Limited wars:** the conqueror keeps Constantinople and the Byzantine cities already in its hands. Every other Byzantine city becomes a barbarian camp and sends a raid at the conqueror. It replaces "taking the capital takes every Byzantine city" (2026-11-07, rules 66).
 
 - Byzantium still falls the same turn, even with a living teammate, and founding a city that turn does not save it. Losing the capital stays the price of Buy a city.
 - Each camp sends one ordinary raid (3 units, the town's garrison first) at the conqueror's nearest city. The issue proposed one raider per 2 population; the design review asked for the ordinary raid. It is a rule players already know, and it needs no number of its own.

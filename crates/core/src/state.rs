@@ -83,12 +83,6 @@ pub struct GameSetup {
     /// tape and hash is unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    /// A Blitz game (`blitz`): a short game on its own turn limit and prices, won on score.
-    /// `game::try_new_game` writes the Blitz rules into `turn_limit` and `rule_experiments`, so
-    /// the rest of the engine reads only those. Omitted when false, so every existing setup,
-    /// save, tape and hash is unchanged.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub blitz: bool,
     /// Industry (Beta) (`industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial
     /// chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and
     /// contestable road production corridors. Omitted when false, so every existing setup,
@@ -183,7 +177,6 @@ impl GameSetup {
             legacy_all_war: false,
             ai_alliances: false,
             deals: false,
-            blitz: false,
             industry: false,
             barbarians: true,
             rule_experiments: Default::default(),
@@ -213,7 +206,6 @@ impl GameSetup {
             legacy_all_war: false,
             ai_alliances: false,
             deals: false,
-            blitz: false,
             industry: false,
             barbarians: true,
             rule_experiments: Default::default(),
@@ -710,24 +702,13 @@ pub struct City {
     /// Cleared on any ownership transfer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub razing: bool,
-    /// Provinces (#3333): this city is a provincial Seat coordinating nearby Annexed cities.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub province_seat: bool,
-    /// Provinces (#3333): standing programme for this provincial Seat (None uses Develop).
+    /// Provinces: what the governor picked, built with its boost while it is the active build
+    /// (`provinces::boosted`). None for anything a player or a mission chose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub province_programme: Option<crate::provinces::ProvinceProgramme>,
-    /// Provinces (#3333): paid blueprint of ordinary buildings mirrored to member cities.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub province_pattern: Vec<BuildingKind>,
-    /// Provinces (#3333): opt-in manual production override for a province member city.
+    pub governor_pick: Option<ProductionItem>,
+    /// Provinces: the player refused a Forge here, so the governor never asks again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub province_manual_override: bool,
-    /// Provinces (#3333): conquest disposition (`Annexed`, `Pending`, `Occupied`).
-    #[serde(
-        default,
-        skip_serializing_if = "crate::provinces::CityDisposition::is_annexed"
-    )]
-    pub disposition: crate::provinces::CityDisposition,
+    pub forge_declined: bool,
 }
 
 impl City {
@@ -874,6 +855,7 @@ impl City {
         if self.producing == next {
             return next;
         }
+        self.governor_pick = None;
         self.forfeit_purchase();
         let upgrade = next.is_some_and(|item| self.carries_to(item));
         let previous = std::mem::replace(&mut self.producing, next);
@@ -1186,6 +1168,8 @@ pub struct Player {
     /// Owner-only history keeps stateless AI budgets stable across save/load.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub military_purchases: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub campaigns: Vec<crate::campaigns::Campaign>,
     /// Science generated in each of the last few turns, newest last (for "Most Advanced").
     pub science_history: Vec<i32>,
     /// Total yields (Food + Production + Gold + Science) of each of the last turns,
@@ -1197,9 +1181,16 @@ pub struct Player {
     /// after the turn's Power is recorded, so yields read one number and cost nothing to look up.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub decadence_percent: i32,
+    /// Provinces (Beta): the cities run by hand and the provinces of the rest.
+    #[serde(default, skip_serializing_if = "crate::provinces::Provinces::is_empty")]
+    pub provinces: crate::provinces::Provinces,
     /// Mission trees: the missions this empire has begun, by `missions::Slot::key`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub missions: BTreeMap<u8, crate::missions::MissionRecord>,
+    /// Mission trees: the rival cities a `Take` was credited with, and in which War
+    /// (`missions::targets`): one city counts once in each War.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mission_cities: BTreeMap<CityId, u32>,
     /// Permanently chosen on completion; captured buildings never populate this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub great_work_completed: Option<BuildingKind>,
@@ -1498,11 +1489,19 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     failed_city_sites: BTreeSet::new(),
     ruins_explored: 0,
     settlers_trained: 0,
+    campaigns: Vec::new(),
     military_purchases: 0,
     science_history: Vec::new(),
     power_history: Vec::new(),
+    provinces: crate::provinces::Provinces {
+        hand_run: Vec::new(),
+        provinces: Vec::new(),
+        next_id: 0,
+        offer: false,
+    },
     decadence_percent: 0,
     missions: Default::default(),
+    mission_cities: BTreeMap::new(),
     great_work_completed: None,
     great_work_holder: None,
     faction_goal_done: false,

@@ -685,14 +685,14 @@ def swing(t, lift):
     return k, np.sin(np.pi * k)
 
 
-def march(poser, up=2.6, ahead=(1.6, 5.), lean=-4., sway=.7, bob=.45, twist=6., nod=0.):
+def march(poser, up=2.6, ahead=(1.6, 5.), lean=-4., sway=.7, bob=.45, twist=6., nod=0., low=.7):
     """The trunk and legs of a walk. The left foot steps in the first half. `ahead` is how far each swings out before it comes back to
-    its place on the stone, which has moved on under it."""
+    its place on the stone, which has moved on under it. His hips rise by `bob` in each step, from `low` of that under where they stand."""
     def pose(row, t):
         (a, high), (b, far) = swing(t, .0625), swing(t, .5625)
         side = high ** 2 - far ** 2
         beat = max(high, far) ** 2
-        poser.body(row, (-sway * side, .5 * beat, bob * (beat - .7)), (lean * .3, 1.6 * side, -.4 * twist * side), (lean * .7, -2.2 * side, twist * side),
+        poser.body(row, (-sway * side, .5 * beat, bob * (beat - low)), (lean * .3, 1.6 * side, -.4 * twist * side), (lean * .7, -2.2 * side, twist * side),
                    (-lean * .8 + nod, .6 * side, -.6 * twist * side))
         for s, k, h, far_ in (('l', a, high, ahead[0]), ('r', b, far, ahead[1])):
             poser.leg(row, s, (0, far_ * np.sin(np.pi * k) if k < 1 else 0, up * h), (-26 * np.sin(np.pi * min(2 * k, 1)) + 14 * np.sin(np.pi * max(2 * k - 1, 0)), 0, 0))

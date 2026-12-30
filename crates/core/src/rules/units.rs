@@ -535,8 +535,8 @@ pub(crate) fn upgrade_location_blocker(
     player: PlayerId,
     pos: Hex,
 ) -> Option<String> {
-    if crate::provinces::in_unannexed_outpost_territory(state, player, pos) {
-        return Some("units cannot upgrade in an occupied outpost".into());
+    if crate::limited_wars::in_occupied_territory(state, player, pos) {
+        return Some("units cannot upgrade in an occupied city".into());
     }
     if data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
@@ -2134,6 +2134,14 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
         )
     {
         result.add("Tambos", data::TAMBOS_HEAL_BONUS);
+    }
+    if rules.campaigns
+        && result.total > 0
+        && state.player(u.owner).campaigns.iter().any(|g| {
+            g.recovering.contains(&u.id) && g.at.distance(u.pos) <= crate::campaigns::RADIUS
+        })
+    {
+        result.add("Campaign recovery", 5);
     }
     result
 }
@@ -3828,6 +3836,43 @@ mod tests {
             .insert(BuildingKind::Walls);
         super::super::barbarians::plan_turn(&mut s, &mut Vec::new());
         assert!(s.barbarians.as_ref().unwrap().uprisings.is_empty());
+    }
+
+    #[test]
+    fn campaign_recovery_requires_positive_local_rest_and_caps_at_full_health() {
+        let mut s = game(&[0, 1]);
+        s.setup.rule_experiments.campaigns = true;
+        let at = hex(2, 2);
+        let target = city(&mut s, 0, at, 1);
+        let home = unit(&mut s, 0, UnitKind::Spearman, hex(2, 3));
+        let far = unit(&mut s, 0, UnitKind::Spearman, hex(8, 8));
+        let full = unit(&mut s, 0, UnitKind::Spearman, hex(3, 2));
+        for id in [home, far, full] {
+            s.units.get_mut(&id).unwrap().hp = if id == full { 95 } else { 50 };
+        }
+        let me = s.units[&home].owner;
+        let members = vec![home, far, full];
+        s.player_mut(me).campaigns.push(crate::campaigns::Campaign {
+            city: target,
+            name: String::new(),
+            at,
+            owner: me,
+            members: members.clone(),
+            recovering: members,
+            lost: 0,
+            quiet: 0,
+            stalled: 0,
+            distance: 0,
+            resistance: 0,
+            sighted: true,
+            stopped: None,
+        });
+        heal_and_fortify(&mut s);
+        assert_eq!(s.units[&home].hp, 75);
+        assert_eq!(s.units[&far].hp, 60);
+        assert_eq!(s.units[&full].hp, 100);
+        s.player_mut(me).campaigns.clear();
+        assert_eq!(resting_heal(&s, &s.units[&home]).total, 20);
     }
 
     #[test]

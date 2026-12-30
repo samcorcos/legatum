@@ -28,8 +28,7 @@ K.SOURCE = '7450f6e19f3f2c27316f774be2e4493509fe028f'  # The last commit with th
 LEVY = '01fca49efcc77d2bb8961133fb5468e505748bc9'  # The plain Spearman, whose face the Horseman wears.
 sys.path.insert(0, str(Path(__file__).parent))
 import riding as R  # noqa: E402
-
-UP = np.array([0, 0, 1.])
+from rider_fall import POLES, UP, fall, fall_low, norm  # noqa: E402
 
 
 def light(c):
@@ -521,10 +520,6 @@ def hold(h, shares):
         n = left if j == len(shares) - 1 else round(255 * share)
         h[j], h[4 + j] = bone, n
         left -= n
-
-
-def norm(v):
-    return np.asarray(v, float) / np.linalg.norm(v)
 
 
 class Arm:
@@ -1533,6 +1528,16 @@ def dress_knight(sheet, levels, line):
     return joints(right, left)
 
 
+def strap(parts, bones_):
+    """Each stirrup strap goes with his leg alone. Held by the horse too, it would stretch between them once he is out of the saddle."""
+    horse = bones_['barrel']
+    for m in parts:
+        for leg in (bones_.get(f'{s}.calf', bones_[f'{s}.thigh']) for s in 'lr'):
+            held = {int(b) for b in np.unique(m.h[:, :4][m.h[:, 4:] > 0])}
+            if held == {horse, leg}:
+                m.h[:] = (leg, 0, 0, 0, 255, 0, 0, 0)
+
+
 DRESS = {'horseman': dress_horseman, 'cataphract': dress_cataphract, 'rider': dress_knight}
 
 # --- Files -------------------------------------------------------------------------
@@ -1542,7 +1547,9 @@ def moves(unit, old, arms, clips):
     rig = R.Rig(old, unit == 'rider', arms)
     rig.kind = unit
     rows = [np.tile(np.eye(3, 4), (32, 1, 1))]
-    for name, play in zip(('march', 'strike', 'fall'), PLAYS[unit]):
+    for name, play in zip(('march', 'strike', 'fall', 'fall-left'), PLAYS[unit]):
+        if name == 'fall-left':
+            clips[name] = dict(clips['fall'], first=len(rows))
         clip = clips[name]
         assert clip['first'] == len(rows)
         n = clip['count']
@@ -1587,9 +1594,6 @@ def march(rig, t):
         row.hang('cloak', (-7 - 4 * np.sin(a - 1.2), 0, 1.5 * np.sin(a)))
     R.stepped(row, t)
     return row.m
-
-
-POLES = {'horseman': ((-.5, -.5, -1), (.55, -.5, -1)), 'cataphract': ((-.6, -.7, -1), (.8, -.5, -1)), 'rider': ((-.7, -.8, -1), (.75, -.8, -.9))}
 
 
 def charge(row, t, depth=3.2):
@@ -1646,100 +1650,6 @@ def reined(row, t, give=.75):
     row.reins()
 
 
-def topple(rig, t, away=1.):
-    """Struck, the horse pitches on its knees and rolls over on its left side. The rider is thrown over its shoulder and lies apart from it."""
-    c, row = R.curve, rig.row()
-    side = c([(0, 0), (.18, 0), (.36, -13), (.60, -84), (.68, -78), (.78, -84), (1, -84)], t)
-    low = c([(0, 0), (.14, -.2), (.34, -4.2), (.46, -6.4), (.60, -10.4), (.68, -9.8), (.78, -10.4), (1, -10.4)], t)
-    row.horse((c([(0, 0), (.3, .3), (.60, 3.2), (1, 3.2)], t), c([(0, 0), (.12, .6), (.4, 2.4), (.6, 2.2), (1, 2.2)], t), low),
-              (c([(0, 0), (.10, 5), (.34, -15), (.60, -3), (1, 0)], t), side, c([(0, 0), (.3, 0), (.6, 10), (1, 12)], t)),
-              (c([(0, 0), (.12, 12), (.32, -4), (.62, 0), (1, -6)], t), 0, c([(0, 0), (.3, 5), (.60, -14), (.7, 2), (1, -1)], t)),
-              (c([(0, 0), (.12, 14), (.36, -18), (.7, 10), (1, 4)], t), 0, 0), (c([(0, 0), (.3, -36), (.66, -20), (1, 0)], t), 0, c([(0, 0), (.5, 20), (1, 6)], t)))
-    fold = R.smooth(t, .04, .34)
-    lie = R.smooth(t, .30, .62)
-    kick = np.sin(np.clip((t - .55) / .45, 0, 1) * np.pi)
-    for leg, planted, laid, bend in (('fl', (0, .4, 1.0), (0, 1.8, 3.6), 74), ('fr', (0, 1.5, -1.5), (0, 3.2, 1.4), 26), ('hl', (0, 2.2, 0), (0, 2.4, 2.0), 22), ('hr', (0, .8, 0), (0, -.8, 1.4), 28)):
-        a = np.array(planted, float) * fold
-        # A hoof goes with the trunk once it has left the stone.
-        kicked = [0, .9 * kick * (1 if leg in ('fr', 'hl') else -1), .4 * kick]
-        row.hoof(leg, a * (1 - lie) + (np.array(laid) + kicked) * lie, bend * (fold * (leg == 'fl') * (1 - lie) + lie), free=lie)
-    return row, side
-
-
-def thrown(row, t, on):
-    """The rider's own fall: hips on a path from the saddle to the ground ahead and to his right, turning as he goes."""
-    c, rig = R.curve, row.rig
-    seat = rig.J['hips']
-    along = c([(0, (0, 0, 0)), (.12, (0, .5, .1)), (.30, (-1.2, 4.4, -.6)), (.48, (-6.6, 10.6, -10)), (.62, (-9.6, 13.4, -22.2)), (.70, (-10.2, 14.2, -20.9)), (.79, (-10.8, 14.9, -22.4)), (1, (-10.9, 15.1, -22.4))], t)
-    turn_ = c([(0, (0, 0, 0)), (.12, (7, 0, 0)), (.30, (-26, 8, 4)), (.48, (-64, 14, 12)), (.62, (-88, 16, 20)), (.79, (-92, 14, 24)), (1, (-92, 14, 24))], t)
-    along = along + np.array(FARTHER.get(rig.kind, (0, 0, 0))) * R.smooth(t, .26, .6)
-    free = R.smooth(t, .16, .34)
-    trunk = R.hung(row['barrel'], (0, 0, 0), seat)
-    m = R.about(R.turned(np.radians(turn_)), seat, seat + along)
-    row['hips'] = trunk * (1 - free) + m * free if free < 1e-6 else m if free > .999 else R.between(trunk, m, free, seat)
-    row.hang('chest', c([(0, (0, 0, 0)), (.12, (12, 0, 0)), (.32, (-24, 0, 8)), (.62, (8, 0, -6)), (.72, (-3, 0, -3)), (1, (0, 0, -4))], t))
-    row.hang('head', c([(0, (0, 0, 0)), (.12, (-12, 0, 0)), (.32, (18, 0, 0)), (.62, (24, 8, 14)), (.72, (6, 8, 18)), (1, (8, 10, 20))], t))
-    row.hang('cloak', c([(0, (0, 0, 0)), (.3, (-26, 0, 0)), (.5, (-30, 0, 0)), (.66, (4, 0, 0)), (1, (0, 0, 0))], t))
-    row.hang('l.thigh', c([(0, (0, 0, 0)), (.3, (6, -6, 0)), (.5, (-14, -4, 0)), (.66, (-40, 8, 0)), (1, (-42, 8, 0))], t))
-    row.hang('r.thigh', c([(0, (0, 0, 0)), (.3, (-10, 4, 0)), (.5, (-30, 0, 0)), (.66, (-30, -4, 0)), (1, (-34, -4, 0))], t))
-    row.hang('l.calf', c([(0, (0, 0, 0)), (.4, (-34, 0, 0)), (.68, (4, 0, 0)), (1, (0, 0, 0))], t))
-    row.hang('r.calf', c([(0, (0, 0, 0)), (.4, (-12, 0, 0)), (.68, (12, 0, 0)), (1, (8, 0, 0))], t))
-
-
-ELBOW = (1, .4, .4)
-FLUNG = (.24, (3, 3, 11)), (.36, (1.5, 1.5, 10)), (.46, (1, 4.5, 8.5)), (.56, (1.7, .5, 6.5)), (.66, (3.8, -4.3, 3.8))  # The Horseman's left hand in the fall, from its standing place, by the chest.
-CREST = -.25, .4, -1.5  # Where it leaves the reins on the horse's neck, from the same place.
-FARTHER = {'horseman': (-7, -3, 0)}  # The shield on his back is to stay clear of the horse's head.
-SHIELD = (-2.5, -8.5, 8)  # Where the Knight's shield hand ends up from its standing place, by the chest.
-
-
-def fall(rig, t):
-    c = R.curve
-    row, _ = topple(rig, t)
-    thrown(row, t, 0)
-    chest = row['chest']
-    # The weapon leaves his hand and drops flat beside him.
-    g = rig.J['grip']
-    loose = R.smooth(t, .22, .40)
-    held = R.about(chest[:, :3], g, R.at(chest, g) + c([(0, (0, 0, 0)), (.3, (-.3, 1.2, 2.2)), (1, (0, 0, 0))], t))
-    flat = R.about(R.turned(np.radians(c([(0, (0, 0, 0)), (.3, (-20, -10, 0)), (.62, (-50, -74, 0)), (.70, (-56, -70, 0)), (.78, (-56, -76, 0)), (1, (-56, -76, 0))], t))), g,
-                   g + c([(0, (0, 0, 0)), (.3, (-1.6, 3, -.5)), (.62, (-7, 2, -33.0)), (.70, (-7.4, 1.8, -31.9)), (.78, (-7.8, 1.6, -33.2)), (1, (-7.9, 1.5, -33.2))], t))
-    row['weapon'] = held if loose < 1e-6 else flat if loose > .999 else R.between(held, flat, loose, g)
-    # His arms go out to break the fall.
-    reach_r, reach_l = (c([(0, k[0]), (.12, k[1]), (.36, k[2]), (.62, k[3]), (.78, k[4]), (1, k[4])], t) for k in (
-        ((0, 0, 0), (0, .6, 1.5), (-1.8, 1.5, 4), (-1.0, -2.0, 5.4), (-1.6, -2.4, 4.8)), ((0, 0, 0), (0, .5, 1), (3.0, .5, 3.4), (4.6, -5.0, 3.4), (5.2, -5.6, 2.6))))
-    hand = R.at(chest, g + reach_r)
-    if rig.knight:  # His fist is one with the lance: it goes down with him.
-        row['weapon'] = R.about(row['weapon'][:, :3], g, hand)
-        row.arm('r', chest[:, :3] @ np.array(POLES[rig.kind][0]))
-    else:
-        gone, row['weapon'] = row['weapon'].copy(), R.about(chest[:, :3], g, hand)
-        row.right(chest[:, :3] @ np.array(POLES[rig.kind][0]))
-        row['weapon'] = gone
-    if 'faces' in rig.J:  # The shield arm goes up past his head, clear of the horse, and the shield comes down flat over it.
-        reach_l = c([(0, (0, 0, 0)), (.12, (0, .5, 1)), (.36, (.6, .5, 4)), (.62, SHIELD), (1, SHIELD)], t)
-    if rig.kind == 'horseman':  # That arm flies up past his head: beside him it would sweep through the horse's neck.
-        reach_l = c([(0, (0, 0, 0)), (.12, (0, .5, 1)), *FLUNG, (.78, (5.2, -5.6, 2.6)), (1, (5.2, -5.6, 2.6))], t)
-    elbow = np.array(POLES[rig.kind][1])
-    if rig.kind == 'horseman':
-        elbow = c([(0, elbow), (.12, elbow), (.3, norm((1, .2, -3))), (.5, norm((1.1, -2, -3.4))), (.72, elbow), (1, elbow)], t)
-    if rig.knight:  # As the arm goes up, the elbow goes out: it would flip if it went on pointing down.
-        elbow = c([(0, elbow), (.1, elbow), (.42, ELBOW), (1, ELBOW)], t)
-    row.left(R.at(chest, rig.J['l.grip'] + reach_l), chest[:, :3] @ elbow)
-    if 'faces' in rig.J:
-        m, end = row['l.fore'], rig.J['l.fore']
-        way = norm(m[:, :3] @ (rig.J['l.grip'] - end))
-        now, up = (norm(v - way * (way @ v)) for v in (m[:, :3] @ rig.J['faces'], UP))
-        angle = np.arctan2(way @ np.cross(now, up), now @ up)
-        row['l.fore'] = R.about(R.turned(way * angle * R.smooth(t, .3, .62)) @ m[:, :3], end, R.at(m, end))
-    drop = R.smooth(t, .1, .3)
-    row.reins(drop)
-    if rig.kind == 'horseman':  # They come to rest on the crest of its neck.
-        hand, crest = R.at(row['l.fore'], rig.J['l.grip']), R.at(row['neck'], rig.J['l.grip'] + CREST)
-        row['reins'] = R.about(row['neck'][:, :3], rig.J['l.grip'], hand * (1 - drop) + crest * drop)
-    return row.m
-
-
 def lunge(rig, t):
     """The Cataphract's blow: the reins drop on the horse's neck, both hands take the long lance level at his right hip, and man and
     horse go in behind it."""
@@ -1791,7 +1701,8 @@ def couch(rig, t):
     return row.m
 
 
-PLAYS = {'horseman': (march, thrust, fall), 'cataphract': (march, lunge, fall), 'rider': (march, couch, fall)}
+# The Horseman's `fall-left`, played when he faces to the left of the screen, is the older fall and goes to his right too: viewers preferred it there.
+PLAYS = {'horseman': (march, thrust, fall_low, fall), 'cataphract': (march, lunge, fall), 'rider': (march, couch, fall)}
 
 UNITS = {'horseman': horseman, 'cataphract': cataphract, 'rider': knight}
 BOXES = {'wood': (8, 1032, 64, 512), 'steel': (80, 1032, 48, 128), 'helm': (136, 1088, 256, 144)}
@@ -1833,9 +1744,13 @@ def build(unit, folder):
     line = shaft(weapon(levels[0], 26 if unit == 'rider' else 30)[1])
     UNITS[unit](sheet, levels)
     arms = DRESS[unit](sheet, levels, line)
+    if unit != 'horseman':  # He has no stirrups.
+        for parts in levels:
+            strap(parts, R.KNIGHT if unit == 'rider' else R.MOST)
     poses = moves(unit, source['poses'], arms, source['manifest']['clips'])
     meshes = [K.join(parts) for parts in levels]
     listed, model = source['manifest'], source['manifest']['models'][unit]
+    listed['poses'] = len(poses)
     was = [l['indices'][1] // 3 for l in model['levels']]
     rows, corners, indices = [], 0, 0
     for m in meshes:

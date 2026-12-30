@@ -13,7 +13,7 @@ export interface AuditOptions {
   minTarget?: number;
 }
 
-/** Named reservations are disjoint, including the actual phone canvas. Inspector content can
+/** Named reservations are disjoint. Inspector content can
  * be a fixed child of a small trigger slot, so compare geometry even for DOM ancestors. */
 export async function auditOverlaySlots(page: Page): Promise<LayoutIssue[]> {
   return page.evaluate(() => {

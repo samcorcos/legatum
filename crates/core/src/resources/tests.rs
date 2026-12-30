@@ -284,12 +284,12 @@ fn the_forge_uses_iron_and_the_factory_adds_coal() {
 }
 
 #[test]
-fn an_ungarrisoned_outpost_explains_both_refusal_and_idle_users() {
+fn an_occupied_city_explains_both_refusal_and_idle_users() {
     let (mut s, city, iron) = iron_game();
-    s.setup.rule_experiments.provinces = true;
+    s.setup.rule_experiments.limited_wars = true;
     s.map.get_mut(iron).unwrap().pillaged = true;
     assert_eq!(supplied(&s, P0, Resource::Iron), 2);
-    s.cities.get_mut(&city).unwrap().disposition = crate::provinces::CityDisposition::Occupied;
+    s.cities.get_mut(&city).unwrap().occupied_from = Some(PlayerId(1));
     assert_eq!(
         shortage::<String>(&s, P0, Resource::Iron, None).as_deref(),
         Some("Needs 1 Iron: your Iron deposits give no supply now.")
@@ -641,7 +641,7 @@ fn setup(seed: u64) -> GameSetup {
 }
 
 #[test]
-fn mapgen_places_fair_guarantees_and_borderland_era_resources() {
+fn mapgen_places_fair_guarantees_and_late_resource_fields() {
     for seed in 1..=60 {
         let s = setup(seed);
         let (map, starts) = mapgen::generate(&s);
@@ -664,10 +664,10 @@ fn mapgen_places_fair_guarantees_and_borderland_era_resources() {
         );
         assert!(count(Resource::Iron) >= starts.len(), "seed {seed}");
         assert!(count(Resource::Copper) >= starts.len(), "seed {seed}");
-        for r in placement::BORDERLAND {
+        for r in placement::FIELD_RESOURCES {
             assert_eq!(
                 count(r),
-                placement::border_target(land, starts.len()),
+                placement::field_target(land, starts.len(), r),
                 "seed {seed}: {r:?}"
             );
         }

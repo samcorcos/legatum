@@ -1,3 +1,4 @@
+import { campaignPlans } from './campaigns';
 // Pure helpers for building and editing a seat's pending orders. Orders stay pending until the
 // seat is Ready; every edit goes through here so the rules (one unit action per unit, one
 // production/buy per city, one research choice) hold before validate() is even called.
@@ -32,7 +33,7 @@ import { eligibleUpgradeTarget, pendingSpend } from './ui/productionPurchases';
 import { hasRangedShot } from './rangedTargets';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
-import { settledCount } from './limitedWars';
+import { actTitle, demandName, ourAct, settledCount } from './limitedWars';
 import { perkName } from './promotion';
 import { sweepNext } from './sweep';
 import { missionText } from './missions/catalog';
@@ -88,7 +89,6 @@ export function orderUnit(o: Order): UnitId | null {
 }
 
 export function orderCity(o: Order): CityId | null {
-  if (o.type === 'SetProvinceProgramme') return o.seat;
   return 'city' in o ? o.city : null;
 }
 
@@ -154,8 +154,7 @@ export function setProductionQueue(
   standing?: readonly ProductionItem[],
 ): Order[] {
   const kept = keptUnderMission(orders, city), rest = orders.filter((o) => !isProductionOrder(o, city) || kept.has(o));
-  // Reverting an initially empty queue drops the redundant empty-queue order so core's provincial
-  // scheduler still runs; non-empty queues always emit
+  // Reverting an initially empty queue drops the redundant empty-queue order; non-empty queues always emit
   // an explicit SetProductionQueue so the waiting head starts.
   if (standing?.length === 0 && queue.length === 0 && !kept.size) {
     return rest;
@@ -169,6 +168,11 @@ export function setProductionQueue(
   const index = buy < 0 ? position : Math.min(position, buy);
   return [...rest.slice(0, index), { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
 }
+
+/** Whether `after` is the same city's queue as `before` with only builds added at the end. */
+export const extendsQueue = (before: Order | undefined, after: Order | undefined): boolean =>
+  before?.type === 'SetProductionQueue' && after?.type === 'SetProductionQueue' && before.city === after.city
+  && after.queue.length > before.queue.length && before.queue.every((item, i) => sameItem(item, after.queue[i]));
 
 export function productionQueue(orders: Order[], city: CityId, current: ProductionItem | null, tail: ProductionItem[] = []): ProductionItem[] {
   const pending = orders.findLast((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
@@ -266,12 +270,14 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 
 /** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
 export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
+  const assigned = new Set(campaignPlans(view, orders).flatMap(p => p.group.stopped ? [] : p.group.members));
   let spend: ReturnType<typeof pendingSpend> | null = null;
   return view.units
     .filter((u) => {
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);
       if (pending) return pending.type === 'SetAutomation' && !pending.automation && !pending.path?.length;
+      if (assigned.has(u.id)) return false;
       // Walled-city fire destroys it before anyone moves: no order can save it, so it never asks (#1632).
       // A ranged unit with a target still asks: its shot lands together with the city's (core `resolve_ranged`).
       // So does one an upgrade saves (the upgrade lands before the shot, `cityFire.ts::upgradeSaves`).
@@ -432,7 +438,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       const terms = sentOfferGold(o);
       return `${label}${cost ? `${cost} on activation` : ''}${terms ? ` · ${terms}` : ''} · arrives turn ${view.turn + 1}`;
     }
-    case 'ProposeSettlement': return `Offer Peace to ${them(o.to)}: ${settledCount(o.cities.length)} · arrives turn ${view.turn + 1}`;
+    case 'ProposeSettlement': return `${actTitle(view, o.to, ourAct(view, o))}: ${settledCount(o.cities.length)} · ${o.impose ? 'from' : 'arrives'} turn ${view.turn + 1}`;
     case 'RespondToProposal':
       if (call) {
         const lapse = o.accept && joinLapse(view, call);
@@ -441,12 +447,13 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       }
       if (proposal && (proposal.kind ?? 'Peace') === 'Peace') {
         const scope = peaceScope(view, proposal);
-        const label = o.accept ? `Accept ${scope.subject}; when both teams agree, it ${scope.ending}.`
-          : `Decline ${scope.subject}; your wars continue.`;
+        const subject = demandName(view, proposal) ?? scope.subject;
+        const label = o.accept ? `Accept ${subject}; when both teams agree, it ${scope.ending}.`
+          : `Decline ${subject}; your wars continue.`;
         return `${[label, scope.reason].filter(Boolean).join(' ')}${cost} · takes effect turn ${view.turn + 1}`;
       }
       return `${o.accept ? 'Accept' : 'Decline'} ${kind} ${offer('from')}${cost} · takes effect turn ${view.turn + 1}`;
-    case 'WithdrawProposal': return `Withdraw ${kind} ${offer('to')} · takes effect turn ${view.turn + 1}`;
+    case 'WithdrawProposal': return `Withdraw ${(proposal && demandName(view, proposal)) ?? `${kind} ${offer('to')}`} · takes effect turn ${view.turn + 1}`;
     case 'SetAutomation':
       return `${unit(o.unit)}: ${o.automation ? 'exploring by itself' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
@@ -506,14 +513,20 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       if (o.city === null) return `${now?.city !== undefined ? `${city(now.city)}: ` : ''}stop ${name}`;
       return `${city(o.city)}: ${now ? 'move' : 'begin'} ${name}${now ? ' here' : ''}`;
     }
-    case 'SetProvinceSeat':
-      return `${city(o.city)}: ${o.active ? 'designate provincial Seat' : 'retire provincial Seat'}`;
-    case 'SetProvinceProgramme':
-      return `${city(o.seat)}: set provincial programme to ${o.programme}`;
-    case 'SetCityProvinceOverride':
-      return `${city(o.city)}: ${o.manual ? 'manual build override' : 'return to provincial coordination'}`;
-    case 'SetCityDisposition':
-      return `${city(o.city)}: ${o.disposition.toLowerCase()}`;
+    case 'SetCampaign': {
+      const target = view.cities.find((c) => c.id === o.city);
+      const name = target?.name ?? view.campaigns?.find((g) => g.city === o.city)?.name ?? city(o.city);
+      if (!o.members.length) return `End the campaign for ${name}`;
+      const units = o.members.length === 1 ? '1 unit' : `${o.members.length} units`;
+      if (!target) return `Assign ${units} to the campaign for ${name}`;
+      return `Assign ${units} to ${target.owner === view.me ? 'defend' : 'take'} ${name}`;
+    }
+    case 'SetProvinceFocus':
+      return `${view.provinces?.provinces.find((p) => p.id === o.province)?.name ?? 'Province'}: focus on ${o.focus === 'Balanced' ? 'everything' : o.focus}`;
+    case 'RunByHand':
+      return o.city === null ? 'Leave every province city to its governor' : `${city(o.city)}: run by hand`;
+    case 'DeclineForge':
+      return `${city(o.city)}: no Forge`;
     case 'SetProductionQueue':
       return `${city(o.city)}: ${o.queue.length ? o.queue.map((item, i) => `${i + 1}. ${itemName(item, cityFaction(o.city))}`).join(' → ') : 'clear production queue'}`;
     case 'BuyItem':

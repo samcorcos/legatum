@@ -65,9 +65,6 @@ pub struct ReportLine {
     /// The event it tells, by its place in the turn's events; none for a city's "was attacked" line.
     #[serde(skip)]
     pub event: Option<usize>,
-    /// It shows a health change or opens with a player's own name (TS `hp`, `literalPrefix`), so a phone row never cuts it.
-    #[serde(skip)]
-    whole: bool,
 }
 
 fn raw_line(category: Category, text: String) -> ReportLine {
@@ -80,7 +77,6 @@ fn raw_line(category: Category, text: String) -> ReportLine {
         tone: Tone::Neutral,
         icon: icon::category_icon(category).into(),
         event: None,
-        whole: false,
     }
 }
 
@@ -102,22 +98,6 @@ fn literal_line(category: Category, text: impl Into<String>) -> ReportLine {
 }
 
 impl ReportLine {
-    /// A phone row's one sentence, and the rest of a long line, which opens under it (TS `turnRows.ts::short`).
-    /// "Needs orders." alone is not worth a tap to open, so it is dropped.
-    pub fn short(&self) -> (&str, Option<&str>) {
-        let length = |s: &str| s.encode_utf16().count();
-        if self.whole || length(&self.text) <= 72 {
-            return (&self.text, None);
-        }
-        match self.text.split_once(". ") {
-            Some((first, rest)) if length(first) <= 90 => {
-                let rest = Some(rest).filter(|r| *r != "Needs orders.");
-                (&self.text[..first.len() + 1], rest)
-            }
-            _ => (&self.text, None),
-        }
-    }
-
     fn at(mut self, at: impl Into<Option<Hex>>) -> Self {
         self.at = at.into();
         self
@@ -128,10 +108,6 @@ impl ReportLine {
     }
     fn weight(mut self, weight: u8) -> Self {
         self.weight = weight;
-        self
-    }
-    fn whole(mut self, whole: bool) -> Self {
-        self.whole = whole;
         self
     }
     fn icon(mut self, icon: &str) -> Self {
@@ -564,4 +540,4 @@ fn folded(
 }
 
 /// The supply tip's words (`crate::supply`).
-pub use names::{plural_unit, thousands, with_article};
+pub use names::{plural_unit, with_article};

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemName } from './data';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, TechUnlock, UnavailableOption } from './types';
-import { COSTLY_LISTED_COST, fastestSite, plainReason, showsWhereToBuild, siteOffers, sortSites, whereOrders, whereSummary, whereToBuild, type BuildSite } from './whereToBuild';
+import { blockerChip, shortReason, COSTLY_LISTED_COST, fastestSite, plainReason, showsWhereToBuild, siteOffers, sortSites, whereOrders, whereSummary, whereToBuild, type BuildSite } from './whereToBuild';
 
 const GL: ProductionItem = { kind: 'Building', building: 'GreatLibrary' };
 const MARKET: ProductionItem = { kind: 'Building', building: 'Market' };
@@ -235,4 +235,17 @@ describe('Build here and Queue here', () => {
     // A city the viewer cannot see into gives no order.
     expect(whereOrders([], view, 9, MARKET, 'queue')).toEqual([]);
   });
+});
+
+it.each([
+  ['Needs 1 spare Niter and 1 spare Coal', 'Niter and Coal', 'Niter'],
+  ['Needs 1 spare Coal', 'Coal', 'Coal'],
+  ['Needs 1 spare Niter', 'Niter', 'Niter'],
+  ['Needs 1 spare Silicon', 'Silicon', 'Silicon'],
+  ['Needs 1 spare Oil for Machines', 'Oil', 'Oil'],
+  ['Needs 2 spare Oil, 1 for Machines and 1 for the Chip Fab', 'Oil', 'Oil'],
+  ['Needs spare Machines from a working Factory with Steel', 'Machines', 'Machines'],
+])('names the processor input for %s', (reason, label, chip) => {
+  expect(shortReason(reason, null)).toBe(`Needs ${label}`);
+  expect(blockerChip(reason, null)).toBe(chip);
 });

@@ -1,17 +1,17 @@
-//! One aimed attack in the player's words: the forecast strip's two sides and headline, and what "Why?" opens under
-//! it (each side's health and what took it, both strengths term by term, the whole fight at a city, the lines that
-//! change the decision, the rules it rests on). Every number is the core's: its `BattleForecast`, the city's shot
-//! folded in by its `city_fire_outcome`, and its pooled `CityAssaultForecast`. Nothing here fights a battle.
+//! One aimed attack in the player's words: the two sides and the headline, each side's health and what took it, both
+//! strengths term by term, the whole fight at a city, the lines that change the decision and the rules it rests on.
+//! Every number is the core's: its `BattleForecast`, the city's shot folded in by its `city_fire_outcome`, and its
+//! pooled `CityAssaultForecast`. Nothing here fights a battle.
 //!
-//! Mirrors `app/src/forecastModel.ts` (`forecastModel`, `forecastHeadline`, `forecastStrip`), `app/src/forecastWhy.ts`
-//! and `app/src/ui/forecastWarnings.ts` for a land unit; `app/src/fight.wasm.test.ts` compares them on real saves.
-//! Not here yet: a fight your other units share with this one against a unit in the field (`CombinedUnitForecast`;
-//! a line says how many are left out), what waits on the tile after a win (`aftermath.ts`), and what a capture does to a
-//! victory hold (`holdSources.ts`).
+//! Mirrors `app/src/forecastModel.ts` (`forecastModel`, `forecastHeadline`, `healthSplit`, `assaultText`),
+//! `app/src/forecastWhy.ts` and `app/src/ui/forecastWarnings.ts` for a land unit; `app/src/fight.wasm.test.ts`
+//! compares them on real saves. Not here yet: a fight your other units share with this one against a unit in the field
+//! (`CombinedUnitForecast`), what waits on the tile after a win (`aftermath.ts`), and what a capture does to a victory
+//! hold (`holdSources.ts`).
 
 use crate::diplomacy::verb_for;
 use crate::founding::empire_if_met;
-use crate::look::{capital_fall_of, kind_name, met_faction, towns_turn};
+use crate::look::{kind_name, met_faction};
 use crate::marks::own_unit;
 use crate::path::PathStep;
 use crate::pickers::unit_name;
@@ -52,8 +52,6 @@ pub enum Mark {
     Survive,
     /// Nothing defends the target (rules 141): no fight.
     Bombard,
-    /// A melee route that arrives on a later turn: no fight this turn, so no numbers.
-    Later,
 }
 
 /// A bar's health before and after the attack.
@@ -66,7 +64,7 @@ pub struct Bar {
     pub max: i32,
 }
 
-/// One side of the strip (TS `StripSide`).
+/// One side of the fight.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Side {
     pub name: String,
@@ -77,19 +75,11 @@ pub struct Side {
     pub lost: bool,
     /// A city's Walls, which take the hit first.
     pub walls: Option<Bar>,
-    /// The unit that fights, and as whose, for its picture; none for a city.
-    #[serde(skip)]
-    pub unit: Option<(UnitKind, Option<Faction>)>,
-    /// The unit is a barbarian's, drawn as a raider.
-    #[serde(skip)]
-    pub barbarian: bool,
 }
 
-/// One strength term (TS `WhyTerm`).
+/// One strength term.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Term {
-    /// The web's icon for it. Empty for a unit's base strength: its own glyph, which the shell names.
-    pub icon: &'static str,
     pub label: String,
     pub value: i32,
     /// The strength the rest is added to.
@@ -110,10 +100,9 @@ pub struct Part {
     pub value: i32,
 }
 
-/// A row of health (TS `WhyHealth`).
+/// A row of health.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Health {
-    pub icon: &'static str,
     pub label: String,
     pub hp: i32,
     /// None: lost.
@@ -146,7 +135,7 @@ pub struct BlockRow {
     pub note: Option<String>,
 }
 
-/// The whole fight at a city, when your other attacks share it (TS `WhyBlock`).
+/// The whole fight at a city, when your other attacks share it (TS `assaultText`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Block {
     pub title: String,
@@ -154,7 +143,7 @@ pub struct Block {
     pub result: Said,
 }
 
-/// What "Why?" opens (TS `ForecastWhy`).
+/// What explains the headline (TS `forecastLines` for the notes and rules).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Why {
     /// Who takes more damage, with both numbers and its ▲ or ▼.
@@ -177,28 +166,9 @@ pub struct FightCard {
     pub mark: Mark,
     pub title: String,
     pub tone: Tone,
-    /// One line under the title when the numbers cannot say it.
-    pub line: Option<String>,
-    /// The one warning the strip carries.
-    pub warn: Option<String>,
-    /// The order's words: "Attack", "Ranged Attack", "Bombard".
-    pub verb: &'static str,
     pub you: Option<Side>,
     pub them: Option<Side>,
     pub why: Why,
-    /// The figures the map's target tag reads.
-    #[serde(skip)]
-    pub numbers: Numbers,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Numbers {
-    pub win: u32,
-    pub loss: u32,
-    /// Damage to the target, its Walls' share counted.
-    pub dealt: i32,
-    /// The Walls' share.
-    pub walls: i32,
 }
 
 /// The faction a player plays; none for barbarians, whose units go by their plain names.
@@ -237,34 +207,7 @@ fn capital_first(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// TS `termIcon`, less the base term's.
-fn term_icon(label: &str, value: i32) -> &'static str {
-    let l = label.to_lowercase();
-    let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
-    if has(&["wounded"]) {
-        "mark-heal"
-    } else if has(&["fortif"]) {
-        "fortify"
-    } else if has(&["wall", "siege", "masonry"]) {
-        "ui-siege"
-    } else if has(&["population"]) {
-        "title-most-populous"
-    } else if has(&["city", "capital"]) {
-        "city"
-    } else if has(&["terrain", "river", "hills", "forest"]) {
-        "mark-move"
-    } else if has(&["level", "rank", "veteran", "promot", "elite"]) {
-        "effect-insight"
-    } else if has(&["supply", "unsupplied"]) {
-        "ui-alert"
-    } else if value < 0 {
-        "ui-trend-down"
-    } else {
-        "ui-trend-up"
-    }
-}
-
-fn strength(b: &Breakdown, city: bool) -> Strength {
+fn strength(b: &Breakdown) -> Strength {
     Strength {
         total: b.total,
         terms: b
@@ -272,11 +215,6 @@ fn strength(b: &Breakdown, city: bool) -> Strength {
             .iter()
             .enumerate()
             .map(|(i, (label, value))| Term {
-                icon: match i {
-                    0 if city => "city",
-                    0 => "",
-                    _ => term_icon(label, *value),
-                },
                 label: label.clone(),
                 value: *value,
                 base: i == 0,
@@ -405,6 +343,46 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
         && founder != view.me
         && city.owner != view.me
         && team_of(view, founder) != Some(view.team)
+}
+
+/// TS `capitalFallOf`: the fall that taking this city brings, if it is a Byzantine capital.
+fn capital_fall_of(
+    view: &PlayerView,
+    city: CityId,
+) -> Option<&legatum_core::buy_city::CapitalFallView> {
+    (view.byzantine_capitals.iter()).find(|f| f.capital == Some(city))
+}
+
+/// TS `townsTurn`: what the fall does besides the capital. Empty when it does nothing more.
+fn towns_turn(view: &PlayerView, fall: &legatum_core::buy_city::CapitalFallView) -> String {
+    let (n, unseen) = (fall.towns, fall.unseen);
+    let raid = |raids: &str| match view.barbarians_spare_me() {
+        true => String::new(),
+        false => format!(" and {raids} you"),
+    };
+    let known = match (n, fall.camps) {
+        (1, true) => format!("1 other city becomes a barbarian camp{}", raid("raids")),
+        (1, false) => "1 other city is destroyed".into(),
+        (_, true) => format!("{n} other cities become barbarian camps{}", raid("raid")),
+        (_, false) => format!("{n} other cities are destroyed"),
+    };
+    let cities = if unseen == 1 { "city" } else { "cities" };
+    match (n, unseen, fall.camps) {
+        (0, 0, _) => String::new(),
+        (_, 0, _) => known,
+        (0, _, false) => format!("{unseen} {cities} you have not seen may be destroyed"),
+        (0, _, true) => format!(
+            "{unseen} {cities} you have not seen may become {}{}",
+            if unseen == 1 {
+                "a barbarian camp"
+            } else {
+                "barbarian camps"
+            },
+            raid("raid")
+        ),
+        (_, _, true) => format!("{known}, and {unseen} you have not seen may too"),
+        (_, _, false) => format!("{known}, and {unseen} you have not seen may be too"),
+    }
 }
 
 /// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
@@ -716,11 +694,7 @@ fn headline(p: &Ends) -> Headline {
 }
 
 /// Rules 141: nothing left to defend it, so no strengths to compare (TS `bombardText`, a ground shot).
-fn bombard_card(
-    f: &BattleForecast,
-    b: &legatum_core::forecast::BombardForecast,
-    city: Option<&CityView>,
-) -> FightCard {
+fn bombard_card(b: &legatum_core::forecast::BombardForecast, city: Option<&CityView>) -> FightCard {
     let name = city.map_or("the city", |c| c.name.as_str());
     let (title, detail, note) = if b.camp {
         (
@@ -750,7 +724,7 @@ fn bombard_card(
             Some("A unit that moves in first takes the shot."),
         )
     };
-    let mut card = quiet_card(Mark::Bombard, title, Tone::Good, detail, "Bombard");
+    let mut card = quiet_card(Mark::Bombard, title, Tone::Good, detail);
     card.why.notes = note
         .map(|text| Note {
             key: "bombard",
@@ -760,30 +734,15 @@ fn bombard_card(
         })
         .into_iter()
         .collect();
-    card.numbers = Numbers {
-        win: f.win_chance,
-        loss: f.loss_chance,
-        dealt: f.expected_damage_to_defender,
-        walls: 0,
-    };
     card
 }
 
 /// A card with no fight on it, so no sides, no strengths and nothing to add up.
-fn quiet_card(
-    mark: Mark,
-    title: String,
-    tone: Tone,
-    line: String,
-    verb: &'static str,
-) -> FightCard {
+fn quiet_card(mark: Mark, title: String, tone: Tone, line: String) -> FightCard {
     FightCard {
         mark,
         title,
         tone,
-        line: Some(line.clone()),
-        warn: None,
-        verb,
         you: None,
         them: None,
         why: Why {
@@ -799,23 +758,10 @@ fn quiet_card(
             notes: Vec::new(),
             rules: Vec::new(),
         },
-        numbers: Numbers::default(),
     }
 }
 
-/// The card for a melee attack whose route reaches `target` only on the `turns`th turn (TS `laterAttackText`, issue
-/// 1551): this turn the unit only moves, so the card claims no fight.
-pub fn later_card(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -> FightCard {
-    quiet_card(
-        Mark::Later,
-        "No attack this turn".into(),
-        Tone::Even,
-        later_line(view, unit, target, turns),
-        "Move",
-    )
-}
-
-/// "Your Spearman reaches Bern next turn and attacks then. This turn it only moves."
+/// "Your Spearman reaches Bern next turn and attacks then. This turn it only moves." (TS `laterAttackText`.)
 pub fn later_line(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -> String {
     let who = match (
         view.cities.iter().find(|c| c.pos == target),
@@ -855,7 +801,7 @@ pub fn fight_card(
     if let Some(b) = &f.bombard
         && assault.and_then(|a| a.sack_gold).is_none()
     {
-        return bombard_card(f, b, city);
+        return bombard_card(b, city);
     }
     let my_faction = faction_of(view, unit.owner);
     let label = unit_name(view, unit.owner, unit.kind);
@@ -874,7 +820,7 @@ pub fn fight_card(
         (None, None) => "Target".into(),
     };
     // The core's table starts with the unit's name as its people call it: a stranger's says the plain kind (#2805).
-    let mut their_strength = strength(&f.defender_strength, held.is_some());
+    let mut their_strength = strength(&f.defender_strength);
     if let Some(c) = held {
         let peoples =
             faction_of(view, c.owner).map(|f| data::building_name_for(f, BuildingKind::Walls));
@@ -1010,7 +956,7 @@ pub fn fight_card(
     }
     let lost = loss >= 100;
 
-    // What the strip warns of: an empire's end, the occupation lock, then losing the unit (which the title may say).
+    // An empire's end, the occupation lock, then losing the unit (which the title may say).
     let taking = assault.is_some_and(|a| a.can_capture && a.capture_chance > 0);
     let last_city = city
         .filter(|_| taking)
@@ -1034,21 +980,6 @@ pub fn fight_card(
     let exposed = assault.map_or(f.garrison_at_risk, |a| a.garrison_at_risk);
     let danger =
         "Visible ranged units can kill your new garrison next turn. Send relief or lose the city.";
-    let warn = last_city
-        .clone()
-        .or_else(|| exposed.then(|| danger.to_string()))
-        .or_else(|| {
-            lock.map(|(c, by)| {
-                format!(
-                    "Your unit stays in {} as its garrison until Peace with {}.",
-                    c.name,
-                    with_the(&empire_if_met(view, by))
-                )
-            })
-        })
-        .or_else(|| risk.clone())
-        .or_else(|| (others > 0).then(|| "These numbers are for this attack alone.".into()));
-
     let homecoming = !destroyed
         && !ranged
         && charges
@@ -1066,20 +997,6 @@ pub fn fight_card(
     let peak = (!ranged && view.can_attack_peak(unit.owner, unit.kind, target))
         .then_some("Your unit stays beside the Mountain even if it wins.");
     const DESTROYED: &str = "Kills its last population. Nothing is captured.";
-    let line = match (city, sack_gold) {
-        _ if destroyed => Some(DESTROYED.into()),
-        _ if peak.is_some() => peak.map(String::from),
-        (Some(_), Some(gold)) if taken_now => Some(if gold > 0 {
-            format!("The city burns: +{gold} Gold.")
-        } else {
-            "The city burns.".into()
-        }),
-        _ if homecoming && taken_now => {
-            Some("It keeps its full population (you founded it).".into())
-        }
-        _ => home_line.clone(),
-    };
-
     // Health: the parts of your loss sum to it (TS `healthSplit`).
     let split = fire.map_or_else(Vec::new, |x| {
         let shot = x.fire.min(f.attacker_hp);
@@ -1093,7 +1010,6 @@ pub fn fight_card(
         .collect()
     });
     let mut health = vec![Health {
-        icon: "mark-heal",
         label: format!("Your {label}"),
         hp: f.attacker_hp,
         after: (!lost).then_some(hp_after),
@@ -1110,7 +1026,6 @@ pub fn fight_card(
         });
     if let (Some(bar), Some(c), true) = (&walls_bar, city, walls_loss > 0) {
         health.push(Health {
-            icon: "ui-siege",
             label: format!("{}'s {walls_word}", c.name),
             hp: bar.hp,
             after: Some(bar.after),
@@ -1121,7 +1036,6 @@ pub fn fight_card(
     // Walls that take the whole hit leave the city's own health as it was: that row says nothing.
     if !(walls_bar.is_some() && walls_loss > 0 && def_after == f.defender_hp) {
         health.push(Health {
-            icon: "mark-heal",
             label: if city.is_some() && held.is_none() {
                 format!("{def_name} garrison")
             } else {
@@ -1257,7 +1171,6 @@ pub fn fight_card(
                     .skip_while(|(label, ..)| *label == c.name)
                     .filter(|(_, hp, after, _)| hp != after)
                     .map(|(label, hp, after, _)| Health {
-                        icon: "mark-heal",
                         label,
                         hp,
                         after: (after > 0).then_some(after),
@@ -1427,21 +1340,6 @@ pub fn fight_card(
             "fortify",
         );
     }
-    if others > 0 {
-        note(
-            "alone",
-            if others == 1 {
-                "You ordered another attack on this target. These numbers are for this attack alone."
-                    .into()
-            } else {
-                format!(
-                    "You ordered {others} other attacks on this target. These numbers are for this attack alone."
-                )
-            },
-            Tone::Plain,
-            "ui-alert",
-        );
-    }
     let mut rules = Vec::new();
     if let Some(c) = city {
         match (&f.city_strike, &fire) {
@@ -1570,9 +1468,6 @@ pub fn fight_card(
         mark: head.mark,
         title: head.title,
         tone: head.tone,
-        line,
-        warn,
-        verb: if ranged { "Ranged Attack" } else { "Attack" },
         you: Some(Side {
             name: label.into(),
             hp: f.attacker_hp,
@@ -1580,8 +1475,6 @@ pub fn fight_card(
             max: data::UNIT_HP,
             lost,
             walls: None,
-            unit: Some((unit.kind, my_faction)),
-            barbarian: false,
         }),
         them: Some(Side {
             name: def_name,
@@ -1590,8 +1483,6 @@ pub fn fight_card(
             max: held.map_or(data::UNIT_HP, |c| c.max_hp),
             lost: them_lost,
             walls: walls_bar,
-            unit: defender.map(|u| (u.kind, met_faction(view, u.owner))),
-            barbarian: defender.is_some_and(|u| u.owner.is_barbarian()),
         }),
         why: Why {
             detail: Said {
@@ -1600,21 +1491,11 @@ pub fn fight_card(
             },
             health,
             result,
-            you: Some(strength(&f.attacker_strength, false)),
+            you: Some(strength(&f.attacker_strength)),
             them: Some(their_strength),
             block,
             notes,
             rules,
-        },
-        numbers: Numbers {
-            win,
-            loss,
-            dealt: if pooled {
-                walls_loss + f.defender_hp - def_after
-            } else {
-                dealt
-            },
-            walls: walls_loss,
         },
     }
 }

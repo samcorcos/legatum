@@ -481,7 +481,6 @@ fn city_shot(ctx: &Ctx, b: &Battle, city: CityId) -> ReportLine {
             1
         })
         .tone(battle_tone(ctx, b))
-        .whole(true)
 }
 
 /// Mobile aircraft meet over the target. Only a battery defends from its home city.
@@ -546,7 +545,6 @@ fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> R
             1
         })
         .tone(tone)
-        .whole(true)
 }
 
 /// TS `unitHpBeforeBattle`: a unit's health as this battle began, when it is known.
@@ -616,7 +614,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     let def = target_name(ctx, b);
     let from = from_where(ctx, b);
     let place = target_where(ctx, b);
-    let comma_from = if from.is_empty() {
+    let comma_from = if from.is_empty() || (!b.ranged && !involved) {
         String::new()
     } else {
         format!(",{from}")
@@ -691,8 +689,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
         return base(
             Category::Combat,
             format!("{atk} bombarded {def}{place}{comma_from}: {outcome}"),
-        )
-        .whole(def_marked);
+        );
     }
 
     let both = b.attacker_hp_after > 0 && b.defender_hp_after > 0;
@@ -700,7 +697,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
         .defender_unit()
         .filter(|_| both && b.defender_leaving && involved)
     {
-        return retreat(ctx, b, (attacker, &atk), (unit, kind), &from, base).whole(true);
+        return retreat(ctx, b, (attacker, &atk), (unit, kind), &from, base);
     }
 
     let verb = if b.meeting {
@@ -712,7 +709,6 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     let atk_loss = Some(b.damage_to_attacker)
         .filter(|n| *n > 0)
         .and_then(|n| unit_loss(n, b.attacker_hp_after, atk_before));
-    let marked = def_marked || atk_loss.is_some();
     let (atk_side, def_side) = sides(ctx, b, attacker);
     let mut losses: Vec<String> = atk_loss
         .map(|n| format!("{atk_side} −{n} health"))
@@ -729,7 +725,12 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     if attacking {
         losses.reverse();
     }
-    let losses = losses.join(", ");
+    let losses = if losses.is_empty() {
+        String::new()
+    } else {
+        let prefix = if involved { ": " } else { ". Losses: " };
+        format!("{prefix}{}", losses.join(", "))
+    };
     let fight = format!("{atk} {verb} {def}{place}{comma_from}");
     if both {
         let next = if attacking || (b.meeting && defending) {
@@ -747,7 +748,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
             _ if involved => format!("{} health left", if attacking { a } else { d }),
             _ => format!("{a} vs {d} health left"),
         };
-        return base(category, format!("{fight}: {losses} ({left}).{next}")).whole(marked);
+        return base(category, format!("{fight}{losses} ({left}).{next}"));
     }
     // A destroyed line of its own, for a named veteran or a rival's unit, says who fell.
     let dying = if b.defender_hp_after <= 0 {
@@ -768,12 +769,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     } else {
         " The city fell to 0 health.".into()
     };
-    let losses = if losses.is_empty() {
-        losses
-    } else {
-        format!(": {losses}")
-    };
-    base(category, format!("{fight}{losses}.{outcome}")).whole(marked)
+    base(category, format!("{fight}{losses}.{outcome}"))
 }
 
 /// A melee hit on a unit pulling back: it got away, or its way was blocked.
@@ -856,7 +852,6 @@ pub fn volley_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
         "bombarded"
     };
     let mut target = target_name(ctx, b);
-    let mut marked = false;
     let result = match b.target() {
         Target::City(city) => {
             let damages: Vec<i32> = group.iter().map(|b| b.damage_to_defender).collect();
@@ -864,7 +859,6 @@ pub fn volley_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
             let all = allocate_city_damage(&damages, hp_after, before, ctx.city_walls_before(city));
             let walls = ctx.walls(owner);
             if all.split_known && all.walls_lost > 0 {
-                marked = true;
                 let loss = city_loss(all.walls_lost, all.hp_lost, &walls);
                 if hp_after <= 0 {
                     format!("{loss}, the city fell to 0 health")
@@ -895,7 +889,6 @@ pub fn volley_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
             {
                 target = format!("{name} ({target})");
             }
-            marked = loss.is_some();
             match loss {
                 Some(n) if hp_after <= 0 => format!("−{n} health, destroyed"),
                 Some(n) => format!("−{n} health ({hp_after} left)"),
@@ -928,7 +921,6 @@ pub fn volley_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
     .players(players)
     .weight(if ours || ctx.mine(owner) { 2 } else { 1 })
     .tone(group_tone(ctx, ours, theirs, owner))
-    .whole(marked)
 }
 
 /// Several melee attackers on one target, as one line.
@@ -1016,7 +1008,6 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
             Some(_) => "unit-spearman",
         })
         .tone(group_tone(ctx, ours, !ours, owner))
-        .whole(literal)
 }
 
 /// TS `siegeLines`: "Bern was attacked: 200 → 120 health by 3 Spearmen from Sparta", one line per own city hurt.
@@ -1132,7 +1123,6 @@ fn siege_line(ctx: &Ctx, city: CityId, owner: PlayerId, hits: &[&Battle]) -> Rep
     .players(players)
     .weight(2)
     .tone(Tone::Bad)
-    .whole(marked)
 }
 
 /// The killer of a unit destroyed this turn, named with where it struck from (" by Sparta's Archer from 2 tiles NE").

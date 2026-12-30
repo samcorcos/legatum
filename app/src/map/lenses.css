@@ -1,6 +1,6 @@
 .game { --lens-bottom: max(16px, env(safe-area-inset-bottom)); }
 /* Named bottom-left map-tools slot. The measurement is only the persistent dock,
-   never the phone's out-of-flow chooser. */
+   never the out-of-flow chooser. */
 .map-lenses { position: absolute; bottom: var(--lens-bottom, 16px); left: 16px; z-index: 4; width: max-content; max-width: min(26rem, calc(100% - 32px)); color: var(--ink); background: var(--tip-bg); border: var(--slip-border); padding: 6px 10px; box-shadow: 0 2px 10px #0002; }
 /* Docked along the top edge of the bottom-left Minimap frame (#992 Stage 1). */
 .game .map-lenses[data-docked='true'] { position: static; left: auto; bottom: auto; padding: 0; border: 0; box-shadow: none; background: transparent; width: auto; max-width: none; }
@@ -22,7 +22,7 @@
 .overlay-toggle kbd { margin-left: auto; padding: 0 2px; font: 600 9px var(--sans); color: var(--muted); border: 1px solid var(--rule); background: var(--panel); }
 .lens-toggle-overlays { font-weight: 400; color: var(--muted); }
 .lens-options { display: flex; gap: 3px; }
-/* Compact: only the "Lens: X" toggle stays in the dock (phones, and while a city is selected). */
+/* Compact: only the "Lens: X" toggle stays in the dock (while a city is selected). */
 .lens-toggle { display: block; width: 100%; height: 44px; min-height: 44px; padding: 6px 12px; color: var(--ink); background: var(--tip-bg); border: var(--slip-border); font: 600 13px var(--sans); text-align: left; cursor: pointer; }
 .lens-toggle:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
 /* Default lens beside a selection's panel: a small chip to the right of the dock, so the panel runs to the bottom of the window. */
@@ -70,8 +70,6 @@
 .settle-swatch.band-great { background: color-mix(in srgb, var(--settle-great) var(--settle-great-a), var(--panel)); }
 .settle-swatch.band-exceptional { background: color-mix(in srgb, var(--settle-exceptional) var(--settle-exceptional-a), var(--panel)); }
 .settle-legend { font-size: 12px; line-height: 1.35; }
-/* Phones: the always-shown Settle key is a slip of its own, like the Lens chip, so it reads over dark forest and grassland. */
-.settle-persistent-legend { margin-top: 6px; padding: 2px 10px 6px; color: var(--ink); background: var(--tip-bg); border: var(--slip-border); box-shadow: 0 2px 10px #0002; }
 .settle-legend p { margin: 6px 0 2px; }
 .settle-colonia-key { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .settle-colonia-key.none { font-weight: 400; }
@@ -112,6 +110,7 @@
 
 /* Rome: the Colonia Victrix lead on a site that counts's card, in gilt like the forecast's VP line. */
 .settlement-colonia { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 6px; padding: 4px 6px; font-weight: 600; border-left: 3px solid #c9a227; background: color-mix(in srgb, #c9a227 12%, transparent); }
+.settlement-joins { margin: 4px 0; font-weight: 600; }
 .settlement-colonia svg { flex: 0 0 auto; color: #8f6f1c; }
 /* An open lens sheet or the Settle legend is what the player asked for: keep it above the advisor card (z-index 65) on short windows. */
 .game .map-lenses[data-open='true'], .map-lenses:has(.lens-legend) { z-index: 67; }

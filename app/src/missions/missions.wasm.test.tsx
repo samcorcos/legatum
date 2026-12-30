@@ -19,7 +19,7 @@ import { resetSessionUi, useGame } from '../store';
 import { pickerClick } from '../map/tilePickers';
 import { hideUnmetLandmarks, unmetTeam, withDeclaredWars } from '../empires';
 import { FixtureClient } from '../test/fixtureEngine';
-import type { DeedProgress, Event, Faction, ProductionItem, MissionStatus, MissionView, Order, PlayerView } from '../types';
+import type { DeedProgress, Event, Faction, ProductionItem, MissionStatus, MissionTarget, MissionView, Order, PlayerView } from '../types';
 import { stepInstruction, targetElement } from '../ui/Advisor';
 import { advisorSuggestion, howToWin } from '../ui/advisorModel';
 import { DISCOVERY_IDS, discoverySuggestion } from '../ui/advisorDiscovery';
@@ -32,17 +32,12 @@ import { FactionSheetView } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, subsidyCounts, targetSeal, targetWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { DeedPips, MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
 import { MissionTree } from './MissionTree';
 import { SidebarMissions } from './SidebarMissions';
-import { MissionRows } from '../mobile/sheets/MissionRows';
-import { CityLookTray } from '../mobile/trays/CityLookTray';
-import { CityTray } from '../mobile/trays/CityTray';
-import type { CityOrders } from '../mobile/trays/useCityOrders';
-import { cityNow, detailFacts } from '../mobile/trays/cityCards';
 import { useMissionsUi } from './state';
 
 const deed = (have: number, need: number): DeedProgress => ({ have, need, done: have >= need });
@@ -96,6 +91,39 @@ const holding = (v: PlayerView, gold: number): PlayerView => ({ ...v, economy: {
 const saving = (f: Faction, m: MissionText, have: number, need: number, more: Partial<DeedProgress> = {}): PlayerView => ({ ...stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map((_, i) => (i === m.treasury ? { ...deed(have, need), ...more } : deed(0, 1))) }] }),
   players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)) });
 
+const kiev: MissionTarget = { city: 901, name: 'Kiev', owner: 1 }, bern: MissionTarget = { city: 902, name: 'Bern', owner: 1 };
+describe('named cities', () => {
+  it('says how far each one is', () => {
+    const hold = { kind: 'hold', turns: 3 } as const;
+    expect(targetWords(kiev, hold, 9)).toBe('To take');
+    expect(targetWords({ ...kiev, own: true }, hold, 9)).toBe('Your city. Drive their army out');
+    expect(targetWords({ ...kiev, ringed: true }, hold, 9)).toBe('Surrounded. Now take it');
+    expect(targetWords({ ...kiev, taken: 8 }, hold, 9)).toBe('Held for 1 of 3 turns');
+    expect(targetWords({ ...kiev, taken: 8, done: true }, hold, 9)).toBe('Done');
+  });
+  it('wears a seal and a line in its panel from the turn the mission begins', () => {
+    const m = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!;
+    const v = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)), targets: [kiev] }] }] });
+    const orders = beginIn([], v, m, home);
+    expect(targetSeal(v, kiev.city)).toBeNull();
+    expect(targetSeal(missionsLaid(v, orders), kiev.city)).toEqual({ of: 0 });
+    expect(cityMissionLines(v, kiev.city, orders)).toEqual([{ text: `Your mission names this city: ${m.name}`, slot: { chapter: m.chapter, route: m.route } }]);
+  });
+  it('names a rival with its article', () => {
+    const mission = { player: 1, chapter: 1, route: 1, status: 'active', targets: [{ city: home, name: 'Tver', owner: 0 }] } as MissionView;
+    const v: PlayerView = { ...view, players: view.players.map((p) => (p.id === 1 ? { ...p, faction: 'Mongols' } : p)), missions: [mission] };
+    expect(cityMissionLines(v, home)[0]!.text).toMatch(/^A mission of the Mongols names this city: /);
+  });
+  it('only an empire at War, with you at Peace with both sides, counts for a subsidy', () => {
+    const [a, b] = [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team) as [number, number];
+    const at = (wars: [number, number][]) => ({ ...view, diplomacy: { ...view.diplomacy, relations: wars.map(([x, y]) => ({ a: x, b: y, state: 'War' })) } }) as unknown as PlayerView;
+    expect(subsidyCounts(at([]), a)).toBe(false);
+    expect(subsidyCounts(at([[a, b]]), a)).toBe(true);
+    expect(subsidyCounts(at([[a, b], [view.team, b]]), a)).toBe(false);
+    expect(subsidyCounts(at([[a, b]]), a, new Set([b]))).toBe(false);
+  });
+});
+
 describe('the model', () => {
   it('shows every row, and either mission of an Age is the way to the next', () => {
     const tree = missionTree('Russia')!, rows = missionRows(stand({ '1.1': ['scored'], '1.2': ['active'], '2.1': ['lost'] }), tree, 0);
@@ -121,11 +149,6 @@ describe('the model', () => {
     expect(missionTag(v, home, orders, granary)).toBe(`For “${text(1, 1).name}”`);
     expect(missionTag(v, home, orders, warrior)).toBe(`Then back to “${text(1, 1).name}”`);
     expect(missionTag(v, home, orders, null)).toBe(`Next for “${text(1, 1).name}”`);
-    // On the phone a queued build says only its own time: the mission's work, of no known length, comes first.
-    const queued = { ...v, cities: v.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, turns_to_complete: 3, production_queue: [warrior] } } : c)) };
-    const rows = (o: Order[]) => cityNow({ view: queued, city: queued.cities.find((c) => c.id === home)!, orders: o }).rows.map((r) => r.note).join();
-    expect(rows([])).toMatch(/^Done in/);
-    expect(rows([{ type: 'PursueMission', chapter: 1, route: 1, city: home }])).toMatch(/once started$/);
     // Its item comes before the queue, so the queue's list opens with it, unless the city is on it already.
     expect(missionThen(v, home, orders, granary)).toBeNull();
     expect(missionThen(v, home, orders, warrior)).toEqual({ name: text(1, 1).name, next: granary });
@@ -323,29 +346,25 @@ describe('an empire you have not met', () => {
     for (const l of lines) { expect(l.text).toContain(place); expect(l.text).toContain(missionText(rival().faction, 1, 1)!.name); }
     expect(rivalPointNotices(events(1), met())[0]!.text).toContain(place);
   });
-  // The phone says only "Out of sight" in the fog, so there an ally shows the city.
-  it('its city keeps its missions to itself, on the desktop, the phone and the map, until you meet or declare War', async () => {
+  it('its city keeps its missions to itself, in its panel and on the map, until you meet or declare War', async () => {
     const mine = view.cities.find((c) => c.id === home)!, at = view.tiles.findIndex((t) => t.explored);
     const city = { ...mine, id: 77, owner: rival().id, name: place, pos: { q: at % view.width, r: Math.floor(at / view.width) }, visible: false, detail: null };
     const title = (chapter: number) => missionText(rival().faction, chapter, 1)!.name;
     const war: Order = { type: 'DeclareWar', against: rival().team };
     for (const [chapter, status] of [[1, 'active'], [5, 'scored']] as const) {
       const fogged = (v: PlayerView): PlayerView => ({ ...v, cities: [...v.cities, city], missions: [...v.missions!, { player: rival().id, chapter, route: 1, status, city: 77 }] });
-      const texts = async (v: PlayerView, orders: Order[] = []) => {
+      const text = async (v: PlayerView, orders: Order[] = []) => {
         useGame.setState({ views: [v], seat: 0, orders: [orders], errors: [[]], net: null });
-        const out: string[] = [];
-        for (const card of [<CityPanel key="desktop" city={city} view={v} />, <CityLookTray key="phone" city={{ ...city, visible: true }} view={v} />]) {
-          const box = document.createElement('div'), shown = createRoot(box);
-          await act(async () => shown.render(card));
-          out.push(box.textContent!);
-          act(() => shown.unmount());
-        }
-        return out;
+        const box = document.createElement('div'), shown = createRoot(box);
+        await act(async () => shown.render(<CityPanel city={city} view={v} />));
+        const words = box.textContent!;
+        act(() => shown.unmount());
+        return words;
       };
       const seal = (v: PlayerView, orders: Order[] = []) => missionSeal(hideUnmetLandmarks(v, withDeclaredWars(v, orders)), 77);
-      for (const words of await texts(fogged(view))) expect(words).not.toContain(title(chapter));
+      expect(await text(fogged(view))).not.toContain(title(chapter));
       expect(seal(fogged(view))).toBeNull();
-      for (const words of [...await texts(fogged(met())), ...await texts(fogged(view), [war])]) expect(words).toContain(title(chapter));
+      for (const words of [await text(fogged(met())), await text(fogged(view), [war])]) expect(words).toContain(title(chapter));
       expect(seal(fogged(met()))).toMatchObject({ of: rival().id });
       expect(seal(fogged(view), [war])).toMatchObject({ of: rival().id });
     }
@@ -473,6 +492,14 @@ describe('the advisor', () => {
     expect(targetElement({ kind: 'control', name: 'mission', value: '1-1' })?.dataset.testid).toBe('side-mission-1-1');
     document.body.innerHTML = '';
   });
+  it('says what a named city still needs, a taken one first', () => {
+    const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.terms?.kind === 'keep').map((y) => [x, y] as const))[0]!;
+    const base: PlayerView = { ...view, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)) };
+    const detail = (targets: MissionTarget[]) => strategyTip({ ...stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)), targets }] }, base), turn: 30 }, {})?.detail;
+    expect(detail([kiev, bern])).toBe('Kiev: To take.');
+    expect(detail([kiev, { ...bern, taken: 28 }])).toBe('Bern: Taken. Keep it in the Peace.');
+    expect(detail([{ ...kiev, done: true }, { ...bern, stand_in: true }])).toBe('Bern: To take. The nearest, as none fits better.');
+  });
   it('says when a mission waits for its world wonder, whatever else its city builds', () => {
     const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.wonder !== undefined).map((y) => [x, y] as const))[0]!;
     const wonder: ProductionItem = { kind: 'Wonder', building: 'GreatLibrary', tile: view.cities.find((c) => c.id === home)!.pos };
@@ -493,17 +520,12 @@ describe('the advisor', () => {
     const plain = { ...idle, missions: [] };
     expect(advice(plain, resting)).toMatchObject({ id: `city:${home}`, steps: [{}, { target: { kind: 'control', name: 'build' } }] });
   });
-  it('shows the world wonders, not the Yam Relay Station, and says on a phone to tap one', () => {
+  it('shows the world wonders, not the Yam Relay Station', () => {
     const target = { kind: 'control', name: 'wonders' } as const, step = { instruction: 'Choose a world wonder to build.', target };
     document.body.innerHTML = '<div class="city-panel"><section><button class="wonder-site" id="yam"></button></section><section class="cp-great-works"><button class="wonder-site"></button></section></div>';
     expect(targetElement(target)?.className).toBe('cp-great-works');
     expect(stepInstruction(step, targetElement(target))).toBe(step.instruction);
-    for (const wrap of ['data-testid="build-cards"', 'class="m-page"']) {
-      document.body.innerHTML = `<div ${wrap}><button data-advisor-build="" data-item="w:YamRelayStation:1,1"></button><button data-advisor-build="" data-item="w:GreatLibrary:1,2"></button></div>`;
-      expect(targetElement(target)?.dataset.item, wrap).toBe('w:GreatLibrary:1,2');
-      expect(stepInstruction(step, targetElement(target))).toBe('Tap a world wonder to see it.');
-    }
-    document.body.innerHTML = '<div data-testid="build-cards"><button data-advisor-build="" data-item="w:YamRelayStation:1,1"></button></div>';
+    document.body.innerHTML = '<div class="city-panel"><section><button class="wonder-site" id="yam"></button></section></div>';
     expect(targetElement(target)).toBeNull();
     document.body.innerHTML = '';
   });
@@ -529,11 +551,9 @@ describe('the advisor', () => {
     const working = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: food }] }, making);
     const name = missionWork(working, home)!.name;
     const said = (v: PlayerView) => { const city = v.cities.find((c) => c.id === home)!, d = city.detail!;
-      const card = { item: food, name: 'Food project', kind: 'project', cost: null, turns: null, chain: [], option: null } as unknown as Parameters<typeof detailFacts>[0];
-      return [productionAdvice({ view: v, cityId: home, orders: [], surplus: 0, yields: d.yields, idle: d.yields, options: [], queue: [], producing: food, turns: null, warning: null }).keep,
-        detailFacts(card, v, city).classLine]; };
-    expect(said(working)).toEqual([`Food project runs for “${name}” and stops by itself.`, 'Project · stops by itself']);
-    expect(said(making)).toEqual(['Food project runs until you switch.', 'Project · runs until you change it']);
+      return productionAdvice({ view: v, cityId: home, orders: [], surplus: 0, yields: d.yields, idle: d.yields, options: [], queue: [], producing: food, turns: null, warning: null }).keep; };
+    expect(said(working)).toBe(`Food project runs for “${name}” and stops by itself.`);
+    expect(said(making)).toBe('Food project runs until you switch.');
   });
   it('answers how to win with what scores now', () => {
     const win = (era: number) => QUESTIONS.find((q) => q.id === 'win')!.answer({ view: { ...view, world_age: era }, orders: [], errors: [] }).text.join(' ');
@@ -592,20 +612,6 @@ describe('the first lesson on winning', () => {
     expect(targetElement({ kind: 'control', name: 'missions' })?.dataset.testid).toBe('mission-ready');
     document.body.innerHTML = '';
   });
-  it('drops the way there once the phone’s race page is open', () => {
-    const s = howToWin(view, true).steps[0]!;
-    expect(s.target).toEqual({ kind: 'control', name: 'race' });
-    expect(s.instruction).toMatch(/^Tap the Victory race to see your missions\./);
-    expect(stepInstruction(s, 'race-page')).toBe('Missions and rival capitals score VP.');
-    // The top bar's pill is still mounted under the page: the step resolves to the page, not to the pill.
-    document.body.innerHTML = '<button class="m-race" data-advisor-target="race"></button><div class="m-rpage"><div class="m-seg m-vr-seg"><button data-testid="race-tab-missions"></button><button data-testid="race-tab-race"></button></div></div>';
-    const el = targetElement({ kind: 'control', name: 'race' });
-    expect(el?.dataset.testid).toBe('race-tab-missions');
-    expect(stepInstruction(s, el)).toBe('Missions and rival capitals score VP.');
-    document.querySelector('.m-rpage')!.remove();
-    expect(stepInstruction(s, targetElement({ kind: 'control', name: 'race' }))).toMatch(/^Tap the Victory race/);
-    document.body.innerHTML = '';
-  });
   // Which mission to begin is the player's ambition: the card offers the choice (`missionTip`), never the AI's pick.
   it('never passes on the mission the Hard plan would begin', () => {
     const v = stand({ '1.1': ['available', open()] });
@@ -623,8 +629,22 @@ describe('the screens', () => {
   beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); useMissionsUi.setState({ picking: null, city: null, slot: null, player: null }); });
 
+  it('offers a subsidy only to an empire at War with somebody else, and says so', async () => {
+    const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.subsidy)!;
+    const [ally, foe] = [...new Map(view.players.filter((p) => p.team !== view.team).map((p) => [p.team, p])).values()];
+    const at = (state: 'War' | 'Peace'): PlayerView => ({ ...holding(stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(20, 100)) }] }), 90),
+      players: [{ ...view.players[0]!, faction: 'Switzerland' }, ally!, foe!],
+      diplomacy: { ...view.diplomacy, deals: true, met: [ally!.team], relations: [{ ...view.diplomacy.relations[0]!, a: ally!.team, b: foe!.team, state }, { ...view.diplomacy.relations[0]!, a: view.team, b: ally!.team, state: 'Peace' }] } });
+    const card = (v: PlayerView) => show(<MissionCardBody view={v} node={missionNode(v, 0, m, [])} tree={tree} mine orders={[]} />);
+    await card(at('Peace'));
+    expect(host.querySelector('.ms-gift select')).toBeNull();
+    expect(host.textContent).toContain('No empire you can give Gold to is at War');
+    await card(at('War'));
+    expect(host.querySelector<HTMLSelectElement>('.ms-gift select')?.options.length).toBe(2);
+    expect(host.textContent).toContain('Only an empire at War counts');
+  });
   it('offers a gift to a known ally, respects free Gold and never exposes excluded recipients', async () => {
-    const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.gift !== undefined)!;
+    const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.gift !== undefined && !t.subsidy)!;
     const base = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(20, 100)) }] });
     const ally = view.players.find((p) => p.team !== view.team)!;
     const v: PlayerView = { ...holding(base, 35), players: [{ ...view.players[0]!, faction: 'Switzerland' }, ally],
@@ -686,8 +706,8 @@ describe('the screens', () => {
       expect([...m.rival_site, ...m.rival_deeds].join(' '), `${f} ${m.name}`).not.toMatch(/\byou(r|rs)?\b/i);
       expect(m.rival_deeds).toHaveLength(m.deeds.length);
     }
-    const far = missionTree('India')!.missions.find((m) => m.site.some((s) => s.includes('from your capital')))!;
-    await show(<MissionCardBody view={view} node={missionNode(view, 1, far)} tree={missionTree('India')!} mine={false} />);
+    const far = missionTree('Russia')!.missions.find((m) => m.site.some((s) => s.includes('from your capital')))!;
+    await show(<MissionCardBody view={view} node={missionNode(view, 1, far)} tree={missionTree('Russia')!} mine={false} />);
     expect(host.textContent).toContain('from their capital');
     expect(host.textContent!.replace(far.history, '')).not.toMatch(/\byour?\b/);
   });
@@ -842,23 +862,19 @@ describe('the screens', () => {
     expect(useGame.getState().selection).toEqual({ kind: 'city', id: home });
     expect(pendingDecisions(v, []).find((d) => d.kind === 'city')!.label).toMatch(/^Start the wonder in /);
     expect(pendingDecisions(cannot, []).find((d) => d.kind === 'city')!.label).toMatch(/^Choose what /);
-    // It heads the list, ahead of one nearer to done, and the phone's city tray says what the wonder is for.
+    // It heads the list, ahead of one nearer to done.
     const other = missionTree(f)!.missions.find((x) => x.chapter !== m.chapter)!;
     const both = { ...v, missions: v.missions!.map((x) => (x.chapter === other.chapter && x.route === other.route ? { ...x, status: 'active' as const, city: 901, deeds: other.deeds.map(() => deed(3, 4)) } : x)) };
     expect(missionSummary(both).active.map((n) => n.text.name)).toEqual([m.name, other.name]);
     const cityHere = v.cities.find((c) => c.id === home)!;
-    await show(<CityTray city={cityHere} view={v} act={{} as CityOrders} onDetail={() => {}} onPage={() => {}} />);
-    expect(by('city-wonder-ask')!.textContent).toBe(`Start the wonder for “${m.name}”`);
-    // The sidebar and the phone's turn list ask in the same words, and go to the same place.
-    for (const [node, id] of [[<SidebarMissions view={v} />, 'side-mission'], [<MissionRows view={v} onLeave={() => {}} />, 'turn-mission']] as const) {
-      useGame.setState({ selection: null });
-      await show(node);
-      const row = by(`${id}-${m.chapter}-${m.route}`)!;
-      expect(row.textContent).toContain('Start the wonder · ');
-      await act(async () => row.click());
-      expect(useGame.getState().selection, id).toEqual({ kind: 'city', id: home });
-      expect(useMissionsUi.getState().slot, id).toBeNull();
-    }
+    // The sidebar asks in the same words, and goes to the same place.
+    useGame.setState({ selection: null });
+    await show(<SidebarMissions view={v} />);
+    const row = by(`side-mission-${m.chapter}-${m.route}`)!;
+    expect(row.textContent).toContain('Start the wonder · ');
+    await act(async () => row.click());
+    expect(useGame.getState().selection).toEqual({ kind: 'city', id: home });
+    expect(useMissionsUi.getState().slot).toBeNull();
     const chosen: Order[] = [{ type: 'SetProduction', city: home, item: wonder }];
     expect(wonderToChoose(v, node, chosen)).toBeNull();
     // Without its mission the city may not go on with the wonder: stopping takes it out, and taking that back returns it.

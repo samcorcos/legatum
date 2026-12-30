@@ -3,7 +3,6 @@ import { useJustQueued } from '../useJustQueued';
 import { Icon } from './bits';
 import './DiplomacyPanel.css';
 
-/** Moved to `useJustQueued.ts` (shared with the phone's diplomacy pages). */
 export { useJustQueued };
 
 /** A queued diplomacy order's ready line, with one explicit way to cancel it. */

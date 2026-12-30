@@ -108,19 +108,26 @@ fn industry_mode_apply_and_standard_serialization_unchanged() {
 }
 
 #[test]
-fn uneven_coal_and_oil_fields_validate_and_cluster_across_map_sizes() {
+fn late_resources_form_reachable_fields_across_map_sizes() {
     let presets = [
         ("small-2p", 40, 26, 2),
         ("small-4p", 40, 26, 4),
         ("standard-2p", 48, 32, 2),
         ("standard-6p", 48, 32, 6),
         ("standard-8p", 48, 32, 8),
+        ("teammates", 48, 32, 8),
         ("large-2p", 60, 40, 2),
         ("large-8p", 60, 40, 8),
     ];
     for (name, w, h, players) in presets {
         for seed in [0u64, 1, 7, 9, 42] {
-            let setup = make_industry_setup(seed, w, h, players);
+            let mut setup = make_industry_setup(seed, w, h, players);
+            if name == "teammates" {
+                for player in &mut setup.players[..2] {
+                    player.is_human = true;
+                    player.team = TeamId(0);
+                }
+            }
             let (map, starts) = mapgen::generate(&setup);
             mapgen::validate(&map, &starts)
                 .unwrap_or_else(|e| panic!("{name} seed {seed}: validate failed: {e}"));
@@ -133,55 +140,45 @@ fn uneven_coal_and_oil_fields_validate_and_cluster_across_map_sizes() {
             assert_eq!(starts, starts2);
 
             let land = map.tiles.iter().filter(|t| t.terrain.is_land()).count();
-            let target = resources::placement::border_target(land, starts.len());
-            for resource in [Resource::Coal, Resource::Oil] {
-                let positions: Vec<Hex> = map
+            let (regions, _) = mapgen::components(&map, |t| t.move_cost().is_some());
+            let home = regions[map.index(starts[0]).unwrap()];
+            for resource in resources::placement::FIELD_RESOURCES {
+                let mut positions: Vec<_> = map
                     .hexes()
-                    .filter(|&pos| map.get(pos).unwrap().resource == Some(resource))
+                    .filter(|&h| map.get(h).unwrap().resource == Some(resource))
                     .collect();
+                let target = resources::placement::field_target(land, starts.len(), resource);
+                assert_eq!(positions.len(), target);
                 assert!(
-                    positions.len() >= resources::placement::border_minimum(starts.len()),
-                    "{name} seed {seed}: too few {resource:?} deposits"
+                    positions
+                        .iter()
+                        .all(|&h| regions[map.index(h).unwrap()] == home)
                 );
-                let expected_fields =
-                    resources::placement::industry_field_count_for(map.len(), resource, target);
-                let clustered = positions
-                    .iter()
-                    .filter(|&&a| positions.iter().any(|&b| a != b && a.distance(b) <= 3))
-                    .count();
-                assert!(
-                    clustered >= 2 * expected_fields,
-                    "{name} seed {seed}: expected at least {} clustered {resource:?} deposits ({expected_fields} fields, target {target}), found {clustered} of {}",
-                    2 * expected_fields,
-                    positions.len()
+                let mut pockets = 0;
+                while let Some(h) = positions.pop() {
+                    let mut stack = vec![h];
+                    let mut size = 0;
+                    while let Some(tile) = stack.pop() {
+                        size += 1;
+                        positions.retain(|&other| {
+                            if tile.distance(other) > 3 {
+                                return true;
+                            }
+                            stack.push(other);
+                            false
+                        });
+                    }
+                    assert!(size >= 2, "{name} seed {seed}: isolated {resource:?}");
+                    pockets += 1;
+                }
+                assert_eq!(
+                    pockets,
+                    if w == 40 { 2 } else { 3 },
+                    "{name} seed {seed}: {resource:?}"
                 );
             }
         }
     }
-
-    // Verify Coal vs Oil fields separate nearest starting teams across standard 8p seeds.
-    let mut distinct_team_cases = 0usize;
-    for seed in 1u64..=10 {
-        let setup = make_industry_setup(seed, 48, 32, 8);
-        let (map, starts) = mapgen::generate(&setup);
-        let coal_teams: BTreeSet<usize> = map
-            .hexes()
-            .filter(|&h| map.get(h).unwrap().resource == Some(Resource::Coal))
-            .filter_map(|h| resources::placement::nearest_start(&starts, h).map(|(s, _)| s))
-            .collect();
-        let oil_teams: BTreeSet<usize> = map
-            .hexes()
-            .filter(|&h| map.get(h).unwrap().resource == Some(Resource::Oil))
-            .filter_map(|h| resources::placement::nearest_start(&starts, h).map(|(s, _)| s))
-            .collect();
-        if oil_teams.difference(&coal_teams).next().is_some() {
-            distinct_team_cases += 1;
-        }
-    }
-    assert!(
-        distinct_team_cases >= 7,
-        "expected Oil fields to prefer starts without Coal fields, got {distinct_team_cases}/10"
-    );
 }
 
 #[test]
@@ -2530,37 +2527,6 @@ mod nitrogen {
     }
 
     #[test]
-    fn a_garrison_protects_deposits_but_cannot_run_an_outpost_ammonia_plant() {
-        use crate::provinces::CityDisposition::{Annexed, Occupied, Pending};
-
-        let mut s = fixture();
-        s.setup.rule_experiments.provinces = true;
-        let pos = s.cities[&FIELDS].pos;
-        spawn_unit(&mut s, OWNER, UnitKind::Spearman, pos);
-        put_deposit(&mut s, OWNER, FIELDS, pos.neighbors()[0], Resource::Coal);
-        let coal = resources::supplied(&s, OWNER, Resource::Coal);
-        install(&mut s, FIELDS, BuildingKind::Factory);
-        install(&mut s, FIELDS, BuildingKind::HaberBoschPlant);
-        install(&mut s, FACTORY, BuildingKind::Mill);
-        install(&mut s, FACTORY, BuildingKind::FertilizerWorks);
-        for (disposition, niter) in [(Annexed, 2), (Pending, 0), (Occupied, 0), (Annexed, 2)] {
-            s.cities.get_mut(&FIELDS).unwrap().disposition = disposition;
-            resources::update_supply(&mut s, &mut vec![]);
-            assert_eq!(resources::supplied(&s, OWNER, Resource::Coal), coal);
-            assert_eq!(resources::supplied(&s, OWNER, Resource::Niter), niter);
-            assert_eq!(industry::supply_summary(&s, OWNER).steel_supply, 1);
-            assert_eq!(
-                resources::building_is_working(
-                    &s,
-                    &s.cities[&FACTORY],
-                    BuildingKind::FertilizerWorks
-                ),
-                niter > 0
-            );
-        }
-    }
-
-    #[test]
     fn captured_plant_only_supplies_new_owner_after_resistance() {
         let mut s = fixture();
         let captor = PlayerId(1);
@@ -2752,6 +2718,27 @@ fn munitions_works_independent_chain_and_coal_shortage_never_strands_niter() {
             .cost,
         200
     );
+    // The building itself is unlocked, but both order paths require supply.
+    let reason = resources::start_blocker(&s, &s.cities[&c1], mw).unwrap();
+    assert!(reason.contains("Niter") && reason.contains("Coal"));
+    assert_eq!(
+        resources::buy_blocker(&s, &s.cities[&c1], mw),
+        Some(reason.clone())
+    );
+    let v = player_view(&s, p0);
+    let card = v
+        .cities
+        .iter()
+        .find(|c| c.id == c1)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap()
+        .options
+        .iter()
+        .find(|o| o.item == mw)
+        .unwrap();
+    assert_eq!(card.resource_blocker.as_deref(), Some(reason.as_str()));
     assert_eq!(
         economy::production_blocker(&s, &s.cities[&c1], mw, true),
         None
@@ -3221,6 +3208,106 @@ fn industry_knight_body_and_siege_steel_shortages_stay_distinct_and_remove_siege
         crate::orders::Order::RemoveSiege { unit: a },
     ];
     assert!(!crate::rules::validate_orders(&s, p0, &reverse).is_empty());
+}
+
+#[test]
+fn processors_need_spare_delivered_inputs_at_start_and_purchase() {
+    let mut setup = make_industry_setup(9101, 20, 20, 2);
+    setup.deals = true;
+    setup.players[0].faction = Faction::Germany;
+    setup.players[1].faction = Faction::Rome;
+    let mut s = blank_game(&setup, Map::new(20, 20, Terrain::Grassland));
+    let (owner, seller) = (PlayerId(0), PlayerId(1));
+    let (city, other) = (CityId(1), CityId(2));
+    for p in &mut s.players {
+        p.techs = TechId::ALL.into_iter().collect();
+        p.techs.remove(&TechId::NuclearFission);
+    }
+    for (id, player, col) in [(city, owner, 3), (other, seller, 7)] {
+        s.cities.insert(
+            id,
+            bare_city(id.0, player, Hex::from_offset(col, 4), true, 8),
+        );
+        claim_ring(&mut s, id);
+    }
+    crate::roads::connect(&mut s.map, s.cities[&city].pos, &[s.cities[&other].pos]);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.meet(TeamId(0), TeamId(1));
+    for r in &mut d.relations {
+        r.state = crate::diplomacy::RelationState::Peace;
+    }
+    for (x, y, r) in [
+        (3, 5, Resource::Iron),
+        (2, 4, Resource::Coal),
+        (4, 4, Resource::Silicon),
+    ] {
+        put_deposit(&mut s, owner, city, Hex::from_offset(x, y), r);
+    }
+    for b in [
+        BuildingKind::Workshop,
+        BuildingKind::Forge,
+        BuildingKind::Factory,
+    ] {
+        economy::install_building(s.cities.get_mut(&city).unwrap(), b);
+    }
+    let works = ProductionItem::Building {
+        building: BuildingKind::MunitionsWorks,
+    };
+    let fab = ProductionItem::Building {
+        building: BuildingKind::ChipFab,
+    };
+    let check = |s: &GameState, item, allowed| {
+        assert_eq!(
+            resources::start_blocker(s, &s.cities[&city], item).is_none(),
+            allowed,
+            "start {item:?}"
+        );
+        assert_eq!(
+            resources::buy_blocker(s, &s.cities[&city], item).is_none(),
+            allowed,
+            "buy {item:?}"
+        );
+    };
+    check(&s, works, false);
+    check(&s, fab, false);
+    for (x, resource) in [(7, Resource::Niter), (6, Resource::Oil)] {
+        put_deposit(&mut s, seller, other, Hex::from_offset(x, 5), resource);
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .resource_deals
+            .push(crate::diplomacy::ActiveResourceDeal {
+                from: seller,
+                to: owner,
+                resource,
+                amount: 1,
+                turns_left: 6,
+            });
+    }
+    resources::update_supply(&mut s, &mut Vec::new());
+    check(&s, works, true);
+    check(&s, fab, false);
+    s.player_mut(owner).techs.insert(TechId::NuclearFission);
+    check(&s, fab, true);
+    let second = CityId(3);
+    s.cities.insert(
+        second,
+        bare_city(3, owner, Hex::from_offset(3, 10), false, 8),
+    );
+    for item in [works, fab] {
+        s.cities.get_mut(&second).unwrap().producing = Some(item);
+        check(&s, item, false);
+        assert!(resources::buy_blocker(&s, &s.cities[&second], item).is_none());
+    }
+    s.cities.get_mut(&second).unwrap().producing = None;
+    s.cities.get_mut(&city).unwrap().producing = Some(ProductionItem::Building {
+        building: BuildingKind::FertilizerWorks,
+    });
+    assert!(resources::start_blocker(&s, &s.cities[&city], works).is_none());
+    assert!(resources::buy_blocker(&s, &s.cities[&city], works).is_some());
+    s.cities.get_mut(&city).unwrap().producing = Some(fab);
+    s.diplomacy.as_mut().unwrap().resource_deals.clear();
+    assert!(resources::buy_blocker(&s, &s.cities[&city], fab).is_some());
 }
 
 #[test]

@@ -24,11 +24,23 @@ it('keeps a Raze order, so a guest who reconnects still sees the city it ordered
 
 it('keeps aircraft repairs and province orders together on reconnect', () => {
   const orders = [
-    { type: 'SetProvinceSeat', city: 4, active: true },
-    { type: 'SetProvinceProgramme', seat: 4, programme: 'Fortify' },
+    { type: 'SetProvinceFocus', province: 0, focus: 'Industry' },
+    { type: 'RunByHand', city: 4 },
+    { type: 'RunByHand', city: null },
     { type: 'AirHeal', plane: 901 },
-    { type: 'SetCityProvinceOverride', city: 5, manual: true },
-    { type: 'SetCityDisposition', city: 6, disposition: 'Annex' },
+    { type: 'DeclineForge', city: 5 },
   ];
   expect(decodeOrders(orders)).toEqual(orders);
+});
+
+it('restores campaign edits in order on reconnect and excludes host reports', () => {
+  const orders = [
+    { type: 'SetCampaign', city: 7, members: [3, 5] },
+    { type: 'SetCampaign', city: 7, members: [5] },
+    { type: 'SetCampaign', city: 7, members: [] },
+  ];
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  expect(decodeOrders([...orders, { type: 'CampaignReport', groups: [] }])).toEqual(orders);
+  expect(warn).toHaveBeenCalledWith('Dropped unknown order kind: CampaignReport');
+  warn.mockRestore();
 });

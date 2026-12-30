@@ -407,25 +407,6 @@ select.lobby-select option {
 .lobby-victory-lede:last-child {
   margin-bottom: 0;
 }
-.lobby-blitz-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 10px;
-}
-.lobby-blitz-row {
-  display: grid;
-  grid-template-columns: 18px 1fr;
-  gap: 8px;
-  align-items: start;
-  font: italic 400 15px/1.4 var(--display);
-  color: var(--ink-2);
-}
-.lobby-blitz-icon {
-  margin-top: 3px;
-  color: var(--accent);
-}
 .team-targets {
   display: grid;
   border-top: 1px solid var(--rule);
@@ -694,14 +675,6 @@ select.lobby-select option {
   .seat-table.compact .seat-row > :nth-child(4) { grid-column: 3; grid-row: 2; }
   .seat-table.compact .seat-row > :nth-child(5) { grid-column: 4; grid-row: 1; }
 }
-/* Phones: the faction takes its own full row and Team goes beneath it, so a long people's name never runs into Team. */
-@media (max-width: 560px) {
-  .seat-table.compact .seat-row { grid-template-columns: 4px minmax(0, 1fr) var(--seat-x, 28px); }
-  .seat-table.compact .seat-row > :nth-child(2) { grid-column: 2; grid-row: 1; }
-  .seat-table.compact .seat-row > :nth-child(3) { grid-column: 2 / -1; grid-row: 2; }
-  .seat-table.compact .seat-row > :nth-child(4) { grid-column: 2; grid-row: 3; max-width: 200px; }
-  .seat-table.compact .seat-row > :nth-child(5) { grid-column: 3; grid-row: 1; }
-}
 
 /* Keep descriptions aligned under segmented options. */
 .seg-description { grid-column: 1 / -1; font: 400 11px/1.35 var(--sans); color: var(--muted); }
@@ -750,7 +723,7 @@ select.lobby-select option {
   font-weight: 400;
   color: var(--muted);
 }
-/* Optional Beta rules under Advanced settings (Provinces & Outposts). */
+/* Optional Beta rules under Advanced settings (Provinces). */
 .lobby-mode-list {
   display: grid;
   gap: 8px;
@@ -770,16 +743,12 @@ select.lobby-select option {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--panel));
 }
-.lobby-mode-row.disabled {
-  opacity: 0.65;
-  cursor: default;
-}
 @media (hover: hover) {
-  .lobby-mode-row:hover:not(.disabled) {
+  .lobby-mode-row:hover {
     border-color: var(--control-border);
     background: var(--tip-bg);
   }
-  .lobby-mode-row.on:hover:not(.disabled) {
+  .lobby-mode-row.on:hover {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 12%, var(--panel));
   }

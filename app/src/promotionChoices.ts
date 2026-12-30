@@ -1,5 +1,5 @@
-// Which veteran promotions wait to be chosen, and what a chooser says about one. Shared by the desktop promotion card
-// (ui/PromotionModal.tsx) and the phone's promotion tray (mobile/trays/PromotionTray.tsx), so they never disagree.
+// Which veteran promotions wait to be chosen, and what a chooser says about one. Drawn by the
+// promotion card (ui/PromotionModal.tsx).
 import { pendingPromoteOrder } from './orders';
 import { MAX_UNIT_NAME_CHARS, MAX_VETERAN_TIERS } from './promotion';
 import type { Order, PlayerView, UnitKind, VeteranPerk } from './types';
@@ -40,22 +40,9 @@ export function promotionOffered(asked: boolean, dismissedTurn: number | undefin
   return asked || dismissedTurn !== turn;
 }
 
-/** The quiet line under a phone chooser's title, one line at 320 px: it costs nothing, and what the perk then does
- * (the native app's `promotion_note` reads the same). */
-export function promotionNote(unit: Pick<Promotable, 'promotions' | 'name' | 'air' | 'occupation_lock'>): string {
-  const free = unit.occupation_lock != null ? 'Free' : `Free: it still ${unit.air ? 'flies' : 'acts'}`;
-  if (promotionNamesUnit(unit)) return `${free}, and earns a name.`;
-  return `${free}. Kept when it upgrades.`;
-}
-
 /** A veteran's new name as the player typed it, with spaces trimmed and runs of spaces closed up (plain text only). */
 export function cleanUnitName(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ');
-}
-
-/** Characters in a name's longest word: a narrow heading sizes itself so that word stays on one line. */
-export function longestWord(name: string): number {
-  return Math.max(1, ...name.split(/\s+/).map((w) => Array.from(w).length));
 }
 
 /** Whether a cleaned name is one a veteran can take: not empty and at most `MAX_UNIT_NAME_CHARS` characters

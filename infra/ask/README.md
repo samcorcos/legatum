@@ -9,10 +9,10 @@ Privacy section is the promise to players.
   from what the player can see, and what they asked while Claude was off is left out. The game's state never leaves the browser.
 - The Worker reads the in-game Guide from the live site (`src/guide.ts`), so a change to the rules needs no deploy here. Each
   question reads the site's `versions.json`, and the Guide again only when the site has a new build.
-- `rules` is the game's rules version (`saveVersion` in `app/src/rules.generated.json`). An earlier build, kept so that a
+- `rules` is the game's rules version (the build-time count from `app/rules-version.mjs`). An earlier build, kept so that a
   saved game can be finished, may differ from the live Guide: it gets 409 before anything is counted or asked, and the bar
   shows its closest written answer, if one is close.
-- The model gets the Guide (`app/public/guide/phone.json`, without the credits), then the facts, then the
+- The model gets the Guide (`app/public/guide/phone.json`, an old name for the ordinary Guide, without the credits), then the facts, then the
   question. The Guide and instructions are the same for everyone, so they are read from the prompt cache.
 - Claude can cite only the ids of real facts and Guide sections: the reply's schema lists them. A section's id is made from its
   title, because Claude mixed up numbered ones.
@@ -26,7 +26,7 @@ Privacy section is the promise to players.
   Guide, about 35,000 tokens.
 - No question or answer is stored or logged. The day's counts are kept against salted hashes of addresses, never the
   addresses; the first question of a later day deletes them.
-- Only the website offers this. The desktop and iPhone apps never do (`ASK_URL` in `askClaude.ts`), and the Worker does not
+- Only the website offers this. The desktop app never does (`ASK_URL` in `askClaude.ts`), and the Worker does not
   accept them (`ALLOWED_ORIGINS`), so turning it off never waits for an app update.
 
 ## Turn it on

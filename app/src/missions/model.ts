@@ -1,11 +1,12 @@
-// A mission tree as data, for the desktop page, the phone page, the sidebar and the city panels: each mission's words
+// A mission tree as data, for the missions page, the sidebar and the city panels: each mission's words
 // joined to where it stands, with this turn's order laid over it. Pure. The rules are the engine's: what is locked,
 // which cities fit and why not, and how far each deed is all come in the view.
 import { isGreatWork, sameItem } from '../data';
-import type { CityId, CityView, DeedProgress, MissionCity, MissionStatus, MissionView, Order, PlayerId, PlayerView, ProductionItem } from '../types';
+import type { CityId, CityView, DeedProgress, MissionCity, MissionStatus, MissionTarget, MissionView, Order, PlayerId, PlayerView, ProductionItem, TeamId } from '../types';
 import { productionQueue } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
+import { withThe } from '../resources';
 import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
@@ -19,6 +20,8 @@ export type PursueMission = Extract<Order, { type: 'PursueMission' }>;
 
 /** A mission's mark wherever a point or a city wears one. */
 export const MISSION_ICON = 'mark-mission';
+/** The mark of a city a mission names. */
+export const TARGET_ICON = 'ui-tally-city';
 export const sameSlot = (a: Slot, b: Slot): boolean => a.chapter === b.chapter && a.route === b.route;
 
 /** The mission under way that asks for the people's great deed. */
@@ -74,8 +77,8 @@ export const percentOf = (deeds: readonly DeedProgress[] | undefined): number =>
 /** A mission of yours as this turn's order leaves it: under way in the city you chose, with what that city already has, or stopped. */
 function laid(view: PlayerView, v: MissionView, order: PursueMission): MissionView {
   const at = v.cities?.find((c) => c.city === order.city);
-  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined }
-    : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next };
+  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined, targets: undefined, travellers: undefined }
+    : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next, targets: at?.targets, travellers: undefined };
 }
 
 /** The view with this turn's mission orders laid over it: a city begun this turn wears its seal on the map at once. */
@@ -114,7 +117,9 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
   const occupied = tomb?.holder === player && view.cities.some((c) => c.id === tomb.city && isOccupied(c));
   const lost = tomb && (occupied || tomb.holder !== player) ? tomb : undefined;
   const muster = v?.muster;
-  const say = (words: readonly string[]) => lost || muster ? words.map((w, i) => {
+  const names = orList(v?.targets?.filter((t) => !t.done).map((t) => t.name) ?? []);
+  const say = (words: readonly string[]) => lost || muster || names ? words.map((w, i) => {
+    if (names && i === text.take) return `${w}: ${names}`;
     if (lost && i === at) return occupied ? `Keep ${lost.name} in a Peace for its Royal Tomb` : `Retake ${lost.name} and its Royal Tomb`;
     if (muster && i === muster[0] && !v?.deeds?.[i]?.done) return `${w} (${muster[1]})`;
     return w;
@@ -137,7 +142,7 @@ export type Way = 'won' | 'open' | 'shut';
 /** What a mission does for the way down to the next Age. */
 export const wayFrom = (node: MissionNode): Way => (node.was === 'scored' ? 'won' : node.was === 'lost' ? 'open' : 'shut');
 
-/** Your own missions as the sidebar, the phone and the advisor need them. */
+/** Your own missions as the sidebar and the advisor need them. */
 export interface MissionSummary {
   /** Under way, begun this turn included: one that waits for its world wonder first, then nearest to done. */
   active: MissionNode[];
@@ -233,13 +238,13 @@ export function projectHolds(view: PlayerView, city: CityId, orders: readonly Or
   const automated = set?.type === 'SetCityAutomation' ? set.focus : d?.build_automation;
   return ordered || !automated || !d?.last_auto_pick || !sameItem(d.last_auto_pick, now);
 }
-/** What a city's work has to do with its mission: "For “Nine Ways”", or, after a build picked by hand, "Then back to “Nine Ways”" (`short`, on a phone: "Then “Nine Ways”"). */
-export function missionTag(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null, short = false): string | null {
+/** What a city's work has to do with its mission: "For “Nine Ways”", or, after a build picked by hand, "Then back to “Nine Ways”". */
+export function missionTag(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): string | null {
   const work = missionWork(view, city, orders);
   if (!work) return null;
   if (!now) return `Next for “${work.name}”`;
   if (sameItem(now, work.next)) return `For “${work.name}”`;
-  return projectHolds(view, city, orders, now) ? `Holds up “${work.name}” until you change it` : `Then ${short ? '' : 'back to '}“${work.name}”`;
+  return projectHolds(view, city, orders, now) ? `Holds up “${work.name}” until you change it` : `Then back to “${work.name}”`;
 }
 /** What the mission's city makes once its present build is finished, ahead of its own queue (core `missions::fill`). Null when it is making it already, or runs a project that never finishes. */
 export function missionThen(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): { name: string; next: ProductionItem } | null {
@@ -260,9 +265,8 @@ export function wonderToChoose(view: PlayerView, node: MissionNode, orders: read
   if (cityAfterMission(view, city!, orders).detail!.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
   return 'none';
 }
-/** Where a city's world wonders are listed: the panel's section, the phone's build cards, its city page. The Yam Relay Station is placed like a wonder and is not one. */
-export const WONDER_LIST: readonly string[] = ['.city-panel .cp-great-works',
-  '[data-testid="build-cards"] [data-item^="w:"]:not([data-item^="w:YamRelayStation:"])', '[data-advisor-build][data-item^="w:"]:not([data-item^="w:YamRelayStation:"])'];
+/** Where a city's world wonders are listed: the panel's section. */
+export const WONDER_LIST: readonly string[] = ['.city-panel .cp-great-works'];
 /** Whether this city's mission waits, now, for you to start its world wonder. */
 export const wonderWaits = (view: PlayerView, city: CityId, orders: readonly Order[]): boolean => ownNodes(view, orders).some((n) => n.view?.city === city && wonderToChoose(view, n, orders) === 'now');
 /** Whether your mission under way in this city asks for a world wonder still to build. */
@@ -292,10 +296,59 @@ export function missionSeal(view: Pick<PlayerView, 'missions'>, city: CityId): {
   return m ? { of: m.player, dashed: m.status === 'active' } : null;
 }
 
+/** The seal a city wears when a mission names it: yours to take, or yours to keep from a rival. */
+export function targetSeal(view: Pick<PlayerView, 'missions' | 'me' | 'team' | 'players'>, city: CityId): { of: PlayerId } | null {
+  const team = (p: PlayerId) => view.players.find((x) => x.id === p)?.team;
+  const named = view.missions?.filter((m) => m.status === 'active' && m.targets?.some((t) => t.city === city && !t.done)) ?? [];
+  const m = named.find((x) => x.player === view.me) ?? named.find((x) => team(x.player) === view.team)
+    ?? named.find((x) => x.targets!.some((t) => t.city === city && team(t.owner) === view.team));
+  return m ? { of: m.player } : null;
+}
+
+/** Whether Gold for `team` counts for a subsidy (core `fights_for_us`): it is at War with a rival, and you with neither. `wars`: those you join this turn. */
+export function subsidyCounts(view: Pick<PlayerView, 'diplomacy' | 'players' | 'team'>, team: TeamId, wars: ReadonlySet<TeamId> = new Set()): boolean {
+  const war = (a: TeamId, b: TeamId) => view.diplomacy.relations.some((r) => r.state === 'War' && ((r.a === a && r.b === b) || (r.a === b && r.b === a)));
+  const mine = (t: TeamId) => t === view.team || wars.has(t) || war(view.team, t);
+  return !mine(team) && view.players.some((p) => p.alive && p.team !== team && !mine(p.team) && war(team, p.team));
+}
+
+/** What a named city still needs, in a few words. */
+export function targetWords(t: MissionTarget, terms: MissionText['terms'], turn: number): string {
+  if (t.done) return 'Done';
+  if (t.taken === undefined) return t.own ? 'Your city. Drive their army out' : t.ringed ? 'Surrounded. Now take it' : t.stand_in ? 'To take. The nearest, as none fits better' : 'To take';
+  switch (terms?.kind) {
+    // The turn it falls counts as the first.
+    case 'hold': return `Held for ${turn - t.taken} of ${terms.turns} turns`;
+    case 'keep': return 'Taken. Keep it in the Peace';
+    case 'return': return 'Taken. Give it back in a Peace';
+    case 'triumph': return 'Taken. Make Peace, then bring the unit home';
+    default: return 'Taken';
+  }
+}
+
+/** An empire by its people's name. */
+export const empireOf = (view: Pick<PlayerView, 'players'>, p: PlayerId): string => view.players.find((x) => x.id === p)?.faction ?? 'a rival';
+
+/** "Kiev, Oslo or Bern". */
+export const orList = (names: readonly string[]): string => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+
+/** What beginning in this city would ask for: "Names Sardis (Egypt) or Thebes (Egypt)". */
+export const nameTargets = (view: PlayerView, c: MissionCity): string =>
+  `Names ${orList((c.targets ?? []).map((t) => `${t.name} (${empireOf(view, t.owner)})`))}`;
+
+/** Missions that name a city: whose, and which. For the city's own panel. */
+export function namedBy(view: PlayerView, city: CityId): { player: PlayerId; text: MissionText }[] {
+  return (view.missions ?? []).filter((m) => m.status === 'active' && m.targets?.some((t) => t.city === city && !t.done)).flatMap((m) => {
+    const text = missionText(view.players.find((p) => p.id === m.player)?.faction, m.chapter, m.route);
+    return text ? [{ player: m.player, text }] : [];
+  });
+}
+
 /** A city panel's lines: the mission it hosts, and each one that scores while it is held. `slot` is yours to open. */
 export function cityMissionLines(view: PlayerView, city: CityId, orders: readonly Order[] = []): { text: string; slot: Slot | null }[] {
   const at = missionAt(view, city, orders), deeds = at?.view?.deeds;
   return [
+    ...namedBy(missionsLaid(view, orders), city).map((m) => ({ text: m.player === view.me ? `Your mission names this city: ${m.text.name}` : `A mission of ${withThe(empireOf(view, m.player))} names this city: ${m.text.name}`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
     ...(at ? [{ text: `${at.view?.player === view.me ? 'Mission' : 'A rival mission'}: ${at.text.name}${deeds?.length ? `, ${at.done} of ${deeds.length} done` : ''}`, slot: at.view?.player === view.me ? { chapter: at.chapter, route: at.route } : null }] : []),
     ...missionsHeldBy(view, city).map((m) => ({ text: `${m.text.name}: ${m.text.vp} VP while ${m.player === view.me ? 'you hold' : 'its empire holds'} this city`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
   ];

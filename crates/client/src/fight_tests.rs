@@ -1,7 +1,7 @@
 //! Tests for the forecast card (`fight`): no hidden math, so every total on "Why?" is the sum of the lines under it,
 //! and every number is the core's own.
 
-use crate::fight::{FightCard, Mark, Tone, alongside, fight_card, later_card};
+use crate::fight::{FightCard, Mark, Tone, alongside, fight_card};
 use crate::tests::{city, game_with, hex, unit, view_of};
 use legatum_core::diplomacy::RelationState;
 use legatum_core::forecast::{
@@ -69,7 +69,7 @@ fn adds_up(card: &FightCard, f: &BattleForecast) {
     assert_eq!(
         mine.after.unwrap_or(0),
         you.after,
-        "the page and the strip agree"
+        "both figures of your health agree"
     );
     if !mine.split.is_empty() {
         assert_eq!(
@@ -116,10 +116,9 @@ fn a_fight_in_the_field_adds_up_on_both_sides() {
         them.hp - them.after,
         f.expected_damage_to_defender.min(f.defender_hp)
     );
-    assert!(them.walls.is_none() && them.unit.is_some());
-    assert_eq!(c.verb, "Attack");
+    assert!(them.walls.is_none());
 
-    // A unit about to fall is lost, on the strip and on the page.
+    // A unit about to fall is lost.
     s.units.get_mut(&foe).unwrap().hp = 5;
     let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
     assert_eq!((c.mark, c.tone), (Mark::Win, Tone::Good));
@@ -194,41 +193,14 @@ fn the_other_attacks_on_a_city_count_as_the_core_pools_them() {
 }
 
 #[test]
-fn other_attacks_on_a_unit_are_said_to_be_left_out() {
-    let mut s = game_with(&[0, 1], &[], RelationState::War);
-    let to = hex(6, 5);
-    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(0));
-    let mate = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(2));
-    unit(&mut s, 1, UnitKind::Spearman, to);
-    let orders = [Order::MoveUnit { unit: mate, to }];
-    let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &orders);
-    assert_eq!(
-        c.warn.as_deref(),
-        Some("These numbers are for this attack alone.")
-    );
-    assert!(
-        note(&c, "alone")
-            .unwrap()
-            .ends_with("These numbers are for this attack alone.")
-    );
-}
-
-#[test]
-fn a_shot_takes_no_counterattack_and_an_attack_next_turn_claims_no_fight() {
+fn a_shot_takes_no_counterattack() {
     let mut s = game_with(&[0, 1], &[], RelationState::War);
     let to = hex(6, 5);
     let archer = unit(&mut s, 0, UnitKind::Archer, to.neighbor(0).neighbor(0));
     unit(&mut s, 1, UnitKind::Spearman, to);
     let (c, ..) = card(&s, archer, to, AttackMode::Ranged, &[]);
     let you = c.you.as_ref().unwrap();
-    assert_eq!((you.hp, c.verb), (you.after, "Ranged Attack"));
-
-    let view = view_of(s, 0);
-    let u = view.units.iter().find(|u| u.id == archer).unwrap();
-    let later = later_card(&view, u, to, 2);
-    assert_eq!((later.mark, later.verb), (Mark::Later, "Move"));
-    assert!(later.you.is_none() && later.why.you.is_none() && later.why.health.is_empty());
-    assert!(later.line.unwrap().contains(" next turn and attacks then."));
+    assert_eq!(you.hp, you.after);
 }
 
 /// Mid-sentence, a people takes "the" (#2883).
@@ -244,20 +216,20 @@ fn taking_a_last_city_names_the_people_it_eliminates() {
     s.cities.get_mut(&town).unwrap().hp = 1;
     let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
     let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
-    let warn = c.warn.expect("the last city's warning");
+    let warn = note(&c, "last-city").expect("the last city's warning");
     assert!(warn.contains(" eliminates the Mongols. "), "{warn}");
 
     // Limited wars: they still own it, and a capital scores only once a Peace keeps it.
     s.setup.rule_experiments.limited_wars = true;
     s.cities.get_mut(&town).unwrap().original_capital = true;
     let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
-    assert!(!c.warn.as_ref().is_some_and(|w| w.contains("eliminates")));
+    assert!(note(&c, "last-city").is_none());
     let vp = note(&c, "capital-vp").expect("a capital's point");
     assert!(vp.starts_with("+1 VP if you keep "), "{vp}");
 }
 
-/// An ally can show you a unit of an empire you have not met. The attack's card says the plain kind and draws no people's
-/// picture, though its forecast counts the War the attack declares (#2805).
+/// An ally can show you a unit of an empire you have not met. The attack's card says the plain kind, though its
+/// forecast counts the War the attack declares (#2805).
 #[test]
 fn the_card_never_names_a_stranger() {
     let mut s = game_with(
@@ -276,56 +248,14 @@ fn the_card_never_names_a_stranger() {
         view.diplomacy.met = met.to_vec();
         let u = view.units.iter().find(|u| u.id == mine).unwrap();
         let c = fight_card(&view, u, to, &f, None, 0);
-        let faction = c.them.as_ref().unwrap().unit.unwrap().1;
-        (faction, serde_json::to_string(&c).unwrap())
+        serde_json::to_string(&c).unwrap()
     };
-    let (people, card) = said(&[TeamId(1)]);
-    assert_eq!(people, Some(Faction::Rome));
+    let card = said(&[TeamId(1)]);
     assert!(card.contains("Legionary"), "{card}");
-    let (people, card) = said(&[]);
-    assert_eq!(people, None);
+    let card = said(&[]);
     assert!(
         card.contains("Phalangite") && !card.contains("Legionary"),
         "{card}"
-    );
-}
-
-/// The Peace a garrison waits for names only an empire you have met, and reads "the Mongols" (`occupationLockShort`,
-/// #2805). The lock is set by hand.
-#[test]
-fn a_captured_citys_peace_names_only_an_empire_you_have_met() {
-    let mut s = game_with(
-        &[0, 1, 2],
-        &[Faction::Switzerland, Faction::Rome, Faction::Mongols],
-        RelationState::War,
-    );
-    let to = hex(3, 2);
-    let taken = city(&mut s, 1, to);
-    s.cities.get_mut(&taken).unwrap().hp = 1;
-    city(&mut s, 1, hex(9, 6));
-    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
-    let mut view = view_of(s, 0);
-    view.cities
-        .iter_mut()
-        .find(|c| c.id == taken)
-        .unwrap()
-        .occupation_lock = Some(PlayerId(2));
-    let f = forecast_attack_mode(&view, soldier, to, AttackMode::Melee).expect("a forecast");
-    let a = forecast_city_assault(&view, soldier, to, AttackMode::Melee, &[]);
-    let warn = |view: &PlayerView| {
-        let u = view.units.iter().find(|u| u.id == soldier).unwrap();
-        fight_card(view, u, to, &f, a.as_ref(), 0).warn.unwrap()
-    };
-    let line = warn(&view);
-    assert!(line.ends_with("until Peace with the Mongols."), "{line}");
-    view.diplomacy.met = vec![TeamId(1)];
-    view.diplomacy
-        .relations
-        .retain(|r| r.a != TeamId(2) && r.b != TeamId(2));
-    let line = warn(&view);
-    assert!(
-        line.ends_with("until Peace with an unknown empire."),
-        "{line}"
     );
 }
 

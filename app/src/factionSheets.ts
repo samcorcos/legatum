@@ -114,7 +114,8 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'The Nile flood fed the builders of Egypt. In play, each city chooses between building with its Food and growing with it.',
     ratings: { aggression: 2, economy: 5, complexity: 5 },
     pairs: [
-      { strength: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food, and surplus Food builds what the city is working on.`, strengthDetail: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${EGYPT_NILE_BUILD_PERCENT === 100 ? '' : `: ${EGYPT_NILE_BUILD_PERCENT} progress for every 100 Food`}.`, price: 'You have no Production, and a city that builds stops growing.', priceDetail: "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it.", strengthIcon: 'yield-food', priceIcon: 'yield-production' },
+      { strength: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food, and surplus Food builds what the city is working on.`, strengthDetail: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${EGYPT_NILE_BUILD_PERCENT === 100 ? '' : `: ${EGYPT_NILE_BUILD_PERCENT} progress for every 100 Food`}.`, price: 'You have no Production.', strengthIcon: 'yield-food', priceIcon: 'yield-production' },
+      { price: 'A city that builds stops growing.', priceDetail: "A city that is building doesn't grow: switch it to Grow to grow it.", priceIcon: 'city' },
       { strength: 'Royal Granary replaces the Granary and gives +3 Food total.', strengthIcon: 'building-royalgranary', onCard: true },
       specialRow('Egypt', 'unit-chariot-archer'),
     ],
@@ -127,7 +128,8 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 5, economy: 2, complexity: 5 },
     pairs: [
       { strength: 'A melee veteran at full health can become a city.', strengthDetail: 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', price: 'Rome cannot train or buy Settlers.', strengthIcon: 'faction-rome', priceIcon: 'unit-settler' },
-      { strength: `Clearing a barbarian camp can found a city there. Your units get +${RULES.romeBarbarianBonusPercent}% strength against barbarians.`, strengthDetail: `Roman units gain +${RULES.romeBarbarianBonusPercent}% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold.`, price: 'Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities.', strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
+      { strength: 'Clearing a barbarian camp can found a city there.', strengthDetail: 'Clearing a camp on a valid site founds a city instead of paying Gold.', price: 'Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities.', strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
+      { strength: `Your units get +${RULES.romeBarbarianBonusPercent}% strength against barbarians.`, strengthIcon: 'title-strongest-army' },
       specialRow('Rome', 'unit-legionary'),
       { strength: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health.', strengthDetail: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health, up to full health, once per upgrade order.', strengthIcon: 'building-castrum', onCard: true },
     ],
@@ -140,8 +142,10 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Tawantinsuyu ran without coinage: subjects paid mit\'a labour tax, stone roads linked the Andes, and state granaries fed the empire.',
     ratings: { aggression: 3, economy: 5, complexity: 4 },
     pairs: [
-      { strength: 'Unit upgrades are free, and your units, cities and Alliances cost no Gold.', strengthDetail: `Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: `You have no Gold. Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn.`, priceDetail: `You have no Gold. Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn, paid by your cities.`, strengthIcon: 'yield-production', priceIcon: 'yield-food' },
-      { strength: `Start with a Warak'aq. Your units cross Hills and Forest for 1 move.`, strengthDetail: `Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1).`, strengthIcon: 'mark-move' },
+      { strength: 'Unit upgrades are free, and your units, cities and Alliances cost no Gold.', strengthDetail: `Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: 'You have no Gold.', strengthIcon: 'yield-production', priceIcon: 'yield-gold' },
+      { price: `Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn.`, priceDetail: `Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn, paid by your cities.`, priceIcon: 'yield-food' },
+      { strength: `You start with a Warak'aq instead of a Spearman.`, strengthIcon: 'faction-inca' },
+      { strength: 'Your units cross Hills and Forest for 1 move.', strengthDetail: `All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1).`, strengthIcon: 'mark-move' },
       { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
       specialRow('Inca', 'unit-archer'),
     ],
@@ -162,7 +166,8 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Swiss communities guarded Alpine passes and later developed strong traditions of banking and public finance. In play, that wealth buys buildings and units cheaply but is exposed when a city falls.',
     ratings: { aggression: 1, economy: 5, complexity: 1 },
     pairs: [
-      { strength: `${swissTollRule()} ${swissInterestRule()}`, price: 'Military unit upkeep is triple: 3 Gold a turn instead of 1.', strengthIcon: 'yield-gold', priceIcon: 'unit-spearman' },
+      { strength: swissTollRule(), price: 'Military unit upkeep is triple: 3 Gold a turn instead of 1.', strengthIcon: 'yield-gold', priceIcon: 'unit-spearman' },
+      { strength: swissInterestRule(), strengthIcon: 'building-bank' },
       { strength: 'You buy buildings and units for less Gold.', strengthDetail: SWISS_CHEAP_BUYS, price: 'A rival that captures one of your cities takes part of your treasury.', priceDetail: SWISS_CAPTURE_RULE, strengthIcon: 'building-market', priceIcon: 'city' },
       { strength: SWISS_PASSES, strengthIcon: 'mark-move' },
       specialRow('Switzerland', 'unit-reislaufer'),
@@ -176,7 +181,8 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 2, economy: 4, complexity: 4 },
     pairs: [
       { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
-      { strength: 'Your cities can be just 3 tiles apart, and each gets +1 Food.', strengthDetail: 'Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food.', strengthIcon: 'yield-food' },
+      { strength: 'Your cities can be just 3 tiles apart.', strengthDetail: 'Cities can be founded 3 tiles apart, closer than anyone else.', strengthIcon: 'mark-found' },
+      { strength: 'Each of your cities gets +1 Food.', strengthIcon: 'yield-food' },
       { strength: 'Revenue Office replaces the Market. Build one in every city to unlock the Imperial Diwan.', strengthDetail: `Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total.`, strengthIcon: 'building-market-india', onCard: true },
       specialRow('India', 'unit-warelephant'),
     ],
@@ -240,6 +246,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 5, economy: 1, complexity: 3 },
     pairs: [
       { strength: 'Your military units start at level 1, level up faster and can reach level 6.', strengthDetail: `Your military units start at level 1, gain experience 50% faster and can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit’s strength.`, strengthIcon: 'unit-spartanhoplite' },
+      { strength: 'Your melee units fight at full strength when wounded.', strengthDetail: 'Your melee units fight at full strength when wounded. Other wounded units lose 1 strength for every 10 health lost.', strengthIcon: 'unit-spearman' },
       { strength: 'Capturing a city fully heals your nearby melee units.', strengthDetail: 'Capturing a city fully heals your melee units within 2 tiles.', strengthIcon: 'mark-heal' },
       { price: 'Settlers and non-military buildings cost 50% more Production.', priceDetail: 'Settlers and non-military buildings cost 50% more Production. Walls, Walls upgrades and the Agoge cost the normal price.', priceIcon: 'unit-settler' },
     ],

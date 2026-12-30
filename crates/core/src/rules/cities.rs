@@ -219,6 +219,9 @@ fn check_order(
     match *order {
         Order::SetCityAutomation { city, picked, .. } => {
             owned_city(state, player, city)?;
+            if crate::provinces::enabled(state) {
+                return Err("Governors run your later cities; you run the first five".into());
+            }
             // The pick is kept on the city as it is, so a tile off the map would make the next save
             // unloadable (`validation::check_state`). In an online game the order comes from a guest.
             if let Some(
@@ -420,7 +423,7 @@ fn apply_order(
     events: &mut Vec<Event>,
 ) {
     if crate::provinces::is_province_order(order) {
-        crate::provinces::apply_order(state, player, order, events);
+        crate::provinces::apply_order(state, player, order);
         return;
     }
     if let Order::PursueMission {
@@ -444,18 +447,14 @@ fn apply_order(
         Order::Raze { city, razing } => {
             let c = state.cities.get_mut(&city).expect("checked");
             c.razing = razing;
-            if razing {
-                c.disposition = crate::provinces::CityDisposition::Annexed;
-                c.province_seat = false;
-                c.province_programme = None;
-                c.province_pattern.clear();
-            }
         }
         Order::SetProduction { city, item } => {
             let egypt = egypt_building(state, &state.cities[&city], item);
             let c = state.cities.get_mut(&city).expect("checked");
             c.auto_queued = None;
             c.last_auto_pick = None;
+            // The player's own choice, even of what the governor was building.
+            c.governor_pick = None;
             c.production_queue.clear();
             c.production_queue_notified.clear();
             if c.producing != Some(item) {
@@ -659,15 +658,15 @@ pub(crate) fn validate_city_orders_with_evacuations(
     player: PlayerId,
     orders: &[Order],
 ) -> (Vec<OrderError>, GameState, BTreeSet<(PlayerId, UnitId)>) {
-    let (errors, sim, _) = validate_city_orders_with_manual(state, player, orders);
+    let (errors, sim) = validate_city_orders_planned(state, player, orders);
     (errors, sim, BTreeSet::new())
 }
 
-fn validate_city_orders_with_manual(
+fn validate_city_orders_planned(
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
-) -> (Vec<OrderError>, GameState, BTreeSet<CityId>) {
+) -> (Vec<OrderError>, GameState) {
     let deals = state.diplomacy.as_ref().is_some_and(|d| {
         d.resource_deals
             .iter()
@@ -679,27 +678,21 @@ fn validate_city_orders_with_manual(
         .any(|o| matches!(o, Order::PursueMission { .. }));
     let owned_visible =
         (deals || begins).then(|| crate::visibility::visible_tiles(state, state.team_of(player)));
-    validate_city_orders_with_manual_visible(state, player, orders, owned_visible.as_ref())
+    validate_city_orders_visible(state, player, orders, owned_visible.as_ref())
 }
 
-fn validate_city_orders_with_manual_visible(
+fn validate_city_orders_visible(
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
     planning_visible: Option<&BitSet>,
-) -> (Vec<OrderError>, GameState, BTreeSet<CityId>) {
+) -> (Vec<OrderError>, GameState) {
     let mut sim = state.clone();
     let mut bought = BTreeSet::new();
-    let mut manual_production = BTreeSet::new();
     let mut errors = Vec::new();
     for (index, order) in orders.iter().enumerate() {
         match check_order(&sim, player, order, &bought, true, planning_visible) {
             Ok(()) => {
-                if let Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. } =
-                    order
-                {
-                    manual_production.insert(*city);
-                }
                 apply_order(
                     &mut sim,
                     player,
@@ -712,10 +705,10 @@ fn validate_city_orders_with_manual_visible(
             Err(message) => errors.push(OrderError { index, message }),
         }
     }
-    (errors, sim, manual_production)
+    (errors, sim)
 }
 
-/// Build the order list that Confirm Raze submits for `city`: replace any existing `Order::Raze`
+/// Build the order list that the Raze confirmation submits for `city`: replace any existing `Order::Raze`
 /// for `city` with `Order::Raze { city, razing: true }`, or append it if absent.
 fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
     let mut prospective: Vec<Order> = orders
@@ -749,15 +742,11 @@ pub fn projected_raze_lost_aircraft(
     let carried = crate::deal_start::DealStart::planned(state, player);
     let (given, state) = (state, &*carried);
     // Pin start-of-turn planning visibility once so neither hidden enemies in fog nor newly bought
-    // units can leak unseen map state through Confirm Raze across corridors, shared Food, or leases.
+    // units can leak unseen map state through the Raze confirmation across corridors, shared Food, or leases.
     let visible = crate::visibility::visible_tiles(state, state.team_of(player));
     let pre_city = super::project_unit_orders_before_cities(given, state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
-    let (_, mut sim, manual_production) =
-        validate_city_orders_with_manual_visible(sim_base, player, &prospective, Some(&visible));
-    // Unanswered Pending cities default to Occupied after city orders and before actions/rebases
-    // (mirrors `resolve_turn`).
-    crate::provinces::resolve_unanswered_pending(&mut sim, &mut Vec::new());
+    let (_, mut sim) = validate_city_orders_visible(sim_base, player, &prospective, Some(&visible));
     // Phase 1 actions resolve after purchases and before rebases/cities (`rules::resolve_turn`):
     // reuse the engine's validated action phase so Royal Tomb, RetireVeteran,
     // ChooseFreeTechs and CallTheWild all match turn resolution identically.
@@ -768,13 +757,8 @@ pub fn projected_raze_lost_aircraft(
     // rebased plane in razing; and an incoming rebase that fills a hangar defers Fighter builds).
     super::air::project_air_orders(&mut sim, player, &prospective, &visible);
     // Phase 6 provincial scheduling runs before pre-growth yield snapshotting (mirrors
-    // `process_cities_recorded_with_manual`), using planning visibility for strategic leases.
-    crate::provinces::schedule_member_builds_planning(
-        &mut sim,
-        &manual_production,
-        player,
-        &visible,
-    );
+    // `process_cities_recorded`), using planning visibility for strategic leases.
+    crate::provinces::schedule(&mut sim, Some((player, &visible)), &mut Vec::new());
     // Phase 6 growth and production resolve in deterministic CityId order using the pre-growth
     // yield snapshot, sharing `process_city_step` with `process_cities_recorded` so non-population
     // completions, queue advancement, strategic-supply reservation, completed improvements/aircraft,
@@ -1058,36 +1042,13 @@ pub(crate) fn apply_city_orders_with_evacuations(
     state: &mut GameState,
     player: PlayerId,
     orders: &[Order],
-    evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
-    events: &mut Vec<Event>,
-) {
-    apply_city_orders_with_manual(
-        state,
-        player,
-        orders,
-        evacuated,
-        &mut BTreeSet::new(),
-        events,
-    );
-}
-
-pub(crate) fn apply_city_orders_with_manual(
-    state: &mut GameState,
-    player: PlayerId,
-    orders: &[Order],
     _evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
-    manual_production: &mut BTreeSet<CityId>,
     events: &mut Vec<Event>,
 ) {
     let mut bought = BTreeSet::new();
     for order in orders {
         match check_order(state, player, order, &bought, false, None) {
             Ok(()) => {
-                if let Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. } =
-                    order
-                {
-                    manual_production.insert(*city);
-                }
                 apply_order(state, player, order, &mut bought, None, events);
             }
             Err(reason) => events.push(Event::OrderFailed { player, reason }),
@@ -1420,11 +1381,8 @@ pub(crate) fn found_city_at(
             founded_turn: state.turn,
             resistance: 0,
             razing: false,
-            province_seat: false,
-            province_programme: None,
-            province_pattern: Vec::new(),
-            province_manual_override: false,
-            disposition: crate::provinces::CityDisposition::Annexed,
+            governor_pick: None,
+            forge_declined: false,
         },
     );
     // The centre is always the new city's (it may have been another own city's grown tile);
@@ -1520,7 +1478,7 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
 
 /// One city's Phase 6 growth and production step using the pre-growth yield snapshot `y`,
 /// any `industry` road-corridor incoming/outgoing Production transfers, and any shared Food delta.
-/// Shared by `process_cities_recorded_with_manual` (`planning: None`) and
+/// Shared by `process_cities_recorded` (`planning: None`) and
 /// `projected_raze_lost_aircraft` (`planning: Some((player, &visible))`).
 #[allow(clippy::too_many_arguments)]
 fn process_city_step(
@@ -1534,7 +1492,7 @@ fn process_city_step(
     events: &mut Vec<Event>,
 ) {
     if state.cities[&id].resistance > 0
-        || crate::provinces::is_unannexed_outpost(state, &state.cities[&id])
+        || crate::limited_wars::is_occupied(state, &state.cities[&id])
     {
         return;
     }
@@ -1575,7 +1533,13 @@ fn process_city_step(
         && (!egypt || (gate_open && surplus > 0))
     {
         let base_prod = if egypt {
-            surplus.saturating_mul(2)
+            let made = surplus.saturating_mul(2);
+            let c = &state.cities[&id];
+            if crate::provinces::boosted(c, c.producing) {
+                made.saturating_add(crate::provinces::boost(made))
+            } else {
+                made
+            }
         } else {
             y.production
         };
@@ -1665,18 +1629,9 @@ pub(crate) fn process_cities_recorded(
     state: &mut GameState,
     events: &mut Vec<Event>,
 ) -> BTreeMap<PlayerId, i32> {
-    process_cities_recorded_with_manual(state, &BTreeSet::new(), events)
-}
-
-/// Like [`process_cities_recorded`], honoring explicit manual production orders (including empty
-/// queues) submitted this turn so provincial scheduling does not immediately overwrite them.
-pub(crate) fn process_cities_recorded_with_manual(
-    state: &mut GameState,
-    manual_prod: &BTreeSet<CityId>,
-    events: &mut Vec<Event>,
-) -> BTreeMap<PlayerId, i32> {
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
-    crate::provinces::schedule_member_builds_except(state, manual_prod);
+    crate::provinces::reconcile(state, events);
+    crate::provinces::schedule(state, None, events);
     let CitySnapshot {
         yields,
         corridor_in,
@@ -1698,7 +1653,7 @@ pub(crate) fn process_cities_recorded_with_manual(
     let mut production: BTreeMap<PlayerId, i32> = BTreeMap::new();
     for (id, y) in &yields {
         let c = &state.cities[id];
-        if c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c) {
+        if c.resistance == 0 && !crate::limited_wars::is_occupied(state, c) {
             let total = production.entry(c.owner).or_default();
             *total = total.saturating_add(y.production.max(0));
         }
@@ -2200,7 +2155,6 @@ fn complete_item(
             if data::is_great_work(building) {
                 state.player_mut(owner).great_work_completed = Some(building);
             }
-            crate::provinces::on_building_completed(state, id, building, events);
         }
     }
     events.push(Event::ProductionCompleted {
@@ -2336,6 +2290,7 @@ fn produce_with_planning(
         c.production_stored -= cost;
     }
     c.producing = None;
+    c.governor_pick = None;
     c.bought = None;
     // Existing overflow rule: at most one natural completion per city per turn.
     advance_queue_with_planning(state, id, planning, events);
@@ -2751,19 +2706,6 @@ pub fn buy_tile_slot_check<R: crate::economy::Reason>(state: &GameState, city: &
     }
     if city.resistance > 0 {
         return Some(R::word(|| format!("{} is resisting occupation", city.name)));
-    }
-    if crate::provinces::is_occupied_outpost(state, city) {
-        return Some(R::word(|| {
-            format!(
-                "{} is an Occupied outpost; annex it first to buy tiles",
-                city.name
-            )
-        }));
-    }
-    if crate::provinces::is_pending_disposition(state, city) {
-        return Some(R::word(|| {
-            format!("Choose Annex, Occupy, or Raze for {} first", city.name)
-        }));
     }
     None
 }

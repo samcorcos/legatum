@@ -1,6 +1,7 @@
-// Parity of the Rust combat timeline (`crates/client/src/combat_fx`, which the native map plays) with the web's own
+// Parity of the Rust combat timeline (`crates/client/src/combat_fx`, which the Rust map plays) with the web's own
 // (`map/combatFx.ts`, `map/cues.ts`): the same plan, and the same positions, falls, health bars, aircraft and damage
 // cues at every moment, on hand-built turns that cover each kind of event and on real turns of the fixture saves.
+import { currentGame } from './test/currentSave.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -94,7 +95,7 @@ describe.skipIf(!available)('the Rust combat timeline agrees with the web map', 
   });
 
   const names = available ? readdirSync(fileURLToPath(savesDir)).filter((f) => f.endsWith('.current.legatum')) : [];
-  const load = (name: string) => client.load((JSON.parse(readFileSync(fileURLToPath(new URL(name, savesDir)), 'utf8')) as { game: string }).game);
+  const load = (name: string) => client.load(currentGame((JSON.parse(readFileSync(fileURLToPath(new URL(name, savesDir)), 'utf8')) as { game: string }).game));
 
   it('on turns the saves go on to play, for every empire', () => {
     let fought = 0;

@@ -1,11 +1,10 @@
 //! The game setup ("lobby") as plain data: seats and game settings, and the GameSetup they produce. A port of
-//! `app/src/lobby.ts` and `app/src/lobbySeats.ts` (and the phone's `opponentsSummary`), kept in step by
-//! `app/src/lobby.wasm.test.ts`. The native phone screens build their New game page from it, and the web routes
+//! `app/src/lobby.ts` and `app/src/lobbySeats.ts`, kept in step by `app/src/lobby.wasm.test.ts`. The web routes
 //! lobby creation, edits, and setup construction (`newLobby`, `setSlot`, `setDifficulty`, `addSlot`, `removeSlot`,
-//! `setMapSize`, `setBlitz`, `buildSetup`) through `lobby_call`.
+//! `setMapSize`, `buildSetup`) through `lobby_call`.
 //!
 //! Owned-faction filtering for random human seats (`owned`) and Training's `search` flag (`search` / `allow_search`)
-//! are optional request parameters that default to everything-owned and `false` for native callers.
+//! are optional request parameters that default to everything-owned and `false`.
 use legatum_core::state::{GameSetup, PlayerSetup};
 use legatum_core::{AiDifficulty, Faction, TeamId};
 use serde::{Deserialize, Serialize};
@@ -17,6 +16,9 @@ pub const MAX_PLAYERS: usize = 8;
 pub const MIN_SEATS: usize = 2;
 /// VP a team of one plays to (`gameSetup.ts::SOLO_VP_TARGET`).
 const SOLO_VP_TARGET: u32 = 10;
+/// The people your own seat starts on in a new lobby, the simplest to learn (`data.ts::DEFAULT_PEOPLE`; #4173).
+/// Named here because `Faction::ALL`'s order feeds the seeded Random draws and saved data, so it never changes.
+pub const DEFAULT_PEOPLE: Faction = Faction::Athens;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -140,13 +142,6 @@ pub struct Slot {
     pub search: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BlitzApplied {
-    #[serde(rename = "mapSize")]
-    pub map_size: MapSizeId,
-    pub empires: usize,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Lobby {
@@ -165,18 +160,14 @@ pub struct Lobby {
     /// Every seat is an AI: the player watches (solo only).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub observer: bool,
-    /// Blitz: a short game decided by score (solo only).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub blitz: bool,
-    /// What picking Blitz set, so picking Standard again undoes it only if unchanged since.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub blitz_applied: Option<BlitzApplied>,
-    /// Provinces & Outposts (Beta) opt-in rule experiment (#3333).
+    /// Provinces (Beta) opt-in rule experiment (#4107).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
     /// Limited wars (Beta) opt-in rule experiment (#4041).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub limited_wars: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
 }
@@ -215,7 +206,7 @@ fn ai(i: usize, team: u32, difficulty: AiDifficulty, search: bool) -> Slot {
 }
 
 /// A new lobby: a free-for-all at the Standard map's default count, every seat on its own team, the AIs at `level`.
-/// Solo seats you (Switzerland, the first faction); Host seats you and one other person.
+/// Solo seats you (`DEFAULT_PEOPLE`); Host seats you and one other person.
 pub fn new_lobby(mode: LobbyMode, seed: String, level: AiDifficulty) -> Lobby {
     new_lobby_with_search(mode, seed, level, false)
 }
@@ -238,10 +229,9 @@ pub fn new_lobby_with_search(
         search,
         live_feedback: false,
         observer: false,
-        blitz: false,
-        blitz_applied: None,
         provinces: false,
         limited_wars: false,
+        campaigns: false,
         colonies: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
@@ -256,7 +246,11 @@ pub fn new_lobby_with_search(
             Slot {
                 kind,
                 name: default_name(kind, i),
-                faction: FactionChoice::Is(Faction::ALL[i]),
+                faction: FactionChoice::Is(if i == 0 {
+                    DEFAULT_PEOPLE
+                } else {
+                    Faction::ALL[i]
+                }),
                 team: i as u32,
                 difficulty: level,
                 search: false,
@@ -455,57 +449,23 @@ pub fn set_map_size(l: &Lobby, size: MapSizeId) -> Lobby {
     next
 }
 
-/// Choose Standard or Blitz. Blitz sets the Small map and at most four empires; Standard puts the Standard map and
-/// its count back only if the player has not changed them since.
-pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
-    if on == l.blitz {
-        return l.clone();
-    }
-    if on {
-        let mut blitz = l.clone();
-        blitz.blitz = true;
-        blitz.provinces = false;
-        blitz.limited_wars = false;
-        blitz.colonies = false;
-        let mut next = set_map_size(&blitz, MapSizeId::Small);
-        next.blitz_applied = Some(BlitzApplied {
-            map_size: MapSizeId::Small,
-            empires: active_count(&next),
-        });
-        return next;
-    }
-    let unchanged = l
-        .blitz_applied
-        .is_some_and(|b| l.map_size == MapSize::Id(b.map_size) && active_count(l) == b.empires);
-    let mut off = l.clone();
-    off.blitz_applied = None;
-    off.blitz = false;
-    if unchanged {
-        set_map_size(&off, MapSizeId::Standard)
-    } else {
-        off
-    }
-}
-
-/// Toggle Provinces & Outposts (Beta). Standard games only; enabling while Blitz is active is ignored.
+/// Toggle Provinces (Beta).
 pub fn set_provinces(l: &Lobby, on: bool) -> Lobby {
-    let want = on && !l.blitz;
-    if want == l.provinces {
+    if on == l.provinces {
         return l.clone();
     }
     let mut next = l.clone();
-    next.provinces = want;
+    next.provinces = on;
     next
 }
 
-/// Toggle Limited wars (Beta). Standard games only; enabling while Blitz is active is ignored.
+/// Toggle Limited wars (Beta).
 pub fn set_limited_wars(l: &Lobby, on: bool) -> Lobby {
-    let want = on && !l.blitz;
-    if want == l.limited_wars {
+    if on == l.limited_wars {
         return l.clone();
     }
     let mut next = l.clone();
-    next.limited_wars = want;
+    next.limited_wars = on;
     next
 }
 
@@ -651,25 +611,6 @@ pub fn teams(l: &Lobby) -> Vec<TeamSummary> {
     out
 }
 
-/// The line under the Game choice: what each game is played to.
-pub fn game_line(l: &Lobby) -> String {
-    if l.blitz {
-        return format!(
-            "{} turns. The highest score wins.",
-            legatum_core::blitz::TURN_LIMIT
-        );
-    }
-    let ts = teams(l);
-    match ts.first() {
-        Some(first) if ts.iter().all(|t| t.target == first.target) => {
-            format!("Play to {} VP.", first.target)
-        }
-        // Watching, no team is the watcher's.
-        _ if l.observer => "Each team plays to its own VP target.".into(),
-        _ => "Play to your team's VP target.".into(),
-    }
-}
-
 /// Trim leading/trailing seat-name whitespace using the exact union of Rust `char::is_whitespace`
 /// (which includes `U+0085`) and ECMAScript `String.prototype.trim` (which includes `U+FEFF`).
 fn trim_seat_name(name: &str) -> &str {
@@ -780,168 +721,30 @@ pub fn build_setup_with(
         .collect();
     let (width, height) = l.map_size.dimensions();
     let mut setup = GameSetup::standard(seed, [Faction::ALL[0], Faction::ALL[1]]);
-    setup.rule_experiments.colonies = l.colonies && !l.blitz;
+    setup.rule_experiments.colonies = l.colonies;
     setup.width = legatum_core::colonies::map_width(width, setup.rule_experiments.colonies);
     setup.height = height;
     setup.players = players;
     setup.turn_limit = None;
     setup.barbarians = true;
     setup.deals = true;
-    setup.blitz = l.blitz;
     setup.industry = true;
-    setup.rule_experiments.provinces = !l.blitz && l.provinces;
-    setup.rule_experiments.limited_wars = !l.blitz && l.limited_wars;
+    setup.rule_experiments.provinces = l.provinces;
+    setup.rule_experiments.campaigns = l.campaigns;
+    setup.rule_experiments.limited_wars = l.limited_wars;
     Ok(setup)
 }
 
-// The phone's seat helpers (`lobbySeats.ts`, `OpponentsPage.tsx::opponentsSummary`).
-
-/// Teams are on when any two empires share one.
-pub fn shared_teams(l: &Lobby) -> bool {
-    team_order(l).len() < l.slots.len()
-}
-
-/// Team ids in order of first appearance.
-fn team_order(l: &Lobby) -> Vec<u32> {
-    let mut order = Vec::new();
-    for s in &l.slots {
-        if !order.contains(&s.team) {
-            order.push(s.team);
-        }
-    }
-    order
-}
-
-/// The number a team is shown with: 1, 2, 3 in order of first appearance.
-pub fn team_label(l: &Lobby, team: u32) -> usize {
-    let order = team_order(l);
-    order
-        .iter()
-        .position(|t| *t == team)
-        .map_or(order.len() + 1, |i| i + 1)
-}
-
-/// Every seat is an AI: the player watches.
-pub fn watching_all(l: &Lobby) -> bool {
-    l.slots.first().is_some_and(|s| s.kind != SlotKind::You)
-}
-
-/// The teams seat `seat` can join, in display order, then one unused id as a new team (`sheetTeams`).
-pub fn sheet_teams(l: &Lobby, seat: usize) -> Vec<(u32, bool)> {
-    let mut order = team_order(l);
-    let mut fresh = 0u32;
-    while order.contains(&fresh) {
-        fresh += 1;
-    }
-    if (fresh as usize) < MAX_PLAYERS {
-        order.push(fresh);
-    }
-    let used = |team: u32| l.slots.iter().any(|s| s.team == team);
-    let own = l.slots.get(seat).map(|s| s.team);
-    order
-        .into_iter()
-        .filter(|&t| {
-            used(t)
-                || l.slots
-                    .iter()
-                    .enumerate()
-                    .any(|(i, s)| i != seat && Some(s.team) == own)
-        })
-        .map(|t| (t, !used(t)))
-        .collect()
-}
-
-fn faction_name(f: Faction) -> &'static str {
-    legatum_core::data::faction_name(f)
-}
-
-/// "5 random peoples", "Sparta, Rome and 3 random", with " · 3 teams" when teams are shared.
-pub fn opponents_summary(l: &Lobby) -> String {
-    let mut named = Vec::new();
-    let mut random = 0;
-    for s in l.slots.iter().skip(1) {
-        match s.faction {
-            FactionChoice::Random => random += 1,
-            FactionChoice::Is(f) => named.push(faction_name(f)),
-        }
-    }
-    let base = if named.is_empty() {
-        format!(
-            "{random} random {}",
-            if random == 1 { "people" } else { "peoples" }
-        )
-    } else if random == 0 {
-        match named.split_last() {
-            Some((last, [])) => (*last).to_string(),
-            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
-            None => String::new(),
-        }
-    } else {
-        format!("{} and {random} random", named.join(", "))
-    };
-    if shared_teams(l) {
-        let n = team_order(l).len();
-        return format!("{base} · {n} {}", if n == 1 { "team" } else { "teams" });
-    }
-    base
-}
-
-/// The Blitz rule in two lines (`score.ts::blitzCardLines`).
-pub fn blitz_lines() -> Vec<String> {
-    use legatum_core::blitz::{START_SETTLERS, TECH_COST_PERCENT};
-    use legatum_core::scoring::{
-        SCORE_PER_BUILDING, SCORE_PER_CITIZEN, SCORE_PER_CITY, SCORE_PER_TECH, SCORE_PER_VP,
-    };
-    let research = if TECH_COST_PERCENT == 50 {
-        "half".to_string()
-    } else {
-        format!("{TECH_COST_PERCENT}% of the price")
-    };
-    vec![
-        format!(
-            "Score: {} per city, {} per building, {} per technology, {} per population and {} per VP.",
-            SCORE_PER_CITY, SCORE_PER_BUILDING, SCORE_PER_TECH, SCORE_PER_CITIZEN, SCORE_PER_VP
-        ),
-        format!(
-            "Every empire starts with {START_SETTLERS} extra Settlers, and research costs {research}."
-        ),
-    ]
-}
+// The seat helpers (`lobbySeats.ts`).
 
 /// What a page needs to draw the lobby: the lobby and every line worked out from it.
 pub fn page(l: &Lobby) -> Value {
-    let mut standard = l.clone();
-    standard.blitz = false;
-    let mut blitz = l.clone();
-    blitz.blitz = true;
-    let seats: Vec<Value> = l
-        .slots
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            json!({
-                "teamLabel": team_label(l, s.team),
-                "teams": sheet_teams(l, i)
-                    .into_iter()
-                    .map(|(team, fresh)| json!({ "team": team, "label": team_label(l, team), "isNew": fresh }))
-                    .collect::<Vec<_>>(),
-            })
-        })
-        .collect();
     json!({
         "lobby": l,
-        "standardLine": game_line(&standard),
-        "blitzLine": game_line(&blitz),
-        "blitzLines": blitz_lines(),
         "notes": notes(l),
         "problems": problems(l),
         "empires": active_count(l),
         "mapLabel": l.map_size.label(),
-        "opponents": opponents_summary(l),
-        "sharedTeams": shared_teams(l),
-        "teamCount": team_order(l).len(),
-        "watching": watching_all(l),
-        "seats": seats,
         "maxPlayers": MAX_PLAYERS,
         "minSeats": MIN_SEATS,
     })
@@ -966,9 +769,6 @@ pub enum Change {
     },
     SetMapSize {
         size: MapSizeId,
-    },
-    SetBlitz {
-        on: bool,
     },
     SetColonies {
         on: bool,
@@ -1021,10 +821,9 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
         Change::RemoveSlot { seat } => remove_slot(l, seat),
         Change::SetDifficulty { level, search } => set_difficulty_with_search(l, level, search),
         Change::SetMapSize { size } => set_map_size(l, size),
-        Change::SetBlitz { on } => set_blitz(l, on),
         Change::SetColonies { on } => {
             let mut next = l.clone();
-            next.colonies = on && !l.blitz;
+            next.colonies = on;
             next
         }
         Change::SetProvinces { on } => set_provinces(l, on),
@@ -1044,7 +843,7 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
     }
 }
 
-/// The lobby's JSON calls, for the native screens, web lobby, and parity tests:
+/// The lobby's JSON calls, for the web lobby and parity tests:
 /// - `{"m":"new","mode":"solo","seed":"…","level":"Hard","search":false}` → page
 /// - `{"m":"apply","lobby":{…},"change":{"m":"set_map_size","size":"Small"}}` → page
 /// - `{"m":"setup","lobby":{…},"owned":[…],"allow_search":false}` → GameSetup, its seed as text
@@ -1104,6 +903,46 @@ mod tests {
         new_lobby(LobbyMode::Solo, "12345".into(), AiDifficulty::Hard)
     }
 
+    /// Athens is only the starting choice (#4173): the peoples' order, which the seeded draws read, is unchanged, so a seat
+    /// set to any people, or to Random, gets the same rivals from a seed as before.
+    #[test]
+    fn athens_is_selected_first_and_the_seeded_draws_are_unchanged() {
+        let host = new_lobby(LobbyMode::Host, "42".into(), AiDifficulty::Hard);
+        assert_eq!(host.slots[0].faction, FactionChoice::Is(Faction::Athens));
+        assert_eq!(host.slots[1].faction, FactionChoice::Is(Faction::India));
+        assert_eq!(Faction::ALL[0], Faction::Switzerland);
+        let drawn = |choice| {
+            let patch = SlotPatch {
+                faction: Some(choice),
+                ..Default::default()
+            };
+            let setup = build_setup(&set_slot(&solo(), 0, &patch)).unwrap();
+            setup.players.iter().map(|p| p.faction).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            drawn(FactionChoice::Is(Faction::Switzerland)),
+            [
+                Faction::Switzerland,
+                Faction::Germany,
+                Faction::Byzantium,
+                Faction::Athens,
+                Faction::Aztecs,
+                Faction::Egypt
+            ]
+        );
+        assert_eq!(
+            drawn(FactionChoice::Random),
+            [
+                Faction::Sparta,
+                Faction::Byzantium,
+                Faction::India,
+                Faction::Athens,
+                Faction::Aztecs,
+                Faction::Egypt
+            ]
+        );
+    }
+
     #[test]
     fn a_new_solo_lobby_is_you_and_five_hard_ais_on_standard() {
         let l = solo();
@@ -1114,7 +953,7 @@ mod tests {
                 .iter()
                 .all(|s| s.kind == SlotKind::Ai && s.difficulty == AiDifficulty::Hard)
         );
-        assert_eq!(game_line(&l), "Play to 10 VP.");
+        assert_eq!(l.slots[0].faction, FactionChoice::Is(Faction::Athens));
         assert!(problems(&l).is_empty());
         let setup = build_setup(&l).unwrap();
         assert_eq!((setup.width, setup.height), (48, 32));
@@ -1128,16 +967,7 @@ mod tests {
             ..Default::default()
         };
         let watch = set_slot(&solo(), 0, &ai);
-        assert!(watch.observer && watching_all(&watch));
-        // Two empires share a team: the targets differ.
-        let team = SlotPatch {
-            team: Some(watch.slots[0].team),
-            ..Default::default()
-        };
-        let uneven = set_slot(&watch, 1, &team);
-        assert_eq!(game_line(&uneven), "Each team plays to its own VP target.");
-        let playing = set_slot(&solo(), 1, &team);
-        assert_eq!(game_line(&playing), "Play to your team's VP target.");
+        assert!(watch.observer);
         // One empire short of a Large map's 8.
         let short = |l: &Lobby| {
             let large = set_map_size(l, MapSizeId::Large);
@@ -1148,17 +978,6 @@ mod tests {
         assert!(note.contains("; this game has 7."), "{note}");
         let note = short(&solo());
         assert!(note.contains("; you have 7."), "{note}");
-    }
-
-    #[test]
-    fn blitz_takes_the_small_map_and_standard_puts_it_back() {
-        let blitz = set_blitz(&solo(), true);
-        assert_eq!(blitz.map_size, MapSize::Id(MapSizeId::Small));
-        assert_eq!(active_count(&blitz), 4);
-        assert_eq!(game_line(&blitz), "40 turns. The highest score wins.");
-        let back = set_blitz(&blitz, false);
-        assert_eq!(back.map_size, MapSize::Id(MapSizeId::Standard));
-        assert_eq!(active_count(&back), 6);
     }
 
     #[test]
@@ -1277,17 +1096,6 @@ mod tests {
         assert_eq!(active_count(&back_host), 6);
         assert_eq!(back_host.slots[4].kind, SlotKind::Ai);
         assert_eq!(back_host.slots[5].kind, SlotKind::Ai);
-    }
-
-    #[test]
-    fn set_blitz_keeps_manual_changes_when_switching_back_to_standard() {
-        let blitz = set_blitz(&solo(), true);
-        let changed = set_blitz(&set_map_size(&blitz, MapSizeId::Large), false);
-        assert_eq!(changed.map_size, MapSize::Id(MapSizeId::Large));
-        assert!(!changed.blitz);
-        let fewer = set_blitz(&remove_slot(&blitz, blitz.slots.len() - 1), false);
-        assert_eq!(fewer.map_size, MapSize::Id(MapSizeId::Small));
-        assert_eq!(fewer.slots.len(), blitz.slots.len() - 1);
     }
 
     #[test]
@@ -1496,7 +1304,7 @@ mod tests {
     }
 
     #[test]
-    fn colonies_extend_only_standard_games() {
+    fn colonies_widen_the_map() {
         let base = solo();
         let normal = build_setup(&base).unwrap();
         assert!(!normal.rule_experiments.colonies);
@@ -1504,9 +1312,6 @@ mod tests {
         let setup = build_setup(&on).unwrap();
         assert_eq!(setup.width, normal.width + legatum_core::colonies::WIDTH);
         assert!(setup.rule_experiments.colonies);
-        let blitz = set_blitz(&on, true);
-        assert!(!blitz.colonies);
-        assert!(!apply(&blitz, Change::SetColonies { on: true }).colonies);
         assert_eq!(
             build_setup(&apply(&on, Change::SetColonies { on: false })).unwrap(),
             normal
@@ -1514,7 +1319,7 @@ mod tests {
     }
 
     #[test]
-    fn blitz_clears_provinces_but_keeps_industry() {
+    fn provinces_survive_a_new_map_size_beside_industry() {
         let base = solo();
         let all = set_provinces(&base, true);
         assert!(all.provinces);
@@ -1524,15 +1329,5 @@ mod tests {
 
         let resized = set_map_size(&all, MapSizeId::Large);
         assert!(resized.provinces);
-
-        let blitz = set_blitz(&all, true);
-        assert!(blitz.blitz && !blitz.provinces);
-        let tried = set_provinces(&blitz, true);
-        assert!(!tried.provinces);
-        let blitz_setup = build_setup(&tried).unwrap();
-        assert!(blitz_setup.blitz);
-        assert!(blitz_setup.industry);
-        assert!(build_setup(&set_blitz(&blitz, false)).unwrap().industry);
-        assert!(!blitz_setup.rule_experiments.provinces);
     }
 }

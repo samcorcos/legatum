@@ -6,8 +6,8 @@ and test the 3D map: `map-surface.md`.
 ## One view, owned by the renderer
 
 `crates/render` owns the camera: aim, zoom, lean, turn and field of view. It gives the matrix, turns a point on the board into a
-point on the screen, and turns a point on the screen into a hex by following the line of sight to the ground. The browser and
-later the native apps ask it; none has its own sum. The page's present flat view is the 2D map's and stays there.
+point on the screen, and turns a point on the screen into a hex by following the line of sight to the ground. The browser
+asks it and has no sum of its own. The page's present flat view is the 2D map's and stays there.
 
 | What | How it is drawn |
 | --- | --- |
@@ -166,7 +166,8 @@ rest.
 ## Walking on the 3D map
 
 A march row carries elapsed steps and total steps, plus the distance the wheels have rolled. A foot
-soldier takes one step per hex. A horse goes through a full cycle. A winner waiting at the edge takes
+soldier takes one step per hex. The Settler takes two shorter ones (`gait.cycles` 1 in her
+pack). `tools/art/tabletop/walk.py` makes her legs. A horse goes through a full cycle. A winner waiting at the edge takes
 a separate step for each half of the last hex.
 The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
 along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.

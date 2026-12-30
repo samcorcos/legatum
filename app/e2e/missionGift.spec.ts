@@ -1,14 +1,12 @@
 import { expect, test } from './fixtures';
 import { active, key, openMissionGame } from './missionSave';
 
-for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) test.describe(`mission gift at ${size.width}`, () => {
-  const phone = size.width < 500;
-  test.use({ viewport: size, hasTouch: phone, isMobile: phone });
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`mission gift at ${size.width}`, () => {
+  test.use({ viewport: size });
   test('choose a recipient, split a gift and cancel', async ({ page }) => {
-    await openMissionGame(page, { phone, deals: true, faction: 'Switzerland', missions: { [key(1, 2)]: active(35, 'Basel', 2, [0, 0, 0]) } });
-    if (phone) { await page.locator('.m-turn').tap(); await page.getByTestId('turn-missions').tap(); }
-    else await page.getByTestId('open-missions').click();
-    await page.getByTestId('mission-1-2').click();
+    await openMissionGame(page, { deals: true, missions: { [key(3, 2)]: active(35, 'Basel', 2, [0, 0]) } });
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId('mission-3-2').click();
     const card = page.getByTestId('mission-card'), who = card.getByLabel('Give Gold to'), amount = card.getByRole('spinbutton');
     await expect(who).toBeVisible();
     await who.selectOption({ index: 1 });
@@ -37,13 +35,13 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
   });
 
   test('a one-sided Trade explains how to give a mission gift without blocking the deal', async ({ page }) => {
-    await openMissionGame(page, { phone, deals: true, faction: 'Switzerland', missions: { [key(1, 2)]: active(35, 'Basel', 2, [0, 0, 0]) } });
+    await openMissionGame(page, { deals: true, missions: { [key(3, 2)]: active(35, 'Basel', 2, [0, 0]) } });
     await page.evaluate(() => {
       const game = (window as unknown as { legatum: { getState(): { set(values: object): void } } }).legatum.getState();
       // This save has a road to the Mongols.
       game.set({ diplomacyTakeover: { mode: 'deal', team: 6, kind: 'Trade', gold: 100 } });
     });
-    const table = page.getByTestId(phone ? 'deal-page' : 'deal-table'), hint = table.getByText(/Use Give Gold instead/);
+    const table = page.getByTestId('deal-table'), hint = table.getByText(/Use Give Gold instead/);
     await expect(hint).toBeVisible();
     await hint.scrollIntoViewIfNeeded();
     await expect(hint).toBeInViewport();

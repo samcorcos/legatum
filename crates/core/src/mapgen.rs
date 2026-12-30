@@ -114,8 +114,8 @@ pub fn try_generate_counted_with_options(
 ) -> Result<((Map, Vec<Hex>), u64), String> {
     crate::validation::check_setup(setup)?;
     if setup.rule_experiments.colonies {
-        if setup.blitz || setup.width < crate::colonies::WIDTH + 8 {
-            return Err("Colonies needs a Standard game with room for both continents".into());
+        if setup.width < crate::colonies::WIDTH + 8 {
+            return Err("Colonies needs a map with room for both continents".into());
         }
         let mut home = setup.clone();
         home.width -= crate::colonies::WIDTH;
@@ -242,7 +242,7 @@ fn try_generate(setup: &GameSetup, options: StartOptions, attempt: u64) -> Optio
     assign_faction_starts(&map, &mut starts, setup, options);
     balance_founding_sites(&mut map, &starts, seed, attempt)?;
     // 6. Resources (G11): a separate seeded layer, placed after starts so it can be fair.
-    crate::resources::placement::place(&mut map, &starts, setup, attempt)?;
+    crate::resources::placement::place(&mut map, &starts, setup, attempt, &pass_comp, home)?;
     crate::wonders::place(&mut map, &starts, setup, attempt);
 
     validate(&map, &starts).ok()?;

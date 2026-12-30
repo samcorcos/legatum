@@ -63,10 +63,8 @@ it('a loss replays its engagement on its own, and not with animations off', () =
   expect(useGame.getState().replayFight({ q: 22, r: 10 })).toBe(false);
 });
 
-it('says only Skip on a phone or touch screen, which has no Esc key', () => {
+it('Skip names its Esc key', () => {
   play(0);
-  act(() => root.render(<FightStrip phone />));
-  expect(host.querySelector('.fight-strip-skip')!.textContent).toBe('Skip');
   act(() => root.render(<FightStrip />));
   expect(host.querySelector('.fight-strip-skip .kbd')?.textContent).toBe('Esc');
 });

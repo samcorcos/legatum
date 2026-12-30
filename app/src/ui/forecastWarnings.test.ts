@@ -108,7 +108,7 @@ describe('bankruptcy warnings', () => {
     const nearby = { q: city.pos.q + 1, r: city.pos.r };
     view.economy.bankruptcy = { gold: { total: -3, parts: [['Treasury', 4], ['Unit upkeep', -7]] },
       disband: { unit: 12, kind: 'Pikeman', pos: nearby, city: null } };
-    expect(bankruptcyWarning(view)).toBe(`Next turn −3 Gold: Reisläufer near ${city.name} will be disbanded`);
+    expect(bankruptcyWarning(view)).toBe(`Next turn −3 Gold: Reisläufer near ${city.name} will be disbanded. Switch a city to a Gold project.`);
     view.economy.bankruptcy.disband!.pos = city.pos;
     expect(disbandUnitLabel(view)).toBe(`Reisläufer in ${city.name}`);
     view.players.find((p) => p.id === view.me)!.faction = 'Byzantium';
@@ -125,9 +125,9 @@ describe('bankruptcy warnings', () => {
   it('identifies a completing unit by its city and avoids entity ids when the city is missing', () => {
     view.economy.bankruptcy = { gold: { total: -2, parts: [] },
       disband: { unit: null, kind: 'Archer', pos: city.pos, city: city.id } };
-    expect(bankruptcyWarning(view)).toBe(`Next turn −2 Gold: Archer (completing in ${city.name}) will be disbanded`);
+    expect(bankruptcyWarning(view)).toBe(`Next turn −2 Gold: Archer (completing in ${city.name}) will be disbanded. Switch a city to a Gold project.`);
     view.economy.bankruptcy.disband!.city = 9999;
-    expect(bankruptcyWarning(view)).toBe('Next turn −2 Gold: Archer (completing in a city) will be disbanded');
+    expect(bankruptcyWarning(view)).toBe('Next turn −2 Gold: Archer (completing in a city) will be disbanded. Switch a city to a Gold project.');
     expect(disbandUnitLabel(view)).not.toMatch(/#\d+/);
   });
 
@@ -141,7 +141,7 @@ describe('bankruptcy warnings', () => {
 
   it('handles bankruptcy without any military unit to disband', () => {
     view.economy.bankruptcy = { gold: { total: -1, parts: [] }, disband: null };
-    expect(bankruptcyWarning(view)).toBe('Next turn −1 Gold: treasury will reset to 0 (no military unit to disband)');
+    expect(bankruptcyWarning(view)).toBe('Next turn −1 Gold: your treasury resets to 0. Switch a city to a Gold project.');
   });
 });
 
@@ -220,20 +220,6 @@ describe('city production warnings', () => {
     expect(cityProductionWarning(city, orders)).toBeNull();
     expect(idleCitiesNeedingProduction(view, orders)).not.toContain(city);
     expect(cityProductionWarning(city, [])).toContain('3 Production');
-  });
-
-  it('suppresses impossible Choose production prompts for Pending and Occupied cities after peace', () => {
-    city.occupation_lock = null;
-    city.detail!.resistance = 0;
-    city.detail!.producing = null;
-    city.detail!.production_queue = [];
-    for (const disposition of ['Pending', 'Occupied'] as const) {
-      city.detail!.disposition = disposition;
-      expect(cityProductionWarning(city, [], undefined, view)).toBeNull();
-      expect(idleCitiesNeedingProduction(view, [])).not.toContain(city);
-    }
-    city.detail!.disposition = 'Annexed';
-    expect(idleCitiesNeedingProduction(view, [])).toContain(city);
   });
 
   it('does not apply the current build stall to a queued replacement', () => {

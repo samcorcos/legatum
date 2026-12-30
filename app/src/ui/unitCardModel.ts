@@ -1,5 +1,4 @@
-// The unit card's orders and status, worked out once for every surface that shows a unit (the desktop card, the
-// old phone sheet and the phone tray), so they never disagree about what a unit can do.
+// The unit card's orders and status, worked out apart from its drawing (ui/UnitPanel.tsx).
 import { coarsePointer } from './useCoarsePointer';
 import { isBarbarian } from '../barbarians';
 import { atWar, barbariansSpareMe, canEnter, queuedWarTeams, withQueuedWars } from '../diplomacy';
@@ -26,15 +25,12 @@ import { pendingSpend } from './productionPurchases';
 import { pendingRetire, retireEntry } from '../goalActions';
 import { greatDeedOpen } from '../missions/model';
 
-/** The unit card's one primary order. The phone's short sheet and the full card both ask this, so they never disagree. */
-export type UnitLead = 'promote' | 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | 'ranged' | null;
+/** The unit card's one primary order. */
+export type UnitLead = 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | 'ranged' | null;
 export function unitLead(o: { leads: boolean; scout: boolean; roleAction: boolean; canFound: boolean; coloniaHere: boolean;
-  improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean; promote?: boolean; preferShot?: boolean; moveLessonTile?: boolean }): UnitLead {
+  improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean; preferShot?: boolean; moveLessonTile?: boolean }): UnitLead {
   // A Roman veteran on a Colonia site founds it whatever else the turn asks.
   if (o.coloniaHere) return 'found';
-  // A promotion waiting to be chosen is free and is this unit's own: the phone's short sheet leads with it.
-  // The full card shows the promotion choices themselves above its orders, so its primary stays the move.
-  if (o.promote) return 'promote';
   if (!o.leads) return null;
   if (o.improvePrimary && !o.roleAction) return o.improvePrimary;
   if (o.scout) return o.canExplore && !o.locked && !o.moveLessonTile ? 'explore' : null;
@@ -53,8 +49,8 @@ function coloniaSiteHere(view: PlayerView, unit: UnitView): boolean {
   return byUnit.get(unit.id)!;
 }
 
-/** Everything a unit card needs to know about one unit this turn. `peek` is a phone's short form (it leads with a waiting promotion). */
-export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
+/** Everything a unit card needs to know about one unit this turn. */
+export function useUnitCard(unit: UnitView, view: PlayerView) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const leads = useUnitCardLeads();
   // The orders that lead whatever else the turn asks (a promotion, a Colonia, a doomed unit's last ones) keep their place but lose the fill.
@@ -143,7 +139,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)
     : exploring ? unit.hp < 100 ? 'Auto-exploring: healing first' : 'Auto-exploring' : unit.goto
-      ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'the marked tile'}`
+      ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'its destination'}`
       : released ? `${releasedFrom} is secure${quiet ? '' : ', needs orders'}`
       : standing === 'Sleep' || standing === 'Heal' ? sleepOrderText(unit, standing === 'Heal')
       : standing === 'AutoFire' ? 'Auto-fire: holding this city and shooting visible enemies in range'
@@ -167,7 +163,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   // From the player's knowledge only: an order that is certain to fail is not offered.
   const canFound = mine && isFounderCandidate(view, unit);
   const readyToFound = mine && isReadyFounder(view, unit);
-  const foundBlocked = canFound ? foundCityUnitBlocker(view, unit, peek) : null;
+  const foundBlocked = canFound ? foundCityUnitBlocker(view, unit) : null;
   // Rome's Colonia Victrix: a level 3 melee veteran on a site that counts founds it, and the button says so.
   const coloniaHere = canFound && !foundBlocked && coloniaSiteHere(view, unit);
   const foundLabel = coloniaHere ? COLONIA_FOUND_LABEL : 'Found City';
@@ -179,13 +175,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const healReasonId = `heal-why-${unit.id}`;
   const moveLessonTile = useAdvisor((s) => !s.quiet && s.showing === `unit:${unit.id}` && s.tileTarget);
   const lead = unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
-    preferShot, canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote, moveLessonTile });
-  // Keep the choice of which action to show in the phone peek list separate from whether it gets the primary fill:
-  // queued non-disband orders still show Move/Upgrade/Siege as quiet replacements, while DisbandUnit keeps its own row.
-  const peekSlot = pending && pending.type !== 'DisbandUnit'
-    ? unitLead({ leads, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
-      preferShot, canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote, moveLessonTile })
-    : lead;
+    preferShot, canExplore: canAutoExplore(unit.kind), locked, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
-  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, peekSlot, primaryImprovement };
+  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
 }

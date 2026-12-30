@@ -45,7 +45,7 @@
 //!
 //! When an empire takes a Byzantium's current capital (`City::is_capital`), that Byzantium falls in
 //! the same turn ([`collapse`], after every army has moved, so a town entered that turn is its
-//! captor's whatever the unit ids; rules 199, #4123). Whoever holds the capital then is the
+//! captor's whatever the unit ids; #4123). Whoever holds the capital then is the
 //! conqueror. If that is Byzantium or its teammate, or Byzantiums hold each other's capitals in a
 //! closed loop, the capital goes home and Byzantium stands. A Byzantium that conquered and then
 //! falls leaves its conquest to its own conqueror, by the same rule. When one falls:
@@ -669,11 +669,8 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
     let c = state.cities.get_mut(&city).expect("checked");
     c.owner = to;
     c.razing = false;
-    c.province_seat = false;
-    c.province_programme = None;
-    c.province_pattern.clear();
-    c.province_manual_override = false;
-    c.disposition = crate::provinces::CityDisposition::Annexed;
+    c.governor_pick = None;
+    c.forge_declined = false;
     c.occupied_from = None;
     c.build_automation = None;
     c.last_auto_pick = None;

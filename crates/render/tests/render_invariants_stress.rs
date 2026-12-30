@@ -1,12 +1,12 @@
 //! Deterministic stress & invariant test suite for `crates/render`:
 //! - Extreme zoom levels (min/max/fractional/sub-pixel and degenerate non-positive/NaN/Inf).
-//! - Weird & degenerate viewport sizes (0x0, 1x1, thin strips, 320x568 iPhone SE, 1000x600,
+//! - Weird & degenerate viewport sizes (0x0, 1x1, thin strips, 320x568, 1000x600,
 //!   1440x900, 3840x2160, 5120x1080 ultra-wide) across multiple DPRs.
-//! - Camera pan/clamp/wrap at map corners and far beyond map bounds.
+//! - The camera at map corners and far beyond map bounds.
 //! - All map lenses & overlays (Settle, Yields, reach, route, pending lines, air rings/labels,
-//!   air targets, tile pickers, barbarian camps, hover, advisor, shot).
+//!   air targets, tile pickers, barbarian camps, hover, shot).
 //! - Fog-of-war, unmet empires, all-unexplored maps, all eras, dense late-game cities/units/
-//!   aircraft/borders/battles, combat playback effects, and rapid turn-to-turn state transitions.
+//!   aircraft/borders, and rapid turn-to-turn state transitions.
 //!
 //! Asserts zero panics, zero NaN/Inf coordinates or transforms, and deterministic output hashes
 //! across repeated renders. Also hosts an `#[ignore]`d dense late-game CPU microbenchmark that
@@ -19,25 +19,20 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use legatum_client::combat_fx::{battle_cues, build_combat_plan, cues_at, seen_events};
 use legatum_client::lens::yield_tiles;
-use legatum_client::marks::{OrderMark, StrengthMark, TagTone, TargetTag, UnitMark};
+use legatum_client::marks::{OrderMark, StrengthMark, UnitMark};
 use legatum_core::hex::Hex;
 use legatum_core::settlement::SiteBand;
 use legatum_core::types::{Faction, PlayerId, StandingOrder, TeamId, Terrain, UnitId, UnitKind};
 use legatum_core::view::PlayerView;
-use legatum_render::camera::ZoomLimits;
-use legatum_render::effects::FxFrame;
-use legatum_render::minimap::{Layout as MiniLayout, MiniMarks, Minimap};
 use legatum_render::overlay::{
-    AirMarks, AirRingMark, AirTarget, CampMark, ConfirmMark, HoverMark, ImproveMarks, Marks,
-    Overlay, PendingLine, Pickers, PlaceMarks, PriceMark, Route, RouteStep, SettleMark, YieldTile,
+    AirMarks, AirRingMark, AirTarget, CampMark, HoverMark, ImproveMarks, Marks, Overlay,
+    PendingLine, Pickers, PlaceMarks, PriceMark, Route, RouteStep, SettleMark, YieldTile,
     camp_marks,
 };
-use legatum_render::pieces::{Focus, PieceFx, Placed, Seats, SpriteQuad};
+use legatum_render::pieces::{Focus, Placed, SpriteQuad};
 use legatum_render::terrain::TerrainPainter;
-use legatum_render::{Camera, Chunks, Effects, Mesh, Pieces, build, build_with, geom};
-use serde_json::json;
+use legatum_render::{Camera, Chunks, Mesh, Pieces, build, build_with, geom};
 
 const VIEWPORTS: [(f32, f32); 11] = [
     (0.0, 0.0),
@@ -143,12 +138,6 @@ fn assert_finite_quads(quads: &[SpriteQuad], ctx: &str) {
             "{ctx}: invalid quad[{i}].alpha = {}",
             q.alpha
         );
-        if let Some((pt, ang)) = q.turn {
-            assert!(
-                pt[0].is_finite() && pt[1].is_finite() && ang.is_finite(),
-                "{ctx}: non-finite quad[{i}].turn = ({pt:?}, {ang})"
-            );
-        }
         assert!(
             q.pixels.width() > 0 && q.pixels.height() > 0,
             "{ctx}: empty quad[{i}] pixmap"
@@ -168,21 +157,6 @@ fn assert_finite_placed(placed: &[Placed], ctx: &str) {
             p.alpha.is_finite() && (0.0..=1.0).contains(&p.alpha),
             "{ctx}: invalid placed[{i}].alpha = {}",
             p.alpha
-        );
-    }
-}
-
-fn assert_finite_fx(frame: &FxFrame, ctx: &str) {
-    assert_finite_mesh(&frame.mesh, ctx);
-    let n = frame.mesh.indices.len() as u32;
-    for (i, (pm, range)) in frame.runs.iter().enumerate() {
-        assert!(
-            pm.width() > 0 && pm.height() > 0,
-            "{ctx}: empty fx run[{i}] pixmap"
-        );
-        assert!(
-            range.start <= range.end && range.end <= n,
-            "{ctx}: invalid fx run[{i}] range {range:?} (indices {n})"
         );
     }
 }
@@ -218,31 +192,9 @@ fn hash_quads(quads: &[SpriteQuad]) -> u64 {
             }
         }
         h.f32(q.alpha);
-        if let Some((pt, ang)) = q.turn {
-            h.u32(1);
-            h.f32(pt[0]);
-            h.f32(pt[1]);
-            h.f32(ang);
-        } else {
-            h.u32(0);
-        }
         h.u32(q.pixels.width());
         h.u32(q.pixels.height());
         h.bytes(q.pixels.data());
-    }
-    h.finish()
-}
-
-fn hash_fx(frame: &FxFrame) -> u64 {
-    let mut h = Hasher::new();
-    h.u64(hash_mesh(&frame.mesh));
-    h.u64(frame.runs.len() as u64);
-    for (pm, r) in &frame.runs {
-        h.u32(r.start);
-        h.u32(r.end);
-        h.u32(pm.width());
-        h.u32(pm.height());
-        h.bytes(pm.data());
     }
     h.finish()
 }
@@ -607,7 +559,6 @@ fn full_marks(view: &PlayerView) -> Marks {
             "Bomber strikes 8 tiles".into(),
             "Fighter guards 5 tiles".into(),
         ],
-        raised: true,
     };
 
     let pickers = Pickers {
@@ -635,10 +586,6 @@ fn full_marks(view: &PlayerView) -> Marks {
                     affordable: false,
                 },
             ]),
-            mark: Some(ConfirmMark {
-                tile: offset(-2, -1),
-                ok: true,
-            }),
         }),
         buys: vec![PriceMark {
             tile: offset(0, 2),
@@ -691,31 +638,12 @@ fn full_marks(view: &PlayerView) -> Marks {
         })
         .collect();
 
-    let tags: Vec<TargetTag> = view
-        .units
-        .iter()
-        .filter(|u| u.owner != view.me)
-        .take(6)
-        .enumerate()
-        .map(|(i, u)| TargetTag {
-            hex: u.pos,
-            text: format!("\u{2212}{}", 18 + i * 7),
-            tone: match i % 4 {
-                0 => TagTone::Hit,
-                1 => TagTone::Kill,
-                2 => TagTone::Loss,
-                _ => TagTone::Stopped,
-            },
-        })
-        .collect();
-
     Marks {
         selected: Some(anchor),
         reach,
         reach_from: Some(anchor),
         route: Some(route),
         pending,
-        advisor: Some(offset(2, 2)),
         air: Some(air),
         coverage: vec![(anchor, 1), (offset(1, 0), 2)],
         camps,
@@ -724,7 +652,6 @@ fn full_marks(view: &PlayerView) -> Marks {
         shot: Some(offset(2, -2)),
         badges,
         strength,
-        tags,
         hover: Some(HoverMark {
             hex: offset(1, 0),
             select: Some([42, 130, 140, 255]),
@@ -743,71 +670,8 @@ fn full_marks(view: &PlayerView) -> Marks {
     }
 }
 
-/// Build a dense `CombatPlan` + cues from the `dense_lategame_view` units and cities.
-fn dense_combat_events(view: &PlayerView) -> serde_json::Value {
-    let my_units: Vec<_> = view.units.iter().filter(|u| u.owner == view.me).collect();
-    let enemy_units: Vec<_> = view.units.iter().filter(|u| u.owner != view.me).collect();
-    let enemy_cities: Vec<_> = view.cities.iter().filter(|c| c.owner != view.me).collect();
-    let mut events = Vec::new();
-    for i in 0..my_units.len().min(enemy_units.len()).min(12) {
-        let a = my_units[i];
-        let d = enemy_units[i];
-        let dmg_def = if i.is_multiple_of(3) { d.hp } else { 35 };
-        let dmg_atk = if i.is_multiple_of(2) { 15 } else { 0 };
-        events.push(json!({
-            "type": "Battle",
-            "at": { "q": d.pos.q, "r": d.pos.r },
-            "attacker": a.id.0,
-            "attacker_at": { "q": a.pos.q, "r": a.pos.r },
-            "attacker_owner": a.owner.0,
-            "attacker_hp_after": (a.hp - dmg_atk).max(1),
-            "attacker_roll": 100,
-            "attacker_strength": { "parts": [], "total": 25 },
-            "damage_to_attacker": dmg_atk,
-            "damage_to_defender": dmg_def,
-            "defender": {
-                "kind": "Unit",
-                "owner": d.owner.0,
-                "unit": d.id.0,
-                "unit_kind": d.kind,
-            },
-            "defender_hp_after": (d.hp - dmg_def).max(0),
-            "defender_roll": 100,
-            "defender_strength": { "parts": [], "total": 20 },
-            "meeting": false,
-            "ranged": i % 2 == 1,
-        }));
-    }
-    if let (Some(a), Some(c)) = (my_units.first(), enemy_cities.first()) {
-        events.push(json!({
-            "type": "Battle",
-            "at": { "q": c.pos.q, "r": c.pos.r },
-            "attacker": a.id.0,
-            "attacker_at": { "q": a.pos.q, "r": a.pos.r },
-            "attacker_owner": a.owner.0,
-            "attacker_hp_after": a.hp,
-            "attacker_roll": 100,
-            "attacker_strength": { "parts": [], "total": 30 },
-            "damage_to_attacker": 0,
-            "damage_to_defender": 40,
-            "defender": {
-                "kind": "City",
-                "owner": c.owner.0,
-                "city": c.id.0,
-                "walls_damage": 30,
-            },
-            "defender_hp_after": (c.hp - 40).max(0),
-            "defender_roll": 100,
-            "defender_strength": { "parts": [], "total": 25 },
-            "meeting": false,
-            "ranged": true,
-        }));
-    }
-    serde_json::Value::Array(events)
-}
-
 #[test]
-fn camera_and_minimap_extreme_zoom_viewport_and_pan_invariants() {
+fn camera_extreme_zoom_and_viewport_invariants() {
     let view = Arc::new(dense_lategame_view());
     let (mw, mh) = (view.width, view.height);
     let [bx0, by0, bx1, by1] = geom::map_bounds(mw, mh);
@@ -822,12 +686,7 @@ fn camera_and_minimap_extreme_zoom_viewport_and_pan_invariants() {
     ];
 
     for (vw, vh) in VIEWPORTS {
-        for dpr in [1.0f64, 1.5, 2.0, 3.0] {
-            let limits = ZoomLimits::of(mw, mh, vw, vh, dpr);
-            assert!(
-                limits.min.is_finite() && limits.max.is_finite() && limits.min <= limits.max,
-                "invalid ZoomLimits {limits:?} for {vw}x{vh}@{dpr}"
-            );
+        {
             let fit = Camera::fit(mw, mh, vw, vh);
             assert!(
                 fit.center[0].is_finite() && fit.center[1].is_finite() && fit.zoom.is_finite(),
@@ -836,7 +695,7 @@ fn camera_and_minimap_extreme_zoom_viewport_and_pan_invariants() {
 
             for &zoom in VALID_ZOOMS.iter().chain(DEGENERATE_ZOOMS.iter()) {
                 for &center in &edge_centers {
-                    let mut cam = Camera { center, zoom };
+                    let cam = Camera { center, zoom };
                     let m = cam.matrix(vw, vh);
                     for col in m {
                         for v in col {
@@ -857,60 +716,8 @@ fn camera_and_minimap_extreme_zoom_viewport_and_pan_invariants() {
                         "non-finite world_to_screen for cam={cam:?} vp={vw}x{vh}"
                     );
                     let _ = cam.hex_at(vw * 0.25, vh * 0.75, vw, vh);
-                    cam.pan_by(120.0, -80.0);
-                    cam.zoom_at(1.25, [vw * 0.5, vh * 0.5], [vw, vh], limits);
-                    cam.keep_on_map(mw, mh, vw, vh);
-                    assert!(
-                        cam.center[0].is_finite()
-                            && cam.center[1].is_finite()
-                            && cam.zoom.is_finite(),
-                        "non-finite camera after pan/zoom/clamp: {cam:?} vp={vw}x{vh}"
-                    );
                 }
             }
-        }
-    }
-
-    // Minimap across degenerate & normal sizes and DPRs + determinism check.
-    let mini_marks = MiniMarks {
-        alarms: view
-            .cities
-            .iter()
-            .take(4)
-            .enumerate()
-            .map(|(i, c)| (c.id, i.is_multiple_of(2)))
-            .collect(),
-        viewport: Some([(bx0 + bx1) * 0.5, (by0 + by1) * 0.5, 900.0, 600.0]),
-    };
-    for (max_w, max_h, dpr) in [
-        (0.0f32, 0.0f32, 1.0f32),
-        (1.0, 1.0, 1.0),
-        (1.0, 200.0, 2.0),
-        (200.0, 1.0, 2.0),
-        (220.0, 140.0, 0.0),
-        (220.0, 140.0, -1.0),
-        (220.0, 140.0, f32::NAN),
-        (220.0, 140.0, 1.0),
-        (320.0, 200.0, 2.0),
-    ] {
-        let layout = MiniLayout::fit(mw, mh, max_w, max_h);
-        assert!(
-            layout.scale.is_finite() && layout.w.is_finite() && layout.h.is_finite(),
-            "non-finite MiniLayout {layout:?}"
-        );
-        let world = layout.to_world(max_w * 0.5, max_h * 0.5);
-        assert!(
-            world[0].is_finite() && world[1].is_finite(),
-            "non-finite MiniLayout::to_world {world:?}"
-        );
-        if let Some(mm) = Minimap::new(view.clone(), max_w, max_h, dpr) {
-            let a = mm.draw(&mini_marks);
-            let b = mm.draw(&mini_marks);
-            assert_eq!(
-                hash_pixmap(&a),
-                hash_pixmap(&b),
-                "minimap draw non-deterministic at {max_w}x{max_h}@{dpr}"
-            );
         }
     }
 }
@@ -970,7 +777,7 @@ fn overlay_all_lenses_marks_and_extreme_zoom_invariants() {
 }
 
 #[test]
-fn dense_lategame_fog_unmet_all_eras_and_combat_fx_invariants() {
+fn dense_lategame_fog_unmet_and_all_eras_invariants() {
     let art = common::art();
     let dense = all_eras_dense_view();
     // Explicitly assert that visible cities span every single era (1..=9).
@@ -1042,12 +849,6 @@ fn dense_lategame_fog_unmet_all_eras_and_combat_fx_invariants() {
         assert_finite_mesh(&painted, &format!("scene::build_with(painted) {name}"));
     }
 
-    // Combat playback plan & cues.
-    let raw_events = dense_combat_events(&dense);
-    let events = seen_events(&raw_events);
-    let plan = build_combat_plan(&events, Some(&dense), &dense, false);
-    let raw_cues = battle_cues(&events, &dense);
-
     for (name, view) in [
         ("dense", &dense),
         ("unmet", &unmet),
@@ -1059,8 +860,6 @@ fn dense_lategame_fog_unmet_all_eras_and_combat_fx_invariants() {
         pieces.set_air(view.aircraft.first().map(|a| a.id), wings.clone());
 
         let mut chunks = Chunks::new(view, art.clone(), 1.0, false);
-        let mut effects = Effects::new(art.clone(), 2.0);
-        let seats = Seats::of(view);
 
         // Sweep viewports & zooms (including degenerate ones).
         for (vw, vh) in VIEWPORTS {
@@ -1072,9 +871,7 @@ fn dense_lategame_fog_unmet_all_eras_and_combat_fx_invariants() {
                 let ctx = format!("{name} vp={vw}x{vh} zoom={zoom}");
                 let placed = pieces.placed(&cam, vw, vh);
                 assert_finite_placed(&placed, &ctx);
-                let (quads, tags) = pieces.visible_layers(&cam, vw, vh);
-                assert_finite_quads(&quads, &ctx);
-                assert_finite_quads(&tags, &format!("{ctx} tags"));
+                assert_finite_quads(&pieces.visible(&cam, vw, vh), &ctx);
 
                 // Only paint chunks for non-huge viewports on valid zooms (keeps CI fast while
                 // still verifying degenerate viewports & zooms never panic/OOM).
@@ -1119,48 +916,11 @@ fn dense_lategame_fog_unmet_all_eras_and_combat_fx_invariants() {
                             p.rect
                         );
                     }
-                    let (q, t) = pieces.visible_layers(&cam, 1000.0, 600.0);
+                    let q = pieces.visible(&cam, 1000.0, 600.0);
                     assert!(!q.is_empty(), "{ctx}: expected rendered city piece quads");
                     assert_finite_quads(&q, &ctx);
-                    assert_finite_quads(&t, &format!("{ctx} tags"));
                 }
             }
-        }
-
-        // Combat playback timestamps on dense view.
-        if name == "dense"
-            && let Some(plan) = &plan
-        {
-            for t in [0.0f64, 250.0, 600.0, 1200.0, 2500.0] {
-                pieces.set_fx(Some(PieceFx::at(plan, t)));
-                let cam = Camera {
-                    center: city_center,
-                    zoom: 2.4,
-                };
-                let (quads, tags) = pieces.visible_layers(&cam, 1440.0, 900.0);
-                assert_finite_quads(&quads, &format!("combat pieces t={t}"));
-                assert_finite_quads(&tags, &format!("combat tags t={t}"));
-
-                let delay = |hex: Hex| plan.cue_delay.get(&hex).copied().unwrap_or(0.0);
-                let mut cues = cues_at(
-                    &raw_cues,
-                    t,
-                    false,
-                    Some(&delay),
-                    Some(&|h| plan.cue_leave(h)),
-                );
-                pieces.place_cues(&mut cues, &cam, 1440.0, 900.0);
-
-                let fx1 = effects.frame(Some((plan, t)), &cues, &seats, &cam, 1440.0, 900.0);
-                let fx2 = effects.frame(Some((plan, t)), &cues, &seats, &cam, 1440.0, 900.0);
-                assert_finite_fx(&fx1, &format!("combat fx t={t}"));
-                assert_eq!(
-                    hash_fx(&fx1),
-                    hash_fx(&fx2),
-                    "Effects::frame non-deterministic at t={t}"
-                );
-            }
-            pieces.set_fx(None);
         }
     }
 
@@ -1180,10 +940,9 @@ fn dense_lategame_fog_unmet_all_eras_and_combat_fx_invariants() {
         p2.update(&dense);
         p1.set_focus(focus.clone());
         p2.set_focus(focus.clone());
-        let (q1, t1) = p1.visible_layers(&cam, 1440.0, 900.0);
-        let (q2, t2) = p2.visible_layers(&cam, 1440.0, 900.0);
+        let q1 = p1.visible(&cam, 1440.0, 900.0);
+        let q2 = p2.visible(&cam, 1440.0, 900.0);
         assert_eq!(hash_quads(&q1), hash_quads(&q2), "{label} pieces quads");
-        assert_eq!(hash_quads(&t1), hash_quads(&t2), "{label} pieces tags");
     }
 }
 
@@ -1194,7 +953,10 @@ fn rapid_turn_transitions_and_chunk_determinism() {
         .join("../wasm/tests/fixtures/saves/p893-zoom-scout-t34.current.legatum");
     let text = std::fs::read_to_string(path).unwrap();
     let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let mut game = legatum_wasm::Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap();
+    let mut game = legatum_wasm::Game::from_save_json(
+        &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
     let me = game.first_human().unwrap_or(0);
 
     let v0 = Arc::new(game.player_view(me).unwrap());
@@ -1230,18 +992,13 @@ fn rapid_turn_transitions_and_chunk_determinism() {
             for p in &painted {
                 assert!(p.rect.iter().all(|v| v.is_finite()));
             }
-            let (q, t) = pieces.visible_layers(&cam, 1000.0, 600.0);
+            let q = pieces.visible(&cam, 1000.0, 600.0);
             assert_finite_quads(&q, &format!("turn {turn} {label} pieces"));
-            assert_finite_quads(&t, &format!("turn {turn} {label} tags"));
 
             let (om, oq) = overlay.build(cam.zoom);
             assert_finite_mesh(&om, &format!("turn {turn} {label} overlay"));
             assert_finite_quads(&oq, &format!("turn {turn} {label} overlay quads"));
         }
-
-        let mm = Minimap::new(view.clone(), 220.0, 140.0, 1.0).expect("minimap");
-        let pm = mm.draw(&MiniMarks::default());
-        assert!(pm.width() > 0 && pm.height() > 0);
     }
 
     // Verify final updated chunks match a freshly constructed Chunks byte-for-byte.
@@ -1301,17 +1058,17 @@ fn benchmark_dense_lategame_hot_paths() {
         zoom: 2.4, // 1.2 CSS px/world px (tactical zoom)
     };
 
-    // 1. Pieces::visible_layers (per-frame pan hot path, warm sprite cache).
+    // 1. Pieces::visible (per-frame pan hot path, warm sprite cache).
     let mut pieces = Pieces::new(art.clone(), dpr, false);
     pieces.update_shared(dense.clone());
     pieces.set_focus(focus);
-    let _ = pieces.visible_layers(&cam_strat, w, h);
-    let _ = pieces.visible_layers(&cam_tact, w, h);
+    let _ = pieces.visible(&cam_strat, w, h);
+    let _ = pieces.visible(&cam_tact, w, h);
 
-    let (q_strat, t_strat) = pieces.visible_layers(&cam_strat, w, h);
-    let (q_tact, t_tact) = pieces.visible_layers(&cam_tact, w, h);
-    let h_pieces_strat = hash_quads(&q_strat) ^ hash_quads(&t_strat).rotate_left(13);
-    let h_pieces_tact = hash_quads(&q_tact) ^ hash_quads(&t_tact).rotate_left(13);
+    let q_strat = pieces.visible(&cam_strat, w, h);
+    let q_tact = pieces.visible(&cam_tact, w, h);
+    let h_pieces_strat = hash_quads(&q_strat);
+    let h_pieces_tact = hash_quads(&q_tact);
 
     let iters_pieces = 400u32;
     let t0 = Instant::now();
@@ -1320,8 +1077,7 @@ fn benchmark_dense_lategame_hot_paths() {
             center: [center[0] + (i % 7) as f32 * 0.5, center[1]],
             ..cam_strat
         };
-        let (q, t) = pieces.visible_layers(&c, w, h);
-        std::hint::black_box((q.len(), t.len()));
+        std::hint::black_box(pieces.visible(&c, w, h).len());
     }
     let ms_pieces_strat = t0.elapsed().as_secs_f64() * 1e3 / iters_pieces as f64;
 
@@ -1331,8 +1087,7 @@ fn benchmark_dense_lategame_hot_paths() {
             center: [center[0] + (i % 7) as f32 * 0.5, center[1]],
             ..cam_tact
         };
-        let (q, t) = pieces.visible_layers(&c, w, h);
-        std::hint::black_box((q.len(), t.len()));
+        std::hint::black_box(pieces.visible(&c, w, h).len());
     }
     let ms_pieces_tact = t0.elapsed().as_secs_f64() * 1e3 / iters_pieces as f64;
 
@@ -1418,32 +1173,7 @@ fn benchmark_dense_lategame_hot_paths() {
     }
     let ms_terrain_update = t0.elapsed().as_secs_f64() * 1e3 / iters_update as f64;
 
-    // 4. Effects::frame (dense combat playback).
-    let raw_events = dense_combat_events(&dense);
-    let events = seen_events(&raw_events);
-    let plan = build_combat_plan(&events, Some(&dense), &dense, false).expect("combat plan");
-    let raw_cues = battle_cues(&events, &dense);
-    let delay = |hex: Hex| plan.cue_delay.get(&hex).copied().unwrap_or(0.0);
-    let cues = cues_at(
-        &raw_cues,
-        350.0,
-        false,
-        Some(&delay),
-        Some(&|h| plan.cue_leave(h)),
-    );
-    let seats = Seats::of(&dense);
-    let mut effects = Effects::new(art, dpr);
-    let fx_sample = effects.frame(Some((&plan, 350.0)), &cues, &seats, &cam_tact, w, h);
-    let h_fx = hash_fx(&fx_sample);
-    let iters_fx = 300u32;
-    let t0 = Instant::now();
-    for _ in 0..iters_fx {
-        let f = effects.frame(Some((&plan, 350.0)), &cues, &seats, &cam_tact, w, h);
-        std::hint::black_box(f.mesh.vertices.len());
-    }
-    let ms_fx = t0.elapsed().as_secs_f64() * 1e3 / iters_fx as f64;
-
-    // 5. scene::build (flat mesh).
+    // 4. scene::build (flat mesh).
     let flat = build(&dense);
     let h_scene = hash_mesh(&flat);
     let iters_scene = 200u32;
@@ -1453,27 +1183,6 @@ fn benchmark_dense_lategame_hot_paths() {
         std::hint::black_box(m.vertices.len());
     }
     let ms_scene = t0.elapsed().as_secs_f64() * 1e3 / iters_scene as f64;
-
-    // 6. Minimap::draw.
-    let mm = Minimap::new(dense.clone(), 220.0, 140.0, 2.0).expect("minimap");
-    let mm_marks = MiniMarks {
-        alarms: dense
-            .cities
-            .iter()
-            .take(4)
-            .enumerate()
-            .map(|(i, c)| (c.id, i.is_multiple_of(2)))
-            .collect(),
-        viewport: Some([center[0], center[1], 1200.0, 800.0]),
-    };
-    let h_minimap = hash_pixmap(&mm.draw(&mm_marks));
-    let iters_mm = 100u32;
-    let t0 = Instant::now();
-    for _ in 0..iters_mm {
-        let pm = mm.draw(&mm_marks);
-        std::hint::black_box(pm.data()[0]);
-    }
-    let ms_minimap = t0.elapsed().as_secs_f64() * 1e3 / iters_mm as f64;
 
     eprintln!("=== BENCHMARK DENSE LATEGAME (1440x900 @ dpr=2) ===");
     eprintln!(
@@ -1489,7 +1198,5 @@ fn benchmark_dense_lategame_hot_paths() {
     );
     eprintln!("terrain_chunk_tactical  : {ms_chunk_tact:8.3} ms/chunk | hash={h_chunk_tact:016x}");
     eprintln!("terrain_update          : {ms_terrain_update:8.3} ms/turn  |");
-    eprintln!("effects_frame_tactical  : {ms_fx:8.3} ms/frame | hash={h_fx:016x}");
     eprintln!("scene_build_flat        : {ms_scene:8.3} ms/build | hash={h_scene:016x}");
-    eprintln!("minimap_draw            : {ms_minimap:8.3} ms/frame | hash={h_minimap:016x}");
 }

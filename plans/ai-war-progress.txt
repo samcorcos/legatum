@@ -520,11 +520,13 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 2026-12-29  #3954 / #4063. Industry planners share Chip Fab batches across land units and aircraft. They budget the extra Oil until Nuclear Fission, value Silicon for Fabs and keep Munitions for Rocket Artillery and bombers. Standard skips the new technology and keeps the existing research jitter keys.
 
 2026-12-29 (Claude, #4081): Limited wars. Attackers valuing Constantinople skip the cities they know Byzantium only occupies (unseen ones still count). Over 400 six-player Hard games, 18 of 30 settlements reaching 3 conquest points with two neighbours in reach drew a new enemy within five turns (13% at 1 point, 22% at 2), so CONQUEST_TARGET stays 3. See docs/learnings/2026-12/29-third-conquest-draws-a-coalition.md.
-
 2026-12-29 (ChatGPT, #4111 / PR #4114): Only in Limited Wars (Beta), Hard sends a reachable replacement when visible ranged fire threatens an occupied city. It waits before taking a city with a vulnerable unit if no relief can reach it. The rule comparison keeps the AI fixed. A separate comparison tested both planners with the new rule before the version bump to 198.
+2026-12-29  #4124 / #4127. Limited wars beta: AIs impose Peace on an enemy with no free city, and price a third conquest by the armies of the neighbours in reach. 48 paired maps: winners stopped returning every city (11 of 14 to 0 of 3 wars), no clear change in second fronts or War length. Letting holders return cities only at the deadline did about as well. See docs/learnings/2026-12/29-peace-terms-need-a-table-not-a-win-rate.md.
 
 2026-12-29  #4123. Constantinople's fall no longer hands over the Byzantine towns, so Hard stops pricing the capital as the whole empire. It values it as one city less the raids the lost towns send, and takes the towns first. It counts the towns it knows plus Byzantium's public count of cities it has not seen, never what an unseen city is. Benchmarks are on PR #4129.
 
 2026-12-30 (ChatGPT, #4171 / PR #4178): The fixed-force lab compares three-turn city objectives with Hard tactics and direct attacks. On f6ff363b6 the clear, blocker and river wins took 2, 3 and 5 turns with no losses. Walls with relief held for 12 turns and cost two members. Test cumulative loss limits before considering web controls.
 
 2026-12-30 (ChatGPT, #4171 / PR #4178): The nine positions on cbc3a2ce8 and the recorded Allahabad regression pass. The campaign took six cities without losses, returned the reinforced siege after five turns and one loss, and cleared the immediate threat in the stronger defence in two turns. Testing true fog and allied movement before UI.
+
+2026-12-30 (ChatGPT, #4125 / PR #4248): Applied the existing Peace price and score allowances on arrival. Kept live quotes exact and preserved nearby threats across visible retreats. Added resolve_turn regressions for both sides of the deal.

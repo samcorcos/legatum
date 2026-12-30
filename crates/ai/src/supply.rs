@@ -27,24 +27,26 @@ pub(crate) fn item_need_for_view(view: &PlayerView, item: ProductionItem) -> Opt
 }
 
 /// The view with production options that have no supply (blocked by core) removed from own
-/// cities, so no brain chooses a Pikeman it has no Iron for. Borrowed unchanged when none is blocked.
+/// cities, so no brain chooses a Pikeman it has no Iron for, and with no price on what a
+/// province's governor builds. Borrowed unchanged when neither applies.
 pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
     let unsupplied = |o: &legatum_core::view::ProductionOption| o.resource_blocker.is_some();
-    let blocked = view
-        .cities
-        .iter()
-        .filter_map(|c| c.detail.as_ref())
-        .any(|d| d.options.iter().any(unsupplied));
-    if !blocked {
+    let details = || view.cities.iter().filter_map(|c| c.detail.as_ref());
+    if !details().any(|d| d.province.is_some() || d.options.iter().any(unsupplied)) {
         return Cow::Borrowed(view);
     }
-    let mut view = view.clone();
-    for i in 0..view.cities.len() {
-        if let Some(d) = view.cities[i].detail.as_mut() {
+    let mut owned = view.clone();
+    for i in 0..owned.cities.len() {
+        if let Some(d) = owned.cities[i].detail.as_mut() {
             d.options.retain(|o| !unsupplied(o));
+            for o in &mut d.options {
+                if crate::provinces::governor_decides(view, &view.cities[i], o.item) {
+                    o.buy_cost = None;
+                }
+            }
         }
     }
-    Cow::Owned(view)
+    Cow::Owned(owned)
 }
 
 fn city(view: &PlayerView, id: legatum_core::CityId) -> Option<&CityView> {
@@ -131,6 +133,26 @@ impl MachineBudget {
             .min(raw.get(&Resource::Oil).copied().unwrap_or(0))
     }
 
+    fn fab_inputs(
+        &self,
+        raw: &BTreeMap<Resource, i32>,
+        machines: i32,
+        steel: i32,
+    ) -> industry::FabInputs {
+        let committed = industry::chip_batches(self.chips);
+        industry::FabInputs {
+            covered_chips: self.covered_chips,
+            fabs: self.fabs,
+            silicon: raw.get(&Resource::Silicon).copied().unwrap_or(0) + committed,
+            factories: self.factories + committed - machines,
+            steel: self.steel + committed - steel - machines,
+            oil: raw.get(&Resource::Oil).copied().unwrap_or(0)
+                + committed * industry::oil_per_batch(self.nuclear)
+                - machines,
+            nuclear: self.nuclear,
+        }
+    }
+
     fn change(
         &self,
         raw: &BTreeMap<Resource, i32>,
@@ -153,18 +175,7 @@ impl MachineBudget {
             if self.fabs == 0 {
                 return None;
             }
-            let committed = industry::chip_batches(self.chips);
-            let inputs = industry::FabInputs {
-                covered_chips: self.covered_chips,
-                fabs: self.fabs,
-                silicon: raw.get(&Resource::Silicon).copied().unwrap_or(0) + committed,
-                factories: self.factories + committed - machines,
-                steel: self.steel + committed - steel - machines,
-                oil: raw.get(&Resource::Oil).copied().unwrap_or(0)
-                    + committed * industry::oil_per_batch(self.nuclear)
-                    - machines,
-                nuclear: self.nuclear,
-            };
+            let inputs = self.fab_inputs(raw, machines, steel);
             if held > inputs.capacity() {
                 return None;
             }
@@ -609,7 +620,12 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
         };
         // Buying the unit a city is training does not end that build: the city trains another,
         // which keeps its hold, so the bought unit needs supply of its own.
-        if current == item && !(buy && matches!(item, Some(ProductionItem::Unit { .. }))) {
+        if current == item
+            && !(buy
+                && item.is_some_and(|it| {
+                    matches!(it, ProductionItem::Unit { .. }) || industry::is_processor(it)
+                }))
+        {
             continue;
         }
         let item_machines =
@@ -651,12 +667,62 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
             *spare.entry(r).or_default() += 1;
         }
         let inputs_ok = adjust_inputs(&mut spare, munitions_delta);
-        keep[i] = inputs_ok && take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
+        let pending = || {
+            view.cities
+                .iter()
+                .filter(|c| {
+                    c.owner == view.me
+                        && c.id != id
+                        && producing
+                            .get(&c.id)
+                            .copied()
+                            .unwrap_or_else(|| c.detail.as_ref().and_then(|d| d.producing))
+                            == item
+                })
+                .count() as i32
+        };
+        let processor_ok = !industry
+            || match item {
+                Some(ProductionItem::Building {
+                    building: legatum_core::BuildingKind::MunitionsWorks,
+                }) => industry::works_blocker(
+                    spare.get(&Resource::Niter).copied().unwrap_or(0),
+                    spare.get(&Resource::Coal).copied().unwrap_or(0),
+                    munitions_works_spare
+                        + munitions_delta
+                        + pending() * industry::MUNITIONS_PER_WORKS,
+                )
+                .is_none(),
+                Some(ProductionItem::Building {
+                    building: legatum_core::BuildingKind::ChipFab,
+                }) => machines
+                    .fab_inputs(&spare, -machine_delta, -steel_delta)
+                    .new_fab_blocker(pending())
+                    .is_none(),
+                _ => true,
+            };
+        keep[i] = inputs_ok
+            && processor_ok
+            && take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
         if keep[i] {
             if !buy {
                 producing.insert(id, item);
             }
             machines.apply(next, &mut spare);
+            if buy && industry {
+                if current == item && item.is_some_and(industry::is_processor) {
+                    producing.insert(id, None);
+                }
+                match item {
+                    Some(ProductionItem::Building {
+                        building: legatum_core::BuildingKind::MunitionsWorks,
+                    }) => munitions_works_spare += industry::MUNITIONS_PER_WORKS,
+                    Some(ProductionItem::Building {
+                        building: legatum_core::BuildingKind::ChipFab,
+                    }) => machines.fabs += 1,
+                    _ => {}
+                }
+            }
             munitions_works_spare = munitions_works_spare.saturating_add(munitions_delta);
         } else {
             if let Some(r) = freed {
@@ -1683,6 +1749,16 @@ mod tests {
             },
         ]
         .into();
+
+        // The first Works already covers two pairs. Buying another uses the last
+        // possible expansion, even though no soldier has drawn Munitions yet.
+        let buy = |city| Order::BuyItem {
+            city: CityId(city),
+            item: ProductionItem::Building {
+                building: legatum_core::BuildingKind::MunitionsWorks,
+            },
+        };
+        assert_eq!(within_budget(&view, vec![buy(2), buy(3)]), vec![buy(2)]);
 
         // 1. Two cities ordering Knights on 1 Steel: only the first stays in budget.
         let knights = vec![

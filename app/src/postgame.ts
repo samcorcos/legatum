@@ -9,10 +9,9 @@ import { playerInk } from './theme';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 import { clientCall } from './wasmClient';
 
-export type Metric = 'score' | 'vp' | 'cities' | 'territory' | 'population' | 'production' | 'science' | 'techs' | 'gold' | 'army';
+export type Metric = 'vp' | 'cities' | 'territory' | 'population' | 'production' | 'science' | 'techs' | 'gold' | 'army';
 
 export const METRICS: Record<Metric, { label: string; short: string; icon: string; note: string }> = {
-  score: { label: 'Score', short: 'Score', icon: 'ui-statistics', note: 'Score at the end of each turn' },
   vp: { label: 'VP', short: 'VP', icon: 'vp', note: 'VP at the end of each turn' },
   cities: { label: 'Cities', short: 'Cities', icon: 'city', note: 'Cities held at the end of each turn' },
   territory: { label: 'Territory', short: 'Tiles', icon: 'improvement-pasture', note: 'Tiles owned at the end of each turn' },
@@ -86,7 +85,6 @@ export interface StoryEntry {
 
 export interface StatRow {
   empire: ReportEmpire;
-  score: number;
   vp: number;
   peakVp: number;
   cities: number;
@@ -105,8 +103,6 @@ export interface StatRow {
 export interface PostGame {
   firstTurn: number;
   lastTurn: number;
-  scored: boolean;
-  decidedOnScore: boolean;
   empires: ReportEmpire[];
   target: number | null;
   eras: EraBand[];
@@ -118,26 +114,17 @@ export interface PostGame {
   neutral: boolean;
 }
 
-type RustStatRow = Pick<StatRow, 'score' | 'vp' | 'cities' | 'population' | 'science' | 'production' | 'techs' | 'founded' | 'captured' | 'lost' | 'wars'> & {
+type RustStatRow = Pick<StatRow, 'vp' | 'cities' | 'population' | 'science' | 'production' | 'techs' | 'founded' | 'captured' | 'lost' | 'wars'> & {
   empire_id: PlayerId; peak_vp: number; peak_cities: number; peak_army: number;
 };
 
 type RustGameReport = Pick<PostGame, 'target' | 'partial' | 'neutral' | 'empires' | 'eras' | 'markers' | 'timeline' | 'story'> & {
-  first_turn: number; last_turn: number; scored: boolean; decided_on_score: boolean; stats: RustStatRow[];
+  first_turn: number; last_turn: number; stats: RustStatRow[];
 };
 
 /** One series of one empire, cut short after it fell (a fallen empire's line ends where it died). */
 export function seriesOf(history: GameHistory, metric: Metric, id: PlayerId): number[] {
   return history.empires[id]?.[metric] ?? [];
-}
-
-/**
- * What the race chart plots: the score when it decides the game and every empire has one for every recorded turn,
- * otherwise VP. A missing score is never drawn as 0.
- */
-export function raceMetric(pg: PostGame, history: GameHistory): 'score' | 'vp' {
-  const turns = pg.lastTurn - pg.firstTurn + 1;
-  return pg.decidedOnScore && turns > 0 && pg.empires.every((e) => seriesOf(history, 'score', e.id).length === turns) ? 'score' : 'vp';
 }
 
 /** The last index of a series to draw: an eliminated empire's line stops at the turn it fell. */
@@ -164,16 +151,14 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   } else {
     const live = view.finished ? liveReportEngineFor(view) : null;
     if (live?.engine.player_game_report) {
-      raw = JSON.parse(live.engine.player_game_report(live.player, neutral, true)) as RustGameReport | null;
+      raw = JSON.parse(live.engine.player_game_report(live.player, neutral)) as RustGameReport | null;
     } else {
       // Fallback for online guests, replays, deferred views without a precomputed perspective, and
       // standalone views without a live `WasmGame`: send only the narrow `PostGameInput` subset
-      // (omitting map tiles, units, cities, replay deltas, and unused chart series) and request
-      // compact output.
+      // (omitting map tiles, units, cities, replay deltas, and unused chart series).
       const input = {
         me: view.me,
         team: view.team,
-        finished: view.finished,
         winner: view.winner ?? null,
         players: view.players.map((p) => ({
           id: p.id,
@@ -181,7 +166,6 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
           faction: p.faction,
           team: p.team,
           alive: p.alive,
-          ...(p.score?.length ? { score: p.score } : {}),
         })),
         standings: (view.standings ?? []).map((s) => ({ members: s.members, target: s.target })),
         history: {
@@ -201,7 +185,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
       };
       raw = clientCall<RustGameReport | null>(
         input,
-        neutral ? { m: 'game_report', neutral: true, compact: true } : { m: 'game_report', compact: true },
+        neutral ? { m: 'game_report', neutral: true } : { m: 'game_report' },
       );
     }
   }
@@ -211,8 +195,6 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   return {
     firstTurn: raw.first_turn,
     lastTurn: raw.last_turn,
-    scored: raw.scored,
-    decidedOnScore: raw.decided_on_score,
     empires,
     target: raw.target,
     eras: raw.eras,
@@ -221,7 +203,6 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
     story: raw.story,
     stats: raw.stats.map((s) => ({
       empire: byId.get(s.empire_id)!,
-      score: s.score,
       vp: s.vp,
       peakVp: s.peak_vp,
       cities: s.cities,

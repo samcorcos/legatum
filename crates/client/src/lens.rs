@@ -1,4 +1,4 @@
-//! The map's lens and the Settle lens's sites. Mirrors `app/src/map/lenses.ts` (`LENSES`, `resolveLens`),
+//! The map's lens and the Settle lens's sites. Mirrors `app/src/map/lenses.ts` (`LENSES`),
 //! `app/src/map/useMapLens.ts` (which unit the sites are scored for), `app/src/settlement.ts`
 //! (`reservedSettlements`) and `app/src/map/settleAdvice.ts` (`withProxySettler`). The scoring itself is the core's
 //! (`settlement::settlement_scores`), as on the web. The Yields overlay's tiles mirror `app/src/map/overlays.ts`
@@ -21,55 +21,6 @@ pub enum Lens {
     Default,
     Settle,
     Air,
-}
-
-impl Lens {
-    /// TS `LENS_NAMES`.
-    pub fn name(self) -> &'static str {
-        match self {
-            Lens::Default => "Default",
-            Lens::Settle => "Settle",
-            Lens::Air => "Air",
-        }
-    }
-}
-
-/// The player's lens choices for one seat (TS `lensChoices[seat]` and `settlerLens`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct LensChoice {
-    /// The lens chosen with no founder selected.
-    pub chosen: Lens,
-    /// The lens chosen while this founder was selected: it overrides the automatic Settle for that founder only.
-    pub for_founder: Option<(UnitId, Lens)>,
-}
-
-impl LensChoice {
-    /// TS `resolveLens`: a selected ready founder brings Settle, unless the player chose another lens for it.
-    pub fn resolve(&self, selected_founder: Option<UnitId>) -> Lens {
-        match selected_founder {
-            None => self.chosen,
-            Some(unit) => match self.for_founder {
-                Some((u, lens)) if u == unit => lens,
-                _ => Lens::Settle,
-            },
-        }
-    }
-
-    /// TS `setLens`: the choice is the seat's, and also the selected founder's.
-    pub fn set(&mut self, lens: Lens, selected_founder: Option<UnitId>) {
-        self.chosen = lens;
-        if let Some(unit) = selected_founder {
-            self.for_founder = Some((unit, lens));
-        }
-    }
-
-    /// TS `useEffect(() => setSettlerLens(null), [seat, selectedSettler?.id])`: a founder's own choice lasts while it
-    /// stays selected.
-    pub fn selection_changed(&mut self, selected_founder: Option<UnitId>) {
-        if self.for_founder.map(|(u, _)| u) != selected_founder {
-            self.for_founder = None;
-        }
-    }
 }
 
 /// TS `reservedSettlements`: where the viewer's other ready founders are going to found (their move's end, where
@@ -156,16 +107,6 @@ pub fn settle_sites(
         sites: settlement_scores(&proxy, &u, &reserved),
         founder: None,
     }
-}
-
-/// The selected unit, when it is the viewer's own ready founder (TS `selectedSettler`).
-pub fn selected_founder(view: &PlayerView, selected: Option<UnitId>) -> Option<UnitId> {
-    let id = selected?;
-    let u = view
-        .units
-        .iter()
-        .find(|u| u.id == id && u.owner == view.me)?;
-    is_ready_founder(view, u).then_some(id)
 }
 
 /// One tile of the Yields overlay: what it gives the viewer, icons for each point (TS `LensTile` with `yields`).

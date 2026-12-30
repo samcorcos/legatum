@@ -251,6 +251,27 @@ pub fn visible_events(
                     }
                     return Some(VisibleEvent::Complete(told));
                 }
+                // The empire whose city is named learns that, not what was named before.
+                Event::MissionTarget {
+                    player,
+                    city: Some(city),
+                    owner: Some(owner),
+                    chapter,
+                    route,
+                    name,
+                    ..
+                } if !teammates.contains(player) && teammates.contains(owner) => {
+                    return Some(VisibleEvent::Complete(Event::MissionTarget {
+                        player: *player,
+                        chapter: *chapter,
+                        route: *route,
+                        city: Some(*city),
+                        name: name.clone(),
+                        owner: Some(*owner),
+                        old: None,
+                        why: crate::missions::Retarget::Found,
+                    }));
+                }
                 // A settlement names each city only to its parties and to whoever knows the city.
                 Event::WarSettled {
                     ceded,
@@ -328,9 +349,9 @@ pub fn visible_events(
                     call.team == before.team || call.ally == before.team
                 }
                 Event::OrderSuperseded { decision } => decision.team == before.team,
-                Event::MissionBegun { player, .. } | Event::MissionLost { player, vp: 0, .. } => {
-                    teammates.contains(player)
-                }
+                Event::MissionBegun { player, .. }
+                | Event::MissionTarget { player, .. }
+                | Event::MissionLost { player, vp: 0, .. } => teammates.contains(player),
                 Event::AgeBegan { .. }
                 | Event::MissionCompleted { .. }
                 | Event::MissionLost { .. }
@@ -435,15 +456,8 @@ pub fn visible_events(
                     at: pos,
                     ..
                 } => teammates.contains(owner) || cities.contains(city) || at(*pos),
-                Event::ProvinceFormed {
-                    owner,
-                    seat,
-                    at: pos,
-                    ..
-                } => teammates.contains(owner) || cities.contains(seat) || at(*pos),
-                Event::CityDispositionSet { owner, city, .. } => {
-                    teammates.contains(owner) || cities.contains(city)
-                }
+                // How an empire groups its cities is its own business.
+                Event::ProvinceFormed { owner, .. } => teammates.contains(owner),
                 Event::CityBombarded {
                     owner, by, at: pos, ..
                 } => teammates.contains(owner) || teammates.contains(by) || at(*pos),

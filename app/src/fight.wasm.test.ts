@@ -1,18 +1,20 @@
-// The iPhone's forecast card and "Why?" (`crates/client/src/fight.rs`, through `Game.client_call`) against the web
-// phone's (`forecastStrip`, `forecastWhy`): the same words and figures for every attack in reach on real saves, alone
-// and with your other units' attacks on the same city.
+// The Rust forecast (`crates/client/src/fight.rs`, through `Game.client_call`) against the web's (`forecastModel.ts`,
+// `forecastWhy.ts`): the same words and figures for every attack in reach on real saves, alone and with your other
+// units' attacks on the same city.
+import { currentGame } from './test/currentSave.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { attacksInMelee, unitClass } from './data';
-import { forecastModel, forecastStrip, targetTag, type PartnerForecast } from './forecastModel';
-import { forecastWhy } from './forecastWhy';
+import { attacksInMelee, itemName, unitClass } from './data';
+import { factionIfMet } from './empires';
+import { assaultText, forecastModel, healthSplit, tradeMark, type PartnerForecast } from './forecastModel';
+import { forecastLines } from './forecastWhy';
 import { distance } from './hex';
 import { atWar } from './diplomacy';
 import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, PlayerView, UnitView } from './types';
-import { bombardText, cityFireOutcome, occupationLockShort } from './ui/forecastWarnings';
+import { bombardText, cityFireOutcome, homecoming } from './ui/forecastWarnings';
 import { assaultFixture, destructionFixture } from './test/assaultFixture';
 import { coreFixture } from './test/coreFixture';
 import { spawnUnit } from './test/fixtureEngine';
@@ -27,41 +29,64 @@ let client: WasmClient;
 
 type Bar = { name: string; hp: number; after: number; max: number };
 type Side = Omit<Bar, 'name'> & { name: string; lost: boolean; walls: Bar | null };
-type Strength = { total: number; terms: { icon: string; label: string; value: number; base: boolean }[] };
+type Strength = { total: number; terms: { label: string; value: number; base: boolean }[] };
+type Health = { label: string; hp: number; after: number | null; split: { label: string; value: number }[] };
 type Card = {
-  mark: string; title: string; tone: string; line: string | null; warn: string | null; verb: string; you: Side | null; them: Side | null;
+  mark: string; title: string; tone: string; you: Side | null; them: Side | null;
   why: {
-    detail: { text: string; tone: string }; health: { icon: string; label: string; hp: number; after: number | null; split: object[] }[]; result: object | null;
+    detail: { text: string; tone: string }; health: Health[]; result: object | null;
     you: Strength | null; them: Strength | null; block: { title: string; rows: object[]; result: object } | null;
     notes: { key: string; text: string; tone: string; icon: string }[]; rules: string[];
   };
 };
 
-/** Lines the iPhone does not say yet (the head of fight.rs), and its own line on what a lone forecast leaves out. */
-const own = (key: string) => key === 'aftermath' || key === 'hold';
+/** Lines the Rust does not say yet (the head of fight.rs). */
+const notYet = (key: string) => key === 'aftermath' || key === 'hold';
+/** The city-fire rule, which the Rust says in its own words. */
+const cityFireRule = (text: string) => text.includes('fires at the unit with the least health in range, before anyone moves');
 
 function web(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, to: Hex, assault: CityAssaultForecast | null, partners: PartnerForecast[]) {
   const m = forecastModel(f, ranged, view, unit, to, [], assault, partners);
-  const s = forecastStrip(f, m, { ranged, bombard: bombardText(f, m.city?.name ?? null, false) });
-  const w = forecastWhy(f, m, view, unit, to, { ranged });
-  const lock = m.lockWarning ? occupationLockShort(view, unit, m.city ?? undefined) ?? m.lockWarning : null;
-  // A base term's icon is the unit's own glyph, which the iPhone's shell names.
-  const strength = (x: { total: number; terms: Strength['terms'] } | undefined) => x && { total: x.total, terms: x.terms.map((t) => ({ ...t, icon: t.base && t.icon !== 'city' ? '' : t.icon })) };
+  const bomb = bombardText(f, m.city?.name ?? null, false);
+  if (f.bombard && bomb && m.sackGold == null) {
+    return { title: bomb.title, tone: 'good', mark: 'bombard', you: null, them: null, detail: bomb.detail, health: [], result: null, strengths: [null, null], blocks: [],
+      notes: bomb.note ? [{ key: 'bombard', text: bomb.note, tone: 'plain', icon: 'ui-alert' }] : [], rules: [] };
+  }
+  const lines = forecastLines(f, m, view, unit, to, { ranged });
+  const lost = m.loss >= 100;
+  // A city keeps its tile at 0 health (or is captured: the title says which); a unit the attack destroys is lost.
+  const cityHeld = !!m.city && !m.defUnit?.military;
+  const themLost = !!m.assault?.city_destroyed || (!cityHeld && m.win >= 100);
+  const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
+  const split = healthSplit(f, m);
+  const health: Health[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter,
+    split: split ? [{ label: 'City fire', value: split.fire }, { label: 'Counterattack', value: split.attack }].filter((s) => s.value > 0) : [] }];
+  if (walls && m.wallsLoss > 0) health.push({ label: `${m.city!.name}'s ${itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, m.city!.owner))}`, hp: walls.hp, after: walls.after, split: [] });
+  if (!m.wallsTakeAll) health.push({ label: m.city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: themLost ? null : m.defAfter, split: [] });
+  // The whole fight at a city is its own block when other attacks share it; else its garrison joins the health rows.
+  const a = m.city && m.assault ? assaultText(m, view, homecoming(m.city, unit, ranged)) : null;
+  // That a shot takes no city is among the rules.
+  const says = a && { text: m.assault!.can_capture ? a.capture : a.capture.replace(/^A shot cannot (?:capture|sack) a city\.\s*/, ''), tone: a.captureTone };
+  const shared = !!a && m.assault!.attacks > 1;
+  if (a && !shared) for (const r of a.rows) if (r.key !== 'city') health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, split: [] });
+  const strength = (x: { total: number; parts: [string, number][] }): Strength => ({ total: x.total, terms: x.parts.map(([label, value], i) => ({ label, value, base: i === 0 })) });
   return {
-    title: s.title, tone: s.tone, mark: s.mark, line: s.line, verb: s.verb, you: s.you, them: s.them,
-    warn: s.mark === 'bombard' ? null : m.rebelWarning ?? lock ?? m.risk ?? null,
-    detail: w.detail, health: w.health.map(({ label, walls, hp, after, split }) => ({ label, icon: walls ? 'ui-siege' : 'mark-heal', hp, after, split })), result: w.result, strengths: [strength(w.strength?.you) ?? null, strength(w.strength?.them) ?? null],
-    blocks: w.blocks.map((b) => ({ title: b.title, rows: b.rows.map((r) => ({ label: r.label, value: r.value, note: r.note ?? null })), result: { text: b.result, tone: b.tone } })),
-    notes: w.notes.filter((n) => !own(n.key)), rules: w.rules.map((r) => r.text),
+    title: m.headline.title, tone: m.tone, mark: m.headline.kind,
+    you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null },
+    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: themLost, walls },
+    detail: `${tradeMark(m.headline.tradeTone)}${m.headline.detail}`, health, result: !shared && says?.text ? says : null,
+    strengths: [strength(m.strengths.you), strength(m.strengths.them)],
+    blocks: a && shared ? [{ title: a.title, rows: a.rows.map((r) => ({ label: r.label, value: `${r.hp} → ${r.after}`, note: r.note ?? null })), result: says }] : [],
+    notes: lines.notes.filter((n) => !notYet(n.key)), rules: lines.rules.filter((r) => r.key !== 'city-fire-how').map((r) => r.text),
   };
 }
 
-function phone(c: Card) {
+function rust(c: Card) {
   const side = (s: Side | null) => s && { ...s, walls: s.walls && { hp: s.walls.hp, after: s.walls.after, max: s.walls.max } };
   return {
-    title: c.title, tone: c.tone, mark: c.mark, line: c.line, verb: c.verb, you: side(c.you), them: side(c.them), warn: c.warn,
+    title: c.title, tone: c.tone, mark: c.mark, you: side(c.you), them: side(c.them),
     detail: c.why.detail.text, health: c.why.health, result: c.why.result,
-    strengths: [c.why.you, c.why.them], blocks: c.why.block ? [c.why.block] : [], notes: c.why.notes, rules: c.why.rules,
+    strengths: [c.why.you, c.why.them], blocks: c.why.block ? [c.why.block] : [], notes: c.why.notes, rules: c.why.rules.filter((r) => !cityFireRule(r)),
   };
 }
 
@@ -85,7 +110,7 @@ function targets(view: PlayerView, u: UnitView): Hex[] {
   return at.filter((h) => distance(h, u.pos) <= 3 && !seen.has(`${h.q},${h.r}`) && !!seen.add(`${h.q},${h.r}`));
 }
 
-describe.skipIf(!available)('the iPhone forecast card says what the web phone says', () => {
+describe.skipIf(!available)('the Rust forecast says what the web says', () => {
   beforeAll(async () => {
     const mod = await import(/* @vite-ignore */ './wasm-pkg/legatum.js' as string);
     await mod.default({ module_or_path: readFileSync(fileURLToPath(new URL('./wasm-pkg/legatum_bg.wasm', import.meta.url))) });
@@ -93,7 +118,7 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     client = new WasmClient(mod.Game);
   });
 
-  it('distinguishes destruction, capture and a surviving garrison on the strip and in Why', () => {
+  it('distinguishes destruction, capture and a surviving garrison', () => {
     for (const outcome of ['destroyed', 'shots only', 'captured', 'held']) {
       const { fixture, open, city, shots } = destructionFixture();
       const melee = outcome !== 'shots only';
@@ -112,7 +137,7 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
         const mode = ranged ? 'Ranged' : 'Melee';
         const f = client.forecast(0, id, city.pos, mode)!;
         const a = client.assault(0, id, city.pos, mode, assaultAlongside(view, id, city.pos, orders))!;
-        const card = phone(call(view, unit, city.pos, f, a));
+        const card = rust(call(view, unit, city.pos, f, a));
         expect(card).toEqual(web(f, ranged, view, unit, city.pos, a, []));
         if (outcome !== 'held') {
           expect(a.shares!.filter((x) => x.population).map((x) => x.unit)).toEqual([shots[1].unit]);
@@ -124,10 +149,8 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
         } else {
           expect(a.can_capture).toBe(melee);
           expect(card.title).toBe(`Destroys ${city.name}`);
-          expect(card.line).toBe('Kills its last population. Nothing is captured.');
-          expect(card.blocks[0].result).toEqual({ text: card.line, tone: 'plain' });
+          expect(card.blocks[0].result).toEqual({ text: 'Kills its last population. Nothing is captured.', tone: 'plain' });
           expect(card.notes.some((n) => ['city-heal', 'homecoming', 'lock', 'upkeep', 'sack'].includes(n.key))).toBe(false);
-          expect(targetTag(f, forecastModel(f, ranged, view, unit, city.pos, orders, a))).toEqual({ text: '✕', tone: 'kill' });
         }
       }
     }
@@ -161,13 +184,13 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     const next = client.view(0);
     expect(next.units.find((u) => u.id === unit.id)?.hp ?? 0).toBe(remaining);
     expect(next.cities.find((c) => c.id === city.id)?.owner === 0).toBe(capture);
-    const card = phone(call(view, unit, city.pos, f, a));
+    const card = rust(call(view, unit, city.pos, f, a));
     const browser = web(f, false, view, unit, city.pos, a, []);
     expect(card).toEqual(browser);
     const after = lost ? null : remaining;
     for (const result of [card, browser]) {
       expect(result.health[0]).toMatchObject({ hp, after });
-      expect([result.title, result.warn].join(' ').includes('will be destroyed')).toBe(lost);
+      expect([result.title, ...result.notes.map((n) => n.text)].join(' ').includes('will be destroyed')).toBe(lost);
       expect(result.you).toMatchObject({ lost, after: after ?? 0 });
     }
     const { ForecastCard, ForecastSummary } = await import('./ui/ForecastCard');
@@ -177,7 +200,7 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
       expect(text).toContain(`${hp} → ${after ?? 'lost'}`);
       if (population === 2) expect(text.includes('will be destroyed')).toBe(lost);
     }
-    if (population === 1) expect(card.warn).toEqual(lost ? expect.stringContaining('will be destroyed (city fire included)') : null);
+    if (population === 1) expect(card.notes.find((n) => n.key === 'risk')?.text).toEqual(lost ? expect.stringContaining('will be destroyed (city fire included)') : undefined);
   });
 
   it('uses the wounded city’s reply even with a single melee attacker', () => {
@@ -193,10 +216,10 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     expect(a).toMatchObject({ reply: 24, capture_chance: 100 });
     client.endTurn({ 0: orders, 1: [], 2: [] });
     expect(client.view(0).units.find((u) => u.id === unit.id)?.hp).toBe(1);
-    for (const card of [phone(call(view, unit, city.pos, f, a)), web(f, false, view, unit, city.pos, a, [])]) {
+    for (const card of [rust(call(view, unit, city.pos, f, a)), web(f, false, view, unit, city.pos, a, [])]) {
       expect(card.you).toMatchObject({ after: 1, lost: false });
       expect(card.title).not.toContain('destroyed');
-      expect(card.warn ?? '').not.toContain('destroyed');
+      expect(card.notes.some((n) => n.key === 'risk')).toBe(false);
     }
   });
 
@@ -222,20 +245,18 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
         const f = client.forecast(0, id, target, mode)!;
         const a = client.assault(0, id, target, mode, assaultAlongside(view, id, target, orders))!;
         expect(a.sack_gold).toBe(gold);
-        const card = phone(call(view, unit, target, f, a));
+        const card = rust(call(view, unit, target, f, a));
         expect(card).toEqual(web(f, ranged, view, unit, target, a, []));
         const note = card.notes.find((n) => n.key === 'sack');
         if (gold) {
           expect(note?.tone).toBe(hp === 200 ? 'plain' : 'good');
           expect(note?.text).toContain(`+${gold} Gold`);
-          expect(card.line).toBe(hp === 200 ? null : `The city burns: +${gold} Gold.`);
         } else {
           expect(note).toBeUndefined();
-          expect(card.line).toBe(gold === 0 ? 'The city burns.' : null);
         }
         if (ranged) {
           const lone = client.assault(0, id, target, mode, [])!;
-          const shot = phone(call(view, unit, target, f, lone));
+          const shot = rust(call(view, unit, target, f, lone));
           expect(shot).toEqual(web(f, true, view, unit, target, lone, []));
           expect(shot.notes.some((n) => n.key === 'sack')).toBe(false);
         }
@@ -247,7 +268,7 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     let [field, cities, pooled] = [0, 0, 0];
     for (const name of readdirSync(fileURLToPath(savesDir)).filter((f) => f.endsWith('.current.legatum'))) {
       const envelope = JSON.parse(readFileSync(fileURLToPath(new URL(name, savesDir)), 'utf8')) as { game: string };
-      client.load(envelope.game);
+      client.load(currentGame(envelope.game));
       for (const p of client.view(0).players.filter((x) => x.alive && x.id < 64)) {
         const view = client.view(p.id);
         const mine = view.units.filter((u) => u.owner === p.id && u.military && unitClass(u.kind) !== 'Air');
@@ -258,12 +279,12 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
           const where = `${name} seat ${p.id} unit ${u.id} ${mode} at ${to.q},${to.r}`;
           const city = view.cities.some((c) => c.pos.q === to.q && c.pos.r === to.r);
           const alone = city ? client.assault(p.id, u.id, to, mode, []) : null;
-          expect(phone(call(view, u, to, f, alone)), where).toEqual(web(f, ranged, view, u, to, alone, []));
+          expect(rust(call(view, u, to, f, alone)), where).toEqual(web(f, ranged, view, u, to, alone, []));
           if (city) cities++; else field++;
           if (!city) continue;
           // Without a pooled forecast the entry rule and garrison note must still agree.
           if (f.garrison && alone) {
-            expect(phone(call(view, u, to, f, null)), `${where} without assault`).toEqual(web(f, ranged, view, u, to, null, []));
+            expect(rust(call(view, u, to, f, null)), `${where} without assault`).toEqual(web(f, ranged, view, u, to, null, []));
           }
           // The other units near the city attack it too: each as it fights, by a charge or a shot.
           const others: AlongsideAttack[] = [];
@@ -278,7 +299,7 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
           }
           const whole = others.length ? client.assault(p.id, u.id, to, mode, others) : null;
           if (!whole) continue;
-          expect(phone(call(view, u, to, f, whole)), `${where} with ${others.length} more`).toEqual(web(f, ranged, view, u, to, whole, partners));
+          expect(rust(call(view, u, to, f, whole)), `${where} with ${others.length} more`).toEqual(web(f, ranged, view, u, to, whole, partners));
           pooled++;
         }
       }

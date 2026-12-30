@@ -7,9 +7,12 @@ use std::f32::consts::TAU;
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gait {
-    /// Rounds of the `march` clip to a hex: a half for one step of two feet, one for all four feet of an animal.
+    /// Rounds of the `march` clip per hex. A half means the clip spans two hexes. The chariot team takes one full round per hex.
     #[serde(default = "once")]
     pub cycles: f32,
+    /// While a foot bears weight, the clip draws it back over the stone under the body, so that each leads in turn. Nothing is held.
+    #[serde(default)]
+    pub passes: bool,
     #[serde(default)]
     pub feet: Vec<Foot>,
     #[serde(default)]
@@ -109,6 +112,9 @@ impl Gait {
         if !self.feet.iter().all(whole) {
             return Err("a foot that is off the ground too long, or never".into());
         }
+        if self.passes && self.feet.is_empty() {
+            return Err("a walk without feet".into());
+        }
         if !self.feet.is_empty() {
             let clip = march
                 .filter(|c| c.round)
@@ -149,8 +155,11 @@ impl Gait {
         Ok(())
     }
 
-    /// Keep each foot that bears weight on the stone.
+    /// Keep each foot that bears weight where it stands on the stone, unless the feet pass under him.
     pub fn plant(&self, bend: &mut Bend, clip: &Clip) {
+        if self.passes {
+            return;
+        }
         let width = bend.bones as usize * 12;
         let (rest, walk) = bend.poses.split_at_mut(usize::from(clip.first) * width);
         let rows = walk.chunks_exact_mut(width).take(clip.count.into());
@@ -218,7 +227,7 @@ impl Gait {
     }
 }
 
-/// Foot soldiers take one step per hex. A horse needs the full cycle to
+/// Foot soldiers take one step per hex unless their pack says otherwise (`Gait::cycles`). A horse needs the full cycle to
 /// bring its hind legs through. Both blend over the outer quarter-step.
 pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
     let steps = if bones == 32 { 2. * steps } else { steps };
@@ -288,6 +297,12 @@ mod tests {
             .sum()
     }
 
+    // The chariot's mesh has a raised hoof. Pose zero sets it down.
+    fn standing_height(b: &Bend, foot: usize, position: [f32; 3]) -> f32 {
+        let z = glam::Vec4::from_slice(&b.poses[foot * 12 + 8..]);
+        z.dot(glam::Vec3::from(position).extend(1.))
+    }
+
     // A point on the sole, measured in the same coordinates and with the
     // same two pose rows and standing weight as the vertex shader.
     fn hoof_travel(pack: &pack::Pack, clip: &Clip, foot: usize, declared: bool) -> f32 {
@@ -297,7 +312,10 @@ mod tests {
             .iter()
             .zip(&pack.corners)
             .filter(|(h, _)| share(h, &[foot]) > 200)
-            .min_by(|(_, a), (_, b)| a.position[2].total_cmp(&b.position[2]))
+            .min_by(|(_, a), (_, z)| {
+                standing_height(b, foot, a.position)
+                    .total_cmp(&standing_height(b, foot, z.position))
+            })
             .expect("a vertex on the hoof");
         let point = glam::Vec3::from(corner.position).extend(1.);
         let at = |row: u16| {
@@ -340,18 +358,21 @@ mod tests {
                 usize::from(clip.first + i),
                 f32::from(i) / f32::from(clip.count),
             );
-            for foot in &gait.feet {
+            for foot in gait.feet.iter().filter(|_| !gait.passes) {
                 let bears = foot.lifted(phase) == 0.;
                 for &k in &foot.bones {
                     assert!(!bears || bone(row, k) == bone(0, k), "{name} row {row}");
                 }
             }
             for k in 0..b.bones as usize {
-                if !gait.feet.iter().any(|f| f.bones.contains(&k)) {
+                if gait.passes || !gait.feet.iter().any(|f| f.bones.contains(&k)) {
                     let at = row * width + k * 12;
                     assert_eq!(&old[at..at + 12], bone(row, k), "{name} row {row} bone {k}");
                 }
             }
+        }
+        if gait.passes {
+            passes_under(name, pack, clip, gait);
         }
         for foot in &gait.feet {
             let sole = foot.bones[foot.bones.len() - 1];
@@ -364,14 +385,99 @@ mod tests {
         }
     }
 
+    /// Feet that pass under the body: one that bears weight lies on the stone and only goes back, straight, and each leads in turn.
+    fn passes_under(name: &str, pack: &pack::Pack, clip: &Clip, gait: &Gait) {
+        let b = pack.bend.as_ref().unwrap();
+        let (width, count) = (b.bones as usize * 12, usize::from(clip.count));
+        let stone = |what: &str| pack.manifest["base"][what].as_f64().unwrap() as f32;
+        let high = stone("high");
+        // The middle of a sole, its height over the stone and its reach, at a half row of the march.
+        let sole = |half: usize, foot: &Foot| {
+            let bone = foot.bones[foot.bones.len() - 1];
+            let row = |i: usize| (usize::from(clip.first) + i % count) * width + bone * 12;
+            let [a, z] = [half / 2, half.div_ceil(2)].map(|i| &b.poses[row(i)..][..12]);
+            let m: Vec<f32> = a.iter().zip(z).map(|(a, z)| (a + z) / 2.).collect();
+            let axis = |i: usize, p: glam::Vec4| glam::Vec4::from_slice(&m[i..]).dot(p);
+            let (mut sum, mut low, mut far, mut n) = (glam::Vec2::ZERO, f32::MAX, 0_f32, 0.);
+            for (corner, hold) in pack.corners.iter().zip(&b.holds) {
+                if share(hold, &[bone]) > 240 && standing_height(b, bone, corner.position) < 3.6 {
+                    let p = glam::Vec3::from(corner.position).extend(1.);
+                    let at = glam::vec2(axis(0, p), axis(4, p));
+                    (sum, low, far, n) =
+                        (sum + at, low.min(axis(8, p)), far.max(at.length()), n + 1.);
+                }
+            }
+            (sum / n, low - high, far)
+        };
+        for foot in &gait.feet {
+            let bears = |i: usize| foot.lifted((i % count) as f32 / count as f32) == 0.;
+            let (mut back, mut side) = (0., [f32::MAX, f32::MIN]);
+            for i in 0..count {
+                let (at, low, far) = sole(2 * i, foot);
+                assert!(low > -0.02, "{name} row {i}: a sole {low} in the stone");
+                // Four-legged pieces stand wide. The walker's feet already reach 19.25 at rest.
+                let limit = if gait.feet.len() > 2 {
+                    20.
+                } else if bears(i) {
+                    stone("radius") - 0.3 // Never near the rim.
+                } else {
+                    10.8
+                };
+                assert!(far < limit, "{name} row {i}: a sole at {far}");
+                if bears(i) {
+                    assert!(low < 0.05, "{name} row {i}: a sole {low} over the stone");
+                    side = [side[0].min(at.x), side[1].max(at.x)];
+                }
+                if bears(i) && bears(i + 1) {
+                    let way = at.y - sole(2 * i + 2, foot).0.y;
+                    assert!(way > -0.05, "{name} row {i}: a sole goes ahead by {}", -way);
+                    back += way;
+                }
+            }
+            assert!(back > 2., "{name}: a sole passes back by {back} only");
+            assert!(
+                side[1] - side[0] < 0.15,
+                "{name}: a sole wanders by {side:?}"
+            );
+        }
+        for half in 0..2 * count {
+            let low = (gait.feet.iter().map(|f| sole(half, f).1)).fold(f32::MAX, f32::min);
+            assert!(
+                low < 0.05,
+                "{name} row {}: he floats by {low}",
+                half as f32 / 2.
+            );
+        }
+        if let [one, other] = &gait.feet[..] {
+            let lead = |i| sole(2 * i, one).0.y - sole(2 * i, other).0.y;
+            let leads = || (0..count).map(lead);
+            let (least, most) = (leads().fold(0., f32::min), leads().fold(0., f32::max));
+            assert!(
+                least < -2. && most > 2.,
+                "{name}: one foot always leads, {least} to {most}"
+            );
+        }
+    }
+
     /// A corner of a foot's sole that something else than that leg carries too.
     fn slips(pack: &pack::Pack, foot: &Foot) -> Option<[f32; 3]> {
         let sole = &foot.bones[foot.bones.len() - 1..];
         // The stone's top is at 2.77.
-        (pack.bend.as_ref().unwrap().holds.iter().zip(&pack.corners))
-            .filter(|(h, c)| c.position[2] < 3.6 && share(h, sole) > 0)
+        let b = pack.bend.as_ref().unwrap();
+        (b.holds.iter().zip(&pack.corners))
+            .filter(|(h, c)| share(h, sole) > 0 && standing_height(b, sole[0], c.position) < 3.6)
             .find(|(h, _)| share(h, &foot.bones) <= 240)
             .map(|(_, c)| c.position)
+    }
+
+    #[test]
+    #[should_panic(expected = "a sole at")]
+    fn a_walker_cannot_step_beyond_the_rim() {
+        let (gait, clip, mut pack) = walker(|_| ()).unwrap();
+        let b = pack.bend.as_mut().unwrap();
+        let at = usize::from(clip.first) * b.bones as usize + 6;
+        b.poses[at * 12 + 3] += 10.;
+        passes_under("unit-walker", &pack, &clip, &gait);
     }
 
     #[test]
@@ -430,19 +536,32 @@ mod tests {
         }
     }
 
-    /// The Spearman names only his feet, and his script writes their rows for what `plant` makes of them (`planted` in `spears.py`).
+    /// The feet of these pass under them. Each leads in turn, level on the stone while it bears weight, and no joint opens.
     #[test]
-    fn a_man_who_names_only_his_feet_stays_whole() {
+    fn a_man_whose_feet_pass_under_him_stays_whole() {
+        let mut walkers = 0;
+        for piece in cast::PIECES {
+            let name = format!("unit-{piece}");
+            let gait = pack::Pack::read(&pack::files(&name)).unwrap().manifest["gait"].clone();
+            if gait["passes"] == true && gait["feet"].as_array().unwrap().len() == 2 {
+                stays_whole(&name);
+                walkers += 1;
+            }
+        }
+        assert!(walkers >= 2, "only {walkers} walk so");
+    }
+
+    fn stays_whole(name: &str) {
         use glam::{DMat3, DVec3, dvec3};
         type Part = (DMat3, DVec3);
-        let mut pack = pack::Pack::read(&pack::files("unit-foot")).unwrap();
+        let mut pack = pack::Pack::read(&pack::files(name)).unwrap();
         let read = |what: &serde_json::Value| what.to_string();
         let gait: Gait = serde_json::from_str(&read(&pack.manifest["gait"])).unwrap();
         let [march, idle]: [Clip; 2] = ["march", "idle"]
             .map(|c| serde_json::from_str(&read(&pack.manifest["clips"][c])).unwrap());
         let b = pack.bend.as_mut().unwrap();
         gait.check(b.bones, Some(&march)).unwrap();
-        assert!(gait.feet.iter().all(|f| f.bones.len() == 1));
+        assert!(gait.passes && gait.feet.iter().all(|f| f.bones.len() == 1));
 
         let width = b.bones as usize * 12;
         let rows = |poses: &[f32]| -> Vec<Vec<Part>> {
@@ -465,35 +584,40 @@ mod tests {
                 .iter()
                 .fold(0., |most: f64, v| most.max(v.abs()))
         };
-        let raw = rows(&b.poses);
+        let written = b.poses.clone();
         gait.plant(b, &march);
+        assert_eq!(written, b.poses, "nothing of him is held");
         let all = rows(&b.poses);
         let (first, count) = (usize::from(march.first), usize::from(march.count));
         let walk = &all[first..first + count];
-
         let foot = |f: &Foot| f.bones[0];
-        let written = raw[first..first + count].iter();
-        let odd = written.flat_map(|r| gait.feet.iter().map(|f| bent(&r[foot(f)].0)));
-        assert!(
-            odd.fold(0., f64::max) > 0.01,
-            "nothing here needs the board"
-        );
+
         for (i, row) in walk.iter().enumerate() {
             for k in gait.feet.iter().map(foot) {
                 let (now, next) = (row[k].0, walk[(i + 1) % count][k].0);
-                assert!(bent(&now) < 1e-4, "row {i}: foot {k} is out of shape");
-                assert!((now.determinant() - 1.).abs() < 1e-4, "row {i}: foot {k}");
+                assert!(
+                    bent(&now) < 1e-4,
+                    "{name} row {i}: foot {k} is out of shape"
+                );
+                assert!(
+                    (now.determinant() - 1.).abs() < 1e-4,
+                    "{name} row {i}: foot {k}"
+                );
                 let turn = now.transpose() * next;
                 let trace = turn.x_axis.x + turn.y_axis.y + turn.z_axis.z;
                 let angle = ((trace - 1.) / 2.).clamp(-1., 1.).acos().to_degrees();
-                assert!(angle < 20., "row {i}: foot {k} turns by {angle}");
+                assert!(angle < 20., "{name} row {i}: foot {k} turns by {angle}");
             }
         }
 
         // All that a move draws: between two rows, and as he sets off and stops, from any moment of his standing.
         let mut drawn: Vec<Vec<Part>> = walk.to_vec();
-        for (steps, tick) in [1., 2.].iter().flat_map(|s| (0..=240).map(move |t| (s, t))) {
-            let (phase, rest) = step(tick as f32 / 240., *steps, 21);
+        for (steps, tick) in [1., 2.]
+            .map(|hexes| 2. * gait.cycles * hexes)
+            .into_iter()
+            .flat_map(|s| (0..=240).map(move |t| (s, t)))
+        {
+            let (phase, rest) = step(tick as f32 / 240., steps, 0);
             let ([a, z], part) = march.at(phase);
             let on = f64::from(part) / 255.;
             let moving = mix(&all[usize::from(a)], &all[usize::from(z)], on);
@@ -523,20 +647,24 @@ mod tests {
                 (turn * joint + way).length()
             };
             let most = drawn.iter().map(gap).fold(0., f64::max);
-            assert!(most < 0.01, "his {what} parts by {most}");
+            assert!(most < 0.01, "{name}: his {what} parts by {most}");
         }
         // Halfway between two turns a bone is a little short.
         for k in gait.feet.iter().map(foot) {
             let least = (drawn.iter().map(|r| r[k].0.determinant())).fold(1., f64::min);
-            assert!(least > 0.95, "foot {k} shrinks to {least}");
+            assert!(least > 0.95, "{name}: foot {k} shrinks to {least}");
         }
     }
 
     #[test]
     fn a_gait_nothing_could_walk_with_is_refused() {
         type Harm = fn(&mut serde_json::Value);
-        let harms: [(&str, Harm); 16] = [
+        let harms: [(&str, Harm); 17] = [
             ("nothing", |g| g["feet"] = serde_json::json!([])),
+            ("a walk without feet", |g| {
+                (g["passes"], g["feet"]) = (true.into(), serde_json::json!([]));
+                g["wheels"] = serde_json::json!([{"bone": 1, "axle": [0, 0, 5], "radius": 5}])
+            }),
             ("the stone as a leg", |g| {
                 g["feet"][0]["bones"][0] = 0.into()
             }),
@@ -621,6 +749,7 @@ mod tests {
         for row in 0..48_u8 {
             let first = f32::from(row) / 48.;
             let gait = Gait {
+                passes: false,
                 cycles: 1.,
                 feet: vec![pair(first, 1), pair((first + 0.5) % 1., 2)],
                 wheels: vec![],
@@ -630,6 +759,7 @@ mod tests {
         }
         for (first, stands) in [(0., true), (0.0625, false)] {
             let gait = Gait {
+                passes: false,
                 cycles: 1.,
                 feet: vec![pair(first, 1), pair(first + 0.5, 2)],
                 wheels: vec![],

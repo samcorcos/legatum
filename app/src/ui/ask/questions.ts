@@ -7,15 +7,14 @@ import { isIndustryMode } from '../../industry';
 import { atWar } from '../../diplomacy';
 import { empireTitle } from '../../empires';
 import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
-import { cityOccupiedLine, isUnannexedOutpost, occupationRefusal } from '../forecastWarnings';
+import { cityOccupiedLine, occupationRefusal } from '../forecastWarnings';
 import { distance } from '../../hex';
 import { tombOnAfterOrders } from '../../goalCities';
 import { missionsOpen, savingWarning } from '../../missions/model';
 import { counted } from '../../plural';
 import { isOccupied } from '../../limitedWars';
-import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
-import { isScoreGame, scoreTurnLimit, thousands } from '../../score';
+import { thousands } from '../../score';
 import { effectiveProduction, effectiveResearchQueue, pendingUnitOrder, productionQueue } from '../../orders';
 import type { State } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
@@ -75,10 +74,7 @@ function noBuilds({ view: v, orders }: AskContext, city: CityView): string | nul
   const held = cityOccupiedLine(v, city);
   if (held) return `${held}.`;
   if (orders.reduce((on, o) => o.type === 'Raze' && o.city === city.id ? o.razing !== false : on, !!city.razing)) return `You are razing ${city.name}. It loses 1 population each turn. Work on its current build can continue.`;
-  if (v.rule_experiments?.provinces && isUnannexedOutpost(city)) return `${city.name} is an outpost. It builds nothing until you annex it.`;
-  if (city.detail?.colony) return `${city.name} is a colony. It chooses its own builds.`;
-  const seat = isProvinceManagedMember(v, city, orders) && v.cities.find((x) => x.id === city.detail?.province_of)?.name;
-  return seat ? `${seat} chooses what ${city.name} builds.` : null;
+  return city.detail?.colony ? `${city.name} is a colony. It chooses its own builds.` : null;
 }
 /** What a city builds once this turn's orders apply, then what waits behind it. */
 const queueOf = ({ orders }: AskContext, city: CityView) => productionQueue(orders, city.id, city.detail!.producing, city.detail!.production_queue);
@@ -104,7 +100,7 @@ const onTheWay = (c: AskContext, city: CityView, item: ProductionItem) => queueO
   || accepted(c).some((o) => o.type === 'BuyItem' && o.city === city.id && sameItem(o.item, item));
 const pick = (u: UnitView, name: 'siege' | 'heal' | 'upgrade'): Show => ({ label: 'Show me', ring: { kind: 'control', name }, go: (s) => {
   const v = s.views?.[s.seat];
-  // A phone shows a waiting promotion in place of the unit's orders: put it off, as its Later does. Next still asks for it.
+  // A waiting promotion opens over the unit's orders: put it off, as its Later does. Next still asks for it.
   if (u.promotion_choices && v) s.set({ promotionModalOpen: false, promotionModalDismissed: { ...s.promotionModalDismissed, [v.me]: v.turn } });
   s.select({ kind: 'unit', id: u.id }, true);
 } });
@@ -205,8 +201,7 @@ function food({ view: v, orders, city }: AskContext): Answer {
     const { surplus, growth, taken, razing } = plannedGrowth(v, city, orders);
     const turns = growth?.state === 'growing' ? growth.turns : null, grows = turns ? ` It grows in ${counted(turns, 'turn')}.` : '';
     const tomb = tombOnAfterOrders(v, orders);
-    text.push(isOccupied(city) ? `${city.name} is occupied. It doesn’t grow until Peace settles who owns it.` : v.rule_experiments?.provinces && isUnannexedOutpost(city) ? `${city.name} is an outpost. It doesn’t grow until you annex it.`
-      : growth?.state === 'resisting' ? `${city.name} doesn’t grow until its resistance ends.`
+    text.push(isOccupied(city) ? `${city.name} is occupied. It doesn’t grow until Peace settles who owns it.` : growth?.state === 'resisting' ? `${city.name} doesn’t grow until its resistance ends.`
       : razing ? `${city.name} doesn’t grow while you raze it.`
       : surplus < 0 ? `${city.name} needs ${-surplus} more Food per turn to feed its people.${growth?.state === 'starving' ? ' It will lose population.' : ''}`
       : tomb ? `The Royal Tomb takes your surplus Food. Pause work on it to let ${city.name} store Food again.${grows}`
@@ -280,7 +275,6 @@ function upgrade(c: AskContext): Answer {
 
 function win({ view: v }: AskContext): Answer {
   const race: Show = { label: 'Show me the Victory race', go: (s) => s.set({ vpExpanded: true }) };
-  if (isScoreGame(v)) return { text: [`If nobody wins earlier, the team with the highest score after turn ${scoreTurnLimit()} wins. Cities, buildings, technologies, people and VP all add to your score.`], show: race, next: ['settle', 'production', 'capture'] };
   const mine = v.standings.find((s) => s.team === v.team), lead = [...v.standings].filter((s) => s.team !== v.team).sort((x, y) => y.vp - x.vp || x.team - y.team)[0];
   const rule = holdRule(mine?.target ?? 0, mine?.victory_hold?.turns_needed ?? HOLD_TURNS), hold = holdOf(v, v.team);
   const text = [...(mine ? [rule] : []), missionsOpen(v) ? 'Missions and rival capitals score VP.' : 'Rival capitals score VP now. Missions open in the Classical Age.'];

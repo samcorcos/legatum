@@ -54,11 +54,8 @@ fn city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
             founded_turn: 1,
             resistance: 0,
             razing: false,
-            province_seat: false,
-            province_programme: None,
-            province_pattern: Vec::new(),
-            province_manual_override: false,
-            disposition: legatum_core::CityDisposition::Annexed,
+            governor_pick: None,
+            forge_declined: false,
         },
     );
     for t in at.within(1) {
@@ -1671,4 +1668,52 @@ fn the_stakes_never_tell_what_an_unseen_town_is() {
     assert_eq!(owned.0, occupied.0);
     assert_eq!((owned.1[0].towns, occupied.1[0].towns), (3, 2));
     assert_eq!(owned.1[0].capital, Some(cities[0]));
+}
+
+/// Provinces take in what the conqueror keeps and drop what is lost. A campaign is not told of a
+/// Peace that never was: the planner says the city was taken.
+#[test]
+fn provinces_and_campaigns_follow_the_fall() {
+    for limited in [false, true] {
+        let mut s = empires(&[(Faction::Byzantium, 0), (Faction::Switzerland, 1)]);
+        let swiss = SELLER;
+        let rules = &mut s.setup.rule_experiments;
+        (rules.limited_wars, rules.provinces, rules.campaigns) = (limited, true, true);
+        let [ours, theirs] = [BYZ, swiss].map(|p| s.capital_of(p).unwrap().id);
+        let held = city(&mut s, BYZ, h(12, 10), 3);
+        let lost = city(&mut s, BYZ, h(8, 6), 3);
+        if limited {
+            occupy(&mut s, held, swiss, 100);
+        } else {
+            s.cities.get_mut(&held).unwrap().owner = swiss;
+        }
+        for i in 0..s.map.len() {
+            s.players[1].explored.set(i);
+        }
+        spawn_unit(&mut s, BYZ, UnitKind::Spearman, h(14, 10));
+        let orders = [(held, h(12, 12)), (lost, h(10, 6)), (ours, h(5, 5))].map(|(city, at)| {
+            let member = spawn_unit(&mut s, swiss, UnitKind::Archer, at);
+            Order::SetCampaign {
+                city,
+                members: vec![member],
+            }
+        });
+        let (groups, wrong) = legatum_core::campaigns::edited(&player_view(&s, swiss), &orders);
+        assert!(wrong.is_empty(), "{wrong:?}");
+        s.player_mut(swiss).campaigns = groups;
+        // Everybody's cities are sorted into provinces first.
+        let (mut s, _) = step(&s, &[]);
+        assert!(s.player(BYZ).provinces.hand_run.contains(&lost));
+        storm(&mut s, ours, swiss, h(4, 3));
+        let (next, _) = step(&s, &[]);
+        assert!(!next.player(BYZ).alive, "limited {limited}");
+        assert!(next.player(BYZ).provinces.is_empty());
+        assert!(!next.cities.contains_key(&lost));
+        let mut run = next.player(swiss).provinces.hand_run.clone();
+        run.sort();
+        assert_eq!(run, [ours, theirs, held], "limited {limited}");
+        for g in &next.player(swiss).campaigns {
+            assert_eq!(g.stopped, None, "limited {limited}, {}", g.name);
+        }
+    }
 }

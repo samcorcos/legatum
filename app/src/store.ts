@@ -17,7 +17,6 @@ import { isWorkerCancelledError } from './wasmWorkerBridge';
 import type {
   AirPick,
   BuildingKind,
-  ImprovementKind,
   Event,
   Faction,
   GameSetup,
@@ -31,7 +30,7 @@ import type {
   UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
-import { airOrderPlane, nextUnitNeedingOrders } from './orders';
+import { airOrderPlane, extendsQueue, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
@@ -69,7 +68,6 @@ import { hostedFeedback, hostedGameSave, hostingRecord, keepHostedFeedback, star
 import { RelayRefusal } from './net/browserHost';
 import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/relayLobby';
 import { checkSaveText } from './platform/saveLimits';
-import { mirrorAutosaveToApp } from './platform/appSaves';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
 import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
@@ -77,8 +75,7 @@ import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoi
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
 import { workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
-import { phoneWidth } from './platform/phone';
-import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
+import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
@@ -207,8 +204,6 @@ const measureTurn = <T>(name: string, run: () => T): T => {
 };
 
 export interface SaveFile {
-  /** The viewport at this local game's original start, when known. */
-  startedAtPhoneWidth?: boolean;
   /** Local agent playtests never upload, including when the save is opened on another page. */
   archivePlaytest?: typeof ASTRA_PLAYTEST;
   /** First-unit cards already announced; UI history only, portable across local save imports. */
@@ -298,7 +293,7 @@ export interface State {
   /** `allies`: Alliance offers queued with the declaration (joining the coalition against a race leader). */
   warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean; allies?: number[] } | null;
   /** `offer`: an offer or a call to arms (they share ids) opened to answer. */
-  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; /** The phone's Peace plate this counter-offer was opened from: back returns to it. */ from?: number; /** Limited wars: the peace table about cities, though no city is occupied. */ cities?: boolean; kind?: import('./types').TreatyKind | null; gold?: number; gpt?: number; food?: number; resources?: import('./types').ResourceTerm[] } | { mode: 'war'; team: number } | null;
+  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; /** Limited wars: the peace table about cities, though no city is occupied. */ cities?: boolean; kind?: import('./types').TreatyKind | null; gold?: number; gpt?: number; food?: number; resources?: import('./types').ResourceTerm[] } | { mode: 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
   /**
@@ -365,10 +360,8 @@ export interface State {
    * city panel's Build, Queue or Buy opens it, the map lights every eligible tile, and a click on one
    * sets `pick`, which the panel turns into that order. Escape or a click elsewhere cancels. Buying a tile uses the same
    * mode (`intent: 'tile'`, no building): the map prices every tile the city can buy and a click on an affordable one queues it.
-   * The phone shell previews first (`preview`: the tile tapped once, priced in its aim tray); a second tap on it, or Confirm, orders.
-   * The phone shell also places a terrain improvement this way (`improvement`, no building): its free tiles are lit.
    */
-  place: { city: number; building: BuildingKind | null; intent: 'build' | 'queue' | 'buy' | 'tile'; pick: Hex | null; preview?: Hex | null; improvement?: ImprovementKind | null } | null;
+  place: { city: number; building: BuildingKind | null; intent: 'build' | 'queue' | 'buy' | 'tile'; pick: Hex | null; } | null;
   /**
    * The city panel's Air wing on the map: which aircraft has its strike or rebase picker open (its
    * candidates are ringed and a click on one picks it) and the candidate a row or the pointer is on.
@@ -836,7 +829,6 @@ export function saveFile(client: GameClient, views: PlayerView[], opts?: { inclu
     ? state.orders
     : undefined;
   return {
-    startedAtPhoneWidth: client.kind === 'wasm' && client === state.client ? getStartedAtPhoneWidth() : undefined,
     ...(archivePlaytests.has(client) ? { archivePlaytest: ASTRA_PLAYTEST } : {}),
     unitIntros: state.unitIntros,
     format: 'legatum-save',
@@ -969,7 +961,6 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
       .then(() => { if (useGame.getState().autosaveNotice) useGame.getState().set({ autosaveNotice: false }); })
       .catch(failed);
     void uploadCloudSave(draft, { rewind: uploadNow });
-    mirrorAutosaveToApp(draft);
     savedGame = save.game;
   } catch {
     failed();
@@ -1239,7 +1230,7 @@ export const useGame = create<State>((set, get) => {
     });
   };
 
-  const afterLoad = (client: GameClient, startedAtPhoneWidth: boolean | undefined, pendingOrdersText: string | null = null) => {
+  const afterLoad = (client: GameClient, pendingOrdersText: string | null = null) => {
     turnSeq++;
     observerStepping = false;
     const previous = get().client;
@@ -1257,7 +1248,7 @@ export const useGame = create<State>((set, get) => {
     if (!previous || (previous !== client && !replacingSameGame)) {
       cancelPendingEndTurnPerf();
       perfGameGeneration++;
-      resetGamePerf(startedAtPhoneWidth);
+      resetGamePerf();
     }
     // Reloading the same game keeps its samples but still swaps the map: draws from here on are the new one's.
     markGameReplaced();
@@ -1353,8 +1344,7 @@ export const useGame = create<State>((set, get) => {
           ? JSON.stringify(save.pendingOrders)
           : null;
       campaign = resume ?? newCampaignId();
-      const startedAtPhoneWidth = !forkHistory && !save.online && typeof save.startedAtPhoneWidth === 'boolean' ? save.startedAtPhoneWidth : undefined;
-      measureTurn('afterLoad', () => afterLoad(client, startedAtPhoneWidth, keptOrders));
+      measureTurn('afterLoad', () => afterLoad(client, keptOrders));
       // A watched game is not saved, as in startGame: an autosave here would replace the player's own saved game.
       const watched = get().observer.active;
       if (!resume && !watched) claimNewCampaignIfSignedIn(campaign);
@@ -2913,7 +2903,6 @@ export const useGame = create<State>((set, get) => {
       stopResolving();
       stopObserverPlayback();
       pauseTraining();
-      const startedAtPhoneWidth = humanCount === 1 && typeof window !== 'undefined' ? phoneWidth() : undefined;
       const archivePlaytest = isAstraPlaytestPage();
       set({ busy: 'Surveying the map…', error: null });
       const tStart = perfNow();
@@ -2925,7 +2914,7 @@ export const useGame = create<State>((set, get) => {
         const tMapDone = perfNow();
         try { performance.mark('legatum:newgame-done'); } catch { /* no User Timing */ }
         if (archivePlaytest) archivePlaytests.add(client);
-        afterLoad(client, startedAtPhoneWidth);
+        afterLoad(client);
         const tReady = perfNow();
         // After afterLoad, which starts this game's perf summary from zero.
         if (tMap !== null && tMapDone !== null) recordNewGameMs(tMapDone - tMap);
@@ -3110,7 +3099,12 @@ export const useGame = create<State>((set, get) => {
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
           pendingPurchase = { orders: JSON.stringify(next), changed };
-        } else orderFeedback(feedback, seatErrors, changed);
+        } else {
+          // Adding to a city's queue sends the whole queue again: a build it already refused is not news (the city panel shows it).
+          const old = (err: OrderError) => prevSeatErrors.some((prev) => prev.message === err.message
+            && extendsQueue(curOrders[prev.index], next[err.index]));
+          orderFeedback(feedback, feedback === 'queue' ? seatErrors.filter((err) => !old(err)) : seatErrors, changed);
+        }
       }
     },
 
@@ -3210,14 +3204,13 @@ export const useGame = create<State>((set, get) => {
       if (isReadOnlyObserver(s) || !view || s.busy || s.ready[s.seat]) return;
       const seatOrders = s.orders[s.seat] ?? [];
       const seatErrors = s.errors[s.seat] ?? [];
-      // An offer or a call to arms opens on its own table; the phone shows it on the sender's page.
-      if (decision.kind === 'diplomacy' && !phoneWidth()) set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: false, diplomacyTakeover: { mode: 'offer', id: decision.id }, reportOpen: false, techOpen: false });
-      else if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: true, diplomacyTeam: decision.team, diplomacyTab: 'inbox', reportOpen: false, techOpen: false });
+      // An offer or a call to arms opens on its own table.
+      if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: false, diplomacyTakeover: { mode: 'offer', id: decision.id }, reportOpen: false, techOpen: false });
       else if (decision.kind === 'research') set({ selection: null, ...mapToolFields({ kind: 'idle' }), techOpen: true });
       else if (decision.kind === 'freeTechs') set({ selection: null, ...mapToolFields({ kind: 'idle' }), freeTechsOpen: true });
       else if (decision.kind === 'promotion') {
         // A garrison held in a captured city can't be selected for orders, but its perk is free to take: select it for this
-        // choice only (`commands.ts::releaseHeldUnit` lets go), so the card and the phone's tray show the unit named.
+        // choice only (`commands.ts::releaseHeldUnit` lets go), so the card shows the unit named.
         get().select({ kind: view.aircraft?.some((a) => a.id === decision.id) ? 'air' : 'unit', id: decision.id }, true, true);
         set({ promotionModalOpen: true, ...mapToolFields({ kind: 'idle' }) });
       }

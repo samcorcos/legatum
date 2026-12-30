@@ -3,7 +3,7 @@ import { isWaterTerrain } from '../data';
 // card a tap or a long press opens (Confirm move, the forecast, the tile's actions), the Peace hint, and the hover
 // cards (the forecast card with a unit in hand, the tile card). `useMapPreview` works out what the selected unit would
 // do at the hovered or tapped tile; the waiting tap and the open card live in `mapTouch.ts`.
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useGame } from '../store';
 import type { Hex, Order, PlayerView, SettlementSite, UnitView } from '../types';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -14,6 +14,7 @@ import { campClearLine } from '../campPrize';
 import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, queuedAttack, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder } from '../settlement';
+import { joinsNote } from '../provinces';
 import { settleTileNote } from './settleAdvice';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
@@ -31,7 +32,6 @@ import { TileCard } from '../ui/TileCard';
 import { turnMaxMoves, useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
 import { queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
-import { useForecastAim } from './forecastAim';
 import { sameOrderContext, type TapOrder } from './tapOrders';
 import { clearTouch, setTapPreview, useMapTouch } from './mapTouch';
 import type { useMapLens } from './useMapLens';
@@ -55,12 +55,10 @@ export type MapPreviewInput = {
   hover: Hover | null;
   /** Where a route dragged from the unit ends. */
   dragTarget: Hex | null;
-  /** The phone shell. */
-  shell: boolean;
 };
 
 /** What the selected unit would do at the hovered, tapped or dragged-to tile: its route, the forecast, the Peace question. */
-export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget, shell }: MapPreviewInput) {
+export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget }: MapPreviewInput) {
   const tapPreview = useMapTouch((s) => s.tapPreview);
   const touchInfo = useMapTouch((s) => s.touchInfo);
   const selection = useGame((s) => s.selection);
@@ -189,7 +187,6 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
   const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
   const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick, orderErrors);
-  const shellForecast = shell && !!activePreview && !previewPeace && !!forecast && !!ownSel && !!touchInfo && !touchInfo.context;
   // The open touch preview's note: its path line already says "N turn path." for this tile.
   const previewReinforcement = touchInfo && activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && aim !== 'ranged' && !pathInfo?.unreachable && pathInfo?.steps
     ? reinforcementAt(touchInfo.hex, true) : undefined;
@@ -198,15 +195,15 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   return {
     tapPreview, touchInfo, activePreview, pendingMove, queuedWars, warView, aim, intent, previewTarget, shiftHeld, waypointBase, reachFrom,
     previewDoomed, pathInfo, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, rangedPeaceAt, previewPeace,
-    blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, shellForecast, previewReinforcement, peaceHere,
+    blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere,
   };
 }
 export type MapPreview = ReturnType<typeof useMapPreview>;
 
-/** The touch card closes on a press outside the map (the shell's forecast strip belongs to it), on Escape, and when the window loses focus. */
+/** The touch card closes on a press outside the map, on Escape, and when the window loses focus. */
 export function useTouchDismiss(wrap: RefObject<HTMLElement | null>) {
   useEffect(() => {
-    const outside = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('[data-map-aim]')) clearTouch(); };
+    const outside = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) clearTouch(); };
     const escape = (e: KeyboardEvent) => { if (e.key === 'Escape' && gameplayKeyAllowed(e)) clearTouch(); };
     document.addEventListener('pointerdown', outside);
     window.addEventListener('keydown', escape);
@@ -269,42 +266,23 @@ export type MapCardsProps = {
 
 export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, pinClick, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
   const { touchInfo, activePreview, aim, previewDoomed, pathInfo, previewTarget, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, previewPeace,
-    blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, shellForecast, previewReinforcement, peaceHere } = preview;
+    blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere } = preview;
   const shortTablet = useMediaQuery('(pointer: coarse) and (max-height: 730px)');
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
-  // The phone shell's forecast strip (mobile/trays/ForecastStrip.tsx) shows the aimed attack instead of this tile card:
-  // publish it, with the same order a second tap on the target gives.
-  const aimConfirm = useRef<() => void>(() => {});
-  aimConfirm.current = () => { if (activePreview) confirmOrder(activePreview); };
-  const aimCancel = useRef<() => void>(() => {});
-  aimCancel.current = () => clearTouch();
-  useEffect(() => {
-    if (!shellForecast || !activePreview || !forecast || !ownSel) {
-      if (useForecastAim.getState().aim) useForecastAim.setState({ aim: null });
-      return;
-    }
-    useForecastAim.setState({ aim: {
-      target: activePreview.target, unit: ownSel, forecast, ranged: forecast.ranged, assault, combined, partners, view: attackView ?? null,
-      reachTurns: reachTurnsAt(activePreview.target), doomed: previewDoomed, shot: shotForecast ?? null, blocked: blockedShot || null,
-      routeWarning: aim !== 'ranged' ? routeWarningAt(activePreview.target) ?? null : null, bowNote: shotWhy ?? null,
-      confirm: () => aimConfirm.current(), cancel: () => aimCancel.current(),
-    } });
-  }, [shellForecast, activePreview, forecast, ownSel, assault, combined, partners, attackView, previewDoomed, shotForecast, blockedShot, shotWhy, pathInfo, aim]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => useForecastAim.setState({ aim: null }), []);
-
   // A later-turn attack only confirms an order; a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
   const confirmVerb = aim === 'ranged' ? 'attack' : pathAttack && activePreview ? ((reachTurnsAt(activePreview.target) ?? 1) > 1 ? 'order' : 'attack') : 'move';
   const confirmButton = activePreview && !previewPeace && !previewDoomed && (
     <div className="touch-card-foot"><button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {confirmVerb}</button></div>
   );
 
+  const joins = view && inspectedSite ? joinsNote(view, inspectedSite.pos) : undefined;
   // A soldier's move onto an empty camp clears it on arrival: the preview names the camp and what clearing it gives.
   const clearsCamp = !!view && !!activePreview && !!ownSel?.military && !previewPeace && aim !== 'ranged' && !previewDoomed && !pathInfo?.unreachable
     && emptyCampAt(view, activePreview.target);
 
   return (
     <>
-    {touchInfo && view && !shellForecast && (
+    {touchInfo && view && (
       <section ref={inspectorRef} className={`map-touch-card at-${touchInfo.placement}`} data-settlement={!!inspectedSite} data-overlay-slot="map-preview" aria-label={touchInfo.context ? 'Tile actions' : 'Destination preview'}>
         <div className="touch-card-content">
         <div className="map-touch-head">
@@ -328,7 +306,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           })()}</b>
           <button className="btn quiet" aria-label="Close tile actions" onClick={clearTouch}>Close</button>
         </div>
-        {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
+        {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails joins={joins} faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
         {siteAt(touchInfo.hex) && ownSel && isReadyFounder(view, ownSel) && !activePreview && !hexEq(ownSel.pos, touchInfo.hex) && <div className="settle-preview"><button className="btn primary" onClick={() => {
           setTapPreview({ unit: ownSel.id, seat, turn: view.turn, mode, target: touchInfo.hex });
         }}>Preview move to this site</button></div>}
@@ -388,7 +366,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
     )}
     {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
     {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesturing && (
-      inspectedSite ? <SettlementCard pinClick={pinClick} site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} givesUp={placeLost} />
+      inspectedSite ? <SettlementCard joins={joins} pinClick={pinClick} site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} givesUp={placeLost} />
     )}
     </>
   );

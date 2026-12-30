@@ -50,10 +50,31 @@ pub enum Deed {
     Peace(u32),
     /// Open Borders or an Alliance with this many other teams at once.
     Friends(i32),
-    /// Rival cities captured, or bought by Byzantium.
-    Conquer(u32),
-    /// Barbarian camps cleared.
-    Camps(u32),
+    /// Your army takes rival cities the game names when the mission begins (`targets`), and does
+    /// with them what the terms say. At most one in a mission.
+    Take { aim: Aim, cities: u8, terms: Terms },
+    /// At the end of one turn, military units on this many of the land tiles beside a city `Take`
+    /// names, or on all of them if there are fewer. A city taken without it is not counted.
+    Ring(i32),
+    /// Rival empires' military units destroyed, never barbarians.
+    Rout {
+        units: u32,
+        by: Option<UnitClass>,
+        place: Place,
+    },
+    /// At least `units` military units on land of empires you are at War with, at the end of
+    /// `turns` turns running.
+    Encamp { units: i32, turns: u32 },
+    /// Gold rivals pay you at once in the treaties that end Wars.
+    Tribute(i32),
+    /// Gold given to empires that are at War with somebody while you are at War with neither.
+    Subsidy(i32),
+    /// Rival cities bought (Byzantium only).
+    Buy(u32),
+    /// One unit leaves the city, gets at least this many tiles from it, and comes back.
+    Voyage(i32),
+    /// One unit leaves the city, visits this many of your other cities, and comes back.
+    Tour(i32),
     /// New cities founded.
     Found(u32),
     /// This much more Gold in the treasury than at the start. Gifts, deals and prizes are left out.
@@ -64,8 +85,6 @@ pub enum Deed {
     Work(IndustryProject, u32),
     /// Roads join the city to this many of your other cities, with no enemy on them.
     Link(i32),
-    /// Enemy units (barbarians too) destroyed within `REPEL_RANGE` tiles of the city.
-    Repel(u32),
     /// Rival tile improvements pillaged.
     Raid(u32),
     /// Gold sent to other teams as gifts. Gold paid in a deal buys something, so it is no gift.
@@ -80,6 +99,61 @@ pub enum Deed {
     Wonder(Option<BuildingKind>),
 }
 
+impl Deed {
+    /// Whether it can only be done by fighting a rival empire: taking a city or destroying an
+    /// army. Pillage, a camp in enemy land and training do not count.
+    pub fn fights(self) -> bool {
+        matches!(self, Deed::Take { .. } | Deed::Rout { .. })
+    }
+}
+
+/// Which rival city a `Take` names: always the nearest to the mission's city that fits, or the
+/// nearest of any kind when none does (`targets::choose`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Aim {
+    Nearest,
+    /// On or next to the Coast.
+    Port,
+    /// A river runs along its tile.
+    River,
+    /// Hills or Mountains next to it.
+    Heights,
+    /// Of the rival with the most cities you know.
+    Largest,
+    /// A capital.
+    Capital,
+    /// One you founded and a rival holds.
+    Lost,
+}
+
+/// What has to happen to a city `Take` names. An army only occupies a city until a Peace says
+/// whose it is (`limited_wars`), so most terms never ask for the land.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "turns", rename_all = "lowercase")]
+pub enum Terms {
+    /// Your army takes it.
+    Taken,
+    /// Your army holds it at the end of this many turns running.
+    Hold(u32),
+    /// It is yours once you are at Peace.
+    Keep,
+    /// It is its owner's again once you are at Peace.
+    Return,
+    /// Peace, and then the unit that held it comes home to your capital.
+    Triumph,
+}
+
+/// Where a `Rout` counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Anywhere,
+    /// Within `HOME_RANGE` tiles of the mission's city.
+    Home,
+    /// On land of an empire you are at War with.
+    TheirLand,
+}
+
 /// What finishing a mission hands over, once, in its city. Each should be of use to a mission
 /// that this one opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,7 +162,7 @@ pub enum Prize {
     Gold {
         amount: i32,
     },
-    /// Never in a tree: what an empire without Gold (the Inca) gets where another gets Gold.
+    /// What an empire without Gold (the Inca) gets where another gets Gold.
     Food {
         amount: i32,
     },
@@ -124,8 +198,8 @@ pub struct Tree {
     pub missions: [[Mission; ROUTES as usize]; CHAPTERS as usize],
 }
 
-/// How near the city an enemy must fall for `Deed::Repel`.
-pub const REPEL_RANGE: i32 = 3;
+/// How near the city an enemy must fall for `Place::Home`.
+pub const HOME_RANGE: i32 = 4;
 /// One chapter for each World Age from the Classical (Age 2) to the Future (Age 9).
 pub const CHAPTERS: u8 = 8;
 /// Missions in a chapter.

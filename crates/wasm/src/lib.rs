@@ -4,6 +4,7 @@
 //! The logic lives in plain-Rust functions (`Result<_, String>`) so it is testable natively;
 //! the `#[wasm_bindgen]` methods only convert errors to `BindErr`.
 
+mod campaigns;
 #[cfg(feature = "browser")]
 pub mod client;
 pub mod history;
@@ -435,7 +436,7 @@ fn install_panic_hook() {
 }
 
 /// The error type of the exported methods: a JavaScript `Error` in the browser, and the message itself when the
-/// engine is compiled natively (the iPhone app's engine, `crates/native`), so native callers keep the real reason.
+/// engine is compiled natively (tests and the headless tools), so native callers keep the real reason.
 #[cfg(target_arch = "wasm32")]
 pub type BindErr = JsError;
 #[cfg(not(target_arch = "wasm32"))]
@@ -547,33 +548,7 @@ pub fn replay_tape_json(tape_json: &str) -> Result<String, String> {
     to_json(&hashes)
 }
 
-/// This turn's AI orders planned away from the `Game`, on any thread, for
-/// `Game::adopt_planned_turn`. The native app plans the AI this way while the player plans, so End
-/// Turn only resolves.
-pub struct PlannedTurn(Session);
-
-/// What `PlannedTurn::plan` needs from a game (`Game::plan_source`): its state and AI memory.
-pub struct PlanSource(session::PlanSource);
-
-impl PlannedTurn {
-    /// Plan every AI seat's orders for the turn of `source`, as End Turn would.
-    pub fn plan(source: PlanSource) -> PlannedTurn {
-        PlannedTurn(Session::planned_from(source.0))
-    }
-}
-
 impl Game {
-    /// Use the AI orders `planned` holds for this turn, with the brains that planned them. False
-    /// (and End Turn plans as usual) if it was planned from another state.
-    pub fn adopt_planned_turn(&mut self, planned: PlannedTurn) -> bool {
-        self.session.adopt_planned(planned.0)
-    }
-
-    /// This turn's state and AI memory, to plan the turn on another thread (`PlannedTurn::plan`).
-    pub fn plan_source(&self) -> PlanSource {
-        PlanSource(self.session.plan_source())
-    }
-
     /// Opt-in override for the `SearchConfig` used by non-training `Hard` AI seats (for real-WASM
     /// challenger benchmarking). Parses `spec` with `SearchConfig::parse` and returns its canonical
     /// label on success; invalid specs leave the game unchanged. Not persisted by `save_json` /
@@ -640,19 +615,7 @@ impl Game {
         Ok(player_view(&self.session.state, self.check_player(player)?))
     }
 
-    /// The whole map, every unit and city, anchored on `player` (`observer_view_for`), as a struct: what the native
-    /// observer screens draw in their God view.
-    pub fn observer_player_view(
-        &self,
-        player: u8,
-    ) -> Result<legatum_core::view::PlayerView, String> {
-        Ok(legatum_core::view::observer_view_for(
-            &self.session.state,
-            self.check_player(player)?,
-        ))
-    }
-
-    /// The first human seat, if any: whose view a native screen shows.
+    /// The first human seat, if any.
     pub fn first_human(&self) -> Option<u8> {
         self.session
             .state
@@ -660,11 +623,6 @@ impl Game {
             .iter()
             .position(|p| p.is_human)
             .map(|i| i as u8)
-    }
-
-    /// Bumped whenever the game changes, so a native screen knows when to redraw.
-    pub fn change_count(&self) -> u64 {
-        self.state_change
     }
 
     pub fn view_json(&self, player: u8) -> Result<String, String> {
@@ -871,20 +829,10 @@ impl Game {
     /// Build the finished game's post-game report directly from the live `GameState` without
     /// constructing or round-tripping a `PlayerView`.
     #[cfg(feature = "browser")]
-    pub fn player_game_report_json(
-        &self,
-        player: u8,
-        neutral: bool,
-        compact: bool,
-    ) -> Result<String, String> {
+    pub fn player_game_report_json(&self, player: u8, neutral: bool) -> Result<String, String> {
         let p = self.check_player(player)?;
-        let report = legatum_client::postgame::game_report_from_state(
-            &self.session.state,
-            p,
-            neutral,
-            compact,
-            |_| String::new(),
-        );
+        let report =
+            legatum_client::postgame::game_report_from_state(&self.session.state, p, neutral);
         serde_json::to_string(&report).map_err(|e| e.to_string())
     }
 
@@ -943,9 +891,6 @@ impl Game {
                 o,
                 Order::Action {
                     action: legatum_core::orders::Action::ChooseFreeTechs { .. }
-                } | Order::SetCityDisposition {
-                    disposition: legatum_core::provinces::CityDispositionChoice::Annex,
-                    ..
                 } | Order::Raze { razing: false, .. }
             )
         }) {
@@ -1879,7 +1824,7 @@ impl Game {
     /// benchmarking; returns canonical `SearchConfig::label()`). Invalid specs leave the game
     /// untouched. Not persisted by `save` / `from_save` (reloaded saves always run
     /// `SearchConfig::live_hard()` — even if the session was overridden to `fast_hard()` before
-    /// saving — and safely refuse mismatched `adopt_planned_turn`).
+    /// saving — and safely refuse mismatched `adopt_planned`).
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, BindErr> {
         js(guard(|| self.set_hard_search_spec_inner(spec)))
     }
@@ -2061,15 +2006,8 @@ impl Game {
 impl Game {
     /// Live-game counterpart to `client_call` `game_report`: builds the post-game report directly
     /// from the engine's finished `GameState` with zero `PlayerView` serialization or round-trip.
-    pub fn player_game_report(
-        &self,
-        player: u8,
-        neutral: bool,
-        compact: bool,
-    ) -> Result<String, BindErr> {
-        js(guard(|| {
-            self.player_game_report_json(player, neutral, compact)
-        }))
+    pub fn player_game_report(&self, player: u8, neutral: bool) -> Result<String, BindErr> {
+        js(guard(|| self.player_game_report_json(player, neutral)))
     }
 
     /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
@@ -2094,6 +2032,32 @@ impl Game {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    /// The Settler's preview says what the engine will do, and Automate is off beside governors.
+    #[test]
+    fn provinces_preview_the_next_city_and_switch_automate_off() {
+        let mut setup = GameSetup::all_ai(3);
+        setup.players[0].is_human = true;
+        let mut state = legatum_core::new_game(&setup);
+        let at = state.map.hex_at(state.map.len() / 2);
+        let (q, r) = (at.q, at.r);
+        let json =
+            |state: &legatum_core::GameState| to_json(&player_view(state, PlayerId(0))).unwrap();
+        assert_eq!(province_joins_json(&json(&state), q, r).unwrap(), "null");
+        state.setup.rule_experiments.provinces = true;
+        for c in state.cities.values_mut() {
+            c.build_automation = Some(legatum_core::CityBuildFocus::Economy);
+        }
+        let view = json(&state);
+        assert_eq!(province_joins_json(&view, q, r).unwrap(), "\"HandRun\"");
+        assert_eq!(
+            city_automation_orders_json(&view, "[]").unwrap(),
+            r#"{"orders":[],"unchosen_cities":[]}"#
+        );
+        state.player_mut(PlayerId(0)).provinces.hand_run = (900..905).map(CityId).collect();
+        let joins = province_joins_json(&json(&state), q, r).unwrap();
+        assert!(joins.starts_with(r#"{"NewProvince":{"name":""#), "{joins}");
+    }
 
     #[test]
     fn planning_views_drop_the_charts_a_player_sees() {
@@ -2545,13 +2509,13 @@ mod tests {
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                11_889_431_881_483_232_692u64,
-                15_823_144_332_055_773_312u64,
+                6_198_084_797_893_933_255u64,
+                3_194_386_163_850_731_353u64,
             ),
             (
                 true,
-                1_110_834_180_831_552_240u64,
-                1_239_985_088_299_718_964u64,
+                18_361_335_800_755_505_883u64,
+                13_737_451_225_492_581_653u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -2822,6 +2786,35 @@ mod tests {
                 if by_hand { Some(gold) } else { work }
             );
         }
+    }
+
+    /// Automate replaces only a project it chose itself (#4156).
+    #[test]
+    fn automate_leaves_a_project_the_player_picked() {
+        use legatum_core::{IndustryProject, ProductionItem};
+        for by_hand in [false, true] {
+            let (mut game, city, _, _) = automated_mission_city();
+            let gold = ProductionItem::Project {
+                project: IndustryProject::Gold,
+            };
+            let c = game.session.state.cities.get_mut(&city).unwrap();
+            c.producing = Some(gold);
+            c.last_auto_pick = (!by_hand).then_some(gold);
+            assert_eq!(sets_production(&ready(&mut game, &[]), city), !by_hand);
+        }
+        // Turning Automate on hands over whatever project is running.
+        let (mut game, city, _, _) = automated_mission_city();
+        let c = game.session.state.cities.get_mut(&city).unwrap();
+        c.producing = Some(ProductionItem::Project {
+            project: IndustryProject::Gold,
+        });
+        c.build_automation = None;
+        let on = Order::SetCityAutomation {
+            city,
+            focus: Some(legatum_core::CityBuildFocus::Economy),
+            picked: None,
+        };
+        assert!(sets_production(&ready(&mut game, &[on]), city));
     }
 
     #[test]
@@ -4122,7 +4115,7 @@ struct AdvisorSeat {
 }
 
 /// A new advisor brain for the seat `view` shows: the Hard AI that seat would have, so the advice is
-/// what a Hard seat would do (the web's `advisor_orders`; the native session keeps its own).
+/// what a Hard seat would do (`advisor_orders`).
 pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai::Brain> {
     Box::new(legatum_ai::ScriptedBrain::with_difficulty(
         faction,
@@ -4249,6 +4242,10 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         orders: Vec::new(),
         unchosen_cities: Vec::new(),
     };
+    // Governors replace Automate.
+    if view.rule_experiments.provinces {
+        return to_json(&result);
+    }
     for city in view.cities.iter().filter(|c| c.owner == view.me) {
         let Some(detail) = city.detail.as_ref() else {
             continue;
@@ -4270,43 +4267,8 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         let replacing_automatic_tail = changing
             && detail.production_queue.len() == 1
             && detail.auto_queued == detail.production_queue.first().copied();
-        // A city frozen by the occupation lock, an unannexed outpost (Pending / Occupied), or an
-        // Annexed member managed by a Provincial Seat (without manual override) builds under its
-        // own rule or cannot build at all, so city automation never overrides or stalls Ready.
-        let province_managed_member = view.rule_experiments.provinces
-            && detail.disposition == legatum_core::CityDisposition::Annexed
-            && !orders
-                .iter()
-                .rev()
-                .find_map(|o| match *o {
-                    Order::SetProvinceSeat { city: id, active } if id == city.id => Some(active),
-                    _ => None,
-                })
-                .unwrap_or(detail.province_seat)
-            && detail.province_of.is_some_and(|seat_id| {
-                !orders
-                    .iter()
-                    .rev()
-                    .find_map(|o| match *o {
-                        Order::SetProvinceSeat { city: id, active } if id == seat_id => {
-                            Some(!active)
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or(false)
-            })
-            && !orders
-                .iter()
-                .rev()
-                .find_map(|o| match *o {
-                    Order::SetCityProvinceOverride { city: id, manual } if id == city.id => {
-                        Some(manual)
-                    }
-                    _ => None,
-                })
-                .unwrap_or(detail.province_manual_override);
-        if detail.disposition != legatum_core::CityDisposition::Annexed
-            || province_managed_member
+        // An occupied city and one frozen by the occupation lock can't build.
+        if detail.occupied
             || detail.resistance > 0
             || city.occupation_lock.is_some()
             || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
@@ -4335,7 +4297,11 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         }
         let next = match detail.producing {
             None => true,
-            Some(legatum_core::ProductionItem::Project { .. }) => true,
+            // A project the player picked runs until they change it. Turning Automate on is such a
+            // change: projects never finish, so the city would otherwise stay on it for good.
+            Some(legatum_core::ProductionItem::Project { .. }) => {
+                changing || detail.producing == detail.last_auto_pick
+            }
             Some(_) => detail.turns_to_complete == Some(1),
         };
         if !next {
@@ -4373,4 +4339,25 @@ pub fn city_automation_orders(view_json: &str, orders_json: &str) -> Result<Stri
     js(guard(|| {
         city_automation_orders_json(view_json, orders_json)
     }))
+}
+
+#[wasm_bindgen]
+pub fn campaign_preview(view_json: &str, orders_json: &str) -> Result<String, BindErr> {
+    js(guard(|| {
+        let view = parse_planning_view(view_json)?;
+        let orders: Vec<Order> = serde_json::from_str(orders_json).map_err(|e| e.to_string())?;
+        to_json(&campaigns::preview(&view, &orders))
+    }))
+}
+
+/// Where a city the viewer founds at (`q`, `r`) would go (`provinces::joins`), for the Settler's
+/// preview. JSON null when there is nothing to say.
+pub fn province_joins_json(view_json: &str, q: i32, r: i32) -> Result<String, String> {
+    let view = parse_planning_view(view_json)?;
+    to_json(&legatum_core::provinces::joins(&view, Hex::new(q, r)))
+}
+
+#[wasm_bindgen]
+pub fn province_joins(view_json: &str, q: i32, r: i32) -> Result<String, BindErr> {
+    js(guard(|| province_joins_json(view_json, q, r)))
 }

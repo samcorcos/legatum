@@ -13,30 +13,6 @@ maintainer's job, spam, joke edits) are closed with an `off-topic` label, and on
 hidden as off-topic. If yours was closed by mistake, say so in
 a comment and it will be reopened. See the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Web first
-
-Build, test and ship on the web. The installed iPhone app may lag by weeks or months, and some
-experiments may never ship there. Keep responsive browser tests, shared Rust and WASM checks,
-generated files and normal CI green. A shared file change alone does not require an iPhone build.
-
-For an ordinary web PR, skip native implementation, Mac builds, Simulator tours and TestFlight.
-Do not add the `screens` label or wait for native artifacts. Review the web experience on its own
-merits. Keep shared interfaces compiling and make the minimum changes needed for shared tests.
-
-If the change leaves real iPhone work, such as a new control SwiftUI needs or a changed native
-forecast to verify, record it separately in the same session.
-
-1. Search [deferred iPhone tickets](https://github.com/samcorcos/legatum/issues?q=is%3Aissue+label%3Adeferred%3Aiphone)
-   including closed issues. Update the matching ticket or create one with the `deferred:iphone` label.
-2. Link the web issue and PR, describe what still differs, and give the smallest native verification
-   steps. Link back from the web PR without a closing keyword. Skip tickets for changes with no native impact.
-3. Park the ticket by closing it as **not planned**. Leave it out of ready queues, handoffs, automated
-   pickup and reminders. The web PR can merge independently.
-4. Only when the maintainer explicitly requests iPhone work, use a separate session. Reassess the
-   ticket against the current web version, reopen it and remove the label if still needed, then follow
-   the usual claim and review process. Use [the native guide](mobile/README.md) for native verification.
-   A request to verify an iPhone build alone does not authorize a TestFlight upload.
-
 ## Where to start reading
 
 - [README.md](README.md): what the game is and how to run it.
@@ -58,7 +34,7 @@ You need:
 - [`wasm-pack`](https://wasm-bindgen.github.io/wasm-pack/installer/) 0.15.0
 - Node.js 22 (see `.nvmrc`) and npm
 - Python 3 (`python3`): `scripts/build-wasm.sh` and the art test run small Python tools. On a Mac it comes
-  with the Xcode command line tools.
+  with Apple's command line tools.
 - For the app tests: Playwright's Chromium, installed once with `cd app && npx playwright install chromium`
 
 ```sh
@@ -164,7 +140,9 @@ change) or to CI, build scripts, dependencies, network or security code always w
    `fixtures/`). A rule change that is meant to change outcomes also changes the pins: regenerate them
    with `tools/sim/repin.sh`, review the diff, and say in the pull request why games changed.
 4. **Saves carry a rules version.** Any change to the rules or to the serialized state bumps
-   `legatum_core::RULES_VERSION` (`crates/core/src/lib.rs`). A save from another version is refused with
+   `legatum_core::RULES_VERSION` by adding one new `crates/core/rules-changes/<date>-<slug>.md` file.
+   Use lowercase letters, digits and hyphens. Explain the change there. A revert adds another file.
+   Never change BASE or an existing entry. A save from another version is refused with
    a clear message; there are no migrations. The hosted site keeps every replaced build at `v/<id>/`
    for 3 days, and the newest available build per rules version for 30 days (`docs/ops/releasing.md`), so a
    game opens in a build with its rules. The one exception to the

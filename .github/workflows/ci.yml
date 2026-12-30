@@ -5,7 +5,7 @@ name: CI
 #   the 9-crate `platform` group, 5m+ `wasm-opt`, serial `map-3d` (10.5m + macOS queue), uncached
 #   WebP builds, slow scrub, and full-history `changes` checkouts still left PR CI at 27-43m.
 # - Now: blobless `changes` checkout, `ubuntu-24.04-arm` + `mold` + `ci-test` (`opt-level = 1`, 128 CGU)
-#   across 8 balanced Rust groups (`native-lib`/`native-tests` split), parallel `wasm-engine` + `wasm-map`
+#   across 8 balanced Rust groups, parallel `wasm-engine` + `wasm-map`
 #   jobs (`wasm-ci`, `lto = "off"`, no `wasm-opt`, master-saved pruned exact-input WASM cache, plus
 #   pre-generated `THIRD_PARTY_LICENSES.txt` in `wasm-map` so downstream browser jobs skip `rustup` and
 #   crates.io downloads; production `deploy-web.yml` still ships full `wasm-release` + `wasm-opt`),
@@ -159,8 +159,9 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ci-test-arm-${{ matrix.group }}
-          save-if: ${{ github.ref == 'refs/heads/master' }}
+          # Both AI jobs build the same dependencies. Only ai-tests writes their shared cache.
+          key: ci-test-arm-${{ matrix.group == 'ai-lib' && 'ai-tests' || matrix.group }}
+          save-if: ${{ github.ref == 'refs/heads/master' && matrix.group != 'ai-lib' }}
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-nextest@0.9.100,mold

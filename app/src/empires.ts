@@ -53,7 +53,6 @@ export function unmetTeam(view: Pick<PlayerView, 'team' | 'diplomacy'>, team: Te
   if (team === view.team) return false;
   const met = view.diplomacy?.met;
   if (!met || met.includes(team)) return false;
-  if (view.diplomacy!.strangers?.includes(team)) return true;
   return !view.diplomacy.relations.some(
     (r) =>
       (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) &&

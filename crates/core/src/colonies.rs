@@ -1,5 +1,13 @@
 //! Colonies beta. Geography determines status even after conquest or purchase.
-use crate::{GameState, Hex, PlayerId, PlayerView, TechId};
+use crate::bitset::BitSet;
+use crate::governor::can_start;
+use crate::resources::{self, ViewSupply};
+use crate::state::City;
+use crate::{
+    BuildingKind, CityId, Faction, GameState, Hex, IndustryProject, PlayerId, PlayerView,
+    ProductionItem, TechId, data, economy, improvements,
+};
+use std::cmp::Reverse;
 
 /// Added to the chosen home size. Includes the deep-water gap.
 pub const WIDTH: i32 = 20;
@@ -33,10 +41,129 @@ impl GameState {
 }
 
 impl PlayerView {
+    pub fn overseas(&self, pos: Hex) -> bool {
+        self.rule_experiments.colonies && pos.to_offset().0 >= self.width - WIDTH
+    }
+
     pub fn can_cross_ocean(&self, owner: PlayerId) -> bool {
         self.rule_experiments.colonies
             && self.can_embark_coast(owner)
             && self.research.known.contains(&OCEAN_TECH)
+    }
+}
+
+/// The best tile improvement by repair, then strategic, bonus and plain land, then yield. The
+/// nearest tile wins a tie.
+fn best_improvement(
+    state: &GameState,
+    city: &City,
+    only: impl Fn(bool, bool) -> bool,
+    supply: Option<&ViewSupply>,
+) -> Option<ProductionItem> {
+    let player = state.player(city.owner);
+    let rules = state.setup.rule_experiments;
+    let knows = |t: TechId| player.techs.contains(&t);
+    improvements::candidates(state, city)
+        .into_iter()
+        .filter(|item| can_start(state, city, *item, supply))
+        .filter_map(|item| {
+            let ProductionItem::Improvement { improvement, tile } = item else {
+                return None;
+            };
+            let known = state
+                .map
+                .get(tile)?
+                .resource
+                .filter(|r| resources::known(rules, *r, knows));
+            let strategic = known.is_some_and(resources::is_strategic);
+            let repair = improvements::is_repair_kind(state, tile, improvement);
+            if !only(strategic, repair) {
+                return None;
+            }
+            let mut gain = match known.filter(|r| improvements::kind_for(*r) == improvement) {
+                Some(r) => improvements::resource_yields(rules, r, knows),
+                None => improvements::terrain_yields(improvement, knows),
+            };
+            if player.faction == Faction::Egypt && rules.egypt_nile() {
+                gain.production = 0;
+            }
+            if data::no_gold_rules(rules.faction_rules_off, player.faction) {
+                gain.gold = 0;
+            }
+            let tier = if strategic {
+                3
+            } else {
+                1 + i32::from(known.is_some())
+            };
+            let score = gain.food * 3 + gain.production * 3 + gain.gold * 2 + gain.science * 2;
+            let near = Reverse((tile.distance(city.pos), tile));
+            Some(((repair, tier, score, near), item))
+        })
+        .max_by_key(|(key, _)| *key)
+        .map(|(_, item)| item)
+}
+
+/// What a colony makes with its own Production.
+fn build(state: &GameState, city: &City, supply: Option<&ViewSupply>) -> Option<ProductionItem> {
+    use BuildingKind::*;
+    let rules = state.setup.rule_experiments;
+    let project = match state.player(city.owner).faction {
+        Faction::Egypt if rules.egypt_nile() => IndustryProject::Grow,
+        Faction::Inca if rules.inca_mita() => IndustryProject::Food,
+        _ => IndustryProject::Gold,
+    };
+    let fallback = || {
+        let item = ProductionItem::Project { project };
+        can_start(state, city, item, supply).then_some(item)
+    };
+    if project == IndustryProject::Grow
+        && economy::city_yield_totals(state, city, None, None).food
+            <= data::FOOD_PER_POP * city.population
+    {
+        return fallback();
+    }
+    best_improvement(state, city, |strategic, _| strategic, supply)
+        .or_else(|| best_improvement(state, city, |_, repair| repair, supply))
+        .or_else(|| {
+            [Granary, Workshop, Market, Library]
+                .into_iter()
+                .enumerate()
+                .map(|(i, building)| (i, ProductionItem::Building { building }))
+                .filter(|(_, item)| can_start(state, city, *item, supply))
+                .min_by_key(|(i, item)| (economy::city_production_cost(state, city, *item), *i))
+                .map(|(_, item)| item)
+        })
+        .or_else(|| best_improvement(state, city, |_, _| true, supply))
+        .or_else(fallback)
+}
+
+/// Every colony develops itself. A standing project gives way to new work.
+pub(crate) fn schedule(state: &mut GameState, planning: Option<(PlayerId, &BitSet)>) {
+    let ids: Vec<CityId> = state
+        .cities
+        .values()
+        .filter(|c| state.overseas(c.pos) && planning.is_none_or(|(p, _)| p == c.owner))
+        .map(|c| c.id)
+        .collect();
+    for id in ids {
+        let c = &state.cities[&id];
+        if c.resistance > 0
+            || crate::rules::occupation::city_freeze(state, c).is_some()
+            || state.player(c.owner).tomb_work
+            || c.producing
+                .is_some_and(|item| !matches!(item, ProductionItem::Project { .. }))
+        {
+            continue;
+        }
+        let supply =
+            planning.and_then(|(p, sight)| ViewSupply::planning_with_visible(state, p, sight));
+        if let Some(item) = build(state, c, supply.as_ref())
+            && c.producing != Some(item)
+        {
+            let egypt = crate::rules::cities::egypt_building(state, c, item);
+            let c = state.cities.get_mut(&id).expect("listed");
+            c.switch_production_for(Some(item), egypt);
+        }
     }
 }
 
@@ -45,7 +172,6 @@ mod tests {
     use super::*;
     use crate::{
         Faction, GameSetup, Order, Terrain, UnitKind, game, mapgen, new_game, player_view,
-        provinces,
         rules::{battle, cities},
     };
 
@@ -206,7 +332,7 @@ mod tests {
                     )
                     .is_err()
                 );
-                provinces::schedule_member_builds(&mut s);
+                schedule(&mut s, None);
                 assert!(s.cities[&id].producing.is_some());
                 assert!(
                     player_view(&s, who)

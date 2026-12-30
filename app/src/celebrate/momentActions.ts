@@ -1,6 +1,5 @@
-// What a held moment's buttons do, and the words they share, for the desktop takeovers (`MomentLane.tsx`,
-// `EraUpTakeover.tsx`, `MeetingTakeover.tsx`, `NamingCeremony.tsx`) and the phone plates (`mobile/moments/`).
-// No JSX: one rule, two presentations.
+// What a held moment's buttons do, and the words they share (`MomentLane.tsx`, `EraUpTakeover.tsx`,
+// `MeetingTakeover.tsx`, `NamingCeremony.tsx`). No JSX.
 import type { EmpireLocation } from '../empires';
 import { openMissions } from '../missions/state';
 import { hasHeldReportRequest, useGame } from '../store';

@@ -16,7 +16,7 @@ export type CinematicPhase = 'loading' | 'playing' | 'stalled' | 'held' | 'done'
  * A film and its card as one scene: the picture, the rule and the numbers fade in while it plays, and the film stops
  * on its last clear frame with the words up. One press of Continue, at any time, ends it (`onContinue`).
  */
-export interface FilmScene {
+interface FilmScene {
   picture?: { src: string; x2?: string | null } | null;
   line?: string;
   stats?: { value: string | number; label: string }[];
@@ -44,7 +44,7 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
   const held = useRef(false);
   const finished = useRef(false);
   const ducking = useRef(false);
-  // Live once the first frame plays: until then a phone shows the card under the film, so a film that never loads
+  // Live once the first frame plays: until then a narrow window shows the card under the film, so a film that never loads
   // (offline, blocked) never blanks the screen. Watchdog stays armed until actual playback time advances.
   const [phase, setPhase] = useState<CinematicPhase>('loading');
   const [live, setLive] = useState(false);

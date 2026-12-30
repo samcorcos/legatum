@@ -120,16 +120,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
 });
 
 // A player once built in the wrong city for 20 turns: Show city moved the map and left another city's panel open (#4029).
-for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) for (const reducedMotion of ['no-preference', 'reduce'] as const) test.describe(`Show city ${size.width}x${size.height} ${reducedMotion}`, () => {
-  const phone = size.width < 500;
-  test.use({ viewport: size, hasTouch: phone, isMobile: phone, reducedMotion });
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) for (const reducedMotion of ['no-preference', 'reduce'] as const) test.describe(`Show city ${size.width}x${size.height} ${reducedMotion}`, () => {
+  test.use({ viewport: size, reducedMotion });
   test('opens the mission’s city, whichever was open before, and picks it out on the map', async ({ page }) => {
-    await openMissionGame(page, { phone });
+    await openMissionGame(page);
     const selected = () => page.evaluate(() => (window as unknown as { legatum: { getState(): { selection: object | null } } }).legatum.getState().selection);
     await page.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: object, jump: boolean): void } } }).legatum.getState().select({ kind: 'city', id: 28 }, true));
     expect(await selected()).toEqual({ kind: 'city', id: 28 });
     await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(x: object): void } } }).legatum.getState().set({ vpExpanded: true }));
-    if (phone) await page.getByRole('tab', { name: 'Missions' }).tap(); else await page.getByTestId('missions-tab-missions').click();
+    await page.getByTestId('missions-tab-missions').click();
     await page.getByTestId('mission-2-2').click();
     await page.getByTestId('mission-show').click();
     expect(await selected()).toEqual({ kind: 'city', id: 35 });
@@ -137,7 +136,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
     const at = await hexPoint(page, await posOf(page, 'city', 35));
     expect(at.x).toBeGreaterThan(0);
     expect(at.x).toBeLessThan(size.width);
-    if (!phone) await expect(page.getByTestId('city-mission').first()).toBeInViewport();
+    await expect(page.getByTestId('city-mission').first()).toBeInViewport();
     if (process.env.SHOTS) for (const ms of [500, 1000, 1500, 2000, 3200]) {
       await page.waitForTimeout(ms === 500 ? 300 : 350);
       await page.screenshot({ path: `${process.env.SHOTS}/show-city-${size.width}-${reducedMotion}-${ms}.png` });
@@ -192,31 +191,30 @@ const complete = (page: Page, text: MissionTreeText['missions'][number]) => page
   s.set({ report: { turn: v.turn - 1, hash: '', events: s.views.map((_v, i) => (i === s.seat ? [done] : [])), lines: s.views.map(() => []) }, alarmSeen: [], alarmStep: {}, reportOpen: false });
 }, text);
 // The prize row once pushed Continue out of a short window, with nothing to say that the screen scrolls.
-for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, { width: 1440, height: 900 }, { width: 390, height: 664 }, { width: 320, height: 568 }]) test.describe(`mission completed ${size.width}x${size.height}`, () => {
-  const phone = size.width < 500;
-  test.use({ viewport: size, hasTouch: phone, isMobile: phone, reducedMotion: 'reduce' });
+for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, { width: 1440, height: 900 }]) test.describe(`mission completed ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, reducedMotion: 'reduce' });
   test('a Research Lab points to the later mission and its population limit', async ({ page }) => {
     initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
-    const tree = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Germany')!;
+    const tree = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Mongols')!;
     // This award combines a four-line hint with six lines of history on a short desktop.
-    await openMissionGame(page, { phone, faction: 'Germany', missions: { [key(5, 2)]: { city: 31, city_name: 'Zürich', started: 195, base_population: 5, done: 202, scoring: true, counts: [] } } });
-    await complete(page, tree.missions[key(5, 2) - 1]!);
+    await openMissionGame(page, { faction: 'Mongols', missions: { [key(6, 1)]: { city: 31, city_name: 'Zürich', started: 195, base_population: 5, done: 202, scoring: true, counts: [] } } });
+    await complete(page, tree.missions[key(6, 1) - 1]!);
     const prize = page.getByTestId('mission-prize');
-    await expect(prize).toContainText(tree.missions[key(7, 2) - 1]!.name);
+    await expect(prize).toContainText(tree.missions[key(8, 1) - 1]!.name);
     await expect(prize).toContainText('population 12 or less');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(prize).toBeInViewport({ ratio: 1 });
-    await expect(page.getByTestId(phone ? 'vp-plate' : 'vp-takeover').getByRole('button', { name: /^Continue/ })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('vp-takeover').getByRole('button', { name: /^Continue/ })).toBeInViewport({ ratio: 1 });
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/long-${size.width}-${size.height}.png` });
   });
   test('Continue is inside the window with the longest history', async ({ page }) => {
     test.setTimeout(90_000);
     const { faction, text } = longest();
-    await openMissionGame(page, { faction, phone });
+    await openMissionGame(page, { faction });
     await complete(page, text);
     await expect(page.getByTestId('mission-prize')).toContainText(text.prize.name);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const go = page.getByTestId(phone ? 'vp-plate' : 'vp-takeover').getByRole('button', { name: /^Continue/ });
+    const go = page.getByTestId('vp-takeover').getByRole('button', { name: /^Continue/ });
     await expect(go).toBeInViewport({ ratio: 1 });
   });
 });
@@ -245,41 +243,14 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 });
 
-for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) test.describe(`phone ${size.width}x${size.height}`, () => {
-  test.use({ viewport: size, hasTouch: true, isMobile: true });
-  test('from This turn to the tree, a card and its city', async ({ page }) => {
-    await openMissionGame(page, { phone: true });
-    await page.locator('.m-turn').tap();
-    await page.getByTestId('turn-missions').tap();
-    await expect(page.locator('.ms-node')).toHaveCount(16);
-    expect(await cut(page)).toEqual([]);
-    expect(await sideways(page)).toBeLessThanOrEqual(0);
-    // Every rival's tree can be reached, whatever the number of empires met.
-    const owners = await page.locator('[data-testid^="mission-owner-"]').evaluateAll((all) => all.map((o) => o.getBoundingClientRect().right));
-    expect(owners.length).toBeGreaterThan(5);
-    expect(Math.max(...owners)).toBeLessThanOrEqual(size.width);
-    await page.getByTestId('mission-3-2').tap();
-    const go = page.getByTestId('mission-choose');
-    expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await go.tap();
-    // The tray leaves the map in view above it, and its button is reached without scrolling.
-    const tray = (await page.getByTestId('mission-picker').boundingBox())!;
-    expect(tray.y).toBeGreaterThan(size.height * 0.35);
-    await page.locator('.ms-cities button[aria-disabled="false"]').first().tap();
-    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 2 }]);
-    await expect(page.locator('.m-turn')).toBeVisible();
-  });
-});
-
-for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) test.describe(`totals ${size.width}x${size.height}`, () => {
-  const phone = size.width < 500;
-  test.use({ viewport: size, hasTouch: phone, isMobile: phone });
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`totals ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size });
   test('growth counts the city’s population, and the Royal Tomb its turns', async ({ page }) => {
     initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
     const egypt = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Egypt')!;
     const tomb = egypt.missions.find((m) => m.great_deed !== undefined)!, grow = egypt.missions.find((m) => m.grow !== undefined && m !== tomb)!;
-    await openMissionGame(page, { phone, faction: 'Egypt', missions: { [key(grow.chapter, grow.route)]: active(35, 'Basel', 90, [0, 0, 0]), [key(tomb.chapter, tomb.route)]: active(28, 'Bern', 90, [0, 0, 0]) } });
-    if (phone) { await page.locator('.m-turn').tap(); await page.getByTestId('turn-missions').tap(); } else await page.getByTestId('open-missions').click();
+    await openMissionGame(page, { faction: 'Egypt', missions: { [key(grow.chapter, grow.route)]: active(35, 'Basel', 90, [0, 0, 0]), [key(tomb.chapter, tomb.route)]: active(28, 'Bern', 90, [0, 0, 0]) } });
+    await page.getByTestId('open-missions').click();
     for (const [m, deed, count] of [[grow, grow.grow!, /^\d+ of 9\d population$/], [tomb, tomb.great_deed!, /^0\/15$/]] as const) {
       await page.getByTestId(`mission-${m.chapter}-${m.route}`).click();
       const row = page.locator('.ms-deeds li').nth(deed), number = row.locator('.ms-count');
@@ -289,7 +260,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
       expect(await row.evaluate((li) => li.scrollWidth - li.clientWidth)).toBeLessThanOrEqual(0);
       expect(await sideways(page)).toBeLessThanOrEqual(0);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${m === grow ? 'grow' : 'tomb'}-${size.width}.png` });
-      if (phone && m === grow) await page.keyboard.press('Escape');
     }
   });
 });

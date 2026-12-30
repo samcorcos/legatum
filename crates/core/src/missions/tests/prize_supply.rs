@@ -40,13 +40,31 @@ fn about_to_finish(s: &mut GameState, x: Slot, town: CityId) {
     let mission = x.mission(s.player(P0).faction);
     begin(s, x, town);
     for d in mission.deeds {
-        if let Deed::Build(b) = d {
-            crate::economy::install_building(s.cities.get_mut(&town).unwrap(), *b);
+        let c = s.cities.get_mut(&town).unwrap();
+        match d {
+            Deed::Build(b) => crate::economy::install_building(c, *b),
+            Deed::Fortify(n) => (c.walls_level, c.walls_upgrades) = (1, *n),
+            _ => {}
         }
     }
+    let gifted = s.team_of(P1);
+    let rival = s.cities_of(P1).next().unwrap();
+    let taken = targets::Target {
+        city: rival.id,
+        name: rival.name.clone(),
+        owner: P1,
+        own: false,
+        taken: Some(s.turn),
+        captor: None,
+        ringed: false,
+        done: true,
+    };
     let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
     r.counts = vec![100_000; mission.deeds.len()];
-    r.taken = (900..904).map(CityId).collect();
+    r.gifts = [(gifted, 100_000)].into();
+    if let Some((_, _, cities, _)) = targets::take(mission) {
+        r.targets = vec![taken; cities];
+    }
 }
 
 /// The one mission that hands over `prize` to `f` at this place in its tree.
@@ -149,7 +167,7 @@ fn good(s: &GameState, unit: UnitId, material: Good) -> (bool, u32) {
 /// The Mongols' Early Tank, in an empire with no Machines and one tank already.
 fn tank_prize() -> (GameState, UnitId, CityId) {
     let (mut s, _, town) = seats(Faction::Mongols, true);
-    let x = prize_slot(Faction::Mongols, 5, 2, units(UnitKind::EarlyTank, 1));
+    let x = prize_slot(Faction::Mongols, 5, 1, units(UnitKind::EarlyTank, 1));
     about_to_finish(&mut s, x, town);
     let old = crate::game::spawn_unit(&mut s, P0, UnitKind::EarlyTank, at(4, 5));
     count_now(&mut s);
@@ -231,7 +249,7 @@ fn a_deal_that_ends_or_begins_this_turn_reports_one_shortage() {
     for i in 0..s.map.tiles.len() {
         s.players.iter_mut().for_each(|p| p.explored.set(i));
     }
-    let x = slot(5, 2);
+    let x = slot(5, 1);
     let mission = s.player_mut(P0).missions.remove(&x.key()).unwrap();
     count_now(&mut s);
     let offer = Order::ProposeTreaty {
@@ -291,10 +309,10 @@ fn a_standard_prize_without_supply_is_idle_at_once() {
     assert_counted(&after, P0);
 
     for (f, x, prize, tiers) in [
-        (Faction::Switzerland, slot(3, 2), Bank, vec![Bank]),
+        (Faction::Switzerland, slot(3, 1), Bank, vec![Bank]),
         (
             Faction::Celts,
-            slot(5, 1),
+            slot(5, 2),
             StockExchange,
             vec![Bank, StockExchange],
         ),
@@ -347,7 +365,7 @@ fn a_supplied_prize_works_at_once_and_older_users_keep_scarce_supply() {
 #[test]
 fn a_prize_building_goes_before_a_unit_trained_the_same_turn() {
     let (mut s, capital, town) = seats(Faction::Switzerland, false);
-    let x = prize_slot(Faction::Switzerland, 3, 2, building(BuildingKind::Bank));
+    let x = prize_slot(Faction::Switzerland, 3, 1, building(BuildingKind::Bank));
     about_to_finish(&mut s, x, town);
     // Two Niter, one of them in use.
     deposit(&mut s, (12, 3), Resource::Niter, false);
@@ -508,7 +526,7 @@ fn only_a_real_unit_or_building_recounts_supply() {
         (
             "Gold for a Bank it has",
             Faction::Switzerland,
-            slot(3, 2),
+            slot(3, 1),
             &|s, town| {
                 crate::economy::install_building(
                     s.cities.get_mut(&town).unwrap(),
@@ -547,54 +565,4 @@ fn only_a_real_unit_or_building_recounts_supply() {
         }
         assert_eq!(uncounted_war(&after, P0), !recounted, "{what}");
     }
-}
-
-/// Rocket Artillery uses two goods, each with its own record.
-#[test]
-fn a_prize_with_two_needs_gets_both_records() {
-    let (mut s, capital, town) = seats(Faction::Inca, true);
-    let x = prize_slot(Faction::Inca, 7, 1, units(UnitKind::RocketArtillery, 1));
-    about_to_finish(&mut s, x, town);
-    // The great deed: a surplus of Food.
-    for (col, row) in [(8, 4), (4, 8), (8, 8), (12, 8), (16, 8), (16, 4)] {
-        found(&mut s, P0, at(col, row));
-    }
-    for c in s.cities.values_mut().filter(|c| c.owner == P0) {
-        for b in [
-            BuildingKind::Granary,
-            BuildingKind::Mill,
-            BuildingKind::Supermarket,
-            BuildingKind::Roadworks,
-        ] {
-            crate::economy::install_building(c, b);
-        }
-    }
-    crate::economy::install_building(
-        s.cities.get_mut(&capital).unwrap(),
-        BuildingKind::MunitionsWorks,
-    );
-    deposit(&mut s, (4, 3), Resource::Niter, true);
-    deposit(&mut s, (3, 4), Resource::Coal, true);
-    count_now(&mut s);
-    assert!(goals::met(&s, P0), "{}", goals::inca_net_food(&s, P0));
-
-    let (after, events) = end_turn(&s);
-    let [guns] = new_units(&s, &after)[..] else {
-        panic!("one battery: {events:?}")
-    };
-    assert_eq!(good(&after, guns, Good::Munitions), (false, s.turn));
-    assert_eq!(good(&after, guns, Good::Microchips), (true, s.turn));
-    assert_eq!(after.player(P0).industry_supply.len(), 2);
-    assert_eq!(shortages(&events, P0).len(), 1, "{events:?}");
-    assert_counted(&after, P0);
-
-    // No room: Food instead, and nothing to count.
-    no_room(&mut s);
-    crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(12, 4));
-    let (after, events) = end_turn(&s);
-    assert!(
-        matches!(paid(&events), Some(Prize::Food { .. })),
-        "{events:?}"
-    );
-    assert!(after.player(P0).industry_supply.is_empty());
 }

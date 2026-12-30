@@ -58,14 +58,12 @@
 :root .game.desk-game:has(.fight-strip) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--report-drop, 0px) - 124px); }
 :root .game.desk-game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 124px); }
 
-/* The rail's list (increment 6): This turn's rows, drawn for a phone sheet, as plain rows here. */
-.d-rail .phone-turn-details { display: flex; flex-direction: column; gap: 10px; }
+/* The rail's list (increment 6): This turn's rows. */
+.d-rail .rail-turn-details { display: flex; flex-direction: column; gap: 10px; }
 .d-rail .turn-details > .ph { display: none; }
-.d-rail .phone-turn-pending ul { margin: 4px 0 0; padding: 0; list-style: none; }
-.d-rail .phone-turn-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--rule); background: none; font: 400 13px/1.3 var(--sans); text-align: left; text-transform: none; letter-spacing: 0; }
-.d-rail .phone-turn-row:hover:not(:disabled) { background: var(--panel-2); }
-/* End turn anyway is under the turn block: the list does not repeat it. */
-.d-rail .phone-turn-anyway-foot { display: none; }
+.d-rail .rail-turn-pending ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.d-rail .rail-turn-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--rule); background: none; font: 400 13px/1.3 var(--sans); text-align: left; text-transform: none; letter-spacing: 0; }
+.d-rail .rail-turn-row:hover:not(:disabled) { background: var(--panel-2); }
 
 /* Online seats: the rail is as narrow as a short window's sidebar, so the badge takes the row under the seat's line (online.css). */
 .d-rail .seats > .seat { grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto auto; }
@@ -77,6 +75,10 @@
 :root:root .d-rail .right-sidebar :is(.sidebar-scroll, .hud-card, .leader-ribbon, .sidebar-goal) { width: auto; max-width: 100%; min-width: 0; box-sizing: border-box; }
 :root:root .d-rail .right-sidebar .sidebar-scroll { align-items: stretch; max-height: none; overflow: visible; }
 :root:root .d-rail .right-sidebar .lr-track { flex-wrap: wrap; }
+/* The open Victory race table stays inside the rail: a name gets its own line, with the numbers under their headings. */
+:root:root .d-rail .lr-popover { width: auto; max-width: 100%; box-sizing: border-box; }
+:root .d-rail .rivals .rv-row > .rv-who { grid-column: 1 / -1; }
+:root .d-rail .rivals .rv-row > .rv-vp { grid-column: 2; }
 
 /* Cities and Ask (increment 6): today's buttons, at the strip's height. */
 :root .d-menu .tb-nav { height: 24px; min-height: 0; padding: 0 8px; margin-right: 6px; border: 1px solid var(--rule-2); background: var(--tip-bg); font: 600 12px/1 var(--sans); letter-spacing: 0; text-transform: none; display: inline-flex; align-items: center; gap: 4px; }
