@@ -145,7 +145,7 @@ fn a_teammates_free_city_protects_both() {
         Faction::Athens,
         Faction::Sparta,
     ];
-    let mut w = world_with(true, factions);
+    let mut w = world_with(factions);
     let haven = add_city(&mut w.s, D, Hex::from_offset(26, 6), 4);
     for c in w.b.clone() {
         take(&mut w.s, c, A);
@@ -393,7 +393,7 @@ fn keeping_every_city_ends_the_empire() {
         assert!(!s.player(B).alive);
         assert!(w.b.iter().all(|c| owner(&s, *c) == (A, None)));
         assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 5);
-        assert_eq!(crate::event_visibility::final_blow(&events, B, true), None);
+        assert_eq!(crate::event_visibility::final_blow(&events, B), None);
         assert!(
             !events
                 .iter()
@@ -425,13 +425,10 @@ fn the_table_says_whose_last_cities_are_on_it() {
 }
 
 #[test]
-fn it_is_refused_at_peace_and_outside_the_beta() {
+fn it_is_refused_at_peace() {
     let w = beaten();
     let (s, _) = turn(&w.s, &[(A, impose(&w.s, B, &[]))]);
     refused(&s, A, impose(&s, B, &[]));
-    let factions = [Faction::Switzerland, Faction::Germany, Faction::Athens];
-    let w = world_with(false, factions);
-    assert!(refused(&w.s, A, impose(&w.s, B, &[])).contains("off in this game"));
 }
 
 #[test]

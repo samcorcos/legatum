@@ -379,8 +379,7 @@ pub fn format_events(
 /// When `watching` is true (or `after.observer` is true, or `after.me` is not a seat in
 /// `after.players`), seated-viewer identity is suppressed so player-relative lines (including
 /// `WonderRaceLost` refunds) name every empire — including the anchor seat — instead of `"You"`,
-/// and every line has [`Tone::Neutral`]. Full TS `watcherLine` rewrites for inherently
-/// second-person lines such as `SupplyShortage` are not ported here yet.
+/// and every line has [`Tone::Neutral`].
 pub fn format_events_watching(
     before: Option<&PlayerView>,
     after: &PlayerView,
@@ -539,5 +538,4 @@ fn folded(
     }
 }
 
-/// The supply tip's words (`crate::supply`).
 pub use names::{plural_unit, with_article};

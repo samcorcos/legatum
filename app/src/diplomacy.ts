@@ -99,9 +99,8 @@ export function peacefulAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owne
   return null;
 }
 
-/** Limited Wars: the ally's city at a hex (never a teammate's). Allied units pass through it and can't stop there. */
+/** The ally's city at a hex (never a teammate's). Allied units pass through it and can't stop there. */
 export function allyCityAt(v: PlayerView, h: Hex) {
-  if (!v.diplomacy?.limited) return null;
   return v.cities.find((c) => hexEq(c.pos, h) && relationWith(v, v.players.find((p) => p.id === c.owner)?.team ?? -1)?.state === 'Alliance') ?? null;
 }
 

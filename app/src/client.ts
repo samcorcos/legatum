@@ -96,7 +96,7 @@ export interface GameClient {
    * offer from `from` carrying `goldPerTurn` and strategic `resources` (positive: `from` supplies).
    */
   suggestTradeGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: import('./types').ResourceTerm[], foodPerTurn?: number): DealSuggestion;
-  /** Limited wars (Beta): whether AI empire `to` would sign Peace with `from` on these cities now; null when it can't say. Local games only. */
+  /** Whether AI empire `to` would sign Peace with `from` on these cities now; null when it can't say. Local games only. */
   settlementAnswer?(from: number, to: number, cities: readonly number[]): boolean | null;
   /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */
   requestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: readonly import('./types').ResourceTerm[], foodPerTurn?: number): Promise<DealSuggestion>;

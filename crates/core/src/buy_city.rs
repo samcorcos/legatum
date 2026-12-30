@@ -58,8 +58,7 @@
 //!   the conqueror if that empire is gone.
 //! - The Byzantine army in the field turns rebel and the empire is out of the game
 //!   (`rules::units::eliminate`), before anyone founds a city.
-//! - Limited wars: nobody is left to sign a Peace, so each army that occupies a Byzantine city owns
-//!   it at once, at the ordinary conquest points (`limited_wars::annex_fallen`). A city Byzantium
+//! - Nobody is left to sign a Peace, so each army that occupies a Byzantine city owns it at once, at the ordinary conquest points (`limited_wars::annex_fallen`). A city Byzantium
 //!   only occupied goes home.
 //!
 //! # API for the AI and the UI
@@ -749,10 +748,12 @@ pub(crate) fn hand_over(
             t.owner = Some(to);
         }
     }
-    // Keep what the buyer can build; drop the rest (its progress stays banked).
+    // Keep what the buyer can build and has the materials for; drop the rest (its progress stays banked).
     let snapshot = state.cities[&city].clone();
     let keep_current = snapshot.producing.is_some_and(|item| {
         crate::economy::production_blocker(state, &snapshot, item, false).is_none()
+            && crate::stockpile::start_check::<crate::economy::Blocked>(state, &snapshot, item)
+                .is_none()
     });
     let queue: Vec<ProductionItem> = snapshot
         .production_queue

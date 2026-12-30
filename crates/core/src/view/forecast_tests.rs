@@ -217,6 +217,8 @@ fn bankruptcy_includes_completing_units_and_identifies_their_city() {
         spawn_unit(&mut s, P0, UnitKind::Spearman, at(2, 2));
     }
     queue(&mut s, id, UnitKind::Pikeman);
+    let iron = crate::industry::SupplyKind::Iron;
+    crate::rules::test_support::stock(&mut s, P0, &[(iron, 10)]);
     s.player_mut(P0).gold = -economy::player_income(&s, P0).gold.total;
     assert!(s.player(P0).gold >= 0);
     let hash = s.hash();
@@ -472,6 +474,8 @@ fn spawn_stall_matches_tile_rules_and_does_not_charge_future_upkeep() {
     let pos = at(5, 5);
     let id = add_city(&mut s, P0, pos, 2);
     queue(&mut s, id, UnitKind::Pikeman);
+    let iron = crate::industry::SupplyKind::Iron;
+    crate::rules::test_support::stock(&mut s, P0, &[(iron, 10)]);
     for h in pos.within(1) {
         spawn_unit(&mut s, P0, UnitKind::Spearman, h);
     }

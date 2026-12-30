@@ -25,7 +25,7 @@ Defaults: 64 runs per recorded game and mode, 16 per checkpoint, 16 Proxy games 
 
 ## What it is and is not
 
-The recorded-game part is a regression tripwire for Hard AI defaults on three recorded Rome openings and one Inca game. The runs vary dice and AI draws on four fixed maps, so its intervals say nothing about maps it has not seen; more recorded wins widen it. At baseline the recorded Rome orders never land (`hybrid` conquest 0%; on inca-1 they do, 100%, until the 2026-12-12 emergency-pass fix), so `hybrid` catches an early defence that comes too late, and `storm` conquest on rome-2 is already 100%, so it can only show gains there. `hybrid counter` is mostly the recorded orders marching away from home and carries little signal. The gate constrains Hard AI defaults only, not deliberate rules changes, such as one that makes early rushes stronger.
+The recorded-game part is a regression tripwire for Hard AI defaults on three recorded Rome openings and one Inca game. The runs vary dice and AI draws on four fixed maps, so its intervals say nothing about maps it has not seen; more recorded wins widen it. At baseline the recorded Rome orders never land (`hybrid` conquest 0%; on inca-1 they do, 100%, until the 2026-12-12 emergency-pass fix), so `hybrid` catches an early defence that comes too late, and `storm` conquest on rome-2 is already 100%, so it can only show gains there. `hybrid counter` is mostly the recorded orders marching away from home and carries little signal. On inca-1, the share of runs where the human loses a city by turn 60 fell from 73% to 9% with #4205, and forcing one Celtic Scout back onto its old route for turns 19 to 24 restored 73% (#4372). Trace a sharp change in one game before acting on it. The gate constrains Hard AI defaults only, not deliberate rules changes, such as one that makes early rushes stronger.
 
 ## Held-out games
 
@@ -49,6 +49,8 @@ python3 tools/sim/human_bench.py run \
   --baseline-label master --candidate-label my-branch \
   --out /tmp/human-bench-paired
 ```
+
+For checkpoints marked `current`, each simulator uses `scenario --fixture` to apply its own rules number. Both builds must load the same recorded state and verify its hash. If either fails, the run stops. A simulator built before `--fixture` still needs the checkout’s rules number. Numeric saves keep their original number.
 
 A gene change can use one build with `--base-params` / `--cand-params`. `--mode replay`, `--mode checkpoints` or `--mode proxy` runs one part. The recorded games take about 4 minutes per arm on 4 cores.
 

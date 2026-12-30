@@ -119,27 +119,26 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const unit = siege(fx);
     await loadFixture(page, coreFixture(fx.state), fx.turn);
     await selectThing(page, 'unit', unit);
-    const warning = page.getByText('Taking Constantinople eliminates Byzantium. You keep it, but 1 other city becomes a barbarian camp and raids you.');
+    const warning = page.getByText('Hold Constantinople to the end of this turn and Byzantium falls. You keep it, but 1 other city becomes a barbarian camp and raids you.');
     await aim(page, await cityPos(page, fx.constantinople), warning);
     await shot(page, size, '16-attack-forecast-constantinople');
   });
 
-  test('the attack forecast on Constantinople in Limited wars, with Nicaea already occupied', async ({ page }) => {
+  test('the attack forecast on Constantinople with Nicaea already occupied', async ({ page }) => {
     test.setTimeout(120_000);
     const fx = buyCityState('seller');
     const unit = siege(fx);
     // Text edits: a round trip through JSON.parse would lose the save's 64-bit seeds.
     fx.state.cities.find((c) => c.id === fx.nicaea)!.owner = fx.seller;
     const save = coreFixture(fx.state)
-      .replace('"name":"Nicaea",', `"name":"Nicaea","occupied_from":${fx.byzantium},`)
-      .replace('"turn_limit":', '"rule_experiments":{"limited_wars":true},"turn_limit":');
+      .replace('"name":"Nicaea",', `"name":"Nicaea","occupied_from":${fx.byzantium},`);
     await loadFixture(page, save, fx.turn);
     await selectThing(page, 'unit', unit);
     const warning = page.getByText('Hold Constantinople to the end of this turn and Byzantium falls. You keep it and the city you occupy.');
     await aim(page, await cityPos(page, fx.constantinople), warning);
     await expect(page.getByText('+1 VP while you hold Constantinople')).toBeVisible();
     await expect(page.getByText(/until Peace|Send relief/)).toHaveCount(0);
-    await shot(page, size, '17-attack-forecast-limited-wars');
+    await shot(page, size, '17-attack-forecast-town-occupied');
   });
 
   test('the advisor: buyer tip', async ({ page }) => {

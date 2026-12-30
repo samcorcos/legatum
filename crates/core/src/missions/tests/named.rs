@@ -69,12 +69,9 @@ fn set_war(s: &mut GameState, foe: PlayerId, war: Option<u32>) {
 }
 
 fn seize(s: &mut GameState, city: CityId) -> Event {
-    let limited = crate::limited_wars::enabled(s);
     let c = s.cities.get_mut(&city).unwrap();
     let from = std::mem::replace(&mut c.owner, P0);
-    if limited {
-        c.occupied_from = Some(from);
-    }
+    c.occupied_from = Some(from);
     Event::CityCaptured {
         city,
         from,
@@ -253,6 +250,8 @@ fn a_purchase_or_a_teammates_capture_does_not_count() {
     let mut f = field();
     let (mut r, m) = began(&f, &[NEAREST]);
     seize(&mut f.s, f.near);
+    // A sale moves the city outright.
+    f.s.cities.get_mut(&f.near).unwrap().occupied_from = None;
     let bought = Event::CityBought {
         city: f.near,
         buyer: P0,
@@ -282,40 +281,83 @@ fn a_city_is_credited_once_in_each_war() {
 
 #[test]
 fn holding_giving_back_and_keeping_follow_the_war() {
-    for limited in [false, true] {
-        let mut f = field();
-        f.s.setup.rule_experiments.limited_wars = limited;
-        let run = |deeds: &[Deed]| {
-            let (mut r, m) = began(&f, deeds);
-            let mut s = f.s.clone();
-            let fell = seize(&mut s, f.near);
-            tend(&s, &mut r, &m, &[fell]);
-            assert!(!r.targets[0].done, "{limited} {deeds:?}: nothing yet");
-            (s, r, m)
-        };
-        // Three turns running, the turn it falls included.
-        let (mut s, mut r, m) = run(&[take(Aim::Nearest, 1, Terms::Hold(3))]);
-        for done in [false, true] {
-            s.turn += 1;
-            tend(&s, &mut r, &m, &[]);
-            assert_eq!(r.targets[0].done, done);
-        }
-        // Yours at Peace.
-        let (mut s, mut r, m) = run(&[take(Aim::Nearest, 1, Terms::Keep)]);
-        set_war(&mut s, P1, None);
-        s.cities.get_mut(&f.near).unwrap().occupied_from = None;
+    let f = field();
+    let run = |deeds: &[Deed]| {
+        let (mut r, m) = began(&f, deeds);
+        let mut s = f.s.clone();
+        let fell = seize(&mut s, f.near);
+        tend(&s, &mut r, &m, &[fell]);
+        assert!(!r.targets[0].done, "{deeds:?}: nothing yet");
+        (s, r, m)
+    };
+    // Three turns running, the turn it falls included.
+    let (mut s, mut r, m) = run(&[take(Aim::Nearest, 1, Terms::Hold(3))]);
+    for done in [false, true] {
+        s.turn += 1;
         tend(&s, &mut r, &m, &[]);
-        assert!(r.targets[0].done, "kept, {limited}");
-        // Its owner's again at Peace; without Limited wars the Peace is enough.
-        let (mut s, mut r, m) = run(&[take(Aim::Nearest, 1, Terms::Return)]);
-        set_war(&mut s, P1, None);
-        if limited {
-            let c = s.cities.get_mut(&f.near).unwrap();
-            (c.owner, c.occupied_from) = (P1, None);
-        }
-        tend(&s, &mut r, &m, &[]);
-        assert!(r.targets[0].done, "given back, {limited}");
+        assert_eq!(r.targets[0].done, done);
     }
+    // Yours at Peace.
+    let (mut s, mut r, m) = run(&[take(Aim::Nearest, 1, Terms::Keep)]);
+    set_war(&mut s, P1, None);
+    s.cities.get_mut(&f.near).unwrap().occupied_from = None;
+    tend(&s, &mut r, &m, &[]);
+    assert!(r.targets[0].done, "kept");
+    // Its owner's again at Peace.
+    let (mut s, mut r, m) = run(&[take(Aim::Nearest, 1, Terms::Return)]);
+    set_war(&mut s, P1, None);
+    let c = s.cities.get_mut(&f.near).unwrap();
+    (c.owner, c.occupied_from) = (P1, None);
+    tend(&s, &mut r, &m, &[]);
+    assert!(r.targets[0].done, "given back");
+}
+
+/// In every people's tree: an occupied city counts at once where the mission only takes it, after
+/// its turns where it holds it, and never before Peace where it asks for more.
+#[test]
+fn an_occupied_city_counts_only_for_taking_and_holding_in_every_tree() {
+    let mut seen = [0; 3];
+    for faction in Faction::ALL {
+        for slot in Slot::all() {
+            let deeds = slot.mission(faction).deeds;
+            let Some(&deed) = deeds.iter().find(|d| matches!(d, Deed::Take { .. })) else {
+                continue;
+            };
+            let Deed::Take { aim, cities, terms } = deed else {
+                unreachable!()
+            };
+            let mut f = field();
+            if aim == Aim::Lost {
+                for c in [f.near, f.far] {
+                    f.s.cities.get_mut(&c).unwrap().founder = P0;
+                }
+            }
+            let (mut r, m) = began(&f, &[deed]);
+            let mut s = f.s.clone();
+            let falls: Vec<Event> = [f.near, f.far][..cities as usize]
+                .iter()
+                .map(|c| seize(&mut s, *c))
+                .collect();
+            tend(&s, &mut r, &m, &falls);
+            for turn in 1..=6 {
+                let done = r.targets.iter().filter(|t| t.done).count() == cities as usize;
+                let counts = match terms {
+                    Terms::Taken => true,
+                    Terms::Hold(n) => turn >= n,
+                    Terms::Keep | Terms::Return | Terms::Triumph => false,
+                };
+                assert_eq!(done, counts, "{faction:?} {deed:?}, turn {turn}");
+                s.turn += 1;
+                tend(&s, &mut r, &m, &[]);
+            }
+            seen[match terms {
+                Terms::Taken => 0,
+                Terms::Hold(_) => 1,
+                _ => 2,
+            }] += 1;
+        }
+    }
+    assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
 }
 
 /// Military units on every land side of `city`.
@@ -372,7 +414,6 @@ fn a_ring_belongs_to_one_city() {
 #[test]
 fn a_triumph_brings_the_victor_home() {
     let mut f = field();
-    f.s.setup.rule_experiments.limited_wars = true;
     let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Triumph)]);
     let pos = f.s.cities[&f.near].pos;
     let victor = crate::game::spawn_unit(&mut f.s, P0, UnitKind::Spearman, pos);
@@ -393,7 +434,6 @@ fn a_triumph_brings_the_victor_home() {
 #[test]
 fn a_lost_city_freed_by_others_does_not_count() {
     let mut f = field();
-    f.s.setup.rule_experiments.limited_wars = true;
     let home = found(&mut f.s, P0, at(16, 4));
     let c = f.s.cities.get_mut(&home).unwrap();
     (c.owner, c.occupied_from) = (P1, Some(P0));
@@ -486,38 +526,35 @@ fn a_rival_sees_the_name_and_nothing_more() {
     assert_eq!(see(&f.s, P1).len(), 1);
 }
 
-/// Taking Constantinople meets a mission that asks to keep it, the same turn in Limited wars too.
+/// Taking Constantinople meets a mission that asks to keep it, the same turn.
 /// A named town that turns barbarian is gone.
 #[test]
 fn the_fall_of_constantinople_settles_the_cities_a_mission_names() {
-    for limited in [false, true] {
-        let mut f = field();
-        f.s.setup.rule_experiments.limited_wars = limited;
-        f.s.players[1].faction = Faction::Byzantium;
-        for (id, capital) in [(f.far, true), (f.near, false)] {
-            let c = f.s.cities.get_mut(&id).unwrap();
-            // A later capital: to keep, a first one is named only when asked for.
-            (c.is_capital, c.original_capital) = (capital, false);
-        }
-        // Nobody is left to take it back at Peace, so no mission asks for that in Limited wars.
-        let (r, _) = hand_made(&f.s, f.town, &[take(Aim::Nearest, 1, Terms::Return)]);
-        assert_eq!(names(&r).contains(&f.far), !limited);
-
-        let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Keep)]);
-        assert_eq!(names(&r), [f.near, f.far]);
-        f.s.cities.get_mut(&f.far).unwrap().hp = 0;
-        let gate = f.s.cities[&f.far].pos;
-        let unit = crate::game::spawn_unit(&mut f.s, P0, UnitKind::Spearman, gate.neighbor(3));
-        f.s.units.get_mut(&unit).unwrap().goto = Some(gate);
-        let (mut next, events) = crate::resolve_turn(&f.s, &BTreeMap::new());
-        // Missions are judged before the turn number moves on.
-        next.turn = f.s.turn;
-        assert!(!next.player(P1).alive, "limited {limited}");
-        let news = tend(&next, &mut r, &m, &events);
-        assert_eq!(names(&r), [f.far], "limited {limited}");
-        assert!(r.targets[0].done, "limited {limited}");
-        let gone: Vec<_> = news.into_iter().filter_map(|n| n.old).collect();
-        assert_eq!(gone.len(), 1);
-        assert_eq!(gone[0].1, targets::Retarget::Gone);
+    let mut f = field();
+    f.s.players[1].faction = Faction::Byzantium;
+    for (id, capital) in [(f.far, true), (f.near, false)] {
+        let c = f.s.cities.get_mut(&id).unwrap();
+        // A later capital: to keep, a first one is named only when asked for.
+        (c.is_capital, c.original_capital) = (capital, false);
     }
+    // Nobody is left to take it back at Peace, so no mission asks for that.
+    let (r, _) = hand_made(&f.s, f.town, &[take(Aim::Nearest, 1, Terms::Return)]);
+    assert!(!names(&r).contains(&f.far));
+
+    let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Keep)]);
+    assert_eq!(names(&r), [f.near, f.far]);
+    f.s.cities.get_mut(&f.far).unwrap().hp = 0;
+    let gate = f.s.cities[&f.far].pos;
+    let unit = crate::game::spawn_unit(&mut f.s, P0, UnitKind::Spearman, gate.neighbor(3));
+    f.s.units.get_mut(&unit).unwrap().goto = Some(gate);
+    let (mut next, events) = crate::resolve_turn(&f.s, &BTreeMap::new());
+    // Missions are judged before the turn number moves on.
+    next.turn = f.s.turn;
+    assert!(!next.player(P1).alive);
+    let news = tend(&next, &mut r, &m, &events);
+    assert_eq!(names(&r), [f.far]);
+    assert!(r.targets[0].done);
+    let gone: Vec<_> = news.into_iter().filter_map(|n| n.old).collect();
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].1, targets::Retarget::Gone);
 }

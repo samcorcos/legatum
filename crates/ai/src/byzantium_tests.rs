@@ -362,7 +362,6 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
     let opt = |item: ProductionItem, cost: i32, turns: i32| ProductionOption {
         fertilizer_food: None,
         fertilizer_farms: Vec::new(),
-        plant_machines_after: None,
         item,
         cost,
         production_stored: 0,
@@ -458,7 +457,6 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
     let opt = |item: ProductionItem, cost: i32, turns: i32| ProductionOption {
         fertilizer_food: None,
         fertilizer_farms: Vec::new(),
-        plant_machines_after: None,
         item,
         cost,
         production_stored: 0,
@@ -561,10 +559,6 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
             record: Default::default(),
             upgrade_cost: None,
             upgrade_options: Vec::new(),
-            unsupplied: None,
-            also_unsupplied: None,
-            unsupplied_manufactured: None,
-            unsupplied_steel: false,
             resting_heal: Default::default(),
         })
         .collect();

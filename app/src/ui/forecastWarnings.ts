@@ -19,6 +19,7 @@ import { isOccupied } from '../limitedWars';
 import { runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
+import { shortKind } from '../stockpile';
 
 export { productionStallText };
 
@@ -52,7 +53,7 @@ export function occupationLockWarning(view: PlayerView, mover: UnitView | undefi
   return `${entering ? 'Ending here: your' : 'Your'} ${name} stays as ${city.name}'s garrison until Peace.`;
 }
 
-/** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
+/** A captured city is still its owner's until Peace, so only a Celtic sack eliminates an empire, and only if it owns no other city, occupied or not (core `CityView::last_city`). Its army then turns barbarian rebel (rules 134). */
 export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
   if (!city || city.owner === view.me) return null;
   // Byzantium's capital ends the empire whatever else it holds (core `buy_city::collapse`).
@@ -61,20 +62,17 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined): s
     const empire = unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : withThe(ownerName(view, city.owner));
     const held = view.cities.filter((c) => c.occupied_from === city.owner && c.owner !== city.owner);
     const mine = held.filter((c) => c.owner === view.me).length;
-    // Limited wars: the city goes back if its new garrison falls this turn, and then nothing else happens.
-    const falls = view.diplomacy?.limited ? `Hold ${city.name} to the end of this turn and ${empire} ${verbFor(empire, 'fall')}` : `Taking ${city.name} eliminates ${empire}`;
+    // The city goes back if its new garrison falls this turn, and then nothing else happens.
+    const falls = `Hold ${city.name} to the end of this turn and ${empire} ${verbFor(empire, 'fall')}`;
     const keep = celticSack(view, city, view.me) ? '' : `You keep it${mine ? ` and the ${mine === 1 ? 'city' : `${mine} cities`} you occupy` : ''}`;
     const others = held.length > mine ? ' Other armies keep the cities they hold.' : '';
     const rest = townsTurn(fall, barbariansSpareMe(view));
     return `${falls}. ${[keep, rest].filter(Boolean).join(', but ')}${keep || rest ? '.' : ''}${others}`.trim();
   }
-  // Limited wars: a captured city is still its owner's, so only a Celtic sack takes a last one, and an empire lives while it owns any city.
-  if (view.diplomacy?.limited && (!celticSack(view, city, view.me) || city.occupied_from != null
-    || view.cities.some((c) => c.id !== city.id && (c.occupied_from ?? c.owner) === city.owner))) return null;
-  const owner = view.players.find((p) => p.id === city.owner);
-  if (!owner || owner.cities !== 1) return null;
+  if (!city.last_city || !celticSack(view, city, view.me)) return null;
+  const fallen = city.occupied_from ?? city.owner;
   const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
-  return `Taking ${city.name} eliminates ${unmetPlayer(view, owner.id) ? UNKNOWN_EMPIRE : withThe(ownerName(view, owner.id))}. Their army ${fate}.`;
+  return `Taking ${city.name} eliminates ${unmetPlayer(view, fallen) ? UNKNOWN_EMPIRE : withThe(ownerName(view, fallen))}. Their army ${fate}.`;
 }
 
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
@@ -132,8 +130,7 @@ export function guardLine(view: PlayerView, unit: UnitView): string | null {
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const by = ownerName(view, unit.occupation_lock);
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`
-    + (view.diplomacy?.limited ? ' In Limited Wars (Beta), replace a fallen garrison by the end of movement or lose the city.' : '');
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband. If it falls, replace it by the end of movement or lose the city.`;
 }
 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */
@@ -489,8 +486,7 @@ export function waitingTag(detail: CityDetail): string | null {
   if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built"
     : head.kind === 'Unit' && isAircraft(head.unit) ? 'waiting for a hangar slot' : 'waiting for room to appear';
   if (/^Needs a working Factory\b/.test(block.why)) return 'waiting for a working Factory';
-  const match = /^(?:Needs \d+ (\w+)|Needs (\w+)|No (\w+) to spare)/.exec(block.why);
-  const resource = match?.[1] ?? match?.[2] ?? match?.[3];
+  const resource = shortKind(block.why);
   return resource ? `waiting for ${resource}` : 'waiting';
 }
 

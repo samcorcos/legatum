@@ -58,7 +58,7 @@ Legend: **P** = run freely in parallel · **C** = coordinate shared boundary · 
 When the maintainer asks *"I have a lot of tokens available, what loops can I run?"* (or similar), **do not guess from memory**. Inspect live repository state first, then answer in plain English with concrete outcomes and a recommended parallel batch:
 
 1. **Check live state (run in parallel):**
-   - Open PRs and active `lane:*` / `claimed:*` labels (`gh pr list --state open`, checking especially whether a `lane:core` rules batch is currently landing).
+   - Open PRs and active `lane:*` / `claimed:*` labels (`gh pr list --state open`, and claimed issues with the files their ownership comments name, checking especially whether a `lane:core` rules batch is currently landing).
    - Recent `origin/master` commits (`git log -n 20 --oneline origin/master`) to see what just changed in rules, AI, UI, art, or perf.
    - Open high-priority issues and seed tickets (e.g. `Hard AI`, `Performance`, `lane:ui`, `needs-design-review`, and Loop 1 feeder tickets).
    - Current ledgers and status docs: [`docs/status/state-of-the-ai.md`](../../status/state-of-the-ai.md), [`docs/status/faction-ratchet-ledger.md`](../../status/faction-ratchet-ledger.md), [`docs/status/perf-surface.md`](../../status/perf-surface.md), and any `docs/status/ui-audit/` entries.
@@ -68,6 +68,10 @@ When the maintainer asks *"I have a lot of tokens available, what loops can I ru
    - **Which loops are highest value right now** based on what is actually stale, newly shipped, or bottlenecked in the codebase.
    - **Which loops to hold or sequence** right now (for example, holding heavy Loop 2/3 AI confirmation runs while a `lane:core` rules batch is mid-merge, or separating Loop 6 GPU timings from Loop 5 renders).
    - **A concrete parallel batch** ready to launch immediately on approval.
+
+## Keeping a long task moving
+
+The lead of a long task with many parts ("keep working until...", "handle all the tickets") sets one hourly timer in its own thread and follows [check-in.md](check-in.md) on each run (maintainer, 2026-12-30). So does the lead of a running loop whose file says nothing about how it wakes up. A loop file with its own stub, schedule, reporting limit or pause rule wins, and an existing timer is reused.
 
 ## Prompt and scheduler rules
 
@@ -85,4 +89,4 @@ When the maintainer asks *"I have a lot of tokens available, what loops can I ru
 
 ## Retired review heartbeats
 
-Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28).
+Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a commit or RFC is ready, before a new PR opens; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28). The hourly [check-in](check-in.md) is different: it moves a thread's own task forward and does not look for other agents' work to review.

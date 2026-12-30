@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,8 +16,54 @@ import human_bench as hb
 
 
 class FixtureInputs(unittest.TestCase):
-    def test_cross_build_checkpoints_use_temporary_numeric_positions(self):
+    manifest = {"checkpoints": [{"path": "scenarios/opening-race.json"}]}
+
+    def run_arm(self, binary, out):
+        hb._run_checkpoints_arm(Path(binary), out, self.manifest, runs=1, threads=1, ai_params=None)
+
+    def test_each_simulator_expands_the_same_fixture(self):
+        for candidate in (207, 208, 212):
+            versions = {"base": 207, "cand": candidate}
+            loaded = []
+
+            def simulate(cmd, **kwargs):
+                if cmd[2] == "--help":
+                    self.assertEqual(kwargs["stderr"], subprocess.STDOUT)
+                    return subprocess.CompletedProcess(cmd, 1, stdout="Usage: scenario [OPTIONS]\n  --fixture")
+                self.assertTrue(kwargs["check"])
+                self.assertIn("--fixture", cmd)
+                doc = json.loads(Path(cmd[2]).read_text())
+                from scenario import state_save_version
+                marker = state_save_version(doc["state"], versions[cmd[0]])
+                self.assertEqual(marker, "current")
+                doc["state"]["data"] = json.loads(doc["state"]["data"])
+                loaded.append(doc)
+
+            with (
+                self.subTest(candidate=candidate),
+                tempfile.TemporaryDirectory() as tmp,
+                mock.patch.object(hb.subprocess, "run", side_effect=simulate),
+            ):
+                for binary in versions:
+                    self.run_arm(binary, Path(tmp) / binary)
+                self.assertEqual([d["state"]["data"].pop("save_version") for d in loaded], [207, candidate])
+                self.assertEqual(loaded[0], loaded[1])
+
+    def test_incompatible_state_aborts_without_retry(self):
+        help_result = subprocess.CompletedProcess([], 1, stdout="Usage: scenario --fixture")
+        error = subprocess.CalledProcessError(1, ["sim", "scenario"], stderr="invalid saved game")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            hb.subprocess, "run", side_effect=[help_result, error]
+        ) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.run_arm("sim", Path(tmp))
+            self.assertTrue(run.call_args.kwargs["check"])
+            self.assertEqual(run.call_count, 2)
+
+    def test_legacy_simulator_uses_temporary_numeric_position(self):
         def read_position(cmd, **kwargs):
+            if cmd[2] == "--help":
+                return subprocess.CompletedProcess(cmd, 1, stdout="Usage: scenario --runs")
             self.assertNotIn("--fixture", cmd)
             position = Path(cmd[2])
             self.assertNotEqual(position, hb.REPO_ROOT / "scenarios/opening-race.json")
@@ -24,11 +71,10 @@ class FixtureInputs(unittest.TestCase):
             self.assertEqual(data["encoding"], "json")
             self.assertIsInstance(json.loads(data["data"])["save_version"], int)
 
-        manifest = {"checkpoints": [{"path": "scenarios/opening-race.json"}]}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(hb, "subprocess") as process:
             process.run.side_effect = read_position
-            hb._run_checkpoints_arm(Path("sim"), Path(tmp), manifest, runs=1, threads=1, ai_params=None)
-            process.run.assert_called_once()
+            self.run_arm("sim", Path(tmp))
+            self.assertEqual(process.run.call_count, 2)
 
 
 def make_proxy_game(

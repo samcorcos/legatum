@@ -93,10 +93,10 @@ fn nameable(state: &GameState, p: PlayerId, c: &City, aim: Aim) -> bool {
         && !credited_now(state, p, c.id, of)
 }
 
-/// Whether a Peace could still give `c` back. In Limited wars taking Constantinople ends Byzantium,
-/// so nobody is left to have it (`buy_city::collapse`).
+/// Whether a Peace could still give `c` back. Taking Constantinople ends Byzantium, so
+/// nobody is left to have it (`buy_city::collapse`).
 fn returnable(state: &GameState, c: &City) -> bool {
-    !(crate::limited_wars::enabled(state) && crate::buy_city::falls_with(state, c))
+    !crate::buy_city::falls_with(state, c)
 }
 
 /// Whether a finished `Take` was already credited with `city` in the War `p` fights with `of` now.
@@ -414,8 +414,7 @@ fn judge(
         Terms::Return => {
             if !foe(state) {
                 let back = of == t.owner && c.owner == t.owner;
-                // Without Limited wars a Peace returns nothing, so the Peace is enough.
-                if back || !crate::limited_wars::enabled(state) {
+                if back {
                     t.done = true;
                 } else if of == p {
                     return Turn::Replace(t, Retarget::Changed);

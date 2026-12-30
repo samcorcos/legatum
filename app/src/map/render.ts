@@ -62,7 +62,7 @@ import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from 
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
 import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxShot, type FxUnitMotion, type Pt } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
-import { drawTableFx, groundUnder } from './combatFxTable';
+import { drawTableFx, drawWheelDust, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
 import { drawWaterGlints, embarkedSwellOffset, hasIdleWater, idleBoxes, type IdleView } from './idleLife';
@@ -81,7 +81,7 @@ import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
-import { contactPlace } from './unitPoses';
+import { contactPlace, type Poses } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
 import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
@@ -215,6 +215,8 @@ export interface RenderInput {
   hostBusy?: boolean;
   /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
   modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number }>;
+  /** What machines on the move raise behind them (`Poses`). */
+  dust?: Poses['dust'];
   /** The same for the units that have no solid piece there: they stand as their paintings. */
   paintedUnits?: ReadonlyMap<number, { x: number; y: number }>;
   /** How the aircraft of the fight on screen are drawn, by their numbers in `airFlights.ts` (3D only). */
@@ -337,6 +339,8 @@ export interface RenderInput {
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
   fx?: { plan: CombatPlan; t: number; previousT?: number } | null;
+  /** The fight that has played to its end, not one that was skipped or replaced before. */
+  ended?: CombatPlan | null;
   /** Idle life (idleLife.ts): glints on the water, at `time`. */
   idle?: boolean;
   /** Payoff moments (momentFx.ts) at `t` ms, and what the map holds back for them. */
@@ -1300,6 +1304,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ? { sel: ownSel, selFaction: factionOf.get(ownSel.owner), targets: new Set(attackableEnemies(view, ownSel, () => reachOf(view, ownSel)).map((t) => t.id)), neutralBarbarians: neutralBarbarianCue(view, BARBARIAN) }
     : null;
   if (inp.march?.size && !far && !table) drawMarchDust(ctx, inp.march, (p) => worldToScreen(cam, w, h, p.x, p.y), tw, z, dpr);
+  if (table && !far && inp.dust?.length) drawWheelDust(ctx, inp.dust, (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, dpr);
   let spriteIdleVisible = false;
   // On the table each unit has a badge of its own to click, whatever stands in front of it.
   const unitHits: { id: number; hex: Hex; rect: Rect }[] = [];
@@ -1340,10 +1345,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), top = badge.y - r * 0.5, box = standardBox(r, pieceRank(u, faction));
         // The era, under the base of the one unit the player looks at, clear of its rim.
         if (focused && u.military && !far) drawEraPlaque(ctx, unitEra(u.kind as UnitKind), foot.x, front.y + plaqueHeight(tw) / 2 + 4, tw, FONTS[look].display);
-        // An order it has is quiet. Red is only for one that will fail, a unit that will be lost, and one short of supply.
+        // An order it has is quiet. Red is only for one that will fail, and a unit that will be lost.
         const order = target ? null
           : mark ? { icon: MARK_ICON[mark], alarm: mark === 'invalid' || mark === 'disband' }
-          : mine && (doomed || u.unsupplied) ? { icon: 'ui-alert', alarm: true }
+          : mine && doomed ? { icon: 'ui-alert', alarm: true }
           : mine && u.standing_order ? { icon: u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep', alarm: false }
           : mine && u.goto ? { icon: 'mark-move', alarm: false }
           : (mine || focused) && u.fortify > 0 ? { icon: 'fortify', alarm: false } : null;
@@ -2910,8 +2915,6 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   if (mark) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, MARK_ICON[mark]);
   // A unit walled-city fire destroys before anyone moves wears a red alert mark so it reads on the map without opening the card (#1632 item 15).
   else if (mine && doomed) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
-  // An idle unit (short of a strategic resource) wears the alert mark until its supply returns; a pending order's badge takes the spot first.
-  else if (mine && u.unsupplied) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
   else if (mine && u.standing_order) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep');
   else if (mine && u.goto) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, 'mark-move');
 }

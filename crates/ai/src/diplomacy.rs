@@ -1266,7 +1266,7 @@ impl Planner<'_> {
                 {
                     budget.commit();
                 }
-                // Gold, GPT, and strategic supply we agreed to pay are not spent or re-committed this turn.
+                // Gold, GPT, and materials we agreed to pay are not spent or re-committed this turn.
                 if matches!(order, Order::RespondToProposal { accept: true, .. }) {
                     let pays_us = if p.from == other { p.gold } else { -p.gold };
                     self.gold_left -= (-pays_us).max(0);
@@ -1438,26 +1438,24 @@ impl Planner<'_> {
             })
             .map(|p| v.diplomacy.counterparty(p, v.team))
             .collect();
-        if v.diplomacy.limited.is_some() {
-            for &enemy in &wars {
-                if handled.contains(&enemy) && !self.can_impose(enemy) {
-                    continue;
+        for &enemy in &wars {
+            if handled.contains(&enemy) && !self.can_impose(enemy) {
+                continue;
+            }
+            if let Some(order) = self.settlement_offer(enemy) {
+                if let Order::ProposeSettlement { cities, impose, .. } = &order {
+                    self.note_offered(enemy, cities, *impose);
                 }
-                if let Some(order) = self.settlement_offer(enemy) {
-                    if let Order::ProposeSettlement { cities, impose, .. } = &order {
-                        self.note_offered(enemy, cities, *impose);
-                    }
-                    decisions.push(order);
-                    handled.insert(enemy);
-                } else if v.cities.iter().any(|c| {
-                    c.occupied_from.is_some_and(|legal| {
-                        [(v.team, enemy), (enemy, v.team)]
-                            .contains(&(v.team_of(c.owner), v.team_of(legal)))
-                    })
-                }) {
-                    // An ordinary Peace would give every city back.
-                    handled.insert(enemy);
-                }
+                decisions.push(order);
+                handled.insert(enemy);
+            } else if v.cities.iter().any(|c| {
+                c.occupied_from.is_some_and(|legal| {
+                    [(v.team, enemy), (enemy, v.team)]
+                        .contains(&(v.team_of(c.owner), v.team_of(legal)))
+                })
+            }) {
+                // An ordinary Peace would give every city back.
+                handled.insert(enemy);
             }
         }
         let mut offers = Vec::new();
@@ -6563,10 +6561,6 @@ mod multifront_tests {
             record: Default::default(),
             upgrade_cost: None,
             upgrade_options: Vec::new(),
-            unsupplied: None,
-            unsupplied_manufactured: None,
-            also_unsupplied: None,
-            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         assert!(

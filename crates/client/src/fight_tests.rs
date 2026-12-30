@@ -203,29 +203,129 @@ fn a_shot_takes_no_counterattack() {
     assert_eq!(you.hp, you.after);
 }
 
-/// Mid-sentence, a people takes "the" (#2883).
+/// A captured city is still its owner's, so only the Celts' sack takes a last one. Mid-sentence, a
+/// people takes "the" (#2883).
 #[test]
-fn taking_a_last_city_names_the_people_it_eliminates() {
-    let mut s = game_with(
-        &[0, 1],
-        &[Faction::Switzerland, Faction::Mongols],
-        RelationState::War,
-    );
-    let to = hex(7, 5);
-    let town = city(&mut s, 1, to);
-    s.cities.get_mut(&town).unwrap().hp = 1;
-    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+fn only_a_sack_of_the_last_city_eliminates_a_people() {
+    let last_city = |attacker| {
+        let mut s = game_with(&[0, 1], &[attacker, Faction::Mongols], RelationState::War);
+        let to = hex(7, 5);
+        let town = city(&mut s, 1, to);
+        let c = s.cities.get_mut(&town).unwrap();
+        (c.hp, c.original_capital) = (1, false);
+        let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+        (s, soldier, to, town)
+    };
+    let (s, soldier, to, _) = last_city(Faction::Celts);
     let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
     let warn = note(&c, "last-city").expect("the last city's warning");
     assert!(warn.contains(" eliminates the Mongols. "), "{warn}");
 
-    // Limited wars: they still own it, and a capital scores only once a Peace keeps it.
-    s.setup.rule_experiments.limited_wars = true;
+    // A capital scores only once a Peace keeps it.
+    let (mut s, soldier, to, town) = last_city(Faction::Switzerland);
     s.cities.get_mut(&town).unwrap().original_capital = true;
     let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
     assert!(note(&c, "last-city").is_none());
     let vp = note(&c, "capital-vp").expect("a capital's point");
     assert!(vp.starts_with("+1 VP if you keep "), "{vp}");
+}
+
+/// A city you free goes back to its owner: no point and no upkeep for you.
+#[test]
+fn a_city_you_free_for_another_empire_brings_no_point_and_no_upkeep() {
+    let lines = |friend: bool| {
+        let factions = [Faction::Switzerland, Faction::Mongols, Faction::Rome];
+        let mut s = game_with(&[0, 1, 2], &factions, RelationState::War);
+        // Past the free ones, so one more costs Gold.
+        for (col, row) in [(1, 1), (1, 4), (1, 8), (4, 1), (4, 8), (10, 1)] {
+            city(&mut s, 0, hex(col, row));
+        }
+        if friend {
+            let relations = &mut s.diplomacy.as_mut().unwrap().relations;
+            let r = relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(0), TeamId(1)));
+            r.unwrap().state = RelationState::Peace;
+        }
+        let to = hex(7, 5);
+        let town = city(&mut s, 1, to);
+        let c = s.cities.get_mut(&town).unwrap();
+        (c.hp, c.owner, c.occupied_from) = (1, PlayerId(2), Some(PlayerId(1)));
+        // Outside its owner's borders, which are closed at Peace.
+        s.map.get_mut(to.neighbor(3)).unwrap().owner = None;
+        let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+        let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
+        ["capital-vp", "upkeep"].map(|key| note(&c, key).is_some())
+    };
+    assert_eq!(
+        lines(false),
+        [true, true],
+        "at War with its owner you may keep it"
+    );
+    assert_eq!(lines(true), [false, false]);
+}
+
+/// Retaking a city that is still yours by law brings its point and its upkeep back this turn.
+#[test]
+fn a_city_you_retake_brings_its_point_and_upkeep_back_at_once() {
+    let factions = [Faction::Switzerland, Faction::Mongols, Faction::Rome];
+    let mut s = game_with(&[0, 1, 2], &factions, RelationState::War);
+    for (col, row) in [(1, 1), (1, 4), (1, 8), (4, 1), (4, 8), (10, 1)] {
+        city(&mut s, 0, hex(col, row));
+    }
+    let to = hex(7, 5);
+    let town = city(&mut s, 1, to);
+    let c = s.cities.get_mut(&town).unwrap();
+    // The Mongols' capital, yours by an earlier Peace, in Roman hands.
+    (c.hp, c.owner, c.occupied_from) = (0, PlayerId(2), Some(PlayerId(0)));
+    let name = c.name.clone();
+    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+    let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
+    assert_eq!(
+        note(&c, "capital-vp"),
+        Some(format!("+1 VP if you retake {name}"))
+    );
+    let upkeep = note(&c, "upkeep").expect("its upkeep");
+    assert!(upkeep.starts_with("Upkeep rises "), "{upkeep}");
+    // As the game does.
+    let step = legatum_core::Order::MoveUnit { unit: soldier, to };
+    let orders = [(PlayerId(0), vec![step])].into_iter().collect();
+    let (after, _) = legatum_core::rules::resolve_turn(&s, &orders);
+    let c = &after.cities[&town];
+    assert_eq!((c.owner, c.occupied_from), (PlayerId(0), None));
+    assert_eq!(
+        legatum_core::scoring::capitals_held(&after, PlayerId(0)).len(),
+        1
+    );
+}
+
+/// The city's owner by law is who falls, whoever's army holds it, and only if it is their last.
+#[test]
+fn sacking_an_occupied_last_city_eliminates_its_rightful_owner() {
+    // The Mongols' town is held by Rome; the Mongols' army holds a Roman town, or a second one of
+    // theirs is in Roman hands too.
+    let warning = |second_town_lost: bool| {
+        let factions = [Faction::Celts, Faction::Mongols, Faction::Rome];
+        let mut s = game_with(&[0, 1, 2], &factions, RelationState::War);
+        let to = hex(7, 5);
+        let town = city(&mut s, 1, to);
+        let other = city(&mut s, if second_town_lost { 1 } else { 2 }, hex(1, 8));
+        let c = s.cities.get_mut(&town).unwrap();
+        (c.hp, c.original_capital) = (1, false);
+        (c.owner, c.occupied_from) = (PlayerId(2), Some(PlayerId(1)));
+        let c = s.cities.get_mut(&other).unwrap();
+        (c.owner, c.occupied_from) = if second_town_lost {
+            (PlayerId(2), Some(PlayerId(1)))
+        } else {
+            (PlayerId(1), Some(PlayerId(2)))
+        };
+        let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+        let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
+        note(&c, "last-city")
+    };
+    let warn = warning(false).expect("the Mongols' last city");
+    assert!(warn.contains(" eliminates the Mongols. "), "{warn}");
+    assert_eq!(warning(true), None, "the Mongols still own the other one");
 }
 
 /// An ally can show you a unit of an empire you have not met. The attack's card says the plain kind, though its
@@ -281,25 +381,19 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
     };
     let name = s.cities[&capital].name.clone();
     let now = format!("+1 VP while you hold {name}");
-    let storm = format!("Taking {name} eliminates Byzantium.");
     let hold = format!("Hold {name} to the end of this turn and Byzantium falls.");
     let camps = "but 2 other cities become barbarian camps and raid you.";
     let said = |s: &GameState| read(&view_of(s.clone(), 0));
     assert_eq!(
         said(&s),
-        (format!("{storm} You keep it, {camps}"), now.clone())
+        (format!("{hold} You keep it, {camps}"), now.clone())
     );
     // Only the capital in sight.
     let mut fogged = s.clone();
     legatum_core::visibility::update_explored(&mut fogged);
     let fogged = player_view(&fogged, PlayerId(0));
     let hidden = "but 2 cities you have not seen may become barbarian camps and raid you.";
-    assert_eq!(read(&fogged).0, format!("{storm} You keep it, {hidden}"));
-    s.setup.rule_experiments.limited_wars = true;
-    assert_eq!(
-        said(&s),
-        (format!("{hold} You keep it, {camps}"), now.clone())
-    );
+    assert_eq!(read(&fogged).0, format!("{hold} You keep it, {hidden}"));
     // Every occupier keeps what it holds, even with nothing else left to fall.
     for (town, owner) in towns.iter().zip([0, 0]) {
         let c = s.cities.get_mut(town).unwrap();
@@ -316,6 +410,4 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
         s.cities.remove(&town);
     }
     assert_eq!(said(&s).0, format!("{hold} You keep it."));
-    s.setup.rule_experiments.limited_wars = false;
-    assert_eq!(said(&s).0, format!("{storm} You keep it."));
 }

@@ -65,7 +65,7 @@ pub struct Observer {
     /// Every empire that has ever held each city.
     held: BTreeSet<(CityId, PlayerId)>,
     falls: Vec<(CapitalFallRecord, Vec<Hex>)>,
-    /// Byzantine capitals taken and returned the same turn (Limited wars, #4114).
+    /// Byzantine capitals taken and returned the same turn (#4114).
     pub returns: u32,
 }
 
@@ -221,6 +221,7 @@ mod tests {
             from: captor,
             to: byz,
             at: Hex::new(5, 5),
+            by: None,
         };
         o.observe(49, &state, &[home]);
         assert_eq!((o.returns, o.finish().len()), (1, 0));

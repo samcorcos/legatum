@@ -241,6 +241,8 @@ fn scripted_orders_all_validate_and_succeed_in_a_real_game() {
             // but only the canonical proposal ID can win this pair at the boundary.
             // This is simultaneous contention, not an invalid AI order.
             .filter(|f| !f.contains("Another offer between you went first"))
+            // A Peace offer or answer names cities as they stood: one that changes hands the same turn voids it.
+            .filter(|f| !f.contains(legatum_core::limited_wars::WAR_MOVED_ON))
             // Barbarian raiders plan against the start-of-turn state: a shot at a tile whose
             // target moved or died the same turn is simultaneous contention, not an AI order.
             .filter(|f| {

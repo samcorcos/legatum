@@ -3,17 +3,17 @@
 //! The lock belongs to the city. `battle::capture_city` records the civ the city was taken from
 //! (`City::occupied_from`). A military unit inside a city its owner captured cannot leave it or
 //! shoot out of it while its owner is at war with that civ; Peace, or that civ's elimination,
-//! releases it. The unit can only fortify, heal, and defend itself. Peace or the civ's elimination
-//! also clears the record for good (`clear_released`): a later war with that civ neither locks nor
-//! freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
+//! releases it. The unit can only fortify, heal, and defend itself. Peace settles whose the city is
+//! (`limited_wars::settle`) and the civ's elimination leaves it to its captor (`clear_released`): a
+//! later war with that civ neither locks nor freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
 //! it is never in the order cycle, because nothing it could be asked is a move or attack. If it
-//! dies, a replacement can move in and becomes locked. Only in Limited Wars (Beta) does the city return after
-//! movement without a replacement. A city taken back for
-//! a friend goes home at once there too (`freed_for`). One retaken by the civ it was taken from carries no record.
+//! dies, a replacement can move in and becomes locked. Without one by the end of movement, the city
+//! returns to its legal owner. A city taken back for a friend goes home at once (`freed_for`). One
+//! retaken by the civ it was taken from carries no record.
 //!
 //! The same condition freezes the city itself (`city_freeze`): no Production progress and no
-//! purchases or hires until Peace with that civ or its elimination. Food, Gold, Science and
-//! growth are untouched (unlike capture resistance, which zeroes every yield).
+//! purchases or hires until Peace with that civ or its elimination. It pays nobody either
+//! (`limited_wars::is_occupied`).
 
 use crate::events::{Event, GuardExit};
 use crate::hex::Hex;
@@ -34,9 +34,6 @@ pub fn lock<'a>(state: &'a GameState, unit: &Unit) -> Option<(&'a City, PlayerId
 /// (for example after the fall of Constantinople or an upkeep disband). Snapshot the
 /// candidates before transfers can move civilians or emit more destruction events.
 pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<Event>) {
-    if !crate::limited_wars::enabled(state) {
-        return;
-    }
     let mut fallen = std::collections::BTreeSet::new();
     for event in events.iter() {
         if let Event::UnitDestroyed {
@@ -60,12 +57,13 @@ pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<Event>) 
     }
 }
 
-/// Whom `captor` frees `city` for by taking it (Limited wars only): the captor's teammate or ally
+/// Whom `captor` frees `city` for by taking it: the captor's teammate or ally
 /// it was taken from, alive and still at War with the holder. The resolver, forecasts and views
-/// all ask this, so it is the gate for all of #4135. A captor merely at Peace with that empire
+/// all ask this (#4135). A captor merely at Peace with that empire
 /// captures the city as before, and `limited_wars::settle` returns it at the end of the turn.
 pub fn freed_for(state: &GameState, city: &City, captor: PlayerId) -> Option<PlayerId> {
-    let home = city_freeze(state, city).filter(|_| crate::limited_wars::enabled(state))?;
+    let home =
+        city_freeze(state, city).filter(|_| crate::limited_wars::is_occupied(state, city))?;
     (captor != home && (state.same_team(captor, home) || state.allied(captor, home)))
         .then_some(home)
 }
@@ -109,18 +107,8 @@ pub(super) fn give_back(
     }
 }
 
-/// Limited wars: whether `unit` guards `city` with its owner's own soldiers. Any other empire's
-/// soldier in a city freed it (allied units can't stop in cities), so it shares the city's fights.
-pub fn garrisons(state: &GameState, city: &City, unit: &Unit) -> bool {
-    super::is_military(unit.kind)
-        && (unit.owner == city.owner || crate::limited_wars::enabled(state))
-}
-
 /// The guards: soldiers of another team standing in a city, with that city.
 fn guards(state: &GameState) -> Vec<(UnitId, CityId)> {
-    if !crate::limited_wars::enabled(state) {
-        return Vec::new();
-    }
     state
         .units
         .values()
@@ -313,9 +301,6 @@ pub(super) fn relief_blocker(
 /// Alliance is over leaves for the nearest free tile outside a city that it can enter, land first at
 /// equal distance. A Settler taken with a city never stays there: allied units can't stop in cities.
 pub(super) fn leave_foreign_cities(state: &mut GameState, events: &mut Vec<Event>) {
-    if !crate::limited_wars::enabled(state) {
-        return;
-    }
     for (guard, city) in guards(state) {
         if !state.allied(state.units[&guard].owner, state.cities[&city].owner) {
             step_out(state, guard, city, GuardExit::AllianceEnded, events);
@@ -461,7 +446,7 @@ pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
 
 /// The civ a military unit of `me` would be locked against by ending a move in `city`: its own
 /// captured city at war with the recorded civ, or a hostile city it would capture (by its legal
-/// owner in the limited wars beta, and none unless at War with that empire; none for a
+/// owner, and none unless at War with that empire; none for a
 /// city it frees or retakes, as in `battle::capture_city`, or a Byzantine capital, whose fall
 /// settles it the same turn). For the views and forecasts.
 pub fn entering_lock(state: &GameState, me: PlayerId, city: &City) -> Option<PlayerId> {

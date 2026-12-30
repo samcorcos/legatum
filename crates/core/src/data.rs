@@ -168,8 +168,8 @@ pub const SETTLER_MIN_POP: i32 = 2;
 pub const START_GOLD: i32 = 60;
 /// Fixed duration in turns for Gold-per-turn (GPT) diplomatic deal obligations.
 pub const GPT_DEAL_TURNS: u32 = 30;
-/// Fixed duration in turns for strategic resource supply lease obligations.
-pub const RESOURCE_DEAL_TURNS: u32 = 30;
+/// Fixed duration in turns for Food deals.
+pub const FOOD_DEAL_TURNS: u32 = 30;
 /// Military units per empire (not per city) with no gold upkeep. Scouts never count
 /// (`pays_upkeep`).
 pub const FREE_MILITARY_UNITS: i32 = 2;
@@ -211,9 +211,9 @@ pub const YAM_RELAY_STATION_COST: i32 = 600;
 pub const ROADWORKS_COST: i32 = 140;
 /// Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): an upgrade
 /// that makes one land military unit ignore enemy Walls when it attacks a city. Costs 0 Gold and
-/// is gated solely by 1 Iron supply (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
+/// is gated solely by its materials (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
 pub const SIEGE_BASE_GOLD: i32 = 0;
-/// Each Siege unit uses 1 Iron supply while it exists, as the Pikeman does.
+/// Siege costs Steel (Iron without Industry), once (`industry::siege_supply_kind`).
 pub const SIEGE_USES_IRON: bool = true;
 pub const ROADWORKS_RANGE: i32 = 8;
 pub const RAILWAYS_ROADWORKS_RANGE: i32 = 12;
@@ -1155,10 +1155,7 @@ pub fn tech_card_effect_list(
                 "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
                 Other,
             ),
-            (
-                "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
-                Other,
-            ),
+            ("Stealth aircraft cost Silicon instead of Oil", Other),
             ("Hangars hold 3 aircraft", Other),
         ],
         RecursiveAi => &[
@@ -1345,9 +1342,9 @@ pub fn tech_card_effects_in(
     match tech {
         TechId::SteamPower => {
             effects.push(if faction == Faction::Germany {
-                "Improved Iron deposits supply +4 Iron"
+                "Each improved Iron deposit gives 4 more Iron a turn"
             } else {
-                "Improved Iron deposits supply +2 Iron"
+                "Each improved Iron deposit gives 2 more Iron a turn"
             });
         }
         TechId::FusionPower => {
@@ -1689,6 +1686,9 @@ pub fn is_tambos_rules(off: FactionRuleSet, faction: Faction, kind: BuildingKind
         && kind == BuildingKind::Roadworks
         && !off.contains(FactionRule::IncaTambos)
 }
+
+/// Gold a turn each Mongol city earns while roads join it to another of theirs (`economy::silk_road`).
+pub const SILK_ROAD_GOLD: i32 = 1;
 
 /// Roadworks link range in hexes for `faction` (Tambos: 10 / 14 with Railways; standard: 8 / 12).
 pub fn roadworks_range_rules(off: FactionRuleSet, faction: Faction, has_railways: bool) -> i32 {

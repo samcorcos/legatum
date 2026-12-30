@@ -5,7 +5,7 @@
 import { ARC, fallTimes, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt, type ShotKind } from './combatFx';
 import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, visibleAirAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
 import { airPlanImage } from '../unitArt';
-import { MACHINES } from './unitPoses';
+import { MACHINES, type Poses } from './unitPoses';
 import type { Rect } from './compass';
 import { unitClass } from '../data';
 import type { Terrain, UnitKind } from '../types';
@@ -592,18 +592,18 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     if (c.mounted && under !== 'water') air(under, c.seed + 3, c.t - stepMs * 0.45, 800, a.x + dx * 0.25, a.y + dy * 0.25 + hp * 0.1, 7, 0.06, 0.2, 0.32, 0.12, 0.7, { x: -ux * 0.3, y: 0 });
     // The shared plan uses the era for sound and the 2D map. Here the piece can strike by hand instead.
     const age = t - c.t;
-    const defender = c.hit && !c.atCity && !c.armour && age >= 0 ? v.defender?.(c) : null;
+    const defender = c.hit && !c.atCity && age >= 0 ? v.defender?.(c) : null;
     const tip = c.guns || (c.hit && age >= 0 && age < 110) ? v.muzzle?.(c, defender ?? c.to) : null;
     if (c.guns && !tip?.strike) {
       const mouth = tip ?? { x: a.x + dx * 0.2, y: a.y + dy * 0.2 - hp * 0.45 };
       report(c.seed + 4, c.t, mouth.x, mouth.y, ux, uy, c.armour ? 1.15 : 0.7);
     }
-    // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
-    if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
-    // A town takes the hit at the same wall as a cannonball. A unit takes it on the near rim of its base.
-    const base = defender ? v.toScreen(defender) : b;
+    // Tanks hit the same spot on the stand or wall as a Field Cannon. Lighter blows kick up dirt at the base.
+    const base = defender ? v.toScreen(defender) : b, edge = c.armour ? hp / 6 : hp / 3;
     const p = c.atCity ? { x: b.x - ux * hp * 0.62, y: b.y - uy * hp * 0.62 * 0.76 }
-      : { x: base.x - ux * hp / 3, y: base.y - uy * hp / 3 };
+      : { x: base.x - ux * edge, y: base.y - uy * edge };
+    // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
+    if (c.armour) { burst(c.seed, c.t, on, p.x, p.y, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
     const fleck = c.hit && c.guns && !!tip && !tip.strike && !v.reducedMotion;
     jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: uy * 0.15 }, Math.atan2(uy, ux), fleck);
     if (!c.hit || age < 0 || age >= 110) return;
@@ -787,3 +787,18 @@ const coinSprite = () => cachedSprite('table-coin', (g) => {
   g.strokeStyle = 'rgba(94,66,20,0.55)'; g.lineWidth = 5;
   g.beginPath(); g.arc(48, 48, 35, 0, Math.PI * 2); g.stroke();
 });
+
+/** The dust behind a machine: one low cloud with a lit top and a dark foot, made of soft puffs that lie so close that none can be told from the next. */
+export function drawWheelDust(ctx: CanvasRenderingContext2D, dust: Poses['dust'], to: (p: Pt) => Pt, hexPx: number, dpr: number) {
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const { x, y, big, k, seed, land } of dust) {
+    const on = groundUnder(land), tone = on === 'earth' || on === 'sand' ? 'sunlit' : on, [light, body, dark] = AIR[tone];
+    const puff = cachedSprite(`table-dust-${tone}`, (g) => { washDab(g, 48, 60, 46, 34, dark, 0.55); washDab(g, 47, 46, 42, 38, body, 0.8); washDab(g, 40, 36, 28, 22, light, 0.6); });
+    if (!puff) break;
+    const at = to({ x, y }), e = easeOut(k), r = hexPx * (0.2 + 0.32 * e * (0.5 + rnd(seed, 1))) * (0.75 + 0.25 * big), aside = hexPx * 0.09 * (rnd(seed, 2) - 0.5);
+    ctx.globalAlpha = 0.8 * Math.min(1, 0.4 + k * 5) * (1 - k) ** 1.5 * (0.75 + 0.25 * rnd(seed, 3));
+    ctx.drawImage(puff, at.x - r * 1.25, at.y + aside - r * 0.75 - hexPx * 0.12 * e, r * 2.5, r * 1.4);
+  }
+  ctx.restore();
+}

@@ -1437,7 +1437,7 @@ pub fn raise_uprising(state: &mut GameState, city: CityId, count: usize) -> Vec<
 /// A defeated empire's army turns rebel (rules 134): when `p` loses its last city, each of its
 /// military units (Scouts excepted) standing on open land passes to the barbarians where it
 /// stands, keeping its kind, HP, experience, promotions and name, with its orders cleared. Each
-/// rebel rises against the nearest city taken from `p` (`City::occupied_from`; ties by city id),
+/// rebel rises against the nearest city `p` founded and another empire now owns (ties by city id),
 /// so it raids that city like an uprising (`raise_uprising`) until the city falls, is looted or
 /// the uprising is spent (`uprising_spent`), then joins a camp like any homeless barbarian. A city held by
 /// the Celts is never a target (barbarians spare them); with no target a rebel joins the nearest
@@ -1450,7 +1450,7 @@ pub fn raise_rebels(state: &mut GameState, p: PlayerId) -> Vec<UnitId> {
     let targets: Vec<(CityId, Hex)> = state
         .cities
         .values()
-        .filter(|c| c.occupied_from == Some(p) && !spares(state, c.owner))
+        .filter(|c| c.founder == p && c.owner != p && !spares(state, c.owner))
         .map(|c| (c.id, c.pos))
         .collect();
     let mut rebels: Vec<UnitId> = state

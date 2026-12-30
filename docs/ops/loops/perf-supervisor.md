@@ -56,7 +56,7 @@ First check the finish line: if every target budget in `docs/ops/loops/perf-supe
 
 When a budget is missed or a clear real-player hotspot exists:
 - Pick the single biggest measurable win, reproducing the real-player hotspot from its tape or a matched benchmark before editing code.
-- Open at most one or two small behavior-identical PRs (identical simulation hashes, pixel diff within repeat noise, no AI weakening), verify with interleaved before/after runs exceeding ~5% noise, run repository gates (`tools/gates/check.py --checks-only`), and immediately dispatch an independent model family via T3 `delegate_task` (`role: "review"`) for peer review. Never merge your own family's PR.
+- Open at most one or two small behavior-identical PRs (identical simulation hashes, pixel diff within repeat noise, no AI weakening), verify with interleaved before/after runs exceeding ~5% noise, run repository gates (`tools/gates/check.py --checks-only`), and get each commit through [review before the pull request](../multi-agent.md#review-before-the-pull-request) by a different model family first. Never merge your own family's PR.
 - Stop and pause active optimization after 5 consecutive non-winning candidates or 7 days without a confirmed gain.
 - Clean up scratch files and temporary build output. Post one short plain-English reply with what changed, by how much, budget status, and the next target (numbered if the maintainer must decide).
 ```

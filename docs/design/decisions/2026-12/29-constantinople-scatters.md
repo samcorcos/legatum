@@ -4,13 +4,13 @@ User, 29 December 2026: "It's too much of a game flipper to capture Constantinop
 
 He confirmed option A of issue 4123, his own suggestion, the same day: "let's go ahead and do this in every game and make sure you update the description in the player card as well and any other documentation that's required."
 
-**Decided, in every game, not only Limited wars:** the conqueror keeps Constantinople and the Byzantine cities already in its hands. Every other Byzantine city becomes a barbarian camp and sends a raid at the conqueror. It replaces "taking the capital takes every Byzantine city" (2026-11-07, rules 66).
+**Decided, in every game:** the conqueror keeps Constantinople and the Byzantine cities already in its hands. Every other Byzantine city becomes a barbarian camp and sends a raid at the conqueror. It replaces "taking the capital takes every Byzantine city" (2026-11-07, rules 66).
 
 - Byzantium still falls the same turn, even with a living teammate, and founding a city that turn does not save it. Losing the capital stays the price of Buy a city.
 - Each camp sends one ordinary raid (3 units, the town's garrison first) at the conqueror's nearest city. The issue proposed one raider per 2 population; the design review asked for the ordinary raid. It is a rule players already know, and it needs no number of its own.
 - Every army keeps the towns it holds when the capital falls, and a town entered the same turn counts as held. The fall resolves after all movement, so the order of unit ids decides nothing.
 - Another people's first capital can't be destroyed (#2044): it goes back to that people, or to the conqueror if that people is gone.
-- Limited wars: nobody is left to sign a Peace, so each army owns what it occupies at once, at the ordinary conquest points. This is an exception to "an empire lives while it owns a city". A lost town is nobody's conquest.
+- Nobody is left to sign a Peace, so each army owns what it occupies at once, at the ordinary conquest points. This is an exception to "an empire lives while it owns a city". A lost town is nobody's conquest.
 - One rule decides who falls: who holds the capital once every army has moved.
   - If Byzantium or its permanent teammate holds it, the city is its capital again and it does not fall. A diplomatic Alliance is not a team.
   - If an enemy holds it, that enemy is the conqueror. If the enemy is a Byzantium that also falls that turn, its own conqueror takes its place. If that is a teammate of the first Byzantium, the capital goes home instead: nobody destroys or raids a partner.

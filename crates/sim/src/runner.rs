@@ -645,9 +645,7 @@ fn observe_events(
             }
         }
         if let Event::PlayerEliminated { player, .. } = event {
-            let limited = state.setup.rule_experiments.limited_wars;
-            let blow =
-                legatum_core::event_visibility::final_blow(&events[..index], *player, limited);
+            let blow = legatum_core::event_visibility::final_blow(&events[..index], *player);
             // A partner that destroyed its last city, held by an enemy, did not defeat it.
             let by = blow
                 .map(|(_, by)| by)
@@ -1534,9 +1532,8 @@ mod tests {
             out(byz),
         ];
         assert_eq!(credits(&state, &events), [(byz.0, Some(1))]);
-        // Limited wars: `captor` only occupied the last city `other` owned, and `ally` sacked it.
+        // `captor` only occupied the last city `other` owned, and `ally` sacked it.
         // Losing a conquest of its own that turn did not end `other`.
-        state.setup.rule_experiments.limited_wars = true;
         let sacked = |by| {
             let mut e = razed(9, captor);
             if let Event::CityRazed { by: b, legal, .. } = &mut e {
