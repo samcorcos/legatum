@@ -318,7 +318,7 @@ test.describe('optional Rust map surface', () => {
       const picker = page.locator('dialog[data-testid="faction-stage"][open]');
       await picker.getByRole('option', { name: /India/ }).click();
       await picker.getByTestId('faction-confirm').click();
-      await setMapSeed(page, '424242');
+      await setMapSeed(page, '424247');
       // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
       // finish a mission in time and win on VP.
       await page.evaluate(() => {
