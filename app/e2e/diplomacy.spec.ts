@@ -222,11 +222,11 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await expect(row.getByTestId('answer-open')).toHaveClass(/primary/);
   });
 
-  test(`Diplomacy: an Alliance offer against the leader shows upkeep and an empty treasury can accept it (${size.width}×${size.height})`, async ({ page }, testInfo) => {
+  test(`Diplomacy: an Alliance offer against the leader says its upkeep is waived, and an empty treasury can accept it (${size.width}×${size.height})`, async ({ page }, testInfo) => {
     await loadSave(page, leaderAllianceOfferCoreSave(), 16);
     await page.getByRole('button', { name: /Answer offer/ }).first().click();
     const card = page.getByTestId('answer-table');
-    await expect(card.getByTestId('deal-you-give').getByText('1 Gold a turn')).toBeVisible();
+    await expect(card.getByTestId('deal-you-give').getByText('No upkeep for now')).toBeVisible();
     const accept = card.getByTestId('answer-accept');
     await expect(accept).toBeEnabled();
     await expect(accept).toHaveClass(/primary/);
