@@ -2,6 +2,7 @@
 //! strings (JS numbers lose precision above 2^53), so the setup seed is written as a string and
 //! accepted as either a string or a number. Core types stay unchanged.
 
+use legatum_core::stockpile;
 use legatum_core::{GameSetup, GameState};
 use serde_json::Value;
 
@@ -121,6 +122,9 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     // version (rules 104 four-way card splits; rules 111 Currency -> Sailing embarkation).
     if !check_version {
         legatum_core::eras::grant_split_techs_for_version(&mut state, version);
+        if version.is_some_and(|n| n < stockpile::SINCE_RULES) {
+            stockpile::open_older_state(&mut state);
+        }
     }
     legatum_core::validation::check_state(&state)?;
     Ok(state)
@@ -227,9 +231,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-199 saved state as a current (rules-200) one, for analysis that starts from
+/// Read a rules-49 to rules-200 saved state as a current (rules-201) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 198) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 199) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -258,7 +262,9 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
         | Some(181) | Some(182) | Some(183) | Some(184) | Some(185) | Some(186) | Some(187)
         | Some(188) | Some(189) | Some(190) | Some(191) | Some(192) | Some(193) | Some(194)
-        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) => upgrade_value_from_50(v),
+        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) | Some(200) => {
+            upgrade_value_from_50(v)
+        }
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -315,8 +321,9 @@ pub fn upgrade_value_from_49(mut v: Value) -> Result<GameState, String> {
     if let Some(setup) = v.get_mut("setup") {
         seed_from_string(setup, "seed")?;
     }
-    let state: GameState =
+    let mut state: GameState =
         serde_json::from_value(v).map_err(|e| format!("invalid rules-49 state: {e}"))?;
+    stockpile::open_older_state(&mut state);
     legatum_core::validation::check_state(&state)?;
     Ok(state)
 }
@@ -704,8 +711,9 @@ mod tests {
         // Rules 197: No building over an idle tier; pact declarations replace junk diplomacy (#3967, #4088).
         // Rules 198: A slain occupation garrison can return a city. No new required fields.
         // Rules 199: New maps group late resources in fields. Save shape unchanged.
-        // Rules 200: Materials pile up and are spent (#4200). An older state starts with empty stockpiles; its supply and lease fields are ignored.
-        assert_eq!(legatum_core::RULES_VERSION, 200);
+        // Rules 200: New Industry processors need spare inputs. No new required fields.
+        // Rules 201: Materials pile up and are spent (#4200). An older state opens with ten turns of deposit income and what its builds need.
+        assert_eq!(legatum_core::RULES_VERSION, 201);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
