@@ -219,6 +219,12 @@ fn the_vp_countdown_starts_only_after_the_first_fight() {
 fn a_game_with_one_team_ends_in_a_draw() {
     let (mut s, _) = seats(&[0, 0]);
     assert!(!judge(&mut s).0);
+    let mut dead = s.clone();
+    dead.players.iter_mut().for_each(|p| p.alive = false);
+    assert_eq!(
+        judge(&mut dead),
+        (true, None, "No empire survived".to_string())
+    );
     s.turn = s.setup.turn_limit.unwrap();
     let (over, winner, _) = judge(&mut s);
     assert_eq!((over, winner), (true, None));

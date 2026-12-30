@@ -396,7 +396,7 @@ export function howToWin(v: PlayerView): Suggestion {
   const mine = v.standings.find((s) => s.team === v.team);
   const target = mine?.target ?? 10, team = (mine?.members.length ?? 1) > 1 ? ' with your team' : '';
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
-    why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP wins, among teams that have fought a rival. You have fought once you deal or take damage in a battle with one.`,
+    why: `Fight a rival and get ${target} victory points (VP)${team}. Once you have done both, keep the VP for ${HOLD_TURNS} turns to win. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP wins, among teams that have fought a rival. You have fought once you deal or take damage in a battle with one.`,
     steps: [{ instruction: missionsOpen(v) ? 'Missions and rival capitals score VP. “See all” opens your mission tree.' : 'Rival capitals score VP now. Missions open in the Classical Age.', target: control('missionTree') }] };
 }
 

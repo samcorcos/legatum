@@ -555,6 +555,10 @@ impl WinFacts {
         {
             chance = if last.team == self.me { 10_000 } else { 0 };
         }
+        // Alone and unfought, we have nobody left to fight: the game ends as a draw.
+        if self.teams.iter().all(|t| t.team == self.me && !t.fought) {
+            chance = 0;
+        }
         let own = features
             .iter()
             .find(|(t, _)| *t == self.me)
@@ -825,6 +829,11 @@ mod tests {
         assert!((1..10_000).contains(&f.chance()), "{}", f.chance());
         f.me = TeamId(1);
         assert!((1..10_000).contains(&f.chance()), "{}", f.chance());
+        // The last team left draws.
+        let mut f = facts(vec![team(0, 0, 1, 10)]);
+        assert_eq!((f.chance(), f.search_chance()), (10_000, 10_000));
+        f.teams[0].fought = false;
+        assert_eq!((f.chance(), f.search_chance()), (0, 0));
         // Nor does reaching the target start a hold.
         let mut f = facts(vec![team(0, 10, 4, 100), team(1, 3, 4, 100)]);
         assert_eq!(f.hold_chances().len(), 1);

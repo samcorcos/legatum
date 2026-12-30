@@ -522,7 +522,8 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
         })
         .collect();
 
-    if all_teams.len() > 1 && alive.len() <= 1 {
+    // A game set up with one team plays on while that team lives.
+    if !all_teams.is_empty() && alive.len() <= usize::from(all_teams.len() > 1) {
         match alive.first() {
             Some(t) if !has_fought(state, *t) => {
                 let reason = "the last team standing never fought a rival".into();

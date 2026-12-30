@@ -441,7 +441,7 @@ export function holdFacts(a: Alarm): AlarmFact[] {
   // The count's rules are left out: nothing is counting. A holder still at the target was eliminated.
   if (h.held === 0) return [{ tone: 'neutral', strong: true, text: h.vp >= h.target ? 'This hold has ended.' : `${h.stance === 'self' ? 'Your' : 'Their'} VP fell below ${h.target}.` }];
   facts.push({ tone: h.stance === 'rival' ? 'bad' : 'good', strong: true, text: `${who} win the game when the count reaches ${turnsWord(h.needed)}.` });
-  facts.push({ tone: 'neutral', text: `Each turn end at or above ${h.target} VP adds one turn to the count. The turn the target was reached is the first.` });
+  facts.push({ tone: 'neutral', text: `Each turn end at or above ${h.target} VP adds one turn to the count, once the team has fought a rival.` });
   facts.push({ tone: 'neutral', text: `Below ${h.target} VP at any turn end, the count goes back to zero.` });
   return facts;
 }

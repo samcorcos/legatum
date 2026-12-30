@@ -2061,7 +2061,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const subject = own ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team' : 'You') : cap(empire(e.team));
       return line('victory', `${subject} reached ${e.target} VP and must hold it for ${turnsWord(e.turns_needed)} to win`, {
         weight: 2, tone: own ? 'good' : ally ? 'neutral' : 'bad',
-        details: [holdRule(e.target, e.turns_needed), 'The turn it was reached is the first turn held.'],
+        details: [holdRule(e.target, e.turns_needed), 'This is the first turn held.'],
         reopenHold: { team: e.team, vp: e.vp, target: e.target, turnsNeeded: e.turns_needed },
       });
     }
