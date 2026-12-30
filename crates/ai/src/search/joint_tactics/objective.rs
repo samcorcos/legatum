@@ -91,7 +91,8 @@ pub fn plan(
             u.pos,
             city.pos,
             |from, to| {
-                if !view.can_step_borders(me, u.kind, from, to)
+                if foreign_city(view, to)
+                    || !view.can_step_borders(me, u.kind, from, to)
                     || view
                         .units
                         .iter()
@@ -106,7 +107,7 @@ pub fn plan(
         let mut from = u.pos;
         let mut left = u.max_moves;
         let mut destination = None;
-        for to in path {
+        for (i, &to) in path.iter().enumerate() {
             if to == city.pos
                 || left <= 0
                 || view.units.iter().any(|e| {
@@ -127,18 +128,30 @@ pub fn plan(
             left -= cost;
             from = to;
             if !reserved.contains(&to) && !view.units.iter().any(|e| e.pos == to) {
-                destination = Some(to);
+                destination = Some((to, i + 1));
             }
         }
-        if let Some(to) = destination {
+        if let Some((to, n)) = destination {
             reserved.insert(to);
-            march.push(Order::MoveUnit { unit: id, to });
+            march.push(if n == 1 {
+                Order::MoveUnit { unit: id, to }
+            } else {
+                Order::MoveUnitPath {
+                    unit: id,
+                    to,
+                    path: path[..n].to_vec(),
+                    stop_on_block: false,
+                }
+            });
         } else {
             march.push(Order::SkipUnit { unit: id });
         }
     }
     if local_ids.is_empty() {
-        if !march.iter().any(|o| matches!(o, Order::MoveUnit { .. })) {
+        if !march
+            .iter()
+            .any(|o| matches!(o, Order::MoveUnit { .. } | Order::MoveUnitPath { .. }))
+        {
             return None;
         }
         return Some(Plan {
@@ -167,17 +180,7 @@ pub fn plan(
     let seed = u64::from(view.turn);
     let mut arena = Arena::from_view(view, &theater, seed, profile.arena_window);
     let center = arena.to_arena(city.pos)?;
-    // Other seats never move on our behalf. Block their occupied tiles even
-    // on open ground where the general tactical arena would omit them.
-    for e in view
-        .units
-        .iter()
-        .filter(|e| e.owner != me && !view.at_war(me, e.owner) && !data::is_aircraft(e.kind))
-    {
-        if let Some(at) = arena.to_arena(e.pos) {
-            arena.state.map.get_mut(at)?.terrain = Terrain::Ocean;
-        }
-    }
+    block_bystanders(view, &mut arena);
     if theater
         .units
         .iter()
@@ -347,6 +350,16 @@ pub fn plan(
     for (name, mut orders) in options {
         let mut claimed = reserved.clone();
         for o in &mut orders {
+            // The local reconstruction can see remembered defenders. Never fire
+            // into fog or discard the other members' legal actions for that shot.
+            if let Order::RangedAttack { unit, target } = *o
+                && (!view
+                    .tile(arena.to_real(target))
+                    .is_some_and(|tile| tile.visible)
+                    || (target == center && !city.visible))
+            {
+                *o = Order::SkipUnit { unit };
+            }
             if let Order::SleepUnit { unit, .. } = *o {
                 *o = Order::SkipUnit { unit };
             }
@@ -490,6 +503,10 @@ pub fn plan(
         }
     }
     let (_, mut chosen) = best?;
+    if !city.visible || !view.tile(city.pos).is_some_and(|tile| tile.visible) {
+        chosen.turns = None;
+        chosen.losses = None;
+    }
     chosen.orders.extend(march);
     chosen.alternatives = alternatives;
     Some(chosen)
@@ -539,11 +556,7 @@ fn turn_move(
         if attack && !data::attacks_in_melee(u.kind) {
             break;
         }
-        if city.is_some_and(|c| {
-            c.owner != view.me
-                && !view.at_war(view.me, c.owner)
-                && view.team_of(c.owner) != view.team_of(view.me)
-        }) {
+        if foreign_city(view, to) {
             break;
         }
         steps.push(arena.to_arena(to)?);
@@ -577,5 +590,177 @@ fn turn_move(
             path: steps,
             stop_on_block: false,
         })
+    }
+}
+
+fn block_bystanders(view: &PlayerView, arena: &mut Arena) {
+    let me = view.me;
+    // Other seats never move on our behalf. Block their occupied tiles even
+    // on open ground where the general tactical arena would omit them.
+    for e in view
+        .units
+        .iter()
+        .filter(|e| e.owner != me && !view.at_war(me, e.owner) && !data::is_aircraft(e.kind))
+    {
+        if let Some(at) = arena.to_arena(e.pos)
+            && arena.state.city_at(at).is_none()
+        {
+            arena.state.map.get_mut(at).expect("in arena").terrain = Terrain::Ocean;
+        }
+    }
+}
+
+fn foreign_city(view: &PlayerView, to: Hex) -> bool {
+    view.cities
+        .iter()
+        .any(|c| c.pos == to && !view.same_team(view.me, c.owner) && !view.at_war(view.me, c.owner))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::{ENEMY, ME, ViewBuilder};
+    use legatum_core::{
+        Faction,
+        diplomacy::{DiplomacyState, RelationState},
+    };
+    const FRIEND: PlayerId = PlayerId(1);
+    const THIRD: PlayerId = PlayerId(3);
+    const CITY: CityId = CityId(1);
+    const SOLDIER: UnitId = UnitId(10);
+
+    fn peace_with_third(v: &mut PlayerView) {
+        let mut d = DiplomacyState::new(v.players.iter().map(|p| p.team));
+        for r in &mut d.relations {
+            if r.a == v.team_of(ENEMY) || r.b == v.team_of(ENEMY) {
+                r.state = RelationState::War
+            }
+        }
+        v.diplomacy.legacy = false;
+        v.diplomacy.relations = d.relations;
+    }
+
+    #[test]
+    fn march_preserves_a_detour_and_avoids_foreign_cities() {
+        let start = Hex::new(4, 6);
+        let mut v = ViewBuilder::new(26, 16)
+            .city(1, ENEMY, Hex::new(14, 6), 3)
+            .city(2, THIRD, Hex::new(6, 6), 2)
+            .unit(10, ME, UnitKind::Spearman, start)
+            .unit(11, FRIEND, UnitKind::Spearman, Hex::new(5, 6))
+            .build();
+        peace_with_third(&mut v);
+        let p = plan(&v, CITY, &[SOLDIER], 0).unwrap();
+        let Order::MoveUnitPath { to, path, .. } = &p.orders[0] else {
+            panic!("{:?}", p.orders)
+        };
+        assert_eq!(path.last(), Some(to));
+        assert!(!path.contains(&v.units[1].pos));
+        assert!(!path.contains(&v.cities[1].pos));
+    }
+
+    #[test]
+    fn teammate_blocks_open_land_but_cannot_make_city_impassable() {
+        let at = Hex::new(6, 6);
+        let v = ViewBuilder::new(20, 16)
+            .city(1, ME, at, 2)
+            .unit(10, ME, UnitKind::Archer, at.neighbor(0))
+            .unit(11, FRIEND, UnitKind::Spearman, at)
+            .unit(12, FRIEND, UnitKind::Spearman, at.neighbor(1))
+            .unit(13, ENEMY, UnitKind::Spearman, at.neighbor(3))
+            .build();
+        let theater = Theater {
+            kind: TheaterKind::Defend,
+            center: at,
+            city: Some(CITY),
+            enemy: ENEMY,
+            units: vec![SOLDIER],
+        };
+        let mut arena = Arena::from_view(&v, &theater, 1, 6);
+        block_bystanders(&v, &mut arena);
+        let center = arena.to_arena(at).unwrap();
+        assert!(arena.state.map.get(center).unwrap().terrain.is_land());
+        assert_eq!(
+            arena
+                .state
+                .map
+                .get(arena.to_arena(at.neighbor(1)).unwrap())
+                .unwrap()
+                .terrain,
+            Terrain::Ocean
+        );
+        let foe = arena.to_arena(at.neighbor(3)).unwrap();
+        let order = Order::MoveUnit {
+            unit: SOLDIER,
+            to: foe,
+        };
+        let moved = turn_move(&v, &arena, &order, SOLDIER, CITY, &mut BTreeSet::new());
+        assert!(
+            !matches!(moved,Some(Order::MoveUnit{to,..}|Order::MoveUnitPath{to,..}) if to==foe)
+        );
+    }
+
+    #[test]
+    fn third_army_requires_a_decision() {
+        let at = Hex::new(6, 6);
+        let v = ViewBuilder::new(20, 16)
+            .city(1, ENEMY, at, 2)
+            .unit(10, ME, UnitKind::Spearman, at.neighbor(0))
+            .unit(11, THIRD, UnitKind::Spearman, at.neighbor(1))
+            .build();
+        assert!(plan(&v, CITY, &[SOLDIER], 0).is_none());
+    }
+
+    #[test]
+    fn liberation_is_a_success_even_for_celts() {
+        let at = Hex::new(6, 6);
+        for owner in [FRIEND, THIRD] {
+            let mut v = ViewBuilder::new(20, 16)
+                .faction(Faction::Celts)
+                .city(1, ENEMY, at, 2)
+                .unit(10, ME, UnitKind::Spearman, at.neighbor(0))
+                .build();
+            peace_with_third(&mut v);
+            v.rule_experiments.limited_wars = true;
+            v.cities[0].occupied_from = Some(owner);
+            v.cities[0].hp = 0;
+            assert!(legatum_core::forecast::returns_home(&v, &v.cities[0]));
+            assert!(!legatum_core::forecast::sacks_city(&v, &v.cities[0]));
+            let p = plan(&v, CITY, &[SOLDIER], 0).expect("liberation");
+            assert_eq!(p.turns, Some(1));
+            assert_eq!(p.losses, Some((0, 0)));
+        }
+    }
+
+    #[test]
+    fn relief_replaces_a_dying_garrison_and_a_lone_exposed_captor_is_refused() {
+        let at = Hex::new(6, 6);
+        let mut v = ViewBuilder::new(20, 16)
+            .city(1, ME, at, 2)
+            .unit(10, ME, UnitKind::Spearman, at.neighbor(0))
+            .unit_hp(11, ME, UnitKind::Archer, at, 1)
+            .unit(12, ENEMY, UnitKind::Archer, at.neighbor(3))
+            .build();
+        v.rule_experiments.limited_wars = true;
+        v.cities[0].hp = 0;
+        v.cities[0].occupied_from = Some(ENEMY);
+        v.cities[0].occupation_lock = Some(ENEMY);
+        v.units[1].occupation_lock = Some(ENEMY);
+        let p = plan(&v, CITY, &[SOLDIER], 0).expect("send relief");
+        assert!(
+            p.orders.contains(&Order::MoveUnit {
+                unit: SOLDIER,
+                to: at
+            }),
+            "{p:?}"
+        );
+        let mut exposed = ViewBuilder::new(20, 16)
+            .city(1, ENEMY, at, 2)
+            .unit_hp(10, ME, UnitKind::Spearman, at.neighbor(0), 1)
+            .unit(12, ENEMY, UnitKind::Archer, at.neighbor(3).neighbor(3))
+            .build();
+        exposed.rule_experiments.limited_wars = true;
+        exposed.cities[0].hp = 0;
+        assert!(plan(&exposed, CITY, &[SOLDIER], 0).is_none());
     }
 }

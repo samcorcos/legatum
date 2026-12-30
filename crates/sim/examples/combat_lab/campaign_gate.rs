@@ -94,7 +94,20 @@ fn campaign_gate() {
             assert!(objective::plan(&view, id, &shooters, 0).is_none());
             let mut fog = view.clone();
             fog.cities.iter_mut().find(|c| c.id == id).unwrap().visible = false;
-            assert!(objective::plan(&fog, id, &roster, 0).is_some());
+            let at = fog.index(center).unwrap();
+            fog.tiles[at].visible = false;
+            fog.units.retain(|u| u.pos != center);
+            let mut blocker = view.units.iter().find(|u| u.pos == center).unwrap().clone();
+            blocker.pos = center.neighbor(0);
+            fog.units.push(blocker);
+            let unseen = objective::plan(&fog, id, &roster, 0).expect("fight the visible screen");
+            assert!(unseen.turns.is_none() && unseen.losses.is_none());
+            assert!(
+                !unseen
+                    .orders
+                    .iter()
+                    .any(|o| matches!(o,Order::RangedAttack{target,..} if *target==center))
+            );
             let bystander = roster[0];
             let subset = &roster[1..];
             let plan = objective::plan(&view, id, subset, 0).expect("seven attackers");
