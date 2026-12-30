@@ -2,6 +2,7 @@
 //! strings (JS numbers lose precision above 2^53), so the setup seed is written as a string and
 //! accepted as either a string or a number. Core types stay unchanged.
 
+use legatum_core::stockpile;
 use legatum_core::{GameSetup, GameState};
 use serde_json::Value;
 
@@ -121,6 +122,9 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     // version (rules 104 four-way card splits; rules 111 Currency -> Sailing embarkation).
     if !check_version {
         legatum_core::eras::grant_split_techs_for_version(&mut state, version);
+        if version.is_some_and(|n| n < stockpile::SINCE_RULES) {
+            stockpile::open_older_state(&mut state);
+        }
     }
     legatum_core::validation::check_state(&state)?;
     Ok(state)
@@ -315,8 +319,9 @@ pub fn upgrade_value_from_49(mut v: Value) -> Result<GameState, String> {
     if let Some(setup) = v.get_mut("setup") {
         seed_from_string(setup, "seed")?;
     }
-    let state: GameState =
+    let mut state: GameState =
         serde_json::from_value(v).map_err(|e| format!("invalid rules-49 state: {e}"))?;
+    stockpile::open_older_state(&mut state);
     legatum_core::validation::check_state(&state)?;
     Ok(state)
 }
@@ -704,7 +709,7 @@ mod tests {
         // Rules 197: No building over an idle tier; pact declarations replace junk diplomacy (#3967, #4088).
         // Rules 198: A slain occupation garrison can return a city. No new required fields.
         // Rules 199: New maps group late resources in fields. Save shape unchanged.
-        // Rules 200: Materials pile up and are spent (#4200). An older state starts with empty stockpiles; its supply and lease fields are ignored.
+        // Rules 200: Materials pile up and are spent (#4200). An older state opens with ten turns of deposit income and what its builds need.
         assert_eq!(legatum_core::RULES_VERSION, 200);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
