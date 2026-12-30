@@ -78,34 +78,6 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         .unwrap_or(data::DEFAULT_TURN_LIMIT)
         .saturating_sub(view.turn)
         .min(60) as i32;
-    // In a score game every finished building is worth points, a Gold or Science project none.
-    // Prefer the quickest building that finishes before the turn limit; payback no longer rules.
-    if view.rule_experiments.score_victory
-        && let Some(limit) = view.turn_limit
-    {
-        // This turn's own end counts: cities build before the last turn is scored.
-        let left = limit.saturating_sub(view.turn) as i32 + 1;
-        let quickest = d
-            .options
-            .iter()
-            .filter(|o| {
-                // An upgrade of the Walls adds no building, so it scores nothing.
-                matches!(o.item, ProductionItem::Building { building } if building != legatum_core::BuildingKind::UpgradeWalls)
-                    && o.turns >= 0
-                    && o.turns <= left
-                    && o.resource_blocker.is_none()
-                    && d.producing != Some(o.item)
-                    && view.rule_experiments.available_to_player(
-                        faction,
-                        view.era_of(view.me),
-                        o.item,
-                    )
-            })
-            .min_by_key(|o| (o.turns, -points(o.yields.total - base), o.item));
-        if let Some(o) = quickest {
-            return Some(o.item);
-        }
-    }
     let gold = d.options.iter().find(|o| {
         o.item
             == ProductionItem::Project {
@@ -450,56 +422,6 @@ mod tests {
                 o.turns = turns;
             }
         }
-    }
-    #[test]
-    fn score_game_builds_what_finishes_in_time_instead_of_a_gold_project() {
-        let mut v = view();
-        v.cities[0].detail.as_mut().unwrap().options.retain(|o| {
-            matches!(o.item, ProductionItem::Project { .. })
-                || o.item
-                    == ProductionItem::Building {
-                        building: BuildingKind::Market,
-                    }
-        });
-        v.turn = 37;
-        v.turn_limit = Some(40);
-        v.rule_experiments.score_victory = true;
-        // Too late to repay as an investment, but it finishes in time and scores 50.
-        set_market_turns(&mut v, 4);
-        assert_eq!(
-            choose(&v, CityId(1)),
-            Some(ProductionItem::Building {
-                building: BuildingKind::Market
-            })
-        );
-        // A walls upgrade scores nothing, so it is never the pick.
-        let d = v.cities[0].detail.as_mut().unwrap();
-        let mut walls = d.options[0].clone();
-        walls.item = ProductionItem::Building {
-            building: BuildingKind::UpgradeWalls,
-        };
-        walls.turns = 1;
-        d.options.push(walls);
-        assert_eq!(
-            choose(&v, CityId(1)),
-            Some(ProductionItem::Building {
-                building: BuildingKind::Market
-            })
-        );
-        v.cities[0].detail.as_mut().unwrap().options.pop();
-        // A building that cannot finish before the limit is not picked.
-        set_market_turns(&mut v, 5);
-        assert!(matches!(
-            choose(&v, CityId(1)),
-            Some(ProductionItem::Project { .. })
-        ));
-        // The standard game still prefers the Gold project at the end.
-        v.rule_experiments.score_victory = false;
-        set_market_turns(&mut v, 3);
-        assert!(matches!(
-            choose(&v, CityId(1)),
-            Some(ProductionItem::Project { .. })
-        ));
     }
     #[test]
     fn end_of_game_uses_gold_project_instead_of_an_unpayable_investment() {

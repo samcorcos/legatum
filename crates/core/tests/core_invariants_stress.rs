@@ -747,7 +747,6 @@ fn make_rich_midgame(seed: u64, faction_offset: usize) -> GameState {
         barbarians: true,
         ai_alliances: false,
         deals: true,
-        blitz: false,
         industry: false,
         rule_experiments: Default::default(),
     };
@@ -2181,7 +2180,6 @@ fn simultaneous_order_submission_permutation_invariance() {
         barbarians: false,
         ai_alliances: false,
         deals: true,
-        blitz: false,
         industry: false,
         rule_experiments: Default::default(),
     };
@@ -2703,7 +2701,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         barbarians: true,
         ai_alliances: false,
         deals: true,
-        blitz: false,
         industry: false,
         rule_experiments: Default::default(),
     };

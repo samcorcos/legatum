@@ -1151,7 +1151,6 @@ dialog.settings-modal {
   .topbar[data-compact~='words'] :is(.gw-name, .turn-label) { font-size: 0; letter-spacing: 0; }
   .topbar[data-compact~='words'] .turn-number::before { content: 'T'; content: 'T' / ''; }
   /* With "of 40" gone, a score game's last turns redden the number itself. */
-  .topbar[data-compact~='words'] .turn-number:has(+ .turn-of.last) { color: var(--bad); }
   .topbar[data-compact~='words'] .turn { gap: 6px; }
   .topbar[data-compact~='words'] .menu { padding-inline: 6px; }
   /* The prompt is already red: its "!" gives the words room. */
@@ -1354,7 +1353,6 @@ dialog.settings-modal {
   font: italic 400 13px/1 var(--display);
   color: var(--ink-2);
 }
-.turn-of.last { font-style: normal; font-weight: 600; color: var(--bad); } /* a score game's last turns */
 .turn-continued {
   font: 600 10px/1 var(--sans);
   letter-spacing: 0.12em;

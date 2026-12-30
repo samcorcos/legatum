@@ -383,7 +383,7 @@ impl Deposit {
     }
 }
 
-/// Supply from one deposit after the owner's faction rules are applied (Standard / Blitz).
+/// Supply from one deposit after the owner's faction rules are applied.
 pub fn deposit_supply(
     faction: Faction,
     off: crate::experiments::FactionRuleSet,
@@ -1290,12 +1290,12 @@ pub fn item_need_in(
     item_need_with(rules, &player.techs, item)
 }
 
-/// The supply each Siege unit uses (`data::SIEGE_USES_IRON`), or none (Standard / Blitz).
+/// The supply each Siege unit uses (`data::SIEGE_USES_IRON`), or none.
 pub fn siege_need() -> Option<Resource> {
     data::SIEGE_USES_IRON.then_some(Resource::Iron)
 }
 
-/// Rule-aware raw strategic resource each Siege unit directly uses: `Iron` in Standard / Blitz,
+/// Rule-aware raw strategic resource each Siege unit directly uses: `Iron` in Standard,
 /// `None` in Industry (Beta) where pre-Industrial Siege uses `1 Steel` instead.
 pub fn siege_need_in(rules: crate::experiments::RuleExperiments) -> Option<Resource> {
     if rules.industry { None } else { siege_need() }

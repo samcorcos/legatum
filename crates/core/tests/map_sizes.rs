@@ -34,7 +34,6 @@ fn setup(seed: u64, w: i32, h: i32, players: usize) -> GameSetup {
         barbarians: false,
         rule_experiments: Default::default(),
         deals: false,
-        blitz: false,
         industry: false,
     }
 }

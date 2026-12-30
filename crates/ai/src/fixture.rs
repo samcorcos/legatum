@@ -170,7 +170,6 @@ impl ViewBuilder {
                 alive: true,
                 vp: 0,
                 vp_sources: Vec::new(),
-                score: Vec::new(),
                 capitals_taken: Vec::new(),
                 capital_stands: true,
                 cities: 0,

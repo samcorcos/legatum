@@ -3,7 +3,7 @@ import type { CityView, Hex, Order, ProductionItem } from '../src/types';
 
 /**
  * Queue one plain turn for the player: settle, explore, research, build. Runs in the page and uses only what the
- * player's own screen has (the fogged view, the settling advice, the order check), so it can win an Easy Blitz
+ * player's own screen has (the fogged view, the settling advice, the order check), so it can win a short Easy game
  * without knowing anything hidden.
  */
 export function planTurn(): Order[] {
