@@ -15,3 +15,28 @@ Pull request [#4324](https://github.com/samcorcos/legatum/pull/4324).
 **Why:** Easy and Normal ran on older, weaker decision code that needed its own fixes. For example, neither ever paid for its own missions until #4022, so their games ran to turn 500. Every improvement to Hard now reaches every level.
 
 **Numbers:** see "Measured" below.
+
+## Measured
+
+The levels and the numbers are ours, chosen from these runs; the maintainer left them to us.
+
+| | Production, Gold and Science | Unit strength before bonuses |
+| --- | --- | --- |
+| Easy | 40% less | 15% less |
+| Normal | 20% less | 5% less |
+
+Six-player games, every people drawn at random, two AI empires of each level at every table. The table shows the share of games won by either empire of a level; the rest were draws.
+
+| Handicaps (yields and strength) | Games | Easy | Normal | Hard |
+| --- | --- | --- | --- | --- |
+| The old Easy and Normal AI (master, seeds 980001 on) | 300 | 7.7% | 14.0% | 75.0% |
+| **Chosen:** Easy 40 and 15, Normal 20 and 5 (same seeds) | 300 | 2.0% | 17.3% | 80.0% |
+| **Chosen**, seeds 970001 on | 300 | 2.7% | 14.3% | 82.3% |
+| Easy 30 and 10, Normal 15 and 5 | 300 | 4.3% | 23.0% | 71.7% |
+| Easy 40 and 10, Normal 20 and 5 | 300 | 2.7% | 20.0% | 77.0% |
+| Easy 50 and 15, Normal 25 and 5 | 300 | 0.3% | 13.3% | 85.7% |
+
+- Normal is about as strong as it was. Easy is clearly weaker than it was, and each level now wins about five to seven times as often as the one below.
+- These are AI empires against each other. No one has yet played a full game against the new Easy or Normal, so the numbers may move after a playtest.
+
+Runs: [chosen against milder](https://github.com/samcorcos/legatum/actions/runs/52795576894), [the other two settings](https://github.com/samcorcos/legatum/actions/runs/52795585645), [chosen against the old AI](https://github.com/samcorcos/legatum/actions/runs/52804894716).
