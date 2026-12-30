@@ -50,7 +50,7 @@ type Host = Window & {
   loseMapDevice?: () => void;
   mapDevice?: MapDevice;
   breakShaders?: boolean;
-  holdGpu(): Promise<number>;
+  holdGpu(priorWork?: Promise<void>): Promise<number>;
   releaseGpu(): void;
   beforeLanding?: () => Promise<void>;
   afterLanding?: () => void;
@@ -212,11 +212,19 @@ const losableDevice = (page: Page) => page.addInitScript(() => {
  */
 const holdable = (page: Page) => page.addInitScript(() => {
   const w = window as unknown as Host & { GPUQueue: { prototype: { onSubmittedWorkDone(): Promise<void> } } };
-  w.holdGpu = async () => {
+  w.holdGpu = async priorWork => {
     const q = w.GPUQueue.prototype, done = q.onSubmittedWorkDone;
     let waiting = 0;
     const hold = new Promise<void>(resolve => { w.releaseGpu = () => { q.onSubmittedWorkDone = done; resolve(); }; });
     q.onSubmittedWorkDone = async function () { waiting++; await done.call(this); await hold; };
+    if (priorWork) {
+      // Keep the renderer's five-second stall limit even if the paused map is otherwise idle.
+      let timer: number | undefined;
+      const stalled = new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error('Earlier GPU frames did not finish')), 5000);
+      });
+      try { await Promise.race([priorWork, stalled]); } finally { clearTimeout(timer); }
+    }
     const s = w.legatum.getState(), own = s.views![s.seat].units.find(u => u.owner === s.views![s.seat].me);
     for (let i = 0; i < 240 && waiting < 2; i++) {
       // A changed selection takes the slot an unchanged frame leaves free.
@@ -421,8 +429,17 @@ test.describe('optional Rust map surface', () => {
     await mode(page, '3d');
     const god = await snapshot(page);
     for (const next of ['1', '0', 'god']) {
-      const waiting = await page.evaluate(() => (window as unknown as Host).holdGpu());
-      expect(waiting).toBe(2);
+      const waiting = await surface(page).evaluate(async layer => {
+        // The new perspective can already have both slots in use. Fence those submissions before
+        // installing the hold, but install it synchronously so no later submission escapes it.
+        type Context = { getConfiguration(): { device: { queue: { onSubmittedWorkDone(): Promise<void> } } } };
+        const gpu = (layer as HTMLCanvasElement).getContext('webgpu') as unknown as Context;
+        const prior = gpu.getConfiguration().device.queue.onSubmittedWorkDone();
+        const count = await (window as unknown as Host).holdGpu(prior);
+        if (!layer.isConnected) throw new Error('3D surface retired while filling the GPU queue');
+        return count;
+      });
+      expect(waiting, `frames held before switching to ${next}`).toBe(2);
       await swap();
       await page.getByTestId('obs-perspective').evaluate((el: HTMLSelectElement, value) => {
         el.value = value;
