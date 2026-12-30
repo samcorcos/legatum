@@ -3,7 +3,9 @@
 // Byzantium's price and the capital's public line; and the faction sheet.
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
-import { buyCityState } from '../../src/test/buyCityState';
+import { buyCityState, type BuyCityState } from '../../src/test/buyCityState';
+import { spawnUnit } from '../../src/test/fixtureEngine';
+import { fromOffset } from '../../src/hex';
 import { SIZES, aim, loadFixture, parkMouse, primaries, selectThing, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
@@ -13,6 +15,16 @@ const cityPos = (page: import('@playwright/test').Page, id: number) => page.eval
   const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat].cities.find((c) => c.id === id)!.pos;
 }, id);
 const zoom = (page: import('@playwright/test').Page, z: number) => page.evaluate((z) => { const w = window as unknown as MapWindow; w.legatumMap.camera.zoom = z; w.legatumMap.redraw(); }, z);
+
+/** Sparta is at War with Byzantium and stands beside Constantinople, which one more attack takes. */
+function siege(fx: BuyCityState): number {
+  const r = fx.state.diplomacy!.relations.find((r) => r.a === Math.min(fx.byzantium, fx.seller) && r.b === Math.max(fx.byzantium, fx.seller))!;
+  Object.assign(r, { state: 'War', effective_turn: 10, version: 1, war_id: 1, declarers: [fx.seller] });
+  fx.state.diplomacy!.next_war_id = 2;
+  fx.state.cities.find((c) => c.id === fx.constantinople)!.hp = 1;
+  spawnUnit(fx.state, fx.seller, 'Spearman', fromOffset(4, 8), false);
+  return fx.state.units[fx.state.units.length - 1].id;
+}
 
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -101,6 +113,27 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await parkMouse(page);
     await page.getByTestId('city-buy').scrollIntoViewIfNeeded();
     await shot(page, size, '14-byzantium-city-panel-at-war');
+  });
+
+  test('Constantinople under attack: the alarm says what its owner loses', async ({ page }) => {
+    test.setTimeout(120_000);
+    const own = buyCityState('buyer');
+    siege(own);
+    await loadFixture(page, coreFixture(own.state), own.turn);
+    await parkMouse(page);
+    await expect(page.locator('.siege-stake')).toHaveText('Lose this city and your empire falls.');
+    await shot(page, size, '15-byzantium-siege-alarm');
+  });
+
+  test('the attack forecast on Constantinople', async ({ page }) => {
+    test.setTimeout(120_000);
+    const fx = buyCityState('seller');
+    const unit = siege(fx);
+    await loadFixture(page, coreFixture(fx.state), fx.turn);
+    await selectThing(page, 'unit', unit);
+    const warning = page.getByText('Taking Constantinople eliminates Byzantium. You keep it, but 1 other city becomes a barbarian camp and raids you.');
+    await aim(page, await cityPos(page, fx.constantinople), warning);
+    await shot(page, size, '16-attack-forecast-constantinople');
   });
 
   test('the advisor: buyer tip', async ({ page }) => {
