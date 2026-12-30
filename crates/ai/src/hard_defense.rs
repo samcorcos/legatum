@@ -854,6 +854,121 @@ impl Planner<'_> {
         self.stage_supported_defence(&staging);
     }
 
+    /// The melee support pass misses a lone Archer. Give a doomed garrison
+    /// one reachable replacement, keeping other city guards and commitments in place.
+    pub(crate) fn protect_occupations(&mut self) {
+        if !self.view().rule_experiments.limited_wars || !self.hard_defense() {
+            return;
+        }
+        let v = self.view();
+        let mut assigned = BTreeSet::new();
+        for &city in &self.ctx.own_cities.clone() {
+            let Some(guard) = self
+                .ctx
+                .own_units
+                .iter()
+                .copied()
+                .find(|u| u.pos == city.pos && u.occupation_lock.is_some())
+            else {
+                continue;
+            };
+            if !legatum_core::forecast::visible_volley_kills(v, city, guard) {
+                continue;
+            }
+            let relief = self
+                .ctx
+                .own_units
+                .iter()
+                .copied()
+                .filter(|u| {
+                    u.military
+                        && u.occupation_lock.is_none()
+                        && !assigned.contains(&u.id)
+                        && !self.allocation.protected_units.contains(&u.id)
+                        && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                        && self.support_path_this_turn(u, city.pos).is_some()
+                        && self.orders.iter().all(|o| {
+                            legatum_core::rules::units::order_unit(o) != Some(u.id)
+                                || matches!(
+                                    o,
+                                    Order::MoveUnit { .. }
+                                        | Order::MoveUnitPath { .. }
+                                        | Order::SkipUnit { .. }
+                                        | Order::SleepUnit { .. }
+                                )
+                        })
+                })
+                .min_by_key(|u| (u.pos.distance(city.pos), std::cmp::Reverse(u.hp), u.id));
+            if let Some(u) = relief {
+                assigned.insert(u.id);
+                self.replace_supported_order(
+                    u.id,
+                    Order::MoveUnit {
+                        unit: u.id,
+                        to: city.pos,
+                    },
+                );
+            }
+        }
+
+        // Check the final assault, including our queued fire. Waiting is pointless
+        // if another unit can relieve the new guard or the capture ends the war.
+        let mut wait = Vec::new();
+        for (i, order) in self.orders.iter().enumerate() {
+            let (Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }) = order
+            else {
+                continue;
+            };
+            let Some(city) = self
+                .ctx
+                .enemy_cities
+                .iter()
+                .copied()
+                .find(|c| c.visible && c.pos == *to && c.occupation_lock.is_some())
+            else {
+                continue;
+            };
+            let Some(u) = self.ctx.own_units.iter().copied().find(|u| u.id == *unit) else {
+                continue;
+            };
+            if !legatum_core::data::attacks_in_melee(u.kind)
+                || self.planned_arrival(u) != Some(*to)
+                || self.ctx.own_units.iter().any(|other| {
+                    other.id != u.id
+                        && other.military
+                        && other.occupation_lock.is_none()
+                        && !self.ctx.own_cities.iter().any(|c| c.pos == other.pos)
+                        && self.support_path_this_turn(other, *to).is_some()
+                })
+            {
+                continue;
+            }
+            let shots: Vec<_> = self
+                .orders
+                .iter()
+                .filter_map(|o| match o {
+                    Order::RangedAttack { unit, target }
+                    | Order::AirStrike {
+                        plane: unit,
+                        target,
+                    } if target == to => Some(AlongsideAttack {
+                        unit: *unit,
+                        mode: AttackMode::Ranged,
+                    }),
+                    _ => None,
+                })
+                .collect();
+            if legatum_core::forecast_city_assault(v, u.id, city.pos, AttackMode::Melee, &shots)
+                .is_some_and(|a| a.garrison_at_risk)
+            {
+                wait.push((i, u.id));
+            }
+        }
+        for (i, unit) in wait {
+            self.orders[i] = Order::SkipUnit { unit };
+        }
+    }
+
     fn replace_supported_order(&mut self, unit: legatum_core::UnitId, order: Order) {
         if self.allocation.protected_units.contains(&unit) {
             return;
@@ -1736,6 +1851,62 @@ mod tests {
         let mut p = Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 1);
         p.difficulty = AiDifficulty::Hard;
         p
+    }
+
+    #[test]
+    fn occupation_relief_and_capture_use_visible_lethal_fire() {
+        let at = Hex::from_offset(4, 4);
+        let mut v = ViewBuilder::new(10, 10)
+            .city(1, ME, at, 2)
+            .unit(1, ME, UnitKind::Archer, at)
+            .unit(2, ME, UnitKind::Spearman, at.neighbor(0))
+            .unit(3, ENEMY, UnitKind::Archer, at.neighbor(3))
+            .build();
+        v.cities[0].hp = 0;
+        v.cities[0].occupation_lock = Some(ENEMY);
+        v.units[0].occupation_lock = Some(ENEMY);
+        v.units[0].hp = 1;
+        let mut p = planner(&v);
+        p.protect_occupations();
+        assert!(p.orders.is_empty());
+        v.rule_experiments.limited_wars = true;
+        let mut p = planner(&v);
+        p.protect_occupations();
+        assert!(
+            p.orders.contains(&Order::MoveUnit {
+                unit: UnitId(2),
+                to: at
+            }),
+            "{:?}",
+            p.orders
+        );
+
+        let mut v = ViewBuilder::new(10, 10)
+            .city(1, ENEMY, at, 2)
+            .city(2, ENEMY, Hex::from_offset(8, 8), 2)
+            .unit(2, ME, UnitKind::Spearman, at.neighbor(0))
+            .unit(3, ENEMY, UnitKind::Archer, at.neighbor(3))
+            .build();
+        v.cities[0].hp = 0;
+        v.units[0].hp = 1;
+        let charge = Order::MoveUnit {
+            unit: UnitId(2),
+            to: at,
+        };
+        let mut p = planner(&v);
+        p.orders.push(charge.clone());
+        p.protect_occupations();
+        assert_eq!(p.orders, vec![charge.clone()]);
+        v.rule_experiments.limited_wars = true;
+        let mut p = planner(&v);
+        p.orders.push(charge.clone());
+        p.protect_occupations();
+        assert_eq!(p.orders, vec![Order::SkipUnit { unit: UnitId(2) }]);
+        v.units.pop();
+        let mut p = planner(&v);
+        p.orders.push(charge.clone());
+        p.protect_occupations();
+        assert_eq!(p.orders, vec![charge]);
     }
 
     #[test]

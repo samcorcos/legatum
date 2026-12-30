@@ -273,6 +273,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   FlowerWars: (p) => ({ city: p.city(), owner: p.player(false), population: 5 }),
   CityGrew: (p) => ({ city: p.city(), owner: p.player(false), population: 2 + p.int(10) }),
   CityStarved: (p) => ({ city: p.city(), owner: p.player(false), population: 2 }),
+  CityLiberated: (p) => ({ city: p.city(), from: p.player(), to: p.player(), at: p.tile() }),
   CityCaptured: (p) => ({ city: p.city(), from: p.player(), to: p.player(), ...(p.chance(0.3) ? { bounty: 120 } : {}) }),
   WallsBreached: (p) => ({ city: p.city(), owner: p.player(), ...(p.chance(0.7) ? { by: p.player() } : {}) }),
   AthensCityCaptured: (p) => ({ city: p.city(), from: p.player(false), to: p.player(false) }),
