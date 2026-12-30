@@ -58,7 +58,10 @@ it('offers Remove Siege for equipped Siege at home only, and queues the order', 
     expect(row(true)).toBeNull();
     const button = row()!;
     expect(button.textContent).toContain('Remove Siege');
-    expect(container.querySelector('.improve-cost')?.textContent).toBe('');
+    // What it gives back stands where a cost would (#4353).
+    const back = container.querySelector('.improve-cost')!;
+    expect(back.textContent!.replace(/\u00a0/g, ' ')).toMatch(/^\+10 (Iron|Steel)$/);
+    expect(back.getAttribute('aria-label')).toMatch(/^Gives back 10 (Iron|Steel)$/);
     act(() => button.click());
     expect(useGame.getState().orders[0]).toContainEqual({ type: 'RemoveSiege', unit: unit.id });
   } finally {
@@ -66,6 +69,15 @@ it('offers Remove Siege for equipped Siege at home only, and queues the order', 
     container.remove();
     vi.unstubAllGlobals();
   }
+});
+
+it('knows what an upgrade leaves of each material it costs (#4353)', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
+  const view = client.view(0);
+  const unit = { ...view.units.find((u) => u.owner === view.me && u.kind === 'Spearman')!, upgrade_supply_needs: ['Iron' as const] };
+  expect(upgradeCheck(unit, view, 500, [stockRow('Iron', 24, { aside: 4 })])?.after).toEqual([['Iron', 20]]);
+  expect(upgradeCheck(unit, view, 500, [stockRow('Iron', 4)])?.after).toEqual([]);
 });
 
 it('counts what an earlier upgrade spends in the requirement list', async () => {

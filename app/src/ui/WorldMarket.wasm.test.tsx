@@ -5,7 +5,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatEvents, contextFromViews } from '../format';
-import { goldFor, handOrder, priceText, sellable, suggestedLimit } from '../market';
+import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
+import { goldFor, handOrder, marketPrice, priceText, sellable, suggestedLimit } from '../market';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -171,6 +172,21 @@ describe('selling', () => {
     const offer: Order = { type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 25 }] };
     expect(sellable(view, [offer], [], row)).toBe(row.can_sell - 25);
   });
+});
+
+it('counts a market order against the Gold and the materials other orders can use', () => {
+  const view = open();
+  const buy: Order = { type: 'MarketBuy', kind: 'Machines', amount: 10, max_gold: 900 };
+  expect(freeGold(view, [buy])).toBe(view.economy.gold - 900);
+  expect(freeExportableResource(view, [{ type: 'MarketSell', kind: 'Steel', amount: 15 }], 'Steel')).toBe(25);
+});
+
+it('an offer shows the market’s price for the same amount', () => {
+  const view = open();
+  const price = marketPrice(view, 'Machines', 30)!;
+  expect(price.buy).toBeGreaterThan(price.sell);
+  expect(mutuallyRevealedResources(view, 1)).toContain('Machines');
+  expect(marketPrice({ ...view, market: undefined }, 'Machines', 30)).toBeNull();
 });
 
 it('a material you lack the technology for says which one, and can’t be chosen', () => {

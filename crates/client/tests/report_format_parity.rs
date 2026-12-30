@@ -3573,6 +3573,7 @@ fn a_short_market_order_says_why_and_what_to_do_next() {
     );
     // An empire you have not met is never named, even if an event does.
     v.diplomacy.met.clear();
+    v.diplomacy.relations.clear();
     let hidden = format_one(&v, bought(0, Limit, &[2], false)).text;
     assert!(!hidden.contains("Mongol"), "{hidden}");
     assert!(hidden.contains("Other empires bought too"), "{hidden}");
