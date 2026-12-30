@@ -240,16 +240,16 @@ it('lets a rider go over toward the player, whichever way the table is turned, a
   }
 });
 
-it.each([['Horseman', ['SW', 'W']], ['Cuirassier', ['SW', 'W', 'NW']], ['Cataphract', ['SW', 'W', 'NW']]])('picks the side the %s falls to by the way he faces on the screen', (kind, left) => {
+it.each(['Horseman', 'Cuirassier', 'Cataphract'])('says which way the %s faced on the screen as he fell', (kind) => {
   const ways = { E: 0, SE: 60, SW: 120, W: 180, NW: 240, NE: 300 };
-  for (const turn of [0, 60, -120]) expect(Object.entries(ways).filter(([, way]) => {
+  for (const turn of [0, 60, -120]) expect(Object.fromEntries(Object.entries(ways).map(([name, way]) => {
     // Whoever kills him stands where he faces.
     const p = plan(), shot = p.shots[1]!, at = (way + turn) * Math.PI / 180;
     p.deaths[0]!.unit.kind = kind as UnitView['kind'];
     shot.from = { x: shot.to.x + 80 * Math.cos(at), y: shot.to.y + 80 * Math.sin(at) };
     const input = frame(p, 760);
-    return one({ ...input, cam: { ...input.cam, table: { lean: 50, turn } } } as unknown as RenderInput, 6)!.total === 1;
-  }).map(([name]) => name), `table turned ${turn}`).toEqual(left);
+    return [name, one({ ...input, cam: { ...input.cam, table: { lean: 50, turn } } } as unknown as RenderInput, 6)!.total];
+  })), `table turned ${turn}`).toEqual({ E: 0, SE: 0, SW: 1, W: 1, NW: 2, NE: 0 });
 });
 
 atEveryPace('drops the fallen when their blow lands, lets them lie, and fades them and their banner together', () => {

@@ -88,7 +88,7 @@ def topple(rig, t):
 # The Horseman's horse gives way at the front knees before it rolls. Its hooves stay where they are until then, and it falls back a little, onto its own
 # stone and off the winner's: how far, toward the side it goes to and toward its tail, and when.
 BACK = (-4, -5, 0), .14, .60
-HOPS = {False: {'fl': 2.5, 'fr': 1}, True: {'fl': 2.5, 'fr': 2}}  # How high each fore hoof is lifted as it rolls, or it would go into the stone; and in the glass.
+HOPS = {'fl': 2.5, 'fr': 2}  # How high each fore hoof is lifted as it rolls, or it would go into the stone.
 
 
 def kneel(rig, t):
@@ -112,7 +112,7 @@ def kneel(rig, t):
     for leg, planted in (('fl', near), ('fr', off), ('hl', np.array([0, 2.2, 0])), ('hr', np.array([0, .8, 0]))):
         end, bend = BENT[leg]
         kicked = [0, .9 * kick * (1 if leg in ('fr', 'hl') else -1), .4 * kick]
-        lift = UP * HOPS[rig.glass].get(leg, 0) * 4 * hop * (1 - hop)
+        lift = UP * HOPS.get(leg, 0) * 4 * hop * (1 - hop)
         row.hoof(leg, planted * fold * (1 - lie) + (np.array(end) + kicked) * lie + lift, (55 if leg[0] == 'f' else 0) * fold * (1 - lie) + bend * lie, free=lie)
     return row, side
 
@@ -145,7 +145,7 @@ FALLEN = {
     'r.elbow': ((.24, (-.81, -.51, -.72)), (.44, (-1.01, -.32, -.75)), (.64, (-.77, -.48, -.76))),
     'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.01, -.74, -.35)), (.64, (.79, -.28, .45))),
 }
-# With the horse that kneels: his chest lands first, and then his arms and legs, which end limp and close to him.
+# With the horse that kneels, for the fall to his left, so in the glass (`fall_left`): his chest lands first, and then his arms and legs, which end limp and close to him.
 # He lies near the horse, or the word "Destroyed" covers him when he faces E or W. Found from FALLEN; check it in the same way.
 LIMP = {
     'path': ((0, (0, 0, 0)), (.12, (0, .1, -.3)), (.22, (-1.4, 1.4, -.9)), (.32, (-3.8, 4.9, -2.6)), (.41, (-8.7, 7.1, -6.6)), (.4775, (-11.7, 7.8, -14.1)), (.55, (-14.3, 8.3)), (.61, (-15.4, 9.6))),
@@ -159,12 +159,8 @@ LIMP = {
     'r.hand': ((0, (0, 0, 0)), (.12, (-.8, .1, 1.2)), (.24, (-3.1, 1.9, 1.5)), (.36, (-1.6, .6, 2.3)), (.46, (-.2, -1.9, 0)), (.614, (1.92, -1.455, -2.205)), (.73, (4, -1, -5))),
     'way': ((0, (0, 0, 1)), (.14, (.09, .02, .97)), (.24, (.13, -.21, .94)), (.36, (-.54, .55, .72)), (.46, (-.11, .74, -.03)), (.614, (.03, 1.1, -.04)), (.73, (.15, .93, .01))),
     'roll': ((0, 0), (.24, 13.9), (.42, -.2), (.614, -34.2), (.73, -32.8)),
-    'l.hand': ((0, (0, 0, 0)), (.12, (3.6, 2.3, 7.3)), (.22, (2.2, .6, 1.9)), (.32, (3.6, 1.1, 3.3)), (.42, (4.4, .5, 7.2)), (.5, (3.1, .2, 7.8)), (.652, (4.39, -2.555, 2.125)), (.73, (4, -6, -6))),
-    'r.elbow': ((.24, (-.81, -.51, -.72)), (.44, (-.926, -.376, -.754)), (.73, (-.77, -.48, -.76))),
-    'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.006, -.691, -.157)), (.73, (1, -.6, .2))),
-}
-LIMP_LEFT = {  # What differs in the glass: there it is the hand that had the spear, and stays by it.
     'l.hand': ((0, (0, 0, 0)), (.12, (3.6, 2.3, 7.3)), (.22, (2.2, .6, 1.9)), (.32, (3.6, 1.1, 3.3)), (.42, (4.4, .5, 7.2)), (.5, (3.1, .2, 7.8)), (.652, (4.915, -1.505, 5.275)), (.73, (5.5, -3, 3))),
+    'r.elbow': ((.24, (-.81, -.51, -.72)), (.44, (-.926, -.376, -.754)), (.73, (-.77, -.48, -.76))),
     'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.006, -.691, -.122)), (.73, (1, -.6, .3))),
 }
 STAYS = .36, .54  # When he stops going down with the saddle, for the kneeling horse takes it lower than FALLEN has it.
@@ -187,7 +183,7 @@ def fall(rig, t):
     right, left = rig.poles if rig.glass else POLES[rig.kind]
     sits = {'r.elbow': ((0, right),), 'l.elbow': ((0, left), (.14, left))}
     ground = LYING[0] - seat[2]
-    table = FALLEN if not rig.kneels else LIMP | LIMP_LEFT if rig.glass else LIMP
+    table = LIMP if rig.kneels else FALLEN
     now = {k: R.curve([(at, (*v, ground) if k == 'path' and len(v) == 2 else v) for at, v in sits.get(k, ()) + keys], t) for k, keys in table.items()}
     if rig.kind in PADDED:
         higher, more = PADDED[rig.kind]
@@ -258,17 +254,6 @@ def fall_low(rig, t):
     return fall(low, t)
 
 
-def kneeling(rig):
-    kneels = copy.copy(rig)
-    kneels.kneels = True
-    return kneels
-
-
-def fall_kneeling(rig, t):
-    """The fall with the horse that kneels first (`kneel`), to his right."""
-    return fall(kneeling(rig), t)
-
-
 # --- The fall to his left
 
 # In the glass his sword hand is the one that breaks the fall. So he starts as in the other fall and lets go early, and what he held drops on
@@ -335,7 +320,9 @@ def fall_left(rig, t):
 
 def fall_left_kneeling(rig, t):
     """The fall with the horse that kneels first (`kneel`), to his left."""
-    return fall_left(kneeling(rig), t)
+    kneels = copy.copy(rig)
+    kneels.kneels = True
+    return fall_left(kneels, t)
 
 
 def thrown(before, last, grip, axis, s, step, land, heading, roll):

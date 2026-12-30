@@ -106,8 +106,15 @@ describe.each(['horseman', 'cataphract', 'rider', 'cuirassier', 'keshig'])('hors
     }
   });
 
-  it.runIf(unit === 'horseman')('have a fall to each side', () => {
-    expect(Object.keys(clips)).toEqual(expect.arrayContaining(['fall', 'fall-left']));
+  // The horse comes down low in `fall`; in the older `fall-up-left` its tail stays up.
+  it.runIf(unit === 'horseman')('have three falls, each the one its name says', () => {
+    const last = (name: string) => clips[name].first + clips[name].count - 1;
+    const him = (name: string) => poses.readFloatLE(((last(name) * bones + hips) * 12 + 3) * 4);
+    const tail = (name: string) => [0, 1, 2, 3].reduce((sum, c) => sum + poses.readFloatLE(((last(name) * bones + 5) * 12 + 8 + c) * 4) * [0, -30, 20, 1][c]!, 0);
+    expect(him('fall')).toBeLessThan(0);
+    expect(him('fall-left')).toBeGreaterThan(0);
+    expect(him('fall-up-left')).toBeLessThan(0);
+    expect(tail('fall')).toBeLessThan(tail('fall-up-left') - 5);
   });
 
   it.runIf(clips['fall-left'])('go over to either side from the same start', () => {
@@ -122,7 +129,7 @@ describe.each(['horseman', 'cataphract', 'rider', 'cuirassier', 'keshig'])('hors
   it.each([0, 1, 2])('leave no part of him under the ground as he lies: copy %i', (level) => {
     const { corners: [first, count] } = models[unit].levels[level];
     const his = Array.from({ length: count }, (_, i) => first + i).filter((corner) => held(corner).every(([bone]) => rides(bone)));
-    for (const name of ['fall', 'fall-left']) {
+    for (const name of ['fall', 'fall-left', 'fall-up-left']) {
       const fall = clips[name] as { first: number; count: number } | undefined;
       if (fall) for (let row = fall.first + 26; row < fall.first + fall.count; row++) expect(Math.min(...his.map((corner) => place(corner, row)[2])), `${name}, row ${row - fall.first}`).toBeGreaterThan(0);
     }
