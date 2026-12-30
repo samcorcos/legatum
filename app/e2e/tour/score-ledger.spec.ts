@@ -176,7 +176,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   });
 
   // Lucerne is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
-  test('a city under attack: the race column, the city alert and Turn details are whole beside the countdowns', async ({ page }) => {
+  for (const card of [0, 1]) test(`a city under attack: the race column, the city alert and Turn details are whole beside the countdowns${card ? ' and the coalition card' : ''}`, async ({ page }) => {
     await openLateRace(page);
     await meetEveryone(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -185,10 +185,11 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     const relation = (state: string) => rivals.filter((t) => base.diplomacy.relations.some((r) => r.state === state && [r.a, r.b].includes(t) && [r.a, r.b].includes(base.team)));
     const [ally, ally2] = relation('Alliance'), [war, war2] = relation('War'), [peace] = relation('Peace');
     // A holder you are not allied with brings up the coalition card too, and so does a rival close to its target (#4234).
-    const cases: [string, (number | undefined)[], number?][] = [['nobody', []], ['an ally', [ally]], ['two allies', [ally, ally2]],
-      ['an enemy', [war]], ['an empire at Peace', [peace]], ['two enemies', [war, war2]], ['an enemy and an empire at Peace', [war, peace]], ['nobody yet, one close', [], peace]];
+    const cases: [string, (number | undefined)[], number?][] = card
+      ? [['an enemy', [war]], ['an empire at Peace', [peace]], ['two enemies', [war, war2]], ['an enemy and an empire at Peace', [war, peace]], ['nobody yet, one close', [], peace]]
+      : [['nobody', []], ['an ally', [ally]], ['two allies', [ally, ally2]]];
     for (const [who, teams, close] of cases) {
-      const holders = teams.length, card = close !== undefined || teams.some((t) => t !== ally && t !== ally2) ? 1 : 0;
+      const holders = teams.length;
       expect(teams, `${who}: in this save`).not.toContain(undefined);
       const view = structuredClone(base);
       view.standings.forEach((r) => { const i = teams.indexOf(r.team); if (i >= 0) { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; } if (r.team === close) r.vp = r.target - 2; });
