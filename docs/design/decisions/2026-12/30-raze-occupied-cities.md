@@ -4,7 +4,7 @@
 
 "I think you should be able to raze a city when occupying like I said in the voice note. One pop at a time. You can snowball the attack but you don't snowball your empire because you're burning the city and not taking it."
 
-**Decided:** in Limited wars, the occupier may raze a captured city during the war. It loses 1 population a turn and is destroyed at 0. This replaces the line "can't be razed" in [29-limited-wars.md](29-limited-wars.md). It is being built in #4196; until that merges, the game still refuses it.
+**Decided:** in Limited wars, the occupier may raze a captured city during the war. It loses 1 population a turn and is destroyed at 0. This replaces the line "can't be razed" in [29-limited-wars.md](29-limited-wars.md). Built in rules 199 (#4196).
 
 **Why:** occupation stops conquest from snowballing by tying down armies. Razing keeps that aim. The attacker spends turns holding the city while it burns, then has the army free to attack again, but gains no city.
 
