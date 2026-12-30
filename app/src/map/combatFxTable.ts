@@ -19,6 +19,8 @@ export interface TableView extends FxView {
   ground(p: Pt): Ground;
   /** The towns' plates: smoke thins out over them. */
   plates: readonly Rect[];
+  /** The visible defender’s stand in world coordinates at the instant of the blow. */
+  defender?(c: FxClash): Pt | null;
   badges?: readonly { rect: Rect }[];
   reducedMotion?: boolean;
 }
@@ -526,7 +528,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     if (c.mounted && under !== 'water') air(under, c.seed + 3, c.t - stepMs * 0.45, 800, a.x + dx * 0.25, a.y + dy * 0.25 + hp * 0.1, 7, 0.06, 0.2, 0.32, 0.12, 0.7, { x: -ux * 0.3, y: 0 });
     // The shared plan uses the era for sound and the 2D map. Here the piece can strike by hand instead.
     const age = t - c.t;
-    const tip = c.guns || (c.hit && age >= 0 && age < 110) ? v.muzzle?.(c) : null;
+    const defender = c.hit && !c.atCity && !c.armour && age >= 0 ? v.defender?.(c) : null;
+    const tip = c.guns || (c.hit && age >= 0 && age < 110) ? v.muzzle?.(c, defender ?? c.to) : null;
     if (c.guns && !tip?.strike) {
       const mouth = tip ?? { x: a.x + dx * 0.2, y: a.y + dy * 0.2 - hp * 0.45 };
       report(c.seed + 4, c.t, mouth.x, mouth.y, ux, uy, c.armour ? 1.15 : 0.7);
@@ -534,8 +537,9 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
     if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
     // A town takes the hit at the same wall as a cannonball. A unit takes it on the near rim of its base.
+    const base = defender ? v.toScreen(defender) : b;
     const p = c.atCity ? { x: b.x - ux * hp * 0.62, y: b.y - uy * hp * 0.62 * 0.76 }
-      : { x: b.x - ux * hp / 3, y: b.y - uy * hp / 3 };
+      : { x: base.x - ux * hp / 3, y: base.y - uy * hp / 3 };
     const fleck = c.hit && c.guns && !!tip && !tip.strike && !v.reducedMotion;
     jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: uy * 0.15 }, Math.atan2(uy, ux), fleck);
     if (!c.hit || age < 0 || age >= 110) return;

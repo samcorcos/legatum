@@ -937,6 +937,41 @@ it('shows the same blow at a moment however the replay got there', () => {
   }
 });
 
+it('keeps both stands at contact when the defender shares a hex, in either lookup order', () => {
+  for (const first of ['attacker', 'defender'] as const) {
+    const clash = plan().clashes[0]!, p = bare({ clashes: [clash] });
+    const f = frame(p, clash.t, v => { v.units.push(settler(7, 1, 34)); });
+    const shown = player().show(f);
+    expect(shown.get(2)!.x).toBeGreaterThan(clash.to.x + 16);
+    const cached = contactPlace(f, clash, first);
+    for (const role of ['attacker', 'defender'] as const) {
+      const expected = shown.get(clash[role]!)!;
+      const at = role === 'attacker' ? contactPlace(f, clash) : contactPlace(f, clash, role);
+      expect(at!.x).toBeCloseTo(expected.x);
+      expect(at!.y).toBeCloseTo(expected.y);
+      expect(at!.home).toBe(expected.home);
+      if (first === role) expect(at).toBe(cached);
+      expect(contactPlace(f.at(clash.t + 100), clash, role)).toBe(at);
+    }
+    expect(contactPlace(f, { ...clash, defender: 99 }, 'defender')).toBeNull();
+    expect(contactPlace({ ...f, view: { ...f.view, me: 1 } }, clash, 'defender')).toBeNull();
+  }
+});
+
+it('uses a visible casualty’s stand at the blow, even if it is gone by the next frame', () => {
+  const clash = plan().clashes[0]!, fallen = unit(2, 'Spearman', 1, 34);
+  const p = bare({ clashes: [clash], deaths: [{ unit: fallen, t: clash.t, seed: 1 }], ghosts: new Map([[2, fallen]]) });
+  for (const visible of [true, false]) {
+    const f = frame(p, clash.t, v => {
+      v.units = [unit(1, 'Spearman', 0, 33), settler(7, 1, 34)];
+      v.tiles[34]!.visible = visible;
+    });
+    const at = contactPlace(f.at(clash.t + DEATH_MS), clash, 'defender');
+    if (!visible) expect(at).toBeNull();
+    else expect(at!.x).toBeCloseTo(one(f, 2)!.x);
+  }
+});
+
 it('matches pose at contact when the attacker arrived beside a partner the round before', () => {
   for (const stepMs of [200, 280, SOLID_PACE.least, SOLID_PACE.step]) {
     const t0 = 1500, step = { t0, t1: t0 + stepMs * 0.94, path: [pt(32), pt(33)], from: pt(32), to: pt(33) };
