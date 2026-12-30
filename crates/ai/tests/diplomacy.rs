@@ -2435,8 +2435,10 @@ fn easy_and_normal_keep_alliance_war_opportunity_exit_unchanged() {
     }
     for p in &mut s.players {
         p.gold = 400;
+        for i in 0..s.map.tiles.len() {
+            p.explored.set(i);
+        }
     }
-    visibility::update_explored(&mut s);
     let teams = s.teams();
     s.diplomacy.as_mut().unwrap().meet_all(&teams);
     {
@@ -2450,6 +2452,7 @@ fn easy_and_normal_keep_alliance_war_opportunity_exit_unchanged() {
             coalition_target: None,
         });
     }
+    visibility::update_explored(&mut s);
     let mut v = player_view(&s, PlayerId(0));
     // Unrelated public leader Team 2 at 8/10 VP.
     for st in &mut v.standings {
@@ -2457,18 +2460,32 @@ fn easy_and_normal_keep_alliance_war_opportunity_exit_unchanged() {
         st.vp = if st.team == TeamId(2) { 8 } else { 2 };
     }
 
-    for diff in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Sparta, 91, PlayerId(0), diff);
-        let orders = brain.orders(&v);
-        assert!(
-            orders.iter().any(|o| matches!(
+    let breaks_team_1 = |diff: AiDifficulty, seed: u64| {
+        let mut brain = ScriptedBrain::with_difficulty(Faction::Sparta, seed, PlayerId(0), diff);
+        brain.orders(&v).into_iter().any(|o| {
+            matches!(
                 o,
                 Order::BreakTreaty {
                     with: TeamId(1),
                     agreement: legatum_core::diplomacy::Agreement::Security,
                 }
-            )),
-            "{diff:?} must keep the peaceful alliance_war_opportunity exit even with an 8/10 leader: {orders:?}"
+            )
+        })
+    };
+
+    for diff in [AiDifficulty::Normal, AiDifficulty::Hard] {
+        assert!(
+            breaks_team_1(diff, 91),
+            "{diff:?} must keep the peaceful alliance_war_opportunity exit even with an 8/10 leader"
         );
     }
+    // Easy applies a seeded 20% per-order lapse, so verify across 20 seeds that Easy keeps
+    // taking the opportunity exit (and does not veto it).
+    let easy_breaks = (1u64..=20)
+        .filter(|&seed| breaks_team_1(AiDifficulty::Easy, seed))
+        .count();
+    assert!(
+        easy_breaks >= 10,
+        "Easy must keep the peaceful alliance_war_opportunity exit on non-lapsed seeds (got {easy_breaks}/20)"
+    );
 }
