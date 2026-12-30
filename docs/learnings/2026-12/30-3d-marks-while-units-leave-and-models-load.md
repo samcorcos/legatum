@@ -3,7 +3,8 @@
 Left over from #3211, all on the 3D map.
 
 - **A resource medallion lay on a unit about to leave.** During playback the view already lists the unit where it is going, so its old tile
-  counted as empty and the medallion went back to the middle. `render.ts::leaving` keeps the tile until the unit has crossed its edge. It
+  counted as empty and the medallion went back to the middle. `render.ts::leaving` keeps the tile until the unit's piece has crossed its edge
+  (by where the piece is drawn, not by the plan: a tank fires from home and drives after its step in the plan is over). It
   holds the middle of the old hex, not the moving unit, so no medallion on the way moves.
 - **The room kept for a city's sign was the 2D sign's.** `bannerReach` laid it out on the flat map, but `platesOnTable` sets the 3D sign over
   the skyline, and an alarm goes round it. A selected city's sign could stay under the Age cards. It now measures the sign the 3D map draws.

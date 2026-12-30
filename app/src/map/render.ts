@@ -941,7 +941,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     : view;
   // Reserve the place where each unit falls. Following its march would move every marker it passes.
   const resourceCovers = pieces.map((p) => p.rect);
-  if (table && !far && inp.unitPos.size) for (const u of [...view.units, ...(fxNow?.plan.deaths ?? []).map((d) => d.unit)]) {
+  if (table && !far && (fxNow || inp.walks?.size)) for (const u of [...view.units, ...(fxNow?.plan.deaths ?? []).map((d) => d.unit)]) {
     const from = leaving(inp, u.id);
     if (!from) continue;
     const faction = factionOf.get(u.owner), spot = pieceSpot(cam, w, h, from, pieceHeight(view, u, faction, tileIndex(pixelToHex(from.x, from.y, HEX_SIZE), view.width, view.height)));
@@ -2492,11 +2492,12 @@ const buildFocusOf = ({ view, cityFocuses }: Pick<RenderInput, 'view' | 'cityFoc
 /** How far a city's banner, with its bars and meters, reaches from the centre of its tile at this zoom, in screen pixels. */
 export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege' | 'cityFocuses' | 'cityBuilds' | 'cityPlans' | 'tombOrder' | 'modeledCities'>, zoom: number, on?: { cam: Camera; w: number; h: number }) {
   const { x, y } = hexToPixel(c.pos, HEX_SIZE), siege = inp.siege ?? NO_SIEGE;
-  // The view centred on the city. On the flat map a screen of no size does: its tile is at 0, 0.
-  const flat = !on?.cam.table, cam = flat ? { x, y, zoom } : { ...on.cam, x, y, zoom }, w = flat ? 0 : on.w, h = flat ? 0 : on.h;
+  // The view centred on the city. On the flat map, and for a seal, a screen of no size does: its tile is at 0, 0.
+  // A zoomed-out table would also keep the name's side from here, where the city stands alone.
+  const flat = !on?.cam.table || isFar(HEX_SIZE * zoom), cam = flat ? { x, y, zoom } : { ...on.cam, x, y, zoom }, w = flat ? 0 : on.w, h = flat ? 0 : on.h;
   const items = cityBanners({ ...inp.view, cities: [c] }, cam, w, h, 1, 'atlas', null, siege, buildFocusOf(inp), undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
   // The 3D table sets the plate over the skyline, higher than the flat map's, and an alarm goes round it.
-  if (!flat && !isFar(HEX_SIZE * zoom)) platesOnTable(items, cam, w, h, 1, inp.modeledCities?.has(tileIndex(c.pos, inp.view.width, inp.view.height)) ? new Map([[c.id, townLook(inp.view, c)]]) : new Map(), siege);
+  if (!flat) platesOnTable(items, cam, w, h, 1, inp.modeledCities?.has(tileIndex(c.pos, inp.view.width, inp.view.height)) ? new Map([[c.id, townLook(inp.view, c)]]) : new Map(), siege);
   const at = worldToScreen(cam, w, h, x, y), plate = items[0]!.cover;
   const cover = !flat && siege.has(c.id) ? siegeRingBox(plate) : plate;
   return { left: at.x - cover.x, top: at.y - cover.y, right: cover.x + cover.w - at.x, bottom: cover.y + cover.h - at.y };
@@ -2872,11 +2873,12 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
   return null;
 }
 
-/** The middle of the hex that a unit with a road ahead of it still stands in, or null once it has left it. */
-export function leaving({ unitPos, walks, fx }: Pick<RenderInput, 'unitPos' | 'walks' | 'fx'>, id: number): Point | null {
-  const at = unitPos.get(id), step = fx?.plan.moves?.get(id)?.find((s) => fx.t < s.t1), start = walks?.get(id)?.path[0];
-  const from = fx ? step?.from : start && hexToPixel(start, HEX_SIZE);
-  return at && from && hexEq(pixelToHex(at.x, at.y, HEX_SIZE), pixelToHex(from.x, from.y, HEX_SIZE)) ? from : null;
+/** The middle of the hex that a unit on the move still stands in, or null once it has left it. By where its piece is drawn: a tank waits at home while the plan has it on its way. */
+export function leaving({ unitPos, modeledUnits, paintedUnits, walks, fx }: Pick<RenderInput, 'unitPos' | 'modeledUnits' | 'paintedUnits' | 'walks' | 'fx'>, id: number): Point | null {
+  const at = modeledUnits?.get(id) ?? paintedUnits?.get(id) ?? unitPos.get(id), start = walks?.get(id)?.path[0];
+  const from = fx ? fx.plan.moves?.get(id)?.map((s) => s.from) : start && [hexToPixel(start, HEX_SIZE)];
+  const hex = at && pixelToHex(at.x, at.y, HEX_SIZE);
+  return hex && from?.find((p) => hexEq(hex, pixelToHex(p.x, p.y, HEX_SIZE))) || null;
 }
 
 /** On the 3D table, a unit with no solid piece: its painting, or on the water its boat, with its base at `foot`. The badge says the rest. */

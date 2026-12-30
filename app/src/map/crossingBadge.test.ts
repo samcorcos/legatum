@@ -418,14 +418,14 @@ it.each(['fight', 'glide'])('keeps the resource aside until the unit has left it
   const { input } = shotScene(false), a = hexToPixel(A, HEX_SIZE), b = hexToPixel(B, HEX_SIZE);
   const unit = { id: 9, owner: 0, kind: 'Archer', military: true, pos: B, hp: 100, moves_left: 2, max_moves: 2, strength: 10, level: 0, xp: 0 } as unknown as PlayerView['units'][number];
   input.view.tiles[14].resource = 'Wheat';
-  const marker = (share: number, moving = true, at = A) => {
+  const marker = (share: number, moving = true, at = A, t = share * 1000) => {
     const p = { x: a.x + (b.x - a.x) * share, y: a.y };
     // A new view, as after an order: where units rest is kept by view.
     input.view = { ...input.view, units: [{ ...unit, pos: at }] };
-    input.unitPos = moving ? new Map([[9, p]]) : new Map();
+    input.unitPos = moving && t < 1000 ? new Map([[9, p]]) : new Map();
     input.modeledUnits = new Map([[9, moving ? p : hexToPixel(at, HEX_SIZE)]]);
     input.walks = moving && how === 'glide' ? new Map([[9, { path: [A, B], share, elapsed: share }]]) : undefined;
-    input.fx = moving && how === 'fight' ? { plan: { seat: 0, turn: 5, hp: new Map(), ghosts: [], deaths: [], shots: [], clashes: [], moves: new Map([[9, [{ t0: 0, t1: 1000, path: [a, b], from: a, to: b }]]]) } as unknown as CombatPlan, t: share * 1000 } as RenderInput['fx'] : null;
+    input.fx = moving && how === 'fight' ? { plan: { seat: 0, turn: 5, hp: new Map(), ghosts: [], deaths: [], shots: [], clashes: [], moves: new Map([[9, [{ t0: 0, t1: 1000, path: [a, b], from: a, to: b }]]]) } as unknown as CombatPlan, t } as RenderInput['fx'] : null;
     const drawImage = vi.fn();
     draw(paper({ drawImage }), input);
     return drawImage.mock.calls.find(([img]) => img === wheat)!.slice(1);
@@ -435,4 +435,8 @@ it.each(['fight', 'glide'])('keeps the resource aside until the unit has left it
   expect(marker(0, true, B)).toEqual(standing);
   expect(marker(0.4, true, B)).toEqual(standing);
   expect(marker(0.6, true, B)).toEqual(empty);
+  if (how === 'glide') return;
+  // A tank fires from home first, and drives when its step in the plan is over.
+  expect(marker(0.1, true, B, 1300)).toEqual(standing);
+  expect(marker(0.6, true, B, 1600)).toEqual(empty);
 });

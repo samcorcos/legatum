@@ -4,7 +4,7 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { HEX_SIZE } from './grid';
 import { drawBanner } from './sprites';
-import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, draw, type RenderInput } from './render';
+import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, type RenderInput } from './render';
 import { drawSiegeBadge, siegeRingBox } from './siegeMark';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
@@ -101,4 +101,14 @@ it('fades the alarm badge over a unit under it, and only there', () => {
   expect(badge(-w, 0)).toBe(BANNER_HEALTH_MIN_ALPHA);
   expect(badge(w + 18, -30)).toBe(BANNER_OVERLAP_ALPHA);
   expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(1);
+});
+
+it('measuring a zoomed-out city leaves the names on the 3D map as they are', () => {
+  const o = rome(), city = o.view.cities[0]!, at = [[2, 2], [1, 2], [3, 2], [2, 1], [3, 1], [1, 3], [2, 3]];
+  const view = { ...o.view, cities: at.map(([q, r], id) => ({ ...city, id, pos: { q, r }, name: 'Lucerne' })) } as PlayerView, cam = { ...o.cam, zoom: 0.3 };
+  const nameless = (moves: boolean) => cityBanners(view, cam, 1000, 600, 1, 'atlas', null, new Map(), () => null, undefined, undefined, undefined, null, [], moves).filter((i) => !i.far!.name).map((i) => i.c.id);
+  const before = nameless(false);
+  expect(before.length).toBeGreaterThan(0);
+  for (const id of before) bannerReach(view.cities[id]!, { view }, cam.zoom, { cam, w: 1000, h: 600 });
+  expect(nameless(true)).toEqual(before);
 });

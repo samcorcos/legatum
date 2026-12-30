@@ -1047,7 +1047,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       };
       // Once for the whole search: it asks the renderer for the ground many times.
       const rise = camera.table ? pieceRise(camera, r.width, r.height) : 0;
-      const visible = inspecting ? inspectionFrame(origin, HEX_SIZE * camera.zoom, bounds, obstacles) ?? tile
+      const visible = inspecting ? inspectionFrame(origin, HEX_SIZE * camera.zoom, bounds, obstacles, bannerRoom(at, camera.zoom, 0, 0)) ?? tile
         // On the table too, a place with less room round the tile beats one that leaves the city's banner under a panel.
         : camera.table ? firstWithRoom(origin, roomy, HEX_SIZE * camera.zoom + 12, [banner, (room) => visibleTilePoint(origin, { left: room, right: room, bottom: room, top: Math.max(room, rise) }, bounds, obstacles)]) ?? tile
         : banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
