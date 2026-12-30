@@ -11255,7 +11255,7 @@ mod tests {
         let gun = place_test_unit(&mut st, p0, UnitKind::Howitzer, gun_at);
         let shooter = place_test_unit(&mut st, p1, UnitKind::Howitzer, shooter_at);
         let hidden_at = Hex::new(9, 9);
-        let hidden = place_test_unit(&mut st, p1, UnitKind::Spearman, hidden_at);
+        place_test_unit(&mut st, p1, UnitKind::Spearman, hidden_at);
         visibility::update_explored(&mut st);
         assert!(
             !player_view(&st, p0).units.iter().any(|u| u.id == shooter),
@@ -11289,10 +11289,19 @@ mod tests {
                     .any(|&h| world.map.index(h).is_some_and(|i| !lit.get(i))),
                 "{name}: only its own tile"
             );
-            assert!(!world.units.contains_key(&hidden), "{name}: no other unit");
+            let foes_seen: Vec<_> = world
+                .units
+                .values()
+                .filter(|u| u.owner == p1 && world.map.index(u.pos).is_some_and(|i| lit.get(i)))
+                .map(|u| u.id)
+                .collect();
+            assert_eq!(foes_seen, [shooter], "{name}: no other unit");
             let mut next = world.clone();
             legatum_core::rules::play_tactical_turn(&mut next, &BTreeMap::new());
             assert_eq!(next.units[&shooter].pos, target, "{name}: it held");
+            assert!(next.units.contains_key(&gun), "{name}: the gun is there");
+            let lit = visibility::visible_tiles(&next, next.team_of(p0));
+            assert!(!lit.get(next.map.index(target).unwrap()), "{name}: dark");
             assert!(
                 !validate_orders(&next, p0, &shot).is_empty(),
                 "{name}: the sight lasts one turn"
