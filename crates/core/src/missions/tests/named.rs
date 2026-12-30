@@ -187,7 +187,7 @@ fn a_destroyed_or_traded_city_is_replaced() {
 #[test]
 fn a_named_city_stays_until_it_is_taken() {
     let mut f = field();
-    let third = found(&mut f.s, P1, at(20, 14));
+    let third = found(&mut f.s, P1, at(17, 13));
     let (mut r, m) = began(&f, &[NEAREST]);
     let three = [f.near, third, f.far];
     assert_eq!(names(&r), three);
@@ -403,6 +403,7 @@ fn two_cities_within_a_span_have_to_be_known_and_to_fall_together() {
 fn a_rival_sees_the_name_and_nothing_more() {
     let mut f = field();
     let (mut r, _) = began(&f, &[NEAREST]);
+    r.targets.truncate(1);
     r.targets[0].taken = Some(1);
     let see = |s: &GameState, p| targets::views(s, p, P0, Aim::Nearest, &r.targets);
     assert_eq!(see(&f.s, P0)[0].taken, Some(1));

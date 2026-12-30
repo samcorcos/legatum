@@ -294,7 +294,7 @@ fn a_deal_that_ends_or_begins_this_turn_reports_one_shortage() {
 fn a_standard_prize_without_supply_is_idle_at_once() {
     use BuildingKind::{Bank, StockExchange};
     let (mut s, _, town) = seats(Faction::Rome, false);
-    let x = prize_slot(Faction::Rome, 4, 1, units(UnitKind::Rifleman, 2));
+    let x = prize_slot(Faction::Rome, 4, 2, units(UnitKind::Rifleman, 2));
     about_to_finish(&mut s, x, town);
     count_now(&mut s);
     let (after, events) = end_turn(&s);
@@ -335,7 +335,7 @@ fn a_standard_prize_without_supply_is_idle_at_once() {
 #[test]
 fn a_supplied_prize_works_at_once_and_older_users_keep_scarce_supply() {
     let (mut s, _, town) = seats(Faction::Rome, false);
-    let x = prize_slot(Faction::Rome, 4, 1, units(UnitKind::Rifleman, 2));
+    let x = prize_slot(Faction::Rome, 4, 2, units(UnitKind::Rifleman, 2));
     about_to_finish(&mut s, x, town);
     // Three Coal: enough for both Riflemen, or for one beside two older users.
     deposit(&mut s, (12, 3), Resource::Coal, true);
@@ -485,7 +485,7 @@ fn a_prize_leaves_every_other_empires_supply_alone() {
     let orders = betrayed(&mut s, P1, (4, 13), (3, 14));
     let orders = BTreeMap::from([(P1, orders)]);
     let (without, quiet) = resolve_turn(&s, &orders);
-    about_to_finish(&mut s, slot(4, 1), town);
+    about_to_finish(&mut s, slot(4, 2), town);
     let (with, events) = resolve_turn(&s, &orders);
     assert_eq!(paid(&events), Some(units(UnitKind::Rifleman, 2)));
     assert_counted(&with, P0);
@@ -507,18 +507,18 @@ fn no_room(s: &mut GameState) {
 fn only_a_real_unit_or_building_recounts_supply() {
     type Change<'a> = &'a dyn Fn(&mut GameState, CityId);
     let cases: [(&str, Faction, Slot, Change, bool); 5] = [
-        ("units", Faction::Rome, slot(4, 1), &|_, _| {}, true),
+        ("units", Faction::Rome, slot(4, 2), &|_, _| {}, true),
         (
             "Gold for units with no room",
             Faction::Rome,
-            slot(4, 1),
+            slot(4, 2),
             &|s, _| no_room(s),
             false,
         ),
         (
             "Food for the Inca",
             Faction::Inca,
-            slot(4, 1),
+            slot(4, 2),
             &|s, _| no_room(s),
             false,
         ),
@@ -537,9 +537,9 @@ fn only_a_real_unit_or_building_recounts_supply() {
         (
             "a second go",
             Faction::Rome,
-            slot(4, 1),
+            slot(4, 2),
             &|s, _| {
-                let r = s.player_mut(P0).missions.get_mut(&slot(4, 1).key());
+                let r = s.player_mut(P0).missions.get_mut(&slot(4, 2).key());
                 r.unwrap().done = Some(1);
             },
             false,

@@ -87,13 +87,16 @@ pub(super) const TREE: Tree = Tree {
                 history: "Shivaji, who founded the Maratha kingdom, forbade his raiders to take cows, women or children. In 1670 he sacked Surat. A Mughal force that tried to stop him on the way home was badly mauled, and for a month it could do little.",
                 site: &[Highland],
                 deeds: &[
-                    Raid(3),
+                    Raid(2),
                     Rout {
                         units: 2,
                         by: None,
                         place: Place::TheirLand,
                     },
-                    Treasury(100),
+                    Muster {
+                        class: Mounted,
+                        units: 1,
+                    },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,

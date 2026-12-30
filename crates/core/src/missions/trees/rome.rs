@@ -127,8 +127,8 @@ pub(super) const TREE: Tree = Tree {
                     },
                 ],
                 prize: Prize::Units {
-                    unit: UnitKind::FieldCannon,
-                    count: 1,
+                    unit: UnitKind::Rifleman,
+                    count: 2,
                 },
             },
         ],
@@ -182,7 +182,7 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Rise against the garrison",
+                name: "Free the bay yourselves",
                 why: "Your people are being marched off to forced labour. Arm this city and hold its streets.",
                 history: "In September 1943, after the German army ordered men into forced labour, the people of Naples rose. About a thousand fought, joined by Italian soldiers, and some 300 died. Allied troops arriving on 1 October found the city free.",
                 site: &[Coastal, Provincial],

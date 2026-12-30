@@ -189,7 +189,7 @@ pub fn choose(
             .filter(|c| !not.contains(&c.id) && !out.iter().any(|t| t.city == c.id))
             .filter(|c| {
                 !spare
-                    || (!some_fit || fits(state, p, c, aim, largest))
+                    || (!some_fit && n > 0 || fits(state, p, c, aim, largest))
                         && !used.contains_key(&c.id)
                         && !(terms == Terms::Keep && aim != Aim::Capital && c.original_capital)
             })

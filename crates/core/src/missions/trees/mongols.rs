@@ -154,8 +154,9 @@ pub(super) const TREE: Tree = Tree {
                     Friends(1),
                     Muster {
                         class: Mounted,
-                        units: 3,
+                        units: 2,
                     },
+                    Voyage(8),
                 ],
                 prize: Prize::Building { building: Factory },
             },

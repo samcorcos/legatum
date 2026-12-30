@@ -48,11 +48,14 @@ pub(super) const TREE: Tree = Tree {
                 why: "The bridge is narrow. Let some of them cross, then charge before the rest can help.",
                 history: "In 1297 an English army began to cross the only bridge at Stirling. William Wallace and Andrew Moray let some of it over, then attacked, and thousands were killed or drowned. Moray died of his wounds, and England beat Wallace the next year.",
                 site: &[River],
-                deeds: &[Rout {
-                    units: 2,
-                    by: None,
-                    place: Place::Home,
-                }],
+                deeds: &[
+                    Road,
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Home,
+                    },
+                ],
                 prize: Prize::Units {
                     unit: Pikeman,
                     count: 2,

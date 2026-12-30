@@ -88,8 +88,8 @@ pub(super) const TREE: Tree = Tree {
                     Fortify(1),
                     Rout {
                         units: 2,
-                        by: None,
-                        place: Place::Home,
+                        by: Some(Ranged),
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {

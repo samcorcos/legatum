@@ -86,7 +86,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Arm the runaways",
-                why: "Men who fled your lords ride better than your army. Arm them, and pay the neighbours they rob.",
+                why: "Men who fled your lords ride better than your army. Arm them, and pay off their victims.",
                 history: "Many early Cossacks were runaways from serfdom who lived by raiding. In 1637 Don Cossacks took the Ottoman port of Azov and destroyed its garrison. The tsar did not want a war over it, and in 1642 he ordered them to give it back.",
                 site: &[Frontier(4)],
                 deeds: &[
@@ -127,11 +127,7 @@ pub(super) const TREE: Tree = Tree {
                         by: None,
                         place: Place::Home,
                     },
-                    Take {
-                        aim: Aim::Lost,
-                        cities: 1,
-                        terms: Terms::Taken,
-                    },
+                    Work(Food, 4),
                 ],
                 prize: Prize::Units {
                     unit: Rifleman,
