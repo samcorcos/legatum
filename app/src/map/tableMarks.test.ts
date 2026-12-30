@@ -105,7 +105,7 @@ describe('a unit\'s badge', () => {
 
   it.each([
     ['crossbowman', 'Crossbowman', 'Rome', true], ['arquebusier', 'Arquebusier', 'Rome', true], ['musketman', 'Musketman', 'Rome', true],
-    ['rifleman', 'Rifleman', 'Rome', true], ['trench-infantry', 'TrenchInfantry', 'Rome', true],
+    ['rifleman', 'Rifleman', 'Rome', true], ['trench-infantry', 'TrenchInfantry', 'Rome', true], ['cavalry', 'Cavalry', 'Russia', 30],
     ['gun', 'FieldCannon', 'Rome', true], ['howitzer', 'Howitzer', 'Rome', true], ['artillery', 'Artillery', 'Rome', true],
     ['tank', 'Tank', 'Rome', 3], ['panzer', 'Tank', 'Germany', 3], ['main-battle-tank', 'MainBattleTank', 'Rome', 3], ['autonomous-armour', 'AutonomousArmour', 'Rome', 3],
     ['rockets', 'RocketArtillery', 'Rome', false], ['chariot', 'Archer', 'Egypt', false], ['keshig', 'Cataphract', 'Mongols', false], ['walker', 'HunterKiller', 'Rome', 3],
