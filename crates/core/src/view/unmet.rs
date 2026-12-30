@@ -216,13 +216,12 @@ impl Guess {
     fn stand_in(&self, p: &PlayerPublic, seen_cities: u32) -> PlayerPublic {
         let living = |x: i32| if p.alive { x } else { 0 };
         PlayerPublic {
-            // Shown: the seat, whether a person plays it, whether it lives, its VP and its score.
+            // Shown: the seat, whether a person plays it, whether it lives and its VP.
             id: p.id,
             team: p.team,
             is_human: p.is_human,
             alive: p.alive,
             vp: p.vp,
-            score: p.score.clone(),
             unmet: true,
             // Hidden.
             name: String::new(),

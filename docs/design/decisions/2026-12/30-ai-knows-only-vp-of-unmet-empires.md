@@ -1,6 +1,6 @@
 # The AI knows only the VP of an empire it has not met (2026-12-30)
 
-**Decision:** An AI empire plans from what a player in its seat could see on screen. For an empire it has not met, that is its seat, whether it is alive, its VP and, in a score game, its score. This holds at every difficulty.
+**Decision:** An AI empire plans from what a player in its seat could see on screen. For an empire it has not met, that is its seat, whether it is alive and its VP. This holds at every difficulty.
 
 - One filter does it, where a planning brain receives its view: `crates/core/src/view/unmet.rs::hide_unmet`. It covers AI seats, search rollouts, deal quotes, stand-ins for absent players and the in-game advisor. It uses the same contact rule as the screens (`app/src/empires.ts::unmetTeam`).
 - It hides the empire's people, Gold, army, economy, Science, era, number of cities, missions, great deeds and AI level, and its wars and treaties with others (the Relations table hides those until you have met both sides).

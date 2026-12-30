@@ -1615,7 +1615,7 @@ pub struct PlayerPublic {
     /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wild_called_turn: Option<u32>,
-    /// Only in a view a brain plans from: this seat has not met the empire, so only its VP, score, seat and
+    /// Only in a view a brain plans from: this seat has not met the empire, so only its VP, seat and
     /// life are real. Its people is a placeholder and its numbers are guesses (`unmet::hide_unmet`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unmet: bool,
