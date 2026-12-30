@@ -1102,7 +1102,8 @@ fn burned(s: &GameState, who: PlayerId, level: AiDifficulty) -> Vec<CityId> {
         .collect()
 }
 
-/// A holds B's three towns from last turn on; C may join a coalition unless it already fights A.
+/// A holds B's three towns from last turn on; C, stronger than A, may join a coalition unless it
+/// already fights A.
 fn three_taken(points: i32, c_fights: bool) -> World {
     let World { mut s, b } = world(true);
     for id in &b[1..] {
@@ -1119,6 +1120,10 @@ fn three_taken(points: i32, c_fights: bool) -> World {
     if c_fights {
         for r in &mut d.relations {
             r.state = RelationState::War;
+        }
+    } else {
+        for y in 13..17 {
+            spawn_unit(&mut s, C, UnitKind::Horseman, at(25, y));
         }
     }
     World { s, b }
@@ -1144,8 +1149,12 @@ fn an_ai_burns_nothing_that_would_unite_a_neighbour_against_it() {
 }
 
 #[test]
-fn an_ai_burns_what_it_would_hand_back_when_nobody_is_left_to_object() {
+fn an_ai_burns_only_what_it_would_hand_back_when_nobody_is_left_to_object() {
+    // No neighbour is left to join a coalition, so its Peace would keep all three.
     let World { s, b } = three_taken(2, true);
+    assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
+    // Its own open offer hands them back.
+    let (s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
     let burning = burned(&s, A, AiDifficulty::Hard);
     assert!(!burning.is_empty());
     assert!(burning.iter().all(|c| b[1..].contains(c)));
@@ -1153,7 +1162,8 @@ fn an_ai_burns_what_it_would_hand_back_when_nobody_is_left_to_object() {
 
 #[test]
 fn an_ai_never_voids_its_own_peace_by_burning_a_city() {
-    let World { s, b } = three_taken(2, true);
+    // Two conquests already: it signs a Peace that returns them all.
+    let World { s, b } = three_taken(2, false);
     let (mut s, offer) = limited_wars::draft_offer(&s, B, TeamId(0), &[]).unwrap();
     for id in &b[1..] {
         s.cities.get_mut(id).unwrap().population = 1;
