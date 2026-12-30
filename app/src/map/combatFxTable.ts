@@ -156,8 +156,9 @@ const streakSprite = () => cachedSprite('table-streak', (g) => {
 });
 /** How many a volley shows here, how long one is (hexes), and how long it stays in the ground (ms). */
 const VOLLEY = { arrows: { n: 9, wall: 12, gap: 18, long: 0.43 }, bolts: { n: 5, wall: 7, gap: 30, long: 0.36 } }, STANDS = 950;
-/** How long after his death a man's body is on the ground (ms): the fall itself comes from unitPoses.ts. */
-const LANDS = 430;
+// The same landing poses on the two fall clocks. In unitPoses, k + k(1-k)² reaches
+// 430/700 at 340 ms for people and horses, and 260/700 at 164 ms for machines.
+const LANDS = { body: 430, machine: 260 }, MELEE_LANDS = { body: 340, machine: 164 };
 
 const glintSprite = () => cachedSprite('table-glint', (g) => { washDab(g, 48, 48, 44, 40, '255,238,196', 0.5); washDab(g, 48, 48, 17, 15, '255,253,244', 0.95); });
 // The spearhead and its brief steel underside share the glint's one draw.
@@ -583,15 +584,15 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       thrown('wood', d.seed + 3, d.t + 120, p.x, p.y, 0.45, 5);
       return;
     }
-    if (machine) { blaze(d, p, on); return; }
-    const lands = d.t + LANDS;
+    const lands = d.t + (d.atContact ? MELEE_LANDS : LANDS)[machine ? 'machine' : 'body'];
+    if (machine) { blaze(d, p, on, lands); return; }
     air(on, d.seed + 2, lands, 480, p.x, p.y + hp * 0.06, 14, 0.09, 0.27, 0.8, 0.1, 1);
     thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, 5, true);
   }
 
   /** A machine blows up before anything of it breaks: fire and torn plates fly out past its base, it burns for as long as it lies there, and a
    *  dark column, wider than the word over it, climbs and drifts off. All of it is gone before the plan is (`total` in combatFx.ts). */
-  function blaze(d: FxDeath, p: Pt, on: Ground) {
+  function blaze(d: FxDeath, p: Pt, on: Ground, lands: number) {
     const big = BLAZE[d.unit.kind] ?? 1, thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies, badges = (v.badges ?? []).map((b) => b.rect);
     // The column stands behind the fire. It is fed while the wreck burns, and opens out as it climbs. Each puff goes well aside of the last, in no
     // pattern: three abreast showed as rows once the fire was out.
@@ -602,7 +603,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       const e = 1 - (1 - k) ** 2.2, r = (0.2 + 0.34 * e) * big * mark, x = p.x + ((i * 0.618 + rnd(d.seed, 130)) % 1 - 0.5) * 1.7 * (0.35 + 0.75 * e) * big * mark + 0.3 * k * k * mark, y = p.y - (0.1 + (1.15 + 0.5 * rnd(d.seed, i + 160)) * e * big) * mark;
       stamp(billow('soot', i % 3), x, y, r, r, 0.92 * thick * Math.min(1, (dt - born) / 70) * Math.min(1, (1 - k) / 0.6) * veil(x, y, r) * Math.max(0.1, clearOf(badges, x, y, r)));
     }
-    air(on, d.seed + 2, d.t + 40, 820, p.x, p.y + hp * 0.06, 12, 0.1 * big, 0.25 * big, 0.95 * big, 0.06, 0.8);
+    // The dust rises as the wreck comes down.
+    air(on, d.seed + 2, lands, 820, p.x, p.y + hp * 0.06, 12, 0.1 * big, 0.25 * big, 0.95 * big, 0.06, 0.8);
     // The burst itself.
     glow(d.t, p.x, p.y - hp * 0.15, hp * 0.95 * big, 240);
     air('fire', d.seed + 4, d.t, 430, p.x, p.y - hp * 0.1, 13, 0.14 * big, 0.33 * big, 0.85 * big, 0.5 * big, 1);

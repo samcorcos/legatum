@@ -173,6 +173,18 @@ it('throws up the ground of what is struck, and the dust of the approach from th
   expect(sprites(clash(), 1600, 1700, { ground, far: true })).toEqual(new Set(['air-snow', 'shadow']));
 });
 
+it('raises dust at the landing pose on both fall clocks', () => {
+  for (const kind of ['Spearman', 'Cuirassier', 'Tank']) {
+    for (const atContact of [true, undefined] as const) {
+      const p = plan({ solid: true, deaths: [{ unit: { id: 2, kind } as UnitView, t: 1700, seed: 9, atContact }] });
+      const delay = kind === 'Tank' ? (atContact ? 164 : 260) : (atContact ? 340 : 430);
+      const dust = (dt: number) => sprites(p, 1700 + dt, 1700 + dt).has('air-earth');
+      expect(dust(delay - 1)).toBe(false);
+      expect(dust(delay + 1)).toBe(true);
+    }
+  }
+});
+
 it('tells a fallen man, a burning machine and a sinking boat apart, near and far', () => {
   const lost = (kind: string, over: Parameters<typeof calls>[2]) => sprites(plan({ deaths: [{ unit: { id: 2, kind } as UnitView, t: 1700, seed: 9 }] }), 1700, 2600, over);
   for (const far of [false, true]) {

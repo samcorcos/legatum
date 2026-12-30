@@ -8,7 +8,7 @@ flew off, and the smoke was one thin puff behind the word "Destroyed" (issue 423
 
 **Decision.** The strength and the size are the lead's choice, not Sam's. For every kind in `MACHINES` (`app/src/map/unitPoses.ts`):
 
-- At the moment of the loss, fire and a few dark torn plates fly out past the edge of its base.
+- At the moment of the loss, fire and a few dark torn plates fly out past the edge of its base. The dust rises when the wreck lands.
 - The wreck turns black in the first 0.3 s, in patches, and stays black while it lies and fades. The renderer does this for every pack
   alike (`lean::char`), because soot painted into a pack hardly showed. Its stone and its owner's ring keep most of their colour.
 - The wreck burns while it lies (0.7 s, `30-3d-the-fallen-lie-and-fade.md`).
