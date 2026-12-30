@@ -1070,7 +1070,7 @@ mod tests {
     }
 
     #[test]
-    fn aircraft_disband_frees_capacity_and_supply_before_purchases_and_raze() {
+    fn aircraft_disband_frees_capacity_before_purchases_and_raze() {
         let (mut s, home, _) = arena();
         let source = city(&mut s, 0, hex(6, 2), 1);
         s.cities.get_mut(&source).unwrap().founder = P1;
@@ -1079,11 +1079,7 @@ mod tests {
             .techs
             .extend([TechId::AirPower, TechId::Combustion]);
         s.player_mut(P0).gold = 5000;
-        let tile = s.map.get_mut(hex(3, 5)).unwrap();
-        tile.owner = Some(P0);
-        tile.city = Some(home);
-        tile.resource = Some(crate::resources::Resource::Oil);
-        tile.improved = true;
+        crate::rules::test_support::stock(&mut s, P0, &[(crate::industry::SupplyKind::Oil, 10)]);
         base_new(&mut s, home, UnitKind::Fighter);
         base_new(&mut s, home, UnitKind::Fighter);
         base_new(&mut s, source, UnitKind::Bomber);
@@ -1096,13 +1092,6 @@ mod tests {
                 unit: UnitKind::Fighter,
             },
         };
-        let view = crate::view::player_view(&s, P0);
-        let oil = view
-            .supply
-            .iter()
-            .find(|r| r.resource == crate::resources::Resource::Oil)
-            .unwrap();
-        assert_eq!(oil.supplied.total, oil.used.total);
         assert!(hangar_blocker(&s, home).is_some());
         assert!(!crate::rules::validate_orders(&s, P0, std::slice::from_ref(&buy)).is_empty());
         assert!(crate::rules::validate_orders(&s, P0, &[buy.clone(), disband.clone()]).is_empty());
@@ -1376,7 +1365,7 @@ mod tests {
         base_new(&mut s, city, UnitKind::Bomber);
         let plane = &s.aircraft[0];
         let stats = data::unit_stats(plane.kind);
-        let expected = crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0, false);
+        let expected = crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0);
         assert_eq!(crate::army::aircraft_value(&s, plane), expected);
         assert_eq!(crate::scoring::army_strength(&s, P0), before + expected);
         assert_eq!(
@@ -1414,77 +1403,6 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Event::Battle { ranged: true, .. }))
         );
-    }
-
-    #[test]
-    fn industry_bomber_missing_both_materials_loses_one_quarter_once() {
-        let (mut s, a, _) = arena();
-        s.setup.rule_experiments.industry = true;
-        unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
-        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
-        base_new(&mut s, a, UnitKind::Bomber);
-        crate::resources::update_supply(&mut s, &mut Vec::new());
-        let lost = crate::resources::unsupplied_penalty(data::unit_stats(UnitKind::Bomber).ranged);
-        for both in [true, false] {
-            if !both {
-                s.player_mut(P0)
-                    .industry_supply
-                    .retain(|r| r.material == crate::ManufacturedGood::Munitions);
-            }
-            let view = crate::view::player_view(&s, P0);
-            let aircraft = &view.aircraft[0];
-            assert_eq!(aircraft.also_unsupplied.is_some(), both);
-            assert_eq!(
-                aircraft
-                    .also_unsupplied
-                    .or(aircraft.unsupplied_manufactured),
-                Some(crate::ManufacturedGood::Munitions)
-            );
-            let penalty = |b: &crate::Breakdown| {
-                b.parts
-                    .iter()
-                    .filter(|(label, _)| label.contains("supply"))
-                    .map(|(_, v)| *v)
-                    .collect::<Vec<_>>()
-            };
-            let forecast =
-                crate::forecast::forecast_air_strike(&view, aircraft.id, hex(6, 4)).unwrap();
-            assert_eq!(penalty(&forecast.attacker_strength), [-lost]);
-            let (_, events) = resolve_tactical_turn(&s, &strike(aircraft.id, hex(6, 4)));
-            assert!(
-                events
-                    .iter()
-                    .any(|e| matches!(e, Event::Battle { attacker_strength, .. }
-                if penalty(attacker_strength) == [-lost]))
-            );
-        }
-    }
-
-    #[test]
-    fn an_oil_short_bomber_has_the_same_visible_strength_penalty_in_forecast_and_combat() {
-        let (mut s, a, _) = arena();
-        unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
-        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
-        base_new(&mut s, a, UnitKind::Bomber);
-        base_new(&mut s, a, UnitKind::Fighter);
-        let plane = s.aircraft[0].id;
-        crate::resources::update_supply(&mut s, &mut Vec::new());
-        let view = crate::view::player_view(&s, P0);
-        for aircraft in &view.aircraft {
-            assert_eq!(aircraft.unsupplied, Some(crate::resources::Resource::Oil));
-            let forecast =
-                crate::forecast::forecast_air_strike(&view, aircraft.id, hex(6, 4)).unwrap();
-            assert!(
-                forecast
-                    .attacker_strength
-                    .parts
-                    .iter()
-                    .any(|(label, loss)| label == "No Oil supply" && *loss < 0)
-            );
-        }
-        let (_, events) = resolve_tactical_turn(&s, &strike(plane, hex(6, 4)));
-        assert!(events.iter().any(|e| matches!(e, Event::Battle { attacker_strength, .. }
-            if attacker_strength.parts.iter().any(|(label, loss)| label == "No Oil supply" && *loss < 0))));
     }
 
     #[test]
@@ -2474,18 +2392,11 @@ mod tests {
             TechId::StealthTechnology,
             TechId::AutonomousSystems,
         ]);
-        let silicon = crate::resources::Resource::Silicon;
-        for h in hex(3, 4).neighbors() {
-            if crate::resources::spare(&s, P0, silicon, None) >= 2 {
-                break;
-            }
-            let t = s.map.get_mut(h).unwrap();
-            t.resource = Some(silicon);
-            t.improved = true;
-            t.owner = Some(P0);
-            t.city = Some(a);
-        }
-        assert!(crate::resources::spare(&s, P0, silicon, None) >= 2);
+        crate::rules::test_support::stock(
+            &mut s,
+            P0,
+            &[(crate::industry::SupplyKind::Silicon, 20)],
+        );
         let (to, price) = upgrade_price(&s, P0, p1, None).unwrap();
         assert_eq!(to, UnitKind::StealthFighter);
         assert_eq!(upgrade_price(&s, P0, p2, None).unwrap().1, price);
@@ -2515,12 +2426,12 @@ mod tests {
         // With Gold for both, both pass.
         s.player_mut(P0).gold = 2 * price;
         assert!(crate::validate_orders(&s, P0, &[up(p2), up(p1)]).is_empty());
-        // With Silicon for only one, the second is refused for supply.
-        let silicon = crate::resources::Resource::Silicon;
-        let spare_base = city(&mut s, 0, hex(8, 8), 2);
-        while crate::resources::spare(&s, P0, silicon, None) > 1 {
-            base_new(&mut s, spare_base, UnitKind::StealthFighter);
-        }
+        // With Silicon for only one, the second is refused for want of it.
+        crate::rules::test_support::stock(
+            &mut s,
+            P0,
+            &[(crate::industry::SupplyKind::Silicon, 10)],
+        );
         let os = vec![up(p1), up(p2)];
         let errors = crate::validate_orders(&s, P0, &os);
         assert_eq!(errors.len(), 1, "{errors:?}");
@@ -3126,7 +3037,7 @@ mod tests {
     }
 
     #[test]
-    fn projected_raze_lost_aircraft_matches_resolution_after_unit_disband_and_purchase() {
+    fn projected_raze_lost_aircraft_matches_resolution_after_a_purchase_fills_the_hangar() {
         let (mut s, home, _enemy) = arena();
         let source = city(&mut s, 0, hex(6, 2), 1);
         {
@@ -3135,36 +3046,15 @@ mod tests {
             c.original_capital = false;
             c.resistance = 0;
         }
-        // One improved Oil deposit supplies exactly 3 Oil (2 base + 1 mine).
         s.player_mut(P0).techs.insert(TechId::AirPower);
         s.player_mut(P0).techs.insert(TechId::Combustion);
-        let oil_tile = hex(3, 5);
-        {
-            let t = s.map.get_mut(oil_tile).unwrap();
-            t.owner = Some(P0);
-            t.city = Some(home);
-            t.resource = Some(crate::resources::Resource::Oil);
-            t.improved = true;
-        }
         s.player_mut(P0).gold = 5000;
 
-        // Allocate all 3 Oil: 1 Fighter in `home`, 1 Bomber in `source`, and 1 Tank on the map.
+        // One Fighter in `home`, one Bomber in `source`, and no Oil.
         base_new(&mut s, home, UnitKind::Fighter);
         base_new(&mut s, source, UnitKind::Bomber);
         let bomber_id = s.aircraft.last().unwrap().id;
-        let tank_id = unit(&mut s, 0, UnitKind::Tank, hex(2, 4));
         assert_eq!(hangar(&s, home).count(), 1);
-        let view_base = crate::view::player_view(&s, P0);
-        let oil_supply = view_base
-            .supply
-            .iter()
-            .find(|r| r.resource == crate::resources::Resource::Oil)
-            .expect("Oil supply entry");
-        assert_eq!(
-            oil_supply.supplied.total - oil_supply.used.total,
-            0,
-            "all 3 Oil must be allocated before disbanding the Tank"
-        );
 
         let fighter_buy = Order::BuyItem {
             city: home,
@@ -3172,7 +3062,7 @@ mod tests {
                 unit: UnitKind::Fighter,
             },
         };
-        let without_disband = vec![
+        let raze_list = vec![
             fighter_buy.clone(),
             Order::Rebase {
                 plane: bomber_id,
@@ -3183,40 +3073,28 @@ mod tests {
                 razing: true,
             },
         ];
-        // Without disbanding the Tank, Oil is exhausted -> Fighter purchase fails -> Bomber evacuates.
+        // Without 10 Oil the Fighter purchase fails, so the Bomber evacuates.
         assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &without_disband),
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &raze_list),
             Vec::<UnitId>::new()
         );
-        let (resolved_without, _) = crate::rules::resolve_turn(&s, &orders(0, without_disband));
+        let (resolved_poor, _) = crate::rules::resolve_turn(&s, &orders(0, raze_list.clone()));
         assert!(
-            resolved_without.aircraft.iter().any(|a| a.id == bomber_id),
-            "without disband, Bomber must evacuate cleanly"
+            resolved_poor.aircraft.iter().any(|a| a.id == bomber_id),
+            "without Oil, Bomber must evacuate cleanly"
         );
 
-        // With Tank disband -> Fighter purchase -> Bomber rebase -> source raze:
-        // unit phase frees 1 Oil, Fighter fills `home`'s 2nd hangar slot, evacuation fails,
-        // and actual resolution destroys the Bomber. The projection must match.
-        let with_disband = vec![
-            Order::DisbandUnit { unit: tank_id },
-            fighter_buy,
-            Order::Rebase {
-                plane: bomber_id,
-                to: home,
-            },
-            Order::Raze {
-                city: source,
-                razing: true,
-            },
-        ];
+        // With it the Fighter fills `home`'s second hangar slot, the evacuation fails, and
+        // resolution destroys the Bomber. The projection must match.
+        crate::rules::test_support::stock(&mut s, P0, &[(crate::industry::SupplyKind::Oil, 10)]);
         let from_state =
-            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &with_disband);
-        let (resolved_with, _) = crate::rules::resolve_turn(&s, &orders(0, with_disband));
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &raze_list);
+        let (resolved_rich, _) = crate::rules::resolve_turn(&s, &orders(0, raze_list));
         assert!(
-            !resolved_with.aircraft.iter().any(|a| a.id == bomber_id),
-            "actual turn resolution must destroy the Bomber when Tank disband enables the Fighter purchase"
+            !resolved_rich.aircraft.iter().any(|a| a.id == bomber_id),
+            "actual turn resolution must destroy the Bomber when the Fighter is bought"
         );
-        assert_eq!(hangar(&resolved_with, home).count(), 2);
+        assert_eq!(hangar(&resolved_rich, home).count(), 2);
         assert_eq!(
             from_state,
             vec![bomber_id],

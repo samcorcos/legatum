@@ -785,17 +785,18 @@ fn mongols_can_buy_siege_in_ancient_era_like_every_other_empire() {
     s.player_mut(PlayerId(0)).faction = Faction::Mongols;
     let c = city(&mut s, 0, hex(3, 3), 2);
     let pos = s.cities[&c].pos;
-    // Give Mongols Mathematics + IronWorking (pre-Medieval, era < 2), Iron supply, and Gold.
+    // Give Mongols Mathematics + IronWorking (pre-Medieval, era < 2), Iron and Gold.
     s.player_mut(PlayerId(0)).techs.insert(TechId::Mathematics);
     s.player_mut(PlayerId(0)).techs.insert(TechId::IronWorking);
     s.player_mut(PlayerId(0)).gold = 500;
-    let iron_tile = hex(4, 3);
-    s.map.get_mut(iron_tile).unwrap().owner = Some(PlayerId(0));
-    s.map.get_mut(iron_tile).unwrap().resource = Some(Resource::Iron);
-    s.map.get_mut(iron_tile).unwrap().improved = true;
+    crate::rules::test_support::stock(
+        &mut s,
+        PlayerId(0),
+        &[(crate::industry::SupplyKind::Iron, 10)],
+    );
     let u = unit(&mut s, 0, UnitKind::Horseman, pos);
     assert!(s.era_of(PlayerId(0)) < 2, "still before Medieval era");
-    let check = crate::rules::siege::check(&s, PlayerId(0), u, 500, 0);
+    let check = crate::rules::siege::check(&s, PlayerId(0), u, 500);
     assert!(
         check.is_ok(),
         "Mongols can buy Siege before Medieval era: {check:?}"

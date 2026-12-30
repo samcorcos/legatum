@@ -1244,7 +1244,7 @@ fn transfer_city_evacuates_aircraft_past_final_tick_razing_hangar_to_safe_hangar
 }
 
 #[test]
-fn raze_tick_territory_shrink_refreshes_resource_supply_without_deals() {
+fn raze_tick_territory_shrink_stops_the_lost_deposits_income() {
     let mut s = two_players();
     let _home = found(&mut s, P0, at(2, 2));
     let _p1_cap = found(&mut s, P1, at(16, 16));
@@ -1275,22 +1275,13 @@ fn raze_tick_territory_shrink_refreshes_resource_supply_without_deals() {
     s.map.get_mut(iron_hex).unwrap().owner = Some(P0);
     s.map.get_mut(iron_hex).unwrap().city = Some(target);
     s.player_mut(P0).techs.insert(TechId::IronWorking);
-    let sword = crate::game::spawn_unit(&mut s, P0, UnitKind::Knight, at(3, 2));
-    crate::resources::update_supply(&mut s, &mut Vec::new());
-    assert!(
-        crate::resources::supplied(&s, P0, crate::resources::Resource::Iron) > 0,
-        "P0 must start with Iron supply from the grown ring-2 tile"
-    );
-    assert!(
-        s.player(P0)
-            .supply
-            .iter()
-            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: sword } && !r.idle),
-        "Legionary must be supplied before the raze tick"
-    );
+    let iron = |s: &GameState| {
+        crate::rules::test_support::income(s, P0, crate::industry::SupplyKind::Iron)
+    };
+    assert!(iron(&s) > 0, "the grown ring-2 tile pays Iron");
 
-    // Raze tick 2 -> 1 shrinks territory, releasing `iron_hex`, and must refresh supply even
-    // though the city was not destroyed and no resource deals exist.
+    // Raze tick 2 -> 1 shrinks territory, releasing `iron_hex`, though the city was not
+    // destroyed.
     let (next, _) = crate::resolve_turn(
         &s,
         &BTreeMap::from([(
@@ -1303,18 +1294,7 @@ fn raze_tick_territory_shrink_refreshes_resource_supply_without_deals() {
     );
     assert_eq!(next.cities[&target].population, 1);
     assert_eq!(next.map.get(iron_hex).unwrap().owner, None);
-    assert_eq!(
-        crate::resources::supplied(&next, P0, crate::resources::Resource::Iron),
-        0,
-        "Iron supply must drop to 0 immediately after 2 -> 1 raze tick releases the only Iron tile"
-    );
-    assert!(
-        next.player(P0)
-            .supply
-            .iter()
-            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: sword } && r.idle),
-        "update_supply must mark the Legionary idle immediately after the 2 -> 1 raze shrink"
-    );
+    assert_eq!(iron(&next), 0, "the lost tile pays nothing");
 }
 
 #[test]

@@ -720,7 +720,7 @@ fn what_the_view_offers_is_valid(s: &GameState, v: &crate::PlayerView, case: i32
 /// roads, the cities and the units on them.
 #[test]
 fn every_partys_view_agrees_with_settlement() {
-    use crate::resources::{Resource, effective_resource_transfers};
+    use crate::resources::Resource;
     let mut seed = 1u32;
     let mut roll = move |n: u32| {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -763,6 +763,9 @@ fn every_partys_view_agrees_with_settlement() {
         for p in [A, B, C] {
             s.player_mut(p).gold = roll(30) as i32;
             s.player_mut(p).techs.extend(techs.iter().copied());
+            let iron = roll(30) as i32;
+            let kind = crate::industry::SupplyKind::Iron;
+            crate::rules::test_support::stock(&mut s, p, &[(kind, iron)]);
             for i in 0..s.map.len() {
                 if roll(12) > 0 {
                     s.player_mut(p).explored.set(i);
@@ -812,13 +815,6 @@ fn every_partys_view_agrees_with_settlement() {
             let (from, to) = (PlayerId(from), PlayerId(to));
             contract(&mut s, from, to, 1 + roll(20) as i32);
             let d = s.diplomacy.as_mut().unwrap();
-            d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
-                from,
-                to,
-                resource: Resource::Iron,
-                amount: 1 + roll(2) as i32,
-                turns_left: 10,
-            });
             d.gpt_deals.push(crate::diplomacy::ActiveGptDeal {
                 from: to,
                 to: from,
@@ -826,25 +822,16 @@ fn every_partys_view_agrees_with_settlement() {
                 turns_left: 10,
             });
         }
-        let sums = |food: Vec<Transfer>, goods: Vec<(PlayerId, PlayerId, Resource, i32, u32)>| {
+        let sums = |food: Vec<Transfer>| {
             let mut sums: BTreeMap<_, i32> = BTreeMap::new();
             for (from, to, n) in food {
-                *sums.entry((from, to, "Food")).or_default() += n;
-            }
-            for (from, to, _, n, _) in goods {
-                *sums.entry((from, to, "Iron")).or_default() += n;
+                *sums.entry((from, to)).or_default() += n;
             }
             sums.retain(|_, n| *n != 0);
             sums
         };
-        let forecast = |s: &GameState, p| {
-            let goods = crate::resources::effective_resource_transfers_visible(s, p);
-            sums(effective_food_transfers_visible(s, p), goods)
-        };
-        let truth = sums(
-            effective_food_transfers(&s),
-            effective_resource_transfers(&s),
-        );
+        let forecast = |s: &GameState, p| sums(effective_food_transfers_visible(s, p));
+        let truth = sums(effective_food_transfers(&s));
         for p in [A, B, C] {
             let mut real = truth.clone();
             real.retain(|k, _| k.0 == p || k.1 == p);
@@ -861,13 +848,8 @@ fn every_partys_view_agrees_with_settlement() {
                 let v = v.diplomacy;
                 for q in [A, B, C].into_iter().filter(|&q| q != p) {
                     let food = v.effective_food_transfers.iter().filter(|t| t.0 == q);
-                    let iron = v.effective_resource_transfers.iter().filter(|t| t.0 == q);
-                    let net = |what| {
-                        let n = |a, b| real.get(&(a, b, what)).copied().unwrap_or(0);
-                        n(q, p) - n(p, q)
-                    };
-                    assert_eq!(food.map(|t| t.1).sum::<i32>(), net("Food"));
-                    assert_eq!(iron.map(|t| t.2).sum::<i32>(), net("Iron"));
+                    let n = |a, b| real.get(&(a, b)).copied().unwrap_or(0);
+                    assert_eq!(food.map(|t| t.1).sum::<i32>(), n(q, p) - n(p, q));
                     cut += u32::from(v.blocked_partners.contains(&q));
                 }
             }
@@ -975,36 +957,5 @@ fn caravans_show_teammates_sharing_food_and_leave_idle_roads_empty() {
         );
     }
     s.cities.get_mut(&CityId(1)).unwrap().resistance = 1;
-    assert!(crate::player_view(&s, C).caravans.is_empty());
-}
-
-#[test]
-fn caravans_show_a_foreign_lease_only_while_goods_are_delivered() {
-    use crate::{UnitKind, diplomacy::ActiveResourceDeal, game::spawn_unit, resources::Resource};
-    let mut s = caravan_road(B);
-    for p in [A, B] {
-        s.player_mut(p)
-            .techs
-            .extend([TechId::BronzeWorking, TechId::IronWorking]);
-    }
-    let source = Hex::from_offset(3, 5);
-    let tile = s.map.get_mut(source).unwrap();
-    (tile.owner, tile.city, tile.resource) = (Some(A), Some(CityId(1)), Some(Resource::Iron));
-    s.diplomacy
-        .as_mut()
-        .unwrap()
-        .resource_deals
-        .push(ActiveResourceDeal {
-            from: A,
-            to: B,
-            resource: Resource::Iron,
-            amount: 1,
-            turns_left: 10,
-        });
-    spawn_unit(&mut s, C, UnitKind::Scout, Hex::from_offset(11, 5));
-    let traffic = crate::player_view(&s, C).caravans;
-    assert_eq!(traffic.len(), 1);
-    assert_eq!(traffic[0].load, 10);
-    s.map.get_mut(source).unwrap().resource = None;
     assert!(crate::player_view(&s, C).caravans.is_empty());
 }
