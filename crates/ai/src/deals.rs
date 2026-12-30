@@ -1567,17 +1567,19 @@ impl Planner<'_> {
                             continue;
                         }
                         let bid = self.resource_buy_gold(resource, qty);
-                        let (pay_gold, pay_gpt) =
-                            if bid <= self.trade_lump_cap() && bid <= self.deal_gold() {
-                                (bid, 0)
+                        // Gold now, even when that is less than the goods are worth to us: a seller
+                        // at War gives no credit.
+                        let lump = bid.min(self.trade_lump_cap()).min(self.deal_gold());
+                        let (pay_gold, pay_gpt) = if lump >= RESOURCE_ASK_FLOOR_GOLD * qty / COST {
+                            (lump, 0)
+                        } else {
+                            let gpt = (bid / 30).clamp(1, MAX_DEAL_GPT);
+                            if gpt <= self.trade_gpt_cap() {
+                                (0, gpt)
                             } else {
-                                let gpt = (bid / 30).clamp(1, MAX_DEAL_GPT);
-                                if gpt <= self.trade_gpt_cap() {
-                                    (0, gpt)
-                                } else {
-                                    continue;
-                                }
-                            };
+                                continue;
+                            }
+                        };
                         out.push((
                             std::cmp::Reverse(20),
                             other,
