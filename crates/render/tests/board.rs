@@ -2265,11 +2265,15 @@ fn going<'a>(
     kind: &str,
     color: [u8; 4],
     clip: f32,
+    contact_shade: bool,
 ) -> impl FnMut(f32) -> image::RgbaImage + 'a {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
+    if !contact_shade {
+        board.without_contact_shade();
+    }
     let unit = serde_json::json!({"id": 1, "kind": kind, "color": color});
     board
         .update_units(&serde_json::json!([0, [unit]]).to_string())
@@ -2307,30 +2311,34 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         ("Tank", 4.),
         ("MechanisedInfantry", 4.),
     ] {
-        let [gone, last, late, half, whole] =
-            [1., 0.95, 0.9, 0.5, 0.].map(going(&gpu, kind, TEAL, clip));
+        // Contact shade goes sooner than he does, so his own fading is measured without it (the next test but one has the shade).
+        // What goes out in the last frame is measured with it, as it is seen.
+        let [gone, late, half, whole] =
+            [1., 0.9, 0.5, 0.].map(going(&gpu, kind, TEAL, clip, false));
+        let [land, last] = [1., 0.95].map(going(&gpu, kind, TEAL, clip, true));
         let (mut seen, mut off, mut even, mut left) = (0, 0., 0, 0.);
         let (mut all, mut between) = (0, 0);
         for (x, y, a) in gone.enumerate_pixels() {
             for i in 0..3 {
-                let [a, z, l, b, c] = [
+                let [a, l, b, c, land, last] = [
                     a,
-                    last.get_pixel(x, y),
                     late.get_pixel(x, y),
                     half.get_pixel(x, y),
                     whole.get_pixel(x, y),
+                    land.get_pixel(x, y),
+                    last.get_pixel(x, y),
                 ]
                 .map(|p| f32::from(p.0[i]));
                 if (a - c).abs() > 60. {
                     let share = (b - a) / (c - a);
                     all += 1;
                     between += usize::from((-0.15..1.15).contains(&share));
-                    // The shade on him and beside him goes sooner than he does. Late in the fade there is none, and the tenth of him
-                    // that shows then tells how bright he is without it. He is measured where that is no brighter than he was whole.
+                    // The shadow on him goes sooner than he does too. Late in the fade there is none, and the tenth of him that shows
+                    // then tells how bright he is without it. He is measured where that is no brighter than he was whole.
                     if a + 10. * (l - a) - c < 25. {
                         seen += 1;
                         off += share;
-                        left += (z - a) / (c - a);
+                        left += (last - land) / (c - a);
                         even += usize::from((0.25..0.85).contains(&share));
                     }
                 }
@@ -2354,22 +2362,16 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
 }
 
 /// Only the land shows through what fades, never a part of it that the nearer parts hide. Drawn for two owners, a piece looks the
-/// same wherever its solid self hides the owner's colour.
+/// same wherever its solid self hides the owner's colour. An aircraft in the air has none of that colour: it is on its stone.
 #[test]
 fn what_fades_still_hides_its_own_parts() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
     let mut wrong = vec![];
-    for (kind, clip) in [
-        ("JetBomber", 8.),
-        ("Spearman", 4.),
-        ("Horseman", 4.),
-        ("Tank", 4.),
-        ("MechanisedInfantry", 4.),
-    ] {
+    for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
         let [one, two] = [TEAL, [230, 60, 30, 255]]
-            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, clip)));
+            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, 4., true)));
         let apart = |k: usize, x, y| {
             let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
             (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
@@ -2415,7 +2417,7 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
     let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
     let mut wrong = vec![];
     for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
-        let mut draw = going(&gpu, kind, TEAL, 4.);
+        let mut draw = going(&gpu, kind, TEAL, 4., true);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
         // Where a trace of him is left at the end he lay himself. The rest that was darker lay in his shadow.

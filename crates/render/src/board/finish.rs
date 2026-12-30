@@ -17,6 +17,8 @@ pub struct Finish {
     soft: wgpu::Sampler,
     pipes: [RenderPipeline; 3],
     targets: Option<Targets>,
+    /// Whether contact shade is laid over the picture. Only a test leaves it out.
+    pub contact: bool,
 }
 
 pub struct Targets {
@@ -60,6 +62,7 @@ impl Finish {
             soft: gpu::sampler(d, AddressMode::ClampToEdge, 1),
             layout,
             targets: None,
+            contact: true,
         }
     }
 
@@ -117,6 +120,10 @@ impl Finish {
     pub fn draw(&self, encoder: &mut CommandEncoder, light: &BindGroup, screen: &TextureView) {
         let Some(t) = &self.targets else { return };
         for (k, to) in [&t.shades[0], &t.shades[1], screen].into_iter().enumerate() {
+            if k < 2 && !self.contact {
+                gpu::pass_over(encoder, to, LoadOp::Clear(Color::WHITE));
+                continue;
+            }
             let mut pass = gpu::pass_over(encoder, to, LoadOp::Clear(Color::BLACK));
             pass.set_pipeline(&self.pipes[k]);
             pass.set_bind_group(0, light, &[]);
