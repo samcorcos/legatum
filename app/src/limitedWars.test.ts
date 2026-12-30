@@ -288,7 +288,14 @@ it('warns when armies occupy every city you own, and says what can save you (#44
     danger: 'If Peace takes Agra, you are out of the game.', hope: 'Retake it, have an ally retake it, or sign a Peace that gives it back.' });
   const now = lastCityWarning(all([held], { imposed_on: true }), [held] as never);
   expect(now.danger).toBe('The Celts may impose Peace this turn and keep Agra. You would be out of the game.');
-  expect(now.hope).toBe('You or an ally must retake it this turn to stop that.');
+  expect(now.hope).toBe('To stop that this turn, retake it, have an ally retake it, or found a city.');
+  // Another empire's army holds the second city, so this Peace cannot take both.
+  const split = [held, { ...held, id: 16, name: 'Delhi', owner: 2 }];
+  expect(lastCityWarning(all(split, { imposed_on: true }), split as never).danger)
+    .toBe('The Celts may impose Peace this turn and keep Agra. You are out of the game once Peace takes your last city.');
+  const both = [held, { ...held, id: 16, name: 'Delhi' }];
+  expect(lastCityWarning(all(both, { imposed_on: true }), both as never).danger)
+    .toBe('The Celts may impose Peace this turn and keep your cities. You would be out of the game.');
   const capital = { ...held, id: 13, original_capital: true };
   expect(lastCitiesOccupied(all([held, capital])).map((c) => c.id)).toEqual([13, 12]);
   expect(lastCityWarning(last, [capital, held] as never).title).toBe('All your cities are occupied');

@@ -333,10 +333,12 @@ export function lastCityWarning(view: PlayerView, held: readonly CityView[]): { 
   const taker = held.find((c) => warFront(view, teamOf(view, c.owner) ?? -1)?.imposed_on) ?? held[0];
   const team = teamOf(view, taker.owner) ?? -1, who = upperFirst(headNameIfMet(view, team));
   const now = !!warFront(view, team)?.imposed_on;
+  // They can keep only what they hold: another empire's army in a second city leaves you that one.
+  const theirs = held.filter((c) => teamOf(view, c.owner) === team), all = theirs.length === held.length;
   return {
     title: one ? 'Your last city is occupied' : 'All your cities are occupied',
-    danger: now ? `${who} may impose Peace this turn and keep ${what}. You would be out of the game.` : `If Peace takes ${what}, you are out of the game.`,
-    hope: now ? `You or an ally must retake ${one ? 'it' : 'one'} this turn to stop that.`
+    danger: now ? `${who} may impose Peace this turn and keep ${all ? what : list(theirs.map((c) => c.name))}. ${all ? 'You would be out of the game.' : 'You are out of the game once Peace takes your last city.'}` : `If Peace takes ${what}, you are out of the game.`,
+    hope: now ? `To stop that this turn, retake ${one ? 'it' : 'one'}, have an ally retake ${one ? 'it' : 'one'}, or found a city.`
       : `Retake ${one ? 'it' : 'one'}, have an ally retake ${one ? 'it' : 'one'}, or sign a Peace that gives ${one ? 'it' : 'one'} back.`,
   };
 }
