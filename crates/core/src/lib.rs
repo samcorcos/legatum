@@ -208,7 +208,8 @@ pub mod rules;
 /// 201: Limited wars (Beta, #4124): a team may impose Peace on an enemy whose every city is occupied, one of them by it, while it has a free city of its own (`Order::ProposeSettlement::impose`, `Settlement::imposed`, both omitted when false). Games without the beta play as in 200.
 /// 202: Blitz is removed (#4223): `GameSetup::blitz`, `RuleExperiments::score_victory`, `EmpireHistory::score` and `PlayerPublic::score` are gone, and VP alone decides a game that reaches the turn limit. A standard game plays as in 201.
 /// 203: Provinces (Beta, #4107) replaces Provinces & Outposts: five cities run by hand, governors for the rest, no Annex/Occupy/Raze choice. Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and loses the old beta's city fields.
-pub const RULES_VERSION: u32 = 203;
+/// Later changes each add one entry under `crates/core/rules-changes/`.
+pub const RULES_VERSION: u32 = include!(concat!(env!("OUT_DIR"), "/rules_version.rs"));
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

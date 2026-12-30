@@ -23,8 +23,8 @@ fn scenarios() -> Vec<(PathBuf, ScenarioFile)> {
         .into_iter()
         .map(|p| {
             let text = std::fs::read_to_string(&p).unwrap();
-            let file =
-                ScenarioFile::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+            let file = ScenarioFile::parse_fixture(&text)
+                .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
             (p, file)
         })
         .collect()
@@ -85,7 +85,7 @@ fn live_hard_air_theater_determinism_across_sync_partial_worker_and_save_reload(
         "/../../scenarios/war/war-german-air-early.json"
     ));
     let text = std::fs::read_to_string(&path).expect("war-german-air-early.json");
-    let file = ScenarioFile::parse(&text).expect("parse war-german-air-early.json");
+    let file = ScenarioFile::parse_fixture(&text).expect("parse war-german-air-early.json");
     let mut start = file.prepare().expect("prepare war-german-air-early");
     for p in &mut start.setup.players {
         p.difficulty = legatum_core::AiDifficulty::Hard;
@@ -174,5 +174,18 @@ fn live_hard_air_theater_determinism_across_sync_partial_worker_and_save_reload(
     assert!(
         jt_events > 0,
         "air-theater Live Hard determinism test must exercise active jtd=3+jta theaters"
+    );
+}
+
+#[test]
+fn imported_positions_cannot_claim_current_rules() {
+    let text = include_str!("../../../scenarios/opening-race.json");
+    assert!(ScenarioFile::parse(text).unwrap().stored_state().is_err());
+    assert!(legatum_wasm::scenario::check_file(text).is_err());
+    assert!(
+        ScenarioFile::parse_fixture(text)
+            .unwrap()
+            .stored_state()
+            .is_ok()
     );
 }

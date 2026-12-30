@@ -52,7 +52,8 @@ fn a_saved_state_with_the_old_names_loads_as_the_renamed_kinds() {
     };
     assert!(recorded("Soldier") > 0, "the fixture was re-serialized");
     assert_eq!(recorded("Spearman"), 0);
-    let state = legatum_wasm::json::parse_state(STATE).unwrap();
+    let state = legatum_wasm::json::parse_state(&legatum_wasm::json::fixture_state(STATE).unwrap())
+        .unwrap();
     let loaded = |kind: UnitKind| state.units.values().filter(|u| u.kind == kind).count();
     assert_eq!(loaded(UnitKind::Spearman), recorded("Soldier"));
     assert_eq!(loaded(UnitKind::Archer), recorded("Ranger"));

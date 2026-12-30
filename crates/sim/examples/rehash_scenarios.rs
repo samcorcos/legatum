@@ -28,7 +28,7 @@ fn main() {
         let mut file = ScenarioFile::parse(&value.to_string()).expect("parse scenario");
         let old = file.state.hash.clone();
         let state = decode_state_unchecked(&file.state).expect("decode state");
-        file.state = encode_state(&state);
+        file.state = legatum_wasm::scenario::encode_fixture(&state);
         let mut out = serde_json::to_string_pretty(&file).expect("scenario JSON");
         out.push('\n');
         fs::write(&path, out).expect("write scenario");

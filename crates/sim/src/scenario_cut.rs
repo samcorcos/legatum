@@ -727,7 +727,11 @@ pub fn run(cli: &Cli) -> Result<(), String> {
         human: None,
         rusher,
         ai_memory: None,
-        state: encode_state(&state),
+        state: if crate::scenario::repository_position(&out) {
+            legatum_wasm::scenario::encode_fixture(&state)
+        } else {
+            encode_state(&state)
+        },
     };
     std::fs::create_dir_all(&cli.out).map_err(|e| e.to_string())?;
     let mut text = serde_json::to_string_pretty(&file).expect("scenario JSON");

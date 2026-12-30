@@ -13,9 +13,12 @@ const SCOUT: UnitId = UnitId(14);
 fn turn_six() -> (GameState, std::collections::BTreeMap<PlayerId, Vec<Order>>) {
     let tape = Tape::from_json(include_str!("fixtures/playtest3-g2.tape.json")).unwrap();
     // Keep the recorded turn's map and units: map generation has since changed.
-    let state = legatum_wasm::json::parse_state_for_rehash(include_str!(
-        "fixtures/playtest3-g2-turn6.current.json"
-    ))
+    let state = legatum_wasm::json::parse_state_for_rehash(
+        &legatum_wasm::json::fixture_state(include_str!(
+            "fixtures/playtest3-g2-turn6.current.json"
+        ))
+        .unwrap(),
+    )
     .unwrap();
     assert_eq!(state.turn, 6);
     assert_eq!(state.units[&SPEARMAN].pos, Hex { q: 0, r: 14 });

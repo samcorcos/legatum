@@ -18,9 +18,12 @@ const RIVAL_WIN: &str =
 fn load_game(raw: &str, wrapped: bool) -> Game {
     if wrapped {
         let wrapper: Value = serde_json::from_str(raw).unwrap();
-        Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap()
+        Game::from_save_json(
+            &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+        )
+        .unwrap()
     } else {
-        Game::from_save_json(raw).unwrap()
+        Game::from_save_json(&legatum_wasm::json::fixture_state(raw).unwrap()).unwrap()
     }
 }
 

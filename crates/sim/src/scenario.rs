@@ -838,10 +838,37 @@ fn decision_table(start: &GameState, runs: &[RunResult], turns: u32) -> Vec<Deci
         .collect()
 }
 
+/// Only the repository's own position directories contain templates. Resolve symlinks
+/// before checking membership so a link to an external save is still an import.
+pub(crate) fn repository_position(path: &std::path::Path) -> bool {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
+    let Ok(root) = root.canonicalize() else {
+        return false;
+    };
+    let resolved = if path.exists() {
+        path.canonicalize().ok()
+    } else {
+        path.parent()
+            .and_then(|dir| dir.canonicalize().ok())
+            .map(|dir| dir.join("new.json"))
+    };
+    resolved
+        .as_deref()
+        .and_then(|p| p.parent())
+        .is_some_and(|parent| {
+            parent == root || parent == root.join("lab") || parent == root.join("war")
+        })
+}
+
 pub fn run(cli: &Cli) -> Result<(), String> {
     let text =
         std::fs::read_to_string(&cli.file).map_err(|e| format!("{}: {e}", cli.file.display()))?;
-    let file = ScenarioFile::parse(&text)?;
+    let repository = repository_position(&cli.file);
+    let file = if repository {
+        ScenarioFile::parse_fixture(&text)?
+    } else {
+        ScenarioFile::parse(&text)?
+    };
     let start = file.prepare()?;
     validate_objective_window(&start, file.seat, &file.objective)?;
     if cli.runs == 0 {
@@ -980,7 +1007,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
     turns_taken.sort_unstable();
     let median_turns = turns_taken.get(turns_taken.len() / 2).copied();
     if cli.record {
-        let mut updated = file.clone();
+        let mut updated = ScenarioFile::parse(&text)?;
         updated.baseline = Some(legatum_wasm::scenario::Baseline {
             runs: cli.runs,
             difficulty: cli.difficulty,
@@ -1212,7 +1239,8 @@ mod tests {
 
         // Histogram rendering must handle wide negative-to-positive i32 score ranges without overflow.
         let file =
-            ScenarioFile::parse(include_str!("../../../scenarios/opening-race.json")).unwrap();
+            ScenarioFile::parse_fixture(include_str!("../../../scenarios/opening-race.json"))
+                .unwrap();
         let cli = <super::Cli as clap::Parser>::try_parse_from(["scenario", "x.json"]).unwrap();
         let mk_run = |run, score| super::RunResult {
             run,
@@ -1262,7 +1290,7 @@ mod tests {
             include_str!("../../../scenarios/runaway-conqueror.json"),
             include_str!("../../../scenarios/rush-defense.json"),
         ] {
-            let file = ScenarioFile::parse(json).unwrap();
+            let file = ScenarioFile::parse_fixture(json).unwrap();
             let game = |params| {
                 let opts = SeatOptions {
                     params,
@@ -1290,9 +1318,10 @@ mod tests {
         assert!(validate_deadline(u32::MAX - 5, 10).is_err());
 
         // Turn-132 scenario with immediate `cities:1` win + TurnsLeft(20) scoring.
-        let mut file =
-            ScenarioFile::parse(include_str!("../../../scenarios/lab/swiss-hold-biel.json"))
-                .unwrap();
+        let mut file = ScenarioFile::parse_fixture(include_str!(
+            "../../../scenarios/lab/swiss-hold-biel.json"
+        ))
+        .unwrap();
         file.objective.win = vec![legatum_core::scenario::Condition::MinCities(1)];
         file.objective.end_on_win = true;
         file.objective.keep.clear();
@@ -1449,7 +1478,8 @@ mod tests {
 
         // Non-Hard --difficulty with --search and omniscient specs are cleanly rejected.
         let file =
-            ScenarioFile::parse(include_str!("../../../scenarios/opening-race.json")).unwrap();
+            ScenarioFile::parse_fixture(include_str!("../../../scenarios/opening-race.json"))
+                .unwrap();
         let non_hard = play(
             &file,
             AiDifficulty::Normal,
@@ -1498,7 +1528,7 @@ mod tests {
     #[test]
     fn scenario_seat_search_runs_live_joint_tactics_deterministically_and_preserves_default() {
         // Strictly a train engaged scenario (never held-out).
-        let file = ScenarioFile::parse(include_str!(
+        let file = ScenarioFile::parse_fixture(include_str!(
             "../../../scenarios/war/war-german-air-early.json"
         ))
         .unwrap();
