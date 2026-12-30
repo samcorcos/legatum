@@ -4,11 +4,16 @@ import type { ForYou } from './diplomacyTerms';
 import { relationWith } from './diplomacy';
 import { itemName } from './data';
 import { empireMembers, headNameIfMet, headNamesIfMet, unmetTeam } from './empires';
-import { possessiveName, upperFirst } from './plural';
-import type { CityId, CityView, ClaimView, LimitedWarsView, PeaceProposal, PlayerView, TeamId, WarFront, Weariness } from './types';
+import { pluralName, possessiveName, upperFirst } from './plural';
+import type { CityId, CityView, ClaimView, DiplomaticAction, LimitedWarsView, PeaceProposal, PlayerView, TeamId, WarFront, Weariness } from './types';
 
 export const limitedWars = (view: PlayerView): LimitedWarsView | undefined => view.diplomacy?.limited;
 export const warFront = (view: PlayerView, enemy: TeamId): WarFront | undefined => limitedWars(view)?.wars?.find((w) => w.enemy === enemy);
+/** You can end the War with `team` on your terms: they have no free city. */
+export const canImpose = (view: PlayerView, team: TeamId): boolean => !!warFront(view, team)?.impose;
+/** The action as you may use it now: what stops a Peace offer (an open one, the War's last turn) doesn't stop an imposed Peace. */
+export const imposable = (view: PlayerView, a: DiplomaticAction): DiplomaticAction =>
+  (a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && canImpose(view, a.order.to) ? { ...a, blocked_reason: null } : a);
 /** The War with `team` when its Peace is about cities: some are occupied, the offer names some, or this game has no
  *  other deals. Otherwise Peace is an ordinary deal, for Gold or Food if you like. */
 export function settlementFront(view: PlayerView, team: TeamId, offer?: Pick<PeaceProposal, 'settlement'> | null): WarFront | undefined {
@@ -66,9 +71,9 @@ export function backlashText(view: PlayerView, b: Backlash): string {
   const met = b.joiners.filter((t) => !unmetTeam(view, t));
   const names = [...met.map((t) => joinerText(view, t, b.team)), ...headNamesIfMet(view, b.joiners.filter((t) => !met.includes(t)))];
   const first = limitedWars(view)?.first_target;
-  const sooner = first != null && first !== b.team ? ` They turn on ${first === view.team ? 'you' : headNameIfMet(view, first)} first: near victory.` : '';
+  const sooner = first != null && first !== b.team ? ` ${first === view.team ? 'You are near victory and take' : `${upperFirst(headNameIfMet(view, first))} ${pluralName(headNameIfMet(view, first)) ? 'are near victory and take' : 'is near victory and takes'}`} priority as a coalition target.` : '';
   const risk = b.after < b.target ? `Neighbours may unite against ${them} at ${b.target}.`
-    : names.length ? `Neighbours in reach may unite against ${them}: ${list(names)}.${sooner}` : `Neighbours would unite against ${them}, but none can reach ${them}.`;
+    : names.length ? `Neighbours in reach may unite against ${them}: ${list(names)}.${sooner}` : `No known neighbour can join against ${them} now.`;
   return `${whose}: ${b.before} → ${b.after}. ${risk}`;
 }
 
@@ -152,8 +157,13 @@ export function warWearinessLine(view: PlayerView, front: WarFront): string {
 export function imposeText(view: PlayerView, front: WarFront): string | null {
   if (front.impose) return 'All their cities are occupied. You can impose Peace: they can’t refuse.';
   if (!front.imposed_on) return null;
-  const back = weakestHeld(view).map(({ city, by }) => `${city.name} (${by ? `${itemName({ kind: 'Unit', unit: by.kind }, view.players.find((p) => p.id === by.owner)?.faction)}, ${by.hp} health` : 'garrison unseen'})`);
-  return `Every city you own is occupied, so ${headNameIfMet(view, front.enemy)} may impose Peace this turn. You can’t refuse. Win back any one to stop it: ${list(back)}.`;
+  return `${upperFirst(headNameIfMet(view, front.enemy))} may impose Peace this turn. Retake one city to stop it.`;
+}
+/** The units you can see holding your cities, when one of them must be retaken: "Garrisons: Ostia (Spearman, 30 health)." */
+export function garrisonsText(view: PlayerView, front: WarFront): string | null {
+  if (!front.imposed_on) return null;
+  const held = weakestHeld(view).map(({ city, by }) => `${city.name} (${by ? `${itemName({ kind: 'Unit', unit: by.kind }, view.players.find((p) => p.id === by.owner)?.faction)}, ${by.hp} health` : 'none seen'})`);
+  return `Garrisons: ${list(held)}.`;
 }
 /** Your team's occupied cities with the unit you can see holding each, the easiest to win back first. */
 function weakestHeld(view: PlayerView) {
@@ -168,7 +178,7 @@ export function limitedWarLines(view: PlayerView, team: TeamId): string[] {
   if (!limited) return [];
   const front = warFront(view, team), points = conquestPoints(view, team);
   return [
-    ...(front ? [imposeText(view, front), warWearinessLine(view, front), noDealText(view, front)].filter((l) => l !== null) : []),
+    ...(front ? [imposeText(view, front), garrisonsText(view, front), warWearinessLine(view, front), noDealText(view, front)].filter((l) => l !== null) : []),
     ...(points > 0 ? [`Conquests in the last ${limited.memory} turns: ${points}. At ${limited.target}, neighbours may unite against them.`] : []),
   ];
 }

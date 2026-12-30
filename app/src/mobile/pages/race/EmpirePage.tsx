@@ -15,7 +15,9 @@ import { actionLabel, betrayalLines, fitsRelation, callHeadline, queuedCallText,
 import { describeLocation, empireLocation, empireMembers, empireTitle } from '../../../empires';
 import { feel } from '../../../feel';
 import { OUTSTANDING, pendingOfferReason, recentOfferOutcomes } from '../../../offerStatus';
+import { imposable } from '../../../limitedWars';
 import { firstDealKind, TRADE_TREATIES } from '../../../quickTrade';
+import { IMPOSE_WHEN } from '../../../settlementDraft';
 import { STRONG_ARMY_RATIO, teamStats } from '../../../raceView';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import { playerInk } from '../../../theme';
@@ -65,7 +67,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const rank = row ? rankWord(model, row) : null;
 
   const d = view.diplomacy;
-  const actions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)) : [];
+  const actions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)).map((a) => imposable(view, a)) : [];
   const unmet = actions.find(blockedByContact);
   const offers = incomingOffers(view).filter((p) => proposalCounterparty(view, p, view.team) === team || p.from === team);
   const calls = incomingCalls(view).filter((c) => c.ally === team);
@@ -73,7 +75,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const answerOf = (id: number) => d.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
   const endedLine = useEnded(view);
   const sent = d.proposals.filter((p) => p.from === view.team && p.to === team);
-  const queuedOffers = orders.filter((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.to === team);
+  const queuedOffers = orders.filter((o): o is Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> => (o.type === 'ProposeTreaty' || o.type === 'ProposeSettlement') && o.to === team);
   const waiting = offers.some((p) => !answerOf(p.id) && !queuedOffers.length && !endedLine.offer(p)) || calls.some((c) => !answerOf(c.id) && !endedLine.call(c));
   const warQueued = orders.some((o) => o.type === 'DeclareWar' && o.against === team);
   // Declaring War on them puts an open Give Gold panel away: a filled gift beside a queued War reads as the next step.
@@ -165,8 +167,9 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
             </div>; })}
         {sent.map((p) => <p key={p.id} className="m-ep-sent" data-testid="empire-sent"><TreatyMark kind={p.kind ?? 'Peace'} size={18} />{treatyLabel(p.kind)} offered: they answer by turn {p.respond_by}</p>)}
-        {queuedOffers.map((o) => <QueuedLine key={o.kind} name={`${treatyLabel(o.kind)} ${offers.length ? 'counter-offer' : 'offer'}`} testId="empire-queued-offer"
-          onCancel={() => editOrders((os) => os.filter((x) => !(x.type === 'ProposeTreaty' && x.to === team && x.kind === o.kind)))}>sent when you end the turn</QueuedLine>)}
+        {queuedOffers.map((o) => { const settling = o.type === 'ProposeSettlement', kind = settling ? 'Peace' : o.kind, imposed = settling && o.impose;
+          return <QueuedLine key={kind} name={imposed ? 'Imposed Peace' : `${treatyLabel(kind)} ${offers.length ? 'counter-offer' : 'offer'}`} testId="empire-queued-offer"
+            onCancel={() => editOrders((os) => os.filter((x) => !sameDiplomaticAction(x, o)))}>{imposed ? IMPOSE_WHEN : 'sent when you end the turn'}</QueuedLine>; })}
 
         {agree.length > 0 && <section className="m-ep-agree" data-testid="empire-agree" aria-label={`What ${withThe(name)} would agree to now`}>
           <h2 className="m-vr-sec">{upperFirst(withThe(name))} would agree to</h2>

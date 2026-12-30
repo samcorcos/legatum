@@ -31,7 +31,7 @@ it('says when greed would unite the neighbours', () => {
   expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquests: 0 → 1. Neighbours may unite against you at 3.');
   expect(backlashText(v, backlash(v, front(v), [10, 11])[0]!)).toMatch(/^Your conquests: 0 → 3\. Neighbours in reach may unite against you: .+\.$/);
   const alone = world({ joiners: [] });
-  expect(backlashText(alone, backlash(alone, front(alone), [10, 11])[0]!)).toContain('none can reach you');
+  expect(backlashText(alone, backlash(alone, front(alone), [10, 11])[0]!)).toBe('Your conquests: 0 → 3. No known neighbour can join against you now.');
 });
 
 it('reads an offer as what you keep, give back and lose', () => {
@@ -131,7 +131,9 @@ it('says why a neighbour may not join yet, and whom they turn on first', () => {
   expect(text(relations('Peace', 57))).toContain('(truce until turn 57).');
   expect(text(relations('Peace', 40))).not.toContain('truce');
   const near = { ...v, diplomacy: { ...v.diplomacy, limited: { ...v.diplomacy.limited!, first_target: 1 } } } as PlayerView;
-  expect(text(near)).toMatch(/They turn on .+ first: near victory\.$/);
+  expect(text(near)).toMatch(/\. The Celts are near victory and take priority as a coalition target\.$/);
+  const us = { ...near, diplomacy: { ...near.diplomacy, limited: { ...near.diplomacy.limited!, first_target: 0 } } } as PlayerView;
+  expect(backlashText(us, { team: 1, before: 0, after: 3, target: 3, joiners: [2] })).toMatch(/\. You are near victory and take priority as a coalition target\.$/);
 });
 
 it('tells both sides of a War that can be imposed, and where to break out', () => {
@@ -141,7 +143,10 @@ it('tells both sides of a War that can be imposed, and where to break out', () =
   const lost = world({ imposed_on: true });
   lost.cities = [{ id: 12, name: 'Ostia', owner: 1, occupied_from: 0, pos: { q: 1, r: 1 } }, { id: 13, name: 'Capua', owner: 1, occupied_from: 0, pos: { q: 4, r: 1 } }, { id: 14, name: 'Roma', owner: 1, occupied_from: 0, pos: { q: 8, r: 1 } }] as never;
   lost.units = [{ id: 1, owner: 1, kind: 'Spearman', hp: 90, pos: { q: 1, r: 1 } }, { id: 2, owner: 1, kind: 'Spearman', hp: 30, pos: { q: 4, r: 1 } }] as never;
-  expect(limitedWarLines(lost, 1)[0]).toMatch(/^Every city you own is occupied, so .+ may impose Peace this turn\. You can’t refuse\. Win back any one to stop it: Capua \(.+, 30 health\), Ostia \(.+, 90 health\) and Roma \(garrison unseen\)\.$/);
+  expect(limitedWarLines(lost, 1).slice(0, 2)).toEqual([
+    expect.stringMatching(/^.+ may impose Peace this turn\. Retake one city to stop it\.$/),
+    expect.stringMatching(/^Garrisons: Capua \(.+, 30 health\), Ostia \(.+, 90 health\) and Roma \(none seen\)\.$/),
+  ]);
 });
 
 it('reports an imposed Peace from each side', () => {

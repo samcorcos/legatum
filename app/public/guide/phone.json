@@ -564,7 +564,7 @@
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps, and every other occupied city goes home. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
+     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
     },
     {
      "k": "p",
@@ -576,7 +576,7 @@
     },
     {
      "k": "p",
-     "t": "**Imposed Peace.** Once every city an enemy owns is occupied, at least one of them by you, you can impose Peace. You need a free city of your own. You choose which cities you keep, only from those you occupy, and every other occupied city goes home. They can’t refuse, and the War ends that turn. If they win back a city first, it fails. Nobody can impose Peace while either side is holding its victory target."
+     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Normal offers and the War deadline still apply. Nobody can impose Peace while either side is holding its victory target."
     },
     {
      "k": "p",

@@ -9,7 +9,7 @@ import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
 import { withThe } from '../resources';
 import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
-import { settlementFront } from '../limitedWars';
+import { canImpose, settlementFront } from '../limitedWars';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
@@ -291,11 +291,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
   }
   if (!ctx.selection && dealsOn(v) && !available('diplomacy') && (available('deals') || available('foodTrade'))) {
-    const dealKindsFor = (team: number) => (v.diplomacy?.actions ?? [])
-      .filter((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
-        && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'))
-      .map((a) => (a.order.type === 'ProposeTreaty' ? a.order.kind : null))
-      .filter((k): k is 'OpenBorders' | 'Peace' | 'Alliance' => k !== null);
+    const dealKindsFor = (team: number) => (['OpenBorders', 'Peace', 'Alliance'] as const)
+      .filter((k) => { const a = proposeAction(v, team, k); return !!a && !a.blocked_reason; });
     // The engine omits empty Trade actions. Ask the deal table about the same offer it would open.
     // An empire whose own offer waits is answered first: a new offer would end theirs.
     const offering = new Set(incomingOffers(v).map((p) => p.from));
@@ -322,6 +319,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         `Choose Trade, then + Food a turn to offer surplus Food for ${FOOD_DEAL_TURNS} turns. Deliveries pause if the road is cut.`, steps, 0);
       const why = !roadTo(v, dealRival) && !peaceOnly
         ? 'You can offer a treaty without a road. Trade needs a road that avoids enemy territory.'
+        : peaceOnly && canImpose(v, dealRival) ? 'Choose which cities to keep, then select Impose Peace.'
         : peaceOnly && settlementFront(v, dealRival) ? 'Offer Peace and choose who keeps each city.'
         : noGold
         ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade strategic resources in Diplomacy.')

@@ -92,6 +92,11 @@ it('calls a city held under Limited wars occupied, never an outpost or your city
   show();
   expect(container.textContent).toContain('Occupied city · 2 population');
   expect(container.textContent).not.toMatch(/outpost|Your c/i);
+  expect(container.querySelector('[data-testid="occupied-city-card"]')!.textContent).toContain('Settle it at Peace');
+  const tired = { total: 0, turns: 0, units: 0, cities: 0 };
+  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: tired, theirs: tired, impose: true, cities: [] }] };
+  show();
+  expect(container.querySelector('[data-testid="occupied-city-card"]')!.textContent).toContain('Impose Peace');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="occupied-city-card"] button')!.click());
   expect(useGame.getState().diplomacyTakeover).toEqual({ mode: 'deal', team: rival.team, kind: 'Peace' });
 });

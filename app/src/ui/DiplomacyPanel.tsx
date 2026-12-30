@@ -33,6 +33,7 @@ import { peaceScope } from '../peaceScope';
 import { withThe } from '../resources';
 import { possessiveName, upperFirst } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
+import { imposable } from '../limitedWars';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
 import { VpPips } from './vpParts';
@@ -278,7 +279,7 @@ export function DiplomacyPanel() {
   const inboxHeading = [...openCalls, ...openOffers].some(({ id }) => pendingOffers.includes(id)) ? 'Needs your decision' : 'Your answer';
   const row = ({ id }: { id: number }) => <AnswerRow key={id} id={id} view={view} forecastView={forecastView} orders={orders} current={id === currentOffer} />;
   const outgoing = d.proposals.filter((p) => !incoming.includes(p));
-  const teamActions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)) : [];
+  const teamActions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)).map((a) => imposable(view, a)) : [];
   const unmet = teamActions.find(blockedByContact);
   const showTrade = !d.legacy && dealsOn(view);
   const activeTab = tab === 'trade' && !showTrade ? 'inbox' : tab;

@@ -1,7 +1,7 @@
 // Limited wars (Beta): the cities a Peace settles, as the peace table's body. One component for the desktop plate
 // (celebrate/SettlementTable.tsx) and the phone page (mobile/pages/race/SettlementPage.tsx), which frame it.
 import { useState } from 'react';
-import { backlashText, imposeText, noDealText, wearinessParts } from '../limitedWars';
+import { backlashText, garrisonsText, imposeText, noDealText, wearinessParts } from '../limitedWars';
 import type { SettlementDraft } from '../settlementDraft';
 import type { CityId, ClaimView, PlayerView, Weariness } from '../types';
 import { Icon } from './bits';
@@ -32,9 +32,10 @@ export function SettlementTerms({ view, draft: d, name, asking = false }: { view
   const [more, setMore] = useState(asking || d.others.some((c) => d.cities.includes(c.city)));
   const on = (c: ClaimView) => d.cities.includes(c.city);
   const points = (c: ClaimView) => (c.points > 1 ? `Original capital: counts as ${c.points} conquests` : undefined);
-  const imposing = imposeText(view, d.front);
+  const imposing = imposeText(view, d.front), garrisons = garrisonsText(view, d.front);
   return <div className="st-terms" data-testid="settlement-terms">
     {imposing && <p className={`st-impose${d.impose ? '' : ' hot'}`} data-testid="settle-impose">{imposing}</p>}
+    {garrisons && <p className="st-note" data-testid="settle-garrisons">{garrisons}</p>}
     {d.held.length > 0 && <section aria-label="Cities you occupy"><div className="st-head"><h3>You occupy</h3>
         {d.held.length > 2 && <button type="button" className="st-more" data-testid="settle-all" onClick={() => d.keepAll(!d.held.some(on))}>{d.held.some(on) ? 'Give all back' : 'Keep all'}</button>}</div>
       <ul>{d.held.map((c) => <Row key={c.city} c={c} on={on(c)} keep="Keep" back="Give back" note={points(c)} toggle={d.toggle} />)}</ul></section>}

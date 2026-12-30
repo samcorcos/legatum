@@ -8,7 +8,7 @@ import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy
 import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
-import { settlementFront } from './limitedWars';
+import { imposable, settlementFront } from './limitedWars';
 import { STRATEGIC_RESOURCES } from './resources';
 import { thousands } from './score';
 import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
@@ -155,7 +155,7 @@ function syntheticTradeAction(view: PlayerView, team: TeamId): DiplomaticAction 
 /** The treaty offer we could send `team` now, if any. */
 export function proposeAction(view: PlayerView, team: TeamId, kind: TreatyKind): DiplomaticAction | undefined {
   const existing = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind);
-  const action = existing ?? (kind === 'Trade' ? syntheticTradeAction(view, team) : undefined);
+  const action = (existing && imposable(view, existing)) ?? (kind === 'Trade' ? syntheticTradeAction(view, team) : undefined);
   return action && kind === 'Trade' && !action.blocked_reason && !roadTo(view, team)
     ? { ...action, blocked_reason: ROAD_REQUIRED } : action;
 }

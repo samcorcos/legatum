@@ -300,6 +300,26 @@ fn the_last_turn_is_not_too_late_and_the_clock_adds_nothing() {
     );
 }
 
+/// Terms stopped on the War's last turn leave the deadline to end it, with the deadline's own terms.
+#[test]
+fn stopped_on_the_last_turn_the_deadline_still_brings_peace() {
+    let w = beaten();
+    let (s, _) = turn(&w.s, &[]);
+    let (s, _) = turn(&s, &[]);
+    assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
+    let back = w.b[1];
+    let order = [(A, impose(&s, B, &w.b[2..3]))];
+    let (s, events) = after(&s, &order, |s| {
+        battle::capture_city(s, back, B, &mut Vec::new());
+    });
+    assert!(lapsed(&events, A) && imposed(&events) == 0);
+    assert!(!at_war(&s, A, B));
+    assert_eq!(
+        w.b.iter().map(|c| owner(&s, *c).0).collect::<Vec<_>>(),
+        [A, B, A, A]
+    );
+}
+
 #[test]
 fn a_victory_hold_on_either_side_forbids_it() {
     for holder in [A, B] {
