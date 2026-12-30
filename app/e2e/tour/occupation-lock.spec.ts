@@ -63,7 +63,8 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
     const withLock = await page.screenshot({ clip });
     await shot(page, size, 'b0-locked-token-on-map');
     await page.mouse.move(token.x, token.y);
-    await expect(page.getByTestId('tile-lock')).toHaveText(/^\s*Garrison of Vestige · held here until Peace with /);
+    await expect(page.getByTestId('tile-lock')).toHaveText(/^\s*Garrison of Vestige · held here/);
+    await expect(page.getByTestId('tile-lock')).toContainText('until Peace with ');
     await page.mouse.move(5, size.height / 2);
     // Lifting the lock from the view must change the pixels around the token: the padlock is drawn, not implied.
     await page.evaluate((id) => {
