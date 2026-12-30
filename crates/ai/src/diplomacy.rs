@@ -5449,8 +5449,9 @@ mod multifront_tests {
                 effective_turn: 50,
                 guarantee_until: 60,
                 version: 2,
-                security: Some(legatum_core::diplomacy::SecurityAgreement {
-                    signed_turn: 50,
+                security: Some(legatum_core::diplomacy::SecurityTreaty {
+                    id: 1,
+                    started_turn: 50,
                     protected_until: 60,
                     coalition_target: Some(TeamId(2)),
                 }),
@@ -5486,10 +5487,13 @@ mod multifront_tests {
                 agreement: legatum_core::diplomacy::Agreement::Security,
             },
             cost: 0,
+            upkeep: 0,
+            betrayal: false,
             effective_turn: v.turn,
             blocked_reason: None,
             new_wars: Vec::new(),
             calls: Vec::new(),
+            also_agree: Vec::new(),
         });
         // While Team 2 is a clear 3-conquest tyrant, the coalition Alliance must hold.
         v.diplomacy.limited = Some(legatum_core::limited_wars::LimitedWarsView {
