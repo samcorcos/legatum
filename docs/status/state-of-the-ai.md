@@ -381,7 +381,7 @@ STALE = last ran before a rules change that affects what it measures. `RULES_VER
 1. Same change as every AI landing or failed attempt: add one new file `ai-landings/<YYYY-MM>/<DD>-<slug>.md` that says what changed, whether it is on, and the measured result, and add one ledger row (`tools/ai-quality/ledger.py`). Edit sections 2 to 5 only to correct or remove a row that is no longer true.
 2. After every `RULES_VERSION` bump: mark the section 5 rows that predate it STALE, or rerun them.
 3. Before any AI work: read this page, then `legatum-coach` and `ideas.md`. A proposal that matches a section 3 row or a failed attempt in `ai-landings/` needs new evidence.
-4. Fix the sources that this page found wrong: the 16.2% in `plans/ai-war.md` and `ideas.md` status cells.
+4. Fix the sources that this page found wrong: the 16.2% in `plans/ai-war.md`, `plans/ai-war-status.json` (last updated 10-31), and `ideas.md` status cells.
 5. If a number here has no file next to it, delete it.
 
 ## Training mode (from 2026-11-07)
