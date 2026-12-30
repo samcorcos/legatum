@@ -1,6 +1,6 @@
 // The desktop negotiating table: one frame for every deal, Peace, offer, call to arms and declaration of War. The two
-// leaders stand at the sides, each over a shelf of what that side could still put in; the deal itself is the light board
-// between them.
+// leaders stand at the sides; the light board between them holds the deal and, under each side of it, a tray of what that
+// side could still put in.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { largePortraitUrl } from '../brand/ornaments';
 import { closeTips } from '../ui/Tip';
@@ -17,15 +17,13 @@ import './negotiation.css';
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const focusables = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getAttribute('aria-hidden') !== 'true' && !el.closest('[hidden]'));
 
-/** One side of the table: the figures under its leader, and its shelf when there is anything to trade. */
-export interface Side { figures?: ReactNode; shelf?: ReactNode }
-
 export function Table({ view, team, label, testId, tone = 'deal', title, titleId, facts, us, them, children, onClose }: {
   view: PlayerView; team: TeamId;
   /** The dialog's name. */
   label: string; testId: string; tone?: 'peace' | 'deal' | 'war';
   title: ReactNode; titleId?: string; facts?: ReactNode;
-  us: Side; them: Side;
+  /** The figures under each leader. */
+  us: ReactNode; them: ReactNode;
   /** The board under its title: what is in the deal, their answer and the next step. */
   children: ReactNode;
   onClose(): void;
@@ -68,7 +66,7 @@ export function Table({ view, team, label, testId, tone = 'deal', title, titleId
   }, [onClose]);
   return <dialog ref={dialog} className={`peace-talks nt ${tone}`} aria-label={label} data-testid={testId} data-game-overlay onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <button type="button" className="nt-close" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="ui-cross" size={14} /></button>
-    <Leader view={view} team={view.team} own shelf={us.shelf}>{us.figures}</Leader>
+    <Leader view={view} team={view.team} own>{us}</Leader>
     <main className="nt-board">
       <header className="nt-title">
         <h1 id={titleId}>{title}</h1>
@@ -76,11 +74,11 @@ export function Table({ view, team, label, testId, tone = 'deal', title, titleId
       </header>
       {children}
     </main>
-    <Leader view={view} team={team} shelf={them.shelf}>{them.figures}</Leader>
+    <Leader view={view} team={team}>{them}</Leader>
   </dialog>;
 }
 
-function Leader({ view, team, own = false, shelf, children }: { view: PlayerView; team: TeamId; own?: boolean; shelf?: ReactNode; children?: ReactNode }) {
+function Leader({ view, team, own = false, children }: { view: PlayerView; team: TeamId; own?: boolean; children?: ReactNode }) {
   const members = own ? view.players.filter((p) => p.id === view.me) : empireMembers(view, team);
   const lead = members[0];
   if (!lead) return null;
@@ -92,13 +90,15 @@ function Leader({ view, team, own = false, shelf, children }: { view: PlayerView
       {!own && !unmet && members.length > 1 && <div className="nt-allies">{members.slice(1, 4).map((m) => <PortraitRoundel key={m.id} faction={m.faction} color={playerInk(m.id)} size={30} />)}</div>}
       {children}
     </div>
-    {shelf}
   </section>;
 }
 
-/** What a side could still put in, under its leader. */
-export const Shelf = ({ title, testId, children }: { title: string; testId?: string; children: ReactNode }) =>
-  <div className="nt-shelf" role="group" aria-label={title} data-testid={testId}><h3>{title}</h3><div className="nt-shelf-tiles">{children}</div></div>;
+/** One side of the deal: what it holds, and under it, in the same rows, what that side could still put in. */
+export const Half = ({ title, tray, testId, children, stock }: { title: string; tray: string; testId?: string; children: ReactNode; stock: ReactNode }) =>
+  <section className="nt-side" aria-label={title} data-testid={testId}>
+    <div className="nt-in"><h2>{title}</h2>{children}</div>
+    <div className="nt-tray" role="group" aria-label={tray}><h3>{tray}</h3><div className="nt-stocks">{stock}</div></div>
+  </section>;
 
 /** An empire's portrait in a ring of its colour, "?" for one you have not met. */
 export function Face({ view, team, size }: { view: PlayerView; team: TeamId; size: number }) {

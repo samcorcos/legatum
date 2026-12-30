@@ -51,7 +51,7 @@ describe('treaty offers in the advisor’s plan', () => {
     const desk = asks(10, null)!;
     expect(desk.id).toBe('tip:peace:7');
     expect(desk.why).toMatch(/ For 10 Gold, they stop attacking and you can rebuild\.$/);
-    expect(desk.steps[0].instruction).toBe('Click Sparta in the rivals list, then click Make a deal, pick Peace, then click What would it take?');
+    expect(desk.steps[0].instruction).toBe('Click Sparta in the rivals list, then click Make a deal, then click What would it take?');
     expect(asks(10, { team: 7 })!.steps[1].instruction).toBe('Tap Make a deal, pick Peace, then tap What would it take?');
     // They would pay you: nothing to add.
     expect(asks(-50, null)!.why).toMatch(/ They can't attack you at Peace, so you can rebuild\.$/);

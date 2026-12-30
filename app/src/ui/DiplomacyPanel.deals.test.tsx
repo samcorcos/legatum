@@ -100,7 +100,7 @@ it('quotes Food in either direction and queues only the selected shipment', asyn
   addFood('you');
   expect(quote).toHaveBeenLastCalledWith(v.me, ai.id, 'Trade', 0, [], 1);
   expect(table()!.textContent).toContain('You supply 1 Food a turn for 30 turns.');
-  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('.nt-remove')!.click());
+  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('.nt-term .nt-remove')!.click());
   addFood('they');
   expect(quote).toHaveBeenLastCalledWith(v.me, ai.id, 'Trade', 0, [], -1);
   expect(table()!.textContent).toContain('You get 1 Food a turn for 30 turns.');
@@ -133,7 +133,7 @@ it('the deal table: Gold you give, its forecast and stepper, then Propose deal q
   act(() => side('deal-you-give').querySelector<HTMLButtonElement>('button[aria-label="10 Gold less"]')!.click());
   expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toBe('You pay 40 Gold when they accept.');
   // Gold sits on one side only: the other side can't add it too.
-  expect([...table()!.querySelectorAll('.them button.nt-stock')].map((b) => b.getAttribute('aria-label'))).toEqual(['Add Gold (a turn)', 'Add Food (a turn)']);
+  expect([...side('deal-they-give').querySelectorAll('button.nt-stock')].map((b) => b.getAttribute('aria-label'))).toEqual(['Add Gold a turn (30 turns)', 'Add Food a turn (30 turns)']);
   act(() => propose()!.click());
   expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 40 }]);
   expect(table()).toBeNull();
@@ -163,7 +163,7 @@ it('asking for Gold queues a negative amount, and paying more than you have is r
   expect(table()!.querySelector('[data-testid=deal-forecast]')!.getAttribute('role')).toBe('alert');
   expect(table()!.textContent).toContain('You have 30 Gold, so offer at most 30.');
   expect(propose()!.disabled).toBe(true);
-  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('.nt-remove')!.click());
+  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('.nt-term .nt-remove')!.click());
   expect(table()!.querySelector('[data-testid=deal-forecast]')).toBeNull();
   expect(propose()!.disabled).toBe(false);
 });
@@ -500,7 +500,7 @@ it('aligns DealTable canAsk with blocked forecast checks (engineBlocked, gptFore
   expect(inTable('What would it take?')).toBeUndefined();
 
   // Removing the invalid GPT term re-enables "What would it take?", which fixes the Gold amount to 40.
-  act(() => side('deal-you-give').querySelectorAll<HTMLButtonElement>('.nt-remove')[1]!.click());
+  act(() => side('deal-you-give').querySelectorAll<HTMLButtonElement>('.nt-term .nt-remove')[1]!.click());
   expect(inTable('What would it take?')!.disabled).toBe(false);
   act(() => inTable('What would it take?')!.click());
   expect(goldInput.value).toBe('40');

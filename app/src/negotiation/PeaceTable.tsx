@@ -1,5 +1,5 @@
 // Limited wars (Beta): the desktop peace table. At War the only deal is a Peace, and what it settles is cities: each one
-// stands on its rightful owner's shelf until a click puts it on the board, where it changes hands. It is the same draft the
+// waits on its rightful owner's tray until a click puts it in the deal, where it changes hands. It is the same draft the
 // phone uses (settlementDraft.ts). With an offer of theirs open it is your counter-offer; with no free city left to them, it
 // imposes Peace.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -18,11 +18,11 @@ import { keepNameTogether } from '../ui/nameWrap';
 import { Tip } from '../ui/Tip';
 import { warFacts } from '../warPlate';
 import { markAnswered, plannedView, replyAction, ReplyActs, sentence } from './offer';
-import { Act, Answer, ArmyStat, CityTile, ConquestStat, focusStep, WearinessStat } from './parts';
+import { Act, Answer, ArmyStat, CityRow, ConquestStat, focusStep, WearinessStat } from './parts';
 import { quickTreaties, settlementFixes } from './settlementFixes';
-import { Face, Shelf, Table } from './Table';
+import { Face, Half, Table } from './Table';
 
-/** What these terms do with a city, in two or three words, and what a click changes it to. A city on the board changes hands; one left off it is its owner's. */
+/** What these terms do with a city, in two or three words, and what a click changes it to. A city in the deal changes hands; one left out of it is its owner's. */
 export function cityFate(view: PlayerView, c: ClaimView, on: boolean, impose = false): { text: string; change: string } {
   const held = c.holder !== c.legal, mine = ours(view, held ? c.holder : c.legal);
   if (!held) return on ? { text: mine ? 'They get it' : 'You get it', change: 'Leave it' } : { text: '', change: 'Ask for it' };
@@ -82,11 +82,10 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
     if (id !== null && (!document.activeElement || document.activeElement === document.body)) document.querySelector<HTMLElement>(`.nt [data-testid="settle-${id}"]`)?.focus({ preventScroll: true });
   }, [terms]);
   const all = [...d.held, ...d.lost, ...d.others];
-  const tile = (c: ClaimView, small?: boolean) => {
+  const row = (c: ClaimView) => {
     const { text, change } = cityFate(view, c, on(c), d.impose);
-    return <CityTile key={c.city} view={view} c={c} fate={text} does={change} small={small} onClick={d.impose && d.lost.includes(c) ? undefined : () => toggle(c)} />;
+    return <CityRow key={c.city} view={view} c={c} fate={d.impose && !on(c) && !ours(view, c.holder) ? '' : text} does={change} mark={on(c) ? '×' : '+'} onClick={d.impose && d.lost.includes(c) ? undefined : () => toggle(c)} />;
   };
-  const shelf = (mine: boolean) => <Shelf title={mine ? 'Yours after Peace' : d.impose ? 'Theirs after Peace' : 'You could ask for'}>{all.filter((c) => ours(view, c.legal) === mine).map((c) => (on(c) ? <CityTile key={c.city} view={view} c={c} fate="in the deal" away /> : tile(c)))}</Shelf>;
 
   const mine = d.backlash.find((b) => b.team === view.team), theirs = d.backlash.find((b) => b.team !== view.team);
   // Their own offer, untouched, is there to accept. One opened to ask for a city goes back to that offer's own table.
@@ -105,19 +104,18 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const facts = warFacts(view, team), lead = empireMembers(view, team)[0], gold = offer ? goldTerm(offer, view) : [];
   const effects = reading ? offerForecast(offer, view, accept).filter((l) => !settlementTerms(view, offer).some((t) => t.text === l.text)) : [];
   const half = (get: boolean) => {
-    const list = all.filter((c) => on(c) && !ours(view, c.legal) === get), title = get ? 'You get' : 'You give';
-    return <section className="nt-side" aria-label={title}>
-      <h2>{title}</h2>
-      {list.length ? <div className={`nt-tiles${list.length > 4 ? ' many' : ''}`}>{list.map((c) => tile(c, list.length > 4))}</div> : <p className="nt-none">No city</p>}
-    </section>;
+    const side = all.filter((c) => !ours(view, c.legal) === get), list = side.filter(on);
+    return <Half title={get ? 'You get' : 'You give'} tray={get ? (d.impose ? 'You could take' : 'You could ask for') : d.impose ? 'Comes home' : 'You could give'} stock={side.filter((c) => !on(c)).map(row)}>
+      {list.length ? <div className="nt-rows">{list.map(row)}</div> : <p className="nt-none">No city</p>}
+    </Half>;
   };
 
   return <Table view={view} team={team} tone="peace" label={offer ? `Peace talks with ${them}` : `Peace with ${them}`} testId={offer ? 'peace-talks' : 'deal-table'} onClose={close}
     titleId="answer-headline" title={reading ? offerHeadline(offer, view) : <>{d.impose ? 'Impose Peace on' : offer ? 'Your counter-offer to' : 'Peace with'} {keepNameTogether(them)}</>}
     facts={<>{reading && lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}{facts.map((f) => <span key={f} className="nt-fact">{f}</span>)}<NoDealFact view={view} front={front} draft={d.blocked || d.unchanged || d.impose ? undefined : d.cities} />
       {reading && <Tip className="nt-fact" content={<Terms items={effects} />}><span>What Peace does</span></Tip>}</>}
-    us={{ shelf: shelf(true), figures: <><WearinessStat who="You" w={front.mine} /><ArmyStat view={view} team={view.team} /><ConquestStat view={view} team={view.team} b={mine} /></> }}
-    them={{ shelf: shelf(false), figures: <><WearinessStat who={They} w={front.theirs} /><ArmyStat view={view} team={team} /><ConquestStat view={view} team={team} b={theirs} /></> }}>
+    us={<><WearinessStat who="You" w={front.mine} /><ArmyStat view={view} team={view.team} /><ConquestStat view={view} team={view.team} b={mine} /></>}
+    them={<><WearinessStat who={They} w={front.theirs} /><ArmyStat view={view} team={team} /><ConquestStat view={view} team={team} b={theirs} /></>}>
     <div className="nt-deal" data-testid={offer ? 'answer-table' : 'settlement-table'} data-editing={(offer && !reading) || undefined}>
       {starts.length > 1 && <div className="nt-pacts nt-starts" role="group" aria-label="Quick treaties">{starts.map((t) => <Tip key={t.label} as="div" content={`Your conquests would count ${t.conquests}.`}><button type="button" className={`nt-pact${t.on ? ' on' : ''}`} aria-pressed={t.on} onClick={() => d.set(t.cities)}>
         <span><b>{t.label}</b>{(t.answer === 'yes' || t.answer === 'no') && <small className={t.answer}>{t.answer === 'yes' ? 'They would sign' : 'They refuse'}</small>}</span></button></Tip>)}</div>}

@@ -37,7 +37,7 @@ export function CallTable({ view, call, close }: { view: PlayerView; call: WarCa
   const ally = withThe(empireTitle(view, call.ally));
   return <Table view={view} team={call.ally} label={callHeadline(call, view)} testId="peace-talks" tone="war" onClose={close}
     title={callHeadline(call, view)} titleId="answer-headline" facts={<span className="nt-fact">Call to arms</span>}
-    us={{ figures: <ArmyStat view={view} team={view.team} /> }} them={{ figures: <ArmyStat view={view} team={call.ally} /> }}>
+    us={<ArmyStat view={view} team={view.team} />} them={<ArmyStat view={view} team={call.ally} />}>
     <div className="nt-deal" data-testid="answer-call">
       <Happens title={ended ? 'This war' : 'If you join'}>
         {!ended && <Terms items={callLines(call, view, planned)} className="nt-terms-list" />}
@@ -77,7 +77,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   const ok = !!action && !action.blocked_reason;
   return <Table view={view} team={team} label={`Declare War on ${them}?`} testId="war-takeover" tone="war" onClose={onClose}
     title={<>Declare War on {keepNameTogether(them)}?</>} facts={warFacts(view, team).map((f) => <span key={f} className="nt-fact">{f}</span>)}
-    us={{ figures: <ArmyStat view={view} team={view.team} /> }} them={{ figures: <ArmyStat view={view} team={team} /> }}>
+    us={<ArmyStat view={view} team={view.team} />} them={<ArmyStat view={view} team={team} />}>
     <div className="nt-deal">
       <Happens title="What happens">
         {launch && <p className="nt-bad" data-testid="war-coalition-launch"><Icon name="ui-alert" size={14} />{launch}</p>}

@@ -5,9 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import { isNoGoldPlayer } from '../data';
 import { ROAD_REQUIRED, type DealForecast } from '../deals';
 import { useDealDraft, type DealDraft } from '../dealDraft';
+import { useDealQuote } from '../ui/dealQuotes';
 import { queueDiplomacy, proposalCounterparty, relationWith, treatyLabel } from '../diplomacy';
 import { goldTerm, goToNextAnswer, offerForecast, offerHeadline, respondToOffer, type ForYou } from '../diplomacyTerms';
-import { empireMembers, empireTitle, unmetTeam } from '../empires';
+import { describeLocation, empireLocation, empireMembers, empireTitle, unmetTeam } from '../empires';
 import { answerWindow, askFront, ours, warFront } from '../limitedWars';
 import { answerDecision } from '../notice';
 import { peaceScope } from '../peaceScope';
@@ -26,8 +27,8 @@ import { Tip } from '../ui/Tip';
 import { TreatyEmblem } from '../ui/ringMedallion';
 import { warFacts } from '../warPlate';
 import { markAnswered, plannedView, replyAction, ReplyActs, sentence } from './offer';
-import { Act, Answer, ArmyStat, CityTile, focusStep, GoldStat, Verdict } from './parts';
-import { Shelf, Table } from './Table';
+import { Act, Answer, ArmyStat, CityRow, focusStep, GoldStat, Verdict } from './parts';
+import { Table } from './Table';
 import { canAskDealPrice, Goods, Stock, useMovedGood, useTermErrors } from './terms';
 
 /** Their price beside the terms, in one short reason. */
@@ -41,8 +42,9 @@ function priceReason(d: Pick<DealDraft, 'price' | 'gold' | 'answer'>): string {
 
 /** What the agreement itself gives each side. A Trade is only its goods. */
 const SIGNS: Partial<Record<TreatyKind, [ours: string, theirs: string]>> = {
-  OpenBorders: ['Their units may enter your land', 'Your units may enter their land'],
+  OpenBorders: ['They may enter your land', 'You may enter their land'],
   Alliance: ['You defend them', 'They defend you'],
+  Peace: ['Your attacks stop', 'Their attacks stop'],
 };
 
 const NO_DEALS = 'Gold trades are off in this game.';
@@ -80,6 +82,10 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   if (d.quote.status !== 'asking') last.current = d.answer;
   const says = last.current;
   const canAsk = canAskDealPrice(d, terms.nonGoldError);
+  // They refuse the treaty itself, but would trade these goods without it.
+  const refusedTreaty = says === 'no' && !offer && !blocked && kind && kind !== 'Trade' && kind !== 'Peace' && d.kinds.some((k) => k.kind === 'Trade' && !k.why) && d.sides.ours.gold + d.sides.theirs.gold + d.gpt ** 2 + d.resources.length + (d.ourFood?.amount ? 1 : 0) > 0 ? kind : null;
+  const [without] = useDealQuote(view, team, refusedTreaty ? 'Trade' : null, d.gpt, d.resources, d.ourFood?.amount || -(d.theirFood?.amount ?? 0));
+  const drop = refusedTreaty && without.status === 'done' && without.quote.acceptable && !without.quote.no_answer ? refusedTreaty : null;
   const priced = says === 'more' && !d.bestIsTheirs && (canAsk || d.quote.status === 'asking');
   const futile = says === 'no' || d.bestIsTheirs;
   const takeIt = () => { if (canAsk) { d.takeIt(); terms.syncGold(); } };
@@ -88,23 +94,24 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!reading) focusStep(primary.current); }, [team]);
   const move = useMovedGood();
+  const upkeep = isNoGoldPlayer(view) ? 0 : (reading ? accept : d.action)?.upkeep ?? 0, turn = (reading ? accept : d.action)?.effective_turn;
   const signs = kind ? SIGNS[kind] : undefined;
-  const side = (i: 0 | 1) => <Goods side={i ? d.sides.theirs : d.sides.ours} title={i ? 'You get' : 'You give'} testId={i ? 'deal-they-give' : 'deal-you-give'} goldSync={terms.goldSync} onInvalidChange={terms.onInvalidChange} move={move}
-    sign={signs && <li className="nt-term nt-sign"><span className="nt-tile-art"><TreatyEmblem kind={kind!} size={48} /></span><p>{signs[i]}</p></li>} />;
   // At War a Peace can still ask for one of their cities: the first one opens the terms about cities (PeaceTable).
   const asks = war && kind === 'Peace' ? (askFront(view, team)?.cities ?? []).filter((c) => c.holder === c.legal && !ours(view, c.legal)) : [];
-  const shelf = (i: 0 | 1) => {
-    const id = i ? 'deal-they-give' : 'deal-you-give', title = i ? 'You could ask for' : 'You could add';
+  const stock = (i: 0 | 1) => {
     const closed = !d.deals ? NO_DEALS : !d.connected && !war ? `${ROAD_REQUIRED}.` : null;
-    return <Shelf title={title}>
-      {d.deals && <Stock side={i ? d.sides.theirs : d.sides.ours} testId={id} move={move} gold={i ? empireMembers(view, team)[0]?.gold : Math.max(0, d.freeGold)} noGold={d.goldBoth ? null : isNoGoldPlayer(view) ? 'You use no Gold.' : `${They} ${verbFor(name, 'use')} no Gold.`} />}
-      {!!i && asks.map((c) => <CityTile key={c.city} view={view} c={c} fate="" does="Ask for it" onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team, kind: 'Peace', cities: true, ask: c.city } })} />)}
+    return <>
+      {d.deals && <Stock side={i ? d.sides.theirs : d.sides.ours} testId={i ? 'deal-they-give' : 'deal-you-give'} move={move} gold={i ? empireMembers(view, team)[0]?.gold : Math.max(0, d.freeGold)} noGold={d.goldBoth ? null : isNoGoldPlayer(view) ? 'You use no Gold.' : `${They} ${verbFor(name, 'use')} no Gold.`} />}
+      {!!i && asks.map((c) => <CityRow key={c.city} view={view} c={c} fate="" does="Ask for it" mark="+" onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team, kind: 'Peace', cities: true, ask: c.city } })} />)}
       {closed && !i && <p className="nt-closed">{closed}</p>}
-    </Shelf>;
+    </>;
   };
-  // A treaty is on the table or beside it; without one the deal is only its goods. At War there is only Peace to sign.
-  const pacts = d.kinds.filter((k) => (k.kind === 'OpenBorders' || k.kind === 'Alliance') && (k.kind === kind || (offer ? !k.why : !war)));
   const bare = d.kinds.some((k) => k.kind === 'Trade' && !k.why);
+  const side = (i: 0 | 1) => <Goods side={i ? d.sides.theirs : d.sides.ours} title={i ? 'You get' : 'You give'} testId={i ? 'deal-they-give' : 'deal-you-give'} goldSync={terms.goldSync} onInvalidChange={terms.onInvalidChange} move={move} tray={i ? 'You could ask for' : 'You could add'} stock={stock(i)}
+    sign={signs && <li className="nt-row nt-sign"><span className="nt-pic"><TreatyEmblem kind={kind!} size={48} /></span><span className="nt-what"><b>{treatyLabel(kind!)}{!i && upkeep > 0 && <em> {upkeep} Gold a turn</em>}</b><small>{signs[i]}</small></span>
+      {bare && kind !== 'Peace' && <button type="button" className="nt-mark nt-remove" aria-label={`Remove ${treatyLabel(kind!)}`} onClick={() => { d.setKind('Trade'); document.querySelector<HTMLElement>(`.nt [data-testid="deal-kind-${kind}"]`)?.focus({ preventScroll: true }); }}>×</button>}</li>} />;
+  // A treaty is on the table or beside it; without one the deal is only its goods. At War there is only Peace to sign, and nothing to choose.
+  const pacts = d.kinds.filter((k) => (k.kind === 'OpenBorders' || k.kind === 'Alliance') && !war && (k.kind === kind || !offer || !k.why));
   const errors = [...terms.errors.map((text) => ({ text, id: 'deal-term-error' })), ...(invalid ? [] : [...new Set(d.forecasts.flatMap((f) => f.error ?? []))].map((text) => ({ text, id: 'deal-forecast' })))];
 
   const given = offer ? goldTerm(offer, view) : [];
@@ -114,7 +121,6 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
     : d.consequences;
   const scope = offer && kind === 'Peace' ? peaceScope(view, offer).reason : null;
   const verdict = d.verdict && d.price !== null && !d.bestIsTheirs && (d.answer === 'yes' || d.answer === 'more') ? { ...d.verdict, text: priceReason(d) } : d.verdict;
-  const upkeep = isNoGoldPlayer(view) ? 0 : (reading ? accept : d.action)?.upkeep ?? 0, turn = (reading ? accept : d.action)?.effective_turn;
   // While an amount typed can't be read, the leaders' figures stay as they are now.
   const goldTo = invalid ? null : d.goldForecast, gptTo = invalid ? null : d.gptForecast;
   const spare = !invalid && !goldTo?.error, spareGpt = !invalid && !gptTo?.error;
@@ -128,17 +134,18 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
     title={headline} titleId="answer-headline"
     facts={<>{reading && war && lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}
       {(war ? warFacts(view, team) : []).map((f) => <span key={f} className="nt-fact">{f}</span>)}
+      {reading && !war && <span className="nt-fact">{describeLocation(empireLocation(view, team), true)}</span>}
       {offer && !reading && <span className="nt-fact" data-testid="answer-theirs">Their offer: {treatyLabel(offer.kind)}. {given.map((t) => t.text).join(' ')}</span>}</>}
-    us={{ shelf: shelf(0), figures: <>
+    us={<>
       {!isNoGoldPlayer(view) && <><GoldStat from={d.freeGold} to={spare ? d.freeGold - d.gold : undefined} unit="Gold" tip={<><p>The Gold you can promise: what your other orders already spend is taken off.</p>{goldTo && !goldTo.error && <p>{goldTo.text}</p>}</>}>{forecast(goldTo)}</GoldStat>
         <GoldStat plus from={d.freeGpt} to={spareGpt ? d.freeGpt - d.gpt - upkeep : undefined} unit="Gold a turn" tip={<><p>What you can promise each turn.</p>{gptTo && !gptTo.error && <p>{gptTo.text}</p>}{upkeep > 0 && <p>Upkeep {upkeep} Gold a turn</p>}</>}>{forecast(gptTo)}</GoldStat></>}
-      <ArmyStat view={view} team={view.team} /></> }}
-    them={{ shelf: shelf(1), figures: !unmetTeam(view, team) && <>
+      <ArmyStat view={view} team={view.team} /></>}
+    them={!unmetTeam(view, team) && <>
       {lead?.gold !== undefined && d.goldBoth && <GoldStat from={lead.gold} to={spare ? Math.max(0, lead.gold + d.gold) : undefined} unit="Gold" tip="Every treasury is public." />}
-      <ArmyStat view={view} team={team} /></> }}>
+      <ArmyStat view={view} team={team} /></>}>
     <div className="nt-deal" data-testid={offer && 'answer-table'} data-editing={(offer && !reading) || undefined}>
-      {(war || pacts.length > 0) && <div className="nt-pacts" role="group" aria-label="Agreement">
-        {war ? <span className="nt-pact on"><TreatyEmblem kind="Peace" size={26} /><b>Peace</b></span> : pacts.map(({ kind: k, why }) => {
+      {pacts.length > 0 && <div className="nt-pacts" role="group" aria-label="Agreement">
+        {pacts.map(({ kind: k, why }) => {
           const on = kind === k;
           return <button key={k} type="button" className={`nt-pact${on ? ' on' : ''}`} aria-pressed={on} disabled={!!why} title={why ?? undefined} data-testid={`deal-kind-${k}`} onClick={() => { if (!on) d.setKind(k); else if (bare) d.setKind('Trade'); }}>
             <TreatyEmblem kind={k} size={26} /><span><b>{treatyLabel(k)}</b>{why && <small>{why}</small>}</span>{!why && (!on || bare) && <i aria-hidden="true">{on ? '×' : '+'}</i>}</button>;
@@ -147,7 +154,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
       <div className="nt-halves">{side(0)}{side(1)}</div>
       <section className="nt-foot" aria-label="Their answer">
         {reading ? <Answer head="This is their offer">Answer by turn {offer.respond_by}. Change anything to make a counter-offer.</Answer>
-          : <Verdict verdict={invalid || errors.length ? null : verdict} retry={d.retry} />}
+          : <Verdict verdict={invalid || errors.length ? null : drop && verdict ? { ...verdict, strong: verdict.strong ?? verdict.text, text: 'They would still trade without it.' } : verdict} retry={d.retry} />}
         {errors.map((e) => <p key={e.text} className="nt-blocked" role="alert" data-testid={e.id}><Amounts text={e.text} /></p>)}
         {!reading && d.engineBlocked && <p className="nt-blocked">{d.engineBlocked}</p>}
         {reading && accept?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">Can’t accept now: {sentence(accept.blocked_reason)}</p>}
@@ -159,8 +166,9 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
           <span aria-hidden="true">{kind === 'Trade' ? 'Deal' : treatyLabel(kind)} from turn {turn}</span></Tip>}
         {reading ? <ReplyActs key={offer.id} id={offer.id} accept={accept} decline={decline} returned={returned} onAnswer={answer} onLater={close} />
           : <div className="nt-acts">
+            {drop && <Act ref={primary} primary data-testid="deal-drop" onClick={() => { d.setKind('Trade'); primary.current?.focus({ preventScroll: true }); }}>Drop {treatyLabel(drop)}</Act>}
             {priced && <Act ref={primary} primary data-testid="deal-suggest" onClick={takeIt}>What would it take?</Act>}
-            <Act ref={priced ? undefined : primary} primary={!priced && !futile} className={`btn nt-act ${priced ? 'nt-link' : futile ? '' : 'primary'}`} data-testid="deal-propose" disabled={!!blocked || (!!offer && !d.countering)} onClick={send}>
+            <Act ref={priced || drop ? undefined : primary} primary={!priced && !futile} className={`btn nt-act ${priced || drop ? 'nt-link' : futile ? '' : 'primary'}`} data-testid="deal-propose" disabled={!!blocked || (!!offer && !d.countering)} onClick={send}>
               {offer ? 'Send counter-offer' : !blocked && (priced || says === 'no') ? 'Offer anyway' : 'Propose deal'}</Act>
             {!priced && canAsk && (invalid || (says === 'yes' && d.price !== d.gold)) && <Act data-testid="deal-suggest" onClick={takeIt}>What would it take?</Act>}
             {offer && <Act primary={futile && d.canAcceptTheirs} data-testid="answer-back" onClick={back}>Back to their offer</Act>}

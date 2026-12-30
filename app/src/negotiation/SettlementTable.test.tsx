@@ -49,7 +49,7 @@ it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer 
     expect(tid('settle-12')).toBeNull();
   } else {
     expect(tid('settle-12').tagName).toBe('DIV');
-    expect(tid('settle-12').textContent).toContain('Comes home');
+    expect(tid('settle-12').closest('.nt-tray')!.getAttribute('aria-label')).toBe('Comes home');
   }
   expect(tid('settle-more')).toBeNull();
   expect(tid('deal-verdict')).toBeNull();

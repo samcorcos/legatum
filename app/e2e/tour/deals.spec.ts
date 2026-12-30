@@ -65,12 +65,12 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await expect(table.getByTestId('deal-kind-OpenBorders')).toHaveAttribute('aria-pressed', 'true');
     await shot(page, size, 'd0-make-a-deal');
     const you = table.getByTestId('deal-you-give'), they = table.getByTestId('deal-they-give');
-    await you.getByRole('button', { name: '+ Gold', exact: true }).click();
+    await table.getByTestId('deal-you-give-add-gold').click();
     await you.getByRole('button', { name: '10 Gold less' }).click();
     await expect(table.getByTestId('deal-forecast')).toHaveText('You pay 40 Gold when they accept.');
     await expect(table.getByTestId('deal-verdict')).toBeVisible();
     await expectUncovered(table.getByTestId('deal-verdict'));
-    await expectUncovered(they.getByRole('button', { name: '+ Gold a turn', exact: true }));
+    await expectUncovered(table.getByTestId('deal-they-give-add-gpt'));
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd1-deal-table-you-pay');
 
@@ -84,7 +84,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await you.getByRole('button', { name: /^Remove/ }).click();
 
     // Asking them for Gold instead.
-    await they.getByRole('button', { name: '+ Gold', exact: true }).click();
+    await table.getByTestId('deal-they-give-add-gold').click();
     await they.getByRole('button', { name: '10 Gold less' }).click();
     await expect(table.getByTestId('deal-forecast')).toHaveText('They pay you 40 Gold when they accept.');
     await page.mouse.move(4, size.height / 2);
@@ -128,7 +128,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const card = page.getByTestId('peace-talks');
     await expect(card).toBeVisible();
     await expect(card).toContainText('asks 40 Gold for Peace');
-    await expect(card.locator('.at-term.cost')).toHaveText(/^You pay 40/);
+    await expect(card.getByTestId('deal-you-give').getByRole('spinbutton')).toHaveValue('40');
     await expect(card).not.toContainText('You have 120 Gold');
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd4-incoming-peace-asks-gold');
@@ -158,13 +158,11 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await shot(page, size, `e1-${kase}-row`);
     await panel.getByTestId('answer-open').click();
     await expect(t).toBeVisible();
-    for (const id of ['answer-accept', 'answer-counter', 'answer-decline', 'answer-later']) await expectUncovered(t.getByTestId(id));
+    for (const id of ['answer-accept', 'answer-decline', 'answer-later']) await expectUncovered(t.getByTestId(id));
     await shot(page, size, `e2-${kase}-offer`);
-    await t.getByTestId('answer-counter').click();
-    await expect(t.getByTestId('deal-propose')).toBeDisabled();
-    await shot(page, size, `e3-${kase}-editing`);
-    const you = t.getByTestId('deal-you-give'), they = t.getByTestId('deal-they-give');
-    if (kase === 'borders') await they.getByRole('button', { name: '+ Gold', exact: true }).click();
+    // Changing any term makes it a counter-offer.
+    const you = t.getByTestId('deal-you-give');
+    if (kase === 'borders') await t.getByTestId('deal-they-give-add-gold').click();
     else if (kase === 'alliance') await t.getByTestId('deal-kind-OpenBorders').click();
     else for (let i = 0; i < 3; i++) await you.getByRole('button', { name: '10 Gold less' }).click();
     await expectUncovered(t.getByTestId('answer-back'));

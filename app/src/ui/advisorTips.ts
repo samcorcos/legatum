@@ -781,8 +781,9 @@ const diplomacySteps = (touch: boolean, team: TeamId, name: string, goal: 'Peace
 /** Skip pending or refused offers. An unavailable quote leaves the advice unpriced. */
 type DealPrice = (team: TeamId, kind: TreatyKind) => number | 'refused' | null;
 const unknownPrice: DealPrice = () => null;
-/** The deal table's steps: when they ask for Gold, its own button fills it in. */
-const dealAct = (touch: boolean, kind: 'Peace' | 'Alliance', gold: number) => gold > 0
+/** The deal table's steps: when they ask for Gold, its own button fills it in. At War the desktop table has only Peace, so there is nothing to pick. */
+const dealAct = (touch: boolean, kind: 'Peace' | 'Alliance', gold: number, pages: boolean) => kind === 'Peace' && !pages
+  ? `${click(touch)} Make a deal, then ${click(touch).toLowerCase()} ${gold > 0 ? 'What would it take?' : 'Propose deal.'}` : gold > 0
   ? `${click(touch)} Make a deal, pick ${kind}, then ${click(touch).toLowerCase()} What would it take?` : `${click(touch)} Make a deal and pick ${kind}.`;
 /** The Gold in a price (0 when nothing is asked or it isn't known). */
 const goldAsked = (price: number | 'refused' | null) => (typeof price === 'number' ? price : 0);
@@ -807,7 +808,7 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
       : `Peace with ${name} ${costs}frees your army for other work.`;
   const imposing = offer.type === 'ProposeSettlement' && !!offer.impose;
   const act = imposing ? `${click(touch)} Make a deal, choose the cities you keep, then ${click(touch).toLowerCase()} Impose Peace.`
-    : limited ? `${click(touch)} Make a deal, choose who keeps each city, then ${click(touch).toLowerCase()} Offer Peace.` : dealAct(touch, 'Peace', gold);
+    : limited ? `${click(touch)} Make a deal, choose who keeps each city, then ${click(touch).toLowerCase()} Offer Peace.` : dealAct(touch, 'Peace', gold, shell !== null);
   return { key: `peace:${offer.to}`, kind: 'peace', title: imposing ? `Impose Peace on ${name}` : `Make Peace with ${name}`, why: imposing ? 'All their cities are occupied, so they can’t refuse your terms.' : why,
     ...diplomacySteps(touch, offer.to, name, 'Peace with', thenAct(act), shell,
       { instruction: act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
@@ -838,7 +839,7 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
     ? `Ally with ${name} to stop the race leader, ${withThe(empireTitle(v, leader.team))} (${leader.vp} of ${leader.target} VP).`
     : `${upperFirst(name)} would help you if you are attacked.`;
   const gold = goldAsked(dealPrice(offer.to, 'Alliance'));
-  const act = dealAct(touch, 'Alliance', gold);
+  const act = dealAct(touch, 'Alliance', gold, shell !== null);
   const action = v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === offer.to && a.order.kind === 'Alliance');
   // What they ask is paid now; the upkeep follows each turn.
   const cost = action ? allianceCost({ ...action, cost: action.cost + gold }, v) : gold ? `${thousands(gold)} Gold now` : '';

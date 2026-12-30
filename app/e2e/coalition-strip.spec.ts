@@ -61,7 +61,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(join).toBeInViewport();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-01-strip.png` });
     await join.click();
-    const plate = page.locator('.pt-war-box');
+    const plate = page.getByTestId('war-takeover');
     await page.waitForTimeout(800); // let the plate's entrance finish before the shot
     await expect(plate.getByTestId('war-alliance-offer')).toContainText(/^You also offer .+ an Alliance/);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-02-confirm.png` });
@@ -230,7 +230,7 @@ test('joining from the near-victory alarm keeps an Alliance offer you already se
   await expect(primary).toBeVisible();
   await primary.click();
   // The plate offers an Alliance only to the empire with no offer queued yet.
-  await expect(page.locator('.pt-war-box').getByTestId('war-alliance-offer')).toHaveCount(1);
+  await expect(page.getByTestId('war-takeover').getByTestId('war-alliance-offer')).toHaveCount(1);
   await page.getByRole('button', { name: /^Declare War and offer an Alliance$/ }).click();
   const queued = await orders(page);
   expect(queued.some((o) => o.type === 'DeclareWar' && o.against === leader)).toBe(true);

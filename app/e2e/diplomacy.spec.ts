@@ -71,7 +71,8 @@ test('Diplomacy: an incoming Peace offer opens peace talks and resolves next tur
 async function proposeDeal(page: import('@playwright/test').Page, kind: 'OpenBorders' | 'Peace' | 'Alliance') {
   await page.getByTestId('make-deal').click();
   const table = page.getByTestId('deal-table');
-  await table.getByTestId(`deal-kind-${kind}`).click();
+  const treaty = table.getByTestId(`deal-kind-${kind}`);
+  if (await treaty.getAttribute('aria-pressed') !== 'true') await treaty.click();
   await table.getByTestId('deal-propose').click();
   await expect(table).toHaveCount(0);
 }
@@ -164,7 +165,6 @@ test('Diplomacy: D declines the offer from the keyboard, and Z undoes it (G19)',
   const card = page.getByTestId('answer-table');
   // The keys are on the buttons.
   await expect(card.getByTestId('answer-accept').locator('.kbd')).toHaveText('A');
-  await expect(card.getByTestId('answer-counter').locator('.kbd')).toHaveText('C');
   await expect(card.getByTestId('answer-decline').locator('.kbd')).toHaveText('D');
   await page.keyboard.press('d');
   await expect(card).toHaveCount(0);
@@ -197,29 +197,21 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await loadSave(page, allianceOfferSave(), 16);
     await page.getByRole('button', { name: /Answer offer/ }).first().click();
     const card = page.getByTestId('answer-table'), panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-    await expect(card.locator('h1')).toHaveText('Switzerland offers an Alliance');
+    await expect(page.locator('.nt h1')).toHaveText('Switzerland offers an Alliance');
     await expect(page.getByTestId('peace-talks')).toContainText('Nearest city Harmonia about ');
     // G16: the upkeep, as a red cost (no net income line: designer, 2026-11-07).
-    await expect(card.locator('.dt-consequences li').first()).toContainText('Upkeep 1 Gold a turn');
+    await expect(card.getByTestId('deal-you-give')).toContainText('Upkeep 1 Gold a turn');
     await expect(card).not.toContainText('Net income');
-    await expect(card.locator('.at-face img')).toHaveCount(2);
-    await expect(card.locator('.for-you-line.cost .rm.bad').first()).toBeVisible();
+    await expect(page.locator('.nt-portrait img')).toHaveCount(2);
     await expect(card.locator('.btn.primary')).toHaveCount(1);
     await expect(card).toContainText('Answer by turn 18');
     // Every answer is on screen without scrolling, and nothing covers it.
-    const answers = ['answer-accept', 'answer-counter', 'answer-decline', 'answer-later'];
+    const answers = ['answer-accept', 'answer-decline', 'answer-later'];
     const uncovered = async (id: string) => expect.poll(() => card.getByTestId(id).evaluate((el) => {
       const b = el.getBoundingClientRect();
       return b.top >= 0 && b.bottom <= innerHeight && b.right <= innerWidth && el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
     })).toBe(true);
     for (const id of answers) await uncovered(id);
-    // Countering keeps the buttons where they were.
-    const top = (await card.getByTestId('answer-counter').boundingBox())!.y;
-    await card.getByTestId('answer-counter').click();
-    await uncovered('deal-propose'); await uncovered('answer-back');
-    expect(Math.abs((await card.getByTestId('answer-back').boundingBox())!.y - top)).toBeLessThanOrEqual(1);
-    await card.getByTestId('answer-back').click();
-    await expect(card.getByTestId('answer-accept')).toHaveClass(/primary/);
     await card.getByTestId('answer-accept').click();
     // G17: it closes; in Diplomacy the offer's row is a ready line with Cancel.
     await expect(card).toHaveCount(0);
@@ -234,7 +226,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await loadSave(page, leaderAllianceOfferCoreSave(), 16);
     await page.getByRole('button', { name: /Answer offer/ }).first().click();
     const card = page.getByTestId('answer-table');
-    await expect(card.locator('.dt-consequences li').filter({ hasText: 'Upkeep 1 Gold a turn' })).toHaveCount(1);
+    await expect(card.getByTestId('deal-you-give').getByText('Upkeep 1 Gold a turn')).toBeVisible();
     const accept = card.getByTestId('answer-accept');
     await expect(accept).toBeEnabled();
     await expect(accept).toHaveClass(/primary/);
@@ -268,7 +260,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await expect(page.getByRole('button', { name: /Answer call to arms/ }).first()).toBeVisible();
     await page.getByRole('button', { name: /Answer call to arms/ }).first().click();
     const card = page.getByTestId('answer-call');
-    await expect(card.locator('h1')).toContainText(/calls? you to war with .+/);
+    await expect(page.locator('.nt h1')).toContainText(/calls? you to war with .+/);
     await expect(card.locator('.btn.primary')).toHaveCount(1);
     const join = card.getByTestId('answer-accept'), decline = card.getByTestId('answer-decline');
     await expect(join).toHaveText(/^Join .+ war/);
@@ -294,7 +286,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const answer = page.getByRole('button', { name: /Answer call to arms/ });
     await answer.first().click();
     // Answering the first opens the second, and keeps the first answer.
-    const card = page.getByTestId('answer-call'), headline = card.locator('h1');
+    const card = page.getByTestId('answer-call'), headline = page.locator('.nt h1');
     const first = await headline.textContent();
     // A double click answers only the call it was meant for: the second opens under the pointer and is left alone.
     await card.getByTestId('answer-decline').dblclick();

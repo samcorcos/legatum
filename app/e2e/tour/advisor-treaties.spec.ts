@@ -129,7 +129,7 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
       await followRing(page, phone, page.getByTestId('empire-page').getByTestId('make-deal'));
       await expect(page.getByTestId('deal-page')).toBeVisible();
     } else {
-      await expect(card).toContainText(`Make a deal and pick ${treaty}.`);
+      await expect(card).toContainText(treaty === 'Peace' ? 'Make a deal, then click Propose deal.' : `Make a deal and pick ${treaty}.`);
       await followRing(page, phone, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
       // The card is hidden over Diplomacy, so the button it named must be on screen without scrolling.
       const deal = page.getByTestId('make-deal');
@@ -140,7 +140,8 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     }
     const chip = page.getByTestId(`deal-kind-${treaty}`);
-    await (phone ? chip.tap() : chip.click());
+    // The desktop table at War has only Peace; a treaty already in the deal stays there.
+    if (phone) await chip.tap(); else if (treaty !== 'Peace' && await chip.getAttribute('aria-pressed') !== 'true') await chip.click();
     await picture(page, `${kind}-4-deal`);
     // The advisor never sends you to a sure refusal: they take the offer as it stands.
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
@@ -174,14 +175,14 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
       await picture(page, 'priced-2-empire');
       await followRing(page, phone, page.getByTestId('empire-page').getByTestId('make-deal'));
     } else {
-      await expect(card).toContainText('Make a deal, pick Peace, then click What would it take?');
+      await expect(card).toContainText('Make a deal, then click What would it take?');
       await followRing(page, phone, page.locator('.game .panel.vp [data-rival-team="6"]:visible').first());
       const deal = page.getByTestId('make-deal');
       await expect(deal).toBeInViewport({ ratio: 1 });
       await deal.click();
     }
     const press = (at: Locator) => (phone ? at.tap() : at.click());
-    await press(page.getByTestId('deal-kind-Peace'));
+    if (phone) await press(page.getByTestId('deal-kind-Peace'));
     await press(page.getByTestId('deal-suggest'));
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
     await picture(page, 'priced-3-deal');

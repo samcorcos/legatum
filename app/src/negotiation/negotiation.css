@@ -1,13 +1,12 @@
-/* The desktop negotiating table: the two leaders on dark, each over a shelf of what that side could still put in, and the
-   deal itself on the light board between them. */
+/* The desktop negotiating table: the two leaders on dark, and the light board between them: the deal on vellum, and under
+   each side of it, on tan, what that side could still put in. */
 dialog.nt {
-  --nt-side: 392px; --nt-shelf: 340px; --nt-dark: var(--mt-ground); --nt-light: var(--mt-ink);
+  --nt-side: 356px; --nt-dark: var(--mt-ground); --nt-light: var(--mt-ink);
   position: fixed; inset: 0; z-index: 120; margin: 0; padding: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none; overflow: hidden; box-sizing: border-box;
   background: radial-gradient(ellipse at 50% 30%, #40321f, var(--nt-dark) 75%); color: var(--ink); font: 500 13px/1.35 var(--sans); text-align: left; font-variant-numeric: lining-nums;
 }
-dialog.nt[open] { display: grid; grid-template: minmax(0, 1fr) auto / var(--nt-side) minmax(0, 1fr) var(--nt-side); }
+dialog.nt[open] { display: grid; grid-template: minmax(0, 1fr) / var(--nt-side) minmax(0, 1fr) var(--nt-side); }
 dialog.nt.war { --nt-side: 470px; }
-.nt.war .nt-portrait img { height: 100%; }
 dialog.nt::backdrop { background: var(--nt-dark); }
 .nt h1, .nt h2, .nt h3 { margin: 0; font-family: var(--display); font-weight: 700; line-height: 1.05; }
 .nt p { margin: 0; }
@@ -19,13 +18,12 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-close:hover { background: var(--panel-3); }
 
 /* A leader */
-.nt-lead { grid-row: 1 / 3; position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: subgrid; background: var(--nt-dark); color: var(--nt-light); }
-.nt-portrait { position: relative; grid-area: 1 / 1; min-height: 0; overflow: hidden; }
-.nt-portrait img { display: block; width: 100%; height: min(100%, calc(var(--nt-side) * 1.75)); object-fit: cover; object-position: 50% 0; }
+.nt-lead { position: relative; min-width: 0; min-height: 0; display: grid; background: var(--nt-dark); color: var(--nt-light); }
+.nt-portrait { position: relative; grid-area: 1 / 1; min-height: 0; height: min(100%, calc(var(--nt-side) * 2.1)); overflow: hidden; }
+.nt-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 .nt-portrait::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 48%, rgb(29 22 13 / .74) 78%, var(--nt-dark) 98%); }
 .nt-portrait.unknown { background: linear-gradient(#4a3c28, var(--nt-dark)); }
 .nt-portrait.unknown span { position: absolute; inset: 22% 0 auto; text-align: center; font: 700 150px/1 var(--display); color: var(--mt-shut); }
-.nt-lead:not(:has(.nt-shelf)) > * { grid-row: 1 / 3; }
 .nt-plate { grid-area: 1 / 1; position: relative; align-self: end; display: grid; gap: 6px; padding: 0 20px 14px; text-shadow: 0 1px 3px #000; }
 .nt-lead.them .nt-plate { justify-items: end; }
 .nt-plate h2 { display: flex; align-items: center; gap: 11px; font-size: 32px; }
@@ -38,40 +36,11 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-soldiers .down { color: #f08a70; }
 .nt-n { font-size: 15px; }
 
-/* The shelf: small dark tiles, one click from the deal */
-.nt-shelf { grid-row: 2; position: relative; min-height: 0; max-height: var(--nt-shelf); box-sizing: border-box; display: flex; flex-direction: column; gap: 9px; padding: 11px 16px 14px; border-top: 1px solid rgb(255 248 230 / .2); background: rgb(14 10 5 / .5); }
-.nt-shelf h3 { flex: none; font-size: 17px; color: var(--mt-ink-2); }
-.nt-lead.them h3 { text-align: right; }
-/* The board's frame lies over the shelf's inner edge. */
-.nt-lead.us .nt-shelf { padding-right: 22px; } .nt-lead.them .nt-shelf { padding-left: 22px; }
-.nt-shelf:not(:has(.nt-shelf-tiles > *)) h3 { display: none; }
-.nt-shelf-tiles { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; padding: 2px; margin: -2px; }
-.nt .nt-shelf :is(.nt-stock, .nt-tile) { position: relative; box-sizing: border-box; width: 100%; min-width: 0; height: 104px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; gap: 1px; padding: 5px 3px; border: 0; background: #2e2417; color: var(--nt-light); box-shadow: inset 0 0 0 1px rgb(255 248 230 / .22); text-align: center; transition: background .12s; }
-.nt .nt-shelf button:is(.nt-stock, .nt-tile):hover { background: #493a25; box-shadow: inset 0 0 0 2px var(--nt-light); }
-.nt-shelf b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 16px/1.1 var(--display); }
-.nt-shelf small { font-size: 12px; line-height: 1.15; color: var(--mt-ink-2); white-space: nowrap; }
-.nt-stock .trade-icon:not(.trade-yield) { width: 46px; height: 46px; }
-.nt-stock .trade-yield { width: 64px; height: 64px; margin: -7px 0 -5px; }
-.nt-shelf .nt-tile { grid-template-rows: auto minmax(0, 1fr); align-content: stretch !important; padding: 0 0 3px !important; }
-.nt-shelf .nt-tile-art { width: 100%; height: 62px; }
-.nt-shelf .nt-cityart { width: 76px; height: 76px; margin-top: -11px; }
-.nt .nt-shelf .away { background: none; box-shadow: none; outline: 1.5px dashed rgb(255 248 230 / .25); outline-offset: -2px; }
-.nt-shelf .away > :first-child { opacity: .3; filter: grayscale(.7); }
-.nt-shelf .away b { color: var(--mt-ink-2); font-weight: 600; }
-.nt-shelf small:empty { display: none; }
-.nt-shelf .nt-tile-text { width: 100%; display: grid; justify-items: center; align-content: center; box-sizing: border-box; padding: 0 3px; }
-.nt-lead.them .nt-shelf-tiles { direction: rtl; }
-.nt-lead.them .nt-shelf-tiles > * { direction: ltr; }
-.nt-lead.them .nt-spent { justify-content: end; }
-.nt-spent { grid-column: 1 / -1; display: flex; gap: 8px; padding: 4px 2px; }
-.nt-spent .trade-icon { filter: grayscale(1); opacity: .5; }
-.nt-closed { grid-column: 1 / -1; font-size: 13px; color: var(--mt-ink-2); }
-
 /* Gold and Food stand free, like the painted towns. */
 .nt .trade-yield { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; object-fit: contain; }
 
 /* The board */
-.nt-board { grid-row: 1 / 3; position: relative; z-index: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); box-shadow: 0 0 0 1px var(--ink), 0 0 0 5px var(--panel), 0 0 0 6px var(--rule-2), 0 0 44px 8px rgb(0 0 0 / .6); }
+.nt-board { position: relative; z-index: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); box-shadow: 0 0 0 1px var(--ink), 0 0 0 5px var(--panel), 0 0 0 6px var(--rule-2), 0 0 44px 8px rgb(0 0 0 / .6); }
 .nt-title { flex: none; padding: 18px 24px 12px; text-align: center; }
 .nt-title h1 { font-size: 32px; text-wrap: balance; }
 .nt-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin-top: 5px; font-size: 13px; color: var(--ink-2); }
@@ -96,55 +65,52 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-starts small { font-weight: 600; }
 .nt-starts .yes { color: var(--good); } .nt-starts .no { color: var(--bad); }
 
-/* What each side gives */
-.nt-halves { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-block: 1px solid var(--rule); background: var(--tip-bg); }
-.nt-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; overflow-y: auto; }
-.nt-side + .nt-side { border-left: 1px solid var(--rule); }
-.nt-side h2 { flex: none; font-size: 21px; text-align: center; }
-.nt-none { flex: 1; display: grid; place-items: center; min-height: 60px; color: var(--ink-2); outline: 1.5px dashed var(--rule-2); outline-offset: -2px; }
-.nt-sign > p { display: grid; place-items: center; min-height: 36px; padding: 6px 8px 8px; text-align: center; text-wrap: balance; font-weight: 600; line-height: 1.2; }
-.nt-terms, .nt-tiles { list-style: none; margin: 0; padding: 2px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 14px; margin-block: auto; }
-.nt-tile-tip { min-width: 0; display: block; }
-.nt-term, .nt-tiles .nt-tile { position: relative; box-sizing: border-box; width: 138px; display: grid; background: var(--panel); box-shadow: 0 0 0 1px var(--rule-2), 0 3px 8px rgb(36 23 8 / .18); }
-.nt-term.bad { box-shadow: 0 0 0 2px var(--bad); }
-.nt-tile-art { position: relative; height: 112px; display: grid; place-items: center; overflow: hidden; background: var(--panel-2); }
-.nt-term .trade-icon { width: 60px; height: 60px; }
-.nt-term .trade-yield { width: 100px; height: 100px; }
-.nt .nt-remove, .nt-tiles button.nt-tile::after { position: absolute; z-index: 1; right: 4px; top: 4px; width: 24px; height: 24px; box-sizing: border-box; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); font: 500 18px/1 var(--sans); }
-.nt-remove::before { content: ''; position: absolute; inset: -5px; }
-.nt .nt-remove:hover, .nt-tiles button.nt-tile:hover::after { background: var(--ink); color: var(--panel); }
-.nt-term-name { display: grid; gap: 1px; padding: 5px 4px 6px; text-align: center; }
-.nt-term-name b, .nt-tiles .nt-tile b { font: 700 17px/1.05 var(--display); }
-.nt-term-name small { font-size: 12px; color: var(--ink-2); }
-.nt .nt-term .gold-stepper { width: 100%; box-sizing: border-box; border-width: 1px 0 0; border-radius: 0; grid-template-columns: 36px 1fr 36px; }
-.nt .nt-term .gold-stepper input { font: 700 17px/1 var(--sans); min-width: 0; }
+/* What each side gives, and under it what it could still give: the same rows, on vellum in the deal and on tan below it */
+.nt-halves { flex: 1; min-height: 0; display: grid; grid-template: fit-content(72%) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); border-block: 1px solid var(--rule); background: var(--tip-bg); }
+.nt-side { --nt-row: 74px; grid-row: 1 / 3; min-width: 0; min-height: 0; display: grid; grid-template-rows: subgrid; }
+.nt-side + .nt-side { border-left: 1px solid var(--rule-2); }
+.nt-halves:has(.nt-rows > :nth-child(5)) .nt-side { --nt-row: 60px; }
+.nt-in { min-height: 0; padding: 11px 0 0; overflow-y: auto; }
+.nt-side h2 { padding: 0 16px 8px; font-size: 22px; }
+.nt-tray { min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rule-2); background: #e6dabd; box-shadow: inset 0 6px 9px -6px rgb(36 23 8 / .35); }
+.nt-tray h3 { flex: none; padding: 10px 16px 7px; font-size: 17px; color: var(--ink-2); }
+.nt-side:not(:has(.nt-stocks .nt-row)) h3 { visibility: hidden; }
+.nt-halves:not(:has(.nt-stocks .nt-row)) h3 { display: none; }
+.nt-halves:not(:has(.nt-stocks > *)) .nt-tray { background: none; box-shadow: none; }
+.nt-stocks { min-height: 0; overflow-y: auto; }
+.nt-rows { list-style: none; margin: 0; padding: 0; }
+.nt-city { display: block; }
+.nt .nt-row { position: relative; box-sizing: border-box; width: 100%; min-height: var(--nt-row); display: flex; align-items: center; gap: 12px; padding: 0 14px 0 0; border: 0; border-top: 1px solid var(--rule); background: none; text-align: left; }
+.nt .nt-stocks > :last-child, .nt .nt-rows > :last-child { border-bottom: 1px solid var(--rule); }
+.nt-tray .nt-row, .nt-tray .nt-stocks > :last-child { border-color: #cdbd98 !important; }
+.nt button.nt-row:hover { background: var(--panel); } .nt .nt-tray button.nt-row:hover { background: var(--tip-bg); }
+.nt button.nt-row:focus-visible { outline-offset: -3px; }
+.nt-term.bad { background: rgb(163 57 42 / .12) !important; }
+.nt-pic { position: relative; flex: none; align-self: stretch; width: 108px; display: grid; place-items: center; overflow: hidden; }
+.nt-pic .trade-icon { width: 48px; height: 48px; }
+.nt-pic .trade-yield { width: 84px; height: 84px; margin-block: -12px; }
+.nt-each { position: absolute; right: 2px; bottom: 5px; padding: 1px 5px 2px; background: var(--ink); color: var(--panel); font: 600 11.5px/1.2 var(--sans); }
+.nt-what { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.nt-what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 19px/1.1 var(--display); }
+.nt-what small { font-size: 13px; line-height: 1.2; color: var(--ink-2); }
+.nt-what em { margin-left: 5px; font: 600 13px/1 var(--sans); color: var(--bad); }
+.nt .nt-mark { position: relative; flex: none; width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid var(--rule-2); border-radius: 50%; background: var(--tip-bg); font: 500 19px/1 var(--sans); }
+.nt-tray .nt-mark { border-color: var(--ink); background: var(--ink); color: var(--panel); }
+.nt-remove::before { content: ''; position: absolute; inset: -6px; }
+.nt .nt-remove:hover, .nt-in button.nt-row:hover .nt-mark { background: var(--ink); color: var(--panel); }
+.nt-spent { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border: 0 !important; font-size: 13px; color: var(--ink-2); }
+.nt-spent .trade-icon { filter: grayscale(1); opacity: .5; }
+.nt-closed { padding: 10px 16px; border: 0 !important; font-size: 13.5px; color: var(--ink-2); }
+.nt-none { display: grid; align-items: center; min-height: var(--nt-row); padding: 0 16px; border-block: 1px solid var(--rule); font-size: 14px; color: var(--ink-2); }
 
 /* A city: its holder's colour, striped in its owner's while it is occupied, as on the map */
-.nt-tile .nt-tile-art { background: linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
-.nt-tile .nt-tile-art.occupied { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--owns) 60%, transparent) 0 5px, transparent 5px 16px), linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
-.nt-cityart { display: block; width: 136px; height: 136px; margin-top: -14px; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(29 22 13 / .5)); }
-.nt-pop, .nt-cap { position: absolute; left: 4px; top: 4px; min-width: 18px; height: 18px; box-sizing: border-box; display: grid; place-items: center; padding: 0 3px; background: var(--tip-bg); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); font: 700 12px/1 var(--sans); }
-.nt-cap { top: 26px; }
-.nt-holder { position: absolute; left: 3px; bottom: 3px; }
+.nt-land { background: linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
+.nt-land.occupied { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--owns) 60%, transparent) 0 5px, transparent 5px 16px), linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
+.nt-cityart { position: absolute; left: 50%; top: 50%; width: 94px; height: 94px; margin: -51px 0 0 -44px; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(29 22 13 / .5)); }
+.nt-pop, .nt-cap { position: absolute; left: 3px; top: 3px; min-width: 17px; height: 17px; box-sizing: border-box; display: grid; place-items: center; padding: 0 3px; background: var(--tip-bg); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); font: 700 12px/1 var(--sans); }
+.nt-cap { left: auto; right: 3px; }
+.nt-holder { position: absolute; left: 2px; bottom: 2px; }
 .nt-holder .medallion { background: var(--tip-bg); }
-.nt .nt-tiles .nt-tile { padding: 0; border: 0; text-align: center; }
-.nt-tiles button.nt-tile::after { content: '×'; }
-.nt-tiles button.nt-tile:hover { box-shadow: 0 0 0 2px var(--ink), 0 3px 8px rgb(36 23 8 / .18); }
-.nt-tiles .nt-tile-text { display: grid; gap: 1px; padding: 5px 4px 7px; }
-.nt-tiles .nt-tile b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nt-tiles .nt-tile small { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
-/* A long list: one narrow card a city. */
-.nt-tiles.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); justify-content: stretch; gap: 8px; }
-.nt .nt-tiles .nt-tile.small { width: 100%; grid-template-columns: 58px minmax(0, 1fr); align-items: center; text-align: left; }
-.nt-tile.small .nt-tile-art { height: 48px; }
-.nt-tile.small .nt-cityart { width: 62px; height: 62px; margin-top: -10px; }
-.nt-tile.small .nt-tile-text { padding: 2px 22px 2px 8px; }
-.nt-tile.small b { font-size: 15.5px !important; }
-.nt-tile.small small { font-size: 12px !important; }
-.nt-tiles button.nt-tile.small::after { width: 18px; height: 18px; right: 3px; top: 3px; font-size: 14px; }
-.nt-tile.small .nt-holder { zoom: .8; }
-.nt-tile.small .nt-pop { left: 2px; top: 2px; min-width: 15px; height: 15px; font-size: 11px; }
-.nt-tile.small .nt-cap { left: auto; right: 2px; top: 2px; min-width: 15px; height: 15px; }
 
 /* Neighbours who may unite: red only when it is against you */
 .nt-strip { flex: none; border-bottom: 1px solid var(--rule); font-size: 13.5px; font-weight: 600; }
@@ -201,12 +167,11 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-muster small { font-size: 12.5px; color: var(--ink-2); }
 
 /* A list longer than its room says so. */
-.nt :is(.nt-shelf-tiles, .nt-side, .nt-lines)::-webkit-scrollbar { width: 9px; }
-.nt :is(.nt-side, .nt-lines)::-webkit-scrollbar-thumb { background: var(--ink-2); border: 2px solid var(--tip-bg); }
-.nt .nt-shelf-tiles::-webkit-scrollbar-thumb { background: var(--mt-ink-2); border: 2px solid var(--nt-dark); }
+.nt :is(.nt-stocks, .nt-in, .nt-lines)::-webkit-scrollbar { width: 9px; }
+.nt :is(.nt-stocks, .nt-in, .nt-lines)::-webkit-scrollbar-thumb { background: var(--ink-2); border: 2px solid var(--panel); }
 
 @media (max-width: 1240px), (max-height: 720px) {
-  dialog.nt { --nt-side: 244px; --nt-shelf: 226px; }
+  dialog.nt { --nt-side: 212px; }
   dialog.nt.war { --nt-side: 310px; }
   .nt-close { right: 10px; top: 10px; width: 36px; height: 36px; }
   .nt-facts blockquote { display: none; }
@@ -218,46 +183,31 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-plate h2 .medallion { zoom: .84; }
   .nt-stat { font-size: 12.5px; gap: 6px; }
   .nt-soldiers { gap: 0; zoom: .9; }
-  .nt-shelf { gap: 6px; padding: 7px 10px 10px; }
-  .nt-lead.us .nt-shelf { padding-right: 15px; } .nt-lead.them .nt-shelf { padding-left: 15px; }
-  .nt-shelf h3 { font-size: 15px; }
-  .nt-shelf-tiles { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 5px; }
-  .nt .nt-shelf :is(.nt-stock, .nt-tile) { height: 76px; }
-  .nt-shelf b { font-size: 13px; }
-  .nt-shelf small { font-size: 11px; }
-  .nt-stock .trade-icon:not(.trade-yield) { width: 32px; height: 32px; }
-  .nt-stock .trade-yield { width: 44px; height: 44px; }
-  .nt-shelf .nt-tile-art { height: 44px; }
-  .nt-shelf .nt-cityart { width: 52px; height: 52px; margin-top: -8px; }
-  .nt-shelf .nt-holder { zoom: .84; }
-  .nt-shelf .nt-pop { left: 2px; top: 2px; min-width: 15px; height: 15px; font-size: 11px; }
   .nt-pacts { gap: 6px; margin: 0 14px 8px; }
   .nt .nt-pact { min-height: 38px; padding: 3px 9px; gap: 7px; }
   .nt-pact b { font-size: 16px; }
   .nt-starts b { font-size: 14.5px; }
   .nt-pact small { font-size: 11.5px; }
-  .nt-side { gap: 7px; padding: 8px 10px; }
-  .nt-side h2 { font-size: 18px; }
-  .nt-sign > p { font-size: 12px; min-height: 30px; padding: 4px 4px 5px; }
-  .nt-terms, .nt-tiles { gap: 9px; }
-  .nt-term, .nt-tiles .nt-tile { width: 108px; }
-  .nt-tile-art { height: 58px; }
-  .nt-term .trade-icon { width: 44px; height: 44px; }
-  .nt-term .trade-yield { width: 72px; height: 72px; }
-  .nt-cityart { width: 78px; height: 78px; margin-top: -14px; }
-  .nt-term-name { padding: 3px 2px 4px; }
-  .nt-term-name b, .nt-tiles .nt-tile b { font-size: 15px; }
-  .nt-tiles .nt-tile-text { padding: 3px 3px 5px; }
-  .nt-tiles .nt-tile small { font-size: 12px; }
-  .nt .nt-term .gold-stepper { grid-template-columns: 32px 1fr 32px; }
-  .nt-tiles.many { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 6px; }
-  .nt .nt-tiles .nt-tile.small { grid-template-columns: 40px minmax(0, 1fr); }
-  .nt-tile.small .nt-tile-art { height: 40px; }
-  .nt-tile.small .nt-cityart { width: 48px; height: 48px; margin-top: -8px; }
-  .nt-tile.small .nt-tile-text { padding: 1px 4px 1px 6px; }
-  .nt-tile.small b { font-size: 13.5px !important; }
-  .nt-tile.small small { font-size: 11px !important; }
-  .nt-tiles button.nt-tile.small::after { display: none; }
+  .nt-side { --nt-row: 48px; }
+  .nt-halves:has(.nt-rows > :nth-child(5)) .nt-side { --nt-row: 42px; }
+  .nt-in { padding-top: 6px; }
+  .nt-side h2 { padding: 0 10px 4px; font-size: 18px; }
+  .nt-tray h3 { padding: 5px 10px 4px; font-size: 15px; }
+  .nt .nt-row { gap: 8px; padding-right: 9px; }
+  .nt-pic { width: 70px; }
+  .nt-sign .nt-pic svg, .nt-sign .nt-pic img { width: 36px; height: 36px; }
+  .nt-pic .trade-icon { width: 36px; height: 36px; }
+  .nt-pic .trade-yield { width: 62px; height: 62px; }
+  .nt-each { bottom: 3px; padding: 0 4px 1px; font-size: 10.5px; }
+  .nt-cityart { width: 68px; height: 68px; margin: -37px 0 0 -31px; }
+  .nt-pop, .nt-cap { min-width: 15px; height: 15px; font-size: 11px; }
+  .nt-holder { zoom: .9; }
+  .nt-what b { font-size: 16px; }
+  .nt-what small { font-size: 12px; }
+  .nt .nt-mark { width: 23px; height: 23px; font-size: 17px; }
+  .nt .nt-term .gold-stepper { grid-template-columns: 24px 4ch 24px; }
+  .nt-spent, .nt-none, .nt-closed { padding-inline: 10px; font-size: 12.5px; }
+  .nt-spent { padding-block: 5px; }
   .nt-strip { font-size: 12.5px; }
   .nt-backlash > * { padding: 3px 10px; }
   .nt-strip.long { padding: 5px 12px; }
@@ -276,8 +226,8 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 @media (prefers-reduced-motion: no-preference) {
   .nt-board { animation: nt-rise .24s cubic-bezier(.2, .7, .2, 1); }
   .nt-lead { animation: nt-fade .3s ease-out; }
-  .nt-term, .nt-tiles .nt-tile { animation: nt-land .16s ease-out; }
+  .nt-rows > * { animation: nt-land .16s ease-out; }
 }
 @keyframes nt-rise { from { transform: translateY(24px); opacity: 0; } }
 @keyframes nt-fade { from { opacity: 0; } }
-@keyframes nt-land { from { transform: scale(.9); opacity: .3; } }
+@keyframes nt-land { from { transform: translateY(6px); opacity: .3; } }

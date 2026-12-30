@@ -128,9 +128,9 @@ test('G2 desktop: hover says At Peace; right-click asks to declare War; confirm 
   const dialog = page.getByRole('dialog', { name: 'Declare War on Switzerland?' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Costs no Gold.');
-  // The target's leader sits beside the decision, under a red ribbon.
-  await expect(dialog.locator('.pt-people .pf > img')).toHaveCount(1);
-  await expect(dialog.locator('.pt-banner')).toHaveText('Switzerland');
+  // Both leaders stand beside the decision, theirs with its name.
+  await expect(dialog.locator('.nt-portrait img')).toHaveCount(2);
+  await expect(dialog.locator('.nt-lead.them h2')).toHaveText('Switzerland');
   await expect(dialog).toContainText('War starts now. Your Spearman attacks their Scout this turn.');
   await expect(dialog).toContainText('pursues it');
   await expect(dialog.locator('.btn.primary')).toHaveCount(1);

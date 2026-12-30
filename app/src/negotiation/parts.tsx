@@ -1,4 +1,4 @@
-// Small pieces every negotiating table shares: tiles, the leaders' figures and the other side's answer.
+// Small pieces every negotiating table shares: a city's row, the leaders' figures and the other side's answer.
 import type { ReactNode } from 'react';
 import { conquestPoints, limitedWars, ours, wearinessParts, backlashText, type Backlash } from '../limitedWars';
 import { mapPlayerColor } from '../map/style';
@@ -22,21 +22,20 @@ function CityArt({ view, city }: { view: PlayerView; city: CityId }) {
   return src ? <img className="nt-cityart" src={src} alt="" draggable={false} /> : <Icon name="ui-tally-city" size={30} />;
 }
 
-/** A city, on the board or on a shelf: its picture on its holder's colour, striped in its owner's while an army occupies
- *  it as on the map, its population, who holds it now, and what these terms do with it. */
-export function CityTile({ view, c, fate, does, small, away, onClick }: { view: PlayerView; c: ClaimView; /** Two or three words. */ fate: string; /** What a click does, for a screen reader. */ does?: string; small?: boolean; /** It is in the deal: its place on the shelf stays, faded. */ away?: boolean; onClick?(): void }) {
+/** A city as one row, in the deal or waiting under it: its picture on its holder's colour, striped in its owner's while an
+ *  army occupies it as on the map, with its population and holder; its name; and what these terms do with it. */
+export function CityRow({ view, c, fate, does, mark, onClick }: { view: PlayerView; c: ClaimView; /** Two or three words. */ fate: string; /** What a click does, for a screen reader. */ does?: string; /** What a click does, as a sign. */ mark: '+' | '×'; onClick?(): void }) {
   const occupied = c.holder !== c.legal, capital = occupied && c.points > 1;
   const people = view.cities.find((x) => x.id === c.city)?.population, holder = view.players.find((p) => p.id === c.holder);
-  const inside = <><span className={`nt-tile-art${occupied ? ' occupied' : ''}`}><CityArt view={view} city={c.city} />
+  const inside = <><span className={`nt-pic nt-land${occupied ? ' occupied' : ''}`}><CityArt view={view} city={c.city} />
       {people !== undefined && <span className="nt-pop">{people}</span>}{capital && <span className="nt-cap"><Icon name="capital" size={12} /></span>}
-      {occupied && holder && <span className="nt-holder"><EmpireCrest e={{ faction: holder.faction, ink: playerInk(holder.id), unmet: false }} size={18} /></span>}</span>
-    <span className="nt-tile-text"><b>{c.name}</b><small>{fate}</small></span></>;
-  const props = { className: `nt-tile${small ? ' small' : ''}`, 'data-testid': `settle-${c.city}`, style: { ['--holds' as string]: mapPlayerColor(c.holder), ['--owns' as string]: mapPlayerColor(c.legal) } };
-  if (away) return <div {...props} className="nt-tile away" data-testid={undefined} aria-hidden="true">{inside}</div>;
+      {occupied && holder && <span className="nt-holder"><EmpireCrest e={{ faction: holder.faction, ink: playerInk(holder.id), unmet: false }} size={16} /></span>}</span>
+    <span className="nt-what"><b>{c.name}</b>{fate && <small>{fate}</small>}</span>{onClick && <i className="nt-mark" aria-hidden="true">{mark}</i>}</>;
+  const props = { className: 'nt-row', 'data-testid': `settle-${c.city}`, style: { ['--holds' as string]: mapPlayerColor(c.holder), ['--owns' as string]: mapPlayerColor(c.legal) } };
   const tip = <><b>{c.name}</b>{people !== undefined && <p>{people} population</p>}{occupied && <p>{holder && ours(view, holder.id) ? 'Your army holds it' : 'Their army holds it'}</p>}
     <p>{capital ? `Original capital: counts as ${c.points} conquests` : `Counts as ${counted(c.points, 'conquest')} for the empire that gains it`}</p></>;
-  return <Tip as="div" className="nt-tile-tip" content={tip}>{onClick
-    ? <button type="button" {...props} aria-label={`${c.name}. ${fate}. ${does}`} onClick={onClick}>{inside}</button> : <div {...props}>{inside}</div>}</Tip>;
+  return <Tip as="div" className="nt-city" content={tip}>{onClick
+    ? <button type="button" {...props} aria-label={[c.name, fate, does].filter(Boolean).join('. ')} onClick={onClick}>{inside}</button> : <div {...props}>{inside}</div>}</Tip>;
 }
 
 /** How tired a side is of this War: ten soldiers, one falls for every ten points. */
