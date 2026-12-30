@@ -13,7 +13,10 @@ fn view() -> PlayerView {
         .join("../wasm/tests/fixtures/saves/p893-zoom-scout-t34.current.legatum");
     let text = std::fs::read_to_string(path).unwrap();
     let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let game = legatum_wasm::Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap();
+    let game = legatum_wasm::Game::from_save_json(
+        &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
     serde_json::from_str(&game.view_json(0).unwrap()).unwrap()
 }
 
@@ -176,7 +179,10 @@ fn what_a_turn_repaints() {
         .join("../wasm/tests/fixtures/saves/p893-zoom-scout-t34.current.legatum");
     let text = std::fs::read_to_string(path).unwrap();
     let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let mut game = legatum_wasm::Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap();
+    let mut game = legatum_wasm::Game::from_save_json(
+        &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
     let me = game.first_human().unwrap_or(0);
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/public/terrain");
     let art = Arc::new(TerrainArt::load(&dir).expect("terrain art"));
@@ -227,7 +233,10 @@ fn a_turn_repaints_every_chunk_it_changed() {
         .join("../wasm/tests/fixtures/saves/p893-zoom-scout-t34.current.legatum");
     let text = std::fs::read_to_string(path).unwrap();
     let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let mut game = legatum_wasm::Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap();
+    let mut game = legatum_wasm::Game::from_save_json(
+        &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
     let me = game.first_human().unwrap_or(0);
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/public/terrain");
     let art = Arc::new(TerrainArt::load(&dir).expect("terrain art"));

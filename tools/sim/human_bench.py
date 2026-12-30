@@ -29,6 +29,7 @@ import math
 import os
 import statistics
 import subprocess
+import tempfile
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -1503,6 +1504,12 @@ def _run_checkpoints_arm(
     ai_params: Path | None,
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
+    # Both arms must see the same numeric position, including binaries predating --fixture.
+    sys.path.insert(0, str(REPO_ROOT / "tools/gates"))
+    from scenario import master_rules_version, state_save_version
+    version = master_rules_version(REPO_ROOT, "HEAD")
+    if version is None:
+        raise ValueError("cannot read the rules version for checkpoint scenarios")
     for cp in manifest["checkpoints"]:
         scenario_path = REPO_ROOT / cp["path"]
         cmd = [
@@ -1517,7 +1524,13 @@ def _run_checkpoints_arm(
             cmd.extend(["--threads", str(threads)])
         if ai_params is not None:
             cmd.extend(["--ai-params", str(ai_params)])
-        subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
+        doc = json.loads(scenario_path.read_text(encoding="utf-8"))
+        state_save_version(doc["state"], version)
+        with tempfile.TemporaryDirectory() as tmp:
+            position = Path(tmp) / scenario_path.name
+            position.write_text(json.dumps(doc), encoding="utf-8")
+            cmd[2] = str(position)
+            subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
     return out_dir
 
 

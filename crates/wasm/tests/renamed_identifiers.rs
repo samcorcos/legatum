@@ -1,7 +1,7 @@
 //! Records written before the 2026-11-22 identifier rename (rules 52) name units and buildings
 //! by their old identifiers (`Soldier`, `Ranger`, `Laboratory`, ...). They still parse, through
 //! the serde aliases in `legatum_core::types`. These two fixtures are such records: a recorded
-//! tape of orders and a saved state (only its `save_version` is refreshed at a rules bump).
+//! tape of orders and a saved state (the test supplies its `save_version`).
 use legatum_core::{Order, ProductionItem, UnitKind};
 use legatum_wasm::tape::Tape;
 
@@ -52,7 +52,8 @@ fn a_saved_state_with_the_old_names_loads_as_the_renamed_kinds() {
     };
     assert!(recorded("Soldier") > 0, "the fixture was re-serialized");
     assert_eq!(recorded("Spearman"), 0);
-    let state = legatum_wasm::json::parse_state(STATE).unwrap();
+    let state = legatum_wasm::json::parse_state(&legatum_wasm::json::fixture_state(STATE).unwrap())
+        .unwrap();
     let loaded = |kind: UnitKind| state.units.values().filter(|u| u.kind == kind).count();
     assert_eq!(loaded(UnitKind::Spearman), recorded("Soldier"));
     assert_eq!(loaded(UnitKind::Archer), recorded("Ranger"));
