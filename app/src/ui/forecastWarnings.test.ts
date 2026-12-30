@@ -59,7 +59,7 @@ beforeEach(async () => {
 
 it('warns of an empire’s last city only when a Celtic sack takes it', () => {
   const foe = view.players.find((p) => p.team !== view.team)!;
-  const target = { ...city, id: 900, owner: foe.id, founder: foe.id, original_capital: false, occupied_from: undefined } as CityView;
+  const target = { ...city, id: 900, owner: foe.id, founder: foe.id, original_capital: false, occupied_from: undefined, last_city: false } as CityView;
   view.cities.push(target);
   expect(lastCityWarning(view, { ...target, last_city: true })).toBeNull();
   view.players.find((p) => p.id === view.me)!.faction = 'Celts';

@@ -1075,6 +1075,8 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
     // Taking a last city only occupies it, so nothing says its owner falls.
     v.players[1].cities = 1;
     v.cities.retain(|c| c.id != second_enemy);
+    let target = v.cities.iter_mut().find(|c| c.id == enemy_city).unwrap();
+    target.last_city = true;
     let last_card = fight_card(&v, unit_view(&v, attacker), to, &f_cap, Some(&taken), 0);
     assert!(note(&last_card, "last-city").is_none());
     assert!(note(&last_card, "lock").is_some());
