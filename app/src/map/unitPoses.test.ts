@@ -411,6 +411,15 @@ it('limits the whole shove in a volley, and gives less ground beside a partner o
   expect(one(crowd.at(540), 4)!.lean.x).toBeCloseTo(0.3, 5);
 });
 
+it('removes the painted token shake from a killing blow even when the fall has begun', () => {
+  const p = plan();
+  // The cannonball lands at 740. The combat planner starts the fall 60 ms later.
+  p.deaths[0]!.t = 800;
+  const hit = one(frame(p, 840), 6)!;
+  expect(hit.clip).toBe(FALL);
+  expect(hit.x - pt(42).x).toBeCloseTo(9, 3);
+});
+
 it('takes a lost machine down more slowly than a man, and both within the same time', () => {
   const fade = (kind: string, k: number) => { const dead = unit(6, kind, 1, 42); return one(frame({ ...plan(), deaths: [{ unit: dead, t: 740, seed: 1 }], ghosts: new Map([[6, dead]]) } as CombatPlan, 0).at(740 + DEATH_MS * k), 6)?.fade; };
   expect([fade('Crossbowman', 0.6), fade('Tank', 0.3)]).toEqual([0, 0]);
