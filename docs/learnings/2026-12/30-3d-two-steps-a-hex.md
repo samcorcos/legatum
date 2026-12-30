@@ -6,12 +6,13 @@
 - **Legs keep an even pace, only the stone eases** (`unitPoses.ts`: `walk.elapsed` for the feet, `glideEase` for the ground). Two steps a hex are
   240 a minute all the way, and 300 on a move of five hexes or more. Easing both in a calculation gives false peaks.
 - **The foot still slides over the ground, only less.** Share of the way, on two hexes: Spearman 92% to 80%, Scout 100% to 72%, Settler 101% to
-  76%. A shorter step more often covers more ground than a long step once.
+  70%. A shorter step more often covers more ground than a long step once.
 - **Bound a foot's reach by its own stance.** The Scout stands with a foot 10.4 out from the middle of the stone. A fixed bound of 9.5 for a
   bearing foot refuses a walk that stays inside where he stands.
 - **Check the soles of the far copies too.** `tuck` pulls their corners inward and pushed one of the Scout's into the stone.
 - **A knee solved from the hip's own axis flips when the leg is nearly straight.** Solve it in a frame that points the way he goes, and leave
   the leg a little slack (`bent` and `ROOM` in `walk.py`).
 - **A gown can't follow both legs of a real walk.** Hung on each leg, it tears between them. Hung mostly on the hips, it sways and the feet
-  show at the hem. Hung on the hips alone, the figure glides. The fall then needs its feet brought together, or a leg sticks out.
+  show at the hem. Hung on the hips alone, the figure glides. Look at it in the running game: from that height the first gown, whose hem lay
+  near the stone and reached past the toes, hid every step. A hem 1.8 higher and 1.6 narrower in front shows a foot at each one. The fall then needs its feet brought together, or a leg sticks out.
 - Near the ground, count a heel that is up by 3 degrees as flat. Otherwise the foot rocks from one row to the next and floats between them.

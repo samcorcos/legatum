@@ -526,7 +526,7 @@ def drape(fig, level, name, size, tone, rows, folds, deep, J, columns, stripes=0
             line = np.array([J[f'foot_{s}'], J[f'calf_{s}'], J[f'thigh_{s}']])
             far[s] = np.hypot(p[:, 0] - np.interp(z, line[:, 2], line[:, 0]), p[:, 1] - np.interp(z, line[:, 2], line[:, 1]))
         left = step(far['r'] - far['l'], -3.5, 3.5)
-        low = .27 * step(z, J['pelvis'][2], J['pelvis'][2] - 6)
+        low = .3 * step(z, J['pelvis'][2], J['pelvis'][2] - 6)
         shin = step(z, J['calf_l'][2] + 5.5, J['calf_l'][2] - 6)  # Cloth bends over a knee in a long curve.
         return [(B['pelvis'], 1 - low), (B['thigh_l'], low * left * (1 - shin)), (B['calf_l'], low * left * shin),
                 (B['thigh_r'], low * (1 - left) * (1 - shin)), (B['calf_r'], low * (1 - left) * shin)]
@@ -575,9 +575,10 @@ def remake_settler(pack, J):
         # The overskirt is wrapped: it hangs lowest at his left and behind, and rises to the right hip in front.
         hem = lambda k: (lambda a: 28.2 - (28.2 - (14.2 - 4.6 * np.cos(a - 2.0) + 3.4 * np.exp(-((a + .75) / .55) ** 2))) * k)  # noqa: E731
         under = lambda z, q: (lambda a: q - 1.2 * step(z, hem(1)(a) - .5, hem(1)(a) + 2.5))  # noqa: E731,B023  # Clear of it where it covers her gown.
+        # Its hem clears the ankles and is narrower than a step, or seen from above it hides every step she takes.
         drape(fig, level, 'gown', (300, 150), LINEN,
-              [(z, *(under(z, q) for q in wide)) for z, *wide in ((28., 3.5, 2.9, 2.9), (23, 4.3, 3.95, 4.4), (19, 4.55, 4.95, 5.45), (16.2, 4.6, 5.75, 6.25), (13.4, 4.65, 6.5, 7.15),
-                                                                  (10.4, 4.75, 7.35, 8.1), (5.2, 5.3, 8.8, 10.2))], 12, .42, J, [42, 15, 9])
+              [(z, *(under(z, q) for q in wide)) for z, *wide in ((28., 3.5, 2.9, 2.9), (23, 4.3, 3.95, 4.4), (19, 4.55, 4.95, 5.45), (16.2, 4.6, 5.75, 6.25), (13.4, 4.65, 5.91, 6.59),
+                                                                  (10.6, 4.75, 6.46, 7.25), (7., 5.3, 7.2, 8.6))], 12, .42, J, [42, 15, 9])
         drape(fig, level, 'wrap', (280, 130), [rgb(38, 44, 36), rgb(88, 95, 76), rgb(146, 152, 126)],
               [(hem(0), 3.75, 3.1, 3.1), (hem(.2), 4.4, 3.8, 4.2), (hem(.45), 4.95, 4.95, 5.5), (hem(.72), 5.2, 6.4, 7.0), (hem(1), 5.4, 7.6, 8.4)], 10, .36, J, [40, 16, 8], close=False)
         for s, hand in SETTLER_HANDS.items():

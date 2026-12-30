@@ -20,7 +20,7 @@ CYCLES = 1.  # Rounds to a hex. Half a round is one step, and would end a move o
 ROOM = .9985  # How much of its length a leg may use.
 # For each: how far he reaches, in legs for a leg's reach of the library's; how far ahead of the middle of his stance he walks; how high the
 # lowest point of a swinging sole goes; and how many degrees its heel comes up.
-UNITS = {'scout': (.72, .9, 2.4, 48.), 'settler': (.6, .9, 1.4, 12.)}
+UNITS = {'scout': (.72, .9, 2.4, 48.), 'settler': (.72, .9, 2., 20.)}
 
 
 def smooth(x, a, b):
