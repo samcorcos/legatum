@@ -1017,7 +1017,7 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
         GameSetup, Hex, PlayerId, Terrain, ViewDetail, game, missions::MissionRecord,
         player_view_detail, public_view, rules::cities::found_city, state::Map, visibility,
     };
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
 
     // Pick a faction and mission slot with a Melee Muster deed so era-0 Spearman qualifies
     // without strategic resources, techs, or buildings.
