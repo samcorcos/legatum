@@ -520,7 +520,7 @@
     },
     {
      "k": "p",
-     "t": "Some buildings turn resources into goods at the end of every turn, by themselves. They always leave you 10 of each resource they use, so you can still build with it or sell it. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
+     "t": "Some buildings turn resources into goods at the end of every turn, by themselves. They always leave you 10 of each resource they use, and any you have offered in a deal, so you can still build with it or sell it. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
     },
     {
      "k": "p",
