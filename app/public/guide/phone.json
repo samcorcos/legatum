@@ -484,7 +484,7 @@
     },
     {
      "k": "p",
-     "t": "The Ancient era has no resource requirements. From the Classical era on, most new units cost Steel, Munitions, Machines or Microchips. Your Forges, Munitions Works, Factories and Chip Fabs make them from strategic resources."
+     "t": "The Ancient era has no resource requirements. Classical units need none, but Siege equipment costs Steel. From the Medieval era on, most new units cost Steel, Munitions, Machines or Microchips. Your Forges, Munitions Works, Factories and Chip Fabs make them from strategic resources."
     },
     {
      "k": "row",

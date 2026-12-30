@@ -1099,6 +1099,133 @@ it('has the gunner push until the stop also when a blow is due, and up before it
   }
 });
 
+/** How far a machine is folded for the road (0 to 1), as the board blends it (`march::step`). */
+const folded = (r: Row) => { const k = r.clip === WALK ? Math.min(1, Math.min(r.progress, r.total - r.progress) / 0.125) : 0; return k * k * (3 - 2 * k); };
+const FOLDING = ['Howitzer', 'Artillery', 'RocketArtillery'];
+/** Folding over 141 ms, or coming up over 200, at its steepest: 1.5 times the average. */
+const steepest = (ms: number, long = 140) => 1.5 * ms / long + 0.01;
+/** The machine crosses from 37 to 38, where a body still falls: it stops at the edge until the body lies. */
+const overBody = (kind: string, total = 9000, more: Partial<CombatPlan> = {}) => {
+  const fallen = unit(2, 'Spearman', 1, 38);
+  return drive(kind, 38, [1700, 2170], total, { deaths: [{ unit: fallen, t: 1690, seed: 1 }], ghosts: new Map([[2, fallen]]), ...more });
+};
+/** When it stands on its new hex. */
+const standsAt = (f: ReturnType<typeof drive>) => {
+  for (let t = 1700; t <= f.at(0).fx!.plan.total; t += 10) if (Math.hypot(one(f.at(t), 1)!.x - pt(38).x, one(f.at(t), 1)!.y - pt(38).y) <= 0.01) return t;
+  throw new Error('It never arrives in its replay');
+};
+
+it('folds a machine for the road as it sets off and brings it up once it stands, neither at a blow', () => {
+  for (const kind of FOLDING) for (const legs of [1, 2, 4]) for (const dt of [10, 1000 / 60, 1000 / 30]) {
+    const path = [33, 34, 35, 36, 37].slice(0, legs + 1).map(hex), { rows, ends } = march(kind, path, dt), tank = march('Tank', path, dt).rows, who = `${kind}, ${legs}, ${dt}`;
+    rows.forEach((r, i) => {
+      if (i) expect(Math.abs(folded(r) - folded(rows[i - 1]!)), `${who} at ${r.t}`).toBeLessThan(steepest(dt));
+      if (r.t > 160 && r.t <= ends) expect(folded(r), who).toBeCloseTo(1, 5);
+      if (r.t >= ends + 300) expect(r.clip, who).toBe(REST);
+      // It goes as far, as soon, and turns its wheels as any other.
+      expect([r.x, r.y, r.rolled, r.facing, r.turned], who).toEqual([tank[i]!.x, tank[i]!.y, tank[i]!.rolled, tank[i]!.facing, tank[i]!.turned]);
+    });
+    expect(rows.filter(r => r.t > ends && r.clip === WALK).length, who).toBeGreaterThan(200 / dt);
+    expect(rows.at(-1)!.settling).toBe(false);
+  }
+});
+
+it('has the barrel up when a shot or a step follows at once', () => {
+  for (const kind of FOLDING) for (const wait of [0, 40, 150, 290]) {
+    // The strike clip begins 350 ms before the shot.
+    const shot = { ...plan().shots[1]!, shooter: 1, target: null, from: pt(34), to: pt(36), launch: 470 + wait + 350, flight: 200 };
+    const next = { t0: 470 + wait, t1: 940 + wait, path: [pt(34), pt(35)], from: pt(34), to: pt(35) };
+    const first = { t0: 0, t1: 470, path: [pt(33), pt(34)], from: pt(33), to: pt(34) };
+    for (const [what, f] of [['shot', drive(kind, 34, [0, 470], 3000, { shots: [shot] }, 33)], ['step', drive(kind, 35, [0, 470], 3000, { moves: new Map([[1, [first, next]]]) }, 33)]] as const) {
+      const run = player(), rows = Array.from({ length: 200 }, (_, i) => ({ t: i * 10, ...run.show(f.at(i * 10), 10).get(1)! }));
+      const last = rows.filter(r => r.t < 470 + wait).at(-1)!;
+      expect(folded(last), `${kind}, ${what} after ${wait}`).toBeLessThan(0.02);
+      rows.forEach((r, i) => { if (i) expect(Math.abs(folded(r) - folded(rows[i - 1]!)), `${kind}, ${what} after ${wait} at ${r.t}`).toBeLessThan(steepest(10)); });
+      if (what === 'shot') expect(rows.find(r => r.t === 480 + wait)!.clip).toBe(STRIKE);
+    }
+  }
+});
+
+it('has a machine that moves in over a body settled before what comes next, and by the end of the replay', () => {
+  for (const kind of FOLDING) {
+    const ends = standsAt(overBody(kind));
+    expect(ends).toBeGreaterThan(2300);
+    const shot = { ...plan().shots[1]!, shooter: 1, target: null, from: pt(38), to: pt(39), launch: ends + 360, flight: 200 };
+    for (const [f, by] of [[overBody(kind), ends + 300], [overBody(kind, ends + 100), ends + 100], [overBody(kind, 9000, { shots: [shot] }), ends + 10]] as const) {
+      const run = player(), total = f.at(0).fx!.plan.total;
+      let was: Row | undefined;
+      for (let t = 1600; t < Math.min(total, ends + 700); t += 10) {
+        const row = run.show(f.at(t), 10).get(1)!;
+        if (was) expect(Math.abs(folded(row) - folded(was)), `${kind} by ${by} at ${t}`).toBeLessThan(steepest(10));
+        if (t > 1860 && t < by - 310) expect(folded(row), `${kind} by ${by} at ${t}`).toBeCloseTo(1, 5);
+        if (t >= by - 10) expect(folded(row), `${kind} by ${by} at ${t}`).toBeLessThan(0.02);
+        was = row;
+      }
+    }
+  }
+});
+
+it('is up in time however fast the replay plays or many frames are skipped, and comes up from where it was when it is cut off', () => {
+  for (const kind of FOLDING) for (const rate of [1, 2, 4]) for (let from = 20; from < 970; from += 50) {
+    const f = drive(kind, 34, [0, 470], 970, {}, 33), after = quiet(v => { v.units = [unit(1, kind, 0, 34)]; });
+    const start = () => { const run = player(); let row: Row; for (let t = 0; t <= from; t += 10) row = run.show(f.at(t), 10 / rate).get(1)!; return { run, row: row! }; };
+    const who = `${kind} from ${from} at ${rate}x`;
+    // The next picture comes late, or only once the replay is over.
+    expect(folded(start().run.show(f.at(Math.max(from, 770)), 300 / rate).get(1)!), who).toBe(0);
+    expect(folded(start().run.show(over(after(), f), 4).get(1)!), who).toBe(0);
+    let { run, row } = start();
+    for (let ms = 0; ms < 320; ms += 10) {
+      const next = run.show(after(), 10).get(1)!;
+      expect(Math.abs(folded(next) - folded(row)), `${who}, cut off`).toBeLessThan(steepest(10));
+      row = next;
+    }
+    expect(folded(row), `${who}, cut off`).toBe(0);
+  }
+});
+
+it('lets the gunner up without a jump when his replay is cut off, also with a blow due', () => {
+  const struck = { ...plan().clashes[0]!, attacker: null, defender: 1, from: pt(35), to: pt(34), t: 700, lunge: true };
+  for (const clashes of [[], [struck]]) for (let from = 20; from < 470; from += 30) {
+    const f = drive('FieldCannon', 34, [0, 470], 2000, { clashes }, 33), after = quiet(v => { v.units = [unit(1, 'FieldCannon', 0, 34)]; }), run = player();
+    let row: Row | undefined;
+    for (let t = 0; t <= from; t += 10) row = run.show(f.at(t), 10).get(1)!;
+    for (let ms = 0; ms < 240; ms += 10) {
+      const next = run.show(after(), 10).get(1)!;
+      expect(Math.abs(folded(next) - folded(row!)), `from ${from}`).toBeLessThan(steepest(10, clashes.length ? 60 : 140));
+      row = next;
+    }
+    expect(folded(row!)).toBe(0);
+  }
+});
+
+it('lets the feet go on from where they were when a march is cut off, and tells the board that it stands', () => {
+  const struck = { ...plan().clashes[0]!, attacker: null, defender: 1, from: pt(35), to: pt(34), t: 700, lunge: true };
+  for (const kind of ['FieldCannon', ...FOLDING]) for (const clashes of [[], [struck]]) for (let from = 20; from < 760; from += 10) {
+    const f = drive(kind, 34, [0, 470], 2000, { clashes }, 33), after = quiet(v => { v.units = [unit(1, kind, 0, 34)]; }), run = player(), who = `${kind} from ${from}, ${clashes.length} blows`;
+    const whole = player(), steps = Array.from({ length: 47 }, (_, i) => whole.show(f.at(i * 10), 10).get(1)!), most = Math.max(...steps.map((r, i) => i && r.clip === WALK ? r.progress - steps[i - 1]!.progress : 0));
+    expect(most, who).toBeLessThan(0.08);
+    let row: Row | undefined;
+    for (let t = 0; t <= from; t += 10) row = run.show(f.at(t), 10).get(1)!;
+    for (let ms = 0; ms < 340; ms += 10) {
+      const next = run.show(after(), 10).get(1)!;
+      // `march::step` makes the pose from these two alone: where it is in its step, and how much of that shows. It steps no faster than on its march.
+      if (row!.clip === WALK && next.clip === WALK) expect(Math.abs(next.progress - row!.progress), who).toBeLessThan(most + 0.001);
+      expect(Math.abs(folded(next) - folded(row!)), who).toBeLessThan(steepest(10, clashes.length ? 60 : 140));
+      if (next.clip === WALK) expect(next.progress + next.fade, who).toBeCloseTo(next.total, 5);
+      row = next;
+    }
+    expect(row!.clip, who).toBe(REST);
+  }
+});
+
+it('tells the board how far a folded machine has gone, which stands as soon as any other', () => {
+  for (const kind of ['FieldCannon', ...FOLDING]) for (const legs of [1, 2, 4]) {
+    const path = [33, 34, 35, 36, 37].slice(0, legs + 1).map(hex), { rows, ends } = march(kind, path), tank = march('Tank', path).rows;
+    rows.forEach((r, i) => { if (r.clip === WALK) expect(r.progress + r.fade, `${kind}, ${legs} at ${r.t}`).toBeCloseTo(r.t < ends ? tank[i]!.progress : legs, 5); });
+    for (const r of tank) expect(r.fade).toBe(0);
+  }
+});
+
 it('hands nothing on to another machine that takes the place of a gun', () => {
   const show = (kind: string) => quiet(v => { v.units = [unit(1, kind, 0, 34)]; }), path = [33, 34].map(hex), fresh = player().show(show('Howitzer')()).get(1)!;
   for (const until of [100, 300, 490]) {

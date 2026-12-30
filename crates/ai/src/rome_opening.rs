@@ -150,6 +150,10 @@ impl Planner<'_> {
         if self.view().turn > self.rome_opening_last_turn() {
             return;
         }
+        if self.active_plan_targets_rival_hold() {
+            self.campaigns.rome_opening_target = None;
+            return;
+        }
         let v = self.view();
         let candidates: Vec<_> = v
             .cities
@@ -157,6 +161,7 @@ impl Planner<'_> {
             .filter(|city| {
                 !city.owner.is_barbarian()
                     && !v.same_team(v.me, city.owner)
+                    && !self.rome_override_blocked_by_rival_hold(city)
                     && (v.at_war(v.me, city.owner)
                         || crate::opportunity::legal_declaration(v, v.team_of(city.owner)))
                     && self.rome_opening_melee().iter().any(|u| {
@@ -202,8 +207,9 @@ impl Planner<'_> {
                 .min_by_key(|city| (self.rome_opening_distance(city.pos), city.id))
         };
         let Some(city) = selected else {
-            if self.rome_finish() {
-                // No rival worth the opening yet: the march waits for one to be found.
+            if self.rome_finish() || crate::hold::rival_hold(v).is_some() {
+                // No rival worth the opening yet (or active rival Hold defers discretionary
+                // side-war targeting while keeping any active Hold-holder plan intact).
                 self.campaigns.rome_opening_target = None;
             }
             return;
