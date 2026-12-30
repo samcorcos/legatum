@@ -1,4 +1,4 @@
-//! Map resources (G11) and strategic supply (user, 2026-10-19: resources are a core reason for war).
+//! Map resources (G11) and what deposits pay (user, 2026-10-19: resources are a core reason for war).
 //!
 //! Wheat, Cattle, Stone and Copper are *bonus* resources (always visible, a tile bonus once improved).
 //! Strategic resources begin in the Classical era (`ERA_RESOURCES`): Iron (Classical and Medieval),
@@ -81,8 +81,8 @@ pub fn era_resource(era: u8) -> Option<Resource> {
     ERA_RESOURCES[usize::from(era).min(ERA_RESOURCES.len() - 1)]
 }
 
-/// Building tiers that can use supply, including Industry-only Fertilizer Works.
-/// Food buildings (Mill, Supermarket) and Air Defence remain free of strategic supply.
+/// Building tiers that can cost a resource, including Industry-only Fertilizer Works.
+/// Food buildings (Mill, Supermarket) and Air Defence never do.
 pub const SUPPLY_TIERS: [BuildingKind; 7] = [
     BuildingKind::Forge,
     BuildingKind::University,
@@ -565,7 +565,7 @@ pub fn building_need(building: BuildingKind) -> Option<Resource> {
     }
 }
 
-/// Whether Fusion Power waives a building tier's own fossil-fuel (Coal/Oil) supply.
+/// Whether Fusion Power waives a building tier's own Coal or Oil cost.
 pub fn fusion_waives(building: BuildingKind) -> bool {
     matches!(
         building,
@@ -573,8 +573,8 @@ pub fn fusion_waives(building: BuildingKind) -> bool {
     )
 }
 
-/// Rule-aware building strategic supply need given only `rules` and whether `FusionPower` is
-/// known (shared by core and `PlayerView`-based AI callers so building supply rules have one
+/// Rule-aware building strategic resource cost given only `rules` and whether `FusionPower` is
+/// known (shared by core and `PlayerView`-based AI callers so the costs have one
 /// canonical source).
 pub fn building_need_with_techs(
     rules: crate::experiments::RuleExperiments,
@@ -595,7 +595,7 @@ pub fn building_need_with_techs(
     }
 }
 
-/// Rule-aware building strategic supply need given `rules` and `techs` (shared by
+/// Rule-aware building strategic resource cost given `rules` and `techs` (shared by
 /// [`building_need_in`] and client-side projections).
 pub fn building_need_with(
     rules: crate::experiments::RuleExperiments,
@@ -619,7 +619,7 @@ pub fn building_need_in(
     building_need_with(rules, &player.techs, building)
 }
 
-/// Rule-aware primary strategic supply need for `item` given `rules` and `techs` (shared by
+/// Rule-aware primary strategic resource cost for `item` given `rules` and `techs` (shared by
 /// [`item_need_in`] and client-side projections).
 pub fn item_need_with(
     rules: crate::experiments::RuleExperiments,
@@ -637,7 +637,7 @@ pub fn item_need_for(player: &Player, item: ProductionItem) -> Option<Resource> 
     item_need_with(Default::default(), &player.techs, item)
 }
 
-/// Rule-aware primary strategic supply need for `item`.
+/// Rule-aware primary strategic resource cost for `item`.
 pub fn item_need_in(
     rules: crate::experiments::RuleExperiments,
     player: &Player,
@@ -646,13 +646,13 @@ pub fn item_need_in(
     item_need_with(rules, &player.techs, item)
 }
 
-/// The supply each Siege unit uses (`data::SIEGE_USES_IRON`), or none (Standard / Blitz).
+/// The resource Siege costs (`data::SIEGE_USES_IRON`), or none (Standard / Blitz).
 pub fn siege_need() -> Option<Resource> {
     data::SIEGE_USES_IRON.then_some(Resource::Iron)
 }
 
-/// Rule-aware raw strategic resource each Siege unit directly uses: `Iron` in Standard / Blitz,
-/// `None` in Industry (Beta) where pre-Industrial Siege uses `1 Steel` instead.
+/// Rule-aware raw strategic resource Siege costs: `Iron` in Standard / Blitz,
+/// `None` in Industry (Beta) where pre-Industrial Siege costs Steel instead.
 pub fn siege_need_in(rules: crate::experiments::RuleExperiments) -> Option<Resource> {
     if rules.industry { None } else { siege_need() }
 }
@@ -692,7 +692,7 @@ pub fn unit_uses_resource_in(
         || (resource == Resource::Oil && crate::industry::unit_machines_need(unit))
 }
 
-/// Per-unit raw inputs. Shared Fab inputs are counted once per batch in the empire totals.
+/// The raw resources a unit costs, or its goods are made from.
 pub fn unit_supply_resources_in(
     rules: crate::experiments::RuleExperiments,
     unit: UnitKind,
@@ -740,17 +740,7 @@ pub fn item_uses_resource_with(
     }
 }
 
-/// Whether `item` consumes `resource` under `rules`.
-pub(crate) fn item_uses_resource_in(
-    rules: crate::experiments::RuleExperiments,
-    player: &Player,
-    item: ProductionItem,
-    resource: Resource,
-) -> bool {
-    item_uses_resource_with(rules, &player.techs, item, resource)
-}
-
-/// The supply an item adds when it exists (one of the resource, for as long as it stands).
+/// The strategic resource an item costs in the standard rules.
 pub fn item_need(item: ProductionItem) -> Option<Resource> {
     match item {
         ProductionItem::Unit { unit } => unit_need(unit),
@@ -759,7 +749,7 @@ pub fn item_need(item: ProductionItem) -> Option<Resource> {
     }
 }
 
-/// The supply an upgrade from `from` adds (the target's need, when `from` lacks it).
+/// The strategic resource an upgrade from `from` costs (the target's, when `from` didn't use it).
 pub fn upgrade_need(from: UnitKind) -> Option<Resource> {
     let to = data::unit_stats(from).upgrades_to?;
     unit_need(to).filter(|r| unit_need(from) != Some(*r))
@@ -773,7 +763,7 @@ pub fn building_is_working(state: &GameState, city: &City, building: BuildingKin
         && city.buildings.has_building(building)
 }
 
-/// Additional rule-aware supply for the final form of a multi-step upgrade from `from` to `to`.
+/// The resource newly needed for the final form of a multi-step upgrade from `from` to `to`.
 pub fn unit_upgrade_need_for(
     rules: crate::experiments::RuleExperiments,
     from: UnitKind,
@@ -782,7 +772,7 @@ pub fn unit_upgrade_need_for(
     unit_need_in(rules, to).filter(|need| unit_need_in(rules, from) != Some(*need))
 }
 
-/// Additional supply for the final form of a multi-step upgrade.
+/// The resource newly needed for the final form of a multi-step upgrade.
 pub fn unit_upgrade_need_to(unit: &Unit, to: UnitKind) -> Option<Resource> {
     unit_upgrade_need_for(Default::default(), unit.kind, to)
 }
@@ -829,7 +819,7 @@ pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     )
 }
 
-/// Supply per (player, resource, city), used to announce newly supplying deposits.
+/// Deposits and what they pay per (player, resource, city), used to announce new ones.
 pub type SourceCounts = BTreeMap<(PlayerId, Resource, Option<CityId>), (u32, i32)>;
 
 pub fn source_counts(state: &GameState) -> SourceCounts {
@@ -869,7 +859,7 @@ pub fn source_counts(state: &GameState) -> SourceCounts {
     counts
 }
 
-/// Team-private report lines: "Iron found near Brasslock: +2 Iron supply", and a reveal
+/// Team-private report lines: "Iron found near Brasslock: +2 Iron a turn", and a reveal
 /// with no deposit inside your borders yet.
 pub fn announce(before: &SourceCounts, state: &GameState, events: &mut Vec<Event>) {
     let after = source_counts(state);
