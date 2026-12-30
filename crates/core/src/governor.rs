@@ -103,6 +103,18 @@ fn weights(focus: ProvinceFocus, surplus: i32, production: i32, nile: bool) -> Y
     w
 }
 
+/// What `building` adds to the city's `base` yields. An upgrade replaces the tier below it.
+pub(crate) fn building_gain(
+    state: &GameState,
+    city: &City,
+    base: Yields,
+    building: BuildingKind,
+) -> Yields {
+    let mut built = city.clone();
+    economy::install_building(&mut built, building);
+    economy::city_yield_totals(state, &built, None, None) - base
+}
+
 fn worth(w: Yields, y: Yields) -> i32 {
     w.food * y.food + w.production * y.production + w.gold * y.gold + w.science * y.science
 }
@@ -147,9 +159,7 @@ pub(crate) fn choose(
             let ProductionItem::Building { building } = item else {
                 unreachable!("buildings only");
             };
-            let mut built = city.clone();
-            built.buildings.insert(building);
-            let gain = economy::city_yield_totals(state, &built, None, None) - base;
+            let gain = building_gain(state, city, base, building);
             // Roadworks also bring roads, trade and supply.
             let roads = i32::from(building == BuildingKind::Roadworks) * 8;
             (item, worth(w, gain) + roads, false)

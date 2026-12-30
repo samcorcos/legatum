@@ -208,7 +208,7 @@ fn a_mission_takes_over_what_the_governor_was_already_making() {
         s.player_mut(ME).missions.insert(
             before.key(),
             serde_json::from_value(serde_json::json!({
-                "city": ids[0], "city_name": "", "started": 1, "done": 1, "scoring": true
+                "city": ids[0], "city_name": "", "base_population": 1, "counts": [], "started": 1, "done": 1, "scoring": true
             }))
             .unwrap(),
         );
@@ -529,4 +529,25 @@ fn a_governors_grow_project_gains_surplus_food() {
     assert!(surplus > 0);
     s.cities.get_mut(&ids[5]).unwrap().governor_pick = Some(grow);
     assert_eq!(food(&s), plain + boost(surplus));
+}
+
+/// A governor scores an upgrade by what it adds, without counting the tier it replaces again.
+#[test]
+fn a_governor_counts_an_upgrades_own_gain_only() {
+    let mut s = world(Faction::Rome);
+    let id = add_city(&mut s, ME, (6, 6), 6);
+    let total = |c: &City| economy::city_yield_totals(&s, c, None, None);
+    for (lower, upper) in [
+        (BuildingKind::Library, BuildingKind::University),
+        (BuildingKind::Market, BuildingKind::Bank),
+        (BuildingKind::Workshop, BuildingKind::Factory),
+    ] {
+        let plain = s.cities[&id].clone();
+        let mut city = plain.clone();
+        economy::install_building(&mut city, lower);
+        let gain = crate::governor::building_gain(&s, &city, total(&city), upper);
+        let from_nothing = crate::governor::building_gain(&s, &plain, total(&plain), upper);
+        let first = total(&city) - total(&plain);
+        assert_eq!(first + gain, from_nothing, "{upper:?}");
+    }
 }
