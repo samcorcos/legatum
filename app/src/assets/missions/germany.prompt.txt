@@ -5,21 +5,21 @@ The prompts of the older paintings are further down under their OLD ids (last co
 
 | Slot | Mission | Painting | Old id |
 | --- | --- | --- | --- |
-| 1-1 | Trap the legions | none yet |  |
+| 1-1 | Trap the legions | OpenAI (#4190) |  |
 | 1-2 | Power the mines | existing | 1-1 |
 | 2-1 | Take the straits castle | existing | 2-2 |
-| 2-2 | Save Augsburg | none yet |  |
-| 3-1 | Outrun the Swedes | none yet |  |
+| 2-2 | Save Augsburg | OpenAI (#4190) |  |
+| 3-1 | Outrun the Swedes | OpenAI (#4190) |  |
 | 3-2 | Print the Bible | existing | 3-1 |
-| 4-1 | Beat Napoleon at Leipzig | none yet |  |
-| 4-2 | Besiege the capital | none yet |  |
-| 5-1 | Open the line to Paris | none yet |  |
+| 4-1 | Beat Napoleon at Leipzig | OpenAI (#4190) |  |
+| 4-2 | Besiege the capital | OpenAI (#4190) |  |
+| 5-1 | Open the line to Paris | OpenAI (#4190) |  |
 | 5-2 | House the miners | existing | 1-4 |
 | 6-1 | Strike and be gone | existing |  |
 | 6-2 | Make bread from air | existing |  |
 | 7-1 | Keep Berlin fed | existing | 2-4 |
 | 7-2 | Rebuild German science | existing | 3-4 |
-| 8-1 | Drift with the ice | none yet |  |
+| 8-1 | Drift with the ice | OpenAI (#4190) |  |
 | 8-2 | Reunite the country | existing |  |
 
 ## OpenAI paintings for #3522
@@ -93,3 +93,31 @@ Inside a sunlit late-medieval German craftsman's workshop in Mainz around 1455. 
 Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
 Prompt:
 A crisp, bright February 1948 winter morning outside the understated early-modernist aerodynamics research complex in Göttingen. Anchoring the left-center middle ground is a distinctive large curved cylindrical grey-steel and concrete closed-circuit wind-tunnel return duct rising cleanly beside a modest warm red-brick and cream-plaster research clubhouse hall with tall clean rectangular windows (strictly no swastikas, eagles, military markings, Nazi symbols, lettering, or signs). Light clean February snow and winter frost dust the lawns and bare oak branches around a paved gravel path where four civilian German scientists in plain 1948 dark wool overcoats, scarves, and felt hats walk calmly together up the stone steps toward the lit warm-ochre doorway of the clubhouse carrying leather briefcases. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No Nazi state symbols, eagles, crosses, flags, uniforms, named portraits, text, borders, or frames.
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### germany-1-1: Trap the legions
+North German lowlands, AD 9, a winding track squeezed between a marsh and wooded slope. From over the shoulders of two concealed Germanic scouts in coarse wool cloaks beneath dripping oak leaves, watch a stretched Roman marching column far below, with baggage mules, simple round early imperial iron helmets and tall curved oblong shields. Damp grey daylight, deep mud. No fighting, Roman standards, horns or fantasy.
+
+### germany-2-2: Save Augsburg
+Lechfeld near Augsburg in August 955. Ottonian armoured horsemen moving away across a wide river gravel plain with patches of dry grass, distant small timber settlement with an earth rampart. Conical iron helmets, knee length chainmail tunics, modest round wooden shields, long spears held upright with iron points. Plain leather bridles and small saddles on unarmoured horses. Hazy summer clouds, no plate armour, castles or heraldry.
+
+### germany-3-1: Outrun the Swedes
+Brandenburg June 1675. A plain four-wheeled open farm wagon pulled by two harnessed work horses travelling away along sandy pine forest road. Three musketeers sitting in its bed wearing muted grey blue long wool coats and broad floppy felt hats, long walnut stocked muskets held upright and visible above their shoulders. Several cavalrymen in buff coats and iron lobster-tail helmets ride on ahead. No tricorns, standards, parade or buildings.
+
+### germany-4-1: Beat Napoleon at Leipzig
+Leipzig October 1813. Two Prussian officers seen from behind in dark blue coats with high red collars, plain black oilskin covered shakos and grey trousers, one studying distant Saxon church spires through a brass telescope from a low rise. Below them small separated columns of allied infantry moving across ploughed fields through cold autumn mist with distant powder smoke. Sombre overcast sky. No fires, prominent faces or victims.
+
+### germany-4-2: Besiege the capital
+Outside Paris January 1871. Silent Prussian observation post on a snowy hill. A heavy brass telescope mounted on a tall wooden tripod stands idle behind a low parapet of wicker gabions and earthworks, half-buried canvas packs nearby. Beyond bare trees the remote grey Paris skyline barely visible through winter fog with the dome of Les Invalides. No people, light effects, shelling, Eiffel Tower or modern city.
+
+### germany-5-1: Open the line to Paris
+Railway outside Toul, France in September 1870. Rear view of a halted short freight train, wooden open goods wagons on a single track, small black steam locomotive with straight tall chimney emitting faint steam far ahead. In foreground a solitary railwayman from behind in navy work clothes and cloth cap. Low grass-covered bastion walls and two Gothic cathedral towers in distance. Dull cloudy skies, no visible text, numbers, electric wires, explosions or people suffering.
+
+### germany-8-1: Drift with the ice
+MOSAiC expedition central Arctic in early 2020. Remote German research icebreaker Polarstern locked in vast flat pack ice, dark navy hull with red lower band, white blocky superstructure, yellow cranes, antenna masts. Distant small ship in middle background, no markings visible. In foreground two scientists in bright red polar parkas and insulated trousers, hoods up, seen from behind setting up a tripod sensor on the ice beside a small low cargo sled. Pale rose horizon over blue ice ridges. No mountains, trees or open water.

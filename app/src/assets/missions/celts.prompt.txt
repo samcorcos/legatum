@@ -6,16 +6,16 @@ The older record further down numbers paintings by the first tree they were made
 | Slot | Mission | Painting | Episode in the older record |
 | --- | --- | --- | --- |
 | 1-1 | Hold a city to ransom | existing | Woe to the vanquished |
-| 1-2 | Burn the Roman towns | none yet |  |
-| 2-1 | Wait at the bridge | none yet |  |
-| 2-2 | Take the king’s castles | none yet |  |
+| 1-2 | Burn the Roman towns | OpenAI (#4190) |  |
+| 2-1 | Wait at the bridge | OpenAI (#4190) |  |
+| 2-2 | Take the king’s castles | OpenAI (#4190) |  |
 | 3-1 | Bargain with the queen | existing | The pirate’s petition |
-| 3-2 | Break the column | none yet |  |
+| 3-2 | Break the column | OpenAI (#4190) |  |
 | 4-1 | Break the tollgates | existing | Rebecca’s daughters |
-| 4-2 | Remember Limerick | none yet |  |
-| 5-1 | Rise at Easter | none yet |  |
+| 4-2 | Remember Limerick | OpenAI (#4190) |  |
+| 5-1 | Rise at Easter | OpenAI (#4190) |  |
 | 5-2 | Win back the hill | existing |  |
-| 6-1 | Raid the barracks | none yet |  |
+| 6-1 | Raid the barracks | OpenAI (#4190) |  |
 | 6-2 | Fight on from abroad | existing |  |
 | 7-1 | Hollow out a mountain | existing | The hollow mountain |
 | 7-2 | Refuse the reactor | existing | The stones of Plogoff |
@@ -64,3 +64,30 @@ Ben Cruachan Scotland circa 1960 during excavation of underground power station.
 celts-3-4 (1536, 1024)
 Isle of Man 2009, writing to UNESCO. Back view of two schoolchildren in plain forest green school jumpers over white collars at a modern classroom desk leaning over pale writing paper, hands hidden. In foreground a single large sealed white envelope blank side up and yellow pencils. Daylight through broad modern windows looking onto green hills and seaside town. No posters, logos or lettering. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### celts-1-2: Burn the Roman towns
+After the destruction of Roman Colchester in eastern Britain about AD 60. A deserted ruined street. Charred oak posts, collapsed burnt wattle and daub walls, shards of plain Roman red pottery and grey ash on rough ground, a broken roof tile in the foreground. Low leaden sky over flat countryside. Sober and still, no flames, dramatic glow, spectacle, people, bodies or later stone buildings.
+
+### celts-2-1: Wait at the bridge
+Stirling Bridge in 1297, Scotland. From behind a pair of concealed Scottish spearmen in plain rough wool tunics and cloaks, looking down over the winding broad River Forth. A long very narrow simple timber trestle bridge on many wooden piles spans bank to bank with a thin file of distant English horsemen in mail just starting to cross. Green marshy meadows, low mist, distant rocky bluff. No stone bridge, tartan, kilts, face paint or modern monuments.
+
+### celts-2-2: Take the king’s castles
+Harlech Castle on the Welsh coast in 1404, viewed from the landward approach. Massive grey stone twin rounded gatehouse towers framing one dark arched entry, high crenellated curtain walls with round corner towers, lower outer wall and deep rock-cut ditch. Three small Welsh men at arms in plain earth tone padded jacks and steel kettle hats with long spears approach from behind. Lead-grey clouds, distant sea and Welsh hills. Intact castle with no fire or visible violence.
+
+### celts-3-2: Break the column
+Yellow Ford in Ulster, August 1598. View from behind two Irish shot crouching under an oak on a low bank, wearing coarse brown wool mantles over yellow linen shirts, one long matchlock musket laid across a fallen log. Below through patches of scrub two small distant groups of Elizabethan pikemen in steel morions marching on a narrow trail with a conspicuous long empty gap between them. Wet bog and green woodland. No shots fired, bright uniforms or modern arms.
+
+### celts-4-2: Remember Limerick
+Irish Brigade in French service approaching Fontenoy in 1745. Rear three-quarter view of a compact infantry line marching across a low green field towards distant powder smoke, wearing long madder red wool coats with green cuffs and turnbacks, pale crossbelts, black cartridge boxes and black tricorn hats edged in pale braid. Long steel and walnut flintlock muskets firmly held in bent hands against shoulders, plain white gaiters. Grey sky, no shooting, casualties or modern insignia.
+
+### celts-5-1: Rise at Easter
+Easter week Dublin 1916. Inside the occupied General Post Office looking straight across Sackville Street through a shattered window. A single plain unfluted stone column partly seen at left, opposite is a continuous flat row of four storey brick facades parallel to the picture plane with tall sash windows, closed shutters. No roadway visible below the window sill. A single volunteer seen from behind in plain dark green wool tunic and peaked cap crouches behind improvised barricade of mail sacks, a wood stocked rifle propped against the wall. Sombre grey afternoon. No printed paper, signs, flames, glory or victims.
+
+### celts-6-1: Raid the barracks
+Rural Ireland 1920, a small travelling group of three irregulars in dark tweed jackets, wool flat caps, straight trousers and boots walk away down a narrow lane between lush hedgerows. Two have long wooden military rifles on leather slings across their backs. Beyond a low stone wall a small two-storey grey stone Irish police barracks with barred windows and a blackened roofless shell, cold ruins, no flames or smoke. Flat overcast light, no triumph, crowds, emblems or modern objects.
