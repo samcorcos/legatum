@@ -625,7 +625,7 @@ impl ThreatTracker {
         let teams: BTreeSet<TeamId> = view
             .players
             .iter()
-            .filter(|p| p.alive && p.team != view.team)
+            .filter(|p| p.alive && !p.unmet && p.team != view.team)
             .map(|p| p.team)
             .collect();
         self.hollow_teams.retain(|t, _| teams.contains(t));
