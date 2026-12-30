@@ -5,16 +5,18 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { offerTerms } from '../dealDraft';
 import { connectForTrade, FixtureClient, meetAll } from '../test/fixtureEngine';
+import { paintAtOnce } from '../test/deliberateClicks';
 import { useGame } from '../store';
 import type { ClaimView, DealSuggestion, Order, PeaceProposal, PlayerView, TreatyKind, WarFront } from '../types';
 import { PeaceTalks } from './PeaceTalks';
 
-let host: HTMLDivElement, root: Root, view: PlayerView, now: number;
+let host: HTMLDivElement, root: Root, view: PlayerView, now = 1_000_000;
 let quote: (kind: TreatyKind) => DealSuggestion;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  now = 1_000_000;
+  now += 1_000_000;
   vi.spyOn(performance, 'now').mockImplementation(() => now);
+  paintAtOnce();
   host = document.body.appendChild(document.createElement('div')); root = createRoot(host);
   useGame.setState(useGame.getInitialState(), true);
   quote = () => ({ acceptable: true, gold: 0, affordable: true });
@@ -218,6 +220,63 @@ it.each(routes)('%s: the second click of a double click sends nothing, and one m
   expect(orders()).toHaveLength(1);
 });
 
+const mouse = (b: Element, type: string, detail: number) => act(() => { b.dispatchEvent(new (type === 'pointerdown' ? PointerEvent : MouseEvent)(type, { detail, bubbles: true, cancelable: true })); });
+const send = () => $('settlement-propose')!;
+/** A city too many on the table, and its fix just taken. */
+const fixed = async () => { await routes[2]![1](); now += 1000; mouse(foot()[0]!, 'pointerdown', 0); mouse(foot()[0]!, 'mousedown', 1); mouse(foot()[0]!, 'click', 1); };
+
+it('a slow double click never sends, and a press is judged by when it was made', async () => {
+  await fixed();
+  // The second click of the same double click, after the wait.
+  now += 450;
+  mouse(send(), 'pointerdown', 0); mouse(send(), 'mousedown', 2); mouse(send(), 'click', 2);
+  expect(orders()).toEqual([]);
+  // Pressed before the wait was over, let go after it.
+  now += 100;
+  mouse(send(), 'pointerdown', 0); mouse(send(), 'mousedown', 1);
+  now += 1000;
+  mouse(send(), 'click', 1);
+  expect(orders()).toEqual([]);
+  now += 1000;
+  mouse(send(), 'pointerdown', 0); mouse(send(), 'mousedown', 1); mouse(send(), 'click', 1);
+  expect(orders()).toHaveLength(1);
+});
+
+it('a key held from before never presses a new button, and a screen reader’s press does', async () => {
+  await fixed();
+  const key = (type: string, name: string, repeat = false) => { const e = new KeyboardEvent(type, { key: name, repeat, bubbles: true, cancelable: true }); send().dispatchEvent(e); return e.defaultPrevented; };
+  for (const name of ['Enter', ' ']) {
+    now += 1000;
+    expect(key('keydown', name)).toBe(false);
+    expect(key('keydown', name, true)).toBe(true);
+    expect(key('keyup', name)).toBe(false);
+  }
+  // No pointer and no key: only the press itself.
+  mouse(send(), 'click', 0);
+  expect(orders()).toHaveLength(1);
+});
+
+it('behind a table that has just closed, a new click counts and the double click that closed it does not', async () => {
+  await start({ offer: { kind: 'Alliance' } });
+  const behind = document.body.appendChild(document.createElement('button')), pressed = vi.fn();
+  behind.addEventListener('click', pressed);
+  now += 1000;
+  const later = $('answer-later')!;
+  mouse(later, 'pointerdown', 0); mouse(later, 'mousedown', 1);
+  now += 60;
+  mouse(later, 'click', 1);
+  expect(host.querySelector('dialog.nt')).toBeNull();
+  now += 95;
+  mouse(behind, 'pointerdown', 0); mouse(behind, 'mousedown', 2); mouse(behind, 'click', 2);
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  behind.dispatchEvent(enter);
+  expect(enter.defaultPrevented).toBe(true);
+  expect(pressed).not.toHaveBeenCalled();
+  mouse(behind, 'pointerdown', 0); mouse(behind, 'mousedown', 1); mouse(behind, 'click', 1);
+  expect(pressed).toHaveBeenCalledTimes(1);
+  behind.remove();
+});
+
 it.each([-40, 0])('the last city asked for goes back to their whole offer, by × or by the fix (%s Gold)', async (gold) => {
   for (const take of [() => click('settle-13'), fix]) {
     again();
@@ -295,7 +354,7 @@ it.each([false, true])('the buttons are on again after a moment (mounted twice: 
     again();
     act(() => root.render(twice ? <StrictMode><PeaceTalks /></StrictMode> : <PeaceTalks />));
     expect($('answer-accept')!.getAttribute('aria-disabled')).toBe('true');
-    vi.advanceTimersByTime(400);
+    vi.advanceTimersByTime(250);
     expect($('answer-accept')!.getAttribute('aria-disabled')).toBeNull();
   } finally { vi.useRealTimers(); }
 });

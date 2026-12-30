@@ -147,6 +147,9 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt.war .nt-reply .btn.nt-act.primary { flex: 1 0 100%; }
 .nt .btn.nt-act.primary:hover:not(:disabled) { background: #463a28; }
 .nt.war .btn.nt-act.primary:hover:not(:disabled) { background: #b23c28; }
+/* Not taking a press yet (guard.ts): faint at once, then one short rise when it does. */
+.nt .btn.nt-act { transition: background .12s, color .12s, opacity .1s; }
+.nt .btn.nt-act[aria-disabled]:not(:disabled) { opacity: .5; cursor: default; transition: none; }
 .nt .btn.nt-act:disabled { opacity: 1; border: 1px dashed var(--control-border); background: none; box-shadow: none; color: var(--ink-2); cursor: not-allowed; }
 .nt .btn.nt-act.nt-link { flex: 0 1 auto; border-color: transparent; background: none; padding-inline: 8px; color: var(--ink-2); text-decoration: underline; }
 .nt button.nt-link { border: 0; padding: 0 2px; background: none; text-decoration: underline; }

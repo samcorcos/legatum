@@ -75,14 +75,14 @@ const STATES: Record<string, State> = {
   'a trade at the wrong price': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'Trade', food: 1, gold: -7 }, has: 'deal-suggest' },
 };
 const SENDS = ['answer-accept', 'answer-decline', 'answer-later', 'deal-propose', 'settlement-propose'];
-for (const { name: size, width, height } of SIZES) for (const [state, { game, takeover, prep = [], has }] of Object.entries(STATES)) test(`a double click never sends: ${state} (${size})`, async ({ page }) => {
-  test.slow();
+/** The game with one of those tables: the orders it has queued, and opening it afresh with none. */
+async function atTable(page: Page, { width, height }: { width: number; height: number }, { game, takeover, prep = [], has }: State) {
   await page.setViewportSize({ width, height });
   await openGame(page, game(), { turn: 119 });
   const table = page.locator('dialog.nt');
   const orders = () => page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); return (s.orders[s.seat] ?? []).filter((o) => /^(RespondToProposal|Propose)/.test(o.type)); });
-  const open = async (p: Page) => {
-    await p.evaluate((t) => {
+  const open = async () => {
+    await page.evaluate((t) => {
       const g = (window as unknown as { legatum: typeof useGame }).legatum, s = g.getState();
       g.setState({ diplomacyTakeover: null, orders: s.orders.map((list, i) => (i === s.seat ? list.filter((o) => !/^(RespondToProposal|Propose)/.test(o.type)) : list)) });
       requestAnimationFrame(() => g.setState({ diplomacyTakeover: t as never }));
@@ -92,12 +92,17 @@ for (const { name: size, width, height } of SIZES) for (const [state, { game, ta
     await expect(table.getByTestId(has)).toBeVisible();
     await expect(table.locator('.nt-foot [aria-disabled]')).toHaveCount(0);
   };
-  await open(page);
+  await open();
+  return { table, orders, open };
+}
+for (const size of SIZES) for (const [state, at] of Object.entries(STATES)) test(`a double click never sends: ${state} (${size.name})`, async ({ page }) => {
+  test.slow();
+  const { table, orders, open } = await atTable(page, size, at);
   const controls = table.locator(`button:enabled:not(.nt-close, ${SENDS.map((id) => `[data-testid="${id}"]`).join()})`);
   const count = await controls.count();
   let sent = 0;
   for (let i = 0; i < count; i++) {
-    if (i) await open(page);
+    if (i) await open();
     const control = controls.nth(i);
     await control.scrollIntoViewIfNeeded();
     const what = (await control.getAttribute('aria-label')) ?? (await control.innerText());
@@ -118,10 +123,40 @@ for (const { name: size, width, height } of SIZES) for (const [state, { game, ta
   await expect(table).toHaveCount(0);
   // Its code loads on first use: opened any later, it would stand over the table.
   await expect(page.locator('dialog.diplomacy-takeover')).toBeVisible();
-  await open(page);
+  await open();
   await page.evaluate(() => { const w = window as unknown as { clicks: number }; w.clicks = 0; document.addEventListener('click', () => { w.clicks++; }); });
   await page.mouse.dblclick(...(await middle(table.locator('[data-testid="answer-accept"], [data-testid$="-propose"]'))));
   await expect(table).toHaveCount(0);
   expect(await orders()).toHaveLength(1);
   expect(await page.evaluate(() => (window as unknown as { clicks: number }).clicks)).toBe(1);
 });
+
+// The two ways a second press can come late: the page stalls and the click waits its turn, or a key is held until the new
+// buttons are ready. Neither was meant for them.
+const send = '[data-testid="deal-propose"], [data-testid="settlement-propose"]';
+for (const size of SIZES) for (const state of ['a city too many', 'a treaty they refuse', 'an Alliance they refuse', 'a trade at the wrong price']) {
+  const at = STATES[state]!;
+  test(`a double click on a stalled page never sends: ${state} (${size.name})`, async ({ page }) => {
+    const { table, orders } = await atTable(page, size, at);
+    // The page stops between the change and the first picture of it.
+    await page.evaluate(() => document.addEventListener('click', () => queueMicrotask(() => { const until = performance.now() + 630; while (performance.now() < until); }), { once: true }));
+    await page.mouse.dblclick(...(await middle(table.getByTestId(at.has))));
+    await page.waitForTimeout(100);
+    expect(await orders()).toEqual([]);
+    await expect(table.locator('.nt-foot')).not.toContainText('Asking');
+    await table.locator(send).click();
+    expect(await orders()).toHaveLength(1);
+  });
+  test(`holding Return never sends: ${state} (${size.name})`, async ({ page }) => {
+    const { table, orders } = await atTable(page, size, at);
+    await table.getByTestId(at.has).focus();
+    for (const press of ['the fix', 'the offer']) {
+      await page.keyboard.down('Enter');
+      for (let i = 0; i < 6; i++) { await page.waitForTimeout(i ? 40 : 540); await page.keyboard.down('Enter'); }
+      await page.keyboard.up('Enter');
+      expect(await orders(), press).toHaveLength(press === 'the fix' ? 0 : 1);
+      if (press === 'the fix') { await expect(table.locator(send)).toBeEnabled(); await table.locator(send).focus(); }
+      else await expect(table).toHaveCount(0);
+    }
+  });
+}

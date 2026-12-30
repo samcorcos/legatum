@@ -31,7 +31,6 @@ export function Table({ view, team, label, testId, tone = 'deal', title, titleId
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const met = !unmetTeam(view, team);
-  useTableGuard(dialog);
   // Before anything on the table takes the focus: where it goes back to.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useLayoutEffect(() => {
@@ -48,6 +47,8 @@ export function Table({ view, team, label, testId, tone = 'deal', title, titleId
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
+  // Once it is open and laid out.
+  useTableGuard(dialog);
   // An empire not met yet stays hidden: its people's music would name it too.
   useMeetingMusic(met ? empireMembers(view, team)[0]?.faction : undefined);
   useEffect(() => {

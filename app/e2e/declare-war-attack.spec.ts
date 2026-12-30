@@ -144,6 +144,7 @@ test('G2 desktop: hover says At Peace; right-click asks to declare War; confirm 
   // G19: D cancels too (declaring has no key).
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Keep the Peace', exact: true })).toBeEnabled();
   await page.keyboard.press('a');
   await expect(dialog).toBeVisible();
   await page.keyboard.press('d');
