@@ -8,8 +8,10 @@ import { CUE_MIN_MS, interceptionHex, isInterception, type FxBeat } from './comb
 export interface MapCue {
   /** Where the blow landed. */
   hex: Hex;
-  /** The living unit that lost the health: the figure goes where it goes. Null: the tile's own (a city, a fallen unit). */
+  /** The unit that lost health. Null for a tile's own result, including a loss on the 2D map. */
   unit: number | null;
+  /** The piece that falls on the 3D board. A city or camp can also say "Destroyed". */
+  fallen?: Extract<Event, { type: 'UnitDestroyed' }>;
   text: string;
   /** good: the player's side came out ahead here; bad: the player lost something. */
   tone: 'good' | 'bad' | 'neutral';
@@ -24,17 +26,20 @@ export const CUE_HOLD_MS = 3500;
 export const CUE_FADE_MS = 1500;
 
 /**
- * One cue per hex, counting a living unit where it now stands (damage, or "Destroyed", which wins), from this viewer's visible events.
+ * The 2D map keeps one result per hex. In 3D a falling unit and the winner can share a hex:
+ * each needs its own result, even if the winner ends the turn where the other fell.
  */
-export function battleCues(events: Event[], view: PlayerView): MapCue[] {
+export function battleCues(events: Event[], view: PlayerView, map: '2d' | '3d' = '2d'): MapCue[] {
   const team = new Set(view.players.filter((p) => p.team === view.team).map((p) => p.id));
   const cues: MapCue[] = [];
   const stands = (hex: Hex, unit: number | null) => view.units.find((u) => u.id === unit)?.pos ?? hex;
   const put = (hex: Hex, text: string, mine: boolean, strong = false, unit: number | null = null) => {
     const cue: MapCue = { hex, unit, text, tone: mine ? 'bad' : 'good', alpha: 1, rise: 0 };
-    const at = cues.findIndex((c) => hexEq(stands(c.hex, c.unit), stands(hex, unit)));
+    const at = cues.findIndex((c) => map === '3d' && (unit != null || c.unit != null)
+      ? c.unit === unit : hexEq(stands(c.hex, c.unit), stands(hex, unit)));
     if (at < 0) cues.push(cue);
     else if (strong) cues[at] = cue;
+    return cue;
   };
   // Aircraft met in the air never stand on the map: their result goes where they met, not on their bases.
   const inAir = new Set<number>();
@@ -60,9 +65,10 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
       if (e.damage_to_defender > 0) put(e.at, `−${e.damage_to_defender}`, team.has(defenderOwner), false, e.defender.kind === 'Unit' ? e.defender.unit : null);
       // A city's shot (cities fire back) takes no damage, so only a unit attacker gets a cue.
       const attacker = view.units.find((u) => u.id === attackerUnit(e.attacker));
-      if (attacker && e.damage_to_attacker > 0) put(attacker.pos, `−${e.damage_to_attacker}`, team.has(e.attacker_owner), false, attacker.id);
+      if (attacker && e.damage_to_attacker > 0) put(map === '3d' ? e.attacker_at ?? attacker.pos : attacker.pos, `−${e.damage_to_attacker}`, team.has(e.attacker_owner), false, attacker.id);
     } else if (e.type === 'UnitDestroyed') {
-      put(e.at, 'Destroyed', team.has(e.owner), true);
+      if (map === '3d') put(e.at, 'Destroyed', team.has(e.owner), true, e.unit).fallen = e;
+      else put(e.at, 'Destroyed', team.has(e.owner), true);
     } else if (e.type === 'CityBombarded') {
       // Bombardment (rules 141): the hit costs people, not health.
       put(e.at, `−${e.population_lost} population`, team.has(e.owner), true);
@@ -76,11 +82,87 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
 }
 
 /** A replayed fight's own cues. A beat also carries the whole turn's bombardments and camps, so those count only on its tiles. */
-export function replayCues(beat: Pick<FxBeat, 'events' | 'hexes'>, view: PlayerView): MapCue[] {
-  return battleCues(beat.events.filter((e) => (e.type !== 'CityBombarded' && e.type !== 'BarbarianCampCleared') || beat.hexes.includes(`${e.at.q},${e.at.r}`)), view);
+export function replayCues(beat: Pick<FxBeat, 'events' | 'hexes'>, view: PlayerView, map: '2d' | '3d' = '2d'): MapCue[] {
+  return battleCues(beat.events.filter((e) => (e.type !== 'CityBombarded' && e.type !== 'BarbarianCampCleared') || beat.hexes.includes(`${e.at.q},${e.at.r}`)), view, map);
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+type Point = { x: number; y: number };
+interface TableCueLayout {
+  bodies?: readonly Box[];
+  markers?: readonly Box[];
+  loss?: boolean;
+  travel?: Point;
+  now?: Point;
+}
+/** A 3D loss stays beside the base, with the fallen unit's symbol, even when the winner enters.
+ * Keep each result nearer to its own unit than to a bystander. Try below the base, then just above
+ * the banner. In a crowd the result may cross a body but must leave the banners clear. */
+export function tableCueSpot(front: Point, piece: Box, width: number, size: number, w: number, h: number,
+  banners: readonly Box[], { bodies = [], markers = [], loss, travel = { x: 0, y: 0 }, now = front }: TableCueLayout = {}) {
+  if (now.x < 0 || now.x > w || now.y < 0 || now.y - piece.h > h) return;
+  const half = width / 2 + 3, high = size / 2 + 3;
+  const fitX = (x: number) => Math.max(half, Math.min(w - half, x));
+  const fitY = (y: number) => Math.max(high, Math.min(h - high, y));
+  const x = front.x, y = front.y + high + 2;
+  const beside = front.y - high;
+  const overlap = (at: Box, boxes: readonly Box[]) => boxes.reduce((area, b) => area +
+    Math.max(0, Math.min(at.x + at.w, b.x + b.w) - Math.max(at.x, b.x)) *
+    Math.max(0, Math.min(at.y + at.h, b.y + b.h) - Math.max(at.y, b.y)), 0);
+  // Measure to the upright line from the base to the banner. A casualty and a winner sharing a
+  // base are told apart by the symbol. Check both ends of the charge before choosing a side.
+  const neighbours = bodies.filter((b) => Math.abs(b.x + b.w / 2 - front.x) > b.w / 2 || Math.abs(b.y + b.h - front.y) > high);
+  const distance = (x: number, y: number, b: Box) =>
+    Math.hypot(x - b.x - b.w / 2, Math.max(0, b.y - y, y - b.y - b.h));
+  const nearerOther = (x: number, y: number) => {
+    const own = Math.hypot(x - front.x, Math.max(0, piece.y - y, y - front.y));
+    return neighbours.some((b) => distance(x, y, b) <= own || distance(x + travel.x, y + travel.y, b) <= own);
+  };
+  let best: { x: number; y: number; box: Box } | undefined, blocked = Infinity, detached = true, least = Infinity;
+  const tryAt = (cx: number, cy: number) => {
+    const x = fitX(cx), y = fitY(cy);
+    // Reserve the entire line a winner's number travels, so another label never has to jump aside.
+    const box = { x: x - half + Math.min(0, travel.x), y: y - high + Math.min(0, travel.y),
+      w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y) };
+    const ink = overlap(box, banners), away = nearerOther(x, y), score = overlap(box, bodies) + overlap(box, markers);
+    if (ink < blocked || ink === blocked && (away !== detached ? !away : score < least)) {
+      best = { x: fitX(x + now.x - front.x), y: fitY(y + now.y - front.y), box };
+      blocked = ink;
+      detached = away;
+      least = score;
+    }
+  };
+  if (loss) { tryAt(x + half - high, y); tryAt(x - half + high, y); }
+  if (blocked || detached || least) tryAt(x, y);
+  if (blocked || detached || least) {
+    if (loss) tryAt(x, y + high * 2);
+    // If a bystander would inherit the result, try immediately above the unit's own banner.
+    const above = detached;
+    if (above) tryAt(x, piece.y - high - 2);
+    tryAt(piece.x + piece.w + half + 2, beside);
+    tryAt(piece.x - half - 2, beside);
+    if (!loss && (blocked || detached)) {
+      // Neighbours in the next row can leave room beside the figure, just above their badges.
+      tryAt(piece.x + piece.w + half + high, beside - high * 3);
+      tryAt(piece.x - half - high, beside - high * 3);
+    }
+    if (!above && (loss || blocked || detached)) tryAt(x, piece.y - high - 2);
+  }
+  // Keep the result with its row, even if a body or resource has to share that space.
+  if (blocked || detached) {
+    if (!loss) tryAt(x, y + high * 2);
+    tryAt(x, y + high);
+    tryAt(x, y - high);
+    tryAt(x, y - high * 2);
+  }
+  return best;
+}
+
+/** Start at this unit's fatal blow, even if another blow landed on the same hex first. */
+export function lossAlpha(age: number) {
+  return age < 0 ? 0 : Math.min(1, Math.max(0, 1 - (age - CUE_MIN_MS) / CUE_LEAVE_FADE_MS));
+}
+
 /** A figure's middle on screen; `down`: it hangs below what it is about; `under`: how far down that is (null: a city's own, which never changes sides). */
 export interface CueSpot { x: number; y: number; down: boolean; under: number | null }
 /** Whether a figure `half` as wide as its words, its middle at `x`, `y`, would meet a banner, drift and all. */
@@ -88,15 +170,15 @@ const meetsBanner = (banners: readonly Box[], x: number, y: number, half: number
   banners.some((b) => x + half > b.x && x - half < b.x + b.w && y + size / 2 > b.y && y - size / 2 - CUE_DRIFT < b.y + b.h);
 /**
  * Where a cue's middle is drawn (screen px, before its drift): over the unit that lost the health (`unit`: where its
- * token stands, and `top`: how far over that its marks reach), or by a city's whole banner block (`own`: the banner on the cue's tile), or over the tile where a unit
+ * token stands), or by a city's whole banner block (`own`: the banner on the cue's tile), or over the tile where a unit
  * fell (`tile`: its centre, raised behind a banner as a token is). A figure over a unit or a tile that would meet a city's banner (`banners`) goes below
  * instead, under the token there (`reach`: how far down one goes; the victor may hold the fallen's tile by now).
  * Zoomed out (`far`) a city's figure goes below its seal: above it is the row of its attackers' own figures.
  */
-export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number; top?: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): CueSpot {
+export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): CueSpot {
   if (!unit && own) return { x: tile.x, y: far ? own.y + own.h + size / 2 + CUE_DRIFT : own.y - size / 2 - 5, down: far, under: null };
   const at = unit ?? tile;
-  const y = Math.min(at.y - hexPx * CUE_LIFT, unit?.top != null ? unit.y + unit.top - size / 2 - 4 : Infinity), under = at.y + reach + size / 2 + CUE_DRIFT;
+  const y = at.y - hexPx * CUE_LIFT, under = at.y + reach + size / 2 + CUE_DRIFT;
   const down = meetsBanner(banners, at.x, y, text.length * size * 0.3, size);
   return { x: at.x, y: down ? under : y, down, under };
 }
