@@ -3763,7 +3763,7 @@ mod tests {
         let mut s = game(&[0, 1]);
         s.barbarians = Some(super::super::barbarians::BarbarianState::default());
         let taken = city(&mut s, 0, hex(2, 2), 1);
-        s.cities.get_mut(&taken).unwrap().occupied_from = Some(PlayerId(1));
+        s.cities.get_mut(&taken).unwrap().founder = PlayerId(1);
         let veteran = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
         {
             let u = s.units.get_mut(&veteran).unwrap();
@@ -3801,7 +3801,7 @@ mod tests {
         let mut s = game(&[0, 1]);
         s.barbarians = Some(super::super::barbarians::BarbarianState::default());
         let taken = city(&mut s, 0, hex(2, 2), 1);
-        s.cities.get_mut(&taken).unwrap().occupied_from = Some(PlayerId(1));
+        s.cities.get_mut(&taken).unwrap().founder = PlayerId(1);
         let fresh = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
         let hurt = unit(&mut s, 1, UnitKind::Spearman, hex(6, 6));
         s.units.get_mut(&hurt).unwrap().hp = 30;
