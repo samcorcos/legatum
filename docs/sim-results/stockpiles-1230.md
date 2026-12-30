@@ -105,7 +105,7 @@ City count matters more than the size of the biggest upgrade. **This does not te
 
 **`Gate: FAIL`** (`tools/sim/human_bench.py`, all three parts, all splits, `46d54ad25b` against `eb2c792cb8`).
 
-This does not hold the merge. The gate limits changes to Hard's defaults, not deliberate rules changes ([README](human-bench/README.md)), and stockpiles are a rules change the maintainer asked for. The lost peace offer below is still being traced (#4200).
+This does not hold the merge. The gate limits changes to Hard's defaults, not deliberate rules changes ([README](human-bench/README.md)), and stockpiles are a rules change the maintainer asked for.
 
 | Part | Master | Stockpiles |
 |---|---:|---:|
@@ -118,7 +118,12 @@ This does not hold the merge. The gate limits changes to Hard's defaults, not de
 
 - All 32 lost runs come from two positions, each 16 of 16 before and 0 of 16 now: `war-sparta-next-door-t101` (train) and `war-swiss-tepid-t220` (held out, so not traced). The 10 gained are all `aztecs-hold-chalco-texcoco`.
 - The two builds do not start 11 of the 14 positions from the same state: a position saved before stockpiles opens with ten turns of deposit income in stock. `human_bench.py report` refuses to pair states that differ, so the candidate's state hash was relabelled in a copy of its results. No result was changed.
-- In the Sparta position the Mongols offer Sparta Peace on turn 107 on master, and Sparta then takes a city from Athens. With stockpiles the offer does not come and Sparta stays in the Mongol war. With every empire's opening stock emptied, Sparta wins 4 of 4 again; emptying only Sparta's, only the Mongols' or only Athens' stock leaves it at 0 of 4. So the opening stock decides this position. Why it stops the Mongol offer is not known.
+- In the Sparta position the Mongols offer Sparta Peace on turn 107 on master, and Sparta then takes a city from Athens. With stockpiles the offer does not come and Sparta stays in the Mongol war. With every empire's opening stock emptied, or only Sparta's and the Mongols', Sparta wins again; emptying only one empire's leaves it lost.
+- **Why the offer is missing: an earlier order differs and the war goes another way. It is not a fault in how the AI reads stock.** Traced on `dbd04b4bda`, opening stock as saved against emptied:
+  - Turn 101, the first difference: with the saved stock the Mongols put Siege on three units (`UpgradeSiege` for units 32, 77 and 53) with their 30 Iron. Without it those units march. Sparta also starts a Crossbowman instead of an Archer.
+  - Turns 101 to 103: every term of the Mongols' Peace score towards Sparta is the same in both games, so Siege is not counted as strength. The first score to differ is army advantage on turn 104, 15 against 16. Through turn 107 both games refuse Peace for the same reason: the Mongols' plan is to contain Sparta.
+  - Units that rested to take Siege end up in other places. From turn 105 two units stay by the Mongol city 25 in the saved game and leave it in the emptied one. On turn 108 enemies near that city press with 31 against a defense of 11 in the emptied game, so the Mongols count as endangered, plan for Peace and offer it. In the saved game the defense is 67 against 61, so they fight on.
+  - Emptying only the Mongols' stock brings the offer back on turn 108, but Sparta, with its own stock, then declares war on Byzantium instead of Athens.
 
 ## Stock held and uses, by people (means)
 
