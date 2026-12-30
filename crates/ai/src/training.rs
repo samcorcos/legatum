@@ -314,11 +314,13 @@ impl Arena {
         }
         map.roaded = map.tiles.iter().any(|t| t.road != 0);
         let mut setup = real.setup.clone();
-        setup.legacy_all_war = true;
+        let all_war = std::mem::replace(&mut setup.legacy_all_war, true);
         setup.barbarians = false;
         setup.width = w;
         setup.height = h;
+        // The arena drops the treaties, not the game's rule that a captured city is occupied.
         let mut s = blank_game(&setup, map);
+        s.setup.legacy_all_war = all_war;
         let fresh = std::mem::replace(&mut s.players, real.players.clone());
         let tiles = s.map.len();
         for (p, f) in s.players.iter_mut().zip(fresh) {
@@ -3135,6 +3137,41 @@ mod tests {
         let defend = find_battles(&s, PlayerId(1), 3);
         assert_eq!(defend.len(), 1);
         assert_eq!(defend[0].kind, BattleKind::Defend);
+    }
+
+    /// Your own city in enemy hands comes back when its garrison falls, in the arena as in the game.
+    #[test]
+    fn the_arena_returns_an_occupied_city_when_its_garrison_falls() {
+        use legatum_core::diplomacy::{DiplomacyState, RelationState};
+        let (mut s, city) = siege();
+        s.setup.legacy_all_war = false;
+        let mut d = DiplomacyState::new([TeamId(0), TeamId(1)].into_iter());
+        d.meet(TeamId(0), TeamId(1));
+        for r in &mut d.relations {
+            r.state = RelationState::War;
+        }
+        s.diplomacy = Some(d);
+        let c = s.cities.get_mut(&city).unwrap();
+        (c.occupied_from, c.hp) = (Some(PlayerId(0)), 0);
+        let at = c.pos;
+        for u in s.units.values_mut().filter(|u| u.owner == PlayerId(1)) {
+            u.hp = 1;
+        }
+        let archer = s.units.values().find(|u| u.kind == UnitKind::Archer);
+        let archer = archer.unwrap().id;
+        let battle = find_battles(&s, PlayerId(0), 3).remove(0);
+        let arena = Arena::cut(&s, &battle);
+        let shoot = |s: &GameState, target: Hex| {
+            let shot = Order::RangedAttack {
+                unit: archer,
+                target,
+            };
+            let orders = BTreeMap::from([(PlayerId(0), vec![shot])]);
+            resolve_tactical_turn(s, &orders).0.cities[&city].owner
+        };
+        assert_eq!(shoot(&s, at), PlayerId(0), "the game");
+        let there = arena.to_arena(at).expect("inside");
+        assert_eq!(shoot(&arena.state, there), PlayerId(0), "the arena");
     }
 
     #[test]
