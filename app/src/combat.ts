@@ -1,5 +1,5 @@
 // Combat card projections call the same Rust functions as resolution and forecasts.
-import type { Breakdown, Faction, Hex, PlayerView, TechId, Terrain, UnitKind } from './types';
+import type { Breakdown, CityView, Faction, Hex, PlayerView, TechId, Terrain, UnitKind } from './types';
 import { RULES, itemName } from './data';
 import { factionIfMet } from './empires';
 import { hexEq } from './hex';
@@ -171,6 +171,26 @@ export function cityDefenseCovered(population: number, tier: number, covered: nu
   return projection({ op: 'cityDefense', faction, population, tier, covered, hp, era });
 }
 
+/** Core labels the city strength table words for the player. */
+const CITY_STRENGTH_LABEL: Record<string, (city: CityView) => string> = {
+  Population: (c) => `${c.population} population`,
+  Wounded: (c) => `Damage: ${c.max_hp - c.hp} health lost`,
+  'Experimental small unwalled city': () => 'Small city without Walls',
+  'Experimental wall masonry': () => 'Stronger Walls',
+};
+
+/**
+ * The parts of the strength a city shows, from the same core sum and rules as `CityView.strength`, so they always add up
+ * to it. An empire you have not met has plain "Walls", since the name would say who it is (#2805).
+ */
+export function cityStrengthParts(view: Pick<PlayerView, 'players' | 'team' | 'diplomacy' | 'rule_experiments'>, city: CityView): Breakdown {
+  const owner = view.players.find((p) => p.id === city.owner);
+  const tier = Number(city.walls) + Math.max(0, (city.walls_level ?? 0) - 1);
+  const b: Breakdown = projection({ op: 'cityDefense', faction: owner?.faction ?? 'India', population: city.population, tier, covered: 0, hp: city.hp, era: (owner?.era ?? 1) - 1, rules: view.rule_experiments ?? {} });
+  const ownWalls = itemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
+  const word = (label: string) => CITY_STRENGTH_LABEL[label]?.(city) ?? (label === ownWalls && !factionIfMet(view, city.owner) ? 'Walls' : label);
+  return { ...b, parts: b.parts.map(([label, n]) => [word(label), n]) };
+}
 
 /**
  * Exact odds over every pair of integer rolls in 80..=120 (41 × 41 outcomes), the same way the
