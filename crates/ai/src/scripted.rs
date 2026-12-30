@@ -1559,8 +1559,10 @@ impl ScriptedBrain {
         allocation
             .protected_units
             .extend(p.active_operation_protected_units());
-        if let Some((unit, _)) = p.hold_attack {
-            allocation.protected_units.insert(unit);
+        if p.hold_attack.is_some() {
+            allocation
+                .protected_units
+                .extend(p.allocation.protected_units.iter().copied());
         }
         if let Some((city_id, _, _)) = p.active_defend_operation() {
             let ordered_item = orders.iter().rev().find_map(|o| match *o {
@@ -1975,8 +1977,8 @@ pub(crate) type WalkTurnMemo = RefCell<
 >;
 
 pub(crate) struct Planner<'a> {
-    /// Attacker and rival for this turn only. Keep the capture through tactical search.
-    pub(crate) hold_attack: Option<(UnitId, legatum_core::TeamId)>,
+    /// Rival whose hold we are breaking this turn.
+    pub(crate) hold_attack: Option<legatum_core::TeamId>,
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,
     /// Per unit, tiles it can't reach this pass once a campaign approach search failed.
     pub(crate) approach_reach: std::cell::RefCell<

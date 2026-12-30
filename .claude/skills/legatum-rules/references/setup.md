@@ -32,13 +32,14 @@ ignored by `make_brain`): historical Rules 106 tapes (plain Hard or `"experiment
 their `initial_hash` and replay their recorded orders bit-identically, while continuing a loaded old
 Hard save adopts the current Live Hard opponent policy for subsequent turns.
 
-On a rival’s last public VP hold turn, Fast and Live Hard reserve a melee capture if the
-visible city would cost the rival enough VP to break the hold. One available melee unit must be able to reach
-and take the city this turn without support. A truce blocks the attack. Hard keeps explicit
-assignments, a garrison facing an adjacent attacker and the garrison of a city under automatic
-defense. It can release a nearby automatic defender if the garrison is forecast to hold this
-turn, or a distant defender that cannot get back in time. The opening and tactical search
-leave the reserved attack in place (`hold.rs::break_final_hold`).
+On a rival’s last public VP hold turn, Fast and Live Hard look for one melee unit that can
+reach and take a visible city without support this turn and put the rival below its VP target.
+A truce blocks the attack. Hard tries field units first. It respects explicit assignments
+and keeps a garrison if an enemy is adjacent, the city is under automatic defense or the
+empty city is forecast to fall this turn. A nearby automatic defender can leave if the
+garrison is forecast to hold. A distant one can leave if it cannot help in time. Once
+Hard reserves the attack, it keeps the remaining capital guard and threatened garrisons
+in place through tactical search (`hold.rs::break_final_hold`).
 
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build

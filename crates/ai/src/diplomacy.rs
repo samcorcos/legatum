@@ -1697,7 +1697,7 @@ impl Planner<'_> {
         if let Some(clear_target) = coalition_clear_target {
             decisions.retain(|o| !non_war_names_target(v, o, clear_target));
         }
-        if let Some((_, against)) = self.hold_attack {
+        if let Some(against) = self.hold_attack {
             // Do not agree to peace or let a prior opening suppress the declaration.
             decisions.retain(|o| order_counterparty(v, o) != Some(against));
             if !v.teams_at_war(v.team, against) {

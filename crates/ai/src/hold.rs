@@ -128,19 +128,22 @@ impl crate::scripted::Planner<'_> {
             } else {
                 continue;
             };
+            let mut candidates = self.ctx.own_units.clone();
+            // Try field units before considering a departure from any city.
+            candidates.sort_by_key(|u| self.ctx.own_cities.iter().any(|c| c.pos == u.pos));
             for city in v.cities.iter().filter(|c| {
                 c.visible
                     && !c.owner.is_barbarian()
                     && v.team_of(c.owner) == h.team
                     && self.hold_city_points(c) > h.margin()
             }) {
-                for &u in &self.ctx.own_units {
+                for &u in &candidates {
                     if !u.military
                         || !data::attacks_in_melee(u.kind)
                         || u.occupation_lock.is_some()
                         || self.has_acted(u.id)
                         || self.hold_attack_reserved(u)
-                        || self.last_garrison_under_attack(u)
+                        || self.needed_garrison(attack, u)
                         || u.pos.distance(city.pos) > u.max_moves
                     {
                         continue;
@@ -167,19 +170,51 @@ impl crate::scripted::Planner<'_> {
                             stop_on_block: false,
                         },
                     );
+                    // Do not recall a garrison to another front and give the point back.
+                    for &guard in &candidates {
+                        if guard.id != unit
+                            && guard.military
+                            && !self.has_acted(guard.id)
+                            && (self.needed_garrison(attack, guard)
+                                || self
+                                    .ctx
+                                    .own_cities
+                                    .iter()
+                                    .any(|c| c.is_capital && c.pos == guard.pos))
+                        {
+                            self.unit_order(guard.id, Order::SkipUnit { unit: guard.id });
+                            self.allocation.protected_units.insert(guard.id);
+                        }
+                    }
+                    self.allocation.protected_units.insert(unit);
                     // The automatic defense roster can include spare attackers.
                     // Release it from that roster so defensive search cannot recall it.
                     if let Some(op) = self.campaigns.operation.as_mut()
                         && op.auto
                     {
-                        op.roster.retain(|id| *id != unit);
+                        op.roster
+                            .retain(|id| !self.allocation.protected_units.contains(id));
                     }
-                    self.allocation.protected_units.insert(unit);
-                    self.hold_attack = Some((unit, h.team));
+                    self.hold_attack = Some(h.team);
                     return;
                 }
             }
         }
+    }
+
+    fn needed_garrison(&self, view: &PlayerView, u: &UnitView) -> bool {
+        let Some(city) = self.ctx.own_cities.iter().find(|c| c.pos == u.pos) else {
+            return false;
+        };
+        if self.last_garrison_under_attack(u) {
+            return true;
+        }
+        let mut empty = view.clone();
+        empty.units.retain(|other| other.id != u.id);
+        let attacks = crate::purchase_defense::city_attacks(&empty, city, &|e, pos| {
+            crate::purchase_defense::can_arrive(&empty, e, pos)
+        });
+        crate::purchase_defense::city_risk_with(&empty, city, None, &attacks).falls
     }
 
     /// An automatic defense can spare a field unit if the garrison holds without it
