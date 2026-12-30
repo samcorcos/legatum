@@ -5,7 +5,8 @@
 - One filter does it, where a planning brain receives its view: `crates/core/src/view/unmet.rs::hide_unmet`. It covers AI seats, search rollouts, deal quotes, stand-ins for absent players and the in-game advisor. It uses the same contact rule as the screens (`app/src/empires.ts::unmetTeam`).
 - It hides the empire's people, Gold, army, economy, Science, era, number of cities, missions, great deeds and AI level, and its wars and treaties with others (the Relations table hides those until you have met both sides).
 - Each hidden number becomes the average of the empires the seat knows, its own included. A blank army would read as "defenceless". The guess uses only facts the seat may see.
-- A treaty forecast or a coalition's member list that would bring in an empire the seat has not met says only that there is one, as the screens do ("an unknown empire"). The view names one of the living unmet empires, the one with the fewest VP first, whichever it really is.
+- A treaty forecast or a coalition's member list that would bring in an empire the seat has not met says only that there is one, as the screens do ("an unknown empire"). The view names one of the living unmet empires, the one with the fewest VP first, whichever it really is. The same goes for the founder or former owner of someone else's city, and for the first empire into an era.
+- Byzantium is quoted no price for a city of an unmet empire, as the Buy city button does not appear there. A quote names the owner and counts guards out of sight.
 - It may not offer a treaty to an unmet empire or declare War on one, as the Diplomacy panel lists none. The exception is the coalition's target, which the screens offer War on. A refusal for one seat only would show that it is an ally's ally.
 - Hard still prepares for an early rush. It guards its capital when the chance that an unmet empire plays a rush-capable people reaches `rush_prior_percent`. A player can work out the same chance.
 - Search draws the peoples of unmet empires at random for each sampled world.
@@ -13,6 +14,6 @@
 
 **Why:** Principle 2 of the AI empires charter: the AI "may use only what a player in its seat could see on screen, including about empires it has not met". Before this, Hard knew from turn 1 whether Sparta was in the game.
 
-**Not covered:** the view sent to an online guest's browser still holds these facts, although the screens hide them (#4185).
+**Not covered:** cities, units and land in sight still carry their owner's seat number, so the AI can tell two unmet empires apart where the screens paint both grey. And the view sent to an online guest's browser still holds these facts, although the screens hide them (#4185).
 
 Issue: #4157.

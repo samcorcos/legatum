@@ -8,7 +8,7 @@
 //! Each hidden number is therefore a guess any player could make: the average of the empires this seat knows,
 //! its own included. The guess is computed only from facts the seat may see.
 
-use super::{PlayerPublic, PlayerView, TileView};
+use super::{CityView, PlayerPublic, PlayerView, TileView, UnitView};
 use crate::diplomacy::{NewWar, RelationState};
 use crate::{AiDifficulty, Faction, Order, PlayerId, TeamId};
 
@@ -68,6 +68,21 @@ pub fn hide_unmet(view: &mut PlayerView) {
         *p = guess.stand_in(p, seen);
     }
     let of_unmet = |p: PlayerId| unmet.contains(&p);
+    // Where a screen says "an unknown empire", the same seat stands for each of them: the first of the living with
+    // the fewest VP. A city's founder never becomes its owner that way.
+    let mut seats: Vec<(bool, u32, PlayerId)> = (view.players.iter())
+        .filter(|p| of_unmet(p.id))
+        .map(|p| (!p.alive, p.vp, p.id))
+        .collect();
+    seats.sort_unstable();
+    let unnamed = |p: PlayerId, but: Option<PlayerId>| {
+        let mut others = seats.iter().map(|(_, _, id)| *id);
+        if of_unmet(p) {
+            others.find(|id| Some(*id) != but).unwrap_or(p)
+        } else {
+            p
+        }
+    };
 
     // The Relations table shows a pair only once both are met; our own relations stay.
     let me = view.team;
@@ -178,10 +193,39 @@ pub fn hide_unmet(view: &mut PlayerView) {
     view.royal_tombs.retain(|g| !secret(g.of, g.holder));
     view.tomb_sites.retain(|g| !secret(g.of, g.holder));
     view.byzantine_capitals.retain(|b| !of_unmet(b.player));
+    let cities_of_unmet: Vec<crate::CityId> = (view.cities.iter())
+        .filter(|c| of_unmet(c.owner))
+        .map(|c| c.id)
+        .collect();
     // Explored land and an ally's borrowed sight show cities of empires we have not met. What marks one people's
     // work there stays hidden; Great Works anyone may build are public.
-    if view.cities.iter().any(|c| of_unmet(c.owner)) {
-        for c in view.cities.iter_mut().filter(|c| of_unmet(c.owner)) {
+    // An empire that founded, lost or first held a city of someone else stays unnamed there.
+    let once = |c: &CityView| [c.founder, c.original_capital_of, c.occupied_from];
+    let named = |c: &CityView| {
+        of_unmet(c.owner)
+            || once(c)
+                .iter()
+                .flatten()
+                .any(|p| *p != c.owner && of_unmet(*p))
+    };
+    if view.cities.iter().any(named) {
+        for c in view.cities.iter_mut().filter(|c| named(c)) {
+            let owner = c.owner;
+            for p in [
+                &mut c.founder,
+                &mut c.original_capital_of,
+                &mut c.occupied_from,
+            ]
+            .into_iter()
+            .flatten()
+            .filter(|p| **p != owner)
+            {
+                *p = unnamed(*p, Some(owner));
+            }
+            if !of_unmet(owner) {
+                continue;
+            }
+            c.greece_captive_tech = false;
             c.capture_bounty = None;
             c.walls_building |= c.constantinople_walls_stage > 0;
             c.constantinople_walls = false;
@@ -190,6 +234,22 @@ pub fn hide_unmet(view: &mut PlayerView) {
                 .take_if(|site| !crate::data::is_great_work(site.building));
         }
     }
+    let locked = |u: &UnitView| u.occupation_lock.is_some_and(of_unmet);
+    if view.units.iter().any(locked) {
+        for u in view.units.iter_mut().filter(|u| locked(u)) {
+            u.occupation_lock = u.occupation_lock.map(|p| unnamed(p, Some(u.owner)));
+        }
+    }
+    if (view.research.era_firsts.iter()).any(|(_, p)| of_unmet(*p)) {
+        for (_, p) in &mut view.research.era_firsts {
+            *p = unnamed(*p, None);
+        }
+    }
+    // Our own price for its city is refused by name and counts guards we can't see (`app/src/buyCity.ts::myCityBuy`).
+    // What another empire we know would pay is public.
+    let buyer = view.me;
+    view.city_buys
+        .retain(|b| b.buyer != buyer || !(cities_of_unmet.contains(&b.city)));
     let station = |t: &TileView| {
         t.landmark.as_ref().is_some_and(|l| {
             !crate::data::is_great_work(l.building)

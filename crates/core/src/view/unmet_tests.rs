@@ -444,3 +444,88 @@ fn an_unmet_empire_can_be_attacked_only_as_the_coalition_target() {
     crate::missions::fixture::score(&mut s, UNMET, 4);
     assert_eq!(open(&s), [TeamId(1), TeamId(2)].into());
 }
+
+/// `coalition` without the coalition, with our Scout in sight of the first city of `seen`.
+fn in_sight_of(seen: PlayerId) -> GameState {
+    let mut s = coalition(28, &[], None);
+    s.diplomacy.as_mut().unwrap().pact = None;
+    let pos = s.cities.values().find(|c| c.owner == seen).unwrap().pos;
+    let beside = pos.neighbors()[0];
+    crate::game::spawn_unit(&mut s, ME, crate::UnitKind::Scout, beside);
+    crate::visibility::update_explored(&mut s);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.contacts = Some(Default::default());
+    d.meet(TeamId(0), TeamId(1));
+    s
+}
+
+#[test]
+fn the_past_of_a_city_does_not_say_which_unmet_empire_it_was() {
+    let with = |x: u8| {
+        let mut s = in_sight_of(MET);
+        let x = PlayerId(x);
+        let c = (s.cities.values_mut()).find(|c| c.owner == MET).unwrap();
+        c.founder = x;
+        c.occupied_from = Some(x);
+        s.setup.rule_experiments.limited_wars = true;
+        set_state(&mut s, 1, x.0, RelationState::War);
+        s.era_firsts.insert(1, x);
+        s
+    };
+    let (a, b) = (with(3), with(4));
+    let past = |v: &PlayerView| {
+        let c = v.cities.iter().find(|c| c.owner == MET).unwrap();
+        let lock = (v.units.iter()).find_map(|u| u.occupation_lock);
+        (
+            c.founder,
+            c.occupied_from,
+            lock,
+            v.research.era_firsts.clone(),
+        )
+    };
+    let (seen_a, seen_b) = (past(&player_view(&a, ME)), past(&player_view(&b, ME)));
+    assert_ne!(seen_a.0, seen_b.0, "the founder");
+    assert_ne!(seen_a.1, seen_b.1, "the owner it was taken from");
+    assert_ne!(
+        seen_a.2, seen_b.2,
+        "the enemy its garrison is locked against"
+    );
+    assert_ne!(seen_a.3, seen_b.3, "the first into an era");
+    for (a, b) in brain_views(&a).iter().zip(&brain_views(&b)) {
+        assert_eq!(past(a), past(b));
+        assert!(
+            past(a).0.is_some_and(|p| p != MET),
+            "someone else founded it"
+        );
+        assert_eq!(a.cities, b.cities);
+        assert_eq!(a, b);
+    }
+}
+
+#[test]
+fn a_byzantine_brain_gets_no_price_for_the_city_of_an_unmet_empire() {
+    let mut s = in_sight_of(UNMET);
+    s.player_mut(ME).faction = Faction::Byzantium;
+    let quotes = |v: &PlayerView| {
+        let city = v.cities.iter().find(|c| c.owner == UNMET).unwrap().id;
+        let own = v
+            .city_buys
+            .iter()
+            .filter(|b| b.city == city && b.buyer == ME);
+        own.cloned().collect::<Vec<_>>()
+    };
+    let mut renamed = s.clone();
+    renamed.player_mut(UNMET).name = "Someone".into();
+    let raw = quotes(&player_view(&s, ME));
+    assert_eq!(raw.len(), 1);
+    assert_ne!(
+        raw,
+        quotes(&player_view(&renamed, ME)),
+        "the name it guards"
+    );
+    assert_eq!(brain_views(&s), brain_views(&renamed));
+    assert!(brain_views(&s).iter().all(|v| quotes(v).is_empty()));
+    // Met empires' prices stay.
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    assert!(brain_views(&s).iter().all(|v| quotes(v).len() == 1));
+}
