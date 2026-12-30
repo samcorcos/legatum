@@ -110,13 +110,13 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
   return <div className="rv-coalition" data-testid="coalition-strip" role="group" aria-label={`Against ${people}`}>
     <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
-    {!declared && (!pactText || (others.length > 0 && pact?.launched === undefined)) && <p className="rv-coalition-line muted">{atWar}</p>}
+    {!declared && (!pactText || (others.length > 0 && pact?.launched === undefined)) && <p className="rv-coalition-line muted rv-coalition-wars">{atWar}</p>}
     {pactText && <p className="rv-coalition-line muted" data-testid="coalition-pact">
       {pact?.parts?.length ? <Tip placement="left" className="rv-coalition-tip" content={<PactBreakdown view={view} pact={pact} />}>{pactText}</Tip> : pactText}
       {!view.finished && member && !pledge && pact?.launched === undefined && <> <button className="link" data-testid="leave-coalition" onClick={() => setPledge(false)}>Leave</button></>}
     </p>}
-    {!view.finished && joinBlocked && <p className="rv-coalition-line muted" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
-    {blocked && !view.finished && <p className="rv-coalition-line muted" data-testid="rival-declare-blocked"><Amounts text={declareBlockedLine(people, blocked)} /></p>}
+    {!view.finished && joinBlocked && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
+    {blocked && !view.finished && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="rival-declare-blocked"><Amounts text={declareBlockedLine(people, blocked)} /></p>}
     {!view.finished && declared && <>
       <QueuedDiplomacyLine name={`War on ${withThe(empireTitle(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
         {warStarts}

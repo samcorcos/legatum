@@ -323,12 +323,25 @@
     & .vhc-reset { grid-column: 3; margin-top: 0; }
   }
 }
-/* Beside a city alert and a coalition card, the missions fold to their heading and See all, so the race above is whole (#4234). */
-@media (max-height: 840px) {
-  .right-sidebar:has(.siege-alerts) .sidebar-scroll:has(> :is(.lr-coalition-card, .rv-coalition-against)) { gap: 4px; }
+/* Beside a city alert and a coalition card, the missions take less height and keep every control: a mission that can
+   begin shares the heading's line, and one under way is a line of its own. The coalition card leaves out why you can't
+   act now and, with two teams holding, who is at War: the race table (▾) has the whole card (#4234). */
+@media (max-height: 860px) {
+  .right-sidebar:has(.siege-alerts) .sidebar-scroll > .lr-coalition-card .rv-coalition-blocked,
+  .right-sidebar:has(.siege-alerts) .sidebar-scroll:has(.vhc-hold + .vhc-hold) > .lr-coalition-card .rv-coalition-wars { display: none; }
   .right-sidebar:has(.siege-alerts) .sidebar-scroll > .lr-coalition-card > .rv-coalition { padding-block: 4px 5px; }
-  .right-sidebar:has(.siege-alerts) .sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against) ~ .ms-side { padding-block: 2px; }
-  .right-sidebar:has(.siege-alerts) .sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against) ~ .ms-side > header ~ * { display: none; }
+  .right-sidebar:has(.siege-alerts) .sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against) ~ .ms-side {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 3px 10px; padding-block: 3px;
+    & > * { grid-column: 1 / -1; margin: 0; }
+    & > header { display: contents; }
+    & > header > .link { grid-area: 1 / 3; }
+    & > :is(.ms-side-ready, p) { grid-area: 1 / 2; }
+    & > .ms-side-ready { padding: 3px 6px; }
+    & > .ms-side-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 2px 6px; }
+    & .ms-side-name { flex: 1 1 auto; }
+    & > .ms-side-row > :not(.ms-side-name, small) { display: none; }
+    & > .sidebar-goal-action.goal-chip { width: auto; padding: 0 0 0 6px; }
+  }
 }
 
 /* ...and with a city alert below them, up to 1080px while there is a second city alert: it needs the room (#2462). */
