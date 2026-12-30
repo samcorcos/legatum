@@ -15,7 +15,12 @@
 .rivals .rv-row::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 5px; width: 3px; background: var(--oi, var(--rule-2)); }
 .rivals .rv-row.mine { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--gilt, var(--rule-2)); }
 .rivals .rv-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.rivals .rv-crests { display: flex; flex: none; }
+.rivals .rv-crests { position: relative; display: flex; flex: none; }
+/* Not fought a rival yet, so it cannot win: a lock on the portrait, explained once under the table. */
+.rivals .rv-crests > .rv-lock { position: absolute; right: -3px; bottom: -3px; margin: 0; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--rule-2); }
+.rivals .rv-no-fight, .race-fight { display: flex; align-items: center; gap: 5px; font: 500 12px/1.3 var(--sans); color: var(--ink-2); }
+.rivals .rv-no-fight { padding: 6px 7px 2px; }
+.race-fight { margin: 0; padding: 6px 10px; }
 .rivals .rv-crests > * + * { margin-left: -6px; }
 .rivals .rv-more { position: relative; width: 22px; height: 22px; border-radius: 50%; background: var(--panel-3); box-shadow: 0 0 0 1.5px var(--panel); display: grid; place-items: center; font: 700 10px var(--sans); color: var(--ink); font-variant-numeric: lining-nums; }
 .rivals .rv-unknown { width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed var(--rule-2); display: grid; place-items: center; font: 700 14px var(--display); color: var(--muted); }

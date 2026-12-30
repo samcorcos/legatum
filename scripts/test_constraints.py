@@ -49,6 +49,45 @@ class BeforeFinalPush(unittest.TestCase):
         self.assertEqual(c.before_final_push(at(0), at(11), pr), {"draft": 1, "after_fail": 0, "merge_push": 6, "other_push": 4})
 
 
+class Rework(unittest.TestCase):
+    def test_repeated_reviews_are_counted(self):
+        a, b, d = "a" * 40, "b" * 40, "d" * 40
+        say = lambda hour, sha, *lines: (hour, f"Legatum review: chatgpt at {sha}\n" + "\n".join(lines) + "\n\nText.", "samcorcos")
+        failed_once = pushes([(0, 1)], comments=[say(3, b, "peer: PASS"), say(1, a, "peer: FAIL"), say(2, a, "legatum-docs-reviewer: PASS")])
+        approved_twice = pushes([(0, 1)], comments=[say(1, a, "peer: PASS"), say(2, b, "legatum-ui-reviewer: PASS"), say(3, d, "peer: PASS")])
+        # A second reviewer's FAIL on the same commit means it was not approved.
+        disputed = pushes([(0, 1)], comments=[say(1, a, "peer: PASS"), say(2, a, "legatum-ui-reviewer: FAIL"), say(3, b, "peer: PASS")])
+        not_reviewed = pushes([(0, 1)], comments=[(1, "Looks good", "samcorcos")])
+        self.assertEqual(c.rework([failed_once, approved_twice, disputed, not_reviewed]),
+                         {"reviewed": 3, "first_failed": 2, "commits_reviewed": 7, "passed_then_replaced": 1})
+
+    def test_any_fail_on_a_commit_counts_whatever_came_after(self):
+        a, b = "a" * 40, "b" * 40
+        say = lambda hour, sha, verdict: (hour, f"Legatum review: chatgpt at {sha}\npeer: {verdict}\n\nText.", "samcorcos")
+        for first, second in (("FAIL", "PASS"), ("PASS", "FAIL")):
+            pr = pushes([(0, 1)], comments=[say(1, a, first), say(2, a, second), say(3, b, "PASS")])
+            got = c.rework([pr])
+            self.assertEqual((got["first_failed"], got["passed_then_replaced"]), (1, 0), (first, second))
+        pr = pushes([(0, 1)], comments=[say(1, a, "PASS"), say(2, b, "FAIL")])
+        self.assertEqual((c.rework([pr])["first_failed"], c.rework([pr])["passed_then_replaced"]), (0, 1))
+
+    def test_reviews_older_than_the_last_100_comments_are_read(self):
+        def verdict(sha, v):
+            return f"Legatum review: chatgpt at {sha}\npeer: {v}\n\nText."
+        bodies = [verdict("a" * 40, "FAIL"), *["Text"] * 99, verdict("b" * 40, "PASS")]
+        rest = [{"created_at": iso(i), "body": x, "user": {"login": "samcorcos"}} for i, x in enumerate(bodies)]
+        recent = [{"createdAt": r["created_at"], "body": r["body"], "author": r["user"]} for r in rest[-100:]]
+        def gh(path, *args):
+            if path == "graphql":
+                pr = {"number": 7, "comments": {"totalCount": 101, "nodes": recent}}
+                return {"data": {"search": {"nodes": [pr], "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
+            page = int(path.rsplit("=", 1)[1])
+            return rest[100 * (page - 1):100 * page]
+        with unittest.mock.patch.object(c, "gh", gh):
+            got = c.rework(c.merged_prs(at(0)))
+        self.assertEqual((got["first_failed"], got["commits_reviewed"]), (1, 2))
+
+
 class Stages(unittest.TestCase):
     def test_waiting_on_ci_after_approval(self):
         s = c.stages(at(0), at(1), at(3), at(2), at(4), pushes([(1, 1)]), at(4.5))
@@ -113,7 +152,60 @@ class Readings(unittest.TestCase):
 
     def test_jobs_that_never_ran_do_not_count(self):
         job = {"conclusion": "success", "created_at": iso(0), "started_at": iso(1), "completed_at": iso(3)}
-        self.assertEqual(c.job_times([job, {**job, "conclusion": "skipped"}, {**job, "completed_at": None}]), [(60, 120)])
+        self.assertEqual(c.job_times([job, {**job, "conclusion": "skipped"}, {**job, "completed_at": None}]), [(60, 120, False)])
+        self.assertEqual(c.job_times([{**job, "labels": ["macos-26"]}]), [(60, 120, True)])
+
+    def ci_run(self, number, *conclusions, status="COMPLETED", workflow="CI"):
+        """One CI run; `conclusions` are its ci-ok checks, oldest first."""
+        return {"status": status, "workflowRun": {"runNumber": number, "workflow": {"name": workflow}},
+                "checkRuns": {"nodes": [{"databaseId": i, "conclusion": x} for i, x in enumerate(conclusions)]}}
+
+    def open_pr(self, number, mergeable="MERGEABLE", ci=None, review="SUCCESS", draft=False, ready=None):
+        status = review and {"context": {"state": review}}
+        return {"number": number, "isDraft": draft, "createdAt": iso(0), "mergeable": mergeable,
+                "timelineItems": {"nodes": [{"createdAt": iso(ready)}] if ready else []},
+                "commits": {"nodes": [{"commit": {"status": status, "checkSuites": {
+                    "nodes": [self.ci_run(1, "SUCCESS")] if ci is None else ci}}}]}}
+
+    def read_open(self, *pages):
+        """Run open_prs() against these pages of pull requests."""
+        def gh(*args):
+            n = next((int(a[6:]) for a in args if a.startswith("after=")), 0)
+            return {"data": {"repository": {"pullRequests": {"nodes": pages[n], "pageInfo": {
+                "hasNextPage": n + 1 < len(pages), "endCursor": str(n + 1)}}}}}
+        with unittest.mock.patch.object(c, "gh", gh), unittest.mock.patch.object(c.time, "sleep") as self.slept:
+            return c.open_prs(at(8))
+
+    def test_open_pull_requests_are_sorted_by_what_holds_them(self):
+        pr = self.open_pr
+        no_context = pr(8)
+        no_context["commits"]["nodes"][0]["commit"]["status"] = {"context": None}
+        got = self.read_open([pr(1), pr(2, "CONFLICTING"), pr(3, ci=[]), pr(4, review="FAILURE"),
+                              pr(5, "UNKNOWN", draft=True), pr(6, ready=7), pr(7, review=None), no_context, pr(9, review="PENDING")])
+        self.assertEqual(got, {"ready": 8, "conflict": [2], "conflict_unknown": [], "approved_and_green": [1, 6],
+                               "age_h_p50": 8, "age_h_p90": 8})
+        self.slept.assert_not_called()  # an undecided draft is no reason to ask again
+
+    def test_unknown_conflicts_are_reported_not_called_ready(self):
+        got = self.read_open([self.open_pr(1, "UNKNOWN"), self.open_pr(2)])
+        self.assertEqual((got["conflict_unknown"], got["approved_and_green"]), ([1], [2]))
+        self.slept.assert_called_once()
+
+    def test_every_page_is_read(self):
+        self.assertEqual(self.read_open([self.open_pr(1)], [self.open_pr(2)])["approved_and_green"], [1, 2])
+
+    def test_only_the_newest_ci_attempt_counts(self):
+        run = self.ci_run
+        for name, suites, want in [
+                ("failure after success", [run(2, "FAILURE"), run(1, "SUCCESS")], False),
+                ("new run not finished", [run(1, "SUCCESS"), run(2, status="QUEUED")], False),
+                ("rerun not finished", [run(1, "SUCCESS", status="IN_PROGRESS")], False),
+                ("rerun passed", [run(1, "FAILURE", "SUCCESS")], True),
+                ("rerun failed", [run(1, "SUCCESS", "FAILURE")], False),
+                ("new run passed", [run(2, "SUCCESS"), run(1, "FAILURE")], True),
+                ("other workflow", [run(9, "SUCCESS", workflow="Peer review")], False),
+                ("no workflow", [{"status": "QUEUED", "workflowRun": None, "checkRuns": {"nodes": []}}], False)]:
+            self.assertEqual(c.ci_green({"checkSuites": {"nodes": suites}}), want, name)
 
     def test_day_old_row_must_be_near_a_day_old(self):
         rows = [{"at": iso(0)}, {"at": iso(20)}]

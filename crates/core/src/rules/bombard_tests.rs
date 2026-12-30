@@ -702,7 +702,6 @@ fn pooled_strikes_destroy_the_city_before_it_can_go_home() {
     };
     for pop in [2, 3] {
         let (mut s, id, at, _, planes) = guarded(pop, 1, 2);
-        s.setup.rule_experiments.limited_wars = true;
         s.cities.get_mut(&id).unwrap().occupied_from = Some(PlayerId(0));
         let v = crate::player_view(&s, PlayerId(0));
         let strike = forecast_air_strike(&v, planes[0], at).unwrap();

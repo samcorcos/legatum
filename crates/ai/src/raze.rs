@@ -10,7 +10,7 @@
 //! population x 10 Gold and denies that recapture. Celtic sacks are a capture rule, not this
 //! order, and stay as they are.
 //!
-//! In limited wars a captured city is only occupied, and `raze_occupied` judges it instead: by
+//! A captured city is only occupied until Peace, and `raze_occupied` judges it instead: by
 //! what the Peace the AI plans would leave it (`settlement.rs`), not by who holds it today.
 use crate::analysis::defense_power;
 use crate::purchase_defense::purchased_defender;
@@ -103,8 +103,6 @@ impl Planner<'_> {
             return false;
         };
         let v = self.view();
-        let no_gold =
-            legatum_core::data::no_gold_rules(v.rule_experiments.faction_rules_off, self.faction);
         let horizon = (self.turns_remaining().min(HORIZON) - detail.resistance.max(0)).max(0);
         let (base, output) = self.captured_output(city, horizon);
         // Decadence: the city's output raises our Power, our lead over the mean and the rate
@@ -143,7 +141,7 @@ impl Planner<'_> {
         let risk = self.defense_risk(city, None);
         let fall = fall_chance(&risk, pressure, defense);
         // Gradual razing removes 1 pop/turn AFTER combat & ownership transfers, paying
-        // RAZE_GOLD_PER_POP per pop removed (0 for no-Gold empires). A same-turn capture
+        // RAZE_GOLD_PER_POP per pop removed (Food for the Inca). A same-turn capture
         // (`risk.falls`) clears `razing` and cancels this turn's tick and Gold payout, so
         // razing gains nothing when recapture happens first.
         if risk.falls {
@@ -160,11 +158,8 @@ impl Planner<'_> {
         } else {
             turns_to_raze
         };
-        let loot = if no_gold {
-            0
-        } else {
-            expected_ticks.saturating_mul(legatum_core::data::RAZE_GOLD_PER_POP)
-        };
+        // The Inca receive the same amount in Food.
+        let loot = expected_ticks.saturating_mul(legatum_core::data::RAZE_GOLD_PER_POP);
         let regain = if detail.former_owner.is_some() {
             (output + site_vp) * RIVAL_WEIGHT / 100
         } else {
@@ -258,13 +253,8 @@ impl Planner<'_> {
         };
         // It can still be lost before the last tick.
         let done = if turns > 1 { 100 - fall } else { 100 };
-        let no_gold =
-            legatum_core::data::no_gold_rules(v.rule_experiments.faction_rules_off, self.faction);
-        let loot = if no_gold {
-            0
-        } else {
-            turns * legatum_core::data::RAZE_GOLD_PER_POP
-        };
+        // The Inca receive the same amount in Food.
+        let loot = turns * legatum_core::data::RAZE_GOLD_PER_POP;
         let army: i32 = (self.ctx.own_units.iter())
             .filter(|u| u.pos == city.pos && u.occupation_lock.is_some())
             .map(|u| legatum_core::data::unit_stats(u.kind).cost)
@@ -383,6 +373,8 @@ mod tests {
         assert!(!razes(&v));
         // Nothing left to earn from it: the Gold wins.
         v.turn_limit = Some(v.turn);
+        assert!(razes(&v));
+        v.players.iter_mut().find(|p| p.id == v.me).unwrap().faction = legatum_core::Faction::Inca;
         assert!(razes(&v));
     }
 

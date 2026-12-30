@@ -2328,6 +2328,7 @@ mod tests {
         let city = legatum_core::CityId(1);
         let (a, b) = (PlayerId(0), PlayerId(2));
         let take = Event::CityCaptured {
+            food: None,
             city,
             from: b,
             to: a,
@@ -2537,6 +2538,7 @@ mod tests {
         collector.observe_event(
             2,
             &Event::CityCaptured {
+                food: None,
                 city: CityId(0),
                 from: PlayerId(0),
                 to: PlayerId(1),

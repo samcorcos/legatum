@@ -422,6 +422,7 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
     let row = i32(floor(p.y/DOWN));
     var out: Grounds;
     var all_ = 0.;
+    var raised_ = 0.;
     for (var r = row; r <= row+1; r++) {
         let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
         for (var c = col; c <= col+1; c++) {
@@ -429,20 +430,26 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
             let ground = hex.y&255u;
             if ground > 3u { continue; }
             let d = distance(p,middle(vec2(c,r)));
-            let k = exp(-.0055*d*d)+1e-9;
+            // They melt into each other over a third of a hex, so that a desert or a snowfield does not trace its hexes. Any
+            // wider, and the hexes this loop leaves out would be missed.
+            let k = exp(-.0013*d*d)+1e-9;
             out.biome[ground] += k;
             out.wood += k*f32((hex.z&3u) == WOOD);
-            out.hills += k*f32((hex.z&3u) == HILLS);
-            out.peaks += k*f32((hex.z&3u) == PEAKS);
             all_ += k;
+            // Hills and mountains keep to their own hexes. Spread as wide, a hill loses the dark round its foot, and looks
+            // like a pit.
+            let own = exp(-.0055*d*d)+1e-9;
+            out.hills += own*f32((hex.z&3u) == HILLS);
+            out.peaks += own*f32((hex.z&3u) == PEAKS);
+            raised_ += own;
         }
     }
     let w = pow(out.biome/max(all_,1e-9),vec4(1.4));
     // A spit of land in the sea, with no known land near it, is dry plains. Without a ground it would be black.
     out.biome = select(w/max(dot(w,vec4(1.)),1e-9),vec4(1.,0.,0.,0.),all_ == 0.);
     out.wood = smoothstep(.35,.75,out.wood/max(all_,1e-9));
-    out.hills /= max(all_,1e-9);
-    out.peaks /= max(all_,1e-9);
+    out.hills /= max(raised_,1e-9);
+    out.peaks /= max(raised_,1e-9);
     return out;
 }
 fn double(a: vec2f) -> vec2f { return vec2(a.x*a.x-a.y*a.y,2.*a.x*a.y); }
@@ -838,8 +845,8 @@ fn painted(p: vec2f, scale: f32) -> Painted {
             water *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a);
         }
     }
-    // The line round each hex. Plain water shows it more than land does, so it is fainter there.
-    base *= 1.-mix(.21,.10,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
+    // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
+    base *= 1.-mix(.15,.10,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     // Fog changes within a texel, from the nearest hex to the next.
     let known = max(base,vec3(.0005));
     let past = washed(known)*(1.-.24*hatched(p,scale));

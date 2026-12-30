@@ -49,7 +49,7 @@ pub enum Order {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         resources: Vec<crate::diplomacy::ResourceTerm>,
     },
-    /// Limited wars (Beta, `limited_wars`): offer Peace with city terms, in the Peace slot. The
+    /// Offer Peace with city terms, in the Peace slot. The
     /// listed cities change legal owner: an occupied one stays with its occupier, any other goes to
     /// the proposer. Every other occupied city between the two teams goes home.
     ProposeSettlement {
@@ -137,7 +137,7 @@ pub enum Order {
     },
     /// Toggle voluntary razing on or off for a captured city. While enabled, the city pauses
     /// growth and loses 1 population each turn after combat and ownership changes, paying 10 Gold
-    /// per population removed (0 for no-Gold empires) and destroying the city at 0 population.
+    /// per population removed (the same amount of Food for the Inca) and destroying the city at 0 population.
     Raze {
         city: CityId,
         #[serde(default = "crate::orders::default_true")]

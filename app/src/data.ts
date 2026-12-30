@@ -832,7 +832,7 @@ export function availableToPlayer(faction: Faction, item: ProductionItem, indust
 
 /** The building families named in effect lines. Only the Workshop family changes with the faction: Germany's Forge is the Ruhr Foundry. */
 const FAMILY_NAMES: Record<string, string> = {
-  Granary: 'Granary and Mill', Library: 'Library, University and Research Lab', Market: 'Market and Bank',
+  Granary: 'Granary and Mill', Library: 'Library, University and Research Lab', Market: 'Market and Bank', Bank: 'Bank and Stock Exchange',
   University: 'University and Research Lab',
 };
 export const familyNames = (faction: Faction | undefined, family: string): string =>
@@ -840,7 +840,7 @@ export const familyNames = (faction: Faction | undefined, family: string): strin
 /** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
 const factionEffectLabel = (faction: Faction, label: string): string => {
   const text = label
-    .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
+    .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|Bank|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
     .replace(/^Every city claims its best available ring-2 tile$/, 'Each city claims its best tile 2 tiles out');
   return faction === 'Mongols'
     ? text.replace(/^Horsemen can upgrade to Cataphracts$/, 'Horsemen can upgrade to Keshigs').replace(/^Cataphracts can upgrade to (.+)$/, 'Keshigs can upgrade to $1 and lose the bow')
@@ -899,6 +899,14 @@ export function itemCardText(item: ProductionItem, faction?: Faction, industry =
 /** The Nile cancels Production at the city level, after the raw building stats are applied. */
 export function nileWonder(faction: Faction | undefined, building: BuildingKind): boolean {
   return faction === 'Egypt' && isGreatWork(building) && isProductionBuilding(building);
+}
+
+/** Use the current owner’s yields for both the short build card and its description. */
+function buildingGoldText(faction: Faction | undefined, building: BuildingKind, text: string): string {
+  if (faction === 'Egypt' && (building === 'Market' || building === 'Bank')) {
+    return text.replace(/^\+\d+ Gold/, `+${buildingStatsFor(faction, building).yields.gold} Gold`);
+  }
+  return goldAsFood(faction, building, text);
 }
 
 /** Mit'a (core `data::building_stats_for_rules`): a building whose Gold the Inca get as Food says Food. The text is the
@@ -965,7 +973,7 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
   const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
   if (item.kind === 'Unit') return UNIT_STATS[item.unit].summary;
-  if (item.kind === 'Building' || item.kind === 'Wonder') return goldAsFood(faction, item.building, BUILDING_STATS[item.building].summary);
+  if (item.kind === 'Building' || item.kind === 'Wonder') return buildingGoldText(faction, item.building, BUILDING_STATS[item.building].summary);
   // The Nile: Egypt has no Production, so its Mine is for Copper's Gold and the resource.
   if (item.kind === 'Improvement') return faction === 'Egypt' && item.improvement === 'Mine' ? 'Gives Gold on Copper, and more Iron or Coal a turn' : IMPROVEMENT_SUMMARY[item.improvement];
   return projectCopy(item.project, faction).summary;
@@ -999,7 +1007,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   if (item.kind === 'Building' && BUILDING_STATS[item.building].predecessor) {
     const stats = BUILDING_STATS[item.building];
     const from = itemName({ kind: 'Building', building: stats.predecessor! }, faction);
-    const text = `${stats.blurb}. Upgrades your ${from}.${stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : ''}`;
+    const text = `${buildingGoldText(faction, item.building, stats.blurb)}. Upgrades your ${from}.${stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : ''}`;
     if (faction === 'Germany' && item.building === 'Factory') return `${text} ${GERMANY_FACTORY_NOTE}`;
     return text;
   }
@@ -1011,7 +1019,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   const successor = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === item.building);
   if (successor) {
     const next = BUILDING_STATS[successor];
-    return `${BUILDING_STATS[item.building].blurb}. Upgrades to the ${itemName({ kind: 'Building', building: successor }, faction)}${next.requires ? ` with ${TECH_NAME[next.requires]}` : ''}.`;
+    return `${buildingGoldText(faction, item.building, BUILDING_STATS[item.building].blurb)}. Upgrades to the ${itemName({ kind: 'Building', building: successor }, faction)}${next.requires ? ` with ${TECH_NAME[next.requires]}` : ''}.`;
   }
   return buildingBlurb(faction, item.building);
 }
@@ -1020,7 +1028,7 @@ export function buildingBlurb(faction: Faction | undefined, building: BuildingKi
   if (nileWonder(faction, building)) {
     return `The Nile gives Egypt no Production. Build it for a mission.`;
   }
-  return goldAsFood(faction, building, BUILDING_STATS[building].blurb);
+  return buildingGoldText(faction, building, BUILDING_STATS[building].blurb);
 }
 
 /** What a German Factory leaves standing: the Foundry stays, and the deed still counts it (core `goals::factory_cities` counts the Forge-slot building wherever it stands). */

@@ -129,7 +129,7 @@ function main() {
   const rule = '='.repeat(100);
   const lines = [];
   lines.push('Legatum: licence and third-party notices', '');
-  lines.push("Legatum's own code is source-available under the PolyForm Noncommercial License 1.0.0 (full text and historical MIT notice below) and its original artwork, cinematics, writing and brand are All Rights Reserved: https://github.com/samcorcos/legatum");
+  lines.push("Legatum's own code is public on GitHub under the PolyForm Noncommercial License 1.0.0 (full text and historical MIT notice below) and its original artwork, cinematics, writing and brand are All Rights Reserved: https://github.com/samcorcos/legatum");
   lines.push('Music and sound effects are third-party works under their own licences; their credits are in the game under How to Play, Credits.');
   lines.push('This web build also includes the open-source components listed below, each under its own licence.', '');
   lines.push(rule, 'Legatum — LICENSE (PolyForm-Noncommercial-1.0.0 + historical MIT notice)', rule, '', rootLicence, '');

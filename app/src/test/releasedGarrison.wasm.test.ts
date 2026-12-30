@@ -39,7 +39,10 @@ function captureFixture(): MState {
   // Seat 1's own capital stands far away, so losing Redoubt does not end the game by capitals.
   const home = fromOffset(16, 3);
   const capital: MCity = { ...city, id: 0, name: 'Home', pos: home, hp: 200, originalCapital: true };
-  s.cities.push(capital, { ...city, isCapital: false }); s.nextCityId = 2;
+  // Seat 0 lives while it owns a city of its own.
+  const own = fromOffset(3, 3);
+  s.cities.push(capital, { ...city, isCapital: false }, { ...capital, id: 2, owner: 0, founder: 0, name: 'Bern', pos: own }); s.nextCityId = 3;
+  s.owner[idxOf(s, own)] = 0; s.tileCity[idxOf(s, own)] = 2;
   s.owner[idxOf(s, home)] = 1; s.tileCity[idxOf(s, home)] = capital.id;
   s.owner[idxOf(s, middle)] = 1; s.tileCity[idxOf(s, middle)] = city.id;
   const spearman = spawnUnit(s, 0, 'Spearman', neighbors(middle)[0], false); spearman.goto = middle;
@@ -47,7 +50,7 @@ function captureFixture(): MState {
   return s;
 }
 
-it.skipIf(!available)('wasm: Peace releases a captured city\'s garrison and it asks for orders once', () => {
+it.skipIf(!available)('wasm: a Peace that keeps a captured city releases its garrison and it asks for orders once', () => {
   const s = captureFixture();
   const client = makeCore(); client.load(coreFixture(s));
   client.endTurn({});
@@ -58,8 +61,8 @@ it.skipIf(!available)('wasm: Peace releases a captured city\'s garrison and it a
   expect(held).toMatchObject({ occupation_lock: 1, standing_order: 'Sleep' });
   expect(unitsNeedingOrders(client.view(0), []).some((u) => u.id === held.id)).toBe(false);
 
-  // Seat 0 proposes Peace, seat 1 accepts; the lock lifts at the end of the turn Peace takes hold.
-  client.endTurn({ 0: [{ type: 'ProposeTreaty', to: 1, kind: 'Peace' }] });
+  // Seat 0 offers a Peace that keeps Redoubt, seat 1 accepts; the lock lifts at the end of the turn Peace takes hold.
+  client.endTurn({ 0: [{ type: 'ProposeSettlement', to: 1, cities: [1] }] });
   const proposal = client.view(1).diplomacy!.proposals[0].id;
   let before = client.view(0);
   let turn = client.endTurn({ 1: [{ type: 'RespondToProposal', proposal, accept: true }] });
