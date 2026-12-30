@@ -2,7 +2,6 @@ import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { goalCitiesFixture } from '../../src/test/goalCitiesFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
-import { tileIndex } from '../../src/hex';
 import { spawnUnit } from '../../src/test/fixtureEngine';
 import { dismissCelebrations, loadFixture, selectThing, type GameWindow } from './helpers';
 
@@ -39,10 +38,9 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe('Questio
 
   test('a typed question names the unit that can equip Siege and points at the button', async ({ page }) => {
     test.setTimeout(150_000);
-    // A Spearman beside a city that owns an Iron deposit, with the technologies for both.
+    // A Spearman in a city with enough Iron to equip Siege.
     const state = improvementCity(), home = state.cities[0];
-    const spot = state.tileCity.findIndex((id, i) => id === home.id && i !== tileIndex(home.pos, state.width, state.height));
-    (state.resource ??= state.terrain.map(() => null))[spot] = 'Iron';
+    state.players[0].stock = { Iron: 10 };
     state.players[0].techs = [...new Set([...state.players[0].techs, 'BronzeWorking', 'Masonry', 'Mathematics', 'IronWorking'] as const)];
     spawnUnit(state, 0, 'Spearman', home.pos, false);
     await loadFixture(page, coreFixture(state), state.turn);

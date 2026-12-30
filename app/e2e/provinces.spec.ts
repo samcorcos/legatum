@@ -152,10 +152,11 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.keyboard.press('Escape');
     await expect(cities).toHaveCount(0);
 
-    // An occupied city waits for Peace: no build list and no Raze.
+    // A garrison can raze this captured non-capital during occupation (#4198, #4366).
     await select(page, 'city', fix.taken);
     await expect(page.getByTestId('occupied-city-card')).toBeVisible();
-    await expect(page.getByTestId('city-raze')).toHaveCount(0);
+    await expect(panel.locator('.production-choose-block')).toHaveCount(0);
+    await expect(page.getByTestId('city-raze').getByRole('button', { name: 'Raze city' })).toBeEnabled();
     await shot(page, info, `occupied-${tag}`);
   });
 

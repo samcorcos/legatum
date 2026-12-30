@@ -194,25 +194,31 @@ for (const { name, sizes } of SAVES) {
   }
 }
 
-type Rec = { t: number; exposed: number; level: number; wanted: number; missing: number; chunks: number }[];
+type ZoomFrame = Stats & { zoom: number; exposed: number; level: number; wanted: number };
 
-/** Wheel-zoom `ticks` steps over a settled view and record, every frame, how many visible chunks show only the soft stand-in layer. */
-async function wheelZoom(page: Page, dy: number, ticks: number, gapMs: number, afterMs: number): Promise<{ frames: Rec; endedAt: number }> {
+/** Record the cache through the last paint, including frames after the final wheel event. */
+async function wheelZoom(page: Page, dy: number, ticks: number, gapMs: number): Promise<ZoomFrame[]> {
   await page.evaluate(() => {
-    const w = window as unknown as Win & { __rec: Rec; __t0: number; __on: boolean };
-    w.__rec = []; w.__t0 = performance.now(); w.__on = true;
-    const loop = () => { const st = w.legatumMap.terrain; w.__rec.push({ t: Math.round(performance.now() - w.__t0), exposed: st.exposed, level: st.level, wanted: st.wanted, missing: st.missing, chunks: st.chunks }); if (w.__on) requestAnimationFrame(loop); };
+    const w = window as unknown as Win & { __rec: ZoomFrame[]; __on: boolean };
+    w.__rec = [];
+    w.__on = true;
+    const loop = () => {
+      w.__rec.push({ ...w.legatumMap.terrain, zoom: w.legatumMap.camera.zoom });
+      if (w.__on) requestAnimationFrame(loop);
+    };
     requestAnimationFrame(loop);
   });
   await page.mouse.move(page.viewportSize()!.width / 2, page.viewportSize()!.height / 2);
   for (let i = 0; i < ticks; i++) { await page.mouse.wheel(0, dy); await page.waitForTimeout(gapMs); }
-  const endedAt = await page.evaluate(() => performance.now() - (window as any).__t0);
-  await page.waitForTimeout(afterMs);
-  const frames = await page.evaluate(() => { (window as any).__on = false; return (window as any).__rec as Rec; });
-  return { frames, endedAt };
+  await settle(page);
+  return page.evaluate(() => {
+    const w = window as unknown as Win & { __rec: ZoomFrame[]; __on: boolean };
+    w.__on = false;
+    return w.__rec;
+  });
 }
 
-test('a wheel zoom holds its chunk level until it rests, and the soft stand-in layer clears soon after the camera stops', async ({ page, browserName }: { page: Page; browserName: string }) => {
+test('a wheel zoom holds its chunk level until it rests and clears soft patches within one visible pass', async ({ page, browserName }: { page: Page; browserName: string }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1000, height: 700 });
   await open(page, currentSave(readFileSync(`${dir}p893-zoom-scout-t34.current.legatum`, 'utf8')));
@@ -220,21 +226,25 @@ test('a wheel zoom holds its chunk level until it rests, and the soft stand-in l
 
   // 1. A quick zoom across a level boundary keeps the level in use (no new set of chunks) until the zoom rests.
   await camTo(page, pos, 0.5); await settle(page);
-  const quick = await wheelZoom(page, -120, 2, 30, 1500);
-  const held = quick.frames.filter((f) => f.level !== f.wanted).length;
-  expect(held, 'frames where the held level differed from the wanted one (a zoom across a level boundary must hold)').toBeGreaterThan(0);
-  const last = quick.frames[quick.frames.length - 1];
+  const quick = await wheelZoom(page, -120, 2, 30);
+  expect(quick.some((f) => f.level !== f.wanted), 'a zoom across a level boundary must hold').toBe(true);
+  const last = quick[quick.length - 1];
   expect(last.level, 'the level settles on the wanted one once the zoom rests').toBe(last.wanted);
-  await settle(page);
 
-  // 2. On a slow machine (Safari's WebKit under load; Chromium is slowed to match) a longer zoom in and out
-  // leaves no chunk showing only the soft stand-in layer for more than about 0.6 s (2.5 s at 4x slower) after the camera stops.
+  // The cache paints visible chunks before the surrounding ring. Even on a slow machine,
+  // one screen of chunk renders at the final level must cover every soft patch.
   if (browserName === 'chromium') await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
   for (const dy of [-120, 120]) {
-    const run = await wheelZoom(page, dy, 14, 60, 4500); // records well past the 2.5 s limit, or a stuck patch would just end the recording
-    const lastBad = Math.max(-1, ...run.frames.filter((f) => f.exposed > 0).map((f) => f.t));
-    expect(lastBad - run.endedAt, `ms after the zoom ${dy < 0 ? 'in' : 'out'} stopped that a chunk still showed only the soft stand-in (rate 4x slower)`).toBeLessThanOrEqual(2500);
-    await settle(page);
+    const frames = await wheelZoom(page, dy, 14, 60);
+    const end = frames[frames.length - 1];
+    expect(end.zoom).not.toBe(frames[0].zoom);
+    expect(end.level).toBe(end.wanted);
+    expect(end.exposed).toBe(0);
+    const resting = frames.filter(f => f.zoom === end.zoom && f.level === end.level);
+    const start = resting[0];
+    for (const f of resting.filter(f => f.exposed > 0)) {
+      expect(f.renders - start.renders, `soft patch after zoom ${dy < 0 ? 'in' : 'out'}: ${JSON.stringify(f)}`).toBeLessThan(start.visible);
+    }
   }
 });
 
