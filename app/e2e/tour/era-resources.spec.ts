@@ -129,6 +129,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       views[state.seat] = {
         ...view,
         research: { ...view.research, era: 4, known: [] },
+        // gate-allow: the core's stockpile wording
         units: view.units.slice(0, 2).map((u, i) => ({ ...u, kind: i ? 'Cavalry' as const : 'Pikeman' as const, upgrade_need: i ? 'Oil' as const : 'Niter' as const, upgrade_supply_blocker: i ? 'Needs 10 Oil: you have 0.' : 'Needs 10 Niter: you have 0.' })),
         cities: view.cities.map((c) => ({ ...c, detail: c.detail ? { ...c.detail, options: [] } : c.detail })),
         stockpiles: (view.stockpiles ?? []).map((row) => ['Niter', 'Oil'].includes(row.kind)
