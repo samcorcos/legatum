@@ -88,7 +88,7 @@ impl Planner<'_> {
                 foe_mask |= 1u64 << k;
                 foe_counts[k] = foe_counts[k].saturating_add(1);
                 total_foes += 1;
-                // An easier AI's cut is the same for each of its units, so this choice leaves it out.
+                // This only ranks our own kinds against each other, so an easier AI's cut is left out on both sides.
                 ref_sum += i64::from(army::combat_value(
                     e.strength,
                     e.ranged,

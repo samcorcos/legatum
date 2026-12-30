@@ -113,6 +113,8 @@ describe('cities under attack', () => {
     const { view, own, attackers } = setup();
     const perTurn = (handicap: number) => captureForecast(view, own, view.units.filter((u) => attackers.includes(u.id)).map((u) => ({ ...u, handicap }))).perTurn;
     expect(perTurn(20)).toBeLessThan(perTurn(0));
+    const archers = (handicap: number) => captureForecast(view, own, view.units.filter((u) => attackers.includes(u.id)).map((u) => ({ ...u, kind: 'Archer', strength: 8, ranged: 15, range: 2, handicap }))).perTurn;
+    expect(archers(20)).toBeLessThan(archers(0));
   });
 
   it('Siege makes the attackers hit the Walls bar in full, not at half', () => {

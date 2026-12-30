@@ -521,3 +521,10 @@ it('shows the wonder selected on the same turn as its mission instead of the sta
     useGame.setState({ seat: before.seat, orders: before.orders });
   }
 });
+
+it("shows an easier AI's unit at the strength it fights with", async () => {
+  const v = view('India');
+  const unit = { id: 1, owner: 0, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level: 0 };
+  expect(await card({ ...v, units: [unit] } as unknown as PlayerView)).toContain('strength 20');
+  expect(await card({ ...v, units: [{ ...unit, handicap: 20 }] } as unknown as PlayerView)).toContain('strength 16');
+});
