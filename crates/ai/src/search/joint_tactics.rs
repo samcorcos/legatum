@@ -22,6 +22,8 @@
 //!   `&GameState` (zero `PlayerView` or economy-yield allocations per rollout step), keeping
 //!   median turn latency well under WASM responsiveness limits.
 
+pub mod objective;
+
 use super::determinize;
 use super::{PlanKind, SearchConfig, SearchEvent, SearchOption};
 use crate::ScriptedBrain;
@@ -3232,6 +3234,16 @@ impl Rollouts<'_> {
     /// Returns `(score, suffix_used_dice)` where `suffix_used_dice` propagates whether a cached
     /// continuation suffix drew dice so `score()` never misclassifies seed-dependent results.
     fn play(&mut self, unit_orders: &[Order], foe_mode: u8, dice_seed: u64) -> (i64, bool) {
+        self.play_inner(unit_orders, foe_mode, dice_seed, None)
+    }
+
+    fn play_inner(
+        &mut self,
+        unit_orders: &[Order],
+        foe_mode: u8,
+        dice_seed: u64,
+        mut objective: Option<&mut Option<u32>>,
+    ) -> (i64, bool) {
         let (me, theater) = (self.me, self.theater);
         let foe_t1 = match foe_mode {
             1 => &self.foes.sortie,
@@ -3326,6 +3338,12 @@ impl Rollouts<'_> {
                     orders.insert(p.id, fast_tactical_orders_state(s, p.id, foe_target));
                 }
             }
+            if objective.is_some() {
+                orders
+                    .entry(me)
+                    .or_default()
+                    .retain(|o| order_unit(o).is_some_and(|id| theater.units.contains(&id)));
+            }
             play_tactical_turn(s, &orders);
             heal_arena_cities(s);
 
@@ -3369,6 +3387,9 @@ impl Rollouts<'_> {
                     pending.push((fp, t, snap, legatum_core::dice_reads()));
                 }
             }
+        }
+        if let Some(turn) = objective.as_mut() {
+            **turn = decided;
         }
         let score = score_arena(
             self.arena,

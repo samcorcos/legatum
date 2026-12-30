@@ -1721,6 +1721,11 @@ fn check(results: &[CellResult], baseline: &[CellResult]) -> Result<(), String> 
     }
 }
 
+#[cfg(test)]
+mod campaign_gate {
+    include!("combat_lab/campaign_gate.rs");
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     let static_defender = args.iter().any(|a| a == "--static-defender");
