@@ -86,21 +86,16 @@ impl Planner<'_> {
 
 #[cfg(test)]
 mod athens_8947_tests {
+    use crate::fixture::load;
     use crate::{Brain, ScriptedBrain};
-    use flate2::read::GzDecoder;
     use legatum_core::{AiDifficulty, Faction, Order, PlayerView, UnitId};
 
     #[test]
     fn celtic_t61_sends_an_idle_unit_to_refresh_eleusis() {
-        let mut view: PlayerView = serde_json::from_reader(GzDecoder::new(
-            include_bytes!("fixtures/athens-8947/T61-p4.view.json.gz").as_slice(),
-        ))
-        .unwrap();
+        let mut view: PlayerView = load(include_bytes!("fixtures/athens-8947/T61-p4.view.json.gz"));
         crate::fixture::grant_split_techs(&mut view);
-        let memory: crate::OpponentMemory = serde_json::from_reader(GzDecoder::new(
-            include_bytes!("fixtures/athens-8947/T61-p4.memory.json.gz").as_slice(),
-        ))
-        .unwrap();
+        let memory: crate::OpponentMemory =
+            load(include_bytes!("fixtures/athens-8947/T61-p4.memory.json.gz"));
         let mut new =
             ScriptedBrain::with_difficulty(Faction::Celts, 7, view.me, AiDifficulty::Hard);
         // Supported defence also moves these idle units; off so the re-scout is what is tested.

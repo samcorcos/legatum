@@ -102,15 +102,15 @@ export function clashStart(view: PlayerView, u: UnitView, faction: Faction | und
 }
 /** Where on the ground that is for a piece that stands at `stand` and shoots from the hex `from` at `to`. It faces along that line wherever it
  *  stands in its hex, beside a partner or before a town, so its weapon is turned that way too and not from `stand` to the mark. */
-export function weaponSpot(stand: Point, { from, to }: { from: Point; to: Point }, { reach, side, strike }: Pick<ShotStart, 'reach' | 'side' | 'strike'>): Point {
+export function weaponSpot(stand: Point, { from, to }: { from: Point; to: Point }, { reach, side, strike }: Pick<ShotStart, 'reach' | 'side' | 'strike'>, defender = to): Point {
   const far = Math.hypot(to.x - from.x, to.y - from.y) || 1, dx = (to.x - from.x) / far, dy = (to.y - from.y) / far;
   const x = stand.x + dx * reach - dy * side, y = stand.y + dy * reach + dx * side;
   if (strike === 'cut' || strike === 'thrust') {
     // A long weapon can pass through the defender. Show the hit on the side it entered.
-    const ax = to.x - x, ay = to.y - y, gap = Math.hypot(ax, ay);
-    if (ax * dx + ay * dy < 0) return { x: to.x - dx * PIECE_BASE, y: to.y - dy * PIECE_BASE };
+    const ax = defender.x - x, ay = defender.y - y, gap = Math.hypot(ax, ay);
+    if (ax * dx + ay * dy < 0) return { x: defender.x - dx * PIECE_BASE, y: defender.y - dy * PIECE_BASE };
     // A short weapon meets the closest part of the rim.
-    if (gap > PIECE_BASE) return { x: to.x - ax * PIECE_BASE / gap, y: to.y - ay * PIECE_BASE / gap };
+    if (gap > PIECE_BASE) return { x: defender.x - ax * PIECE_BASE / gap, y: defender.y - ay * PIECE_BASE / gap };
   }
   return { x, y };
 }

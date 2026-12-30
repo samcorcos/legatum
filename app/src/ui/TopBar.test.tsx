@@ -162,7 +162,7 @@ it('says where the treasury warning leads, with a true minus, on hover (#2535)',
     hoverOut(el);
     return text;
   };
-  expect(hoverText('.gold-warning')).toBe('Next turn −12 Gold: treasury will reset to 0 (no military unit to disband)');
+  expect(hoverText('.gold-warning')).toBe('Next turn −12 Gold: your treasury resets to 0. Switch a city to a Gold project.');
   expect(hoverText('.gold-stat')).toContain('Gold per turn: −57');
   vi.useRealTimers();
 });

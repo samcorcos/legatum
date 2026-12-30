@@ -431,7 +431,7 @@ impl Planner<'_> {
 mod tests {
     use super::*;
     use crate::Knobs;
-    use crate::fixture::{ENEMY, ME, ViewBuilder};
+    use crate::fixture::{ENEMY, ME, ViewBuilder, load};
     use crate::plan::{Plan, PlanKind};
     use legatum_core::diplomacy::{Relation, RelationState};
     use legatum_core::{AiDifficulty, PlayerView, UnitId};
@@ -504,14 +504,12 @@ mod tests {
     #[test]
     fn sparta_142_raid_counts_arrivals_before_sending_the_first_phalangite() {
         use crate::Brain;
-        let view: PlayerView = serde_json::from_reader(flate2::read::GzDecoder::new(
-            &include_bytes!("fixtures/sparta-1025/t142-japan.view.json.gz")[..],
-        ))
-        .unwrap();
-        let memory: crate::OpponentMemory = serde_json::from_reader(flate2::read::GzDecoder::new(
-            &include_bytes!("fixtures/sparta-1025/t142-japan.memory.json.gz")[..],
-        ))
-        .unwrap();
+        let view: PlayerView = load(include_bytes!(
+            "fixtures/sparta-1025/t142-japan.view.json.gz"
+        ));
+        let memory: crate::OpponentMemory = load(include_bytes!(
+            "fixtures/sparta-1025/t142-japan.memory.json.gz"
+        ));
         let seed =
             legatum_core::rng::Rng::derive(7732777812994077, &[legatum_core::rng::purpose::AI, 2])
                 .next_u64();
@@ -563,10 +561,7 @@ mod tests {
             // Same historical human orders for two turns, including the killing shot at
             // (14,10). This bounds the intervention; it is not adaptive human counterplay.
             let mut state_json: serde_json::Value =
-                serde_json::from_reader(flate2::read::GzDecoder::new(
-                    &include_bytes!("fixtures/sparta-1025/t142.state.json.gz")[..],
-                ))
-                .unwrap();
+                load(include_bytes!("fixtures/sparta-1025/t142.state.json.gz"));
             state_json["setup"]["seed"] = serde_json::json!(7732777812994077u64);
             let mut state: legatum_core::GameState = serde_json::from_value(state_json).unwrap();
             legatum_core::eras::grant_split_techs(&mut state);
@@ -584,10 +579,9 @@ mod tests {
             let errors = legatum_core::validate_orders(&state, view.me, &orders);
             assert!(errors.is_empty(), "legal planner orders: {errors:?}");
             let mut tape: Vec<std::collections::BTreeMap<legatum_core::PlayerId, Vec<Order>>> =
-                serde_json::from_reader(flate2::read::GzDecoder::new(
-                    &include_bytes!("fixtures/sparta-1025/t142-143.orders.json.gz")[..],
-                ))
-                .unwrap();
+                load(include_bytes!(
+                    "fixtures/sparta-1025/t142-143.orders.json.gz"
+                ));
             tape[0].insert(view.me, orders);
             let (next, _) = legatum_core::resolve_turn(&state, &tape[0]);
             if weight > 0 {

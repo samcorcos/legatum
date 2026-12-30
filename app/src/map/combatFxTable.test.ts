@@ -33,7 +33,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { defender?: Pt; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -41,7 +41,7 @@ function calls(p: CombatPlan, t: number, over: { reducedMotion?: boolean; badges
   });
   const flat = (q: Pt) => ({ x: q.x, y: q.y * 0.77 });
   drawTableFx(ctx as unknown as CanvasRenderingContext2D, p, t, {
-    reducedMotion: over.reducedMotion, badges: over.badges, toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
+    defender: () => over.defender ?? null, reducedMotion: over.reducedMotion, badges: over.badges, toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
     hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }), muzzle: () => over.muzzle ?? null, ...(over.plane && { plane: typeof over.plane === 'function' ? over.plane : () => over.plane as Plane }),
   }, () => ({ x: 260, y: 200 }));
   return out;
@@ -398,13 +398,26 @@ it('puts a melee hit on the near wall of a town, clear of the houses', () => {
   const town = clash({ atCity: true, defender: null, guns: false, mounted: false });
   const wall = 160 - 45 * 0.62;
   for (const strike of ['thrust', 'cut'] as const) {
-    const marks = calls(town, 1600, { muzzle: { x: 155, y: 121, strike } });
+    const marks = calls(town, 1600, { defender: { x: 177, y: 196 }, muzzle: { x: 155, y: 121, strike } });
     const dust = marks.filter(c => keys.get(c.args[0])?.includes('lump-stone'));
     expect(dust).toHaveLength(7);
     for (const c of dust) expect(c.args[1] + c.args[3] / 2).toBeCloseTo(wall);
     const flash = marks.find(c => keys.get(c.args[0]) === 'table-glint');
     const point = flash ? flash.args[1] + flash.args[3] / 2 : marks.findLast(c => c.name === 'translate')!.args[0];
     expect(point).toBeCloseTo(wall);
+  }
+});
+
+it('puts dirt and the fallback flash at the struck stand, even when attacking from water', () => {
+  const defender = { x: 177, y: 196 }, deck = { x: 136, y: 135 };
+  for (const sign of [-1, 1]) for (const reducedMotion of [false, true]) {
+    const p = clash({ mounted: false, from: { x: 160 - sign * 80, y: 200 } });
+    const marks = calls(p, 1600, { defender, reducedMotion, muzzle: deck, ground: at => at === p.clashes[0]!.from ? 'water' : 'earth' });
+    const hit = marks.filter(c => keys.get(c.args[0])?.includes('lump-earth') || keys.get(c.args[0]) === 'table-glint');
+    expect(hit).toHaveLength(8);
+    for (const c of hit) expect(c.args[1] + c.args[3] / 2).toBeCloseTo(defender.x - sign * 15);
+    const flash = hit.find(c => keys.get(c.args[0]) === 'table-glint')!;
+    expect(flash.args[2] + flash.args[4] / 2).toBeCloseTo(defender.y * 0.77 - 45 * 0.36);
   }
 });
 
