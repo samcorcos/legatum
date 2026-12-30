@@ -156,14 +156,12 @@ for (const faction of ['Switzerland', 'India'] as const) {
       const box = (el: Element) => el.getBoundingClientRect();
       const effect = row.querySelector('.prod-effect')!;
       const cost = box(card.querySelector('.prod-cost')!), turns = box(card.querySelector('.prod-turns')!), action = box(card.querySelector('.prod-go')!), summary = box(effect);
-      // A wonder is a normal build card: the action on the first row, cost and turns on the second, then the summary line.
-      return { summaryAfterAction: summary.top >= Math.max(action.bottom, cost.bottom, turns.bottom) - 1, costBeforeAction: cost.top >= action.bottom - 1,
-        turnsBeforeAction: turns.top >= action.bottom - 1, fitsSideways: row.scrollWidth - row.clientWidth <= 1 && card.scrollWidth - card.clientWidth <= 1,
-        summaryWhole: new Set([...effect.getClientRects()].map((r) => Math.round(r.top))).size <= 2 && getComputedStyle(effect).textOverflow !== 'ellipsis',
-        positions: [cost.top, cost.bottom, turns.top, turns.bottom, action.top, action.bottom, summary.top, summary.bottom] };
+      // A wonder is a normal build row: the words, then Build with the turns under it, nothing running past its column.
+      return { turnsUnderAction: turns.top >= action.bottom - 1, wordsBesideAction: Math.max(cost.right, summary.right) <= Math.min(action.left, turns.left) + 1,
+        fitsSideways: row.scrollWidth - row.clientWidth <= 1 && card.scrollWidth - card.clientWidth <= 1,
+        summaryWhole: effect.scrollHeight <= effect.clientHeight + 1 && getComputedStyle(effect).textOverflow !== 'ellipsis' };
     });
-    expect(cardFit.summaryAfterAction && cardFit.costBeforeAction && cardFit.turnsBeforeAction && cardFit.fitsSideways && cardFit.summaryWhole,
-      `World wonder card positions: ${cardFit.positions.join(', ')}`).toBe(true);
+    expect(cardFit).toEqual({ turnsUnderAction: true, wordsBesideAction: true, fitsSideways: true, summaryWhole: true });
     await expect(works.locator('.prod-buy-why')).toHaveCount(0);
     await expect(works.locator('.btn-buy')).toHaveCount(0);
     await works.locator('.hint').hover();
@@ -208,7 +206,7 @@ test.describe('build card summaries and unit class labels', () => {
       test.use({ viewport: size });
 
       for (const era of ['modern', 'ancient'] as const) {
-        test(`${era} production list keeps descriptions behind More`, async ({ page }) => {
+        test(`${era} production list keeps descriptions behind the details button`, async ({ page }) => {
           const panel = await openResearchCapital(page, era === 'modern' ? 'AirPower' : null);
           const cutNames = await panel.locator('.production-choice .prod-name').evaluateAll((els) =>
             els.map((el) => ({ text: el.textContent?.trim(), over: el.scrollWidth - el.clientWidth })).filter((x) => x.over > 0));
@@ -224,30 +222,27 @@ test.describe('build card summaries and unit class labels', () => {
           const fighter = panel.locator('.production-choice[data-item="u:Fighter"]');
           if (era === 'modern') {
             await expect(fighter.locator('.prod-effect')).toContainText('Guards 5 tiles against air strikes');
-            for (const item of ['Fighter', 'Bomber']) {
-              const summary = panel.locator(`.production-choice[data-item="u:${item}"] .production-more > summary`);
-              expect(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${item} summary fits at ${size.width}x${size.height}`).toBe(true);
-            }
-            await expect(fighter.locator('.production-more-text')).toBeHidden();
-            const more = fighter.locator('.production-more > summary');
-            await more.focus();
+            const details = page.locator('.tip-bubble:not([hidden])');
+            await expect(details).toHaveCount(0);
+            const info = fighter.getByRole('button', { name: 'Details of Fighter' });
+            await info.focus();
             await page.keyboard.press('Enter');
-            await expect(fighter.locator('.production-more-text')).toBeVisible();
-            await expect(fighter.locator('.production-more-text')).toContainText("Its targets can't hit back");
-            await more.click();
-            await expect(fighter.locator('.production-more-text')).toBeHidden();
+            await expect(details).toContainText("Its targets can't hit back");
+            await info.click();
+            await expect(details).toHaveCount(0);
             await fighter.getByRole('button', { name: 'Build Fighter' }).hover();
             await expect(page.locator('[role="tooltip"]:not([hidden])')).toContainText("Its targets can't hit back");
           }
-          const lines = await panel.locator('.production-choice .production-more > summary').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height > 0).map((el) => {
-            const style = getComputedStyle(el), effect = el.querySelector('.prod-effect')!, toggle = el.querySelector('.more-toggle')!.getBoundingClientRect();
-            const rows = new Set([...effect.getClientRects()].map((r) => Math.round(r.top))).size;
-            const first = [...effect.getClientRects()][0];
-            return { text: effect.textContent, rows, ellipsis: getComputedStyle(effect).textOverflow === 'ellipsis', toggleOnFirstLine: toggle.top < first.bottom && toggle.bottom > first.top,
-              contentHeight: el.getBoundingClientRect().height - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom), lineHeight: Number.parseFloat(style.lineHeight) };
+          // Every row: its own picture, nothing cut off, and no word under Build, Buy or the queue links.
+          const rows = await panel.locator('.production-choice').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height > 0).map((el) => {
+            const text = el.querySelector('.prod-text')!.getBoundingClientRect();
+            const beside = [...el.querySelectorAll('.prod-go, .prod-turns, .production-secondary button')].map((x) => x.getBoundingClientRect());
+            const right = [...el.querySelectorAll('.prod-go, .prod-turns, .production-secondary button')].map((x) => x.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+            return { item: (el as HTMLElement).dataset.item, picture: !!el.querySelector('.prod-icons img, .prod-icons .icon'),
+              clear: beside.every((b) => b.left >= text.right - 1), stacked: right.every((b, n) => n === 0 || b.top >= right[n - 1]!.bottom - 2),
+              inside: beside.every((b) => b.bottom <= el.getBoundingClientRect().bottom + 1), whole: el.querySelector('.prod')!.scrollWidth <= el.querySelector('.prod')!.clientWidth + 1 };
           }));
-          expect(lines.every(({ rows, ellipsis, toggleOnFirstLine, contentHeight, lineHeight }) => rows <= 2 && !ellipsis && toggleOnFirstLine && contentHeight <= rows * lineHeight + 3), JSON.stringify(lines)).toBe(true);
-          expect(lines.filter((l) => l.rows === 1).length, `a good share of summaries share one line with More; two-line ones: ${JSON.stringify(lines.filter((l) => l.rows > 1).map((l) => l.text))}`).toBeGreaterThanOrEqual(lines.length * 0.4);
+          expect(rows.filter((r) => !(r.picture && r.clear && r.stacked && r.inside && r.whole))).toEqual([]);
         });
       }
 

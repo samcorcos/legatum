@@ -210,32 +210,38 @@ export const HARRYING_HEADLINE = 'Harrying: a charge on a reachable enemy overta
 const MELEE_NOTE = `+${CLASS_BONUS_PERCENT}% strength against mounted units.`;
 /** A horse unit's card line: its era, then the class rule, in two sentences. */
 const mountedNote = (era: string) => `Riders of the ${era} era: +${CLASS_BONUS_PERCENT}% strength charging ranged units, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. Harrying: charges overtake fleeing enemies.`;
+/** What a whole class does. A build row names the class instead and leaves this to its details (`rowSummary`). */
+const MELEE_SUMMARY = 'Holds ground and takes cities; beats mounted units';
+const RANGED_SUMMARY = "Strikes from 2 tiles away, and the target can't hit back";
+const FAST_RIDERS_SUMMARY = 'Fast riders; beats ranged units';
+const ARMOURED_RIDERS_SUMMARY = 'Armoured riders; beats ranged units';
+const CLASS_SUMMARIES: readonly string[] = [MELEE_SUMMARY, RANGED_SUMMARY, FAST_RIDERS_SUMMARY, ARMOURED_RIDERS_SUMMARY];
 const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Scout: { summary: 'Explores quickly and finds ruins and rivals', blurb: 'Fast explorer. Finds ruins and rivals.' },
   Settler: { summary: 'Founds a city. Costs 1 population.', blurb: 'Founds a new city. A city needs 2 population to train one, and loses 1 population when it does.' },
-  Spearman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The spear line of the Ancient era. ${MELEE_NOTE}` },
-  Phalangite: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike phalanx of the Classical era. ${MELEE_NOTE}` },
-  Pikeman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike line of the Medieval era. ${MELEE_NOTE}` },
-  Musketman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The musket line of the Renaissance. ${MELEE_NOTE}` },
-  Rifleman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The rifle line of the Industrial era. ${MELEE_NOTE}` },
-  TrenchInfantry: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The trench line of the Machine Age. ${MELEE_NOTE}` },
+  Spearman: { summary: MELEE_SUMMARY, blurb: `The spear line of the Ancient era. ${MELEE_NOTE}` },
+  Phalangite: { summary: MELEE_SUMMARY, blurb: `The pike phalanx of the Classical era. ${MELEE_NOTE}` },
+  Pikeman: { summary: MELEE_SUMMARY, blurb: `The pike line of the Medieval era. ${MELEE_NOTE}` },
+  Musketman: { summary: MELEE_SUMMARY, blurb: `The musket line of the Renaissance. ${MELEE_NOTE}` },
+  Rifleman: { summary: MELEE_SUMMARY, blurb: `The rifle line of the Industrial era. ${MELEE_NOTE}` },
+  TrenchInfantry: { summary: MELEE_SUMMARY, blurb: `The trench line of the Machine Age. ${MELEE_NOTE}` },
   Infantry: { summary: 'World War infantry; takes cities', blurb: 'Stronger than Trench Infantry.' },
   MechanisedInfantry: { summary: `Infantry with ${RULES.mechanisedInfantryMoves} moves, keeping pace with armour; takes cities`, blurb: 'Modern infantry in armoured carriers.' },
   HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: 'A four-legged armed autonomous robot.' },
-  Archer: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Strikes from 2 tiles away, and the target can't hit back." },
-  CompositeArcher: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Classical composite bow. Strikes from 2 tiles away, and the target can't hit back." },
-  Crossbowman: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Medieval crossbow line. Strikes from 2 tiles away, and the target can't hit back." },
-  Arquebusier: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Renaissance gunpowder line. Strikes from 2 tiles away, and the target can't hit back." },
-  FieldCannon: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Industrial gun line. Strikes from 2 tiles away, and the target can't hit back." },
+  Archer: { summary: RANGED_SUMMARY, blurb: "Strikes from 2 tiles away, and the target can't hit back." },
+  CompositeArcher: { summary: RANGED_SUMMARY, blurb: "Classical composite bow. Strikes from 2 tiles away, and the target can't hit back." },
+  Crossbowman: { summary: RANGED_SUMMARY, blurb: "Medieval crossbow line. Strikes from 2 tiles away, and the target can't hit back." },
+  Arquebusier: { summary: RANGED_SUMMARY, blurb: "Renaissance gunpowder line. Strikes from 2 tiles away, and the target can't hit back." },
+  FieldCannon: { summary: RANGED_SUMMARY, blurb: "Industrial gun line. Strikes from 2 tiles away, and the target can't hit back." },
   Howitzer: { summary: 'Indirect fire and built-in Siege', blurb: 'Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege does full damage to Walls up to level V.' },
   Artillery: { summary: 'Indirect fire and built-in Siege', blurb: 'World War gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.' },
   RocketArtillery: { summary: `Indirect fire from ${RULES.rocketArtilleryRange} tiles away; built-in Siege`, blurb: `Modern rocket launchers. Fire over terrain from ${RULES.rocketArtilleryRange} tiles away. Their built-in Siege does full damage to Walls up to level VII.` },
   CombatDrone: { summary: 'Quick indirect fire and built-in Siege', blurb: 'Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII.' },
-  Horseman: { summary: 'Fast riders; beats ranged units', blurb: mountedNote('Ancient') },
-  Cataphract: { summary: 'Armoured riders; beats ranged units', blurb: mountedNote('Classical') },
-  Knight: { summary: 'Armoured riders; beats ranged units', blurb: mountedNote('Medieval') },
-  Cuirassier: { summary: 'Armoured riders; beats ranged units', blurb: mountedNote('Renaissance') },
-  Cavalry: { summary: 'Fast riders; beats ranged units', blurb: mountedNote('Industrial') },
+  Horseman: { summary: FAST_RIDERS_SUMMARY, blurb: mountedNote('Ancient') },
+  Cataphract: { summary: ARMOURED_RIDERS_SUMMARY, blurb: mountedNote('Classical') },
+  Knight: { summary: ARMOURED_RIDERS_SUMMARY, blurb: mountedNote('Medieval') },
+  Cuirassier: { summary: ARMOURED_RIDERS_SUMMARY, blurb: mountedNote('Renaissance') },
+  Cavalry: { summary: FAST_RIDERS_SUMMARY, blurb: mountedNote('Industrial') },
   EarlyTank: { summary: `Slow first armour, ${EARLY_TANK_MOVES} moves; beats ranged units`, blurb: `The first armour, of the Machine Age. +${CLASS_BONUS_PERCENT}% strength charging ranged units, with no penalty charging a city.` },
   Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: 'Armour of the World War era.' },
   MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves`, blurb: 'Armour of the Modern era, stronger than the Tank.' },
@@ -890,13 +896,6 @@ export function itemCardText(item: ProductionItem, faction?: Faction, industry =
   return (faction && CARD_TEXT[faction]?.[itemKey(item)]) || itemDescription(item, faction, industry);
 }
 
-/** A build card's More adds detail: drop the text's first sentence when it only restates a line the card already shows. */
-export function moreText(text: string, ...cardLines: string[]): string {
-  const norm = (s: string) => s.toLowerCase().replace(/[.\s]+$/, '').trim();
-  const lead = text.match(/^(.*?\.)\s+(\S[\s\S]*)$/);
-  return lead && cardLines.some((line) => line && norm(line) === norm(lead[1])) ? lead[2] : text;
-}
-
 /** The Nile cancels Production at the city level, after the raw building stats are applied. */
 export function nileWonder(faction: Faction | undefined, building: BuildingKind): boolean {
   return faction === 'Egypt' && isGreatWork(building) && isProductionBuilding(building);
@@ -970,6 +969,12 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
   // The Nile: Egypt has no Production, so its Mine is for Copper's Gold and the supply.
   if (item.kind === 'Improvement') return faction === 'Egypt' && item.improvement === 'Mine' ? 'Gives Gold on Copper, and supply on Iron or Coal' : IMPROVEMENT_SUMMARY[item.improvement];
   return projectCopy(item.project, faction).summary;
+}
+
+/** The summary as a build row shows it: nothing for a unit that only does what its class does, else what is special about it. */
+export function rowSummary(item: ProductionItem, summary: string): string {
+  if (item.kind !== 'Unit') return summary;
+  return CLASS_SUMMARIES.includes(summary) ? '' : summary.replace(/; beats (ranged|mounted) units$/, '');
 }
 
 export function itemDescription(item: ProductionItem, faction?: Faction, industry = false): string {

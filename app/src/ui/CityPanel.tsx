@@ -8,13 +8,13 @@ import { cityUpkeepForecast } from './cityUpkeepForecast';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview, setCityAutomation } from '../automation';
 import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem, ProductionOption, Resource, ImprovementKind, UnavailableOption } from '../types';
-import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
+import { pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { projectedPopulationForRaze } from '../razeLosses';
 import { RazeConfirm, RazeForecast } from './RazeConfirm';
 import { useFocusBack } from '../useFocusBack';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
-import { buildingStatsFor, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
+import { buildingStatsFor, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, rowSummary, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
@@ -95,6 +95,9 @@ const unlockReason = (item: ProductionItem, name: string, population: number): s
 
 
 const NO_ORDERS: Order[] = [];
+/** `ItemArt` sizes: a build row's picture draws at 52 px, a held-back newer unit's at 40. */
+const ROW_ART = 42;
+const BETTER_ART = 31;
 
 export function CityPanel({ city: standing, view }: { city: CityView; view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
@@ -707,13 +710,16 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       const positions = grow ? queue.flatMap((item, i) => sameItem(item, o.item) ? [i + 1] : []) : [];
       const key = itemKey(o.item);
       return <div className={`production-choice${grow ? '' : ' project-choice'}`} key={key} data-item={key}>
-        <Tip as="div" placement="right" summary={descriptionOf(o.item, owner?.faction)} content={descriptionOf(o.item, owner?.faction)}>
+        <Tip as="div" placement="right" info={`Details of ${name}`} content={<RowDetails lines={[summaryOf(o.item, owner?.faction), descriptionOf(o.item, owner?.faction)]} />}>
           <button className="prod" aria-label={`Run ${name}`} onClick={(event) => { if (grow && event.shiftKey) { shiftQueue(o.item, event.currentTarget); } else { buildNow(o.item, event.currentTarget); } }} disabled={view.finished}>
-            <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={20} /></span>
-            <span className="prod-name">{name} {positions.length > 1
+            <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={ROW_ART} /></span>
+            <span className="prod-text">
+            <span className="prod-head"><span className="prod-name">{name} {positions.length > 1
               ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
               : positions.map((n) => <span className="queue-badge" key={n} title={`Position ${n} in the queue`}>{n}</span>)}</span>
-            <span className="prod-cost">{projectRate(o.item, o.yields)}</span>
+            {' '}<span className="prod-cost">{projectRate(o.item, o.yields)}</span></span>
+            <span className="prod-effect"><Amounts text={summaryOf(o.item, owner?.faction)} /></span>
+            </span>
             <span className={`prod-go${!touch && flash?.key === key && flash.city === city.id && !flash.label.startsWith('Queued') ? ' refused' : ''}`}>{!touch && flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : sameItem(producing, o.item) ? 'Active' : grow ? 'Grow →' : 'Run project →'}</span>
           </button>
         </Tip>
@@ -722,7 +728,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             {flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : queue.length >= 50 ? 'Queue full' : '+ Queue'}
           </button>
         </div>}
-        <EffectMore effect={summaryOf(o.item, owner?.faction)}><Amounts text={moreText(descriptionOf(o.item, owner?.faction), summaryOf(o.item, owner?.faction))} /></EffectMore>
         {grow && flash?.key === key && flash.city === city.id && <span className="sr-only" role="status">{flash.label.startsWith('Queued') ? `${name}: ${flash.label} in the queue` : `${name}: ${flash.label}`}</span>}
       </div>;
     }
@@ -849,6 +854,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         ? [keeps, buildingYieldLine || terrainChange || gains, industryRecipe].filter(Boolean).join(' · ')
         : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const cardLine = industryForecast(o, city.id, view.industry) ?? (industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase);
+    // A unit's class says what it beats, so the row keeps only what is special about this one; the rest is in its details.
+    const rowLine = o.item.kind === 'Unit' ? [keeps, rowSummary(o.item, summaryOf(o.item, owner?.faction))].filter(Boolean).join(' · ') : cardLine;
     const industryUnit = industryMode && o.item.kind === 'Unit' ? o.item.unit : null;
     const supplyLabel = industryMode && o.supply_needs?.length
       ? formatSupplyNeeds(o.supply_needs)
@@ -857,7 +864,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const supplyTip = industryUnit
       ? unitSupplyLine(industryUnit, owner?.faction ?? 'India', true, { canBuy: !noGold }) ?? undefined
       : o.supply_need ? `${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}` : undefined;
-    const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{supplyLabel && <span className="prod-supply-need" title={supplyTip}><Amounts text={supplyLabel} /></span>}</span>;
+    const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}</span>;
+    const supplyNeed = supplyLabel && <span className="prod-supply-need" title={supplyTip}><Amounts text={supplyLabel} /></span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
     const stopped = resourceBlocked || (!active && !!d.walls_blocked && isWallsWork(o.item)) || (tombStopped && o.turns <= 0);
     const turnLine = !stopped && <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>;
@@ -866,27 +874,38 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         <button className={`prod ${active ? 'active' : ''} ${chosen ? 'pending' : ''}`} aria-label={`${repair ? 'Repair' : 'Build'} ${name}`} aria-pressed={active}
         aria-disabled={resourceBlocked || undefined}
         aria-description={resourceBlocked ? `${o.resource_blocker}${blockerChipTarget ? ` Open ${blockerChipTarget} supply.` : ''}` : undefined}
-        title={imp || site ? detail : undefined}
         disabled={view.finished || spent} onClick={(event) => { if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (blockerChipTarget) openResourceChip(blockerChipTarget); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { shiftQueue(o.item, event.currentTarget, duplicate); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
-        <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={20} />{imp && preview?.resource && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
-        <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{terrainCount > 1 ? ` · ${terrainCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={givesUpText(wonderLost)} /></span>}</>}</> : name} {positions.length > 1
+        <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={ROW_ART} />{imp && preview?.resource && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
+        <span className="prod-text">
+        <span className="prod-head"><span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{terrainCount > 1 ? ` · ${terrainCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={givesUpText(wonderLost)} /></span>}</>}</> : name} {positions.length > 1
           ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
           : positions.map((n) => <span className="queue-badge" key={n} title={`Position ${n} in the queue`}>{n}</span>)}</span>
-        {o.item.kind === 'Unit' && classWord(o.item.unit)
-          ? <span className="prod-unit-facts">{costLine}<ClassLabel kind={o.item.unit} />{turnLine}</span>
-          : <>{costLine}{turnLine}</>}
+        {' '}{costLine}</span>
+        {(supplyNeed || (o.item.kind === 'Unit' && classWord(o.item.unit))) && <span className="prod-unit-facts">{o.item.kind === 'Unit' && <ClassLabel kind={o.item.unit} />}{supplyNeed}</span>}
+        {rowLine && <span className="prod-effect"><Amounts text={rowLine} /></span>}
         {!noGold && o.item.kind === 'Unit' && o.item.unit === 'Settler' && cityUpkeepForecast(view) ? <span className="prod-upkeep paid" data-testid="settler-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></span>
-          : o.item.kind === 'Unit' && (!noGold || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn`} /></span>}</span>}
+          : o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold || !o.upkeep ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn`} /></span>}</span>}
         {o.item.kind === 'Building' && o.item.building === 'Market' && owner?.faction === 'India' && !!city.revenue_office_upkeep_savings && <span className="prod-upkeep gain" data-testid="office-city-upkeep">City upkeep: saves {city.revenue_office_upkeep_savings} Gold a turn</span>}
-        {imp && (repair || !noGold) && <span className="prod-upkeep none">{repair ? 'Repair · half cost' : 'No upkeep'}</span>}
+        {repair && <span className="prod-upkeep none">Repair · half cost</span>}
+        </span>
         <span className={`prod-go${!touch && flash?.key === key && flash.city === city.id && !flash.label.startsWith('Queued') ? ' refused' : ''}`} title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{!touch && flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen && !terrainAuto ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : repair ? 'Repair →' : 'Build →'}</span>
+        {turnLine}
       </button>
     </>;
+    // Everything the row leaves out, on hover, on keyboard focus, and behind its ⓘ for a click or a tap.
+    const details = <RowDetails lines={[cardLine, detail,
+      imp || site ? null : 'Build time if started now, at current yields; queued items may change it.',
+      o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') ? 'Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.' : null,
+      supplyTip, upkeepLine ?? (!noGold && (imp || o.item.kind === 'Unit') ? 'No upkeep.' : null)]}>
+      {o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}
+      {vs && <p><PieceVsLine comparison={vs} /></p>}
+    </RowDetails>;
     const hasBuy = !noGold && (!site || !isGreatWork(site.building));
     const hasSecondary = touch || hasBuy || !!queueAll;
     const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
-      {imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') && <p>Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.</p>}{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={afterYields!} /><p>Food left over after feeding the population: {afterYields!.total.food - 2 * city.population}.</p></>}</>}>{card}</Tip>}
+      <Tip as="div" placement="right" info={`Details of ${name}`} summary={details}
+        content={after && o.item.kind === 'Building' ? <>{details}<YieldsAfter now={d.yields.total} after={afterYields!} /><p>Food left over after feeding the population: {afterYields!.total.food - 2 * city.population}.</p></> : details}>{card}</Tip>
       {hasSecondary && <div className="production-secondary">
         {touch && <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? isUpgradeWalls(o.item) ? 'Every upgrade left is in the queue' : 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once the resource is there' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
@@ -908,7 +927,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {resourceBlocked && <div className="production-blocker prod-blocked"><Icon name="ui-alert" size={11} className="ui-mark" /><Amounts text={o.resource_blocker!} /></div>}
       {d?.walls_blocked && isWallsWork(o.item) &&
         <div className="production-blocker prod-blocked" data-testid="walls-under-attack"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
-      <EffectMore effect={cardLine}><Amounts text={moreText(detail, cardLine, summaryOf(o.item, owner?.faction))} />{vs && <PieceVsLine comparison={vs} />}</EffectMore>
       {!noGold && refusedWalls && reason &&
         <div className="production-refusal"><Amounts text={reason} /></div>}
       {o.item.kind === 'Building' && <WhereToBuild item={o.item} here={city.id} onEdit={keepInPlace} />}
@@ -928,7 +946,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const flashed = flash?.key === key && flash.city === city.id;
     return <div className="upgrade-line unit-better" key={key} data-better={key}>
       <Tip as="span" className="upgrade-detail" placement="right" summary={o.resource_blocker!} content={<><p><Amounts text={`${o.resource_blocker} ${itemDescription(o.item, owner?.faction)}`} /></p>{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence">{classSentence(o.item.unit)}</p>}</>}>
-        <ItemArt item={o.item} faction={owner?.faction} size={14} />
+        <ItemArt item={o.item} faction={owner?.faction} size={BETTER_ART} />
         <span>{chip ? <ResourceReason text={short} resource={chip} /> : short}{o.item.kind === 'Unit' && <ClassLabel kind={o.item.unit} />}</span>
       </Tip>
       <button className="upgrade-queue" aria-label={`Queue ${name}`} disabled={view.finished || headOnly || queue.length >= 50}
@@ -943,15 +961,21 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const wallsOnly = u.item.kind === 'Building' && buildingFamily(u.item.building) === 'Walls';
     const buyReason = wallsOnly ? wallsRefusal(name) : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
     const key = itemKey(u.item);
+    const effect = `${summaryOf(u.item, faction)}${industryFood(u.item) ? ' · −1 Food' : ''}`;
+    const rowEffect = rowSummary(u.item, effect);
     const hasBuy = !noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building));
     const hasSecondary = touch || hasBuy;
     const choice = <div className={`production-choice unavailable${hasSecondary ? '' : ' no-secondary'}`} key={key} data-item={key} data-unavailable="true">
-      <Tip as="div" placement="right" summary={why.full} content={<><p><Amounts text={`${why.full} ${descriptionOf(u.item, faction)}`} /></p>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</>}>
+      <Tip as="div" placement="right" info={`Details of ${name}`} content={<RowDetails lines={[why.full, effect, descriptionOf(u.item, faction)]}>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</RowDetails>}>
         <button className="prod" aria-label={`Build ${name}`} aria-disabled="true" aria-description={why.line} disabled={view.finished} onClick={() => refuse(u)}>
-          <ItemArt item={u.item} faction={owner?.faction} size={20} />
-          <span className="prod-name">{u.item.kind === 'Unit' && classWord(u.item.unit) ? <><span className="prod-what">{name}</span><ClassLabel kind={u.item.unit} /></> : name}</span>
+          <span className="prod-icons"><ItemArt item={u.item} faction={owner?.faction} size={ROW_ART} /></span>
+          <span className="prod-text">
+          <span className="prod-head"><span className="prod-name">{name}</span>
           {/* One statement of why not: a clicked card says it in red below, so the grey line steps aside. */}
-          <span className="prod-cost">{u.reason.startsWith('Already built') || hallStands(u.reason) ? <><Icon name="ui-check" size={11} className="ui-mark" /> Built</> : u.production_banked > 0 ? <span className="prod-progress">{u.production_banked}/{u.cost} kept</span> : <>{costInFactionYield(owner?.faction ?? 'India', u.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}</span>
+          {' '}<span className="prod-cost">{u.reason.startsWith('Already built') || hallStands(u.reason) ? <><Icon name="ui-check" size={11} className="ui-mark" /> Built</> : u.production_banked > 0 ? <span className="prod-progress">{u.production_banked}/{u.cost} kept</span> : <>{costInFactionYield(owner?.faction ?? 'India', u.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}</span></span>
+          {u.item.kind === 'Unit' && classWord(u.item.unit) && <span className="prod-unit-facts"><ClassLabel kind={u.item.unit} /></span>}
+          {rowEffect && <span className="prod-effect"><Amounts text={rowEffect} /></span>}
+          </span>
           <span className="prod-go">{u.reason.startsWith('Already built') || hallStands(u.reason) ? 'Built' : isPermanentlyUnavailable(u, faction, industryMode) ? 'Never available' : 'Not yet'}</span>
         </button>
       </Tip>
@@ -965,7 +989,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {notice?.key === key && notice.city === city.id
         ? <div className={`production-notice ${notice.tone}`} role="status"><Amounts text={notice.text} /></div>
         : <div className="production-blocker prod-unavailable"><Amounts text={why.line} /></div>}
-      <EffectMore effect={`${summaryOf(u.item, faction)}${industryFood(u.item) ? ' · −1 Food' : ''}`}><Amounts text={moreText(descriptionOf(u.item, faction), summaryOf(u.item, faction))} /></EffectMore>
       {!noGold && wallsOnly && <div className="production-refusal"><Amounts text={buyReason} /></div>}
       {u.item.kind === 'Building' && <WhereToBuild item={u.item} here={city.id} onEdit={keepInPlace} hideNone />}
     </div>;
@@ -1184,10 +1207,15 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const province = held || city.owner !== view.me ? undefined : provinceOf(view, city.id);
   const next = province ? governorNext(view, city, orders, queue) : null;
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
+  // Nothing chosen and nothing queued: the heading below asks for the choice, so the empty bar and queue line would only
+  // repeat it. What the city has stored stands beside the heading, unless the waste warning already gives the number.
+  const idleHead = idleChoice && !d.colony && !observerActive && !held && !occupiedLine && !tombStopped;
+  const storedNote = idleHead && !buildChanged && d.production_stored > 0 && !productionWarning?.includes('stored')
+    ? `${d.production_stored}/${d.idle_production_cap} stored` : null;
   const nowBlock = <>
-      <div className="cp-block">
+      <div className="cp-block cp-now">
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
-        <ProgressBar className="cp-production" testId="city-production" subject={`${city.id} ${JSON.stringify(producing)}`} name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
+        {!idleHead && <ProgressBar className="cp-production" testId="city-production" subject={`${city.id} ${JSON.stringify(producing)}`} name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
           label={<span className="cp-now-line"><span className="lbl">{tombStopped && !tombFinishes ? 'Waiting for the Royal Tomb' : 'Now producing'}</span>{producing ? <>
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : waitingQueue && queue[0] ? <>
@@ -1207,7 +1235,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 : waitingCap !== null ? `${d.production_stored}/${waitingCap} kept` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}
           </span>}
-          value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />
+          value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />}
 
         {province && d.governed && !buildChanged && <div className="cp-now-mission" data-testid="now-governed">{governedNote(faction, d.producing)}</div>}
         {province && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
@@ -1355,7 +1383,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
       {!d.colony && !observerActive && !held && <>
       {/* The production queue: its own section under "Now producing", never hidden. */}
-      {city.owner === view.me && <section className="cp-block production-queue" data-testid="production-queue" aria-label="Production queue">
+      {city.owner === view.me && !(idleHead && !next && !missionFirst) && <section className="cp-block production-queue" data-testid="production-queue" aria-label="Production queue">
         {/* The first item is the one in "Now producing" above, so it is not listed twice; the rows start at #2 and the up arrow on #2 swaps it in. */}
         {queue.length <= 1 && missionFirst
           ? <><div className="queue-head"><span className="lbl">Next</span></div>{missionFirst}</>
@@ -1454,7 +1482,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
         <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (province ? 'Choose a build yourself' : tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>
-        {!touch && !autoHeading && !tombStopped && <span className="cp-queue-hint" data-testid="queue-hint">Shift+click to queue</span>}
+        {storedNote && <Tip content={`${d.production_stored} ${costYield(faction ?? 'India')} stored, up to ${d.idle_production_cap}. Your next build starts with it.`}><span className="cp-stored" data-testid="city-stored">{storedNote}</span></Tip>}
+        {!touch && !idleHead && !tombStopped && <span className="cp-queue-hint" data-testid="queue-hint">Shift+click to queue</span>}
       </div>
       {province && <p className="hint" data-testid="own-pick-note">{OWN_PICK_NOTE}</p>}
       {tombStopped && <p className="hint" data-testid="city-tomb-picker">You can still buy with Gold.</p>}
@@ -1507,11 +1536,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   );
 }
 
-/** A build card's yield and its More toggle share one line; the toggle stays put when the text opens below it. */
-function EffectMore({ effect, children }: { effect: string; children: ReactNode }) {
-  return <details className="production-more">
-    {/* More floats first, so the yield wraps around it and More never sits alone on a line. */}
-    <summary><span className="more-toggle"><span className="more-closed">More</span><span className="more-open">Less</span></span><span className="prod-effect" title={effect}><Amounts text={effect} /></span></summary>
-    <div className="production-more-text">{children}</div>
-  </details>;
+const plain = (text: string) => text.toLowerCase().replace(/[.\s]+$/, '');
+/** A build row's details: each line once, dropping one that a longer line already says. */
+function RowDetails({ lines, children }: { lines: (string | null | undefined)[]; children?: ReactNode }) {
+  const said = lines.filter((line): line is string => !!line);
+  const kept = said.filter((line, i) => !said.some((other, j) => j !== i && plain(other).includes(plain(line)) && (plain(other) !== plain(line) || j < i)));
+  return <>{kept.map((line) => <p key={line}><Amounts text={line} /></p>)}{children}</>;
 }

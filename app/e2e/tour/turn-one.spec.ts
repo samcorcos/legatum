@@ -329,9 +329,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(group).toContainText('6 tiles to improve');
     // An upgraded row: the number already includes the known upgrade, so the line doesn't say "known".
     const firstImprovement = group.locator('.production-choice').first();
-    await firstImprovement.locator('.production-more > summary').click();
-    await expect(firstImprovement.locator('.production-more-text')).toContainText('when built');
-    await expect(firstImprovement.locator('.production-more-text')).not.toContainText('known');
+    await firstImprovement.locator('.tip-info').click();
+    const details = page.locator('.tip-bubble:not([hidden])');
+    await expect(details).toContainText('when built');
+    await expect(details).not.toContainText('known');
+    await firstImprovement.locator('.tip-info').click();
     await group.locator('.production-choice').nth(2).locator('button.prod').hover();
     await shot(page, size, '51-improvements-picker');
     await group.locator('.production-choice').nth(1).scrollIntoViewIfNeeded();

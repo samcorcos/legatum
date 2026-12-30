@@ -35,6 +35,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Opens a build row's ⓘ, as a click, a tap or the keyboard does, and reads the details (they render outside the panel). */
+function openDetails(name: string) {
+  act(() => container.querySelector<HTMLButtonElement>(`[aria-label="Details of ${name}"], [aria-label^="Details of ${name},"]`)!.click());
+  return document.querySelector('.tip-bubble:not([hidden])')?.textContent ?? '';
+}
+
 async function renderCity(faction: Faction = 'Switzerland', gold?: number, population = 1) {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', faction, 'India', 'Ada', 'Bo'));
@@ -529,7 +535,7 @@ it('shows an Indian Revenue Office upkeep saving inside its build card only when
   expect(card.querySelector('[data-testid="office-city-upkeep"]')?.textContent)
     .toBe('City upkeep: saves 2 Gold a turn');
   expect(card.querySelector('.prod-upkeep.gain')).not.toBeNull();
-  expect(card.querySelector('.production-more')?.textContent).not.toContain('saves');
+  expect(card.textContent!.match(/saves/g)).toHaveLength(1);
   city.revenue_office_upkeep_savings = 0;
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="office-city-upkeep"]')).toBeNull();
@@ -816,10 +822,12 @@ it('with a mouse, Shift+click Build queues: no + Queue buttons, a heading hint, 
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   const { city } = await renderCity();
   expect(container.querySelector('button.queue-add')).toBeNull();
-  expect(container.querySelector('[data-testid="queue-hint"]')?.textContent).toBe('Shift+click to queue');
+  // Nothing to queue behind yet: the hint waits for a build.
+  expect(container.querySelector('[data-testid="queue-hint"]')).toBeNull();
   const shift = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
     .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Spearman"]')!.click());
+  expect(container.querySelector('[data-testid="queue-hint"]')?.textContent).toBe('Shift+click to queue');
   shift('Build Scout');
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [
     { kind: 'Unit', unit: 'Spearman' }, { kind: 'Unit', unit: 'Scout' },
@@ -1100,13 +1108,37 @@ it('does not fund a waiting newer unit with active progress when its own product
   expect(container.querySelector('.queue-turns')!.textContent).toBe('no output');
 });
 
+it('an idle city is one heading with what is stored, and gets its build and queue back once something is ordered', async () => {
+  const { city, view } = await renderCity();
+  Object.assign(city.detail!, { producing: null, production_queue: [], production_stored: 28, idle_production_cap: 60, idle_production_waste: 0 });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('[data-testid="city-stored"]')!.textContent).toBe('28/60 stored');
+  expect(container.querySelector('.cp-now')!.childElementCount).toBe(0);
+  expect(container.querySelector('[data-testid="production-queue"]')).toBeNull();
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Spearman"]')!.click());
+  expect(container.querySelector('.cp-now')!.childElementCount).toBeGreaterThan(0);
+  expect(container.querySelector('[data-testid="production-queue"]')).not.toBeNull();
+});
+
+it('a build row keeps its class and action, and its ⓘ holds what the class beats and the upkeep', async () => {
+  await renderCity();
+  const card = container.querySelector('.production-choice[data-item="u:Spearman"]')!;
+  expect(card.querySelector('.class-label')!.textContent).toBe('Melee line');
+  expect(card.querySelector('.prod-go')!.textContent).toContain('Build');
+  expect(card.textContent).not.toMatch(/beats/i);
+  const details = openDetails('Spearman');
+  expect(details).toMatch(/beats mounted units/i);
+  expect(details).toMatch(/upkeep/i);
+});
+
 it('counts repeats on the Queue button and the queue list, inserting no line and stacking no badges', async () => {
   const { city } = await renderCity();
   vi.useFakeTimers();
   try {
     const queue = () => container.querySelector<HTMLButtonElement>('[aria-label="Queue Scout"]')!;
     const card = () => container.querySelector('.production-choice[data-item="u:Scout"]')!;
-    expect(container.querySelector('[data-testid="production-queue"]')!.textContent).toContain('add from the list below');
+    // An idle city with nothing queued draws no empty queue.
+    expect(container.querySelector('[data-testid="production-queue"]')).toBeNull();
     act(() => queue().click());
     expect(queue().textContent).toBe(' Queued #1');
     expect(card().querySelector('.production-notice')).toBeNull();
@@ -1257,12 +1289,15 @@ it('lists the Improvements group by tile and lights the hovered tile on the map'
   // Only the Wheat: the Iron is hidden until IronWorking, so it can't be targeted.
   expect(group.querySelectorAll('.production-choice').length).toBe(1);
   expect(group.textContent).toMatch(/Farm, Wheat1\u00a0tile\u00a0(N|NE|E|SE|S|SW|W|NW)/);
-  expect(group.textContent).toContain('+2 Food when built');
-  // The card's own line says what it adds, not a generic sentence (user, 2026-11-01).
-  expect(group.querySelector('.prod-effect')!.getAttribute('title')).toBe('+2 Food');
-  expect(group.textContent).toContain('Later: Irrigated Farm with Crop Rotation, +1 Food');
+  // The row says what it adds, not a generic sentence (user, 2026-11-01); the rest is behind its ⓘ.
+  expect(group.querySelector('.prod-effect')!.textContent).toMatch(/^\+2\s?Food$/);
+  expect(group.querySelector('.prod-effect')!.hasAttribute('title')).toBe(false);
   expect(group.textContent).not.toContain('Food · unlocks');
-  expect(group.textContent).toContain('No upkeep');
+  expect(group.textContent).not.toContain('No upkeep');
+  const details = openDetails('Farm');
+  expect(details).toContain('+2 Food when built');
+  expect(details).toContain('Later: Irrigated Farm with Crop Rotation, +1 Food');
+  expect(details).toContain('No upkeep');
   expect(group.textContent).toContain('1 tile to improve');
   expect(group.textContent).not.toMatch(/\(-?\d+, ?-?\d+\)/);
   // Hovering the row sets the map highlight, leaving clears it.
