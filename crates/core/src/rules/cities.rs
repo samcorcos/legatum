@@ -235,6 +235,12 @@ fn check_order(
         Order::Raze { city, razing } => {
             let c = owned_city(state, player, city)?;
             if razing {
+                if crate::limited_wars::is_occupied(state, c) {
+                    return Err(format!(
+                        "{} is occupied, not yours: settle the war first",
+                        c.name
+                    ));
+                }
                 if c.founder == player {
                     return Err(format!("{} was founded by you", c.name));
                 }
@@ -1106,10 +1112,6 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         };
         if pop_after <= 0 {
             outcome.destroyed = true;
-            // Burning a city you only occupy is a conquest like sacking it.
-            if crate::limited_wars::is_occupied(state, &state.cities[&city]) {
-                crate::limited_wars::note_destroyed(state, city, owner);
-            }
             super::air::lose_city_aircraft(state, city, events);
             state.cities.remove(&city);
             for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {

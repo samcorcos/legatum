@@ -2,7 +2,7 @@
 //!
 //! `City::owner` is the empire whose army holds the city; `City::occupied_from` is its legal owner
 //! while the two differ. An occupied city pays nobody (`is_occupied`), scores
-//! nothing. It becomes the occupier's only by a settlement: either side offers
+//! nothing and can't be razed. It becomes the occupier's only by a settlement: either side offers
 //! Peace naming the cities that change hands (`Order::ProposeSettlement`), and every other occupied
 //! city goes home. A side may also ask for a city it does not hold.
 //!

@@ -983,38 +983,6 @@ fn an_occupied_city_joins_no_province_until_it_is_yours() {
 }
 
 #[test]
-fn burning_an_occupied_city_pays_each_turn_and_counts_as_a_conquest() {
-    let mut w = world();
-    let town = w.b[1];
-    take(&mut w.s, town, A);
-    let c = w.s.cities.get_mut(&town).unwrap();
-    (c.population, c.resistance) = (2, 1);
-    let raze = Order::Raze {
-        city: town,
-        razing: true,
-    };
-    assert_eq!(
-        validate_orders(&w.s, A, std::slice::from_ref(&raze)),
-        Vec::new()
-    );
-    let ticks = |events: &[Event]| {
-        events.iter().any(|e| {
-            matches!(e, Event::CityRazeTick { city, gold, .. }
-                if *city == town && *gold == crate::data::RAZE_GOLD_PER_POP)
-        })
-    };
-    let (s, events) = turn(&w.s, &[(A, raze)]);
-    assert!(ticks(&events), "{events:?}");
-    let (s, events) = turn(&s, &[]);
-    assert!(!s.cities.contains_key(&town));
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::CityRazed { city, sack_gold: Some(crate::data::RAZE_GOLD_PER_POP), .. } if *city == town
-    )));
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 1);
-}
-
-#[test]
 fn a_city_changing_hands_again_in_one_war_is_halved_once() {
     let mut w = world();
     let town = w.b[1];

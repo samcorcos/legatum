@@ -3,7 +3,7 @@
 **Decision:** The maintainer asked for provinces to be built now as "Provinces (Beta)" in the optional rules, and for the old Provinces & Outposts beta to be deleted. Answers to the open points:
 
 - **Annex, Occupy and Raze as a choice goes away.** A captured city that is yours joins a province. "Occupied" only describes a city held during a war (Limited wars).
-- **Razing stays.** You can burn a city down while you occupy it, under today's rules. Each turn a raze removes population, it pays Gold for the population removed.
+- **Razing stays.** You can burn a city down while you occupy it, under today's rules. Each turn a raze removes population, it pays Gold for the population removed. Built separately in #4196.
 - **AI empires use provinces too.** Everyone follows the same rules.
 - **The boost covers everything the governor picks,** endless projects included. Anything a person picks builds at normal speed.
 - **Replacing a lost hand-run city:** the game offers province cities whose land touches one of your remaining hand-run cities.

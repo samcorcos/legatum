@@ -11,5 +11,4 @@
   `City::governor_pick` records what the governor chose, and the boost applies only while the city is
   still making that. Every player order that changes production clears it.
 - **An occupied city is in no province.** During a Limited war it still belongs to its first owner's
-  lists, which keeps its place if it comes back. Burning it down counts as a conquest; otherwise
-  razing would be a way around the War's conquest limit.
+  lists, which keeps its place if it comes back.
