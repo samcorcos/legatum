@@ -4,5 +4,8 @@
 - The training arena turned on the benchmark setting that puts everyone at war, to drop the treaties. The same setting turns occupation off, so a city there was still its captor's when the garrison fell.
 - The tactics arena dropped all relations, and treated a rightful owner with no part in the battle as eliminated. It never applied the lock on a city's own fire, and a freed city did not go home.
 - Rollouts started with no war record: no weariness, no countdown and no conquests. Every rollout began as if the war had just started.
+- Fixing that exposed two more gaps in the same copy. It had the countdown but not the victory hold that pauses it, so it ended wars that go on. It took a captured city's founder from whoever held it before, so a capital kept at Peace scored nothing.
+- The training arena then had occupation but no treaties. With no treaties everyone is at war, so a friend's city was burned.
+- **A copied clock needs everything that starts, stops or pays out on it.** List each field the rule reads and fill it, or say why the player can't know it.
 - **When a rule adds state, search for every place that builds a `GameState` or a `PlayerView`, and test the copy, not only the game.** A useful test makes the same move in the game and in the copy and compares who holds the city.
 - `forecast` code has the same risk on the player's side: "captured" and "freed for its owner" need separate lines, because a freed city brings no point and no upkeep.
