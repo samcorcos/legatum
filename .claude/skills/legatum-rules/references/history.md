@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 202 (2026-12-30).** The Mongols' Silk Road (#4237, see `factions.md`): each city joined by road to another of theirs earns +1 Gold. It replaces +2 Gold for a Market 8 or more hexes from the capital, and the `mongols-commerce-gold` experiment is gone. Save shape unchanged.
+**Rules 203 (2026-12-30).** The Mongols' Silk Road (#4237, see `factions.md`): each city joined by road to another of theirs earns +1 Gold. It replaces +2 Gold for a Market 8 or more hexes from the capital, and the `mongols-commerce-gold` experiment is gone. Save shape unchanged.
+
+**Rules 202 (2026-12-29).** Blitz is removed (#4223; decision `docs/design/decisions/2026-12/29-remove-blitz.md`), with the empire score only it used: `GameSetup::blitz`, `RuleExperiments::score_victory`, `PlayerPublic::score` and `EmpireHistory::score` are gone. A standard game plays exactly as before. A Blitz save or recording is refused with its reason (`wasm::json::refuse_blitz`), never replayed as a standard game.
 
 **Rules 201 (2026-12-30).** Limited wars (Beta, #4124): a team may impose Peace on an enemy with no free city: see `diplomacy.md` "Limited wars". `Order::ProposeSettlement` gains `impose` and `Settlement` gains `imposed`, both omitted when false. A game without the beta plays as in 200.
 

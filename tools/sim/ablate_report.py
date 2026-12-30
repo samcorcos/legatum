@@ -63,7 +63,7 @@ SLICE_ONLY_FLAGS = frozenset({
 
 SETUP_CONFIG_KEYS = (
     "width", "height", "turn_limit", "legacy_all_war", "barbarians",
-    "ai_alliances", "deals", "blitz", "industry",
+    "ai_alliances", "deals", "industry",
 )
 
 # Faction names as the sim writes them (`players[].faction`).

@@ -388,10 +388,6 @@ pub struct RuleExperiments {
     /// A Food project's share, in percent (default `data::PROJECT_FOOD_PERCENT`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_food: Option<u16>,
-    /// At the turn limit the team with the highest score wins, not the most VP
-    /// (`scoring::score_parts`). A Blitz game sets it (`blitz::apply`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub score_victory: bool,
     /// Industry (Beta) (`industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial
     /// chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and
     /// contestable road production corridors.
@@ -603,7 +599,6 @@ impl RuleExperiments {
             "market-plunder" => self.market_plunder = true,
             "wall-masonry" => self.wall_masonry = true,
             "start-met" => self.start_met = true,
-            "score-victory" => self.score_victory = true,
             "industry" => self.industry = true,
             "provinces" => self.provinces = true,
             "limited-wars" => self.limited_wars = true,
