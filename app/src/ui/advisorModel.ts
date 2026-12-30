@@ -546,7 +546,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
     const held = v.cities.find((c) => c.pos.q === garrison.pos.q && c.pos.r === garrison.pos.r);
-    const canRaze = held && !held.original_capital && !held.detail?.raze_blocker;
+    const canRaze = held?.detail?.captured && !held.original_capital && !held.detail.raze_blocker;
     const enemy = v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1, front = warFront(v, enemy);
     // On a War's last turn nobody can answer an offer: the Peace that comes anyway settles the city.
     const lastTurn = !!front && !front.waits && front.ends_turn != null && front.ends_turn <= v.turn;

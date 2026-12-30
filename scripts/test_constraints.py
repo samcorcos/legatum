@@ -20,20 +20,49 @@ def iso(h):
     return at(h).isoformat().replace("+00:00", "Z")
 
 
+FAIL = f"Legatum review: chatgpt at {'a' * 40}\npeer: FAIL\n\nA finding."
+
+
+def pushes(commits, ready=0, comments=()):
+    """`commits` are (hour pushed or None, number of parents); `comments` are (hour, body, login)."""
+    nodes = [{"commit": {"oid": str(i), "parents": {"totalCount": parents},
+                         "checkSuites": {"nodes": [] if hour is None else [{"createdAt": iso(hour)}]}}}
+             for i, (hour, parents) in enumerate(commits)]
+    return {"headRefOid": str(len(commits) - 1), "history": {"nodes": nodes},
+            "timelineItems": {"nodes": [{"createdAt": iso(ready)}] if ready else []},
+            "comments": {"nodes": [{"createdAt": iso(h), "body": b, "author": {"login": who}} for h, b, who in comments]}}
+
+
+class BeforeFinalPush(unittest.TestCase):
+    def test_only_the_time_after_a_failed_review_is_charged_to_it(self):
+        pr = pushes([(0, 1), (10, 1)], comments=[(9, FAIL, "samcorcos")])
+        self.assertEqual(c.before_final_push(at(0), at(10), pr), {"draft": 0, "after_fail": 1, "merge_push": 0, "other_push": 9})
+
+    def test_only_verdicts_the_gate_accepts_count(self):
+        for body, who in ((FAIL.replace("peer:", "not-a-role:"), "samcorcos"), (FAIL, "stranger"),
+                          ("An example:\npeer: FAIL\n\nText", "samcorcos")):
+            pr = pushes([(0, 1), (10, 1)], comments=[(9, body, who)])
+            self.assertEqual(c.before_final_push(at(0), at(10), pr)["after_fail"], 0, body)
+
+    def test_a_merge_counts_for_the_push_it_went_out_with(self):
+        pr = pushes([(0, 1), (3, 1), (None, 2), (9, 1), (11, 1)], ready=1)
+        self.assertEqual(c.before_final_push(at(0), at(11), pr), {"draft": 1, "after_fail": 0, "merge_push": 6, "other_push": 4})
+
+
 class Stages(unittest.TestCase):
     def test_waiting_on_ci_after_approval(self):
-        s = c.stages(at(0), at(1), at(3), at(2), at(4), at(4.5))
-        self.assertEqual(s, {"revising": 1, "checks_and_review": 1, "ci_only": 1, "review_only": 0, "merge": 1, "deploy": .5})
+        s = c.stages(at(0), at(1), at(3), at(2), at(4), pushes([(1, 1)]), at(4.5))
+        self.assertEqual(s, {"draft": 0, "after_fail": 0, "merge_push": 0, "other_push": 1, "checks_and_review": 1, "ci_only": 1, "review_only": 0, "merge": 1, "deploy": .5})
 
     def test_waiting_on_review_after_ci(self):
-        s = c.stages(at(0), at(1), at(2), at(5), at(5))
+        s = c.stages(at(0), at(1), at(2), at(5), at(5), pushes([(1, 1)]))
         self.assertEqual((s["ci_only"], s["review_only"], s["merge"]), (0, 3, 0))
         self.assertNotIn("deploy", s)
 
     def test_stages_always_add_up_to_open_time(self):
         # A push before opening, and checks that ended after the merge, must not add or lose time.
         for pushed, ci, review in [(-1, 2, 3), (1, 9, 2), (1, 2, 9), (6, 7, 8), (2, 1, 1)]:
-            s = c.stages(at(0), at(pushed), at(ci), at(review), at(5))
+            s = c.stages(at(0), at(pushed), at(ci), at(review), at(5), pushes([(0, 1), (.5, 2), (1, 1)], ready=.2, comments=[(.4, FAIL, "samcorcos")]))
             self.assertAlmostEqual(sum(s.values()), 5)
 
 

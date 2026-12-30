@@ -242,9 +242,17 @@ describe('one decision at a time', () => {
       current: 0, acknowledge: true,
     });
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
-    // A city that is no original capital can be razed instead.
+    city.detail!.captured = true;
+    city.original_capital = true;
+    const occupied = advisorSuggestion(ctx(), seen, []);
+    expect(occupied?.why).toBe(`You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
     city.original_capital = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toContain(`Or select ${city.name} and raze it: your army is free once the city is destroyed.`);
+    city.detail!.raze_blocker = 'Wait until the turn after capture';
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
+    delete city.detail!.raze_blocker;
+    city.detail!.captured = false;
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);
