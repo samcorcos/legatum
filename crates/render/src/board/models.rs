@@ -30,7 +30,7 @@ pub struct Stand {
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
     /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`). The last says from 128 up to
-    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`).
+    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`) or of one who fell ([`shows`]).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
@@ -62,6 +62,11 @@ impl Stand {
     pub fn fades(&self) -> bool {
         (128..255).contains(&self.tint[3])
     }
+}
+
+/// The last of [`Stand::tint`] for a piece in sight of which this share shows.
+pub fn shows(share: f32) -> u8 {
+    128 + (127. * share.clamp(0., 1.)).round() as u8
 }
 
 /// Some rows of a pack's poses that play as one movement.
@@ -236,8 +241,8 @@ pub struct Models {
     pipes: [[Option<RenderPipeline>; 2]; 3],
     /// Still, for the eye, with windows.
     town: Option<RenderPipeline>,
-    /// Bending and half there, for the eye.
-    fading: Option<RenderPipeline>,
+    /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
+    fading: Option<[RenderPipeline; 2]>,
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -466,9 +471,10 @@ impl Models {
             for &(fading, pack, _, _, windows) in &crowd.draws {
                 if fading {
                     if !sun && self.fading.is_none() {
-                        let built =
-                            self.build_pipe(d, "bending", "solid_color", Into::Fading, true);
-                        self.fading = Some(built);
+                        self.fading =
+                            Some([Into::Depth, Into::Fading].map(|into| {
+                                self.build_pipe(d, "bending", "solid_color", into, true)
+                            }));
                     }
                     continue;
                 }
@@ -752,11 +758,14 @@ impl Models {
         });
     }
 
-    /// Those half there, once everything they may cover is drawn.
+    /// Those half there, once everything they may cover is drawn. Their depth goes first, so that only what is nearest shows:
+    /// laid over one another, a figure, its shield and its stand would add up to nearly solid.
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
-        self.draw_those(pass, crowd, ground, true, |_, _| {
-            self.fading.as_ref().expect("Models::prepare before draw")
-        });
+        for step in 0..2 {
+            self.draw_those(pass, crowd, ground, true, |_, _| {
+                &self.fading.as_ref().expect("Models::prepare before draw")[step]
+            });
+        }
     }
 
     fn draw_those<'a>(
