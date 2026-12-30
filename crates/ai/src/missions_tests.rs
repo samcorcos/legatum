@@ -1168,3 +1168,14 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
         "clearing no_room should re-enable the Muster unit pick"
     );
 }
+
+#[test]
+fn every_overdue_mission_comes_first_in_its_turn() {
+    for s in Slot::all() {
+        let mut places: Vec<i32> = (0..3)
+            .map(|n| overdue_place(s, 300 + n * OVERDUE_TURNS))
+            .collect();
+        places.sort_unstable();
+        assert_eq!(places, [1, 2, 3], "{s:?}");
+    }
+}

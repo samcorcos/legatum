@@ -1104,7 +1104,13 @@ impl Planner<'_> {
         } else {
             40
         };
-        100 * (100 + opens) / cost.max(1)
+        let under_way = active(v).any(|(m, _, _)| slot(m) == s);
+        let place = if v.world_age > s.age() + 1 && !under_way {
+            overdue_place(s, v.turn)
+        } else {
+            1
+        };
+        100 * (100 + opens) / cost.max(1) / place
     }
 
     fn partner(&self, o: legatum_core::PlayerId) -> bool {
@@ -1155,7 +1161,7 @@ impl Planner<'_> {
                 let age = m.since.map_or(0, |t| v.turn.saturating_sub(t)) as i32;
                 let idle = m.deeds.iter().any(|p| !p.done && p.have == 0);
                 let late = if idle {
-                    (age - 25).max(0)
+                    2 * (age - 25).max(0)
                 } else {
                     (age - 50).max(0) / 2
                 };
@@ -1802,6 +1808,17 @@ impl Planner<'_> {
 
 /// The campaign value of a mission's field battles: as much as a mission's whole raid.
 const FIELD_BATTLE_VALUE: i32 = 120;
+
+/// Turns before the overdue missions change places.
+const OVERDUE_TURNS: u32 = 40;
+
+/// What the value of an overdue mission is divided by this turn: 1, 2 or 3. One that is still
+/// open an Age late mostly has a forecast that is too good, and the view does not say which we
+/// already gave up on. So they take turns, or the same one would be begun again and again.
+fn overdue_place(s: Slot, turn: u32) -> i32 {
+    let at = u32::from(s.chapter) * 2 + u32::from(s.route) + turn / OVERDUE_TURNS;
+    1 + (at % 3) as i32
+}
 
 /// What taking a city that one of our missions names is worth to a campaign, before the odds.
 /// The forecast of the race gives one VP almost no weight before the last Ages.
