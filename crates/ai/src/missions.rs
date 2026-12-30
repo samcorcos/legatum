@@ -311,7 +311,7 @@ impl Planner<'_> {
     fn muster_unit(
         &self,
         tech: legatum_core::TechId,
-        class: legatum_core::missions::UnitClass,
+        class: legatum_core::types::UnitClass,
     ) -> Option<UnitKind> {
         let v = self.view();
         UnitKind::ALL.into_iter().find(|&u| {
