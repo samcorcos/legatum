@@ -184,8 +184,6 @@ fn check_order(
     player: PlayerId,
     order: &Order,
     bought: &BTreeSet<CityId>,
-    planning: bool,
-    planning_visible: Option<&BitSet>,
 ) -> Result<(), String> {
     if !is_city_order(order) {
         return Ok(());
@@ -606,7 +604,7 @@ pub fn validate_city_order(
     player: PlayerId,
     order: &Order,
 ) -> Result<(), String> {
-    check_order(state, player, order, &BTreeSet::new(), true, None)
+    check_order(state, player, order, &BTreeSet::new())
 }
 
 /// Validate a player's whole order list the way `apply_city_orders` will apply it: in order,
@@ -666,7 +664,7 @@ fn validate_city_orders_with_manual_visible(
     let mut manual_production = BTreeSet::new();
     let mut errors = Vec::new();
     for (index, order) in orders.iter().enumerate() {
-        match check_order(&sim, player, order, &bought, true, planning_visible) {
+        match check_order(&sim, player, order, &bought) {
             Ok(()) => {
                 if let Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. } =
                     order
@@ -739,15 +737,10 @@ pub fn projected_raze_lost_aircraft(
     // ordinary city production (so a size-2 razing city completing a Settler still accepts an
     // incoming rebase in Phase 2, then drops to pop 1 during production and is destroyed with the
     // rebased plane in razing; and an incoming rebase that fills a hangar defers Fighter builds).
-    super::air::project_air_orders(&mut sim, player, &prospective, &visible);
+    super::air::project_air_orders(&mut sim, player, &prospective);
     // Phase 6 provincial scheduling runs before pre-growth yield snapshotting (mirrors
     // `process_cities_recorded_with_manual`).
-    crate::provinces::schedule_member_builds_planning(
-        &mut sim,
-        &manual_production,
-        player,
-        &visible,
-    );
+    crate::provinces::schedule_player_member_builds(&mut sim, &manual_production, player);
     // Phase 6 growth and production resolve in deterministic CityId order using the pre-growth
     // yield snapshot, sharing `process_city_step` with `process_cities_recorded` so non-population
     // completions, queue advancement, strategic-supply reservation, completed improvements/aircraft,
@@ -1054,7 +1047,7 @@ pub(crate) fn apply_city_orders_with_manual(
 ) {
     let mut bought = BTreeSet::new();
     for order in orders {
-        match check_order(state, player, order, &bought, false, None) {
+        match check_order(state, player, order, &bought) {
             Ok(()) => {
                 if let Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. } =
                     order

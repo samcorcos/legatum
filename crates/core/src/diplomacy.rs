@@ -1615,8 +1615,6 @@ pub(crate) fn tactical_view(state: &GameState) -> DiplomacyView {
         exportable_food: Vec::new(),
         effective_food_transfers: Vec::new(),
         spare_supply: BTreeMap::new(),
-        renewable_import_spare: BTreeMap::new(),
-        renewable_export_credit: BTreeMap::new(),
         deals: false,
         actions: Vec::new(),
     }
@@ -1769,8 +1767,6 @@ pub(crate) fn view_detail_with_public(
             exportable_food: Vec::new(),
             effective_food_transfers: Vec::new(),
             spare_supply: BTreeMap::new(),
-            renewable_import_spare: BTreeMap::new(),
-            renewable_export_credit: BTreeMap::new(),
             deals: false,
             actions: Vec::new(),
         };
@@ -1936,7 +1932,9 @@ pub(crate) fn view_detail_with_public(
         .as_ref()
         .map(|sight| food_offers(given, d, me, sight))
         .unwrap_or_default();
-    if carried && let Some(sight) = &shared_sight {
+    if d.deal_start.is_some()
+        && let Some(sight) = &shared_sight
+    {
         for (q, most) in food_offers(state, d, me, sight).1 {
             for offer in exportable_food.iter_mut().filter(|o| o.0 == q) {
                 offer.1 = offer.1.min(most);
