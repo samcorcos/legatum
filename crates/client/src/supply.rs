@@ -274,7 +274,6 @@ mod tests {
         let aside = "10 set aside for builds in progress";
         assert_eq!(tip.set_aside.as_deref(), Some(aside));
         let refused = OrderError {
-            player: PlayerId(0),
             index: 0,
             message: String::new(),
         };
