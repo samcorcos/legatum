@@ -1947,3 +1947,283 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
         "Victory Hold escape hatch must still lift hysteresis on Sparta's expedition target"
     );
 }
+
+#[test]
+fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal() {
+    use legatum_ai::DealSuggestion;
+    use legatum_ai::search::SearchConfig;
+    use legatum_core::diplomacy::pact::CoalitionPact;
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+
+    // Build a 3-empire Deals game where Team 0 (Byzantium) declared war on Team 1 (Germany) 2 turns
+    // ago (age = 2), and Team 2 (Athens) is a second enemy. Verify:
+    // 1. Sampled monotonicity across -999..=999 Gold (boundaries, multiples of 50, and ±5 around
+    //    the quote) for fresh chosen war, launched pact (< 8t), and active rival Victory Hold.
+    // 2. Identical-state next-turn quote-to-answer consistency: a positive Peace quote on Turn T
+    //    (age = 2) matching the live scan's first accepted Gold is accepted on Turn T+1 (age = 3),
+    //    while 0-Gold free Peace is declined on a parallel copy where fresh-war penalty still binds.
+    // 3. Launched coalition pact (< 8t) and active rival Victory Hold return Refused { reason: None }
+    //    across all Gold and GPT terms (no bribery bypass, zero hidden info leak).
+    let mut setup = GameSetup::all_ai(77);
+    setup.width = 32;
+    setup.height = 20;
+    setup.players.truncate(3);
+    setup.players[0].faction = Faction::Byzantium;
+    setup.players[1].faction = Faction::Germany;
+    setup.players[2].faction = Faction::Athens;
+    setup.deals = true;
+    let mut s = blank_game(&setup, Map::new(32, 20, Terrain::Grassland));
+    for (p, pos) in [(0, h(4, 6)), (0, h(4, 12)), (1, h(11, 6)), (2, h(10, 14))] {
+        let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, pos);
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+    }
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 6));
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 7));
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 12));
+    spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(10, 6));
+    spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(11, 7));
+    spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(12, 6));
+    if let Some(c1) = s.cities.values_mut().find(|c| c.owner == PlayerId(1)) {
+        c1.buildings.insert(BuildingKind::Walls);
+    }
+    spawn_unit(&mut s, PlayerId(2), UnitKind::Scout, h(11, 14));
+    for p in &mut s.players {
+        p.gold = 999;
+        for i in 0..s.map.tiles.len() {
+            p.explored.set(i);
+        }
+    }
+    visibility::update_explored(&mut s);
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    s.turn = 60;
+    {
+        let r01 = relation_mut(&mut s, 0, 1);
+        r01.state = RelationState::War;
+        r01.effective_turn = 58; // age = 2 (fresh chosen war; age = 3 on Turn 61)
+        r01.war_id = Some(1);
+        r01.declarers = vec![TeamId(0)];
+    }
+    {
+        // Second war against closer Team 2 (declared by Team 2 long ago): gives Team 0 a genuine
+        // two-front Peace preference against distant Team 1 so `wants_peace(TeamId(1))` is true
+        // while `fresh_war_peace_penalty` (-25 at age 2, -15 at age 3) still binds and requires
+        // positive extortion tribute (and `dogpile_peace` must not override 0-Gold Peace).
+        let r02 = relation_mut(&mut s, 0, 2);
+        r02.state = RelationState::War;
+        r02.effective_turn = 40;
+        r02.war_id = Some(2);
+        r02.declarers = vec![TeamId(2)];
+    }
+
+    let make_hard = || {
+        ScriptedBrain::with_difficulty(Faction::Byzantium, 19, PlayerId(0), AiDifficulty::Hard)
+            .with_search(SearchConfig::fast_hard())
+    };
+
+    // Helper: sweep Gold in -999..=999 on a real synthetic proposal through the live brain
+    // (or `suggest_deal_gold`) to verify 0 accept-to-refuse reversals.
+    let assert_monotone = |state: &GameState, label: &str| {
+        let v = player_view(state, PlayerId(0));
+        let quote = make_hard().suggest_deal_gold(&v, TeamId(1), TreatyKind::Peace, 0, 999, 999);
+        let mut prev_accepted = false;
+        let mut first_accept: Option<i32> = None;
+        for gold in -999..=999 {
+            let mut s_probe = state.clone();
+            let pid = diplomacy::ProposalId(500);
+            let ver = s_probe
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .relation(TeamId(0), TeamId(1))
+                .unwrap()
+                .version;
+            s_probe
+                .diplomacy
+                .as_mut()
+                .unwrap()
+                .proposals
+                .push(diplomacy::PeaceProposal {
+                    settlement: None,
+                    explanation: None,
+                    id: pid,
+                    kind: TreatyKind::Peace,
+                    from: TeamId(1),
+                    to: TeamId(0),
+                    proposer: PlayerId(1),
+                    created_turn: state.turn,
+                    respond_by: state.turn + 5,
+                    relation_version: ver,
+                    gold,
+                    gold_per_turn: 0,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                    consents: vec![TeamId(1)],
+                    needs: vec![TeamId(0)],
+                    required_teams: vec![TeamId(1), TeamId(0)],
+                });
+            // Keep test fast by checking boundaries + sparse interior + neighborhood of quote.
+            let check = gold == -999
+                || gold == 0
+                || gold == 999
+                || gold % 50 == 0
+                || matches!(quote, DealSuggestion::Accepted { gold: q, .. } if (gold - q).abs() <= 5);
+            if !check {
+                continue;
+            }
+            let vp = player_view(&s_probe, PlayerId(0));
+            let orders = make_hard().orders(&vp);
+            let accepted = orders.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid
+                )
+            });
+            assert!(
+                !prev_accepted || accepted,
+                "{label}: monotonicity violation at gold={gold} after earlier accept (quote={quote:?})"
+            );
+            if accepted && first_accept.is_none() {
+                first_accept = Some(gold);
+            }
+            prev_accepted = accepted;
+        }
+        (quote, first_accept)
+    };
+
+    // 1. Fresh chosen war (age = 2): monotone in Gold, guaranteed affordable positive quote
+    //    matching the live scan's first accepted Gold, accepted on Turn 61 (age = 3) when paid,
+    //    and explicitly declined on a parallel copy when 0 Gold is offered while fresh-war binds.
+    let (quote_fresh, first_fresh) = assert_monotone(&s, "fresh chosen war age 2");
+    let DealSuggestion::Accepted {
+        gold: quoted,
+        affordable: true,
+    } = quote_fresh
+    else {
+        let v_dbg = player_view(&s, PlayerId(0));
+        let diag = make_hard().peace_diagnosis(&v_dbg, TeamId(1));
+        panic!(
+            "expected affordable positive Peace quote on fresh chosen war, got {quote_fresh:?}, first_fresh={first_fresh:?}, diag={diag:?}"
+        );
+    };
+    assert!(
+        quoted > 0,
+        "fresh-war penalty on age 2 must require positive tribute, got {quoted}"
+    );
+    assert_eq!(
+        first_fresh,
+        Some(quoted),
+        "live scan first accepted Gold must match suggest_deal_gold quote"
+    );
+
+    // 1a. Submit the exact quoted Gold on Turn 60 -> accepted on Turn 61 (age = 3).
+    let mut orders60_paid = common::skip_all_units(&s);
+    orders60_paid
+        .entry(PlayerId(1))
+        .or_default()
+        .push(Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Peace,
+            gold: quoted,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        });
+    let (s61_paid, _) = resolve_turn(&s, &orders60_paid);
+    let v61_paid = player_view(&s61_paid, PlayerId(0));
+    let pid_paid = v61_paid
+        .diplomacy
+        .proposals
+        .iter()
+        .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
+        .expect("paid peace proposal pending on T61")
+        .id;
+    let orders61_paid = make_hard().orders(&v61_paid);
+    assert!(
+        orders61_paid.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid_paid
+        )),
+        "next-turn live answer at age 3 must accept the Turn-60 quoted Gold ({quoted}g): {orders61_paid:?}"
+    );
+
+    // 1b. Parallel copy submitting 0 Gold on Turn 60 -> declined on Turn 61 (age = 3, fresh-war
+    //     penalty -15 still binds).
+    let mut orders60_zero = common::skip_all_units(&s);
+    orders60_zero
+        .entry(PlayerId(1))
+        .or_default()
+        .push(Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Peace,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        });
+    let (s61_zero, _) = resolve_turn(&s, &orders60_zero);
+    let v61_zero = player_view(&s61_zero, PlayerId(0));
+    let pid_zero = v61_zero
+        .diplomacy
+        .proposals
+        .iter()
+        .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
+        .expect("zero-gold peace proposal pending on T61")
+        .id;
+    let orders61_zero = make_hard().orders(&v61_zero);
+    assert!(
+        orders61_zero.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: false, .. } if *proposal == pid_zero
+        )),
+        "next-turn live answer at age 3 must decline 0-Gold Peace while fresh-war penalty binds: {orders61_zero:?}"
+    );
+
+    // 2. Launched coalition pact against Team 1 (age = 2 < 8): Refused across all Gold & GPT.
+    let mut s_pact = s.clone();
+    s_pact.diplomacy.as_mut().unwrap().pact = Some(CoalitionPact {
+        target: TeamId(1),
+        members: [(TeamId(0), 57), (TeamId(2), 57)].into_iter().collect(),
+        formed_turn: 57,
+        launched: Some(58),
+    });
+    let (quote_pact, first_pact) = assert_monotone(&s_pact, "launched pact age 2");
+    assert_eq!(
+        quote_pact,
+        DealSuggestion::Refused { reason: None },
+        "launched pact (< 8t) must refuse Peace across all Gold"
+    );
+    assert_eq!(
+        first_pact, None,
+        "launched pact (< 8t) must never accept Peace"
+    );
+    let v_pact = player_view(&s_pact, PlayerId(0));
+    assert_eq!(
+        make_hard().suggest_deal_gold(&v_pact, TeamId(1), TreatyKind::Peace, 20, 999, 999),
+        DealSuggestion::Refused { reason: None },
+        "launched pact (< 8t) must refuse Peace even with 20 GPT"
+    );
+
+    // 3. Active rival Victory Hold (Team 1 holding victory, even at war age = 20): Refused across
+    //    all Gold & GPT.
+    let mut s_hold = s.clone();
+    relation_mut(&mut s_hold, 0, 1).effective_turn = 40; // age = 20
+    s_hold.vp_holds.insert(TeamId(1), 2);
+    let (quote_hold, first_hold) = assert_monotone(&s_hold, "active rival VictoryHold age 20");
+    assert_eq!(
+        quote_hold,
+        DealSuggestion::Refused { reason: None },
+        "active rival VictoryHold must refuse Peace across all Gold"
+    );
+    assert_eq!(
+        first_hold, None,
+        "active rival VictoryHold must never accept Peace"
+    );
+    let v_hold = player_view(&s_hold, PlayerId(0));
+    assert_eq!(
+        make_hard().suggest_deal_gold(&v_hold, TeamId(1), TreatyKind::Peace, 20, 999, 999),
+        DealSuggestion::Refused { reason: None },
+        "active rival VictoryHold must refuse Peace even with 20 GPT"
+    );
+}

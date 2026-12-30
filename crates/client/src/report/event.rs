@@ -17,12 +17,14 @@ use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{Defender, FoodReward, PursuitOutcome, RuinReward, TileContestRule};
 use legatum_core::goals::TOMB_TURNS;
+use legatum_core::industry;
 use legatum_core::resources;
 use legatum_core::rules::movement::{
     CITY_HELD, ENEMIES_IN_THE_WAY, FRIEND_BLOCK_PREFIX, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX,
     PEACE_BLOCK_PREFIX,
 };
 use legatum_core::rules::promotion::{perk_name, perk_summary};
+use legatum_core::stockpile::COST;
 use legatum_core::types::ExploreStopReason;
 use legatum_core::{
     BuildingKind, CityId, Event, Faction, Hex, PlayerId, ProductionItem, TeamId, TechId, UnitKind,
@@ -1846,7 +1848,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::SiegeRemoved { unit, owner } => {
             let unit = ctx.unit(*unit, *owner, None);
-            line(Economy, format!("{unit} removed Siege")).players([*owner])
+            let back = industry::siege_supply_kind(ctx.after.rule_experiments)
+                .map(|kind| format!(": +{COST} {}", kind.name()))
+                .unwrap_or_default();
+            line(Economy, format!("{unit} removed Siege{back}")).players([*owner])
         }
         Event::UnitUpgraded {
             unit,
