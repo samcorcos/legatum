@@ -346,7 +346,7 @@ fn swapping_two_unmet_empires_changes_nothing() {
     let with = |ours: RelationState, theirs: &str, vp: u32, other: u8| {
         let mut s = game(Faction::Sparta);
         s.turn = 40;
-        s.setup.rule_experiments.vp_target = Some(9);
+        s.setup.rule_experiments.vp_target = Some(8);
         for seat in [2, 3] {
             if vp > 0 {
                 crate::missions::fixture::score(&mut s, PlayerId(seat), vp);
@@ -396,9 +396,9 @@ fn swapping_two_unmet_empires_changes_nothing() {
     };
     for ours in [Peace, War, Alliance] {
         for theirs in ["war", "alliance", "truce", "borders", "betrayal"] {
-            // 7 of 9 is close to winning. Then seat 2 is the coalition's target in both games, and whether we may
+            // 6 of 8 is close to winning. Then seat 2 is the coalition's target in both games, and whether we may
             // declare War on it is on screen.
-            for vp in [0, 7] {
+            for vp in [0, 6] {
                 let [mut a, mut b] = [2, 3].map(|x| brain_views(&with(ours, theirs, vp, x)));
                 if vp > 0 {
                     for v in a.iter_mut().chain(&mut b) {
@@ -436,11 +436,11 @@ fn an_unmet_empire_can_be_attacked_only_as_the_coalition_target() {
                 Order::DeclareWar { against, .. } => Some(against),
                 _ => None,
             })
-            .collect::<Vec<_>>()
+            .collect::<std::collections::BTreeSet<_>>()
     };
     let mut s = game(Faction::Sparta);
-    assert_eq!(open(&s), [TeamId(1)]);
+    assert_eq!(open(&s), [TeamId(1)].into());
     s.setup.rule_experiments.vp_target = Some(5);
     crate::missions::fixture::score(&mut s, UNMET, 4);
-    assert_eq!(open(&s), [TeamId(1), TeamId(2)]);
+    assert_eq!(open(&s), [TeamId(1), TeamId(2)].into());
 }
