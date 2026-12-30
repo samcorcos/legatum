@@ -120,7 +120,12 @@ export function tableCueSpot(front: { x: number; y: number }, piece: Box, width:
     tryAt(x, y + high * 2);
     tryAt(piece.x + piece.w + half + 2, beside);
     tryAt(piece.x - half - 2, beside);
-    tryAt(x, piece.y - high - 2);
+    if (!loss && blocked) {
+      tryAt(x + half + high, y + high * 2);
+      tryAt(x - half - high, y + high * 2);
+    }
+    // A little overlap with a body or resource is better than a detached damage number.
+    if (loss || blocked) tryAt(x, piece.y - high - 2);
   }
   // If every nearby spot covers a banner, search outwards on the same column.
   for (let dy = high; blocked && dy < h; dy += high) {

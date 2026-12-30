@@ -186,6 +186,13 @@ it.each([[1000, 600], [1440, 900]])('keeps 3D results by the base, clear of bann
   expect(tableCueSpot({ x: -100, y }, box(-100, y), 98, 18, w, h, [])).toBeUndefined();
 });
 
+it('keeps damage by the base when only the space above the banner is entirely clear', () => {
+  const piece = { x: 470, y: 210, w: 60, h: 90 };
+  const banner = { ...piece, h: 30 }, crowd = { x: 350, y: 260, w: 300, h: 85 };
+  const at = tableCueSpot({ x: 500, y: 300 }, piece, 36, 18, 1000, 600, [banner], [crowd])!;
+  expect(Math.abs(at.y - 300)).toBeLessThan(40);
+});
+
 it('keeps a surrounded loss visible, giving banners priority over crowded bodies', () => {
   const piece = { x: 470, y: 210, w: 60, h: 90 };
   const banners = [{ x: 340, y: 240, w: 320, h: 110 }];
