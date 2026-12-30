@@ -677,6 +677,7 @@ fn no_new_campaign_is_offered_on_a_stale_picture() {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         view.cities
             .iter_mut()
@@ -739,6 +740,7 @@ fn a_scout_stalks_an_exposed_rival_settler_without_declaring() {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     });
     for gene in [0, 3] {
         let mut p = crate::scripted::Planner::new(
@@ -785,6 +787,7 @@ fn declarable(mut view: legatum_core::PlayerView) -> legatum_core::PlayerView {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     });
     view
 }
@@ -913,6 +916,7 @@ fn economy_plan_lock_holds_during_rival_vp_hold() {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
     crate::fixture::set_armies(&mut view, &[(ME, 870), (ENEMY, 700)]);
 
@@ -1008,6 +1012,7 @@ fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_s
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
     let set_standings = |v: &mut legatum_core::PlayerView,
                          rival_vp: u32,
@@ -1167,6 +1172,7 @@ fn ally_deterrence_new_war_terms_prices_near_ally_and_omits_distant_ally() {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         v
     };

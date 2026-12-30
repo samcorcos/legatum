@@ -1990,6 +1990,7 @@ mod tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
     }
 
@@ -2306,6 +2307,7 @@ mod tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let danger = |v: &PlayerView| {
             let mut p = planner(v);
@@ -2660,6 +2662,7 @@ mod tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let mut p = planner(&v);
         p.unit_order(

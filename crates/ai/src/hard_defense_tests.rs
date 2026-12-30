@@ -179,6 +179,7 @@ fn athens_t36_garrisons_before_a_legal_spartan_declaration() {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     });
     let orders = plan(&view, AiDifficulty::Hard);
     assert!(
@@ -449,6 +450,7 @@ fn action(view: &mut PlayerView, order: Order) {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     });
 }
 

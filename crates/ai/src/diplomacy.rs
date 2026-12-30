@@ -3678,6 +3678,7 @@ mod tests {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         crate::fixture::set_armies(&mut v, &[(ME, 80), (ENEMY, 20)]);
         let target = |v: &PlayerView| {
@@ -4674,6 +4675,7 @@ mod multifront_tests {
                 cost: 0,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         }
         v

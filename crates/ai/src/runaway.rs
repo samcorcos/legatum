@@ -1279,6 +1279,7 @@ mod tests {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         }
         v
@@ -1825,6 +1826,7 @@ mod tests {
                     blocked_reason: None,
                     upkeep: 0,
                     betrayal: false,
+                    betrayed_teams: Vec::new(),
                 });
             }
             let run_mode = |mode: i32| {
@@ -1938,6 +1940,7 @@ mod tests {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         }
         let run_reply = |mode: i32| {
@@ -2025,6 +2028,7 @@ mod tests {
             blocked_reason: blocked.map(str::to_string),
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         };
 
         // 1. Under truce BEFORE pact.launched: pledge is blocked.

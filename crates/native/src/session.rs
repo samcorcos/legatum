@@ -5412,6 +5412,7 @@ mod tests {
                 cost: 0,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
                 new_wars: vec![legatum_core::diplomacy::NewWar {
                     team: target,
                     enemy: me,

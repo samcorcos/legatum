@@ -962,6 +962,7 @@ fn diplomacy_relations_open_borders_truce_queue_path_and_queued_wars() {
             cost: 0,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
             new_wars: Vec::new(),
             calls: Vec::new(),
             also_agree: Vec::new(),
@@ -976,6 +977,7 @@ fn diplomacy_relations_open_borders_truce_queue_path_and_queued_wars() {
             cost: 0,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
             new_wars: Vec::new(),
             calls: Vec::new(),
             also_agree: Vec::new(),
@@ -1085,6 +1087,7 @@ fn diplomacy_relations_open_borders_truce_queue_path_and_queued_wars() {
         cost: 0,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
         new_wars: vec![NewWar {
             team: TeamId(2),
             enemy: TeamId(0),

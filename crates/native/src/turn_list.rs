@@ -1131,6 +1131,7 @@ mod tests {
             cost: 40,
             upkeep: 0,
             betrayal: true,
+            betrayed_teams: Vec::new(),
             new_wars: Vec::new(),
             calls: Vec::new(),
             also_agree: Vec::new(),
