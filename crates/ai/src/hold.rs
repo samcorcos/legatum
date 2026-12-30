@@ -139,7 +139,7 @@ impl crate::scripted::Planner<'_> {
                         || !data::attacks_in_melee(u.kind)
                         || u.occupation_lock.is_some()
                         || self.has_acted(u.id)
-                        || self.unit_protected_by_allocation(u.id)
+                        || self.hold_attack_reserved(u)
                         || self.last_garrison_under_attack(u)
                         || u.pos.distance(city.pos) > u.max_moves
                     {
@@ -167,12 +167,34 @@ impl crate::scripted::Planner<'_> {
                             stop_on_block: false,
                         },
                     );
+                    // A distant automatic defender cannot help at home this turn.
+                    // Release it from that roster so defensive search cannot recall it.
+                    if let Some(op) = self.campaigns.operation.as_mut()
+                        && op.auto
+                    {
+                        op.roster.retain(|id| *id != unit);
+                    }
                     self.allocation.protected_units.insert(unit);
                     self.hold_attack = Some((unit, h.team));
                     return;
                 }
             }
         }
+    }
+
+    /// Keep explicit assignments and anyone who could reach the defended city
+    /// or an adjacent attacker before the countdown expires.
+    fn hold_attack_reserved(&self, u: &UnitView) -> bool {
+        if self.allocation.protected_units.contains(&u.id) {
+            return true;
+        }
+        if let Some((id, _, true)) = self.active_defend_operation()
+            && let Some(home) = self.ctx.own_cities.iter().find(|c| c.id == id)
+            && u.pos.distance(home.pos) > u.max_moves + 1
+        {
+            return false;
+        }
+        self.unit_protected_by_allocation(u.id)
     }
 
     /// Check the exact route we submit. A melee forecast alone assumes arrival.

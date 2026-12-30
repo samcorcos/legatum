@@ -215,3 +215,42 @@ fn no_deadline_or_no_reachable_capture_preserves_orders() {
     state.setup.rule_experiments.vp_target = Some(10);
     assert_original_orders(&state, UnitKind::Spearman);
 }
+
+#[test]
+fn the_attack_needs_a_visible_source_a_short_route_and_enough_points() {
+    let (state, unit) = last_turn(false);
+    let view = legatum_core::view::ai_view(&state, US);
+    let target = view.cities.iter().position(|c| c.name == "Rome").unwrap();
+    let reserved = |v: &PlayerView| {
+        let mut brain = SearchBrain::new(common::seat_brain(&state, US), SearchConfig::live_hard());
+        let (_, trace) = brain.orders_with_decision_trace(v);
+        trace
+            .unwrap()
+            .passes
+            .get(&unit.0)
+            .is_some_and(|passes| passes.contains(&"break_final_hold"))
+    };
+    assert!(reserved(&view));
+    let mut hidden = view.clone();
+    hidden.cities[target].visible = false;
+    assert!(!reserved(&hidden));
+    let mut distant = view.clone();
+    distant
+        .units
+        .iter_mut()
+        .find(|u| u.id == unit)
+        .unwrap()
+        .max_moves = 1;
+    assert!(!reserved(&distant));
+    let mut intact = view.clone();
+    intact.cities[target].hp = view.cities[target].max_hp;
+    assert!(!reserved(&intact));
+    let mut extra = view.clone();
+    extra
+        .standings
+        .iter_mut()
+        .find(|s| s.team == view.team_of(LEADER))
+        .unwrap()
+        .vp += 1;
+    assert!(!reserved(&extra));
+}
