@@ -89,7 +89,7 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
   test('Limited Wars: an occupied city is razed one population a turn, and the cost is said first', async ({ page }) => {
     const { state } = captureOrdersFixture();
     state.setup.rule_experiments = { ...state.setup.rule_experiments, limited_wars: true };
-    Object.assign(state.cities.find((c) => c.name === 'Vestige')!, { isCapital: false, originalCapital: false });
+    Object.assign(state.cities.find((c) => c.name === 'Vestige')!, { isCapital: false, originalCapital: false, population: 7 });
     await loadFixture(page, coreFixture(state), 1);
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('2');
