@@ -120,6 +120,7 @@ Current rules only, one line each with the date and who. Detail, the user's full
 - AI improvement is compute-heavy and token-light; explore strategies, not only tune numbers (user, 2026-10-18, 2026-10-26).
 - Rules first, then heavy simulation (user, 2026-10-06). Sims use Standard only; pass `--difficulty hard`.
 - Run multi-game AI simulations on GitHub Actions via `.github/workflows/ai-bench.yml` (`ubuntu-24.04-arm` runners, up to 20 × 4-vCPU shards; see `.claude/skills/legatum-ai-bench/SKILL.md`) whenever Actions is healthy, keeping local CPU free for parallel agent work; reserve local `legatum-sim` runs for tiny 1–2 game smoke/debug checks or when Actions is unavailable (user, 2026-12-06).
+- Colab is for GPU jobs only, AlphaZero research first (user, 2026-12-30). Builds, tests, scripts and CPU sweeps run on Hetzner, the MacBook or managed EC2 through `legatum-run`, never on Colab, even when a host is busy.
 - No review-backlog cutoff (user, 2026-11-27; supersedes the 2026-11-06 WIP limit) and no fixed active-task cap (user, 2026-11-29): finished PRs awaiting review or human action do not block new independent work merely because of their count. Prioritize actionable reviews and fixes, then maximize parallelization on independent work within real execution resources while retaining overlapping logic-file / authored-fixture collision avoidance and serial final integration (`lane:core` rebase, `RULES_VERSION` / fixture-pin refresh, and merge; `docs/ops/multi-agent.md`).
 
 ## AI measurement positions
