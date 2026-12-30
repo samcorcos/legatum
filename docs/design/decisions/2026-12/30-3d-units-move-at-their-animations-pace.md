@@ -15,9 +15,12 @@ takes one step a hex, so it ran at over 200 steps a minute, and slid home in the
 | Shortest time for a hex | none | 400 ms (150 steps a minute, a quick march) |
 | An attacker goes in, stays, goes home | 118, 0 and 252 ms | 210, 100 and 550 ms |
 
-- A move of up to four hexes goes at the full 500 ms. Longer moves speed up gently to fit in 2.0 s, but never go
-  faster than 400 ms a hex. So a move of more than five hexes takes longer than 2.0 s: eight hexes take 3.2 s.
-- Moves with no fight use the same pace. Each unit takes its own time, so a two-hex move no longer stretches to match a longer one.
+- The longest move sets the time a hex for every unit moving with it. Without a fight that is the longest path of the turn. In a fight it
+  is the number of movement rounds, and each queued engagement counts its own.
+- Up to four hexes or rounds, everyone takes the full 500 ms a hex. Beyond that all speed up to fit in 2.0 s, but never go under 400 ms.
+  So six take 2.4 s and eight take 3.2 s, and a one-hex move beside an eight-hex march also takes 400 ms.
+- Moves with no fight use the same pace. Each unit stops after its own hexes, so a two-hex move no longer
+  stretches to last as long as a longer one.
 - An attacker stays at the enemy through the follow-through and is home as its swing ends.
 - The pace is chosen when a turn's playback starts. Switching maps halfway keeps it, so sounds, notices and the camera stay in step. Replay
   uses it again.
