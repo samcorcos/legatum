@@ -122,7 +122,7 @@ If you have played *Civilization*, *Old World* or *Humankind*, you already know 
 
 - **Nobody waits.** Every empire plans at the same time, and all the orders resolve together.
 - **The race is always visible.** Victory points (VP) are public from turn 1. Reach the target and hold it for ten turns to win, so everyone can see a leader coming and has time to stop them.
-- **You have to fight for it.** Points come from missions in your people's real history and from rival capitals you hold. A peaceful empire can come close, but it can't win on points without a fight.
+- **You have to fight for it.** Points come from missions in your people's real history and from rival capitals a Peace gives you. A peaceful empire can come close, but it can't win on points without a fight.
 - **No dice and no hidden maths.** The forecast shows the exact result of an attack. Yields, costs and combat strengths open into a breakdown.
 - **An AI that plays by your rules.** It gets no bonuses on any level and sees only what a player in its seat would see. Harder levels make better decisions. [How the AI works](ARCHITECTURE.md#what-the-ai-can-see-and-do).
 - **Thirteen peoples, each with its own way to play.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt, Rome, Russia and the Inca each have a signature strength, a drawback that pays for it, and 16 missions drawn from their real history. <!-- peoples-count -->
