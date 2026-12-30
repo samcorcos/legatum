@@ -938,8 +938,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       if (spot.foot.x < -60 || spot.foot.x > w + 60 || spot.foot.y < -60 || spot.badge.y > h + 60) continue;
       const flag = badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u));
       const rect = pieceRect(spot, flag, z);
-      if (!far && inp.ghosts?.some((g) => g.unit.id === u.id)) resourceCovers.push(rect);
-      losses.set(u.id, { front: spot.front, rect, badge: flag, alpha: lossAlpha(fxNow.t - death.t) });
+      const alpha = lossAlpha(fxNow.t - death.t);
+      // The marker returning under the word would move it halfway through the read time.
+      if (!far && (alpha > 0 || inp.ghosts?.some((g) => g.unit.id === u.id))) resourceCovers.push(rect);
+      losses.set(u.id, { front: spot.front, rect, badge: flag, alpha });
     }
   }
   const medallions: Rect[] | undefined = table && inp.cues?.length ? [] : undefined;

@@ -266,9 +266,11 @@ it('keeps the resource aside through the fall and times the word to the dying un
   draw(paper({ drawImage }), input);
   expect(drawImage.mock.calls.find(([img]) => img === wheat)?.slice(1)).toEqual(waiting.marker);
   const gone = sample(death.t + CUE_MIN_MS);
-  expect(gone.word).toBeDefined();
-  expect(gone.marker).not.toEqual(waiting.marker);
-  expect(sample(death.t + CUE_MIN_MS + CUE_LEAVE_FADE_MS).word).toBeUndefined();
+  expect(gone.word).toEqual(falling.word);
+  expect(gone.marker).toEqual(waiting.marker);
+  const cleared = sample(death.t + CUE_MIN_MS + CUE_LEAVE_FADE_MS);
+  expect(cleared.word).toBeUndefined();
+  expect(cleared.marker).not.toEqual(waiting.marker);
   // With animations off the winner is already standing on the tile.
   input.view.units = [{ ...death.unit, id: 8, owner: 0 }];
   input.reducedMotion = true;

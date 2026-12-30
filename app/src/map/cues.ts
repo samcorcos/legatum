@@ -121,8 +121,9 @@ export function tableCueSpot(front: { x: number; y: number }, piece: Box, width:
     tryAt(piece.x + piece.w + half + 2, beside);
     tryAt(piece.x - half - 2, beside);
     if (!loss && blocked) {
-      tryAt(x + half + high, y + high * 2);
-      tryAt(x - half - high, y + high * 2);
+      // Neighbours in the next row can leave room beside the figure, just above their badges.
+      tryAt(piece.x + piece.w + half + 2, beside - high * 2.5);
+      tryAt(piece.x - half - 2, beside - high * 2.5);
     }
     // A little overlap with a body or resource is better than a detached damage number.
     if (loss || blocked) tryAt(x, piece.y - high - 2);
