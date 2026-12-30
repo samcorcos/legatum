@@ -250,9 +250,10 @@ fn open_borders_end_when_the_partner_becomes_a_threat_with_a_margin() {
 
 #[test]
 fn hard_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
-    let gifts = |deals: bool, turn: u32| {
+    let gifts = |deals: bool, turn: u32, partner_gold: i32| {
         let mut s = situation(deals);
         s.turn = turn;
+        s.players[1].gold = partner_gold;
         set_relation(&mut s, 0, 2, RelationState::War, 1);
         set_relation(&mut s, 1, 2, RelationState::War, 1);
         let mut v = view_with(
@@ -280,13 +281,15 @@ fn hard_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        gifts(true, 50),
+        gifts(true, 50, 300),
         [Order::GiveGold {
             to: PlayerId(1),
             amount: 50
         }]
     );
+    // Equal start-of-turn Gold (500 vs 500): asymmetric DAG prevents circular swaps.
+    assert!(gifts(true, 50, 500).is_empty());
     // Only every fifth turn, and never without deals.
-    assert!(gifts(true, 51).is_empty());
-    assert!(gifts(false, 50).is_empty());
+    assert!(gifts(true, 51, 300).is_empty());
+    assert!(gifts(false, 50, 300).is_empty());
 }

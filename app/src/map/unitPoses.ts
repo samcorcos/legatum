@@ -3,7 +3,7 @@ import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
-import { deathPos, DEATH_MS, fxUnits, glideEase, lungeAmount, stepPos, world, type CombatPlan, type FxClash, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { deathPos, DEATH_MS, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
@@ -47,8 +47,8 @@ const BEHIND = 18;
 const YIELD_MS = 200, REJOIN_MS = 300;
 /** How finely the paths of the two are followed. */
 const SAMPLE_MS = 16;
-/** How long before the blow a walk gives way to the strike. */
-const CHARGE_MS = 120;
+/** How much of a hex's time before the blow a walk gives way to the strike: the blow lands half-way over the hex, so its wind-up is the end of the charge. */
+const CHARGE = 0.45;
 /** A body turns to its mark, and later back to rest. Both run on the frame clock. */
 const TURN_MS = 220;
 const RETURN_MS = 420;
@@ -160,9 +160,9 @@ function leaning(beats: readonly Beat[], t: number, death: number | undefined, k
   return { x: out.x * k, y: out.y * k };
 }
 
-/** How far a piece leans, for each unit of its height, as it sets off, turns or stops at the pace of a combat move. A rider and an aircraft lean into it, a vehicle's body the other way.
+/** How far a piece leans, for each unit of its height, as it sets off, turns or stops at its usual pace. A rider and an aircraft lean into it, a vehicle's body the other way.
  *  Who goes on foot, or on a boat, doesn't. */
-const RIDES = 0.17, SWINGS = -0.09, BANKS = 0.48, PACE = 0.2;
+const RIDES = 0.17, SWINGS = -0.09, BANKS = 0.48, PACE = HEX_SIZE * Math.sqrt(3) / SOLID_PACE.step;
 /** How soon its body takes up a new pace, and how soon it settles in it. */
 const TAKES_MS = 70, SETTLES_MS = 200;
 function carried(kind: UnitKind): number {
@@ -175,7 +175,7 @@ const inOrder = (a: Pick<UnitView, 'id' | 'military'>, b: Pick<UnitView, 'id' | 
 /** When a beat takes over. One that would begin during a walk lets the walk go on, a strike's until just before the blow. */
 function starts(b: Beat, steps: readonly FxStep[] | undefined): number {
   const road = steps?.find(s => s.t0 < b.from && s.t1 > b.from);
-  return road ? Math.min(road.t1, b.clip === Clip.Strike ? Math.max(b.from, b.at - CHARGE_MS) : b.at) : b.from;
+  return road ? Math.min(road.t1, b.clip === Clip.Strike ? Math.max(b.from, b.at - CHARGE * (road.t1 - road.t0) / (road.path.length - 1)) : b.at) : b.from;
 }
 
 /** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and ends as it fades. */
@@ -239,6 +239,8 @@ function legOf(path: readonly Pt[], share: number) {
 }
 
 const hexKey = (h: Hex) => `${h.q},${h.r}`;
+/** Whether a point is properly in its hex. A hop round a corner runs right along an edge, where rounding would put it in and out from frame to frame. */
+const within = (p: Pt) => span(p, world(pixelToHex(p.x, p.y, HEX_SIZE))) < HEX_SIZE * 0.85;
 /** Who has a place beside another at `t`, and which: 0 on the right, any other on the left. An aircraft over its city has one at the back. The rest stand in the middle, or are on their way.
  *  The places belong to those who stay. Whoever only comes through a hex takes none, and moves nobody out of his own.
  *  Only `everyone` counts, the pieces on the board: a unit that this seat may not see must not show in how the others stand. */
@@ -249,7 +251,7 @@ function slotsAt(everyone: readonly Member[], plan: CombatPlan | undefined, t: n
     const steps = plan?.moves.get(m.unit.id);
     if (m.death !== undefined && t >= m.death + DEATH_MS) continue;
     const at = Math.min(t, m.death ?? t), key = hexKey(plan ? whereabouts(m, plan, t) : m.unit.pos), end = (s: FxStep) => waits?.get(s)?.end ?? s.t1;
-    if (steps?.some(s => at >= s.t0 && at <= end(s))) put(passing, key, m.unit);
+    if (steps?.some(s => at >= s.t0 && at <= end(s))) { if (within(stepPos(steps, at))) put(passing, key, m.unit); }
     else put(staying, key, { unit: m.unit, came: Math.max(-Infinity, ...(steps ?? []).filter(s => end(s) < at).map(end)) });
   }
   const slots = new Map<number, number>();
@@ -290,6 +292,7 @@ function groundOf({ unit }: Member, plan: CombatPlan): Set<string> {
   }
   return out;
 }
+const timesOf = (c: FxClash, plan: CombatPlan) => lungeTimes(c.stepMs ?? plan.stepMs, plan.solid);
 const endOf = (s: FxStep, plan: CombatPlan) => waitsOf(plan).get(s)?.end ?? s.t1;
 /** Every such meeting of the fight, in the order they begin. An enemy, or a unit that this seat may not see, is in none. */
 function meetingsOf(everyone: readonly Member[], plan: CombatPlan, allied: Allied): Meeting[] {
@@ -302,8 +305,8 @@ function meetingsOf(everyone: readonly Member[], plan: CombatPlan, allied: Allie
     for (const key of groundOf(m, plan)) { const there = hexes.get(key); if (there) there.add(m); else hexes.set(key, new Set([m])); }
   }
   for (const c of plan.clashes) {
-    const by = c.attacker == null ? undefined : units.get(c.attacker), stepMs = c.stepMs ?? plan.stepMs;
-    if (by) act({ by, from: c.t - stepMs * (c.lunge ? 0.42 : 0.5), to: c.t + stepMs * (c.lunge ? 0.9 : 0.5), along: { x: c.to.x - c.from.x, y: c.to.y - c.from.y }, clash: c });
+    const by = c.attacker == null ? undefined : units.get(c.attacker), half = (c.stepMs ?? plan.stepMs) / 2, { out, stay, back } = timesOf(c, plan);
+    if (by) act({ by, from: c.t - (c.lunge ? out : half), to: c.t + (c.lunge ? stay + back : half), along: { x: c.to.x - c.from.x, y: c.to.y - c.from.y }, clash: c });
   }
   const done = new Set<string>();
   for (const there of hexes.values()) for (const a of there) for (const b of there) {
@@ -330,7 +333,7 @@ function onRoad({ unit: u }: Member, plan: CombatPlan, t: number): Pt {
   const steps = plan.moves.get(u.id), step = steps?.find(s => t >= s.t0 && t <= (waitsOf(plan).get(s)?.end ?? s.t1)), leg = step && legOf(step.path, shareOf(step, waitsOf(plan).get(step), t));
   const at = leg ? { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share } : steps?.length ? stepPos(steps, t) : world(u.pos);
   const out = { ...at };
-  for (const c of plan.clashes) if (c.lunge && c.attacker === u.id) { const k = lungeAmount(t - c.t, c.stepMs ?? plan.stepMs, c.mounted); out.x += (c.to.x - c.from.x) * k; out.y += (c.to.y - c.from.y) * k; }
+  for (const c of plan.clashes) if (c.lunge && c.attacker === u.id) { const k = lungeAmount(t - c.t, timesOf(c, plan), c.mounted); out.x += (c.to.x - c.from.x) * k; out.y += (c.to.y - c.from.y) * k; }
   return out;
 }
 /** What a need at one time asks for at another: he gives way over a moment before it, and comes back over a longer one. */
@@ -417,9 +420,9 @@ function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied
     }));
     const w = list[0]!.heading, c = list.length === 1 ? list[0]!.clash : undefined, back: Way['needs'] = [];
     if (c?.lunge && stands) {
-      const stepMs = c.stepMs ?? plan.stepMs, r0 = { x: b[activeStart]!.x - tracks[0]![activeStart]!.x, y: b[activeStart]!.y - tracks[0]![activeStart]!.y };
-      const along = r0.x * w.x + r0.y * w.y, goes = span(c.from, c.to) * lungeAmount(0, stepMs, c.mounted), by = Math.max(0, along - Math.max(0, goes - BEHIND));
-      if (along > 0 && along < goes + PASS) for (let s = activeStart; s <= activeEnd; s++) { const t = (padFirst + s) * SAMPLE_MS; if (t > c.t - stepMs * 0.25 && t < c.t + stepMs * 0.6) back.push({ t, by }); }
+      const { out, stay, back: home } = timesOf(c, plan), r0 = { x: b[activeStart]!.x - tracks[0]![activeStart]!.x, y: b[activeStart]!.y - tracks[0]![activeStart]!.y };
+      const along = r0.x * w.x + r0.y * w.y, goes = span(c.from, c.to) * lungeReach(c.mounted), by = Math.max(0, along - Math.max(0, goes - BEHIND));
+      if (along > 0 && along < goes + PASS) for (let s = activeStart; s <= activeEnd; s++) { const t = (padFirst + s) * SAMPLE_MS; if (t > c.t - out * 0.6 && t < c.t + stay + home * 0.667) back.push({ t, by }); }
     }
     const samples = b.map((p, s) => {
       const t = (padFirst + s) * SAMPLE_MS, behind = most(back, t);
@@ -552,7 +555,7 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
   // A charge ends as deep in the next hex as any rider's, though this one starts nearer. What else moves it, such as a blow it takes, stays whole.
   if (elephant) for (const c of plan?.clashes ?? []) if (c.lunge && c.attacker === u.id) {
     const dx = c.to.x - c.from.x, dy = c.to.y - c.from.y, far = Math.hypot(dx, dy) || 1;
-    const back = Math.max(0, (ELEPHANT_ASIDE.x * dx + ELEPHANT_ASIDE.y * dy) / far) * lungeAmount(t - c.t, c.stepMs ?? plan!.stepMs, c.mounted) / lungeAmount(0, 1, c.mounted);
+    const back = Math.max(0, (ELEPHANT_ASIDE.x * dx + ELEPHANT_ASIDE.y * dy) / far) * lungeAmount(t - c.t, timesOf(c, plan!), c.mounted) / lungeReach(c.mounted);
     at.x -= dx / far * back; at.y -= dy / far * back;
   }
   return { at, middle, still, here, town, slot, stacked, home, elephant, step, wait, road, leg, moved, fallen };
