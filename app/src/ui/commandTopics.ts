@@ -43,10 +43,10 @@ export function topics(s: State): Destination[] {
     .filter((it) => availableToPlayer(faction, it, industry)).map((it) => pluralUnit(itemName(it, faction))));
   const usedBy = (units: readonly UnitKind[], material: SupplyKind) => `Your ${unitNames(units)} each cost ${COST} ${material}`;
   if (industry) rows.push(
-    topic('Steel', 'Industry material', 'forge foundry factory', [usedBy(STEEL_UNITS, 'Steel'), STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
-    topic('Munitions', 'Industry material', 'munitions works powder', [usedBy(MUNITIONS_UNITS, 'Munitions'), MUNITIONS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
-    topic('Machines', 'Industry material', 'machine factory', [usedBy(MACHINES_UNITS, 'Machines'), MACHINES_RULE, MICROCHIPS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
-    topic('Microchips', 'Industry material', 'chips microchip chip fab semiconductor', [usedBy(MICROCHIP_UNITS, 'Microchips'), MICROCHIPS_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')));
+    topic('Steel', 'Industry good', 'forge foundry factory', [usedBy(STEEL_UNITS, 'Steel'), STEEL_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Munitions', 'Industry good', 'munitions works powder', [usedBy(MUNITIONS_UNITS, 'Munitions'), MUNITIONS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Machines', 'Industry good', 'machine factory', [usedBy(MACHINES_UNITS, 'Machines'), MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Microchips', 'Industry good', 'chips microchip chip fab semiconductor', [usedBy(MICROCHIP_UNITS, 'Microchips'), MICROCHIPS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')));
 
   for (const r of RESOURCES) {
     const direct = UNIT_KINDS.filter((u) => unitSupplyKinds(u, industry).includes(r as SupplyKind));
@@ -88,7 +88,7 @@ export function topics(s: State): Destination[] {
       named.add(name);
       const own = name === mine, standard = it.kind === 'Unit' ? UNIT_NAME[it.unit] : it.kind === 'Building' ? BUILDING_NAME[it.building] : name;
       const summary = itemSummary(it, people, industry, research.known), full = itemDescription(it, people, industry);
-      const supply = it.kind === 'Unit' ? unitSupplyLine(it.unit, people, industry, { canBuy: !isNoGoldPlayer(view) }) : null;
+      const supply = it.kind === 'Unit' ? unitSupplyLine(it.unit, industry, { canBuy: !isNoGoldPlayer(view) }) : null;
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
         ...(supply ? [supply] : []),
         // An improvement's description leaves out what it gives.

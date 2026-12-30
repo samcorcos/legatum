@@ -3,7 +3,8 @@
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
-import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf } from './deals';
+import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, spareSupplyOf } from './deals';
+import { pendingOutgoingResources } from './stockpile';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
@@ -669,7 +670,7 @@ export function buildResourceTradeRows(
       if (resource === 'Food') unavailable(ourSpare ? `You can supply up to ${ourSpare} Food a turn.` : 'You have no Food to send them.');
       else if (ourSpare > 0) unavailable(`You have only ${ourSpare} ${resource} free.`);
       else unavailable(pendingOutgoingResources(view, resource) > 0
-        ? `Your spare ${resource} is already promised in an open offer.`
+        ? `Your free ${resource} is already promised in an open offer.`
         : `This turn’s orders already use your ${resource}.`);
       continue;
     }

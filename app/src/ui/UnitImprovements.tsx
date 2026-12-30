@@ -115,7 +115,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0}
       primary={false} active={pending === 'RemoveSiege'} blocked={false} onClick={removeSiegeSelected}
-      tip={<><p>Removing Siege uses the unit's turn. What it cost is not returned.</p><p>You can equip it again in your own territory.</p></>} />}
+      tip={<><p>Removing Siege uses the unit’s turn. You get {costText(siegeSupplyKinds(view))} back at once.</p><p>You can equip it again in your own territory.</p></>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>
       <span className="act-needs"><b>Upgrade needs</b>{check.needs.map((n) =>
         <span key={n.label} className={n.met ? 'met' : 'unmet'}>

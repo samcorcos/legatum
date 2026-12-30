@@ -272,6 +272,23 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, touch: true }, [...seen, 'cityAutomation'], [], {})?.steps).toMatchObject([{ instruction: 'Tap Ping, then a tile on the map.', key: undefined }, { instruction: 'Tap a tile on the map.' }]);
   });
 
+  it('explains stockpiles once, at the first shortage, on that material’s chip', async () => {
+    const { ctx, view, city } = await fixture();
+    const others = [...seen, 'cityAutomation'];
+    const option = city.detail!.options[0]!;
+    view.stockpiles = [stockRow('Iron', 4)];
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
+    // A build the player is looking at.
+    city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Iron: you have 4. How to earn Iron.' }];
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
+    ctx.selection = { kind: 'city', id: city.id };
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'stockpiles', title: 'You need more Iron', steps: [{ target: { kind: 'control', name: 'stockpile', value: 'Iron' } }] });
+    expect(discoverySuggestion(ctx, [...others, 'stockpiles'], [], {})?.id).not.toBe('stockpiles');
+    // An idle city's next build waits for it.
+    ctx.selection = null; city.detail!.producing = null; city.detail!.production_queue = [option.item];
+    expect(discoverySuggestion(ctx, others, [], {})?.id).toBe('stockpiles');
+  });
+
   it('discovers projects, map yields, batch cities and available siege equipment', async () => {
     const { ctx, view, city, scout } = await fixture();
     const learned = [...seen, 'cityAutomation'];

@@ -54,8 +54,8 @@ it('lists only the technologies of this game’s own tree', () => {
 it('explains Steel: the technology, and with Industry the material first', () => {
   expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: expect.stringContaining('Technology') });
   load(true);
-  expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: 'Industry material' });
-  expect(find('steel')[0]!.text!.join(' ')).toContain('Factory');
+  expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: 'Industry good' });
+  expect(find('steel')[0]!.text!.join(' ')).toContain('1 Iron into 1 Steel');
 });
 
 it('opens Research at the technology', () => {
@@ -83,7 +83,7 @@ it('answers a name typed as a question, and a word from the start only', () => {
 it('answers what a material is for, however it is asked', () => {
   load(true);
   for (const query of ['what are munitions for', 'What are munitions used for?', 'what do munitions do', 'why do I need munitions', 'how do I get munitions', 'what is munitions good for ?']) {
-    expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry material' });
+    expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry good' });
     expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions\.$/);
   }
   const works = find('what are munitions works for')[0]!;
@@ -100,11 +100,11 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('Tank')).toContain('Costs 10 Oil');
   expect(says('which units use Oil?')).toContain('Tanks');
   load(true);
-  expect(says('Tank')).toMatch(/Costs 10 Machines.*working Factory.*1 Steel.*1 Oil/);
-  expect(says('Bomber')).toMatch(/10 Machines · 10 Munitions.*working Factory.*1 Steel.*1 Oil.*1 Niter.*1 Coal/);
+  expect(says('Tank')).toMatch(/Costs 10 Machines.*working Factory/);
+  expect(says('Bomber')).toMatch(/10 Machines · 10 Munitions.*working Factory/);
   expect(says('what units need Munitions?')).toMatch(/Bombers.*Jet Bombers.*Stealth Bombers/);
-  expect(says('Rifleman')).toMatch(/Costs 10 Munitions.*1 Niter.*1 Coal/);
-  expect(says('Stealth Fighter')).toMatch(/Costs 10 Microchips.*Chip Fab.*1 Silicon/);
+  expect(says('Rifleman')).toMatch(/Costs 10 Munitions\./);
+  expect(says('Stealth Fighter')).toMatch(/Costs 10 Microchips\./);
   expect(says('Rocket Artillery')).toMatch(/Costs 10 Microchips · 10 Munitions/);
   expect(says('what units need Microchips?')).toMatch(/Rocket Artillery.*Jet Fighters.*Stealth Bombers/);
   expect(says('what units need chips?')).toBe(says('what units need Microchips?'));
@@ -114,7 +114,7 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('which units use Oil?')).toMatch(/Tanks.*use Machines made with Oil/);
   expect(says('what units need Niter?')).toMatch(/Musketmen, Arquebusiers, Riflemen.*use Munitions made with Niter/);
   load(true, 'Germany');
-  expect(says('Knight')).toMatch(/Costs 10 Steel.*Ruhr Foundry.*1 Iron/);
+  expect(says('Knight')).toMatch(/Costs 10 Steel\./);
   expect(says('which units need Iron?')).toMatch(/Steel for your .*Knights.*Machines for your .*Panzers/);
   load(true, 'Inca');
   expect(says('Tank')).toContain('Build in a city with a working Factory');

@@ -162,7 +162,7 @@
     },
     {
      "k": "p",
-     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **strategic resources**. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon that no build in progress has set aside, once both sides have revealed it. Resources and Gold now move once, when the deal starts. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
+     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **strategic resources**. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon that no build in progress has set aside, once both sides have revealed it. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
     },
     {
      "k": "p",
@@ -528,7 +528,7 @@
     },
     {
      "k": "p",
-     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can pay for, and pays the sum of each step’s Gold price. It also costs 10 of each resource the new unit needs and the old one didn’t. A Pikeman costs 10 Munitions to become a Musketman, and a Musketman costs none to become a Rifleman. A Biplane costs no more Machines to become a Fighter, but a Bomber adds 10 Munitions."
+     "t": "Nothing on offer on turn 1 costs a resource: the Spearman, Archer and Horseman, Settlers and the early buildings. Neither do Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can pay for, and pays the sum of each step’s Gold price. It also costs 10 of each resource the new unit needs and the old one didn’t. Turning a Pikeman into a Musketman costs 10 Munitions. Turning a Musketman into a Rifleman costs none. Upgrading a Biplane to a Fighter costs no Machines. Upgrading it to a Bomber costs 10 Munitions."
     },
     {
      "k": "p",
@@ -536,11 +536,11 @@
     },
     {
      "k": "p",
-     "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each unit, building, upgrade or Siege that needs a resource costs 10 of it, once. Nothing uses any after that, and losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. Buying, upgrading and equipping Siege pay at once. Disbanding a unit gives nothing back."
+     "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each unit, building, upgrade or Siege that needs a resource costs 10 of it, once. Once built, it uses no more. Losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. Buying, upgrading and equipping Siege pay at once. Disbanding a unit gives nothing back."
     },
     {
      "k": "p",
-     "t": "If you have too little, the production list says how much you have and when you will have enough. You can still queue the item behind other work. It starts by itself as soon as you can pay."
+     "t": "If you have too little, the production list says how much you have and when you will have enough. You can still queue the item behind other work. It starts when its turn comes and you can pay. Until then it stays in the queue."
     },
     {
      "k": "p",
@@ -560,7 +560,7 @@
     },
     {
      "k": "p",
-     "t": "Some buildings turn resources into goods at the end of every turn, by themselves. They always leave you 10 of each resource they use, and any you have offered in a deal, so you can still build with it or sell it. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
+     "t": "Some buildings turn resources into goods at the end of every turn, by themselves. They always leave you 10 of each resource they use, and any you have offered in a deal, so you can still build with it or sell it. To save up more, open the resource’s chip and raise what works leave. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
     },
     {
      "k": "p",
@@ -568,7 +568,7 @@
     },
     {
      "k": "p",
-     "t": "Machinery reveals Coal, and Gunpowder reveals Niter. Gunpowder also unlocks the **Munitions Works** (200 Production, population 4). Each turn it turns **1 Niter and 1 Coal into 1 Munitions**, up to 2 times. You can start or buy a Munitions Works or a Chip Fab only if each resource it uses is coming in, or you have more than 10 of it free. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions."
+     "t": "Machinery reveals Coal, and Gunpowder reveals Niter. Gunpowder also unlocks the **Munitions Works** (200 Production, population 4). Each turn it turns **1 Niter and 1 Coal into 1 Munitions**, up to 2 times. You can start or buy a Munitions Works or a Chip Fab only if each resource it uses is coming in, or you have more than 10 of it free. A Factory needs only its Steel. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions."
     },
     {
      "k": "p",
@@ -1002,7 +1002,7 @@
     },
     {
      "k": "p",
-     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 10 of a resource the new unit needs and the old one didn’t. The Inca upgrade only in their own cities, and pay no Gold. The unit panel shows the price and how it adds up."
+     "t": "In your own territory, any unit can upgrade along its line for Gold. If the new unit needs a resource or good the old one didn’t, it also costs 10 of it. The Inca upgrade only in their own cities, and pay no Gold. The unit panel shows the price and how it adds up."
     },
     {
      "k": "h",

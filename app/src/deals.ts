@@ -4,7 +4,7 @@
 import { isNoGoldPlayer } from './data';
 import { empireMembers } from './empires';
 import { STRATEGIC_RESOURCES, withThe } from './resources';
-import { COST, freeStock } from './stockpile';
+import { COST, freeStock, pendingOutgoingResources } from './stockpile';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
 import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind, StockpileView } from './types';
@@ -237,12 +237,6 @@ export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'>, 
   }, 0);
 }
 
-/** How much `resource` the viewer's open offers already pledge (core `available_resource_for_new_deal`). */
-export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: Resource): number {
-  return (view.diplomacy?.proposals ?? []).reduce((n, p) => p.proposer !== view.me ? n
-    : n + Math.max(0, p.resources?.find((t) => t.resource === resource)?.amount ?? 0), 0);
-}
-
 /** How much `resource` `playerId` could sell now, or undefined if one of you has not revealed it. */
 export function spareSupplyOf(view: Pick<PlayerView, 'diplomacy'>, playerId: PlayerId | undefined, resource: Resource): number | undefined {
   if (playerId === undefined) return undefined;
@@ -289,12 +283,12 @@ export function offerResourcesForecast(view: PlayerView, team: TeamId, resources
     if (amount > 0) {
       const have = freeExportableResource(view, orders, resource);
       const error = amount <= have ? null
-        : have > 0 ? `You have ${have} ${resource} to spare, so offer at most ${have}.`
-          : pendingOutgoingResources(view, resource) > 0 ? `Your spare ${resource} is already promised in an open offer.` : `You have no ${resource} to spare.`;
-      return { tone: 'cost', text: `You give ${amount} ${resource} when they accept.${error ? '' : ` You have ${have} to spare.`}`, ...(error ? { error } : {}) };
+        : have > 0 ? `You have ${have} ${resource} free, so offer at most ${have}.`
+          : pendingOutgoingResources(view, resource) > 0 ? `Your free ${resource} is already promised in an open offer.` : `You have no free ${resource}.`;
+      return { tone: 'cost', text: `You give ${amount} ${resource} when they accept.${error ? '' : ` You have ${have} free.`}`, ...(error ? { error } : {}) };
     }
     const want = -amount, theirs = theirExportableResource(view, team, resource);
-    const error = want <= theirs ? null : theirs > 0 ? `They have ${theirs} ${resource} to spare, so ask for at most ${theirs}.` : `They have no ${resource} to spare.`;
+    const error = want <= theirs ? null : theirs > 0 ? `They have ${theirs} ${resource} free, so ask for at most ${theirs}.` : `They have no free ${resource}.`;
     return { tone: 'gain', text: `They give you ${want} ${resource} when they accept.`, ...(error ? { error } : {}) };
   });
   if (active.length > 0 && !out.some((f) => f.error) && !eligibleTeamRecipients(view, team, active).length) out.push({ tone: 'cost', text: NO_SINGLE_SELLER, error: NO_SINGLE_SELLER });

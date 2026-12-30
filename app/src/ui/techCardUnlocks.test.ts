@@ -155,7 +155,7 @@ describe('a tech card states a unit once', () => {
     for (const industry of [false, true]) {
       const row = techCardUnlocks(view, tech, 'India', industry).find((u) => u.label === 'Tank')!;
       expect(row.supply).toBe(industry ? 'Costs 10 Machines' : 'Costs 10 Oil');
-      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? expect.stringMatching(/Costs 10 Machines.*working Factory.*1 Steel.*1 Oil/) : row.supply });
+      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? 'Costs 10 Machines. Build in a city with a working Factory.' : row.supply });
     }
   });
 
@@ -175,15 +175,15 @@ describe('a tech card states a unit once', () => {
     const ranged = (unit: UnitKind) => `${unitStatsFor('India', unit).ranged} ranged`;
     expect(card.map((u) => u.label)).toEqual(['Stealth Bomber', 'Stealth Fighter', 'Hangars hold 3 aircraft']);
     const row = (name: string) => card.find((u) => u.label === name)!;
-    expect([row('Stealth Fighter').strength, ...row('Stealth Fighter').notes]).toEqual([ranged('StealthFighter'), 'strikes 7 tiles, guards 7', 'uses Silicon']);
-    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes and scouts anywhere on the map; only Stealth Fighters stop it', 'uses Silicon']);
+    expect([row('Stealth Fighter').strength, ...row('Stealth Fighter').notes]).toEqual([ranged('StealthFighter'), 'strikes 7 tiles, guards 7', 'costs 10 Silicon']);
+    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes and scouts anywhere on the map; only Stealth Fighters stop it', 'costs 10 Silicon']);
     expect([row('Stealth Fighter').upgradeFrom, row('Stealth Bomber').upgradeFrom]).toEqual(['Jet Fighter', 'Jet Bomber']);
     expect(card.some((u) => /can upgrade/.test(u.label))).toBe(false);
   });
 
   it('keeps a rule with no unit on the card as a rule', () => {
     expect(techCardUnlocks(research, 'StealthTechnology', 'India').map((u) => u.label)).toEqual([
-      'Stealth aircraft use Silicon instead of Oil', 'Hangars hold 3 aircraft',
+      'Stealth aircraft cost Silicon instead of Oil', 'Hangars hold 3 aircraft',
       'Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city',
       'Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them',
     ]);

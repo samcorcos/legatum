@@ -657,7 +657,7 @@ describe('an aircraft upgrade (issue 2142)', () => {
     expect(quote([{ type: 'UpgradeAircraft', plane: plane.id, to: 'Bomber' }]))
       .toEqual([null, 'Needs 10 Munitions: you have 0. +2 a turn, ready in 5 turns.']);
     v.stockpiles = [stockRow('Munitions', 14, { aside: 10 })];
-    expect(quote([])).toEqual([null, 'Needs 10 Munitions: you have 14, with 10 set aside for builds in progress. How to earn Munitions.']);
+    expect(quote([])).toEqual([null, 'Needs 10 Munitions: you have 4 free. How to earn Munitions.']);
   });
 
   it('a jet costs only the Microchips its old form did not, and stealth costs nothing more', () => {

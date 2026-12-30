@@ -91,6 +91,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'heal': return action(/^Heal/i);
     case 'upgrade': return action(/^Upgrade to /i);
     case 'siege': return action(/^Siege/i);
+    case 'stockpile': return first(`.topbar .supply-${target.value!.toLowerCase()}`);
     case 'cities': return first('[data-testid="cities-button"]');
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.

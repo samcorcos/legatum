@@ -574,7 +574,7 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   for (const r of STRATEGIC_RESOURCES) {
     const s = v.stockpiles?.find((row) => row.kind === r);
     if (!s?.revealed || s.deposits?.length || s.income.total > 0 || freeStock(s) >= COST) continue;
-    const reason = `You have no ${r}, and some units and buildings cost it.`;
+    const reason = `You have too little ${r}: some units and buildings cost ${COST}.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.

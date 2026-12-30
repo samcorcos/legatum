@@ -1,7 +1,7 @@
 // Stockpiles (#4200): materials pile up each turn, and each thing that needs one costs `COST` of it once. The rows
 // come from `PlayerView.stockpiles` (core `stockpile.rs`); the core is authoritative.
 import rules from './rules.generated.json' with { type: 'json' };
-import type { StockpileView, SupplyKind } from './types';
+import type { PlayerView, Resource, StockpileView, SupplyKind } from './types';
 
 /** What one build, purchase, upgrade or Siege costs of each material it needs (core `stockpile::COST`). */
 export const COST: number = rules.supply.cost;
@@ -17,8 +17,7 @@ export const costText = (kinds: readonly SupplyKind[]): string | null =>
 
 /** The core's refusal (`stockpile::shortage_text`), for a shortage that only this turn's orders cause. */
 export function shortageText(s: StockpileView): string {
-  const aside = s.set_aside ?? 0;
-  const have = `Needs ${COST} ${s.kind}: you have ${s.held}${aside > 0 ? `, with ${aside} set aside for builds in progress` : ''}. `;
+  const have = `Needs ${COST} ${s.kind}: you have ${s.set_aside ? `${Math.max(0, freeStock(s))} free` : s.held}. `;
   const income = s.income.total;
   if (income <= 0) return have + s.hint;
   const turns = Math.ceil((COST - freeStock(s)) / income);
@@ -34,12 +33,18 @@ export function materialShortage(stock: readonly StockpileView[], kinds: readonl
 /** Whether new works have an input: more of it free than works leave alone, or some coming in (core `stockpile::has_input`). */
 const hasInput = (s: StockpileView): boolean => freeStock(s) > KEPT || s.income.total > 0;
 
-/** The first of `inputs` that a new Munitions Works or Chip Fab would lack, in the core's words (`stockpile::input_text`), or null. */
+/** The first of `inputs` that a new Factory, Munitions Works or Chip Fab would lack, in the core's words (`stockpile::input_text`), or null. */
 export function inputShortage(stock: readonly StockpileView[], inputs: readonly SupplyKind[]): string | null {
   const short = stock.find((s) => inputs.includes(s.kind) && !hasInput(s));
-  return short ? `Needs more ${short.kind}: you have ${Math.max(0, freeStock(short))} free, and no more is coming in. ${short.hint}` : null;
+  return short ? `Needs more ${short.kind}: you have ${Math.max(0, freeStock(short))} free. ${short.hint}` : null;
 }
 
 /** The material a refusal is short of: "Needs 10 Steel: you have 4…" and "Needs more Steel: you have 4…" give Steel. Null for any other refusal. */
 export const shortKind = (reason: string): SupplyKind | null =>
   (/\bneeds (?:\d+|more) (\w+): you have/i.exec(reason)?.[1] as SupplyKind | undefined) ?? null;
+
+/** How much `resource` the viewer's open offers already pledge (core `available_resource_for_new_deal`). */
+export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: Resource): number {
+  return (view.diplomacy?.proposals ?? []).reduce((n, p) => p.proposer !== view.me ? n
+    : n + Math.max(0, p.resources?.find((t) => t.resource === resource)?.amount ?? 0), 0);
+}

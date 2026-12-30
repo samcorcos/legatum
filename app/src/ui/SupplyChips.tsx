@@ -2,8 +2,11 @@
 // now, with "+N" for what comes in at the end of the turn. Its tip says what you have, what builds in progress have set
 // aside, and where the income comes from, or how to start earning it. The numbers, the source lines and the hint come
 // from the core's `StockpileView`; the orders queued this turn are already taken off.
-import { Fragment } from 'react';
-import { sameItem } from '../data';
+import { Fragment, type ReactNode } from 'react';
+import { itemName, sameItem } from '../data';
+import { setReserve, worksUse } from '../reserves';
+import { isReadOnlyObserver, useGame } from '../store';
+import './GoldStepper.css';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
 import { COST, freeStock, shortKind } from '../stockpile';
@@ -38,7 +41,7 @@ export function chipStockpiles(view: PlayerView, stock: readonly StockpileView[]
 }
 
 /** The materials that stop something the player chose: an order the engine refused, or the next build of a city with nothing under way. */
-function blockingKinds(view: PlayerView, errors: readonly OrderError[]): Set<SupplyKind> {
+export function blockingKinds(view: PlayerView, errors: readonly OrderError[]): Set<SupplyKind> {
   const reasons = errors.map((e) => e.message);
   for (const c of view.cities) {
     const next = c.owner === view.me && !c.detail?.producing ? c.detail?.production_queue?.[0] : undefined;
@@ -48,19 +51,37 @@ function blockingKinds(view: PlayerView, errors: readonly OrderError[]): Set<Sup
   return new Set(reasons.map(shortKind).filter((k) => k !== null));
 }
 
+/** "Works leave 10", in steps of 10: raise it to save up a material your works would use. */
+function ReserveStepper({ row }: { row: StockpileView }) {
+  const editOrders = useGame((s) => s.editOrders);
+  const standing = useGame((s) => s.views?.[s.seat]?.stockpiles?.find((r) => r.kind === row.kind)?.keep ?? row.keep);
+  const playing = useGame((s) => !isReadOnlyObserver(s) && !s.views?.[s.seat]?.finished);
+  const change = (by: number) => editOrders((orders) => setReserve(orders, row, Math.max(0, row.keep + by), standing), 'queue');
+  return <div className="bd-row stock-keep" data-testid={`stockpile-keep-${row.kind}`}>
+    <span>Works leave {row.keep}</span>
+    {playing && <span className="gold-stepper">
+      <button type="button" className="gold-step" aria-label={`Works leave ${COST} ${row.kind} less`} disabled={row.keep <= 0} onClick={() => change(-COST)}>−</button>
+      <button type="button" className="gold-step" aria-label={`Works leave ${COST} ${row.kind} more`} onClick={() => change(COST)}>+</button>
+    </span>}
+  </div>;
+}
+
 /** What a chip opens: the same lines on every screen. */
-export function StockpileTip({ s }: { s: StockpileView }) {
+export function StockpileTip({ s, view, children }: { s: StockpileView; view: PlayerView; children?: ReactNode }) {
   const aside = s.set_aside ?? 0;
   const { total, parts } = s.income;
   return <div className="bd supply-tip" data-testid={`stockpile-tip-${s.kind}`}>
     <div className="bd-title">{s.kind}</div>
     <div className="bd-row"><span>You have {s.held}</span></div>
     {aside > 0 && <div className="bd-row"><span>{aside} set aside for builds in progress</span></div>}
+    {(s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
+      return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
     {parts.length > 0 && <>
       <div className="bd-row bd-total"><span>{signed(total)} a turn</span></div>
       {parts.map(([label, n], i) => <div className="bd-row" key={`${label}-${i}`}><span>{label}</span><span>{signed(n)}</span></div>)}
     </>}
     {total <= 0 && <div className="bd-note">{s.hint}</div>}
+    {children}
   </div>;
 }
 
@@ -71,7 +92,7 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
     const free = Math.max(0, freeStock(s));
     const income = s.income.total;
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} />,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{worksUse(view, s.kind) && <ReserveStepper row={s} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };

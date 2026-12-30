@@ -325,7 +325,7 @@ it('a strategic deposit in another empire’s land names its holder, and says wh
   const root = createRoot(host);
   await act(async () => root.render(createElement(TileCard, { view: v, hex: { q: 1, r: 1 } })));
   const status = host.querySelector('[data-testid="tile-improvement"]')!.textContent;
-  expect(status).toBe('The Mongols hold this deposit. You have no Niter yet: take it or find another.');
+  expect(status).toBe('The Mongols hold this deposit. You don’t have enough Niter: take it or find another.');
   await act(async () => root.unmount());
 });
 

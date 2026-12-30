@@ -386,6 +386,10 @@ export interface StockpileView {
   held: number;
   /** What the builds in progress have set aside out of `held`. Omitted when 0. */
   set_aside?: number;
+  /** The builds that hold it. Omitted when there are none. */
+  set_aside_by?: { city: CityId; item: ProductionItem }[];
+  /** What the works leave alone (`Order` `SetReserve`). */
+  keep: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How to earn it when nothing comes in, or the technology that reveals it. */
@@ -1493,6 +1497,8 @@ export type Order =
   | { type: 'SetResearchQueue'; techs: TechId[] }
   | { type: 'SetResearchGoal'; tech: TechId | null }
   | { type: 'SetScienceConversion'; to: 'Gold' | 'Food' | 'Production' }
+  /** How much of a material the works leave alone each turn; persists (core `Order::SetReserve`). */
+  | { type: 'SetReserve'; kind: SupplyKind; keep: number }
   | { type: 'RangedAttack'; unit: UnitId; target: Hex }
   /** An aircraft in a city's hangar strikes a tile within its range (core `rules::air`). A striking Fighter does not intercept that turn. */
   | { type: 'AirStrike'; plane: UnitId; target: Hex }
@@ -1508,7 +1514,7 @@ export type Order =
   | { type: 'BuyTile'; city: CityId; tile: Hex }
   /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, until it is removed (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
-  /** Take equipped Siege off a unit in own territory. What it cost is not returned (core `rules::siege`). */
+  /** Take equipped Siege off a unit in own territory. Its material goes back to the stockpile at once (core `rules::siege`). */
   | { type: 'RemoveSiege'; unit: UnitId }
   /** Choose one of the two A/B veteran specializations for a ground combat unit (core `Order::PromoteUnit`). */
   | { type: 'PromoteUnit'; unit: UnitId; perk: VeteranPerk }

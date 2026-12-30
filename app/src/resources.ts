@@ -1,6 +1,6 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
-import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, resourceRevealedBy } from './data';
+import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, resourceRevealedBy } from './data';
 import { INDUSTRY_INPUTS, isIndustryMode, unitIndustrySupplyKinds } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
@@ -25,7 +25,7 @@ const ERA_RESOURCES = RULES.supply.eraResources as unknown as (Resource | null)[
 /** The resource an era's new units and key building use; the last era's for any later one. */
 export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math.max(0, Math.min(era0, ERA_RESOURCES.length - 1))];
 /** Industry's works, as their tooltips, the command bar and the unit cards put them. */
-export const STEEL_RULE = `Each working Forge turns 1 Iron into 1 Steel each turn. A Factory keeps this unless its city has a Haber–Bosch Plant. Each ${COST} Steel you have free also lets one Factory city send Production by road.`;
+export const STEEL_RULE = 'Each working Forge turns 1 Iron into 1 Steel each turn. Factories do too.';
 export const MUNITIONS_RULE = `Each Munitions Works turns 1 Niter and 1 Coal into 1 Munitions, up to ${RULES.industry.munitionsPerWorks} times each turn.`;
 export const MICROCHIPS_RULE = `Each Chip Fab turns 1 Machines and 1 Silicon into ${RULES.industry.microchipsPerFab} Microchips each turn. Until Nuclear Fission it also takes 1 Oil.`;
 export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 1 Machines each turn.';
@@ -78,17 +78,12 @@ export function upgradeSupplyKinds(from: UnitKind, to: UnitKind, industry: boole
   return unitSupplyKinds(to, industry).filter((k) => !have.includes(k));
 }
 
-/** "Costs 10 Iron", or null. With `details`, how the works make it too. */
-export function unitSupplyLine(unit: UnitKind, faction: Faction, industry: boolean, details?: { canBuy: boolean }): string | null {
+/** "Costs 10 Iron", or null. With `details`, a sentence, and where to make a unit that costs Machines. */
+export function unitSupplyLine(unit: UnitKind, industry: boolean, details?: { canBuy: boolean }): string | null {
   const needs = unitSupplyKinds(unit, industry);
   const cost = needText(needs);
   if (!cost || !details || !industry) return cost;
-  const rules: string[] = [];
-  if (needs.includes('Machines')) rules.push(`${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory. ${MACHINES_RULE}`);
-  if (needs.includes('Microchips')) rules.push(MICROCHIPS_RULE);
-  if (needs.includes('Munitions')) rules.push(MUNITIONS_RULE);
-  if (needs.includes('Steel')) rules.push(`Each working ${itemName({ kind: 'Building', building: 'Forge' }, faction)} turns 1 Iron into 1 Steel each turn.`);
-  return `${cost}. ${rules.join(' ')}`;
+  return `${cost}.${needs.includes('Machines') ? ` ${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory.` : ''}`;
 }
 
 /** Whether a unit costs `resource`, or in Industry a good made from it. */

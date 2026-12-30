@@ -293,7 +293,7 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries su
   // Add Iron on our side; Niter (their spare) is available on their side.
   act(() => side('deal-you-give').querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
   expect(suggestTradeGold).toHaveBeenLastCalledWith(0, ai.id, 'Trade', 0, [{ resource: 'Iron', amount: 10 }]);
-  expect(table()!.textContent).toContain('You give 10 Iron when they accept. You have 25 to spare.');
+  expect(table()!.textContent).toContain('You give 10 Iron when they accept. You have 25 free.');
   expect(side('deal-they-give').querySelector('[data-testid=deal-add-niter]')).toBeTruthy();
 
   // "What would it take?" fills in their offer of 40 Gold on their side, and Propose queues the Trade.
@@ -423,7 +423,7 @@ it('caps resource inputs and error ranges at MAX_DEAL_RESOURCE (999) on both sid
   expect(ourIronInput.max).toBe('999');
   act(() => { fireEvent.change(ourIronInput, { target: { value: '999' } }); });
   expect(inTable('Propose deal')!.disabled).toBe(false);
-  expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toContain('You give 999 Iron when they accept. You have 1000 to spare.');
+  expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toContain('You give 999 Iron when they accept. You have 1000 free.');
 
   act(() => { fireEvent.change(ourIronInput, { target: { value: '1000' } }); });
   expect(ourIronInput.value).toBe('1000');
