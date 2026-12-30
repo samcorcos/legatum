@@ -159,7 +159,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
       </div>}
       <div className="nt-halves">{side(0)}{side(1)}</div>
       <section className="nt-foot" aria-label="Their answer">
-        {reading ? <Answer head="This is their offer">Answer by turn {offer.respond_by}. Change anything to make a counter-offer.</Answer>
+        {reading ? <Answer head="This is their offer">Answer by turn {offer.respond_by}.{d.deals && ' Change anything to make a counter-offer.'}</Answer>
           : <Verdict verdict={invalid || errors.length ? null : drop && verdict ? { ...verdict, strong: verdict.strong ?? verdict.text, text: 'They would still trade without it.' } : verdict} retry={d.retry} />}
         {errors.map((e) => <p key={e.text} className="nt-blocked" role="alert" data-testid={e.id}><Amounts text={e.text} /></p>)}
         {!reading && d.engineBlocked && <p className="nt-blocked">{d.engineBlocked}</p>}
