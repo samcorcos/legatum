@@ -5,12 +5,11 @@ import { FixtureClient } from './test/fixtureEngine';
 import { siegeFixture } from './test/siegeFixture';
 import { captureForecast } from './siege';
 import { cityStrengthParts } from './combat';
-import { cityDefenceTip, cityFireStatus, contextFromViews, formatEvents, wallsBarLine, wallsBarRule } from './format';
+import { cityFireStatus, contextFromViews, formatEvents, wallsBarLine, wallsBarRule } from './format';
 import { wallsLine } from './ui/forecastWarnings';
-import { splitWallsName } from './mobile/trays/cityCards';
 import { whoLine } from './ui/SiegeAlerts';
 import { forecastModel, strikeOutcome } from './forecastModel';
-import { forecastWhy } from './forecastWhy';
+import { forecastLines } from './forecastWhy';
 import { addCity, addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, CityView, Event, Faction, PlayerView } from './types';
 
@@ -27,15 +26,13 @@ function setup(faction: Faction) {
 }
 
 describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => {
-  it('the city tips and the strength rule', () => {
+  it('the Walls bar and the strength rule', () => {
     const { view, own } = setup(faction);
     const city = view.cities.find((c) => c.id === own)! as CityView;
-    const texts = [...cityStrengthParts(view, city).parts.map(([label]) => label), cityDefenceTip(city, faction), wallsBarLine(city, name), wallsBarRule(city, name), cityFireStatus(view, city).text];
+    const texts = [...cityStrengthParts(view, city).parts.map(([label]) => label), wallsBarLine(city, name), wallsBarRule(city, name), cityFireStatus(view, city).text];
     for (const t of texts) {
       expect(t, t).not.toMatch(generic);
     }
-    expect(cityDefenceTip(city, faction)).toBe(`Hits land on the ${name} first. The city heals 20 health a turn, unless an enemy is next to it or hit it.`);
-    expect(cityDefenceTip(city, 'Athens')).toBe(`Hits land on the Walls first. The city heals 20 health a turn, unless an enemy is next to it or hit it.`);
   });
 
   it('the siege forecast, the siege card and the turn report', () => {
@@ -58,7 +55,7 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
     expect(line.text).toContain(`${name} `);
   });
 
-  it('the phone forecast for an attack on its city', async () => {
+  it('the forecast for an attack on its city', async () => {
     const v = await arenaView('Mongols');
     v.players.find((p) => p.id === 2)!.faction = faction;
     const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
@@ -69,17 +66,16 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
       walls: { tier: 2, covered: 2, percent: 100, hp: 28, max_hp: 200, expected_damage: 28, break_chance: 100 },
     } as BattleForecast;
     const model = forecastModel(f, true, v, archer, city.pos, []);
-    const w = forecastWhy(f, model, v, archer, city.pos, { ranged: true });
-    const texts = [...w.notes.map((n) => n.text), ...w.health.map((h) => h.label), model.headline.detail, strikeOutcome(f, true, name)];
+    const w = forecastLines(f, model, v, archer, city.pos, { ranged: true });
+    const texts = [...w.notes.map((n) => n.text), model.headline.detail, strikeOutcome(f, true, name)];
     for (const t of texts) expect(t, t).not.toMatch(generic);
     expect(w.notes.find((n) => n.key === 'walls')!.text).toBe(`Level II ${name}: Siege does full damage to it. This hit breaks it.`);
-    expect(w.health.map((h) => h.label)).toContain(`Bern's ${name}`);
   });
 
-  it('the attack forecast line and the build notes', () => {
+  it('the attack forecast line', () => {
     const f = { walls: { tier: 2, covered: 1, percent: 75, built_in: false, max_hp: 100, break_chance: 100 } } as unknown as BattleForecast;
     const half = { walls: { tier: 1, covered: 0, percent: 50, built_in: false } } as unknown as BattleForecast;
-    for (const t of [wallsLine(f, 'Bern', 'Archer', 1, 27, name)!.text, wallsLine(half, 'Bern', 'Archer', 1, 18, name)!.text, splitWallsName(`Upgrade ${name} (+20%)`).note!])
+    for (const t of [wallsLine(f, 'Bern', 'Archer', 1, 27, name)!.text, wallsLine(half, 'Bern', 'Archer', 1, 18, name)!.text])
       expect(t, t).not.toMatch(generic);
     expect(wallsLine(half, 'Bern', 'Archer', 0, 18, name)!.text).toBe(`Level I ${name} halves this hit.`);
     expect(wallsLine(f, 'Bern', 'Archer', 1, 27, name)!.text).toContain('This hit breaks it.');

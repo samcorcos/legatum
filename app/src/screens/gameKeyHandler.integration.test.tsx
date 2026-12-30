@@ -5,8 +5,6 @@ import { handleOverlayKey } from '../gameplayKeys';
 import { handleAircraftKey, handleGameKey } from './gameKeyHandler';
 import { CityPanel } from '../ui/CityPanel';
 import { GameMenu } from '../ui/GameMenu';
-import { TileAim } from '../mobile/trays/TileAim';
-import { MenuSheet } from '../mobile/sheets/MenuSheet';
 import { Tip } from '../ui/Tip';
 import { FixtureClient } from '../test/fixtureEngine';
 import { neighbors, tileIndex } from '../hex';
@@ -141,44 +139,6 @@ describe('Mounted placement, menu, modal, tip Escape priority & passive hover wi
     expect(useGame.getState().place).toEqual(place);
 
     // Next Escape cancels placement.
-    act(() => {
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    });
-    expect(useGame.getState().place).toBeNull();
-  });
-
-  it('Escape closes mobile MenuSheet without cancelling TileAim placement, then cancels TileAim once MenuSheet is closed', async () => {
-    const { view, city } = await setupCityWithWheat();
-    const place = { city: city.id, building: null, intent: 'tile' as const, pick: null, preview: null };
-    useGame.setState({ place });
-
-    const onClose = vi.fn();
-    function PhoneHarness({ menuOpen }: { menuOpen: boolean }) {
-      const activePlace = useGame((s) => s.place);
-      return (
-        <div>
-          <div data-game-map="" tabIndex={-1} />
-          {activePlace && <TileAim city={city} view={view} />}
-          {menuOpen && (
-            <MenuSheet
-              onClose={onClose}
-              onDialog={vi.fn()}
-              onLoadFile={vi.fn()}
-            />
-          )}
-        </div>
-      );
-    }
-
-    const { rerender } = render(<PhoneHarness menuOpen />);
-
-    act(() => {
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    });
-    expect(onClose).toHaveBeenCalledOnce();
-    expect(useGame.getState().place).toEqual(place);
-
-    rerender(<PhoneHarness menuOpen={false} />);
     act(() => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });

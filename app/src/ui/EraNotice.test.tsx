@@ -34,9 +34,6 @@ describe('rivalPointNotices', () => {
     expect(rivalPointNotices([scored], view)[0]).toMatchObject({ unmet: true, title: 'A point for an unknown empire: 6 of 10' });
   });
 
-  it('on a phone, the race label takes "the" too', () => {
-    expect(rivalPointNotices([scored], scoredView(), 1, { labels: true })[0].title.replace(/\u00a0/g, ' ')).toMatch(/^A point for the Celts\b.*: 6 of 10$/);
-  });
 });
 
 describe('rivalEraNotices', () => {

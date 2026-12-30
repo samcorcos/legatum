@@ -847,7 +847,7 @@ export async function signOut(): Promise<void> {
 
 /** No certain answer: the account may already be deleted. */
 export const DELETE_UNCONFIRMED = 'We could not confirm your account was deleted. Check your connection and try again.';
-/** Signed out after such an answer: that is also what a deleted account looks like. The iPhone app says the same. */
+/** Signed out after such an answer: that is also what a deleted account looks like. */
 export const MAYBE_DELETED = 'You have been signed out. Your account may already be deleted.';
 
 export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error: string; signedOut?: 'server' }> {

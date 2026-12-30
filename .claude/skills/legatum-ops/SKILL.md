@@ -7,7 +7,7 @@ description: "This skill should be used when supervising or running Legatum's pa
 
 Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep this file to current rules, one line each with date and who; put incidents and detail in `references/`. Delete anything proven wrong.
 
-**Where work happens now (updated 2026-12-25, #3161).** GitHub `samcorcos/legatum` `master` is the source of truth (branch, PR, CI via `.github/workflows/ci.yml` or `tools/ci/local-ci.sh`, peer review and merge on GitHub per `docs/ops/multi-agent.md`). Development follows the [Web first](../../../CONTRIBUTING.md#web-first) policy: ship and verify on the web (playtests are Cloudflare Pages previews), and park native iPhone follow-ups in closed `deferred:iphone` tickets until a separate native session is requested. AWS `cloud-box`/`cloud-sims` and the Mac-era Codex/Astra queue & ops scripts (formerly under `tools/{cloud,astra,ops}`) are retired; see `docs/design/decisions/2026-12/26-retire-aws-mac-tooling.md`.
+**Where work happens now (updated 2026-12-25, #3161).** GitHub `samcorcos/legatum` `master` is the source of truth (branch, PR, CI via `.github/workflows/ci.yml` or `tools/ci/local-ci.sh`, peer review and merge on GitHub per `docs/ops/multi-agent.md`). Playtests are Cloudflare Pages previews. AWS `cloud-box`/`cloud-sims` and the Mac-era Codex/Astra queue & ops scripts (formerly under `tools/{cloud,astra,ops}`) are retired; see `docs/design/decisions/2026-12/26-retire-aws-mac-tooling.md`.
 
 ## Principle
 

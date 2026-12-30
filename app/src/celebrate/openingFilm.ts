@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { useCombatFx } from '../feel';
-import { inPackagedApp } from '../platform/app';
+import { inDesktopApp } from '../platform/app';
 import { introEnabled, useGame } from '../store';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { filmUrl } from './filmManifest';
@@ -30,7 +30,7 @@ onMomentFilmFinished(() => {
 
 /** From the setup screen: fetch the opening film, so Start game plays it from memory. */
 export function warmOpeningFilm(): void {
-  if (film || typeof document === 'undefined' || inPackagedApp() || !introEnabled() || !useCombatFx.getState().enabled) return;
+  if (film || typeof document === 'undefined' || inDesktopApp() || !introEnabled() || !useCombatFx.getState().enabled) return;
   if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const url = filmUrl('opening');

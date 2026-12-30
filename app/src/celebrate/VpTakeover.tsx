@@ -54,58 +54,56 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
     <div className="vp-backdrop" aria-hidden="true" />
     <div className="vp-glow" aria-hidden="true" />
     <div className="vp-body">
-      <div className="vp-content">
-        <div className="vp-stage">
-          <div className="vp-hero">
-            <div className="vp-kicker">{points}{card.teammate ? ` · ${card.teammate}` : ''}</div>
-            <h2 className="vp-title">{card.name}</h2>
-            <div className="vp-rule" aria-hidden="true"><span>✦</span></div>
-            <div className="vp-count">
-              <span className="vp-seal" aria-hidden="true">
-                <span className="vp-rays" />
-                <i>+{card.amount}</i>
-              </span>
-              <div className="vp-told">
-                <b className="vp-total" data-testid="vp-total">{card.scoreVp ? <>+{card.scoreVp}<span> score</span></> : <>{card.total} of {card.target}<span> to win</span></>}</b>
-                <p className="vp-how" data-testid="vp-how">{card.how}</p>
-                {card.keep && <p className="vp-keep">{card.keep}</p>}
-                {card.hold && <p className="vp-hold" role="alert">{card.hold}</p>}
-              </div>
+      <div className="vp-stage">
+        <div className="vp-hero">
+          <div className="vp-kicker">{points}{card.teammate ? ` · ${card.teammate}` : ''}</div>
+          <h2 className="vp-title">{card.name}</h2>
+          <div className="vp-rule" aria-hidden="true"><span>✦</span></div>
+          <div className="vp-count">
+            <span className="vp-seal" aria-hidden="true">
+              <span className="vp-rays" />
+              <i>+{card.amount}</i>
+            </span>
+            <div className="vp-told">
+              <b className="vp-total" data-testid="vp-total">{card.scoreVp ? <>+{card.scoreVp}<span> score</span></> : <>{card.total} of {card.target}<span> to win</span></>}</b>
+              <p className="vp-how" data-testid="vp-how">{card.how}</p>
+              {card.keep && <p className="vp-keep">{card.keep}</p>}
+              {card.hold && <p className="vp-hold" role="alert">{card.hold}</p>}
             </div>
           </div>
-          {card.mission && <aside className="vp-side"><section className="vp-panel vp-mission" data-testid="vp-mission">
-            <MissionArt faction={card.mission.faction} text={card.mission.text} eager seal={84} />
-            {card.mission.prize && <PrizeRow prize={card.mission.prize} faction={card.mission.faction} />}
-            <p>{card.mission.text.history}</p>
-          </section></aside>}
-          {card.next && <aside className="vp-side">
-            <section className="vp-panel vp-next" aria-label="Next point" data-testid="vp-next">
-              <header className="vp-next-head">
-                <span>Next point</span>
-                <span className="vp-next-worth">{card.next.worth}</span>
-              </header>
-              <div className="vp-next-body">
-                <div className="vp-next-eyebrow">
-                  <span>{card.next.eyebrow}</span>
-                </div>
-                <h3>{card.next.title}</h3>
-                <p>{card.next.rule}</p>
-              </div>
-            </section>
-          </aside>}
         </div>
-        <section className="vp-panel vp-track-panel" aria-label="The victory race">
-          <div className="vp-track-head">
-            <span>Victory race</span>
-          </div>
-          <ol className="vp-track" aria-label="The victory race" data-testid="vp-track" style={{ gridTemplateColumns: `repeat(${Math.max(1, card.track.length - 1)}, minmax(0, 1fr)) minmax(max-content, 1.4fr)` }}>
-            {card.track.map((s) => <li key={s.vp} className={`${s.vp === card.total ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>
-              <TrackPile space={s} size={CREST} ours={(p) => s.vp === card.total && card.ours.includes(p.id)} />
-              <span className="vp-space">{s.vp === card.target ? `${s.vp} · Win` : s.vp}</span>
-            </li>)}
-          </ol>
-        </section>
+        {card.mission && <aside className="vp-side"><section className="vp-panel vp-mission" data-testid="vp-mission">
+          <MissionArt faction={card.mission.faction} text={card.mission.text} eager seal={84} />
+          {card.mission.prize && <PrizeRow prize={card.mission.prize} faction={card.mission.faction} />}
+          <p>{card.mission.text.history}</p>
+        </section></aside>}
+        {card.next && <aside className="vp-side">
+          <section className="vp-panel vp-next" aria-label="Next point" data-testid="vp-next">
+            <header className="vp-next-head">
+              <span>Next point</span>
+              <span className="vp-next-worth">{card.next.worth}</span>
+            </header>
+            <div className="vp-next-body">
+              <div className="vp-next-eyebrow">
+                <span>{card.next.eyebrow}</span>
+              </div>
+              <h3>{card.next.title}</h3>
+              <p>{card.next.rule}</p>
+            </div>
+          </section>
+        </aside>}
       </div>
+      <section className="vp-panel vp-track-panel" aria-label="The victory race">
+        <div className="vp-track-head">
+          <span>Victory race</span>
+        </div>
+        <ol className="vp-track" aria-label="The victory race" data-testid="vp-track" style={{ gridTemplateColumns: `repeat(${Math.max(1, card.track.length - 1)}, minmax(0, 1fr)) minmax(max-content, 1.4fr)` }}>
+          {card.track.map((s) => <li key={s.vp} className={`${s.vp === card.total ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>
+            <TrackPile space={s} size={CREST} ours={(p) => s.vp === card.total && card.ours.includes(p.id)} />
+            <span className="vp-space">{s.vp === card.target ? `${s.vp} · Win` : s.vp}</span>
+          </li>)}
+        </ol>
+      </section>
       <footer className="et-foot vp-foot">
         <button ref={primary} className="btn primary" data-primary-action onClick={() => { feel.select(); dismiss(); }}>Continue <span className="kbd">Return</span></button>
       </footer>

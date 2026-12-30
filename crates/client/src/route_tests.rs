@@ -261,7 +261,7 @@ fn a_stop_leg_is_planned_from_the_end_of_the_route_round_units() {
 }
 
 /// The first stop (no route so far) is planned as a move is, round known enemy reach (TS `addWaypointSelected` falls
-/// to `moveSelected(to, true)`), so the iPhone orders the route the Rust map shows.
+/// to `moveSelected(to, true)`).
 #[test]
 fn the_first_stop_is_planned_as_a_move_round_enemy_reach() {
     let (view, me) = scene(Some(hex(7, 5)));
@@ -341,18 +341,9 @@ fn peak_melee_is_a_destination_only_and_never_promises_a_free_tile() {
         terrain(&mut s, hex(5, row), Terrain::Mountains);
     }
     unit(&mut s, 1, UnitKind::Settler, peak);
-    let mut v = seen(s.clone(), 0);
+    let v = seen(s.clone(), 0);
     assert!(preview_route(&v, &[], me, peak).path.is_none());
-    let look = crate::look::tile_look(&v, peak, false).unwrap();
-    assert_eq!(
-        look.lines[0].text,
-        rules::units::shelter_notice(&v, peak).unwrap()
-    );
-    v.rule_experiments
-        .faction_rules_off
-        .insert(legatum_core::experiments::FactionRule::SwissAlpinePasses);
-    let look = crate::look::tile_look(&v, peak, false).unwrap();
-    assert_eq!(look.lines[0].text, "Land units can't enter");
+    assert!(rules::units::shelter_notice(&v, peak).is_some());
     let archer = unit(&mut s, 1, UnitKind::Archer, peak);
     s.units.get_mut(&archer).unwrap().hp = 1;
     let v = seen(s, 0);

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use legatum_client::air::{AirPick, air_order_line, air_overlay};
 use legatum_client::intent::{TapMode, TapOrder};
 use legatum_client::map_tap::{MapTap, map_tap};
-use legatum_client::marks::{Picked, Pointer, TargetTag, own_unit, turn_marks_with};
+use legatum_client::marks::{Picked, Pointer, own_unit, turn_marks_with};
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Hex, Order, UnitId};
 use legatum_render::overlay::{
@@ -35,17 +35,13 @@ pub const MAX_DPR: f64 = 8.0;
 pub const MAX_SURFACE_DIM: u32 = 8192;
 pub const MAX_SURFACE_PIXELS: u64 = 36_000_000;
 
-/// Banner/tag text layout bounds mirroring `crates/render/src/pieces/{layout,banners,units}.rs`.
+/// Banner text layout bounds mirroring `crates/render/src/pieces/{layout,banners}.rs`.
 const MAX_BANNER_FONT_PX: f64 = 16.0;
 /// Worst-case fixed CSS width of a zoomed-in banner plate (caps, population, faction glyph,
 /// tier-IX walls + 5 upgrade pips, capital star) plus `paint_alarm` siege-ring margin and buffer.
 const BANNER_CHROME_RESERVE_CSS: f64 = 280.0;
 /// Conservative per-character CSS width fallback when no display font face is loaded.
 const FALLBACK_BANNER_CHAR_CSS: f64 = 20.0;
-/// Fixed CSS width reserve for target tags (icon marks, pill padding, and `Pen` margins).
-const TAG_CHROME_RESERVE_CSS: f64 = 64.0;
-const TAG_FONT_PX: f64 = 12.0;
-const FALLBACK_TAG_CHAR_CSS: f64 = 16.0;
 
 /// Safe device-px-per-world-px camera zoom bounds. Caps selection/overlay `Pen` pixmap sizes.
 pub const MIN_ZOOM: f32 = 0.005;
@@ -62,13 +58,12 @@ pub const MAX_SMALL_JSON_BYTES: usize = 4 * 1024 * 1024;
 /// Maximum axial coordinate magnitude (`|q|`, `|r|`) accepted across FFI (even before a view is loaded).
 /// Covers every tile on a 128x128 map (`q in -64..=127`, `r in 0..=127`) plus generous pointer-margin slack.
 pub const MAX_HEX_COORD: i32 = MAX_MAP_DIM * 2;
-/// Maximum character length for target tags and wing icons (prevents multi-thousand-px tag pixmaps).
-pub const MAX_TAG_CHARS: usize = 64;
+/// Maximum character length for wing icon names.
+pub const MAX_WING_CHARS: usize = 64;
 /// Maximum character length for city/unit display names.
 pub const MAX_LABEL_CHARS: usize = 128;
-/// Maximum target tags, path hexes, pending lines, route steps, and aggregate
+/// Maximum path hexes, pending lines, route steps, and aggregate
 /// dashed-line hex distance drawn in a single overlay rebuild.
-pub const MAX_TARGET_TAGS: usize = 256;
 pub const MAX_TOTAL_PATH_HEXES: usize = 4_096;
 pub const MAX_PENDING_LINES: usize = 512;
 pub const MAX_OVERLAY_DASH_HEXES: usize = 2_048;
@@ -118,8 +113,6 @@ pub struct Turn {
     pub buys: Vec<PriceMark>,
     /// The indices of the orders that will fail: no line, and their units' badges say so.
     pub errors: Vec<usize>,
-    /// The phone's target tags, which the page works out from the forecasts (`map/targetTags.ts`).
-    pub tags: Vec<TargetTag>,
     /// Each own city's air-wing answer this turn, as its badge's icon (`wingMarksFor`, which knows the held planes).
     pub wings: Vec<(CityId, String)>,
 }
@@ -450,18 +443,11 @@ pub fn validate_turn(turn: &Turn) -> Result<(), String> {
     for b in &turn.buys {
         check_hex(b.tile, "queued buy tile")?;
     }
-    if turn.tags.len() > MAX_TARGET_TAGS {
-        return Err("too many target tags in turn payload".into());
-    }
-    for tag in &turn.tags {
-        check_hex(tag.hex, "target tag")?;
-        check_text(&tag.text, MAX_TAG_CHARS, "target tag text")?;
-    }
     if turn.wings.len() > MAX_MAP_TILES {
         return Err("too many wing marks in turn payload".into());
     }
     for (_, icon) in &turn.wings {
-        check_text(icon, MAX_TAG_CHARS, "wing icon")?;
+        check_text(icon, MAX_WING_CHARS, "wing icon")?;
     }
     if let Some(improve) = &turn.improve {
         if improve.candidates.len() > MAX_MAP_TILES
@@ -502,9 +488,6 @@ pub fn validate_turn(turn: &Turn) -> Result<(), String> {
             for p in prices {
                 check_hex(p.tile, "place price tile")?;
             }
-        }
-        if let Some(mark) = place.mark {
-            check_hex(mark.tile, "place confirm tile")?;
         }
     }
     Ok(())
@@ -642,53 +625,6 @@ pub fn bound_banner_label(
     if out.is_empty() {
         return String::new();
     }
-    out.push('…');
-    out
-}
-
-/// Bound a target-tag string so `paint_tag` stays within `device_max_dim` at `dpr`.
-pub fn bound_tag_label(
-    text: &str,
-    sans_face: Option<&Face>,
-    dpr: f64,
-    device_max_dim: u32,
-) -> String {
-    if text.is_empty() {
-        return String::new();
-    }
-    let cap = f64::from(device_max_dim.clamp(1, MAX_SURFACE_DIM));
-    let max_tag_css = (cap / dpr - TAG_CHROME_RESERVE_CSS).max(0.0);
-    let measure = |s: &str| match sans_face {
-        Some(face) => face.width(s, TAG_FONT_PX),
-        None => s.chars().count() as f64 * FALLBACK_TAG_CHAR_CSS,
-    };
-    if measure(text) <= max_tag_css {
-        return text.to_string();
-    }
-    if measure("…") > max_tag_css {
-        return String::new();
-    }
-    let ends: Vec<usize> = text.char_indices().map(|(i, c)| i + c.len_utf8()).collect();
-    let mut lo = 0usize;
-    let mut hi = ends.len();
-    let mut best = 0usize;
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2;
-        let mut candidate = String::with_capacity(ends[mid] + 3);
-        candidate.push_str(&text[..ends[mid]]);
-        candidate.push('…');
-        if measure(&candidate) <= max_tag_css {
-            best = ends[mid];
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    if best == 0 {
-        return String::new();
-    }
-    let mut out = String::with_capacity(best + 3);
-    out.push_str(&text[..best]);
     out.push('…');
     out
 }
@@ -884,7 +820,6 @@ impl MapSession {
                 attack: o.pick == Some(AirPick::Strike),
                 candidates: o.candidates,
                 colour: own,
-                raised: true,
             });
         let air_targets = t
             .orders
@@ -908,8 +843,7 @@ impl MapSession {
             });
         let turn = turn_marks_with(view, &t.orders, &t.errors, &pointer, |o| {
             air_order_line(view, o)
-        })
-        .with_tags(t.tags.clone());
+        });
         let yields = if self.lens.yields {
             self.yield_tiles
                 .get_or_insert_with(|| legatum_client::lens::yield_tiles(view))
@@ -986,16 +920,6 @@ impl MapSession {
         marks.air_targets.truncate(MAX_PENDING_LINES);
         marks.settle.retain(|s| on_map(s.hex));
         marks.coverage.retain(|&(hex, _)| on_map(hex));
-        marks.tags.retain(|t| on_map(t.hex));
-        marks.tags.truncate(MAX_TARGET_TAGS);
-        let sans_face = self
-            .art
-            .as_ref()
-            .and_then(|a| a.pieces.faces.as_ref())
-            .map(|f| &f.sans);
-        for tag in &mut marks.tags {
-            tag.text = bound_tag_label(&tag.text, sans_face, self.dpr, self.max_tex_dim);
-        }
         if let Some(pickers) = &mut marks.pickers {
             if let Some(improve) = &mut pickers.improve {
                 improve.candidates.retain(|&h| on_map(h));
@@ -1010,7 +934,6 @@ impl MapSession {
                 if let Some(prices) = &mut place.prices {
                     prices.retain(|p| on_map(p.tile));
                 }
-                place.mark = place.mark.filter(|m| on_map(m.tile));
             }
             pickers.buys.retain(|b| on_map(b.tile));
         }

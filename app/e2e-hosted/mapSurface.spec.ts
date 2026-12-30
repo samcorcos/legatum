@@ -736,29 +736,6 @@ test.describe('optional Rust map surface', () => {
     expect(errors).toEqual([]);
   });
 
-  test.describe('on a phone', () => {
-    test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
-
-    test('neither Settings, the address nor a saved choice offers 3D', { tag: '@no-gpu' }, async ({ page, baseURL }) => {
-      const { requests, errors } = await watch(page, baseURL!);
-      await page.addInitScript(skipPeopleIntro);
-      await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '3d'));
-      await page.goto('/?map3d=1');
-      await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
-      await setMapSeed(page, '424242');
-      await page.getByRole('button', { name: /^Start game/ }).tap();
-      await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
-      await page.evaluate(() => (window as unknown as Host).legatum.getState().select(null));
-      await page.getByTestId('menu-medallion').tap();
-      await page.getByTestId('menu-settings').tap();
-      await expect(page.getByText('Music', { exact: true }).first()).toBeVisible();
-      await expect(page.getByText('Map view')).toHaveCount(0);
-      await mode(page, '2d');
-      expect(requests).toEqual([]);
-      expect(errors).toEqual([]);
-    });
-  });
-
   test('a perspective change drops the previous map, even when both views belong to player zero', async ({ page, baseURL }) => {
     const { errors } = await watch(page, baseURL!);
     // Observe the actual JSON sent to Rust. Keep the original module, WASM and rendering calls.

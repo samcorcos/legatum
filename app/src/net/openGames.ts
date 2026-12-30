@@ -1,5 +1,5 @@
 // The games other players are hosting (GET <relay>/lobby), refreshed while a list is on screen, and joining one.
-// Shared by the desktop list (ui/OpenGamesList.tsx) and the phone's Multiplayer page (mobile/pregame/). No JSX.
+// Drawn by ui/OpenGamesList.tsx. No JSX.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { LOBBY_POLL_MS, fetchLobby, roomBase, versionProblem, type RoomInfo } from '../platform/relayLobby';

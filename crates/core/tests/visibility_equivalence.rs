@@ -30,16 +30,11 @@ fn original_visible_tiles(state: &GameState, team: TeamId) -> BitSet {
                 .map(|c| (c.pos, legatum_core::visibility::city_sight(state, c.owner))),
         );
     for (pos, base_radius) in sources {
-        let radius = base_radius
-            + i32::from(
-                state
-                    .map
-                    .get(pos)
-                    .is_some_and(|tile| tile.terrain == Terrain::Hills),
-            );
+        let radius =
+            base_radius + legatum_core::data::sight_bonus(state.map.get(pos).map(|t| t.terrain));
         for h in pos.within(radius) {
             if let Some(i) = state.map.index(h)
-                && los::visible(pos, h, |at| state.map.get(at).map(|tile| tile.terrain))
+                && los::sees(pos, h, |at| state.map.get(at).map(|tile| tile.terrain))
             {
                 seen.set(i);
             }

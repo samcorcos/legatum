@@ -148,7 +148,7 @@ describe('perfTelemetry', () => {
     ]));
     c.recordTerrainMs(612.2);
     c.markGameStart(10_000);
-    c.resetGame(true);
+    c.resetGame();
     c.recordNewGameMs(1_480.6);
     c.recordStartToTurn1Ms(1_900);
     c.noteMapDrawn(18_250.4);
@@ -156,7 +156,7 @@ describe('perfTelemetry', () => {
     c.recordEndTurn(1, { wasm: 1, io: 1, commit: 1, total: 3 }, 175);
     c.recordEndTurn(2, { wasm: 1, io: 1, commit: 1, total: 3 }, 150);
     const s = c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 });
-    expect(s.load).toEqual({ startedAtPhoneWidth: true, wasmDownloadMs: 1240, wasmKb: 3400, wasmCached: false, terrainMs: 612, startToTurn1Ms: 1900, newGameMs: 1481, firstDrawMs: 8250 });
+    expect(s.load).toEqual({ wasmDownloadMs: 1240, wasmKb: 3400, wasmCached: false, terrainMs: 612, startToTurn1Ms: 1900, newGameMs: 1481, firstDrawMs: 8250 });
     expect(s.env.heapMb).toBe(175);
     expect(s.prior).toBeUndefined();
     // A refused load during play (bad save file) ends with a message, not a map: the open game's timing stays, in
@@ -169,13 +169,13 @@ describe('perfTelemetry', () => {
     expect(c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 }).load.firstDrawMs).toBe(8250);
     // A start that replaced the game and then failed has no first draw of its own.
     c.markGameStart(50_000);
-    c.resetGame(true);
+    c.resetGame();
     c.markGameStartEnded();
     expect(c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 }).load.firstDrawMs).toBeUndefined();
     // A load that replaces the game: draws of the old map before the swap are ignored, the new map's first draw counts.
     c.markGameStart(60_000);
     c.noteMapDrawn(60_005);
-    c.resetGame(true);
+    c.resetGame();
     c.noteMapDrawn(61_000);
     expect(c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 }).load.firstDrawMs).toBe(1000);
     // Reloading the same game keeps its samples (no reset) but still counts the reloaded map's first draw.

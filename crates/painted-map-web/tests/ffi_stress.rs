@@ -13,7 +13,7 @@ use legatum_core::view::{PlayerView, observer_view_for, player_view};
 use legatum_painted_map_web::state::{
     MAX_AVOID_RECTS, MAX_DPR, MAX_HEX_COORD, MAX_MAP_DIM, MAX_MAP_TILES, MAX_OVERLAY_DASH_HEXES,
     MAX_PENDING_LINES, MAX_PLAYERS, MAX_SMALL_JSON_BYTES, MAX_SURFACE_DIM, MAX_SURFACE_PIXELS,
-    MAX_TAG_CHARS, MAX_VIEW_JSON_BYTES, MAX_WORLD_COORD, MAX_ZOOM, MIN_DPR, MIN_ZOOM, MapSession,
+    MAX_VIEW_JSON_BYTES, MAX_WING_CHARS, MAX_WORLD_COORD, MAX_ZOOM, MIN_DPR, MIN_ZOOM, MapSession,
     bound_banner_label, filter_upload_sprites, format_banners, parse_avoid, parse_lens, parse_turn,
     parse_view, sprite_fits_gpu, validate_camera, validate_dpr, validate_surface_size,
 };
@@ -333,7 +333,6 @@ fn show_view_requests_land_reset_on_dimension_or_seat_change() {
                     "candidates": [{"q": 1, "r": 1}],
                     "hover": {"q": 1, "r": 1}
                 },
-                "tags": [{"hex": {"q": 1, "r": 1}, "text": "−40 ✕", "tone": "kill"}],
                 "wings": [[1, "strike"]]
             })
             .to_string(),
@@ -373,12 +372,10 @@ fn show_view_requests_land_reset_on_dimension_or_seat_change() {
     assert!(session.turn.improve.is_none());
     assert!(session.turn.orders.is_empty());
     assert!(session.turn.selected.is_none());
-    assert!(session.turn.tags.is_empty());
     assert!(session.turn.wings.is_empty());
     let pu = piece_update.expect("piece update after show_view");
     assert!(pu.focus.selected_unit.is_none());
     assert!(pu.focus.selected_city.is_none());
-    assert!(pu.focus.tags.is_empty());
     assert!(pu.wings.is_empty());
 }
 
@@ -475,7 +472,7 @@ fn avoid_turn_lens_and_tap_reject_hostile_and_oversized_payloads() {
     );
     assert!(parse_turn(&oversized_path).is_err());
 
-    // Regression (Finding 2): extreme hex coordinates in MoveUnit / orders / pickers / tags / lens
+    // Regression (Finding 2): extreme hex coordinates in MoveUnit / orders / pickers / lens
     // must be rejected both post-view AND pre-view, never reaching marks.pending or dashes().
     let real_unit = view.units.first().expect("view has at least one unit").id.0;
     for bad_q in [i32::MAX, i32::MIN, 10_000, -10_000, MAX_HEX_COORD + 1] {
@@ -494,34 +491,12 @@ fn avoid_turn_lens_and_tap_reject_hostile_and_oversized_payloads() {
         );
     }
 
-    // Regression (Finding 2): 1,024 'W' tag text must be rejected before painting a 13,042 px texture.
-    let huge_tag = "W".repeat(1024);
-    let huge_tag_turn = serde_json::json!({
-        "tags": [{"hex": {"q": 0, "r": 0}, "text": huge_tag, "tone": "hit"}]
-    })
-    .to_string();
-    assert!(session.set_turn(&huge_tag_turn).is_err());
-    let over_limit_tag = "W".repeat(MAX_TAG_CHARS + 1);
-    assert!(
-        parse_turn(
-            &serde_json::json!({
-                "tags": [{"hex": {"q": 0, "r": 0}, "text": over_limit_tag, "tone": "hit"}]
-            })
-            .to_string()
-        )
-        .is_err()
-    );
-    // Realistic tags within MAX_TAG_CHARS pass.
-    let valid_tag = "W".repeat(MAX_TAG_CHARS);
-    assert!(
-        parse_turn(
-            &serde_json::json!({
-                "tags": [{"hex": {"q": 0, "r": 0}, "text": valid_tag, "tone": "kill"}]
-            })
-            .to_string()
-        )
-        .is_ok()
-    );
+    // A wing icon name is held to MAX_WING_CHARS.
+    let wing_turn = |chars: usize| {
+        parse_turn(&serde_json::json!({ "wings": [[1, "w".repeat(chars)]] }).to_string())
+    };
+    assert!(wing_turn(MAX_WING_CHARS + 1).is_err());
+    assert!(wing_turn(MAX_WING_CHARS).is_ok());
 
     // Pre-view turn with in-bound-but-off-map order target (q=200) is filtered out when a 16x12 view loads.
     {
@@ -578,7 +553,6 @@ fn avoid_turn_lens_and_tap_reject_hostile_and_oversized_payloads() {
             "pick": {"q": 200, "r": 0}
         },
         "buys": [{"tile": {"q": 200, "r": -200}, "price": i32::MAX, "affordable": false}],
-        "tags": [{"hex": {"q": 0, "r": 0}, "text": "−99", "tone": "kill"}],
         "wings": [[999_999, "strike"]]
     })
     .to_string();
@@ -843,10 +817,10 @@ fn deterministic_rapid_churn_and_dense_map_stress() {
 }
 
 #[test]
-fn oversized_city_banners_and_tags_are_bounded_at_high_dpr_and_guarded_before_upload() {
+fn oversized_city_banners_are_bounded_at_high_dpr_and_guarded_before_upload() {
     // Regression (R2 Blocker 2): an accepted 128-'W' city name with the shipped display font at
     // DPR 4 and CSS zoom 2.4 previously produced an 8278x168 banner (> 8192 px wgpu limit).
-    // Bounding rendered labels by (dpr, max_tex_dim) keeps actual Pieces::visible_layers output
+    // Bounding rendered labels by (dpr, max_tex_dim) keeps actual Pieces::visible output
     // strictly <= 8192 px at BOTH DPR 4 and DPR 8 while leaving real Legatum city names untouched,
     // and filter_upload_sprites enforces the final GPU dimension/pixel budget before upload.
     let art = shipped_art();
@@ -906,7 +880,7 @@ fn oversized_city_banners_and_tags_are_bounded_at_high_dpr_and_guarded_before_up
     for dpr in [4.0f64, 8.0f64] {
         let mut session = MapSession::with_max_tex_dim(Some(art.clone()), dpr, max_tex_dim)
             .expect("create session");
-        let (update, _) = session
+        let (update, piece_update) = session
             .show_view(&view_json)
             .expect("128-W city view must be accepted and bounded");
 
@@ -932,42 +906,25 @@ fn oversized_city_banners_and_tags_are_bounded_at_high_dpr_and_guarded_before_up
             bounded_long.name.chars().count()
         );
 
-        // Also attach a max-length 64-'W' target tag to exercise tag bounding at high DPR.
-        let tag_turn = serde_json::json!({
-            "tags": [{
-                "hex": {"q": long_pos.q, "r": long_pos.r},
-                "text": "W".repeat(MAX_TAG_CHARS),
-                "tone": "kill"
-            }]
-        })
-        .to_string();
-        let piece_update = session
-            .set_turn(&tag_turn)
-            .expect("max-length tag accepted")
-            .expect("piece update");
-
         // Synchronous Pieces renderer at CSS zoom 2.4 (`device zoom = 2.4 * dpr`).
         let mut pieces = Pieces::new(art.clone(), dpr, false);
         pieces.update_shared(update.view);
+        let piece_update = piece_update.expect("piece update");
         pieces.set_focus(piece_update.focus);
         pieces.set_air(piece_update.air, piece_update.wings);
 
         let device_zoom = (2.4 * dpr) as f32;
         let cam = validate_camera(center[0], center[1], device_zoom).unwrap();
-        // Keep a consistent 1000x600 CSS px viewport at both DPR 4 and DPR 8 so city banners and
-        // target tags are on screen.
+        // Keep a consistent 1000x600 CSS px viewport at both DPR 4 and DPR 8 so the city
+        // banners are on screen.
         let (vp_w, vp_h) = ((1000.0 * dpr) as f32, (600.0 * dpr) as f32);
-        let (quads, tags) = pieces.visible_layers(&cam, vp_w, vp_h);
+        let quads = pieces.visible(&cam, vp_w, vp_h);
         assert!(
             !quads.is_empty(),
             "expected city banner sprites rendered at dpr={dpr}"
         );
-        assert!(
-            !tags.is_empty(),
-            "expected target tag sprite rendered at dpr={dpr}"
-        );
 
-        for quad in quads.iter().chain(tags.iter()) {
+        for quad in &quads {
             let (w, h) = (quad.pixels.width(), quad.pixels.height());
             assert!(
                 sprite_fits_gpu(quad, max_tex_dim),

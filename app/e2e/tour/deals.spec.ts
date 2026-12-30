@@ -313,23 +313,3 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     });
   }
 });
-
-test.describe('deals 320x568', () => {
-  const size = { name: '320x568', width: 320, height: 568 } as unknown as (typeof SIZES)[number];
-  test.use({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true });
-
-  test('a declined Alliance says why on the empire page', async ({ page }) => {
-    await loadFixture(page, dealsSave(), TURN);
-    await page.evaluate(({ proposal, turn }) => (window as unknown as GameWindow).legatum.getState().set({ vpExpanded: true, diplomacyOpen: true, diplomacyTeam: 1,
-      reportHistory: [{ turn, hash: '', lines: [[]], events: [[{ type: 'ProposalRejected', proposal, effective_turn: turn } as Event]] }] }), { proposal: DECLINED, turn: TURN - 1 });
-    const line = page.getByTestId('empire-page').getByTestId('offer-outcome');
-    await expect(line).toContainText('They want to stay free to attack you.');
-    await line.scrollIntoViewIfNeeded();
-    await shot(page, size, 'd10-phone-declined-reason');
-    const score = page.getByTestId('offer-score');
-    await score.getByText('How they decided').click();
-    await expect(score.getByText('They accept at 0 or more.')).toBeVisible();
-    await score.scrollIntoViewIfNeeded();
-    await shot(page, size, 'd11-phone-declined-score');
-  });
-});
