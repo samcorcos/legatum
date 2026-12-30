@@ -778,11 +778,11 @@ export function unitPoser() {
         }
         if (fallen) {
           clip = Clip.Fall;
+          progress = (t - death!) / DEATH_MS;
+          fade = fallenAway(fx!.plan, t - death!);
           // A rider and his horse go over toward the player (the board has both falls), and never change sides on the way down.
           m.left ??= Math.sin((fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180) > 0;
           total = Number(m.left);
-          progress = (t - death!) / DEATH_MS;
-          fade = fallenAway(fx!.plan, t - death!);
         }
 
         const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
