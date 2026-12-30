@@ -1,0 +1,6 @@
+## 2026-12-29: judge a press by when it was made, not when it is handled
+
+- **What happened.** A timer that ignores clicks for 400 ms after a button changes still let a double click send a deal. When the page stalled for 630 ms, the browser delivered the second click after the timer had run out. Holding Return did the same: the focus moved to the new button and the key's repeat pressed it.
+- **Cause.** `performance.now()` in a click handler is when the page got round to it. `event.timeStamp` is when the player clicked. A later click of a double click has `detail` 2 or more, and a held key has `repeat`. Skipping a repeated key in a handler doesn't stop the browser pressing the focused button: only `preventDefault` does.
+- **What changed.** The negotiating table's guard (`app/src/negotiation/guard.ts`) compares the start of the press with when the changed buttons could first be seen (the second animation frame after the change). Clicks with `detail` 0 come from a key or a screen reader and are judged by their own time.
+- **Testing it.** Hold the main thread from a one-shot `click` listener, then use `page.mouse.dblclick`. Repeat `keyboard.down('Enter')` without `up` for a held key (`app/e2e/negotiating-table.spec.ts`).
