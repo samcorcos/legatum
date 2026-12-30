@@ -117,10 +117,9 @@ pub fn plan_with_orders(
             |from, to| {
                 if foreign_city(view, to, target)
                     || !view.can_step_borders(me, u.kind, from, to)
-                    || view
-                        .units
-                        .iter()
-                        .any(|e| e.pos == to && e.owner != me && !view.at_war(me, e.owner))
+                    || view.units.iter().any(|e| {
+                        e.pos == to && to != city.pos && e.owner != me && !view.at_war(me, e.owner)
+                    })
                 {
                     return None;
                 }
@@ -242,11 +241,7 @@ pub fn plan_with_orders(
         }
     }
     if (defend || liberate) && !view.diplomacy.legacy {
-        let mut relations = legatum_core::diplomacy::DiplomacyState::new(
-            arena.state.players.iter().map(|p| p.team),
-        );
-        relations.relations.clone_from(&view.diplomacy.relations);
-        arena.state.diplomacy = Some(relations);
+        arena.state.diplomacy = Some(relations_only(&arena.state, &view.diplomacy.relations));
     }
     let public = legatum_core::tactical_public_view(&arena.state);
     let local = legatum_core::tactical_view(&arena.state, me, &public);
@@ -346,7 +341,6 @@ pub fn plan_with_orders(
     // The locked guard is outside the roster, so the member loss budget
     // alone cannot recognise a lethal volley against the occupation.
     let needs_relief = defend
-        && view.rule_experiments.limited_wars
         && city.occupation_lock.is_some()
         && view.units.iter().any(|u| {
             u.owner == me
@@ -609,10 +603,13 @@ fn turn_move(
             break;
         }
         let occupant = view.units.iter().find(|e| e.pos == to);
-        if occupant.is_some_and(|e| e.owner != view.me && !view.at_war(view.me, e.owner)) {
+        let city = view.cities.iter().find(|c| c.pos == to);
+        // A guard at Peace with us steps aside from an enemy city we storm.
+        if occupant.is_some_and(|e| e.owner != view.me && !view.at_war(view.me, e.owner))
+            && !city.is_some_and(|c| view.at_war(view.me, c.owner))
+        {
             break;
         }
-        let city = view.cities.iter().find(|c| c.pos == to);
         let attack = occupant.is_some_and(|e| view.at_war(view.me, e.owner))
             || city.is_some_and(|c| view.at_war(view.me, c.owner));
         if attack && !data::attacks_in_melee(u.kind) {
@@ -820,7 +817,6 @@ mod tests {
                 .unit(10, ME, UnitKind::Spearman, at.neighbor(0))
                 .build();
             peace_with_third(&mut v);
-            v.rule_experiments.limited_wars = true;
             v.cities[0].occupied_from = Some(owner);
             v.cities[0].hp = 0;
             assert!(legatum_core::forecast::returns_home(&v, &v.cities[0]));
@@ -828,6 +824,39 @@ mod tests {
             let p = plan(&v, CITY, &[SOLDIER], 0).expect("liberation");
             assert_eq!(p.turns, Some(1));
             assert_eq!(p.losses, Some((0, 0)));
+        }
+    }
+
+    #[test]
+    fn a_guard_at_peace_with_us_does_not_hold_the_target() {
+        let at = Hex::new(6, 6);
+        for start in [at.neighbor(0), at.neighbor(0).neighbor(0).neighbor(0)] {
+            let mut v = ViewBuilder::new(20, 16)
+                .city(1, ENEMY, at, 2)
+                .unit(10, ME, UnitKind::Spearman, start)
+                .unit(11, THIRD, UnitKind::Spearman, at)
+                .build();
+            assert!(
+                plan(&v, CITY, &[SOLDIER], 0).is_none(),
+                "a third army at War"
+            );
+            assert!(crate::analysis::defends_city(&v, &v.units[1], &v.cities[0]));
+            peace_with_third(&mut v);
+            v.cities[0].hp = 0;
+            assert!(!crate::analysis::defends_city(
+                &v,
+                &v.units[1],
+                &v.cities[0]
+            ));
+            let p = plan(&v, CITY, &[SOLDIER], 0).expect("a plan");
+            assert!(
+                matches!(
+                    p.orders[0],
+                    Order::MoveUnit { .. } | Order::MoveUnitPath { .. }
+                ),
+                "{:?}",
+                p.orders
+            );
         }
     }
 
@@ -840,7 +869,6 @@ mod tests {
             .unit_hp(11, ME, UnitKind::Archer, at, 1)
             .unit(12, ENEMY, UnitKind::Archer, at.neighbor(3))
             .build();
-        v.rule_experiments.limited_wars = true;
         v.cities[0].hp = 0;
         v.cities[0].occupied_from = Some(ENEMY);
         v.cities[0].occupation_lock = Some(ENEMY);
@@ -858,7 +886,6 @@ mod tests {
             .unit_hp(10, ME, UnitKind::Spearman, at.neighbor(0), 1)
             .unit(12, ENEMY, UnitKind::Archer, at.neighbor(3).neighbor(3))
             .build();
-        exposed.rule_experiments.limited_wars = true;
         exposed.cities[0].hp = 0;
         assert!(plan(&exposed, CITY, &[SOLDIER], 0).is_none());
     }

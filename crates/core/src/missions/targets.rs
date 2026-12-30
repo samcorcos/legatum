@@ -407,8 +407,7 @@ fn judge(
         Terms::Return => {
             if !foe(state) {
                 let back = of == t.owner && c.owner == t.owner;
-                // Without Limited wars a Peace returns nothing, so the Peace is enough.
-                if back || !crate::limited_wars::enabled(state) {
+                if back {
                     t.done = true;
                 } else if of == p {
                     return Turn::Replace(t, Retarget::Changed);

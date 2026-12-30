@@ -461,6 +461,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             from,
             by,
             at,
+            food,
             sack_gold,
             camp,
             ordered,
@@ -518,6 +519,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             if *ordered {
                 let gold = sack_gold
                     .map(|g| format!(" and gained {g} Gold"))
+                    .or_else(|| food.map(|f| format!(" and gained {f} Food")))
                     .unwrap_or_default();
                 let whose = if *occupied {
                     format!("{} city ", ctx.whose(*from))
@@ -557,6 +559,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             base(category, text).weight(if mine(*by) || mine(*from) { 2 } else { 1 })
         }
         Event::CityRazeTick {
+            food,
             city,
             owner,
             from,
@@ -577,6 +580,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let left = turns_left(*population_left);
             let gold = if *gold > 0 {
                 format!(" (+{gold} Gold)")
+            } else if let Some(f) = food {
+                format!(" (+{f} Food)")
             } else {
                 String::new()
             };
@@ -1006,6 +1011,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             city,
             from,
             to,
+            food,
             bounty,
             ..
         } => {
@@ -1019,6 +1025,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let bounty = bounty
                 .filter(|g| *g != 0)
                 .map(|g| format!(" and seized {g} Gold"))
+                .or_else(|| food.map(|f| format!(" and gained {f} Food")))
                 .unwrap_or_default();
             // A city coming home to its founder keeps all its population.
             let home = ctx

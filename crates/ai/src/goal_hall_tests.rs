@@ -55,6 +55,7 @@ fn standings(vp: u32, target: u32) -> Vec<TeamStanding> {
         vp,
         target,
         victory_hold: None,
+        fought: true,
     }]
 }
 
@@ -407,6 +408,7 @@ fn peace(v: &mut PlayerView) {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     }];
 }
 

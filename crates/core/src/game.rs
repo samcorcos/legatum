@@ -96,6 +96,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
         finished: false,
         continued_after_victory: false,
         vp_holds: BTreeMap::new(),
+        fought: Default::default(),
         era_firsts: BTreeMap::new(),
         market: Default::default(),
         world_age: 1,

@@ -276,7 +276,7 @@ pub trait Brain: Send {
     /// this hook to their underlying scripted brain; calling `plan` alone omits aircraft.
     fn add_air_orders(&self, _view: &PlayerView, _orders: &mut Vec<Order>) {}
 
-    /// Limited wars (Beta): whether this AI would sign `offer`, a Peace naming cities, now.
+    /// Whether this AI would sign `offer`, a Peace naming cities, now.
     /// `None` when it can't say.
     fn would_settle(
         &self,
@@ -413,16 +413,16 @@ pub(crate) fn drop_stays_in_allied_cities(view: &PlayerView, orders: &mut Vec<Or
         })
     };
     let in_ally_city = |id: legatum_core::UnitId| {
-        // Limited wars: a unit that freed the city may stay.
-        !view.rule_experiments.limited_wars
-            && view.units.iter().any(|u| {
-                u.id == id
-                    && view.cities.iter().any(|c| {
-                        c.pos == u.pos
-                            && !view.same_team(view.me, c.owner)
-                            && view.allied(view.me, c.owner)
-                    })
-            })
+        // A soldier that freed the city may stay.
+        view.units.iter().any(|u| {
+            u.id == id
+                && !legatum_core::rules::is_military(u.kind)
+                && view.cities.iter().any(|c| {
+                    c.pos == u.pos
+                        && !view.same_team(view.me, c.owner)
+                        && view.allied(view.me, c.owner)
+                })
+        })
     };
     orders.retain(|o| match o {
         Order::SkipUnit { unit } | Order::SleepUnit { unit, .. } => !in_ally_city(*unit),

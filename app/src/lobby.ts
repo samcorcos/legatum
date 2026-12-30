@@ -45,8 +45,6 @@ export interface Lobby {
   observer?: boolean;
   /** Provinces (Beta) opt-in rule experiment (#4107). */
   provinces?: boolean;
-  /** Limited wars (Beta) opt-in rule experiment (#4041). */
-  limitedWars?: boolean;
   campaigns?: boolean;
   colonies?: boolean;
 }
@@ -54,8 +52,6 @@ export interface Lobby {
 export const MIN_SEATS = 2;
 /** Plain-language summary of Provinces (Beta). */
 export const PROVINCES_DESCRIPTION = 'You run your first five cities. Governors develop the rest.';
-/** Plain-language summary of Limited wars (Beta). */
-export const LIMITED_WARS_DESCRIPTION = 'Captured cities stay occupied until Peace settles them. Heavy conquest unites neighbours, and long wars end by themselves.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */
@@ -259,13 +255,6 @@ export function setProvinces(l: Lobby, on: boolean): Lobby {
   if (on === !!l.provinces) return l;
   const next = applyLobbyChange(l, { m: 'set_provinces', on });
   return on ? next : { ...next, provinces: false };
-}
-
-/** Toggle Limited wars (Beta) (`crates/client/src/lobby.rs::set_limited_wars`). */
-export function setLimitedWars(l: Lobby, on: boolean): Lobby {
-  if (on === !!l.limitedWars) return l;
-  const next = applyLobbyChange(l, { m: 'set_limited_wars', on });
-  return on ? next : { ...next, limitedWars: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

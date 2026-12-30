@@ -8,7 +8,7 @@ type Reply = { proposal: Pick<PeaceProposal, 'explanation'>; accepted: boolean }
 /** A refusal with a reason of its own, whatever the score. */
 const REFUSED: Record<string, string> = {
   'The proposer is too close to victory': 'You are too close to winning.',
-  'They broke an alliance with us': 'You broke an Alliance with them, so they refuse.',
+  'They betrayed us': 'You betrayed them, so they refuse.',
   'Our plans or treasury prevent this agreement': 'They have other plans, or not enough Gold.',
   'The deal terms prevent this agreement': "They wouldn't agree to those terms.",
 };
@@ -16,6 +16,7 @@ const REFUSED: Record<string, string> = {
 /** Each part of the AI's score: its name in the table, and what it says when it counted for the offer or against it. */
 export const SCORE_LINES: Record<string, { name: string; up?: string; down?: string }> = {
   'Base score': { name: 'Starting score', down: 'They saw too little to gain.' },
+  'Left a recent Alliance early': { name: 'You left an Alliance early', down: 'You left an Alliance with them soon after signing it.' },
   'Mission partners': { name: 'Their mission needs an ally', up: 'They need an ally for one of their missions.' },
   'Shared enemy': { name: 'You share an enemy', up: 'You are both at War with the same empire.' },
   'Wars joined by either side': { name: 'Wars you would fight together', up: 'They liked the wars you would fight together.', down: "They didn't want to join your wars." },

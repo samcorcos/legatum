@@ -25,7 +25,6 @@ The gap is running a war: getting an army to arrive together, fight as one, keep
   - the frozen-control human-seat gate;
   - the war suite and attack check;
   - the release check.
-- **The designer's dashboard** (user, 2026-10-27) is `plans/ai-war-dashboard.html`, generated from `plans/ai-war-status.json` by `python3 tools/ai-plan/dashboard.py`. Update the status JSON and regenerate it in the same commit as every progress-log entry: step progress, finish-line numbers, spend, learnings and playtests.
 - **Each step has a go/no-go number written before the work starts** (below). A step that misses it gets diagnosed, not quietly retried.
 - **The lead updates `plans/ai-war.prd.json` and the progress log every session.** The ops check reads both and flags a stalled story.
 - **Stop rule:** if two rounds of the same idea fail their gate, stop. Write down why in `docs/learnings.md` and change approach, rather than tuning around it.

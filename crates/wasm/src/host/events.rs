@@ -240,6 +240,7 @@ mod alliance_visibility {
         let fallen = rival(&[]);
         let events = [
             Event::CityCaptured {
+                food: None,
                 city,
                 from: fallen,
                 to: us,

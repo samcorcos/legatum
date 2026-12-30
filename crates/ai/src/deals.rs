@@ -2711,35 +2711,32 @@ impl Planner<'_> {
             self.response_base_score_with_veto(from_team, kind, &probe, &budget, oath_target);
         let deals = self.deals_on();
         let res_vec = resources.to_vec();
-        let limited = v.diplomacy.limited.is_some();
         let eval = |gold: i32| -> Result<i32, TreatyVeto> {
-            if deals || limited {
-                let proposal = PeaceProposal {
-                    settlement: limited.then(Default::default),
-                    id: synthetic_id,
-                    kind,
-                    from: from_team,
-                    to: v.team,
-                    proposer: PlayerId(0),
-                    created_turn: v.turn + u32::from(limited),
-                    respond_by: v.turn + 1,
-                    relation_version: 0,
-                    gold,
-                    gold_per_turn,
-                    food_per_turn,
-                    resources: res_vec.clone(),
-                    consents: Vec::new(),
-                    needs: vec![v.team],
-                    required_teams: vec![from_team, v.team],
-                    explanation: None,
-                };
-                // Limited wars: a tired side signs any Peace that asks nothing of it.
-                if self.settlement_answer(&proposal, from_team) == Some(true) {
-                    return Ok(0);
-                }
-                if deals {
-                    return self.deal_response_with_veto(&proposal, from_team, base_score, None);
-                }
+            let proposal = PeaceProposal {
+                settlement: Some(Default::default()),
+                id: synthetic_id,
+                kind,
+                from: from_team,
+                to: v.team,
+                proposer: PlayerId(0),
+                created_turn: v.turn + 1,
+                respond_by: v.turn + 1,
+                relation_version: 0,
+                gold,
+                gold_per_turn,
+                food_per_turn,
+                resources: res_vec.clone(),
+                consents: Vec::new(),
+                needs: vec![v.team],
+                required_teams: vec![from_team, v.team],
+                explanation: None,
+            };
+            // A tired side signs any Peace that asks nothing of it.
+            if self.settlement_answer(&proposal, from_team) == Some(true) {
+                return Ok(0);
+            }
+            if deals {
+                return self.deal_response_with_veto(&proposal, from_team, base_score, None);
             }
             base_score
         };
@@ -4337,6 +4334,7 @@ mod tests {
         // An ALLY that is the active coalition pact target cannot bypass `resource_sell_refused`.
         let mut v_ally_pact = player_view(&s, p0);
         v_ally_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: TeamId(1),
             members: vec![TeamId(2)],
             launched: None,
@@ -5008,6 +5006,7 @@ mod tests {
         );
         let mut v_pact = v_trade.clone();
         v_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: TeamId(1),
             members: vec![TeamId(2)],
             launched: None,
@@ -5739,6 +5738,7 @@ mod tests {
                 cost: 0,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
                 new_wars,
                 calls: Vec::new(),
                 also_agree: Vec::new(),
@@ -6818,6 +6818,7 @@ mod tests {
         // Make Team 1 a pact-only target (e.g. Limited Wars conquest pact, equal VP, not leader).
         let mut v_pact_only = v_eligible.clone();
         v_pact_only.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: TeamId(1),
             members: vec![TeamId(2)],
             launched: None,
@@ -6982,6 +6983,7 @@ mod tests {
                         cost: 0,
                         upkeep: 3,
                         betrayal: false,
+                        betrayed_teams: Vec::new(),
                         blocked_reason: None,
                         new_wars: Vec::new(),
                         calls: Vec::new(),
@@ -7000,6 +7002,7 @@ mod tests {
                         cost: 0,
                         upkeep: 0,
                         betrayal: false,
+                        betrayed_teams: Vec::new(),
                         blocked_reason: None,
                         new_wars: Vec::new(),
                         calls: Vec::new(),
@@ -7450,6 +7453,7 @@ mod tests {
         v.economy.gold = 500;
         v.economy.gold_per_turn.total = 20;
         v.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: enemy,
             members: vec![TeamId(0)],
             launched: Some(40),
@@ -7521,6 +7525,7 @@ mod tests {
         }
         v3.economy.gold = 600;
         v3.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: TeamId(1),
             members: Vec::new(),
             launched: None,
@@ -7818,6 +7823,7 @@ mod tests {
 
         let mut v_pact_lose = v_active_lose.clone();
         v_pact_lose.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: enemy,
             members: vec![TeamId(0)],
             launched: Some(40),
@@ -8845,6 +8851,7 @@ mod tests {
         }
         // Make Team 4 pact.target as well to test subtier 1 (pact target) < subtier 2 (VictoryHold).
         v.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: TeamId(4),
             members: vec![TeamId(0)],
             launched: None,

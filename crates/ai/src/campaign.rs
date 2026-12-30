@@ -678,7 +678,7 @@ impl Planner<'_> {
             .view()
             .units
             .iter()
-            .filter(|u| u.military && u.pos == city.pos && u.owner == city.owner)
+            .filter(|u| crate::analysis::defends_city(self.view(), u, city))
             .map(|u| threat_power(self.view(), u))
             .sum();
         let strength = crate::analysis::city_strength_vs_viewer(self.view(), city);

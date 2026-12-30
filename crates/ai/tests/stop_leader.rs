@@ -36,6 +36,7 @@ fn last_turn() -> (GameState, UnitId) {
     let rome = found_city_at(&mut state, ROME, at(7, 5));
     let alternative = found_city_at(&mut state, ROME, at(3, 5));
     capture_city(&mut state, rome, LEADER, &mut vec![]);
+    state.fought = state.teams().into_iter().collect();
     for _ in 1..data::VP_HOLD_TURNS {
         state = resolve_turn(&state, &BTreeMap::new()).0;
     }

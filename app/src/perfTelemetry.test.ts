@@ -189,6 +189,15 @@ describe('perfTelemetry', () => {
     expect(wasmResourceTiming([{ name: '/x/app.js', startTime: 5, responseEnd: 9 } as unknown as PerformanceEntry])).toBeNull();
   });
 
+  it('names the website build, when there is one', async () => {
+    expect('build' in new PerfCollector().summary()).toBe(false);
+    vi.resetModules();
+    vi.stubEnv('VITE_LEGATUM_BUILD_ID', '1234567');
+    const fresh = await import('./perfTelemetry');
+    expect(new fresh.PerfCollector().summary().build).toBe('1234567');
+    vi.unstubAllEnvs();
+  });
+
   it('singleton helpers record and reset cleanly', () => {
     resetGamePerf();
     markTitleReady();

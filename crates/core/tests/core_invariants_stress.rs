@@ -1559,10 +1559,9 @@ fn all_order_variants_adversarial_fuzz_and_deep_invariants() {
     // aircraft, promotions, razing, treaties, GPT and resource deals, modern techs, wonders).
     for (i, &seed) in [9001_u64, 9002].iter().enumerate() {
         let mut state = make_rich_midgame(seed, i * 6);
-        // The first game also plays with Provinces and Limited wars on.
+        // The first game also plays with Provinces on.
         let provinces = i == 0;
         state.setup.rule_experiments.provinces = provinces;
-        state.setup.rule_experiments.limited_wars = provinces;
         for step in 0..10 {
             let orders = generate_exhaustive_fuzz_orders(&state, seed, step, &mut seen_tags);
             total_orders_processed += orders.values().map(Vec::len).sum::<usize>();

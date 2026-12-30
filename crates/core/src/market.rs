@@ -431,8 +431,7 @@ fn share(total: i64, caps: &[i64], draw: impl FnOnce(&[usize]) -> Vec<usize>) ->
 ///   deals. Goods bought are returned instead of stored: the caller adds them after `collect`, so
 ///   the works don't use them before their owner has seen them arrive.
 ///
-/// With limited wars, scoring comes after this; otherwise the game may already be over, and then
-/// nothing trades.
+/// Scoring comes after this. Nothing trades in a game that is already over.
 #[must_use]
 pub(crate) fn settle(
     state: &mut GameState,
