@@ -1400,7 +1400,13 @@ impl Planner<'_> {
         let prize = if let Some(city) = shield {
             f.expected_damage_to_defender.min(city.hp) * my_cost / city.hp.max(1)
         } else {
-            f.expected_damage_to_defender.min(e.hp) * their_cost / e.hp.max(1)
+            let worth = f.expected_damage_to_defender.min(e.hp) * their_cost / e.hp.max(1);
+            if f.expected_damage_to_defender >= e.hp {
+                let class = data::unit_class(u.kind);
+                worth * self.rout_weight(e, |c| class == Some(c)) / 100
+            } else {
+                worth
+            }
         };
         let preservation = i64::from(self.decisions.unit_preservation.max(100));
         i64::from(prize + self.flower_wars_value(u, e, f)) * 10_000

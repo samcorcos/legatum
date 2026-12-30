@@ -1179,3 +1179,38 @@ fn every_overdue_mission_comes_first_in_its_turn() {
         assert_eq!(places, [1, 2, 3], "{s:?}");
     }
 }
+
+/// A kill one of our missions counts is worth more, and most when its VP would win the game.
+#[test]
+fn a_kill_a_mission_counts_is_worth_more() {
+    let melee = |d: Deed| {
+        matches!(
+            d,
+            Deed::Rout {
+                by: Some(UnitClass::Melee),
+                place: Place::Anywhere,
+                ..
+            }
+        )
+    };
+    let mut v = fixture(melee);
+    let foe = v.units.iter().find(|u| u.owner == ME).unwrap().clone();
+    let foe = UnitView {
+        owner: ENEMY,
+        ..foe
+    };
+    let mut weigh = |vp, class| {
+        v.standings = vec![legatum_core::view::TeamStanding {
+            team: v.team,
+            members: vec![ME],
+            vp,
+            target: 10,
+            victory_hold: None,
+        }]
+        .into();
+        planner(&v, 42).rout_weight(&foe, |c| c == class)
+    };
+    assert_eq!(weigh(0, UnitClass::Ranged), 100, "the wrong class");
+    let near = [0, 8, 9].map(|vp| weigh(vp, UnitClass::Melee));
+    assert_eq!(near, [300, 400, 600]);
+}

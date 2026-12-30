@@ -2407,9 +2407,17 @@ impl Planner<'_> {
                 0
             };
             let denial = i64::from(crate::hold::denial_priority(self.view(), e.owner, || 0));
+            // A shot that finishes a unit one of our missions counts comes first.
+            let rout = if f.expected_damage_to_defender >= remaining {
+                let class = data::unit_class(u.kind);
+                i64::from(self.rout_weight(e, |c| class == Some(c)))
+            } else {
+                100
+            };
             consider(
                 (
-                    (self.shot_value(e, remaining, &f) - captive_opportunity) * (100 + denial)
+                    (self.shot_value(e, remaining, &f) * rout / 100 - captive_opportunity)
+                        * (100 + denial)
                         / 100,
                     i64::from(f.win_chance),
                     i64::from(f.expected_damage_to_defender) * 100 / i64::from(remaining),

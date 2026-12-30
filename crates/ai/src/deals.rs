@@ -9054,6 +9054,8 @@ mod tests {
                     })
                     .collect(),
                 stand_in: None,
+                targets: vec![],
+                travellers: Default::default(),
                 next: None,
                 cities: vec![],
             });
