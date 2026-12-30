@@ -231,8 +231,8 @@ it('puts Gold and material costs beside the benefit, keeping the treasury foreca
 it('names Siege once when only Siege is short of Iron', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, iron: 4 });
   unit.siege_offer = { price: { total: 160, parts: [] }, blocker: 'Siege: needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' };
-  // This upgrade costs no Iron.
-  Object.assign(unit, { upgrade_need: null, upgrade_supply_needs: [], upgrade_supply_blocker: null, upgrade_cost: 60 });
+  // A Phalangite has paid its Iron already: the Pikeman upgrade costs none.
+  Object.assign(unit, { kind: 'Phalangite', upgrade_to: 'Pikeman', upgrade_steps: ['Pikeman'], upgrade_need: null, upgrade_supply_needs: [], upgrade_supply_blocker: null, upgrade_cost: 60 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);

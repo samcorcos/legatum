@@ -301,14 +301,14 @@ describe('materials in a deal', () => {
 
     // Any whole number goes, and nothing runs for 30 turns.
     expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: 13 }], [])).toEqual([
-      { tone: 'cost', text: 'You send 13 Iron when they accept. You have 24.' },
+      { tone: 'cost', text: 'You give 13 Iron when they accept. You have 24 to spare.' },
     ]);
-    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: 30 }], [])[0]?.error).toBe('You have 24 Iron free, so offer at most 24.');
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: 30 }], [])[0]?.error).toBe('You have 24 Iron to spare, so offer at most 24.');
     expect(offerResourcesForecast(v, 1, [{ resource: 'Niter', amount: -20 }], [])).toEqual([
-      { tone: 'gain', text: 'They send you 20 Niter when they accept.' },
+      { tone: 'gain', text: 'They give you 20 Niter when they accept.' },
     ]);
-    expect(offerResourcesForecast(v, 1, [{ resource: 'Niter', amount: -50 }], [])[0]?.error).toBe('They have 33 Niter free, so ask for at most 33.');
-    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: -10 }], [])[0]?.error).toBe('They have no Iron to sell.');
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Niter', amount: -50 }], [])[0]?.error).toBe('They have 33 Niter to spare, so ask for at most 33.');
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: -10 }], [])[0]?.error).toBe('They have no Iron to spare.');
   });
 
   it('says an amount without turns, beside Gold a turn and Food that run for 30', () => {
@@ -365,7 +365,7 @@ describe('materials in a deal', () => {
     // All 10 Iron are promised in an open offer.
     expect(freeExportableResource(teamView, [], 'Iron')).toBe(0);
     expect(offerResourcesForecast(teamView, 1, [{ resource: 'Iron', amount: 10 }], [])[0]?.error).toBe(
-      'Your Iron is already promised in an open offer.',
+      'Your spare Iron is already promised in an open offer.',
     );
 
     // Seat 2's Niter is exposed even though seat 1 has not revealed Niter.

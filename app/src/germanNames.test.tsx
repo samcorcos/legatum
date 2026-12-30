@@ -30,6 +30,6 @@ it('the Guilds rule uses the viewer\'s own name', () => {
 it('Iron Working tells Germany its deposits give twice as much', () => {
   const research = { catalog: [], unlocks: [], techs: [], known: [] } as never;
   const germany = techCardUnlocks(research, 'IronWorking', 'Germany').map((u) => u.label);
-  expect(germany).toContain('Reveals Iron on the map · your deposits give twice as much');
+  expect(germany).toContain('Reveals Iron on the map · your deposits supply twice as much');
   expect(techCardUnlocks(research, 'IronWorking', 'India').map((u) => u.label)).toContain('Reveals Iron on the map');
 });

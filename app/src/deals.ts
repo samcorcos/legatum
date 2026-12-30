@@ -280,7 +280,7 @@ export function mutuallyRevealedResources(view: Pick<PlayerView, 'players' | 'di
   return STRATEGIC_RESOURCES.filter((r) => candidates.some((p) => spareSupplyOf(view, p.id, r) !== undefined));
 }
 
-const NO_SINGLE_SELLER = 'No single empire on that team can take this whole deal: ask for less.';
+const NO_SINGLE_SELLER = 'No single empire on that team can give all these resources: ask for fewer.';
 
 /** What each material in an offer we are making does when they accept, and whether its seller has that much free. */
 export function offerResourcesForecast(view: PlayerView, team: TeamId, resources: readonly ResourceTerm[], orders: readonly Order[]): DealForecast[] {
@@ -289,13 +289,13 @@ export function offerResourcesForecast(view: PlayerView, team: TeamId, resources
     if (amount > 0) {
       const have = freeExportableResource(view, orders, resource);
       const error = amount <= have ? null
-        : have > 0 ? `You have ${have} ${resource} free, so offer at most ${have}.`
-          : pendingOutgoingResources(view, resource) > 0 ? `Your ${resource} is already promised in an open offer.` : `You have no ${resource} to sell.`;
-      return { tone: 'cost', text: `You send ${amount} ${resource} when they accept.${error ? '' : ` You have ${have}.`}`, ...(error ? { error } : {}) };
+        : have > 0 ? `You have ${have} ${resource} to spare, so offer at most ${have}.`
+          : pendingOutgoingResources(view, resource) > 0 ? `Your spare ${resource} is already promised in an open offer.` : `You have no ${resource} to spare.`;
+      return { tone: 'cost', text: `You give ${amount} ${resource} when they accept.${error ? '' : ` You have ${have} to spare.`}`, ...(error ? { error } : {}) };
     }
     const want = -amount, theirs = theirExportableResource(view, team, resource);
-    const error = want <= theirs ? null : theirs > 0 ? `They have ${theirs} ${resource} free, so ask for at most ${theirs}.` : `They have no ${resource} to sell.`;
-    return { tone: 'gain', text: `They send you ${want} ${resource} when they accept.`, ...(error ? { error } : {}) };
+    const error = want <= theirs ? null : theirs > 0 ? `They have ${theirs} ${resource} to spare, so ask for at most ${theirs}.` : `They have no ${resource} to spare.`;
+    return { tone: 'gain', text: `They give you ${want} ${resource} when they accept.`, ...(error ? { error } : {}) };
   });
   if (active.length > 0 && !out.some((f) => f.error) && !eligibleTeamRecipients(view, team, active).length) out.push({ tone: 'cost', text: NO_SINGLE_SELLER, error: NO_SINGLE_SELLER });
   return out;

@@ -669,7 +669,7 @@ export function buildResourceTradeRows(
       if (resource === 'Food') unavailable(ourSpare ? `You can supply up to ${ourSpare} Food a turn.` : 'You have no Food to send them.');
       else if (ourSpare > 0) unavailable(`You have only ${ourSpare} ${resource} free.`);
       else unavailable(pendingOutgoingResources(view, resource) > 0
-        ? `Your ${resource} is already promised in an open offer.`
+        ? `Your spare ${resource} is already promised in an open offer.`
         : `This turn’s orders already use your ${resource}.`);
       continue;
     }
