@@ -1,5 +1,6 @@
 //! The packs of solid models, and everything that stands on the board in one frame (models.wgsl).
 use super::flight::{self, Flight};
+use super::graze;
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
 use super::idle::{self, Idle};
 use super::march::{self, Gait};
@@ -119,6 +120,8 @@ pub struct Loaded {
     pub pack: Pack,
     pub clips: BTreeMap<String, Clip>,
     pub idle: Option<Idle>,
+    /// The first of its grazing poses (`graze::prepare`).
+    pub graze: Option<u16>,
     pub flight: Option<Flight>,
     /// What of it leaves its stand (`flight::aloft`).
     pub aloft: Option<Model>,
@@ -156,6 +159,8 @@ struct Moves {
     gait: Option<Gait>,
     #[serde(skip)]
     idle: Option<Idle>,
+    #[serde(skip)]
+    graze: Option<u16>,
     #[serde(skip)]
     flight: Option<Flight>,
     #[serde(skip)]
@@ -205,7 +210,7 @@ impl Moves {
         }
         let flight = flight::prepare(name, pack, clips);
         let aloft = flight::aloft(name, pack, clips);
-        let idle = match (clips.get("idle"), &mut pack.bend) {
+        let mut idle = match (clips.get("idle"), &mut pack.bend) {
             (None, Some(_)) if flight.is_some() => flight.as_ref().map(|f| Idle::Own(f.clip)),
             // Without a gait, the gun has its wheels where this would go in `Stand::blend`.
             (Some(&clip), Some(_)) if name != "unit-gun" || gait.is_some() => {
@@ -217,6 +222,7 @@ impl Moves {
             (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
             (None, None) => None,
         };
+        moves.graze = graze::prepare(name, pack.bend.as_mut(), &mut moves.clips, &mut idle);
         (moves.idle, moves.flight, moves.aloft) = (idle, flight, aloft);
         Ok(moves)
     }
@@ -507,6 +513,7 @@ impl Models {
             base,
             gait,
             idle,
+            graze,
             flight,
             aloft,
         } = moves;
@@ -559,6 +566,7 @@ impl Models {
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
         let loaded = Loaded {
             idle,
+            graze,
             flight,
             aloft,
             clips,
@@ -709,6 +717,7 @@ impl Models {
             },
             clips: BTreeMap::new(),
             idle: Default::default(),
+            graze: None,
             flight: None,
             aloft: None,
             base: None,

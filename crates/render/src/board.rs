@@ -18,6 +18,7 @@ mod flight;
 mod gpu;
 mod ground;
 mod growth;
+mod graze;
 mod idle;
 mod land;
 mod landmarks;
