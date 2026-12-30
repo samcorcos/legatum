@@ -1194,8 +1194,6 @@ mod tests {
         });
         let with_bomber = |kind, held| legatum_core::stockpile::StockpileView {
             set_aside: COST,
-            set_aside_by: Vec::new(),
-            keep: legatum_core::stockpile::KEPT,
             ..stockpile(kind, held, 0)
         };
         v.stockpiles = vec![

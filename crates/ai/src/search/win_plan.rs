@@ -2635,8 +2635,6 @@ mod tests {
         view.stockpiles
             .push(legatum_core::stockpile::StockpileView {
                 set_aside: 10,
-                set_aside_by: Vec::new(),
-                keep: legatum_core::stockpile::KEPT,
                 ..crate::fixture::stockpile(SupplyKind::Machines, 20, 0)
             });
         if let Some(u) = view.units.iter_mut().find(|u| u.id == UnitId(10)) {
