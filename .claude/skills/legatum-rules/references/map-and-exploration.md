@@ -77,7 +77,8 @@ banners and cards omit population, HP and production (the Walls ring still shows
 contact. The AI reads this same `PlayerView`, except that for an empire it has not met it is given only the seat, whether it is alive
 and its VP, as the screens show (`view/unmet.rs::hide_unmet`, #4157). The other numbers are the average of the
 empires it knows and `PlayerPublic::unmet` is set. A treaty forecast or coalition member it has not met is replaced by one of the
-living unmet empires, whichever it really is (`Unnamed`). The map draws the land and cities of an empire you haven't met in grey, with a
+living unmet empires, whichever it really is (`Unnamed`). An AI may declare War on an unmet empire only when it is the coalition's
+target. The map draws the land and cities of an empire you haven't met in grey, with a
 dashed border and a "?" for its emblem (`app/src/empires.ts::unmetSeats`, `crates/client/src/diplomacy.rs::people_hidden`).
 
 **Shared sight API:**

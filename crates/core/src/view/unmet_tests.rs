@@ -337,3 +337,110 @@ fn a_coalition_does_not_say_which_unmet_empire_joined() {
             .is_empty()
     );
 }
+
+/// Two unmet empires no screen can tell apart, seats 2 and 3, change places in everything that ties one of them to
+/// the empire we know. Nothing a brain reads may change.
+#[test]
+fn swapping_two_unmet_empires_changes_nothing() {
+    use RelationState::{Alliance, Peace, War};
+    let with = |ours: RelationState, theirs: &str, vp: u32, other: u8| {
+        let mut s = game(Faction::Sparta);
+        s.turn = 40;
+        s.setup.rule_experiments.vp_target = Some(9);
+        for seat in [2, 3] {
+            if vp > 0 {
+                crate::missions::fixture::score(&mut s, PlayerId(seat), vp);
+            }
+        }
+        set_state(&mut s, 0, 1, ours);
+        let (one, x) = (TeamId(1), TeamId(other));
+        match theirs {
+            "war" => set_state(&mut s, 1, other, War),
+            "alliance" => set_state(&mut s, 1, other, Alliance),
+            _ => {}
+        }
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet(one, x);
+        let r = (d.relations.iter_mut())
+            .find(|r| r.between(one, x))
+            .unwrap();
+        match theirs {
+            "war" => {
+                r.declarers = vec![one];
+                if ours == Alliance {
+                    d.calls.push(crate::diplomacy::WarCall {
+                        id: crate::diplomacy::ProposalId(900),
+                        team: TeamId(0),
+                        ally: one,
+                        target: x,
+                        created_turn: 40,
+                        respond_by: 45,
+                        alliance_version: 0,
+                        war_version: 0,
+                    });
+                }
+            }
+            "truce" => r.guarantee_until = 60,
+            "borders" => {
+                d.open_borders.insert((one, x));
+            }
+            "betrayal" => d.betrayals.push(crate::diplomacy::Betrayal {
+                by: one,
+                against: x,
+                turn: 35,
+                until: 60,
+            }),
+            _ => {}
+        }
+        s
+    };
+    for ours in [Peace, War, Alliance] {
+        for theirs in ["war", "alliance", "truce", "borders", "betrayal"] {
+            // 7 of 9 is close to winning. Then seat 2 is the coalition's target in both games, and whether we may
+            // declare War on it is on screen.
+            for vp in [0, 7] {
+                let [mut a, mut b] = [2, 3].map(|x| brain_views(&with(ours, theirs, vp, x)));
+                if vp > 0 {
+                    for v in a.iter_mut().chain(&mut b) {
+                        let d = &mut *v.diplomacy;
+                        assert_eq!(d.pact.as_ref().unwrap().target, TeamId(2));
+                        d.pact.as_mut().unwrap().join_blocked = None;
+                        d.actions.retain(|a| {
+                            !matches!(
+                                a.order,
+                                crate::Order::DeclareWar {
+                                    against: TeamId(2),
+                                    ..
+                                }
+                            )
+                        });
+                    }
+                }
+                for (a, b) in a.iter().zip(&b) {
+                    let case = format!("{ours:?} with us, {theirs}, {vp} VP");
+                    assert_eq!(a.diplomacy, b.diplomacy, "{case}");
+                    assert_eq!(a, b, "{case}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unmet_empire_can_be_attacked_only_as_the_coalition_target() {
+    use crate::Order;
+    let open = |s: &GameState| {
+        (ai_view(s, ME).diplomacy.actions.iter())
+            .filter(|a| a.blocked_reason.is_none())
+            .filter_map(|a| match a.order {
+                Order::DeclareWar { against, .. } => Some(against),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut s = game(Faction::Sparta);
+    assert_eq!(open(&s), [TeamId(1)]);
+    s.setup.rule_experiments.vp_target = Some(5);
+    crate::missions::fixture::score(&mut s, UNMET, 4);
+    assert_eq!(open(&s), [TeamId(1), TeamId(2)]);
+}

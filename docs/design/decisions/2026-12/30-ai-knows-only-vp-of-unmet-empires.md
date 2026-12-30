@@ -6,6 +6,7 @@
 - It hides the empire's people, Gold, army, economy, Science, era, number of cities, missions, great deeds and AI level, and its wars and treaties with others (the Relations table hides those until you have met both sides).
 - Each hidden number becomes the average of the empires the seat knows, its own included. A blank army would read as "defenceless". The guess uses only facts the seat may see.
 - A treaty forecast or a coalition's member list that would bring in an empire the seat has not met says only that there is one, as the screens do ("an unknown empire"). The view names one of the living unmet empires, the one with the fewest VP first, whichever it really is.
+- It may not offer a treaty to an unmet empire or declare War on one, as the Diplomacy panel lists none. The exception is the coalition's target, which the screens offer War on. A refusal for one seat only would show that it is an ally's ally.
 - Hard still prepares for an early rush. It guards its capital when the chance that an unmet empire plays a rush-capable people reaches `rush_prior_percent`. A player can work out the same chance.
 - Search draws the peoples of unmet empires at random for each sampled world.
 - Easy and Normal change too. Their recorded results move once, because the rule is about fairness, not strength.

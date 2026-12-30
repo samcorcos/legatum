@@ -85,18 +85,26 @@ pub fn hide_unmet(view: &mut PlayerView) {
     d.alliances = crate::diplomacy::alliance_sides(&d.relations);
     d.open_borders.retain(|(a, b)| !secret(*a, *b));
     d.betrayals.retain(|b| !secret(b.by, b.against));
-    // A forecast says only "an unknown empire", so it keeps how many there are and not which. No screen shows
-    // what a treaty or war with an unknown empire itself would bring.
+    // The Diplomacy panel lists no unmet empire, so what we may do to one says nothing: a refusal would tell that
+    // it is our ally's ally. The one exception is the coalition's target, which every screen offers War on.
+    let target = d.pact.as_ref().map(|p| p.target);
     for a in &mut d.actions {
-        if let Order::ProposeTreaty { to: with, .. } | Order::DeclareWar { against: with, .. } =
-            a.order
+        if let Order::ProposeTreaty { to: with, .. }
+        | Order::ProposeSettlement { to: with, .. }
+        | Order::DeclareWar { against: with, .. } = a.order
             && hidden(with)
         {
             a.new_wars.clear();
             a.calls.clear();
             a.also_agree.clear();
+            let offered = matches!(a.order, Order::DeclareWar { .. }) && target == Some(with);
+            if !offered {
+                a.betrayal = false;
+                a.blocked_reason = Some(crate::diplomacy::NOT_MET.into());
+            }
             continue;
         }
+        // A forecast says only "an unknown empire", so it keeps how many there are and not which.
         let names = Unnamed::new(&unknown, &a.new_wars, &a.calls, &a.also_agree);
         for w in a.new_wars.iter_mut().chain(&mut a.calls) {
             w.team = names.of(w.team);
@@ -113,7 +121,8 @@ pub fn hide_unmet(view: &mut PlayerView) {
         c.target = Unnamed::new(&unknown, &[], &[], &[c.target]).of(c.target);
         c.war_version = 0;
     }
-    d.upkeep_waivers.retain(|(with, _)| !hidden(*with));
+    d.upkeep_waivers
+        .retain(|(with, enemy)| !hidden(*with) && !hidden(*enemy));
     // It lists the coalition's Alliances and wars, and no planner reads it.
     d.coalition = None;
     if let Some(p) = &mut d.pact {
