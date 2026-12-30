@@ -877,6 +877,7 @@ pub(crate) mod tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
 
         let make_planner = || {
@@ -1074,6 +1075,7 @@ pub(crate) mod tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
 
         let make_op = || {
@@ -1639,6 +1641,7 @@ pub(crate) mod tests {
             vp: 18,
             target: 20,
             victory_hold: None,
+            fought: true,
         }]
         .into();
         v.cities[0]

@@ -1,0 +1,9 @@
+# Egypt learns Guilds and Assembly Line
+
+Egypt cannot use the ordinary Production bonuses. A technology only offers a wonder if the people can meet its building requirement and at least one mission in their tree accepts that wonder. Research eligibility must stay fixed as missions start and finish.
+
+With the Nile active, move one Gold from the Market to Guilds and one from the Bank to Assembly Line. [Cairo’s guilds](https://books.openedition.org/ifpo/3347) organised trades in its markets. [Banque Misr](https://en.wikipedia.org/wiki/Banque_Misr), founded in 1920, financed the [Mahalla textile mills](https://en.wikipedia.org/wiki/Misr_Spinning_and_Weaving_Company) in 1927. The change connects that industrial investment to the Bank.
+
+A working Market and Bank together still pay 7 Gold after both technologies, before other bonuses. Egypt now researches Assembly Line even without Industry. Short games can end before Egypt recovers the Gold. See [the design review](https://github.com/samcorcos/legatum/issues/4159#issuecomment-8206563209) for the paired benchmark and thresholds.
+
+In [2,400 paired six-player Hard games](https://github.com/samcorcos/legatum/actions/runs/52677995613), Egypt won 271 of its 1,096 games (24.73%), down from 302 (27.55%). The wonder filter also changed Mongol research because the AI values the wonders on technology cards. In the [comparison with identical wonder lists](https://github.com/samcorcos/legatum/actions/runs/52686394367), delaying the Gold changed Egypt’s win rate from 27.28% to 24.73%. The paired 95% interval for that difference was −5.30 to +0.19 percentage points. All 1,304 games without Egypt matched apart from elapsed time. These runs predate the change to late resource fields in #4175. See the [independent design verdict](https://github.com/samcorcos/legatum/pull/4210#issuecomment-8211506789) and [Gold comparison](https://github.com/samcorcos/legatum/pull/4210#issuecomment-8212249325).

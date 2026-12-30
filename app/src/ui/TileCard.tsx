@@ -106,7 +106,8 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
   const ownerFaction = unmetOwner ? undefined : owner?.faction;
   const units = view.units.filter((u) => hexEq(u.pos, hex));
   const city = view.cities.find((c) => hexEq(c.pos, hex));
-  const cityFaction = city && !unmetPlayer(contactView, city.owner) ? view.players.find((p) => p.id === city.owner)?.faction : undefined;
+  const cityOwner = city && !unmetPlayer(contactView, city.owner) ? view.players.find((p) => p.id === city.owner) : undefined;
+  const cityFaction = cityOwner?.faction;
   const camp = campAt(view, hex);
   // A barbarian camp or unit on an owned tile: it yields nothing to its owner (Civ 6).
   const barbarianHeld = !!owner && !city && (!!camp || units.some((u) => isBarbarian(u.owner)));
@@ -267,7 +268,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
             : watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <>Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit={isNoGoldPlayer(view) ? 'Food' : 'Gold'} />{isNoGoldPlayer(view) ? ' in your nearest city' : ''} once its guard is gone.</>}</div>
         </div>
       )}
-      {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{!isNoGoldPlayer(view) && cityFaction && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : <>{city.walls && <> · {itemName({ kind: 'Building', building: 'Walls' }, cityFaction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}
+      {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{cityFaction && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit={isNoGoldPlayer(view) && cityOwner?.team !== view.team ? 'Food' : 'Gold'} /></>}</> : <>{city.walls && <> · {itemName({ kind: 'Building', building: 'Walls' }, cityFaction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}
       {city?.visible && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <div className="tilecard-row" data-testid="tile-walls">{itemName({ kind: 'Building', building: 'Walls' }, cityFaction)}{city.walls ? ` ${wallLevelLabel(Math.max(1, city.walls_level ?? 1))}` : ''} · {city.walls_hp} of {city.walls_max_hp}{(city.walls_upgrades ?? 0) > 0 && (city.walls_upgrades ?? 0) < MAX_WALL_UPGRADES && <> · <span style={{ whiteSpace: 'nowrap' }}>{city.walls_upgrades} of {MAX_WALL_UPGRADES} upgrades</span></>}</div>}
       {fire && <div className={`tilecard-row${fire.fires && view.players.find((p) => p.id === city?.owner)?.team !== view.team ? ' bad' : ''}`} data-testid="tile-city-fire">{fire.text}</div>}
       {city?.visible && city.razing && <div className="tilecard-row bad" data-testid="tile-razing">Razing: −1 population/turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left)</div>}

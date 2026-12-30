@@ -72,6 +72,7 @@ fn observations_stop_at_the_horizon_and_do_not_count_late_or_captured_production
     c.observe_event(
         20,
         &Event::CityCaptured {
+            food: None,
             city: CityId(1),
             from: PlayerId(1),
             to: PlayerId(0),

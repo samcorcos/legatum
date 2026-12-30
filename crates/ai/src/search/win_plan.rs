@@ -1450,6 +1450,7 @@ mod tests {
                     turns_held: 2,
                     turns_needed: 5,
                 }),
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(1),
@@ -1457,6 +1458,7 @@ mod tests {
                 vp: 14,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -1481,6 +1483,7 @@ mod tests {
                 turns_held: 2,
                 turns_needed: 5,
             }),
+            fought: true,
         }]
         .into();
         let mut mem = WinPlanMemory::default();
@@ -1511,6 +1514,7 @@ mod tests {
                 vp: 10,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(1),
@@ -1518,6 +1522,7 @@ mod tests {
                 vp: 18,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -1736,6 +1741,7 @@ mod tests {
                 turns_held: 2,
                 turns_needed: 5,
             }),
+            fought: true,
         }]
         .into();
         war.players.iter_mut().find(|p| p.id == ME).unwrap().era = 4;
@@ -1908,6 +1914,7 @@ mod tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .into();
         let pid = ProposalId(77);
@@ -1967,6 +1974,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .into();
         let out = refine_turn(
@@ -2078,6 +2086,7 @@ mod tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .into();
         let pid = ProposalId(88);
@@ -2168,6 +2177,7 @@ mod tests {
                     vp: 2,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .into();
             let pid = ProposalId(99);
@@ -2292,6 +2302,7 @@ mod tests {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         });
         assert!(
             !accepted(&dv_neutral, pid, true),
@@ -2301,6 +2312,7 @@ mod tests {
         // 5. Proposer that is `pact.target` is never overridden.
         let (mut dv_pact, pid) = make_base(Faction::Athens);
         dv_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: TeamId(3),
             members: vec![dv_pact.team],
             launched: None,
@@ -2347,6 +2359,7 @@ mod tests {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         });
         let mut ally_city = dv_ally.cities[1].clone();
         ally_city.id = CityId(20);
@@ -2763,6 +2776,7 @@ mod tests {
         // against non-VP-threat `peace_team`.
         state.turn = 30;
         state.vp_holds.insert(me_team, 2);
+        state.fought.insert(me_team);
 
         let u_cross_move = spawn_unit(&mut state, me, UnitKind::Spearman, base);
         let u_cross_path = spawn_unit(&mut state, me, UnitKind::Spearman, peace_from2);
@@ -2967,7 +2981,9 @@ mod tests {
         state.turn = 30;
         // Both `me` and `x_team` in VP hold: `DeclareWar(v_team)` vetoed, `DeclareWar(x_team)` survives!
         state.vp_holds.insert(me_team, 2);
+        state.fought.insert(me_team);
         state.vp_holds.insert(x_team, 2);
+        state.fought.insert(x_team);
 
         let u_egress_move = spawn_unit(&mut state, me, UnitKind::Spearman, x_inner);
         let u_egress_path = spawn_unit(&mut state, me, UnitKind::Spearman, w_inner);
@@ -3259,6 +3275,7 @@ mod tests {
                     vp: 2,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .into();
             let pid = ProposalId(101);

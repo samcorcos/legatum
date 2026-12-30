@@ -13,6 +13,7 @@
 - **One hill on its own hid a fault.** An earlier version also softened the unturned view, and its lone-hill numbers were better. In a real
   game it flattened whole ranges of hills in the view people use most. The light now stays exactly as it was at 0, 135 and 225 degrees.
   Judge a light change on a range of hills in a real game, not on the lone hill alone.
-- **Check the angle in a picture script.** `live.sh` in the shared picture kit calls its number a turn in degrees, but it is pixels of
-  dragging, about a third of a degree each. Read `window.legatumMap.camera.table.turn` before trusting a picture.
+- **Check the angle in a picture script.** When we tested these hills, `live.sh` used drag pixels for the turn. Since #3822, the Linux
+  launcher takes an absolute angle in degrees and checks it against `window.legatumMap.camera.table.turn`. The Mac launcher may still
+  use drag pixels. Check the camera angle before comparing pictures across platforms.
 - **Held by** `a_lone_hill_reads_as_a_hill_from_every_side`, which fails without the change.

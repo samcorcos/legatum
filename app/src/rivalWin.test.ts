@@ -5,7 +5,7 @@ import { empireTitle, headNameIfMet } from './empires';
 import { upperFirst } from './plural';
 import { withThe } from './resources';
 import type { DiplomaticAction, PlayerView } from './types';
-import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, PACT_RULE, PACT_AGAINST_YOU_RULE, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
+import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBetrayal, pactBreakdown, pactLaunchLine, pactLine, pactRule, PACT_AGAINST_YOU_RULE, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -224,8 +224,13 @@ describe('rivalWin', () => {
     const ranked: PlayerView = { ...view, standings: view.standings.map((x) => (x.team === two[0] ? { ...x, vp: 19, target: 20, victory_hold: null }
       : x.team === two[1] ? { ...x, vp: 10, target: 10, victory_hold: { turns_held: 1, turns_needed: 10 } } : x)) };
     expect(nearestRival(ranked)?.team).toBe(two[1]);
+    const warning = { ...pact, members: [], betrayal_through: 35 };
+    expect(pactBetrayal(v, warning)).toMatch(/^If you join and the coalition brings you into War with .+ by turn 35, your team commits a betrayal/);
+    expect(pactBetrayal(v, { ...warning, members: [v.team] })).toMatch(/^If the coalition brings you into War with /);
+    expect(pactRule(pact)).toMatch(/^Joining is free\. Members/);
+    expect(pactRule(warning)).toMatch(/^Members who can/);
     // A tooltip line is at most 25 words, whatever the target's name.
-    for (const tip of [PACT_RULE, PACT_AGAINST_YOU_RULE]) {
+    for (const tip of [pactRule(pact), PACT_AGAINST_YOU_RULE]) {
       expect(tip).toMatch(/Members who can declare War do so together /);
       expect(tip.split(/\s+/).length).toBeLessThanOrEqual(25);
     }

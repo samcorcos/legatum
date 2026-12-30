@@ -3,6 +3,7 @@
 import importlib.util
 import os
 import pathlib
+import re
 import shutil
 import stat
 import subprocess
@@ -40,6 +41,7 @@ class WasmCacheKeyTests(unittest.TestCase):
         self.assertIn("app/src/map/worldScale.json", files)
         self.assertIn("scripts/build-map-web.sh", files)
         self.assertIn("scripts/wasm-cache-key.py", files)
+        self.assertIn("tools/release/build-wasm-opt.sh", files)
         self.assertIn("Cargo.lock", files)
 
     def test_wasm_engine_scope_excludes_unrelated_crates(self):
@@ -59,6 +61,7 @@ class WasmCacheKeyTests(unittest.TestCase):
         )
         files = set(out.splitlines())
         self.assertIn("crates/wasm/Cargo.toml", files)
+        self.assertIn("tools/release/build-wasm-opt.sh", files)
         self.assertIn("crates/core/Cargo.toml", files)
         self.assertIn("crates/ai/Cargo.toml", files)
         self.assertFalse(any(f.startswith("crates/sim/") for f in files))
@@ -607,6 +610,53 @@ printf 'map-wasm-%s\\n' "$*" > "$target_dir/${{out_name}}_bg.wasm"
                 if pkg_dir.exists():
                     shutil.rmtree(pkg_dir)
                 if backup is not None and backup.exists():
+                    shutil.move(str(backup), str(pkg_dir))
+
+    def test_web_deploy_key_matches_the_build_scripts(self):
+        """deploy-web.yml names its saved engine and 3D map with the key the build scripts look for."""
+        workflow = (ROOT / ".github/workflows/deploy-web.yml").read_text(encoding="utf-8")
+        commands = re.findall(r'^ +(engine|map)="\$\((python3 scripts/wasm-cache-key\.py .+)\)"$', workflow, re.M)
+        self.assertEqual([name for name, _ in commands], ["engine", "map"])
+        pkg_dir = ROOT / "app" / "src" / "wasm-pkg"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = pathlib.Path(tmp)
+            backup = tmp_path / "pkg-backup"
+            if pkg_dir.exists():
+                shutil.move(str(pkg_dir), str(backup))
+            stub_bin = tmp_path / "bin"
+            stub_bin.mkdir()
+            stub = stub_bin / "wasm-pack"
+            stub.write_text(
+                """#!/usr/bin/env bash
+set -euo pipefail
+if [ "$1" = "--version" ]; then echo "wasm-pack 0.15.0"; exit 0; fi
+crate_dir="$2"
+while [ $# -gt 0 ]; do
+  case "$1" in --out-dir) out_dir="$2" ;; --out-name) out_name="$2" ;; esac
+  shift
+done
+mkdir -p "$crate_dir/$out_dir"
+echo js > "$crate_dir/$out_dir/$out_name.js"
+echo wasm > "$crate_dir/$out_dir/${out_name}_bg.wasm"
+""",
+                encoding="utf-8",
+            )
+            stub.chmod(0o755)
+            cache_dir = tmp_path / "wasm-release"
+            env = {k: v for k, v in os.environ.items() if not k.startswith("LEGATUM_")}
+            env["PATH"] = f"{stub_bin}:{env.get('PATH', '')}"
+            build_env = {**env, "LEGATUM_WASM_CACHE_DIR": str(cache_dir), "LEGATUM_WASM_CACHE_PRUNE": "1"}
+            try:
+                for _ in range(2):  # the second round restores both
+                    for script in ("scripts/build-wasm.sh", "scripts/build-map-web.sh"):
+                        out = subprocess.run(["bash", script], cwd=ROOT, env=build_env, capture_output=True, text=True, check=True)
+                self.assertIn("restored 3D map WASM package from exact-input cache", out.stdout)
+                for name, command in commands:
+                    key = subprocess.check_output(["bash", "-c", command], cwd=ROOT, env=env, text=True).strip()
+                    self.assertTrue(wasm_cache_key.is_valid_cache_entry(cache_dir / f"{name}-{key}"), name)
+            finally:
+                shutil.rmtree(pkg_dir, ignore_errors=True)
+                if backup.exists():
                     shutil.move(str(backup), str(pkg_dir))
 
 

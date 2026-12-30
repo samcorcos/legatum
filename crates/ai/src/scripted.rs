@@ -808,6 +808,7 @@ impl ScriptedBrain {
         p.spare_own_camp_guards();
         p.prepare_hard_defense();
         p.note_city_sightings();
+        p.reconcile_alliance_memory();
         p.review_operation();
         p.start_defend_operation();
         p.start_second_front();
@@ -834,6 +835,7 @@ impl ScriptedBrain {
         p.adopt_started_siege(view, &orders);
         p.note_front_states();
         p.note_war_fights(&orders);
+        p.note_self_broke_allies(&orders);
         crate::threat::log_decisions(p, &orders, log);
         orders
     }

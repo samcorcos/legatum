@@ -777,9 +777,13 @@ mod tests {
             let mut orders = vec![betray.clone()];
             leave_first(&player_view(&s, ME), None, &mut orders);
             assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
+            // Until it declares, it is still an ally that has betrayed nobody.
+            let d = s.diplomacy.as_ref().unwrap();
+            assert!(d.relations[0].security.is_some() && d.betrayals.is_empty());
             s = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
         }
         assert!(s.at_war(ME, RIVAL));
+        assert_eq!(s.diplomacy.as_ref().unwrap().betrayals.len(), 1);
         assert_ne!(s.map.get(s.units[&guard].pos).unwrap().owner, Some(RIVAL));
     }
 

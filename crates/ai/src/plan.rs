@@ -35,7 +35,7 @@ use legatum_core::{
     AiDifficulty, CityId, Faction, Hex, Order, ProductionItem, TeamId, UnitId, UnitKind,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The containment term the search adds past its rollout horizon (`search_decision_with`).
 const LEADER_RACE: &str = "leader's race";
@@ -249,6 +249,7 @@ mod late_capture_value_tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: view.team_of(ENEMY),
@@ -256,6 +257,7 @@ mod late_capture_value_tests {
                 vp: 4,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -528,6 +530,31 @@ pub struct PlanMemory {
     /// keyed by `(slot_key, recipient_team)`. Cleared once no `Deed::Gift` need is active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mission_gift_target: Option<(u8, TeamId)>,
+    /// Direct allies observed on `last_seen_turn`, mapped to `SecurityTreaty::started_turn`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prev_allies: BTreeMap<TeamId, u32>,
+    /// Whole Alliance side (`v.diplomacy.side(v.team)`) observed on `last_seen_turn`, used to
+    /// detect `end_warring_alliances` dissolutions without blaming a partner.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub prev_side: BTreeSet<TeamId>,
+    /// Direct allies to which we issued `BreakTreaty(Security)` on `last_seen_turn`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub self_broke_allies: BTreeSet<TeamId>,
+    /// Public city counts per team observed on `last_seen_turn`, used to exempt a partner that
+    /// lost a city from quick-exit attribution.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prev_city_counts: BTreeMap<TeamId, usize>,
+    /// Whether our team was the public leader, `pact.target`, near victory, or on a Victory Hold
+    /// on `last_seen_turn` (Principle 6 exemption).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prev_was_leader: bool,
+    /// Last turn on which Alliance memory was reconciled (guards same-turn replans and gaps).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen_turn: Option<u32>,
+    /// Recorded quick Alliance exits by each partner team: `(exit_turn, weight_pct)` where
+    /// `weight_pct` is `1..=100`. Pruned once the decay window (`60` turns) expires.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quick_alliance_exits: BTreeMap<TeamId, Vec<(u32, u8)>>,
 }
 
 /// A searched lean on the scripted knobs, held until the next search (Hard+Search only).
@@ -5448,6 +5475,7 @@ mod sparta_expedition_tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
         p.difficulty = AiDifficulty::Hard;
@@ -5518,6 +5546,7 @@ mod march_past_reach_tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let city = v.cities.iter().find(|c| c.id == CityId(2)).unwrap().clone();
         let forecast = |gene: i32| {
@@ -5758,6 +5787,7 @@ mod march_past_reach_tests {
                 vp: 1,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             legatum_core::view::TeamStanding {
                 team: against,
@@ -5765,6 +5795,7 @@ mod march_past_reach_tests {
                 vp: 1,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();

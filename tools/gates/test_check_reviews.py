@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Tests for the reviewer gate in tools/gates/check.py. Run: python3 tools/gates/test_check_reviews.py"""
+import contextlib
+import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -205,6 +208,47 @@ class Reviews(unittest.TestCase):
             self.assertIsNotNone(pat.search(path), f"expected art-distinct to run for {path}")
         for path in ["crates/core/src/lib.rs", "README.md", "app/src/ui/TopBar.tsx"]:
             self.assertIsNone(pat.search(path), f"unexpected art-distinct match for {path}")
+
+    def test_a_branch_name_peer_review_refuses_fails_before_the_pull_request(self):
+        with tempfile.TemporaryDirectory() as repo:
+            def run_git(*args):
+                subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com",
+                                "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+
+            def gate(branch, *flags):
+                out = io.StringIO()
+                with mock.patch.object(check, "run_checks", return_value=[]), contextlib.redirect_stdout(out):
+                    code = check.main([branch, "--repo", repo, "--base", "master", *flags])
+                return code, out.getvalue()
+
+            run_git("init", "-b", "master")
+            run_git("commit", "--allow-empty", "-m", "base")
+            for name in ("t3/task", "fix/task", "claude"):
+                run_git("switch", "-c", name)
+                for arg in ("HEAD", name):
+                    code, out = gate(arg)
+                    self.assertEqual(code, 1, name)
+                    self.assertIn("branch-name: FAIL", out)
+                # A reviewer on such a branch can still check someone else's commit.
+                self.assertEqual(gate("master")[0], 0)
+                sha = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+                self.assertEqual(gate(sha)[0], 0)
+                # CI and outside contributors use --checks-only; a person's own branch may have any name.
+                self.assertEqual(gate("HEAD", "--checks-only")[0], 0)
+                self.assertEqual(gate("HEAD", "--skip", "branch-name")[0], 0)
+                run_git("switch", "master")
+                run_git("branch", "-m", name, "old-" + name.replace("/", "-"))
+            for family in sorted(check.FAMILIES):
+                run_git("switch", "-c", family + "/task")
+                code, out = gate("HEAD")
+                self.assertEqual(code, 0)
+                self.assertIn("branch-name: PASS", out)
+            # A reviewer reading someone else's branch is not told to rename it.
+            self.assertEqual(gate("old-t3-task")[0], 0)
+            run_git("switch", "--detach")
+            code, out = gate("HEAD")
+            self.assertEqual(code, 0)
+            self.assertIn("branch-name: not checked", out)
 
 
 if __name__ == "__main__":
