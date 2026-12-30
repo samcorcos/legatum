@@ -624,8 +624,15 @@ fn headline(p: &Ends) -> Headline {
 }
 
 /// Rules 141: nothing left to defend it, so no strengths to compare (TS `bombardText`, a ground shot).
-fn bombard_card(b: &legatum_core::forecast::BombardForecast, city: Option<&CityView>) -> FightCard {
+/// `others`: your other hits on the city this turn, which come off what this one can kill (TS `afterOrderedHits`).
+fn bombard_card(
+    b: &legatum_core::forecast::BombardForecast,
+    city: Option<&CityView>,
+    others: i32,
+) -> FightCard {
     let name = city.map_or("the city", |c| c.name.as_str());
+    let earlier = others.min((b.population - 1).max(0));
+    let lost = b.population_lost.min((b.population - 1 - earlier).max(0));
     let (title, detail, note) = if b.camp {
         (
             "Destroys the camp".into(),
@@ -633,7 +640,13 @@ fn bombard_card(b: &legatum_core::forecast::BombardForecast, city: Option<&CityV
             None,
         )
     } else {
-        let (title, detail) = if b.population_lost == 0 {
+        let (title, detail) = if lost == 0 && earlier > 0 {
+            (
+                format!("Adds nothing at {name}"),
+                "Your other attacks already take it to 1 population. Capture it with a melee unit."
+                    .into(),
+            )
+        } else if lost == 0 {
             (
                 format!("Can't hurt {name}"),
                 "Ranged attacks can't kill its last population. Capture it with a melee unit."
@@ -641,21 +654,30 @@ fn bombard_card(b: &legatum_core::forecast::BombardForecast, city: Option<&CityV
             )
         } else {
             (
-                format!("Kills {} population", b.population_lost),
+                format!("Kills {lost} population"),
                 format!(
-                    "{name} has {} population; it will have {}.",
+                    "{name} has {} population; {}it will have {}.",
                     b.population,
-                    b.population - b.population_lost
+                    if earlier > 0 {
+                        "with your other attacks "
+                    } else {
+                        ""
+                    },
+                    b.population - earlier - lost
                 ),
             )
         };
         (
             title,
             detail,
-            Some("A unit that moves in first takes the shot."),
+            Some(if lost == 0 {
+                "The shot does nothing unless an enemy unit moves in."
+            } else {
+                "A unit that moves in first takes the shot."
+            }),
         )
     };
-    let tone = if b.camp || b.population_lost > 0 {
+    let tone = if b.camp || lost > 0 {
         Tone::Good
     } else {
         Tone::Even
@@ -723,7 +745,7 @@ pub fn later_line(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -
 /// The card for `unit`'s attack on `target`. `f` is the core's forecast of it; `assault` its pooled fight at a city,
 /// this attack's and the others `alongside` found. `f` counts a War declared this turn as made; `view` only one already
 /// queued: War is contact, so counting the one you are asked about would name an empire you have not met (#2805). `others`: your attacks on the same target that `f` and
-/// `assault` leave out.
+/// `assault` leave out; on an empty fallen city, all your other hits on it.
 pub fn fight_card(
     view: &PlayerView,
     unit: &UnitView,
@@ -737,7 +759,7 @@ pub fn fight_card(
     if let Some(b) = &f.bombard
         && assault.and_then(|a| a.sack_gold).is_none()
     {
-        return bombard_card(b, city);
+        return bombard_card(b, city, others as i32);
     }
     let my_faction = faction_of(view, unit.owner);
     let label = unit_name(view, unit.owner, unit.kind);

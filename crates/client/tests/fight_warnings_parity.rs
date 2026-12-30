@@ -1325,6 +1325,33 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
     );
     assert_eq!(b_floor.title, "Can't hurt Roma");
     assert_eq!(
+        b_floor.why.notes[0].text,
+        "The shot does nothing unless an enemy unit moves in."
+    );
+    // Your other hits on it count first: one leaves 3 population at 1 after this shot, two leave it nothing.
+    let after = |others| {
+        let bombard = Some(BombardForecast {
+            camp: false,
+            population: 3,
+            population_lost: 1,
+        });
+        let f = BattleForecast {
+            ranged: true,
+            bombard,
+            ..sample_forecast()
+        };
+        let card = fight_card(&v, unit_view(&v, u), to, &f, None, others);
+        (card.title, card.why.detail.text)
+    };
+    assert_eq!(
+        after(1),
+        (
+            "Kills 1 population".into(),
+            "Roma has 3 population; with your other attacks it will have 1.".into()
+        )
+    );
+    assert_eq!(after(2).0, "Adds nothing at Roma");
+    assert_eq!(
         b_floor.why.detail.text,
         "Ranged attacks can't kill its last population. Capture it with a melee unit."
     );

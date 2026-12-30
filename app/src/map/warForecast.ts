@@ -1,5 +1,6 @@
 // Forecasts for the whole planned turn, for the aircraft picker, the hangar's target list and the advisor.
 import { airDefenceSpent, teammateMayMeetDefence } from '../airWing';
+import { afterOrderedHits } from '../bombard';
 import type { GameClient } from '../client';
 import { queuedWarTeams } from '../diplomacy';
 import { hexEq } from '../hex';
@@ -26,7 +27,10 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
           if (pooled) f = { ...f, air_assault: pooled, liberated_to: pooled.liberated_to };
         }
       }
-      if (!f?.air_defence) return f;
+      if (!f) return f;
+      // Shots and strikes already ordered on an empty fallen city leave this one fewer people to hit (#4380).
+      f = afterOrderedHits(f, view, accepted, unit, at);
+      if (!f.air_defence) return f;
       const teammate = teammateMayMeetDefence(view, unit, at) || undefined;
       if (airDefenceSpent(view, accepted, unit, at)) return { ...f, air_defence: undefined, air_defence_spent: true, air_defence_teammate: teammate };
       // The core still says what a strike that lands would do to a fallen city's people: a stopped one does nothing.

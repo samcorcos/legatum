@@ -1903,6 +1903,8 @@ export interface BombardForecast {
   /** 0: only its last population is left, which ranged attacks can't kill. */
   population_lost: number;
   camp?: boolean;
+  /** Population your other attacks ordered on the city already kill (bombard.ts `afterOrderedHits`). The core counts this hit alone. */
+  earlier?: number;
 }
 
 /** Core `forecast::AirDefenceForecast`: the duel an Air Defence fights in a Fighter's place. The Air Defence takes no damage. */

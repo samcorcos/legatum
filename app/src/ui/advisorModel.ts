@@ -11,7 +11,7 @@ import { isThreat, peacefulAt } from '../diplomacy';
 import { canImpose } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
-import { cityExposed } from '../bombard';
+import { afterOrderedHits, cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
 import { MICROCHIPS_RULE, MUNITIONS_RULE, revealedByTech, withThe } from '../resources';
@@ -246,7 +246,13 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
         const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : enemyCity.freed_for != null ? 'frees' : 'captures';
         if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
-        return enemyCity.population <= 1 ? `A shot can't kill the last population of ${enemyCity.name}. Walking in ${takes} it.` : `This shot kills 1 population in ${enemyCity.name}. Walking in ${takes} it instead.`;
+        const { population } = enemyCity;
+        const hit = afterOrderedHits({ bombard: { population, population_lost: population > 1 ? 1 : 0 } }, view, queuedOrders ?? [], unit.id, at).bombard;
+        if (hit?.population_lost === 0) {
+          const why = population > 1 ? `Your other attacks already take ${enemyCity.name} to 1 population.` : `A shot can't kill the last population of ${enemyCity.name}.`;
+          return `${why} This shot hits only an enemy unit that moves in. A melee unit ${takes} the city by walking in.`;
+        }
+        return `This shot kills 1 population in ${enemyCity.name}. Walking in ${takes} it instead.`;
       }
       // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
       // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.

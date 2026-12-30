@@ -543,7 +543,7 @@ export function capturePointFor(view: PlayerView, city: { id: number; owner: num
 /** `walls`: the city owner's name for its Walls ("Alpine Redoubt"). */
 export function strikeOutcome(f: BattleForecast, city: boolean, walls = 'Walls'): string {
   // Rules 141: nothing defends it, so the strike blows it up: a camp at once, a city one population at a time, but never its last.
-  if (f.bombard) return f.bombard.camp ? 'Destroys the camp (no Gold)' : f.bombard.population_lost === 0 ? "No effect: a strike can't kill the last population" : `−${f.bombard.population_lost} population`;
+  if (f.bombard) return f.bombard.camp ? 'Destroys the camp (no Gold)' : f.bombard.population_lost === 0 ? (f.bombard.earlier ? 'No effect: your other attacks already take it to 1 population' : "No effect: a strike can't kill the last population") : `−${f.bombard.population_lost} population`;
   // Rules 147: the strike outlasts the fallen city's garrison, and the rest of it reaches the people.
   if (f.spill) return `Destroys the garrison · −${f.spill.population_lost} population`;
   if (f.win_chance >= 100) {

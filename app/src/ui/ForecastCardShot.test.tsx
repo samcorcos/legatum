@@ -99,6 +99,17 @@ describe('the shoot-or-charge forecast', () => {
     expect(byTestId('forecast-shot-alt').textContent).toContain("A shot can't take a city");
   });
 
+  it('says when the shot would do nothing at a fallen, empty city (#4380)', async () => {
+    const { v, keshig, target } = await scene();
+    const city = addCity(v, 2, 'Nara', at(9, 6), false);
+    const shot = { ...forecast(keshig, target, true), bombard: { population: 1, population_lost: 0 } };
+    render(<ForecastCard forecast={forecast(keshig, target, false)} ranged={false} shot={shot} view={v} unit={keshig} target={city.pos} />);
+    const alt = byTestId('forecast-shot-alt').textContent;
+    expect(alt).toContain("Can't hurt Nara.");
+    expect(alt).toContain('The shot does nothing unless an enemy unit moves in.');
+    expect(alt).not.toContain('Strength');
+  });
+
   it('a card with no shot says why, beside the charge', async () => {
     const { v, keshig, target } = await scene();
     render(<ForecastCard forecast={forecast(keshig, target, false)} ranged={false} view={v} unit={keshig} target={target.pos} bowNote="No shot from here: this unit shoots only at a target next to it, and the target is 3 tiles away. Right-click to charge it." />);

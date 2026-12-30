@@ -11,3 +11,5 @@ a shot at an empty city always does something:
   that draws that event must skip 0, or the map shows "−0 population".
 - An AI siege with only ranged units used to finish by destroying the city. With the floor it would wait forever, so
   production needed a reason to build a unit that can capture (`production.rs::captor_missing`).
+- The core forecasts one hit alone. At a city of 2 population, a second shot was promised a kill that the first shot had
+  already used up. Forecasts now take off the hits you have already ordered there (`app/src/bombard.ts::afterOrderedHits`).

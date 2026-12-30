@@ -76,4 +76,12 @@ describe('a forecast for the planned turn', () => {
     expect(stopped(8, [strike(3), strike(2)])).toBe(true);
     expect(stopped(8, [strike(7)], [{ index: 0 }])).toBe(true);
   });
+
+  it('a second hit on an empty city of 2 population is wasted, unless the first order was refused (#4380)', () => {
+    const v = peaceView(), at = { q: 5, r: 3 };
+    const client = { forecast: () => ({ ...hit(0), bombard: { population: 2, population_lost: 1 } }) };
+    const orders: Order[] = [{ type: 'RangedAttack', unit: 9, target: at }];
+    const lost = (errors: { index: number }[] = []) => warForecast(client, v, orders, errors).forecast(1, at, 'Ranged')?.bombard?.population_lost;
+    expect([lost(), lost([{ index: 0 }])]).toEqual([0, 1]);
+  });
 });
