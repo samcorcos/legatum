@@ -22,7 +22,7 @@ import { BUY_CITY } from '../buyCity';
 import { Amount, Amounts } from './Amounts';
 import { HOLD_TURNS } from '../victoryHold';
 import { PROMOTION_XP } from '../promotion';
-import { Icon, YieldIcon } from './bits';
+import { Icon, InfoMark, YieldIcon } from './bits';
 import { WONDERS, WONDER_INFO, WONDER_PERCENT, wonderArt, wonderRewardText, wonderYieldWord } from '../wonders';
 import { slugUrl, improvementArtSlug, buildingArtSlug } from '../unlockArt';
 import type { ImprovementKind } from '../types';
@@ -137,7 +137,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>Lockdown Mode on iPad and Mac stops the game from starting. If you turn it off only for Legatum, the game starts, but each turn can take 30 seconds. For normal speed, turn Lockdown Mode off. If your browser cannot run the game for another reason, use a current version of Chrome, Safari, Edge or Firefox.</p>
     </>;
     case 'turns': return <>
-      <p className="touch-only">Tap any number for its breakdown. Use ⓘ beside an action to inspect it, and Close or tap outside to dismiss.</p>
+      <p className="touch-only">Tap any number for its breakdown. Use the <InfoMark /> button beside an action to inspect it, and Close or tap outside to dismiss.</p>
       <ol className="guide-steps">
         <li><h3>Your capital is ready</h3><p>Every empire starts with its capital founded on its starting tile. Choose what it builds on turn 1. Your Scout explores and your Spearman (or Horseman for the Mongols, Warak’aq for the Inca) can protect the start.</p></li>
         <li><h3>Give units destinations</h3>
@@ -493,7 +493,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div className="touch-only"><dt>Tap, then tap again</dt><dd>Select a unit, tap a destination for the path and forecast, then tap it again or Confirm to order.</dd></div>
         <div className="touch-only"><dt>Drag / pinch / double-tap</dt><dd>Pan with one finger. Pinch to zoom around both fingers. Double-tap a selected unit or an inspection tile to zoom in; a second destination tap confirms its order.</dd></div>
         <div className="touch-only"><dt>Hold a tile</dt><dd>Open its context actions. Use Select here to change selection.</dd></div>
-        <div className="touch-only"><dt>Tap a number / ⓘ</dt><dd>Read a breakdown without issuing an action. Close or tap outside to dismiss.</dd></div>
+        <div className="touch-only"><dt>Tap a number / <InfoMark /> button</dt><dd>Read a breakdown without issuing an action. Close or tap outside to dismiss.</dd></div>
         {touch && <>
           <div><dt>Research</dt><dd>Tap a technology to switch your research path to it, with anything it needs queued ahead of it. Tap + to add it to your queue. The side panel shows its details; Show details brings the panel back.</dd></div>
           <div><dt>Cities</dt><dd>Every city of yours with its population, Food, Production, Gold, Science, defence and what it is building. Tap a column heading to sort them; tap a city to go to it. Check cities to automate them together.</dd></div>

@@ -10,7 +10,7 @@ to act on recommendations that can be undone; the maintainer has not judged this
 - Middle: name and cost, the unit's class, one line on what is special, then paid upkeep in red.
 - Right: "Build →" with the turns under it. Buy, with its red price, is smaller and quieter below. The whole row builds.
 
-A ⓘ on the painting opens the details by click, tap or keyboard: what the class beats, the full rule, later
+An i button on the painting opens the details by click, tap or keyboard: what the class beats, the full rule, later
 upgrades, breakdowns, and "No upkeep". It replaces the "More" line and the browser tooltips on improvements and wonders.
 
 Costs, population cost, kept progress, free unit slots, special abilities and the reason a build is blocked stay on the row.

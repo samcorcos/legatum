@@ -2420,6 +2420,18 @@ dialog.settings-modal {
   flex: 1;
   min-width: 0;
 }
+/* Drawn, not the ⓘ character: some systems have no font for it and show an empty box. */
+.info-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.4em;
+  height: 1.4em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: 700 0.7em/1 var(--sans);
+  text-transform: none;
+  vertical-align: 0.05em;
+}
 .tip-info {
   flex: 0 0 26px;
   display: grid;
