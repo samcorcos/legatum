@@ -5,7 +5,7 @@
   python3 tools/ops/constraints.py --dry-run  the same, without the ledger row
 
 For every pull request merged in the window, the time from opening to live is cut into stages that
-add up exactly, so the longest total is where the next fix should go. "draft" is the time before a pull
+add up exactly, so the totals show where the time went. One cause can sit in several stages: rank causes, not stages. "draft" is the time before a pull
 request was first marked ready: mostly building, though it can include idle time. Some times are
 estimates. A push is when GitHub created that commit's first checks (its first CI run for the final
 push), so time before a push that GitHub no longer shows (force-pushed away, or older than the last
@@ -72,8 +72,11 @@ def failed_reviews(pr):
 
 
 def rework(prs):
-    """How often the same step was done again. The stages spread this cost out, so they cannot show it."""
-    out = {"reviewed": 0, "first_failed": 0, "commits_reviewed": 0, "approved_then_replaced": 0}
+    """How often review was done again. The stages spread this cost out, so they cannot show it.
+
+    `first_failed`: the first reviewed commit got at least one FAIL, even if a later verdict passed it.
+    `passed_then_replaced`: earlier reviewed commits with a peer PASS and no FAIL."""
+    out = {"reviewed": 0, "first_failed": 0, "commits_reviewed": 0, "passed_then_replaced": 0}
     for pr in prs:
         heads = {}  # commit -> its verdicts, in the order the commits were first reviewed
         for c in sorted(pr["comments"]["nodes"], key=lambda c: c["createdAt"]):
@@ -85,7 +88,7 @@ def rework(prs):
         out["reviewed"] += bool(heads)
         out["first_failed"] += failed[:1] == [True]
         out["commits_reviewed"] += len(heads)
-        out["approved_then_replaced"] += sum(p and not f for p, f in list(zip(passed, failed))[:-1])
+        out["passed_then_replaced"] += sum(p and not f for p, f in list(zip(passed, failed))[:-1])
     return out
 
 
@@ -129,10 +132,20 @@ def stages(opened, pushed, ci, review, merged, pr, live=None):
 PR_QUERY = """query($q:String!,$after:String){search(query:$q,type:ISSUE,first:25,after:$after){
  pageInfo{hasNextPage endCursor} nodes{... on PullRequest{number createdAt mergedAt headRefOid mergeCommit{oid}
  timelineItems(first:1,itemTypes:READY_FOR_REVIEW_EVENT){nodes{... on ReadyForReviewEvent{createdAt}}}
- comments(last:100){nodes{createdAt body author{login}}}
+ comments(last:100){totalCount nodes{createdAt body author{login}}}
  history:commits(last:20){totalCount nodes{commit{oid parents{totalCount} checkSuites(first:1){nodes{createdAt}}}}}
  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
   ... on CheckRun{name conclusion completedAt checkSuite{createdAt workflowRun{workflow{name}}}}}}}}}}}}}}"""
+
+
+def all_comments(number):
+    out, page = [], 1
+    while True:
+        rows = gh(f"repos/{REPO}/issues/{number}/comments?per_page=100&page={page}")
+        out += [{"createdAt": r["created_at"], "body": r["body"] or "", "author": r["user"]} for r in rows]
+        if len(rows) < 100:
+            return out
+        page += 1
 
 
 def merged_prs(since):
@@ -141,6 +154,9 @@ def merged_prs(since):
         args = ["graphql", "-f", "query=" + PR_QUERY,
                 "-f", f"q=repo:{REPO} is:pr is:merged merged:>={since:%Y-%m-%dT%H:%M:%SZ}"]
         page = gh(*args, *(["-f", "after=" + after] if after else []))["data"]["search"]
+        for pr in page["nodes"]:
+            if pr["comments"]["totalCount"] > len(pr["comments"]["nodes"]):
+                pr["comments"]["nodes"] = all_comments(pr["number"])  # the first reviews are in the older ones
         out += page["nodes"]
         after = page["pageInfo"]["endCursor"]
         if not page["pageInfo"]["hasNextPage"]:
@@ -368,10 +384,10 @@ def report(row, old):
     w, was = row["rework"], (old or {}).get("rework")
     n = max(w["reviewed"], 1)
     out += ["", "Work done more than once (its cost is spread over the stages above):",
-            f"  first review failed: {w['first_failed']} of {w['reviewed']} pull requests ({w['first_failed'] / n:.0%})"
+            f"  first reviewed commit got at least one FAIL: {w['first_failed']} of {w['reviewed']} pull requests ({w['first_failed'] / n:.0%})"
             + (f", was {was['first_failed']} of {was['reviewed']} a day ago" if was else ""),
             f"  commits reviewed per pull request: {w['commits_reviewed'] / n:.1f}",
-            f"  approved commits replaced and reviewed again: {w['approved_then_replaced']}"]
+            f"  commits with a peer PASS and no FAIL, replaced and reviewed again: {w['passed_then_replaced']}"]
     o = row["open"]
     out += ["", f"Open and ready now: {o['ready']}, typical age {o['age_h_p50']} h, slowest tenth {o['age_h_p90']} h",
             f"  conflict with master: {o['conflict'] or 'none'}"

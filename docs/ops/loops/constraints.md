@@ -35,13 +35,13 @@ Be cheap. Most runs should measure, compare, and end in one or two lines. Do not
 3. **Check every fix that is live** and has reached the number of cases its issue names. Compare the result with the prediction.
    - It worked: write the before and after in the issue, with a line `Confirm after: <UTC time>` 24 hours after the fix went live, and close it.
    - It did not: say so in the issue and undo it through a pull request with the same review, merge and approval rules as any other change. If the build slot is taken, write `Undo waiting` in the issue; that undo goes before any new fix. Close the issue once the undo has merged.
-4. **The loop has one build slot,** for a fix, an undo or a new measurement. Take it by commenting `Building: #<issue> (fix, undo or measurement)` on #4392 while you hold the run claim. It stays taken, with or without a pull request, until a later comment there says `Slot free: #<issue>`. Post that when the pull request has merged, the work is dropped, or only the maintainer can move it (`needs-human`): his time must not hold up the next fix. If the work has had no claim, commit or comment for 6 hours, take it over or drop it.
+4. **The loop has one build slot,** for a fix, an undo or a new measurement. Take it by commenting `Building: #<issue> (fix, undo or measurement)` on #4392 while you hold the run claim. It stays taken, with or without a pull request, until a later comment there says `Slot free: #<issue>`. Post that when the pull request has merged, the work is dropped, or only the maintainer can move it (`needs-human`): his time must not hold up the next fix. If that work needs an agent again, take the slot back before resuming it. If the work has had no claim, commit or comment for 6 hours, take it over or drop it.
    - The slot is taken: move that work forward, unless another run has claimed it.
-   - It is free: do a waiting undo first. Otherwise start the next fix now, even if earlier ones are still being checked, as long as it should move a different number. Take the top cause on the list in #4392. If the list is empty or older than a day, do [Finding the constraint](#finding-the-constraint) first. Do not fix a cause you have only guessed: find out, and add the missing measurement to the script in a small pull request.
+   - It is free: do a waiting undo first. Otherwise start the next fix now, even if earlier ones are still being checked, as long as it should move a different number. Take the highest-ranked cause in #4392 that is not already being fixed, waiting for the maintainer or being checked. If the list is empty or older than a day, do [Finding the constraint](#finding-the-constraint) first. Do not fix a cause you have only guessed: find out, and add the missing measurement to the script in a small pull request.
 5. If nothing changed and nothing needs doing, say so in one line and stop.
 
 ### Finding the constraint
-The stages show where work waits. They take today's process as given, so they cannot show that a step is in the wrong place, is done twice, or should not exist. Look at the whole process, at least once a day:
+The stages show where work waits. They take today's process as given, so they cannot show that a step is in the wrong place, is done twice, or should not exist. Look at the whole process once a day, and whenever the list in #4392 runs out:
 
 1. **Follow real work from start to finish.** Take the three slowest pull requests of the last day and one typical one, from the maintainer's request to the live site. List every step, what it waited for, and everything that was done again.
 2. **Question each step, and the order they come in:**
@@ -56,8 +56,8 @@ The stages show where work waits. They take today's process as given, so they ca
 5. **Rank the causes by hours** in the body of #4392, with the evidence and today's date. For the top one, name at least two fixes. One must change the process itself: what happens, when, or who does it. Choose the one that should save the most, not the easiest.
 
 ### When the maintainer finds a constraint first
-That is a failure of this loop, not only a new task. In the same run:
-1. Fix or start fixing the constraint.
+That is a failure of this loop, not only a new task. In the same run, investigate each miss and record it. Then make these changes in order, under the build slot and approval rules. Put any that cannot start now on the list in #4392.
+1. Fix the constraint.
 2. Work out why the loop did not see it: what it did not measure, did not ask, or saw and did not act on.
 3. Change these instructions or the script so that they catch that **kind** of problem. Do not add a rule about the single case.
 4. Test the change on past work. It should find this problem and at least one other. If it finds only this one, it is too narrow.
@@ -70,18 +70,19 @@ Search open issues and pull requests first. If someone already owns the work, he
 
 Pull requests say `Refs #N`, never `Fixes` or `Closes`: the issue stays open until the result has been checked. The issue is public, so leave out the maintainer's private messages, machine names, local paths and budgets.
 
-Then make the change by the normal route in [multi-agent.md](../multi-agent.md): branch, pull request, independent review, merge.
+Then make the change, following the current steps for implementation, review and merge in [multi-agent.md](../multi-agent.md).
 
 ### Once a day (the first run after 09:00 on the maintainer's machine)
-1. **Look for what nobody measures.** Take one place where work waits and the script is blind, such as the queue for local machines, agents that stopped, or work waiting for the maintainer. Measure it once by the cheapest means. Add it to the script only if it is large enough to rank.
-2. **Read the maintainer's own messages** in this project's T3 threads from the last day. Every time he had to say that something was slow, stuck, broken or wasteful, this loop missed it. Then follow [When the maintainer finds a constraint first](#when-the-maintainer-finds-a-constraint-first).
-3. **Confirm closed fixes.** List the `Constraint: ` issues closed in the last 7 days whose `Confirm after` time has passed and that have no `Confirmed` comment. If the 24-hour total held, comment `Confirmed` with the numbers. If not, reopen the issue.
-4. **Remove** any measurement that has not led to a decision in 30 days, by a reviewed pull request.
+1. **Look at the whole process** and update the list in #4392: [Finding the constraint](#finding-the-constraint). Do this even while a fix holds the build slot.
+2. **Look for what nobody measures.** Take one place where work waits and the script is blind, such as the queue for local machines, agents that stopped, or work waiting for the maintainer. Measure it once by the cheapest means. Add it to the script only if it is large enough to rank.
+3. **Read the maintainer's own messages** in this project's T3 threads from the last day. Every time he had to say that something was slow, stuck, broken or wasteful, this loop missed it. Then follow [When the maintainer finds a constraint first](#when-the-maintainer-finds-a-constraint-first).
+4. **Confirm closed fixes.** List the `Constraint: ` issues closed in the last 7 days whose `Confirm after` time has passed and that have no `Confirmed` comment. If the 24-hour total held, comment `Confirmed` with the numbers. If not, reopen the issue.
+5. **Remove** any measurement that has not led to a decision in 30 days, by a reviewed pull request.
 
 ### Limits
 - Build one fix at a time. Speeding up anything other than the biggest constraint does not make delivery faster.
 - Never make things faster by dropping, skipping or weakening a test, a review or a gate.
-- Do not become the constraint: no simulation campaigns, no full local test suites, no subagents beyond the required reviewer, and no more than one open pull request.
+- Do not become the constraint: no simulation campaigns, no full local test suites, no subagents beyond the required reviewer, and no more than one open pull request that still needs agent work.
 - Never stop another agent's work or push to its branch.
 
 **Do without asking:** reversible fixes to development tooling; repository changes that pass independent review; how agents work, including which steps happen, in what order and who does them, as long as every test, review and gate still covers the exact commit that merges. If a change needs files only the maintainer may merge, prepare it, get it reviewed, and hand it to him ready to merge with a recommendation. Do not stop at a suggestion.
