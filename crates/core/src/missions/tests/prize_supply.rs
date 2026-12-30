@@ -209,12 +209,6 @@ fn an_unsupplied_prize_fights_the_same_with_or_without_somebody_elses_deal() {
         (forecast, battle.expect("a battle"))
     };
     assert_eq!(fight(&base), fight(&with_deal));
-    // Limited wars score after diplomacy instead of before it.
-    let limited = |mut s: GameState| {
-        s.setup.rule_experiments.limited_wars = true;
-        s
-    };
-    assert_eq!(fight(&limited(base)), fight(&limited(with_deal)));
 }
 
 /// The deal that ends this turn, and the one that begins, already counted everybody.

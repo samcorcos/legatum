@@ -1050,7 +1050,6 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             }
             check_kind_in(d, r, *kind)?;
             if *kind == TreatyKind::Peace
-                && crate::limited_wars::enabled(state)
                 && (*gold != 0
                     || *gold_per_turn != 0
                     || *food_per_turn != 0
@@ -3510,8 +3509,7 @@ fn resolve_boundary_pass(
                     }
                 }
                 // Only a counter-offer that stands ends theirs, and it is not a refusal: no cooldown.
-                let settlement = if kind == TreatyKind::Peace && crate::limited_wars::enabled(after)
-                {
+                let settlement = if kind == TreatyKind::Peace {
                     let cities = demanded.as_deref().unwrap_or_default();
                     let now = crate::limited_wars::terms(after, player, other, cities);
                     // Its terms were planned on the map as it stood.

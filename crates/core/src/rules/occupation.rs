@@ -7,8 +7,8 @@
 //! also clears the record for good (`clear_released`): a later war with that civ neither locks nor
 //! freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
 //! it is never in the order cycle, because nothing it could be asked is a move or attack. If it
-//! dies, a replacement can move in and becomes locked. Only in Limited Wars (Beta) does the city return after
-//! movement without a replacement. A city retaken by the civ (or team) it was taken from carries no record.
+//! dies, a replacement can move in and becomes locked. Without one by the end of
+//! movement, the city returns to its legal owner. A city retaken by the civ (or team) it was taken from carries no record.
 //!
 //! The same condition freezes the city itself (`city_freeze`): no Production progress and no
 //! purchases or hires until Peace with that civ or its elimination. Food, Gold, Science and
@@ -32,9 +32,6 @@ pub fn lock<'a>(state: &'a GameState, unit: &Unit) -> Option<(&'a City, PlayerId
 /// candidates before transfers can move civilians or emit more destruction events.
 pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<crate::Event>) {
     use crate::Event;
-    if !crate::limited_wars::enabled(state) {
-        return;
-    }
     let mut fallen = std::collections::BTreeSet::new();
     for event in events.iter() {
         if let Event::UnitDestroyed {

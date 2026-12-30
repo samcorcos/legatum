@@ -561,7 +561,7 @@ pub enum Event {
         seller: PlayerId,
         paid: i32,
     },
-    /// Limited wars (Beta): a War's cities found their owners, by treaty, by exhaustion (`forced`)
+    /// A War's cities found their owners, by treaty, by exhaustion (`forced`)
     /// or because their occupier had no War with their owner.
     WarSettled {
         /// Cities that changed legal owner.
@@ -573,7 +573,7 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         forced: bool,
     },
-    /// Limited wars (Beta): `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
+    /// `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
     WarWearied {
         a: TeamId,
         b: TeamId,

@@ -1379,7 +1379,6 @@ fn an_occupied_tomb_is_not_held() {
     let tomb = city(&mut s, 0, hex(5, 5));
     legatum_core::missions::fixture::begin_great_deed(&mut s, PlayerId(0));
     s.player_mut(PlayerId(0)).tomb_city = Some(tomb);
-    s.setup.rule_experiments.limited_wars = true;
     let row = |s: &GameState| match crate::goals::goal_row(&view_of(s.clone(), 0), &[]) {
         Some(crate::goals::GoalRow::Standing { held, line, .. }) => (held, line),
         _ => panic!("no tomb row"),

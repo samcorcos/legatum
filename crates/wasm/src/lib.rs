@@ -1198,7 +1198,7 @@ impl Game {
     }
 }
 
-/// Limited wars (Beta): whether AI empire `to` would sign Peace with `from` on `cities` now.
+/// Whether AI empire `to` would sign Peace with `from` on `cities` now.
 /// `None` for a human, or terms that can't be offered.
 fn settlement_answer(
     session: &Session,
@@ -1917,7 +1917,7 @@ impl Game {
         }))
     }
 
-    /// Limited wars (Beta): `true`, `false` or `null` as JSON: whether AI empire `to` would sign
+    /// `true`, `false` or `null` as JSON: whether AI empire `to` would sign
     /// Peace with `from` on the cities in `cities_json` now.
     pub fn settlement_answer(
         &self,

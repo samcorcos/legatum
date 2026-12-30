@@ -1,4 +1,4 @@
-//! Limited wars (Beta): occupation, settlements, weariness and the neighbours' answer.
+//! Limited wars: occupation, settlements, weariness and the neighbours' answer.
 
 use crate::diplomacy::{RelationState, TreatyKind, pact, pair};
 use crate::events::Event;
@@ -24,12 +24,11 @@ struct World {
 }
 
 /// A fourth empire plays on B's team.
-fn world_with<const N: usize>(on: bool, factions: [Faction; N]) -> World {
+fn world_with<const N: usize>(factions: [Faction; N]) -> World {
     let mut setup = GameSetup::all_ai(7);
     setup.width = 36;
     setup.height = 24;
     setup.barbarians = false;
-    setup.rule_experiments.limited_wars = on;
     setup.rule_experiments.start_met = true;
     setup.players.truncate(N);
     for (p, f) in setup.players.iter_mut().zip(factions) {
@@ -57,10 +56,7 @@ fn world_with<const N: usize>(on: bool, factions: [Faction; N]) -> World {
 }
 
 fn world() -> World {
-    world_with(
-        true,
-        [Faction::Switzerland, Faction::Germany, Faction::Athens],
-    )
+    world_with([Faction::Switzerland, Faction::Germany, Faction::Athens])
 }
 
 fn add_city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
@@ -91,8 +87,7 @@ fn war(s: &mut GameState, a: PlayerId, b: PlayerId) {
         .find(|r| (r.a, r.b) == teams)
         .unwrap()
         .state = RelationState::War;
-    if d.limited.tolls.iter().all(|t| (t.a, t.b) != teams) && s.setup.rule_experiments.limited_wars
-    {
+    if d.limited.tolls.iter().all(|t| (t.a, t.b) != teams) {
         d.limited.tolls.push(WarToll {
             a: teams.0,
             b: teams.1,
@@ -358,11 +353,6 @@ fn an_offer_cannot_name_a_free_capital_an_unknown_city_or_the_proposers_own() {
     w.s.player_mut(A).explored = crate::bitset::BitSet::new(36 * 24);
     w.s.player_mut(A).tile_memory[i] = None;
     assert_eq!(refused(&w.s, A, offer(vec![hidden])), missing);
-    let off = world_with(
-        false,
-        [Faction::Switzerland, Faction::Germany, Faction::Athens],
-    );
-    refused(&off.s, A, offer(vec![off.b[1]]));
 }
 
 #[test]
@@ -386,7 +376,7 @@ fn an_offer_lapses_without_a_cooldown_when_the_front_moves() {
 
 #[test]
 fn celts_demand_nothing_and_mongols_pull_the_walls_down() {
-    let w = world_with(true, [Faction::Celts, Faction::Germany, Faction::Athens]);
+    let w = world_with([Faction::Celts, Faction::Germany, Faction::Athens]);
     let why = refused(
         &w.s,
         A,
@@ -396,7 +386,7 @@ fn celts_demand_nothing_and_mongols_pull_the_walls_down() {
         },
     );
     assert!(why.contains("sack"), "{why}");
-    let mut w = world_with(true, [Faction::Mongols, Faction::Germany, Faction::Athens]);
+    let mut w = world_with([Faction::Mongols, Faction::Germany, Faction::Athens]);
     let asked = w.b[1];
     let c = w.s.cities.get_mut(&asked).unwrap();
     c.buildings.insert(BuildingKind::Walls);
@@ -668,23 +658,7 @@ fn the_view_prices_each_city_and_names_who_could_join() {
 }
 
 #[test]
-fn off_the_beta_a_capture_is_ownership_and_nothing_is_saved() {
-    let mut w = world_with(
-        false,
-        [Faction::Switzerland, Faction::Germany, Faction::Athens],
-    );
-    take(&mut w.s, w.b[1], A);
-    let (s, _) = turn(&w.s, &[]);
-    assert!(!limited_wars::is_occupied(&s, &s.cities[&w.b[1]]));
-    assert!(s.diplomacy.as_ref().unwrap().limited.is_empty());
-    assert_eq!(limited_wars::gold_cut(&s, B, 100), 0);
-    let text = serde_json::to_string(&s).unwrap();
-    assert!(!text.contains("limited") && !text.contains("settlement"));
-    assert!(player_view(&s, A).diplomacy.limited.is_none());
-}
-
-#[test]
-fn a_beta_state_survives_a_save() {
+fn the_war_record_survives_a_save() {
     let mut w = world();
     take(&mut w.s, w.b[1], A);
     let (ta, tb) = (w.s.team_of(A), w.s.team_of(B));
@@ -1276,7 +1250,7 @@ fn aircraft_lost_with_their_city_count() {
 /// cities an empire owns: an occupied one joins them with the Peace that keeps it.
 #[test]
 fn an_occupied_city_changes_no_price_and_links_no_network() {
-    let mut w = world_with(true, [Faction::India, Faction::Germany, Faction::Athens]);
+    let mut w = world_with([Faction::India, Faction::Germany, Faction::Athens]);
     let near = add_city(&mut w.s, B, Hex::from_offset(8, 4), 6);
     let settler = ProductionItem::Unit {
         unit: UnitKind::Settler,
@@ -1325,10 +1299,7 @@ fn an_occupied_city_changes_no_price_and_links_no_network() {
 
 #[test]
 fn a_city_the_swiss_only_occupy_advertises_no_bounty() {
-    let mut w = world_with(
-        true,
-        [Faction::Germany, Faction::Athens, Faction::Switzerland],
-    );
+    let mut w = world_with([Faction::Germany, Faction::Athens, Faction::Switzerland]);
     w.s.players[2].gold = 500;
     let bounty = |s: &GameState, id: CityId| {
         let v = player_view(s, A);
@@ -1350,7 +1321,7 @@ fn destroyed(s: &GameState, victim: PlayerId, by: PlayerId) -> u32 {
 
 #[test]
 fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
-    let mut w = world_with(true, [Faction::Rome, Faction::Germany, Faction::Celts]);
+    let mut w = world_with([Faction::Rome, Faction::Germany, Faction::Celts]);
     war(&mut w.s, A, C);
     war(&mut w.s, B, C);
     let city = w.b[1];
@@ -1389,7 +1360,7 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
 
 #[test]
 fn a_celtic_ally_gives_a_city_back_instead_of_sacking_it() {
-    let mut w = world_with(true, [Faction::Rome, Faction::Germany, Faction::Celts]);
+    let mut w = world_with([Faction::Rome, Faction::Germany, Faction::Celts]);
     let team = w.s.players[1].team;
     w.s.players[2].team = team;
     let city = w.b[1];
@@ -1509,7 +1480,7 @@ fn the_celts_free_a_city_unless_at_war_with_its_owner() {
     // Whose city it is: a teammate's, an empire's at Peace, an enemy's.
     for (friend, enemy) in [(true, false), (false, false), (false, true)] {
         let factions = [Faction::Celts, Faction::Germany, Faction::Athens];
-        let mut w = world_with(true, factions);
+        let mut w = world_with(factions);
         if friend {
             let team = w.s.players[0].team;
             w.s.player_mut(C).team = team;
@@ -1590,15 +1561,12 @@ fn a_dead_empires_alliance_ends_with_it() {
 
 #[test]
 fn a_fallen_empires_offer_frees_its_teams_slot_at_once() {
-    let mut w = world_with(
-        true,
-        [
-            Faction::Switzerland,
-            Faction::Germany,
-            Faction::Athens,
-            Faction::Sparta,
-        ],
-    );
+    let mut w = world_with([
+        Faction::Switzerland,
+        Faction::Germany,
+        Faction::Athens,
+        Faction::Sparta,
+    ]);
     let d = PlayerId(3);
     add_city(&mut w.s, d, Hex::from_offset(24, 18), 4);
     for city in &w.b {

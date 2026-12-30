@@ -722,10 +722,10 @@ pub fn forecast_attack_mode(
 ) -> Option<BattleForecast> {
     let mut forecast = forecast_attack_mode_inner::<true>(view, attacker, target, mode)?;
     // The same staged overflow, counterattack and interception as a pooled assault.
-    if view.rule_experiments.limited_wars
-        && view.cities.iter().any(|c| {
-            c.pos == target && (c.occupation_lock.is_some() || forecast.garrison.is_some())
-        })
+    if view
+        .cities
+        .iter()
+        .any(|c| c.pos == target && (c.occupation_lock.is_some() || forecast.garrison.is_some()))
         && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
     {
         forecast.liberated_to = a.liberated_to;
@@ -747,7 +747,7 @@ pub fn forecast_attack_mode_quiet(
     forecast_attack_mode_inner::<false>(view, attacker, target, mode)
 }
 
-/// Limited wars: taking `city` sends it home whole, to a legal owner the viewer is not at War
+/// Taking `city` sends it home whole, to a legal owner the viewer is not at War
 /// with (`limited_wars::liberates`).
 pub fn returns_home(view: &PlayerView, city: &crate::view::CityView) -> bool {
     (city.occupied_from).is_some_and(|legal| !view.at_war(view.me, legal))

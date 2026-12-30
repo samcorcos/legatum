@@ -565,13 +565,8 @@ pub fn resolve_turn(
     if raze_outcome.ticked {
         crate::resources::update_supply(&mut s, &mut events);
     }
-    // 11. Scoring, then diplomacy (so an eliminated team or ended game cannot activate treaties,
-    // and coalition dissolution sees final VP standings).
-    // Limited wars settle first: a treaty moves cities, so victory is judged once, below.
-    let limited = crate::limited_wars::enabled(&s);
-    if !limited {
-        scoring::update(&mut s, &mut events, &capitals);
-    }
+    // 11. Diplomacy, then settlements, then scoring: a treaty moves cities, so victory is judged
+    // once, after them, and coalition dissolution sees final VP standings.
     let had_resource_deals = s
         .diplomacy
         .as_ref()
@@ -591,10 +586,8 @@ pub fn resolve_turn(
     let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
-    if limited {
-        scoring::update(&mut s, &mut events, &capitals);
-        crate::diplomacy::pact::finalize(&mut s, &mut events);
-    }
+    scoring::update(&mut s, &mut events, &capitals);
+    crate::diplomacy::pact::finalize(&mut s, &mut events);
     if had_resource_deals
         || s.diplomacy
             .as_ref()

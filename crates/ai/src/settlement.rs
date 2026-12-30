@@ -1,4 +1,4 @@
-//! Limited wars (Beta, `RuleExperiments::limited_wars`): how the AI settles a War's cities.
+//! How the AI settles a War's cities.
 //!
 //! Every choice compares a treaty with what happens if nobody signs (`Outlook::default_cities`):
 //! each side keeps what it occupies when the War runs out. A city is worth `settled_value`; conquest

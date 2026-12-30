@@ -3642,7 +3642,7 @@ pub fn production_item_check<R: Reason>(
     let rules = env.rules();
     let faction = env.faction();
     let era = env.era();
-    if rules.limited_wars && env.disposition() == crate::provinces::CityDisposition::Occupied {
+    if env.disposition() == crate::provinces::CityDisposition::Occupied {
         return Some(R::word(|| {
             crate::limited_wars::occupied_refusal(env.city_name())
         }));

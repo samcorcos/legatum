@@ -41,7 +41,7 @@ pub enum Order {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         resources: Vec<crate::diplomacy::ResourceTerm>,
     },
-    /// Limited wars (Beta, `limited_wars`): offer Peace with city terms, in the Peace slot. The
+    /// Offer Peace with city terms, in the Peace slot. The
     /// listed cities change legal owner: an occupied one stays with its occupier, any other goes to
     /// the proposer. Every other occupied city between the two teams goes home.
     ProposeSettlement {

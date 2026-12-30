@@ -867,16 +867,14 @@ fn apply_stage(
             is_military(u.kind).then_some((*id, u.owner, u.kind, u.pos))
         })
         .collect();
-    if crate::limited_wars::enabled(state) {
-        for id in &dead {
-            let u = &state.units[id];
-            let chained = carry.relief.get(id).map(|_| stage_start);
-            let at = carry.relief.get(id).copied().unwrap_or(u.pos);
-            let owner = u.owner;
-            let by = kill_participants(events, *id, owner, at, stage_start, chained);
-            for (by, _) in by {
-                crate::limited_wars::note_loss(state, *id, owner, by);
-            }
+    for id in &dead {
+        let u = &state.units[id];
+        let chained = carry.relief.get(id).map(|_| stage_start);
+        let at = carry.relief.get(id).copied().unwrap_or(u.pos);
+        let owner = u.owner;
+        let by = kill_participants(events, *id, owner, at, stage_start, chained);
+        for (by, _) in by {
+            crate::limited_wars::note_loss(state, *id, owner, by);
         }
     }
     for id in &dead {
@@ -1601,13 +1599,9 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     super::air::lose_city_aircraft(state, city, events);
     // Occupation lock: the new record is the civ just taken from; none for a city its captor's
     // team is retaking, and barbarians never lock.
-    // Limited wars: the record is the legal owner, so it survives a change of occupier, and a
-    // city retaken for its legal owner's team goes straight back to that empire.
-    let limited = crate::limited_wars::enabled(state);
-    let legal = state
-        .cities
-        .get(&city)
-        .and_then(|c| c.occupied_from.filter(|_| limited));
+    // The record is the legal owner, so it survives a change of occupier, and a city retaken for
+    // its legal owner's team goes straight back to that empire.
+    let legal = state.cities.get(&city).and_then(|c| c.occupied_from);
     let occupied_before = legal.is_some();
     let liberated = legal.filter(|legal| state.team_of(captor) == state.team_of(*legal));
     let keeper = liberated.unwrap_or(captor);
@@ -1615,17 +1609,9 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         if occupied_before {
             return legal.filter(|_| liberated.is_none());
         }
-        (!captor.is_barbarian()
-            && !c.owner.is_barbarian()
-            && c.occupied_from
-                .is_none_or(|prev| state.team_of(captor) != state.team_of(prev)))
-        .then_some(c.owner)
+        (!captor.is_barbarian() && !c.owner.is_barbarian()).then_some(c.owner)
     });
-    let spared = limited && !crate::limited_wars::first_storm(state, city, captor);
-    let colony = state
-        .cities
-        .get(&city)
-        .is_some_and(|c| state.overseas(c.pos));
+    let spared = !crate::limited_wars::first_storm(state, city, captor);
     let Some(c) = state.cities.get_mut(&city) else {
         return;
     };
@@ -1661,21 +1647,12 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.province_programme = None;
     c.province_pattern.clear();
     c.province_manual_override = false;
-    c.disposition = if state.setup.rule_experiments.provinces
-        && !limited
-        && !colony
-        && c.founder != captor
-        && !c.original_capital
-    {
-        crate::provinces::CityDisposition::Pending
-    } else {
-        crate::provinces::CityDisposition::Annexed
-    };
+    c.disposition = crate::provinces::CityDisposition::Annexed;
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;
     // A captured city loses half its population (rounded down, never below 1); one coming home
-    // to its founder keeps it all, and in a limited war only the first capture costs it.
+    // to its founder keeps it all, and only the first capture in a War costs it.
     if c.founder != captor && !occupied_before && !spared {
         c.population = (c.population / 2).max(1);
     }

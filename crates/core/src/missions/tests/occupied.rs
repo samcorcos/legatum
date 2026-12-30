@@ -17,7 +17,6 @@ enum Hold {
 }
 
 fn hold(s: &mut GameState, city: CityId, how: Hold) {
-    s.setup.rule_experiments.limited_wars = true;
     let c = s.cities.get_mut(&city).unwrap();
     let owner = if how == Hold::Rival { P1 } else { P0 };
     c.owner = owner;
@@ -152,13 +151,4 @@ fn occupied_cities_count_for_no_great_deed() {
     hold(&mut s, capital, Hold::Rival);
     assert_eq!(goals::tomb_site(&s, P0), None);
     assert_eq!(owned_cities(&s, P0).count(), 0);
-}
-
-/// Without the beta `occupied_from` only names who the city was taken from: it still counts.
-#[test]
-fn off_the_beta_nothing_changes() {
-    let (mut s, _, town) = people(Faction::Germany);
-    hold(&mut s, town, Hold::Occupied);
-    s.setup.rule_experiments.limited_wars = false;
-    assert_eq!(owned_cities(&s, P0).count(), 2);
 }

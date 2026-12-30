@@ -139,12 +139,7 @@ fn next(view: &PlayerView) -> Option<MomentNext> {
         None => "No rival capital on your map yet: explore to find them.".into(),
     };
     Some(MomentNext {
-        title: if view.rule_experiments.limited_wars {
-            "Keep a rival’s original capital at Peace"
-        } else {
-            "Take a rival’s original capital"
-        }
-        .into(),
+        title: "Keep a rival’s original capital at Peace".into(),
         text: format!("Rival capitals · {text}"),
         worth: "1 VP each".into(),
     })

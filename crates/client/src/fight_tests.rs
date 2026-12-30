@@ -221,24 +221,25 @@ fn a_shot_takes_no_counterattack_and_an_attack_next_turn_claims_no_fight() {
     assert!(later.line.unwrap().contains(" next turn and attacks then."));
 }
 
-/// Mid-sentence, a people takes "the" (#2883).
+/// A captured city is still its owner's, so only the Celts' sack takes a last one. Mid-sentence, a
+/// people takes "the" (#2883).
 #[test]
-fn taking_a_last_city_names_the_people_it_eliminates() {
-    let mut s = game_with(
-        &[0, 1],
-        &[Faction::Switzerland, Faction::Mongols],
-        RelationState::War,
-    );
-    let to = hex(7, 5);
-    let town = city(&mut s, 1, to);
-    s.cities.get_mut(&town).unwrap().hp = 1;
-    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+fn only_a_sack_of_the_last_city_eliminates_a_people() {
+    let last_city = |attacker| {
+        let mut s = game_with(&[0, 1], &[attacker, Faction::Mongols], RelationState::War);
+        let to = hex(7, 5);
+        let town = city(&mut s, 1, to);
+        s.cities.get_mut(&town).unwrap().hp = 1;
+        let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+        (s, soldier, to, town)
+    };
+    let (s, soldier, to, _) = last_city(Faction::Celts);
     let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
     let warn = c.warn.expect("the last city's warning");
     assert!(warn.contains(" eliminates the Mongols. "), "{warn}");
 
-    // Limited wars: they still own it, and a capital scores only once a Peace keeps it.
-    s.setup.rule_experiments.limited_wars = true;
+    // A capital scores only once a Peace keeps it.
+    let (mut s, soldier, to, town) = last_city(Faction::Switzerland);
     s.cities.get_mut(&town).unwrap().original_capital = true;
     let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
     assert!(!c.warn.as_ref().is_some_and(|w| w.contains("eliminates")));

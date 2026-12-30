@@ -469,14 +469,11 @@ pub(crate) fn effective_city_disposition_and_razing(
     city: &CityView,
     orders: &[Order],
 ) -> (CityDisposition, bool) {
-    let provinces = view.rule_experiments.outposts();
-    let mut disposition = if provinces {
-        city.detail
-            .as_ref()
-            .map_or(CityDisposition::Annexed, |d| d.disposition)
-    } else {
-        CityDisposition::Annexed
-    };
+    let provinces = view.rule_experiments.provinces;
+    let mut disposition = city
+        .detail
+        .as_ref()
+        .map_or(CityDisposition::Annexed, |d| d.disposition);
     let mut razing = city.razing;
     for o in orders {
         match *o {
@@ -538,8 +535,7 @@ pub(crate) fn effective_unannexed_outpost(
     city: &CityView,
     orders: &[Order],
 ) -> bool {
-    view.rule_experiments.outposts()
-        && effective_city_disposition_and_razing(view, city, orders).0 != CityDisposition::Annexed
+    effective_city_disposition_and_razing(view, city, orders).0 != CityDisposition::Annexed
 }
 
 /// Production rate for `option` after a queued Royal Tomb Build/Pause order
@@ -1037,11 +1033,9 @@ fn start_endpoints(view: &PlayerView) -> Vec<usize> {
         .filter(|c| {
             c.owner == view.me
                 && !c.razing
-                && c.detail.as_ref().is_some_and(|d| {
-                    d.resistance == 0
-                        && !(view.rule_experiments.outposts()
-                            && d.disposition != CityDisposition::Annexed)
-                })
+                && c.detail
+                    .as_ref()
+                    .is_some_and(|d| d.resistance == 0 && d.disposition == CityDisposition::Annexed)
         })
         .filter_map(|c| view.index(c.pos).filter(|&i| view.tiles[i].road != 0))
         .collect()
@@ -1318,8 +1312,7 @@ impl SimSupply {
                     c.owner == view.me
                         && c.detail.as_ref().is_some_and(|d| {
                             d.resistance == 0
-                                && !(view.rule_experiments.outposts()
-                                    && d.disposition != CityDisposition::Annexed)
+                                && d.disposition == CityDisposition::Annexed
                                 && data::has_building(&d.buildings, BuildingKind::Forge)
                                 && !industry::steel_diverted_for(
                                     d.producing,
@@ -1342,8 +1335,7 @@ impl SimSupply {
                     c.owner == view.me
                         && c.detail.as_ref().is_some_and(|d| {
                             d.resistance == 0
-                                && !(view.rule_experiments.outposts()
-                                    && d.disposition != CityDisposition::Annexed)
+                                && d.disposition == CityDisposition::Annexed
                                 && data::has_building(&d.buildings, BuildingKind::MunitionsWorks)
                         })
                 })
@@ -1355,8 +1347,7 @@ impl SimSupply {
                     c.owner == view.me
                         && c.detail.as_ref().is_some_and(|d| {
                             d.resistance == 0
-                                && !(view.rule_experiments.outposts()
-                                    && d.disposition != CityDisposition::Annexed)
+                                && d.disposition == CityDisposition::Annexed
                                 && data::has_building(&d.buildings, BuildingKind::Factory)
                                 && resources::idle_tier_with(
                                     view.rule_experiments,
@@ -2094,11 +2085,8 @@ fn sync_outpost_deposit_suppression(
         .cities
         .iter()
         .any(|c| c.id == cid && c.occupied_from.is_some());
-    let now_suppressed = provinces::outpost_deposits_suppressed(
-        view.rule_experiments.outposts(),
-        disposition,
-        garrisoned && !occupied,
-    );
+    let now_suppressed =
+        provinces::outpost_deposits_suppressed(disposition, garrisoned && !occupied);
     let was_suppressed = outpost_suppressed.contains(&cid);
     if now_suppressed == was_suppressed {
         return;
@@ -2167,8 +2155,8 @@ struct SimCity<'a> {
 }
 
 impl<'a> SimCity<'a> {
-    fn is_unannexed_outpost(&self, view: &PlayerView) -> bool {
-        view.rule_experiments.outposts() && self.disposition != CityDisposition::Annexed
+    fn is_unannexed_outpost(&self) -> bool {
+        self.disposition != CityDisposition::Annexed
     }
 
     fn take_banked(&mut self, item: ProductionItem) -> i32 {
@@ -2261,16 +2249,16 @@ impl<'a> SimCity<'a> {
 
     fn has_working_factory(&self, view: &PlayerView, known_techs: &KindSet<TechId>) -> bool {
         self.view.detail.as_ref().is_some_and(|d| d.resistance == 0)
-            && !self.is_unannexed_outpost(view)
+            && !self.is_unannexed_outpost()
             && data::has_building(&self.buildings, BuildingKind::Factory)
             && !self.is_idle_tier(view.rule_experiments, known_techs, BuildingKind::Factory)
     }
 
     /// Mirrors `resources::factory_online` using the turn-start supply snapshot in `idle_buildings`.
-    fn factory_online(&self, view: &PlayerView) -> bool {
+    fn factory_online(&self) -> bool {
         self.view.detail.as_ref().is_some_and(|d| {
             d.resistance == 0
-                && !self.is_unannexed_outpost(view)
+                && !self.is_unannexed_outpost()
                 && data::has_building(&self.buildings, BuildingKind::Factory)
                 && !d
                     .idle_buildings
@@ -2497,7 +2485,7 @@ fn sim_city_yields_with_tile_bonus(
     let Some(d) = c.detail.as_ref() else {
         return Yields::ZERO;
     };
-    if d.resistance > 0 || sim.is_unannexed_outpost(view) {
+    if d.resistance > 0 || sim.is_unannexed_outpost() {
         return Yields::ZERO;
     }
     let tile_totals =
@@ -3500,7 +3488,7 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
     }
     fn has_working_factory(&self) -> bool {
         self.detail.resistance == 0
-            && !self.sim.is_unannexed_outpost(self.view)
+            && !self.sim.is_unannexed_outpost()
             && data::has_building(self.buildings, BuildingKind::Factory)
             && !self.sim.is_idle_tier(
                 self.view.rule_experiments,
@@ -4376,20 +4364,18 @@ fn raze_forecast_single_pass(
     let mut alloc_seq: u32 = 0;
     let mut new_aircraft_at_dest: Vec<u32> = Vec::new();
     let mut outpost_suppressed: BTreeSet<CityId> = BTreeSet::new();
-    if view.rule_experiments.outposts() {
-        for c in view.cities.iter().filter(|c| c.owner == view.me) {
-            let disp = c
-                .detail
-                .as_ref()
-                .map_or(CityDisposition::Annexed, |d| d.disposition);
-            let garrisoned = c.occupied_from.is_none()
-                && view
-                    .units
-                    .iter()
-                    .any(|u| u.owner == view.me && u.military && u.pos == c.pos);
-            if provinces::outpost_deposits_suppressed(true, disp, garrisoned) {
-                outpost_suppressed.insert(c.id);
-            }
+    for c in view.cities.iter().filter(|c| c.owner == view.me) {
+        let disp = c
+            .detail
+            .as_ref()
+            .map_or(CityDisposition::Annexed, |d| d.disposition);
+        let garrisoned = c.occupied_from.is_none()
+            && view
+                .units
+                .iter()
+                .any(|u| u.owner == view.me && u.military && u.pos == c.pos);
+        if provinces::outpost_deposits_suppressed(disp, garrisoned) {
+            outpost_suppressed.insert(c.id);
         }
     }
 
@@ -4506,13 +4492,10 @@ fn raze_forecast_single_pass(
                     view: c,
                     population: c.population,
                     food_stored: c.detail.as_ref().map_or(0, |d| d.food_stored),
-                    disposition: if view.rule_experiments.outposts() {
-                        c.detail
-                            .as_ref()
-                            .map_or(CityDisposition::Annexed, |d| d.disposition)
-                    } else {
-                        CityDisposition::Annexed
-                    },
+                    disposition: c
+                        .detail
+                        .as_ref()
+                        .map_or(CityDisposition::Annexed, |d| d.disposition),
                     razing: c.razing,
                     province_seat: view.rule_experiments.provinces
                         && c.detail.as_ref().is_some_and(|d| d.province_seat),
@@ -4609,7 +4592,7 @@ fn raze_forecast_single_pass(
             }
             if supply.has_industry
                 && data::has_building(&sim.buildings, BuildingKind::HaberBoschPlant)
-                && sim.factory_online(view)
+                && sim.factory_online()
             {
                 supply.add_synthetic_niter(industry::NITER_PER_PLANT);
             }
@@ -4638,7 +4621,7 @@ fn raze_forecast_single_pass(
             .filter(|sim| {
                 !sim.razing
                     && sim.view.detail.as_ref().is_some_and(|d| d.resistance == 0)
-                    && !sim.is_unannexed_outpost(view)
+                    && !sim.is_unannexed_outpost()
             })
             .filter_map(|sim| {
                 view.index(sim.view.pos)
@@ -4672,7 +4655,7 @@ fn raze_forecast_single_pass(
                 let Some(sim) = sim_cities.get_mut(cid) else {
                     continue;
                 };
-                let was_outpost = sim.is_unannexed_outpost(view);
+                let was_outpost = sim.is_unannexed_outpost();
                 sim.razing = *razing;
                 if *razing {
                     sim.disposition = CityDisposition::Annexed;
@@ -4742,7 +4725,7 @@ fn raze_forecast_single_pass(
                 let Some(sim) = sim_cities.get_mut(cid) else {
                     continue;
                 };
-                let was_outpost = sim.is_unannexed_outpost(view);
+                let was_outpost = sim.is_unannexed_outpost();
                 match *disposition {
                     CityDispositionChoice::Annex => {
                         if sim.disposition != CityDisposition::Annexed {
@@ -5012,7 +4995,7 @@ fn raze_forecast_single_pass(
                 if bought.contains(cid)
                     || sim.view.occupation_lock.is_some()
                     || sim.view.detail.as_ref().is_some_and(|d| d.resistance > 0)
-                    || sim.is_unannexed_outpost(view)
+                    || sim.is_unannexed_outpost()
                 {
                     continue;
                 }
@@ -5233,7 +5216,7 @@ fn raze_forecast_single_pass(
                             if had_working_factory && !was_producing_plant {
                                 supply.steel_supply -= industry::STEEL_PER_FORGE;
                             }
-                            if sim.factory_online(view) {
+                            if sim.factory_online() {
                                 supply.add_synthetic_niter(industry::NITER_PER_PLANT);
                             }
                         }
@@ -5342,15 +5325,14 @@ fn raze_forecast_single_pass(
                 let Some(sim) = sim_cities.get_mut(cid) else {
                     continue;
                 };
-                let was_initial_outpost = view.rule_experiments.outposts()
-                    && sim
-                        .view
-                        .detail
-                        .as_ref()
-                        .is_some_and(|d| d.disposition != CityDisposition::Annexed);
+                let was_initial_outpost = sim
+                    .view
+                    .detail
+                    .as_ref()
+                    .is_some_and(|d| d.disposition != CityDisposition::Annexed);
                 if bought.contains(cid)
                     || sim.view.occupation_lock.is_some()
-                    || sim.is_unannexed_outpost(view)
+                    || sim.is_unannexed_outpost()
                     || sim.view.detail.as_ref().is_some_and(|d| {
                         d.resistance > 0 || (!was_initial_outpost && d.buy_tile_blocker.is_some())
                     })
@@ -5526,7 +5508,7 @@ fn raze_forecast_single_pass(
                                     && let Some(r) =
                                         t.resource.filter(|r| resources::is_strategic(*r))
                                     && !tile_occupied_by_enemy_view(view, &edits, tile)
-                                    && (!sim.is_unannexed_outpost(view)
+                                    && (!sim.is_unannexed_outpost()
                                         || units.iter().any(|&(_, owner, u_pos, military)| {
                                             owner == view.me && military && u_pos == sim.view.pos
                                         }))
@@ -5551,7 +5533,7 @@ fn raze_forecast_single_pass(
                     let mut pre_fusion_techs = known_techs.clone();
                     pre_fusion_techs.remove(&TechId::FusionPower);
                     for sim in sim_cities.values() {
-                        if !sim.is_unannexed_outpost(view) {
+                        if !sim.is_unannexed_outpost() {
                             for tier in resources::SUPPLY_TIERS {
                                 if data::has_building(&sim.buildings, tier)
                                     && resources::fusion_waives(tier)
@@ -5735,7 +5717,7 @@ fn raze_forecast_single_pass(
             let Some(dest) = sim_cities.get(&to) else {
                 continue;
             };
-            if (dest.razing && dest.population <= 1) || dest.is_unannexed_outpost(view) {
+            if (dest.razing && dest.population <= 1) || dest.is_unannexed_outpost() {
                 continue;
             }
             if aircraft_counts.get(&to).copied().unwrap_or(0) >= air_cap {
@@ -5766,7 +5748,7 @@ fn raze_forecast_single_pass(
             if aircraft_city
                 .get(&plane)
                 .and_then(|cid| sim_cities.get(cid))
-                .is_some_and(|sim| sim.is_unannexed_outpost(view))
+                .is_some_and(|sim| sim.is_unannexed_outpost())
             {
                 continue;
             }
@@ -5782,7 +5764,7 @@ fn raze_forecast_single_pass(
             && cand_to != cand_from
             && let Some(dest) = sim_cities.get(&cand_to)
             && !(dest.razing && dest.population <= 1)
-            && !dest.is_unannexed_outpost(view)
+            && !dest.is_unannexed_outpost()
             && aircraft_counts.get(&cand_to).copied().unwrap_or(0) < air_cap
         {
             if let Some(c) = aircraft_counts.get_mut(&cand_from) {
@@ -5818,7 +5800,7 @@ fn raze_forecast_single_pass(
         .iter()
         .filter(|c| {
             c.detail.as_ref().is_some_and(|d| d.resistance == 0)
-                && !sim_cities[&c.id].is_unannexed_outpost(view)
+                && !sim_cities[&c.id].is_unannexed_outpost()
         })
         .map(|c| (c.id, sim_cities[&c.id].population))
         .collect();
@@ -5830,11 +5812,9 @@ fn raze_forecast_single_pass(
     let initial_active_city_pops: Vec<(CityId, i32)> = own_cities
         .iter()
         .filter(|c| {
-            c.detail.as_ref().is_some_and(|d| {
-                d.resistance == 0
-                    && !(view.rule_experiments.outposts()
-                        && d.disposition != CityDisposition::Annexed)
-            })
+            c.detail
+                .as_ref()
+                .is_some_and(|d| d.resistance == 0 && d.disposition == CityDisposition::Annexed)
         })
         .map(|c| (c.id, c.population))
         .collect();
@@ -6095,7 +6075,7 @@ fn raze_forecast_single_pass(
             continue;
         };
         let sim = &sim_cities[&c.id];
-        if d.resistance > 0 || sim.is_unannexed_outpost(view) {
+        if d.resistance > 0 || sim.is_unannexed_outpost() {
             continue;
         }
         let inca_upkeep = economy::inca_city_food_upkeep_for(
@@ -6255,7 +6235,7 @@ fn raze_forecast_single_pass(
                     let d = c.detail.as_ref()?;
                     let sim = &sim_cities[&c.id];
                     if d.resistance > 0
-                        || sim.is_unannexed_outpost(view)
+                        || sim.is_unannexed_outpost()
                         || c.occupation_lock.is_some()
                         || !view.tile(c.pos).is_some_and(|t| t.road != 0)
                     {
@@ -6476,7 +6456,7 @@ fn raze_forecast_single_pass(
                 });
                 if !sim.razing
                     && d.resistance == 0
-                    && !sim.is_unannexed_outpost(view)
+                    && !sim.is_unannexed_outpost()
                     && !(egypt && gate_open)
                 {
                     out.insert(c.id, d.shared_food);
@@ -6514,7 +6494,7 @@ fn raze_forecast_single_pass(
             if view.tiles[i].road == 0
                 || sim.razing
                 || d.resistance > 0
-                || sim.is_unannexed_outpost(view)
+                || sim.is_unannexed_outpost()
             {
                 continue;
             }
@@ -6679,7 +6659,7 @@ fn raze_forecast_single_pass(
         let Some(d) = c.detail.as_ref() else {
             continue;
         };
-        if d.resistance > 0 || sim.is_unannexed_outpost(view) {
+        if d.resistance > 0 || sim.is_unannexed_outpost() {
             continue;
         }
         let y = pre_phase_yields.get(&c.id).copied().unwrap_or(Yields::ZERO);
@@ -6983,7 +6963,7 @@ fn raze_forecast_single_pass(
                             &known_techs,
                             BuildingKind::Factory,
                         );
-                        let factory_online = sim.factory_online(view);
+                        let factory_online = sim.factory_online();
                         supply.complete_item(
                             producing,
                             d.resistance > 0,
@@ -7144,7 +7124,7 @@ fn raze_forecast_single_pass(
     if dest_pre.population != 2
         || city.occupation_lock.is_some()
         || dest_detail.resistance > 0
-        || dest_pre.is_unannexed_outpost(view)
+        || dest_pre.is_unannexed_outpost()
     {
         return finish(RazeForecast::Survives, Some(&pre_phase6_supply));
     }
@@ -7166,7 +7146,7 @@ fn raze_forecast_single_pass(
                 continue;
             };
             let c_pre = &pre_phase6_cities[&c.id];
-            if d.resistance > 0 || c_pre.is_unannexed_outpost(view) {
+            if d.resistance > 0 || c_pre.is_unannexed_outpost() {
                 continue;
             }
             let (min_delta, max_delta) = hidden_tile_yield_bounds(
@@ -7245,7 +7225,7 @@ fn raze_forecast_single_pass(
             continue;
         };
         let c_pre = &pre_phase6_cities[&c.id];
-        if d.resistance > 0 || c.occupation_lock.is_some() || c_pre.is_unannexed_outpost(view) {
+        if d.resistance > 0 || c.occupation_lock.is_some() || c_pre.is_unannexed_outpost() {
             continue;
         }
         let c_egypt = matches!(c_pre.producing, Some(ProductionItem::Building { .. }))

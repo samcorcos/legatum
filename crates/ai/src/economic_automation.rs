@@ -13,8 +13,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
     let d = city.detail.as_ref()?;
     if d.resistance > 0
         || city.occupation_lock.is_some()
-        || (view.rule_experiments.outposts()
-            && d.disposition != legatum_core::CityDisposition::Annexed)
+        || d.disposition != legatum_core::CityDisposition::Annexed
     {
         return None;
     }

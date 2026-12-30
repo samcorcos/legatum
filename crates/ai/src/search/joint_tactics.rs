@@ -756,7 +756,7 @@ impl Arena {
                 && window.holds(c.pos)
                 && let Some(city) = s.cities.get_mut(&c.id)
                 && city.owner == c.owner
-                && city.occupied_from.is_none()
+                && (city.occupied_from).is_none_or(|from| view.team_of(from) == view.team_of(me))
             {
                 city.occupied_from = Some(me);
             }
@@ -13252,8 +13252,11 @@ mod tests {
             "locked enemy archer garrison cannot shoot out in Arena"
         );
 
-        // Non-combatant lock (from Player 2) is NOT imported and Player 2 stays !alive.
-        assert_eq!(arena.state.cities[&foe_city_vs_p2].occupied_from, None);
+        // The legal owner is public, but Player 2 stays !alive, so its lock is not enforced.
+        assert_eq!(
+            arena.state.cities[&foe_city_vs_p2].occupied_from,
+            Some(PlayerId(2))
+        );
         assert!(!arena.state.player(PlayerId(2)).alive);
         assert!(occupation::lock(&arena.state, &arena.state.units[&foe_gar_p2]).is_none());
     }
@@ -13909,12 +13912,12 @@ mod tests {
         let _a3_gar = place_test_unit(&mut st, PlayerId(2), UnitKind::Spearman, off(11, 9));
 
         // 5. Visible P2 city formerly neutral P3's WITH a visible garrison carrying lock `Some(P3)`:
-        //    P3 is on another team -> `CityView.occupation_lock == Some(P2)` -> MUST stay `None`!
+        //    we are at Peace with P3, so taking it sends it home: no lock for us, and P3 stays its owner.
         let third_party_city = place_test_city(&mut st, PlayerId(2), off(14, 9));
         st.cities.get_mut(&third_party_city).unwrap().occupied_from = Some(PlayerId(3));
         let _tp_gar = place_test_unit(&mut st, PlayerId(2), UnitKind::Spearman, off(14, 9));
 
-        // 6. Fogged P2 city formerly P0's -> `!c.visible`, `occupation_lock == None` (redaction) -> MUST stay `None`!
+        // 6. Fogged P2 city formerly P0's -> `!c.visible`, but who owns a known city is public.
         let fogged_lib = place_test_city(&mut st, PlayerId(2), off(20, 6));
         st.cities.get_mut(&fogged_lib).unwrap().occupied_from = Some(PlayerId(0));
 
@@ -13943,10 +13946,7 @@ mod tests {
             vc(ordinary_enemy).visible && vc(ordinary_enemy).occupation_lock == Some(PlayerId(2))
         );
         assert!(vc(a3_city).visible && vc(a3_city).occupation_lock.is_none());
-        assert!(
-            vc(third_party_city).visible
-                && vc(third_party_city).occupation_lock == Some(PlayerId(2))
-        );
+        assert!(vc(third_party_city).visible && vc(third_party_city).occupation_lock.is_none());
         assert!(!vc(fogged_lib).visible && vc(fogged_lib).occupation_lock.is_none());
 
         let theater = Theater {
@@ -13972,12 +13972,14 @@ mod tests {
             "former teammate city imports team-equivalent active arena combatant Some(me)"
         );
         assert_eq!(
-            arena.state.cities[&third_party_city].occupied_from, None,
-            "third-party occupation (`occupation_lock == Some(enemy)`) must stay None"
+            arena.state.cities[&third_party_city].occupied_from,
+            Some(PlayerId(3)),
+            "a third party's city keeps its legal owner"
         );
         assert_eq!(
-            arena.state.cities[&fogged_lib].occupied_from, None,
-            "fogged city with redacted occupation_lock == None must never infer liberation"
+            arena.state.cities[&fogged_lib].occupied_from,
+            Some(PlayerId(0)),
+            "who owns a known city is public, in fog too"
         );
 
         assert!(vc(p3_home).visible && vc(p3_home).occupation_lock.is_none());

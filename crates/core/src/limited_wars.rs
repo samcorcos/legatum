@@ -1,4 +1,4 @@
-//! Limited wars (Beta, `RuleExperiments::limited_wars`, issue 4041): armies occupy, treaties annex.
+//! Limited wars (issue 4041; the rule in every game since issue 4166): armies occupy, treaties annex.
 //!
 //! `City::owner` is the empire whose army holds the city; `City::occupied_from` is its legal owner
 //! while the two differ. An occupied city pays nobody (`provinces::is_unannexed_outpost`), scores
@@ -36,7 +36,7 @@ pub const CONQUEST_TARGET: i32 = 3;
 /// Why a settlement lapses or can't be sent.
 pub const WAR_MOVED_ON: &str = "The war moved on: cities changed hands";
 
-/// The beta's own diplomatic record. Empty (and never saved) in every other game.
+/// What the wars in progress have cost, and recent conquests. Omitted from saves while empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LimitedWars {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -146,22 +146,19 @@ pub struct SettledCity {
     pub to: PlayerId,
 }
 
-#[inline]
-pub fn enabled(state: &GameState) -> bool {
-    state.setup.rule_experiments.limited_wars
-}
-
-/// Whether `city` is held by an army that does not own it.
+/// Whether `city` is held by an army that does not own it. A game with no treaties at all
+/// (`GameSetup::legacy_all_war`, benchmarks only) has nothing to settle: there a city is its
+/// captor's at once.
 #[inline]
 pub fn is_occupied(state: &GameState, city: &City) -> bool {
-    city.occupied_from.is_some() && enabled(state)
+    city.occupied_from.is_some() && state.diplomacy.is_some()
 }
 
-/// The empire `city` belongs to by law (its owner, outside the beta).
+/// The empire `city` belongs to by law.
 #[inline]
 pub fn legal_owner(state: &GameState, city: &City) -> PlayerId {
     city.occupied_from
-        .filter(|_| enabled(state))
+        .filter(|_| state.diplomacy.is_some())
         .unwrap_or(city.owner)
 }
 
@@ -287,9 +284,6 @@ pub fn check_settlement(
     to: TeamId,
     cities: &[CityId],
 ) -> Result<(), String> {
-    if !enabled(state) {
-        return Err("Limited wars are off in this game".into());
-    }
     // Refuse an unknown city exactly as a missing one, so a guessed id tells nothing.
     if cities.iter().any(|id| {
         state
@@ -377,7 +371,7 @@ pub struct Weariness {
 /// `team`'s weariness of its War with `enemy`; `None` at Peace.
 pub fn weariness(state: &GameState, team: TeamId, enemy: TeamId) -> Option<Weariness> {
     let d = state.diplomacy.as_ref()?;
-    let toll = d.limited.toll(team, enemy).filter(|_| enabled(state))?;
+    let toll = d.limited.toll(team, enemy)?;
     Some(weariness_of(state, toll, team, enemy, state.turn))
 }
 
@@ -419,9 +413,6 @@ fn weariness_of(
 
 /// The weariness that sets an empire's bill: its team's highest, over all its Wars.
 pub fn highest_weariness(state: &GameState, player: PlayerId) -> i32 {
-    if !enabled(state) {
-        return 0;
-    }
     let team = state.team_of(player);
     state.diplomacy.as_ref().map_or(0, |d| {
         d.limited
@@ -444,7 +435,7 @@ pub fn gold_cut(state: &GameState, player: PlayerId, gross: i32) -> i32 {
 
 /// `team`'s conquest points still remembered.
 pub fn conquest_points(state: &GameState, team: TeamId) -> i32 {
-    let ledger = state.diplomacy.as_ref().filter(|_| enabled(state));
+    let ledger = state.diplomacy.as_ref();
     ledger.map_or(0, |d| points_in(&d.limited, team, state.turn))
 }
 
@@ -471,7 +462,7 @@ pub(crate) fn conquest_target_in(
     state: &GameState,
     limited: Option<&LimitedWars>,
 ) -> Option<TeamId> {
-    let limited = limited.filter(|_| enabled(state))?;
+    let limited = limited?;
     state
         .teams()
         .into_iter()
@@ -567,7 +558,7 @@ fn add_points(d: &mut DiplomacyState, team: TeamId, turn: u32, points: i32) {
 
 /// `unit` of `owner` falls in battle, and `by` had a part in it: once for each such enemy.
 pub(crate) fn note_loss(state: &mut GameState, unit: UnitId, owner: PlayerId, by: PlayerId) {
-    if !enabled(state) || owner.is_barbarian() || by.is_barbarian() {
+    if owner.is_barbarian() || by.is_barbarian() {
         return;
     }
     let (owner, by) = (state.team_of(owner), state.team_of(by));
@@ -597,7 +588,7 @@ pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
 pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
     let c = &state.cities[&city];
     let (legal, points) = (legal_owner(state, c), 1 + i32::from(c.original_capital));
-    if !enabled(state) || legal.is_barbarian() || by.is_barbarian() {
+    if legal.is_barbarian() || by.is_barbarian() {
         return;
     }
     let (legal, by) = (state.team_of(legal), state.team_of(by));
@@ -719,9 +710,6 @@ fn kept_at_expiry(state: &GameState, d: &DiplomacyState, toll: &WarToll) -> Vec<
 /// move and return cities, and the tolls and countdowns are brought up to date. Returns whether
 /// any city moved.
 pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>) -> bool {
-    if !enabled(state) {
-        return false;
-    }
     let Some(mut d) = state.diplomacy.take() else {
         return false;
     };
@@ -919,7 +907,7 @@ pub(crate) fn answer_by(d: &DiplomacyState, p: &PeaceProposal, turn: u32) -> u32
 
 /// Whether the War between `a` and `b` ends this turn, so a new offer could never be answered.
 pub(crate) fn last_turn(state: &GameState, a: TeamId, b: TeamId) -> bool {
-    let d = state.diplomacy.as_ref().filter(|_| enabled(state));
+    let d = state.diplomacy.as_ref();
     d.and_then(|d| d.limited.toll(a, b)).is_some_and(|t| {
         !waits(state, t)
             && t.countdown
@@ -936,7 +924,7 @@ pub fn counting_down(d: &DiplomacyState, a: TeamId, b: TeamId) -> bool {
     d.limited.toll(a, b).is_some_and(|t| t.countdown.is_some())
 }
 
-/// The beta's public facts, and what each of the viewer's Wars could be settled for.
+/// The public facts, and what each of the viewer's Wars could be settled for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LimitedWarsView {
     /// Every team with remembered conquests, the most first.
@@ -1021,7 +1009,7 @@ fn joiners(state: &GameState, d: &DiplomacyState, viewer: TeamId, target: TeamId
 }
 
 pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
-    let d = state.diplomacy.as_ref().filter(|_| enabled(state))?;
+    let d = state.diplomacy.as_ref()?;
     let team = state.team_of(me);
     let mut conquests: Vec<ConquestView> = state
         .teams()

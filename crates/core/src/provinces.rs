@@ -123,9 +123,6 @@ pub fn is_unannexed_outpost(state: &GameState, city: &City) -> bool {
 
 /// Whether `pos` lies inside an own unannexed (`Pending` or `Occupied`) outpost or its territory.
 pub fn in_unannexed_outpost_territory(state: &GameState, player: PlayerId, pos: Hex) -> bool {
-    if !enabled(state) && !crate::limited_wars::enabled(state) {
-        return false;
-    }
     if state
         .city_at(pos)
         .is_some_and(|c| c.owner == player && is_unannexed_outpost(state, c))
@@ -157,20 +154,13 @@ pub fn city_garrisoned(state: &GameState, city: &City) -> bool {
 /// Pure outpost deposit-suppression predicate shared by [`deposit_suppressed_by_occupation`]
 /// and client-side forecasts (`crates/client/src/plan.rs`).
 #[inline]
-pub fn outpost_deposits_suppressed(
-    provinces_enabled: bool,
-    disposition: CityDisposition,
-    garrisoned: bool,
-) -> bool {
-    provinces_enabled && disposition != CityDisposition::Annexed && !garrisoned
+pub fn outpost_deposits_suppressed(disposition: CityDisposition, garrisoned: bool) -> bool {
+    disposition != CityDisposition::Annexed && !garrisoned
 }
 
 /// Whether a tile belonging to `tile_city` has its strategic deposit supply suppressed because
 /// its owning city is an ungarrisoned `Occupied` or `Pending` outpost.
 pub fn deposit_suppressed_by_occupation(state: &GameState, tile_city: Option<CityId>) -> bool {
-    if !enabled(state) && !crate::limited_wars::enabled(state) {
-        return false;
-    }
     let Some(city) = tile_city.and_then(|cid| state.cities.get(&cid)) else {
         return false;
     };
@@ -181,7 +171,7 @@ pub fn deposit_suppressed_by_occupation(state: &GameState, tile_city: Option<Cit
     if city.disposition == CityDisposition::Annexed {
         return false;
     }
-    outpost_deposits_suppressed(true, city.disposition, city_garrisoned(state, city))
+    outpost_deposits_suppressed(city.disposition, city_garrisoned(state, city))
 }
 
 /// Whether `city`'s Roadworks / Tambos actively project road links. An `Occupied` or `Pending`
