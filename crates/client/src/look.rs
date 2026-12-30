@@ -22,6 +22,7 @@ use crate::unit_facts::{ClassRule, StatTile, unit_facts};
 use crate::unit_orders::{may_shoot, shot_at};
 use legatum_core::diplomacy::{RelationState, possessive_of};
 use legatum_core::experiments::FactionRule;
+use legatum_core::industry::SupplyKind;
 use legatum_core::landmarks::Landmark;
 use legatum_core::resources::{self, Resource, ResourceClass};
 use legatum_core::view::{CityView, GoalCityView, PlayerView, TileView, UnitView};
@@ -324,7 +325,7 @@ pub fn resource_benefit_lines(view: &PlayerView, r: Resource) -> Vec<String> {
     if strategic {
         let each = supply_per_deposit(me);
         lines.push(format!(
-            "Supplies {each} {} inside your borders, {} with {}",
+            "+{each} {} a turn inside your borders, +{} with {}",
             resources::name(r),
             each + supply_per_mine(me),
             a_works(r)
@@ -357,7 +358,11 @@ fn resource_status(view: &PlayerView, hex: Hex, tile: &TileView, r: Resource) ->
     if let Some(built) = tile.improvement.filter(|i| i.kind == kind) {
         let name = improvements::name(built.kind, built.upgraded);
         return Some(if built.pillaged {
-            let supply = if strategic { " or improved supply" } else { "" };
+            let supply = if strategic {
+                " and less of it each turn"
+            } else {
+                ""
+            };
             line(
                 Tone::Bad,
                 format!(
@@ -390,9 +395,11 @@ fn resource_status(view: &PlayerView, hex: Hex, tile: &TileView, r: Resource) ->
             return Some(line(Tone::Plain, format!("In {whose} territory")));
         }
         let people = empire.split(" · ").next().unwrap_or(&empire).to_string();
-        let lacked = view.supply.iter().any(|s| {
-            s.resource == r && s.revealed && (s.supplied.total == 0 || !s.idle.is_empty())
-        });
+        let kind = SupplyKind::from_resource(r);
+        let lacked = view
+            .stockpiles
+            .iter()
+            .any(|s| Some(s.kind) == kind && s.revealed && s.held == 0 && s.income.total <= 0);
         let need = if lacked {
             format!(
                 " You have no {} yet: take it or find another.",
@@ -631,7 +638,7 @@ fn owned_unit_name(view: &PlayerView, u: &UnitView) -> String {
 fn unit_row(view: &PlayerView, u: &UnitView) -> Occupant {
     let what = owned_unit_name(view, u);
     let mut detail = format!("{} health", u.hp);
-    // The figure its own card shows: rank and missing supply counted.
+    // The figure its own card shows: rank counted.
     let facts = unit_facts(view, u);
     if let Some(strength) = facts.tiles.iter().find(|t| t.key == "strength") {
         detail += &format!(" · strength {}", strength.value);
@@ -808,7 +815,7 @@ pub fn tile_look(view: &PlayerView, hex: Hex, preview: bool) -> Option<TileLook>
     let supply = tile
         .resource
         .filter(|r| resources::is_strategic(*r))
-        .map(|r| format!(" and gives no {} supply", resources::name(r)))
+        .map(|r| format!(" and brings in no {}", resources::name(r)))
         .unwrap_or_default();
     let barbarian = units.iter().any(|u| u.owner.is_barbarian());
     if tile.owner.is_some() && city.is_none() && (camp.is_some() || barbarian) {

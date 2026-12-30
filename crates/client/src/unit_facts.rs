@@ -29,7 +29,7 @@ pub struct StatTile {
     pub value: String,
     pub word: String,
     pub tip: String,
-    /// Shown in red: strength short of supply, a badly hurt unit.
+    /// Shown in red: a badly hurt unit.
     pub bad: bool,
     /// Empty when the figure has one source.
     pub parts: Vec<YieldPart>,
@@ -104,35 +104,20 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
     let mut tiles = Vec::new();
     let bonus = strength_bonus(unit.strength, level);
     let full = unit.strength + bonus;
-    let short = match (
-        unit.unsupplied.map(legatum_core::resources::name),
-        unit.unsupplied_steel,
-    ) {
-        (Some(r), true) => Some(format!("{r} and Steel")),
-        (Some(r), false) => Some(r.to_string()),
-        (None, true) => Some("Steel".to_string()),
-        (None, false) => None,
-    };
-    let lost = short.as_ref().and(unit.unsupplied_loss).unwrap_or(0);
     if unit.military && full > 0 {
-        let strength = full - lost;
-        let mut tip = format!("Strength {strength} in attack and defence");
+        let mut tip = format!("Strength {full} in attack and defence");
         if level > 0 {
             tip += &format!(": +{bonus} from level {level}");
         }
         tip.push('.');
-        let mut more = vec![(format!("Level {level}"), bonus)];
-        if let Some(short) = short.as_deref().filter(|_| lost > 0) {
-            tip += &format!(" Short of {short}: {full} once supplied.");
-            more.push((format!("Short of {short}"), -lost));
-        }
+        let more = [(format!("Level {level}"), bonus)];
         tiles.push(StatTile {
             key: "strength",
             icon: "fortify",
-            value: strength.to_string(),
+            value: full.to_string(),
             word: "strength".into(),
             tip,
-            bad: lost > 0,
+            bad: false,
             parts: sourced(unit.strength, &more),
         });
     }
@@ -473,23 +458,16 @@ mod tests {
     }
 
     #[test]
-    fn strength_names_its_level_and_its_missing_supply() {
+    fn strength_names_its_level() {
         let (view, mut u) = spearman();
         assert!(tile(&unit_facts(&view, &u), "strength").parts.is_empty());
         u.level = 1;
-        u.unsupplied = Some(legatum_core::Resource::Iron);
-        u.unsupplied_loss = Some(5);
         let bonus = strength_bonus(u.strength, 1);
         let t = tile(&unit_facts(&view, &u), "strength");
-        assert!(t.bad);
-        assert_eq!(t.value, (u.strength + bonus - 5).to_string());
+        assert_eq!(t.value, (u.strength + bonus).to_string());
         assert_eq!(
             t.parts,
-            [
-                part("Spearman", u.strength),
-                part("Level 1", bonus),
-                part("Short of Iron", -5)
-            ]
+            [part("Spearman", u.strength), part("Level 1", bonus)]
         );
     }
 
@@ -579,45 +557,6 @@ mod tests {
         assert_eq!(
             tile(&unit_facts(&view, &u), "sight").tip,
             "Sees 4 tiles, counting 2 for the Mountain."
-        );
-    }
-
-    #[test]
-    fn steel_only_and_combined_shortage_apply_one_penalty_and_name_steel() {
-        let (view, mut u) = spearman();
-        u.kind = UnitKind::EarlyTank;
-        u.strength = 52;
-        u.unsupplied = None;
-        u.unsupplied_steel = true;
-        u.unsupplied_loss = Some(13);
-
-        let steel_only = unit_facts(&view, &u);
-        let st = tile(&steel_only, "strength");
-        assert_eq!(st.value, "39");
-        assert!(st.bad);
-        assert_eq!(
-            st.tip,
-            "Strength 39 in attack and defence. Short of Steel: 52 once supplied."
-        );
-        assert!(
-            st.parts
-                .iter()
-                .any(|p| p.label == "Short of Steel" && p.amount == -13)
-        );
-
-        u.unsupplied = Some(legatum_core::resources::Resource::Oil);
-        let combined = unit_facts(&view, &u);
-        let ct = tile(&combined, "strength");
-        assert_eq!(ct.value, "39");
-        assert!(ct.bad);
-        assert_eq!(
-            ct.tip,
-            "Strength 39 in attack and defence. Short of Oil and Steel: 52 once supplied."
-        );
-        assert!(
-            ct.parts
-                .iter()
-                .any(|p| p.label == "Short of Oil and Steel" && p.amount == -13)
         );
     }
 

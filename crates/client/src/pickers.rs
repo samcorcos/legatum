@@ -161,7 +161,7 @@ fn site(
     let (off, value, note) = if let Some(i) = &o.improvement {
         let gain = nile_yields(view, faction, i.gain);
         let verb = if i.repair { "Repair: adds" } else { "Adds" };
-        // A strategic resource's improvement also supplies it, even where it yields nothing (Egypt).
+        // A strategic resource's improvement also brings in more of it, even where it yields nothing (Egypt).
         let supply = i
             .resource
             .filter(|r| legatum_core::resources::is_strategic(*r))
@@ -174,7 +174,7 @@ fn site(
                     &techs,
                     r,
                 );
-                format!("{n} {} supply", legatum_core::resources::name(r))
+                format!("+{n} {} a turn", legatum_core::resources::name(r))
             });
         let adds = match supply {
             Some(supply) if total(gain) == 0 => supply,

@@ -176,7 +176,7 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
 /// turn, and the game goes on without you.
 #[test]
 fn your_fall_fires_when_the_game_goes_on_without_you() {
-    let mut setup = legatum_core::GameSetup::standard(3, [Faction::Egypt, Faction::Mongols]);
+    let mut setup = legatum_core::GameSetup::standard(2, [Faction::Egypt, Faction::Mongols]);
     setup.players.truncate(3);
     setup.width = 24;
     setup.height = 16;

@@ -1156,7 +1156,7 @@ pub fn tech_card_effect_list(
                 Other,
             ),
             (
-                "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+                "Stealth aircraft use Silicon instead of Oil",
                 Other,
             ),
             ("Hangars hold 3 aircraft", Other),

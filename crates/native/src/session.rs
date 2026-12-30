@@ -19,7 +19,7 @@ use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
 };
 use legatum_client::cycle::{CycleEntry, next_in_cycle};
-/// The supply coins and each supply's page (`crates/native/src/supply.rs`).
+/// The stockpile coins and each stockpile's page (`crates/native/src/supply.rs`).
 #[path = "supply.rs"]
 pub mod supply;
 #[path = "unit_orders.rs"]
@@ -562,7 +562,7 @@ pub struct Snapshot {
     pub feel: Option<&'static str>,
     /// What the music is for: War or Peace, your people, your era.
     pub music: legatum_client::music::MusicChoice,
-    /// The supply coins and the open supply's page (`supply.rs`).
+    /// The stockpile coins and the open stockpile's page (`supply.rs`).
     pub supply: supply::SupplySnapshot,
     /// What a tap or a long press on the map shows of a place that is not yours to order (`look.rs`).
     pub look: look::LookSnapshot,
@@ -665,7 +665,7 @@ pub struct Preview {
 
 /// A local game played on the native screens.
 pub struct ClientSession {
-    /// The supply whose page is open (`supply.rs`).
+    /// The stockpile whose page is open (`supply.rs`).
     supply: supply::SupplyUi,
     /// The last order, while it can be undone (`turn_list.rs`).
     turn_list: turn_list::TurnListUi,
@@ -2324,7 +2324,7 @@ impl ClientSession {
         (q.acceptable && !q.no_answer && !q.unavailable).then_some(q.gold)
     }
 
-    /// The AI `ai`'s answer to an offer of `kind` with these Gold a turn and leases (asked once per terms a turn).
+    /// The AI `ai`'s answer to an offer of `kind` with these Gold a turn and resources (asked once per terms a turn).
     fn deal_quote(
         &self,
         ai: PlayerId,

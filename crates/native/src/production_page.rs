@@ -14,6 +14,7 @@ use legatum_client::pickers::{PickerRow, item_name, production_rows, site_of};
 use legatum_client::plan::{Plan, effective_production, queue_after_build, wonder_elsewhere};
 use legatum_client::purchase::city_automated;
 use legatum_client::report::with_the;
+use legatum_client::stock::short_reason;
 use legatum_core::data::{
     MAX_WALL_UPGRADES, WALL_UPGRADE_BONUS_PERCENT, available_to_faction, building_family,
     building_name_for, has_unlimited_air_range, is_aircraft, is_great_work_item, unit_class,
@@ -58,7 +59,7 @@ pub enum BuildState {
     /// The city is making it.
     Active,
     Ready,
-    /// Short of supply, or Walls under attack: it can wait in the queue, not start.
+    /// Short of materials, or Walls under attack: it can wait in the queue, not start.
     Waiting,
     /// Something is missing first; the row says what.
     Later,
@@ -101,7 +102,7 @@ pub struct BuildNow {
     pub head: &'static str,
     /// "To +20% health": what a Walls upgrade brings the Walls to, when the queue holds more of them.
     pub level: Option<String>,
-    /// "3 turns · done turn 12", "Needs Iron".
+    /// "3 turns · done turn 12", "Needs 10 Iron".
     pub line: String,
     /// Progress, in the yield `art.price` names.
     pub stored: i32,
@@ -121,7 +122,7 @@ pub struct QueuedBuild {
     pub index: usize,
     pub item: ProductionItem,
     pub name: String,
-    /// "Done turn 24", "Needs Iron".
+    /// "Done turn 24", "Needs 10 Iron".
     pub note: String,
     /// It can't be built any more, and blocks every other change until it is out.
     pub stale: bool,
@@ -461,10 +462,10 @@ impl<'a> Ctx<'a> {
     fn wait_reason(&self, at: usize) -> String {
         let item = &self.queue[at];
         match self.option(item) {
-            Some(o) if o.resource_blocker.is_some() => o.supply_need.map_or_else(
-                || "Short of supply".into(),
-                |r| format!("Needs {}", legatum_core::resources::name(r)),
-            ),
+            Some(ProductionOption {
+                resource_blocker: Some(why),
+                ..
+            }) => short_reason(why).into(),
             None => {
                 let listed = self.d.unavailable.iter().find(|u| u.item == *item);
                 let why = listed.map_or("It can’t be built here", |u| &u.reason);

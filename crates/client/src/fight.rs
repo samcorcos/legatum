@@ -254,8 +254,6 @@ fn term_icon(label: &str, value: i32) -> &'static str {
         "mark-move"
     } else if has(&["level", "rank", "veteran", "promot", "elite"]) {
         "effect-insight"
-    } else if has(&["supply", "unsupplied"]) {
-        "ui-alert"
     } else if value < 0 {
         "ui-trend-down"
     } else {

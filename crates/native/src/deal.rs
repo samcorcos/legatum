@@ -13,6 +13,7 @@ use legatum_core::diplomacy::{
     TreatyKind,
 };
 use legatum_core::resources::Resource;
+use legatum_core::stockpile::COST;
 use legatum_core::view::PlayerView;
 use legatum_core::{Faction, Order, PlayerId, TeamId};
 use serde::Serialize;
@@ -120,7 +121,7 @@ pub struct KindChip {
 pub struct Term {
     /// "gold", "gpt", "food", or the resource ("Iron").
     pub key: String,
-    /// "Gold", "Gold a turn" (its forecast says for how long), "Iron, 30 turns".
+    /// "Gold", "Gold a turn" (its forecast says for how long), "Iron".
     pub unit: String,
     pub value: i32,
     pub max: i32,
@@ -204,11 +205,11 @@ fn definition(kind: TreatyKind) -> String {
         ),
         TreatyKind::Alliance => "Allies defend each other at once, and each ally chooses whether to join the other\u{2019}s wars. They share sight and can cross each other\u{2019}s borders.".into(),
         TreatyKind::OpenBorders => "Your units may enter each other\u{2019}s land. Either side can close the borders for free.".into(),
-        TreatyKind::Trade => "Trade needs a road. Exchange Gold now, or trade Gold, Food or strategic resources for 30 turns.".into(),
+        TreatyKind::Trade => "Trade needs a road. Give Gold or strategic resources at once, or Gold or Food for 30 turns.".into(),
     }
 }
 
-/// Asks the AI that answers for its price: the AI, the agreement, the Gold a turn and the leases on the table.
+/// Asks the AI that answers for its price: the AI, the agreement, the Gold a turn and the resources on the table.
 pub type AskPrice<'a> =
     dyn FnMut(PlayerId, TreatyKind, i32, i32, &[ResourceTerm]) -> Option<DealQuote> + 'a;
 
@@ -501,7 +502,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
     }
 }
 
-/// The forecasts under the terms: the Gold, the Gold a turn, and one per lease in the draft's order.
+/// The forecasts under the terms: the Gold, the Gold a turn, and one per resource in the draft's order.
 struct Forecasts {
     gold: Option<Forecast>,
     gpt: Option<Forecast>,
@@ -527,7 +528,6 @@ fn sides(
     gold_both: bool,
     forecasts: &Forecasts,
 ) -> (Side, Side) {
-    let lease = legatum_client::deals::RESOURCE_DEAL_TURNS;
     let free = free_gold(view, rest);
     let free_gpt = deals::free_gpt(view, rest);
     let revealed = deals::mutually_revealed_resources(view, d.team, &d.resources);
@@ -589,7 +589,7 @@ fn sides(
             let n = t.amount * sign;
             terms.push(Term {
                 key: deals::resource_name(t.resource),
-                unit: format!("{}, {lease} turns", deals::resource_name(t.resource)),
+                unit: deals::resource_name(t.resource),
                 value: n,
                 max: n.max(spare).max(1),
                 step: 1,
@@ -636,7 +636,7 @@ fn sides(
                 add.push(AddChip {
                     key: deals::resource_name(*r),
                     label: format!("+ {} ({spare} spare)", deals::resource_name(*r)),
-                    start: 1,
+                    start: spare.min(COST),
                 });
             }
         }

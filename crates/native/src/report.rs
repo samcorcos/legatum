@@ -437,8 +437,6 @@ mod tests {
                 { "type": "TechResearched", "player": 0, "tech": "Masonry" },
                 { "type": "TechResearched", "player": 1, "tech": "Masonry" },
                 { "type": "UnitMoved", "unit": 1, "owner": 0, "from": { "q": 1, "r": 1 }, "to": { "q": 2, "r": 1 } },
-                { "type": "SupplyShortage", "player": 0, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
-                { "type": "SupplyShortage", "player": 1, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
                 { "type": "CityFounded", "city": 900, "owner": 1, "name": "Turin", "at": { "q": 1, "r": 1 } },
                 { "type": "EraEntered", "player": 1, "era": 2, "first": false },
                 { "type": "UnitSpecialized", "unit": 7, "owner": 0, "unit_kind": "Spearman", "perk": "Shock", "at": { "q": 1, "r": 1 } },
@@ -450,14 +448,13 @@ mod tests {
         let counts: Vec<(&str, usize)> = got.iter().map(|(t, rows)| (*t, rows.len())).collect();
         assert_eq!(
             counts,
-            [("War", 1), ("Your empire", 3), ("The world", 1)],
+            [("War", 1), ("Your empire", 2), ("The world", 1)],
             "{got:?}"
         );
         assert!(
             got[1].1.iter().any(|l| l.contains("specialized in Shock")),
             "{got:?}"
         );
-        assert!(got[1].1[0].contains("Iron"), "the shortage leads: {got:?}");
         assert!(
             got[1]
                 .1
@@ -524,11 +521,7 @@ mod tests {
             ),
         ];
         for (event, words) in news {
-            let mut events = vec![json!({ "type": "WarDeclared", "relation": relation }); 6];
-            events.extend(vec![
-                json!({ "type": "SupplyShortage", "player": 0, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 });
-                6
-            ]);
+            let mut events = vec![json!({ "type": "WarDeclared", "relation": relation }); 12];
             events.push(event);
             let r = told(|_| {}, json!(events));
             assert_eq!(r.sections[0].title, "Victory race");
@@ -890,13 +883,17 @@ mod tests {
 
     /// A long line's row is its first sentence; the rest is kept for under it, and never in the summary.
     #[test]
-    fn a_row_is_one_sentence_and_a_shortage_beats_a_citys_own_shot() {
+    fn a_row_is_one_sentence_and_fallen_walls_beat_a_citys_own_shot() {
         let strength = json!({ "total": 10, "parts": [] });
         let r = told(
             |view| {
                 let me = view.me;
                 let c = view.cities.iter_mut().find(|c| c.owner == me).unwrap();
                 c.id = legatum_core::CityId(900);
+                let mut walled = c.clone();
+                walled.id = legatum_core::CityId(901);
+                walled.name = "Saint-Maurice-d'Agaune".into();
+                view.cities.push(walled);
             },
             json!([
                 { "type": "Battle", "attacker": { "city": 900 }, "attacker_owner": 0,
@@ -904,21 +901,23 @@ mod tests {
                     "at": { "q": 1, "r": 1 }, "attacker_strength": strength, "defender_strength": strength,
                     "damage_to_attacker": 0, "damage_to_defender": 50, "attacker_roll": 100, "defender_roll": 100,
                     "attacker_hp_after": 200, "defender_hp_after": 50, "ranged": true, "meeting": false },
-                { "type": "SupplyShortage", "player": 0, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
+                { "type": "WallsBreached", "city": 901, "owner": 0, "by": 1 },
             ]),
         );
         let row = r
             .sections
             .iter()
             .flat_map(|s| &s.rows)
-            .find(|r| r.text.contains("Iron"));
+            .find(|r| r.text.contains("Walls fell"));
         let row = row.unwrap();
         assert!(
             row.text.ends_with('.') && !row.text.contains(". "),
             "{row:?}"
         );
         assert!(
-            row.more.as_ref().is_some_and(|m| m.contains("Iron")),
+            row.more
+                .as_ref()
+                .is_some_and(|m| m.contains("Build Walls again")),
             "{row:?}"
         );
         let shown = summary(&r, 4);

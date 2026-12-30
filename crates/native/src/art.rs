@@ -374,9 +374,6 @@ fn card_words(label: &str, faction: Faction) -> String {
         "Every city claims its best available ring-2 tile" => {
             "Each city claims its best tile 2 tiles out"
         }
-        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil" => {
-            "Stealth aircraft use Silicon instead of Oil"
-        }
         other => other,
     }
     .into()

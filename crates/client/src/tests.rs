@@ -80,6 +80,13 @@ pub(crate) fn terrain(s: &mut GameState, h: Hex, t: Terrain) {
     s.map.get_mut(h).unwrap().terrain = t;
 }
 
+/// Put `amount` of each kind in `owner`'s stockpiles.
+pub(crate) fn stock(s: &mut GameState, owner: u8, held: &[(industry::SupplyKind, i32)]) {
+    s.player_mut(PlayerId(owner))
+        .stock
+        .extend(held.iter().copied());
+}
+
 fn road(s: &mut GameState, h: Hex) {
     s.map.get_mut(h).unwrap().road = legatum_core::roads::NODE;
     s.map.roaded = true;
@@ -1024,12 +1031,12 @@ fn a_build_that_takes_a_tile_is_one_row_with_its_tiles() {
     assert_eq!(suggested(&s), kept);
 }
 
-/// A Mine on Iron says the supply it adds, also for Egypt, whose tiles give no Production.
+/// A Mine on Iron says how much more Iron it brings in, also for Egypt, whose tiles give no Production.
 #[test]
-fn a_mine_on_iron_says_the_supply_it_adds() {
+fn a_mine_on_iron_says_how_much_more_it_brings_in() {
     for (faction, note) in [
-        (Faction::Egypt, "Adds 1 Iron supply"),
-        (Faction::Sparta, "Adds 2 Production · 1 Iron supply"),
+        (Faction::Egypt, "Adds +1 Iron a turn"),
+        (Faction::Sparta, "Adds 2 Production · +1 Iron a turn"),
     ] {
         let mut s = game_with(&[0], &[faction], RelationState::War);
         let c = city(&mut s, 0, hex(4, 4));
@@ -1338,11 +1345,7 @@ fn land_of_an_empire_not_met_never_names_it() {
         let blocker = crate::founding::FoundBlocker::Site {
             blocker: SiteBlocker::Foreign(PlayerId(1)),
         };
-        let iron = legatum_core::resources::Resource::Iron;
-        (
-            crate::founding::found_blocker_text(view, &blocker, true),
-            crate::supply::deposit_holders(view, iron).empires,
-        )
+        crate::founding::found_blocker_text(view, &blocker, true)
     };
     view.royal_tombs = vec![legatum_core::view::GoalCityView {
         of: PlayerId(1),
@@ -1357,14 +1360,10 @@ fn land_of_an_empire_not_met_never_names_it() {
     };
     let all: Vec<TeamId> = view.players.iter().map(|p| p.team).collect();
     view.diplomacy.met = all;
-    let (land, iron) = said(&view);
-    assert_eq!(land, "This tile belongs to Rome");
-    assert!(iron.contains(&"Rome".into()) && iron.contains(&"Sparta".into()));
+    assert_eq!(said(&view), "This tile belongs to Rome");
     assert!(tomb(&view).contains("Rome's Royal Tomb."));
     view.diplomacy.met = vec![view.team];
-    let (land, iron) = said(&view);
-    assert_eq!(land, "This tile belongs to an unknown empire");
-    assert_eq!(iron, ["an unknown empire"]);
+    assert_eq!(said(&view), "This tile belongs to an unknown empire");
     let look = tomb(&view);
     assert!(look.contains("An unknown empire's Royal Tomb."));
     assert!(!look.contains("Rome") && !look.contains("Sparta"), "{look}");
