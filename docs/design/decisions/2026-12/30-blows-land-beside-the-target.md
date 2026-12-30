@@ -12,7 +12,9 @@ time, so a blow shared the round of the march before it, or of the departure aft
 - The time comes from quiet moments, not from a longer turn. The march sets off while others still shoot, and during the 0.4 s in which the
   camera travels to the fight. A unit never marches before a shot at it, or at a hex it crosses, has landed. Nothing lands before the
   camera arrives, but a shot may leave up to 180 ms earlier.
-- On the 3D map the march to such a fight runs at 433 ms a hex. Ordinary marches keep 500 ms. 433 is the limit for making a fight fit: 360 ms was
+- On the 3D map the march to such a fight runs at 433 ms a hex, and so does anyone else who marches in that same fight, because a fight has one clock.
+  In the recorded turns that is 43 of the player's 188 fights: 128 hexes on the way to a blow or into the emptied hex, and 12 others. Ordinary marches,
+  fights between other empires and a unit that only leaves a fight keep 500 ms. 433 is the limit for making a fight fit: 360 ms was
   found too fast in play. A fight long enough to run at 400 ms already keeps that.
 - If a fight still does not fit, it keeps the older timing. The player's own fights come first: only they have the camera's time to use.
 

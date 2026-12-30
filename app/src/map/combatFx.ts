@@ -297,14 +297,14 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
 /** The events a fight is made of; everything else (moves aside) is only looked up. */
 const FOUGHT = new Set<Event['type']>(['Battle', 'UnitDestroyed', 'CityCaptured', 'CityLiberated', 'CityRazed', 'CityLooted']);
 
-interface Rounds { steps: { unit: number; from: Hex; to: Hex; round: number }[]; battles: Map<number, number>; fought: Set<string>; late: boolean }
+interface Rounds { steps: { unit: number; from: Hex; to: Hex; round: number }[]; battles: Map<number, number>; fought: Set<string>; late: boolean; after: boolean }
 /**
  * Movement rounds: every unit takes at most one step per round, so a unit stepping again opens the next one. The engine settles
  * the fights of a step before its moves. With `ordered`, a blow opens a round of its own if either side has just moved, and so does
- * the step of a unit that has just been struck (`late`).
+ * the step of a unit that has just been struck (`late`). `after`: at least one such blow follows a march.
  */
 function roundsOf(events: Event[], ordered: boolean): Rounds {
-  const out: Rounds = { steps: [], battles: new Map(), fought: new Set(), late: false };
+  const out: Rounds = { steps: [], battles: new Map(), fought: new Set(), late: false, after: false };
   let round = 0;
   let moved = new Set<number | null>();
   let struck = new Set<number>();
@@ -317,7 +317,7 @@ function roundsOf(events: Event[], ordered: boolean): Rounds {
       out.steps.push({ unit: e.unit, from: e.from, to: e.to, round });
     } else if (e.type === 'Battle' && !e.ranged && !isInterception(e)) {
       const attacker = attackerUnit(e.attacker);
-      if (ordered && (moved.has(attacker) || e.defender.kind === 'Unit' && moved.has(e.defender.unit))) { next(); out.late = true; }
+      if (ordered && (moved.has(attacker) || e.defender.kind === 'Unit' && moved.has(e.defender.unit))) { next(); out.late = out.after = true; }
       if (e.defender.kind === 'Unit' && !e.meeting) struck.add(e.defender.unit);
       out.battles.set(i, round);
       out.fought.add(`${attacker},${round}`);
@@ -675,9 +675,11 @@ const LOOSED_MS = 180;
  */
 function fightPlan(events: Event[], before: PlayerView | null, after: PlayerView, pace: Pace, spare: number): { plan: CombatPlan; lead: number; short: CombatPlan } {
   const short = planFor(events, before, after, pace);
-  if (!roundsOf(events, true).late) return { plan: short, lead: spare, short };
-  // Ordinary marches share the clock where there is no spare time, and keep their pace.
-  const ms = spare && pace.solid ? Math.min(APPROACH_MS, short.stepMs) : short.stepMs, own = { ...pace, step: ms, least: ms };
+  const { late, after: approach } = roundsOf(events, true);
+  if (!late) return { plan: short, lead: spare, short };
+  // Only an approach is quicker, and with it everyone in that fight, who share its clock. Where there is no spare time, or a unit only
+  // leaves, the pace stays.
+  const ms = spare && pace.solid && approach ? Math.min(APPROACH_MS, short.stepMs) : short.stepMs, own = { ...pace, step: ms, least: ms };
   let plan = planFor(events, before, after, own, true);
   // In a queue a march, such as that of a unit leaving, may go on until the fight's last figure has been seen.
   const marched = Math.max(movesEnd(short), spare ? Math.max(decisiveMs(short), figuresMs(short)) : 0);

@@ -69,6 +69,22 @@ describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)
     for (const [sort, n] of Object.entries(seen)) expect(n, sort).toBeGreaterThan(4);
   });
 
+  it('marches quicker only in your own fights that someone marches to, at 433 ms a hex on the 3D map', () => {
+    let quicker = 0;
+    for (const { t, me, plan } of plans) {
+      // 3D: 500 ms a hex, and 400 for a long march. 2D is never slower than its 280, nor quicker for a fight's sake.
+      const usual = (p: CombatPlan) => (pace.solid ? p.stepMs === 400 || p.stepMs === 500 : p.stepMs <= 280);
+      expect(usual(plan.queue?.background ?? plan), `turn ${t.turn} for ${me}`).toBe(true);
+      for (const { plan: p } of plan.queue?.beats ?? []) {
+        if (usual(p)) continue;
+        quicker++;
+        expect(p.stepMs).toBe(433);
+        expect(p.clashes.some((c) => [c.attacker, c.defender].some((id) => id != null && p.moves.get(id)?.some((s) => s.t1 < c.t))), `turn ${t.turn} for ${me}`).toBe(true);
+      }
+    }
+    expect(quicker).toBe(pace.solid ? 43 : 0);
+  });
+
   it('keeps the old times for the fights between other empires that would take longer', () => {
     let early = 0, all = 0;
     for (const { events, plan } of plans) { const p = plan.queue?.background ?? plan; all += p.clashes.length; early += p.clashes.filter((c) => !beside(p, c, events)).length; }
