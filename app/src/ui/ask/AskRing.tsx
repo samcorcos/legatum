@@ -17,9 +17,7 @@ export function AskRing() {
     let frame = 0;
     const look = () => {
       const el = targetElement(target);
-      // The phone groups builds under “All”: open that list, never a build.
-      if (el?.hasAttribute('data-advisor-unfold')) el.click();
-      else if (el) {
+      if (el) {
         el.scrollIntoView?.({ block: 'center', inline: 'center' });
         el.focus({ preventScroll: true });
         setHost(el.closest('dialog[open]') ?? document.body);

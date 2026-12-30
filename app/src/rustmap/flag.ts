@@ -1,4 +1,4 @@
-// The dev flag for the map drawn by the Rust renderer (crates/render in WebAssembly; plans/native-client.md, Phase 3).
+// The dev flag for the map drawn by the Rust renderer (crates/render in WebAssembly; plans/map-surface.md).
 // `?rustmap=1` draws with WebGPU, or WebGL2 where there is none; `?rustmap=webgl2` leaves WebGPU out.
 type RustMapFlag = 'auto' | 'webgl2' | null;
 

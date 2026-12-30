@@ -18,7 +18,7 @@ describe('desktop-native boundary', () => {
       const text = readFileSync(f, 'utf8'), name = relative(SRC, f);
       if (f.endsWith('.css')) { if (/@media[^{]*(max|min)-(width|height)/.test(text)) bad.push(`${name}: window-size media query`); continue; }
       if (name === 'desktop/legacy.tsx') continue;
-      for (const m of text.matchAll(/from '((?:\.\.\/)+)(ui|screens|celebrate|mobile)\/([\w./]+)'/g))
+      for (const m of text.matchAll(/from '((?:\.\.\/)+)(ui|screens|celebrate)\/([\w./]+)'/g))
         if (m[2] !== 'ui' || !SHARED_UI.has(m[3]!)) bad.push(`${name}: imports ${m[2]}/${m[3]}`);
     }
     expect(bad).toEqual([]);

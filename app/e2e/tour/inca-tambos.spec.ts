@@ -1,7 +1,6 @@
 // Screen tour, Inca Tambos and Grand Canal build cards (the Grand Canal's Gold is Food for the Inca): the Inca have no Gold, so the card says +1 Food and the Tambos range, and
 // its More text describes only the Tambos. Run alone with `npx playwright test e2e/tour/inca-tambos`.
 // Shots land in test-results/screen-tour/<size>/inca-tambos/.
-import { devices } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { endPlanning } from '../turnActions';
 import { fromOffset } from '../../src/hex';
@@ -76,36 +75,6 @@ for (const size of SIZES) test.describe(`inca tambos ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test('Tambos build card says Food', async ({ page }) => { test.setTimeout(120_000); await tambosCard(page, size); });
   test('Grand Canal build card says Food', async ({ page }) => { test.setTimeout(120_000); await canalCard(page, size); });
-});
-
-/** On a phone the city tray's strip card opens its build detail: the same Food, never Gold. */
-async function phoneCard(page: import('@playwright/test').Page, items: string[], name: string, food: string, shotName: string) {
-  const setup = incaCity();
-  await loadFixture(page, coreFixture(setup.fixture), 2);
-  await selectThing(page, 'city', setup.city);
-  await expect(page.getByTestId('city-tray')).toBeVisible();
-  const card = page.locator(items.map((item) => `[data-testid="build-card"][data-item${item.endsWith('*') ? '^' : ''}="${item.replace('*', '')}"]`).join(', ')).first();
-  await card.evaluate((el) => el.scrollIntoView({ inline: 'center', block: 'nearest' }));
-  await card.tap();
-  const detail = page.getByTestId('build-detail');
-  await expect(detail).toContainText(name);
-  await expect(detail).toContainText(food);
-  await expect(detail).not.toContainText('Gold');
-  await page.screenshot({ path: `test-results/screen-tour/iphone13/inca-tambos/${shotName}.png` });
-}
-
-// A phone gets the shell (2026-12-17, #2178): the build card is the city tray's strip card and its detail.
-test.describe('inca tambos iPhone 13', () => {
-  const { defaultBrowserType: _, ...device } = devices['iPhone 13'];
-  test.use(device);
-  test('Tambos build detail says Food', async ({ page }) => {
-    test.setTimeout(120_000);
-    await phoneCard(page, ['b:Roadworks'], 'Tambos', '+1 Food', '01-tambos-detail');
-  });
-  test('Grand Canal build detail says Food', async ({ page }) => {
-    test.setTimeout(120_000);
-    await phoneCard(page, ['w:GrandCanal*', 'b:GrandCanal'], 'Grand Canal', '+2 Food', '03-grand-canal-detail');
-  });
 });
 
 function incaCampFixture(war: boolean) {

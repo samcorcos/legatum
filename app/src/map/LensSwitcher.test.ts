@@ -48,26 +48,22 @@ it('collapses to the compact toggle on desktop while a city is selected, and res
   }
 });
 
-it.each([false, true])('keeps the settle legend visible and recommendations score-free (phone: %s)', (phone) => {
+it.each([false, true])('keeps the settle legend visible and recommendations score-free (touch: %s)', (touch) => {
   const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => Object.assign(new EventTarget(), {
-    matches: phone && (query === '(max-width: 699px)' || query.includes('coarse')),
+    matches: touch && query.includes('coarse'),
   }) as MediaQueryList);
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host), inspect = vi.fn();
   const sites: SettlementScore[] = [1, 2, 3].map((rank) => ({ pos: { q: rank, r: 0 }, rank, score: 160 - rank, quality: 160 - rank, band: 'Good' as const, border_risk: false, travel_turns: rank }));
   try {
-    act(() => root.render(createElement(LensSwitcher, { lens: 'settle', onChange: () => {}, sites, onInspect: inspect, settlerId: 7, players: [], shell: phone })));
+    act(() => root.render(createElement(LensSwitcher, { lens: 'settle', onChange: () => {}, sites, onInspect: inspect, settlerId: 7, players: [] })));
     const legend = host.querySelector('.settle-legend')!;
-    expect(legend.textContent).toContain(`Better places to found a city are darker green. ${phone ? 'Tap' : 'Hover'} a tile for why. No tint: not a site.`);
+    expect(legend.textContent).toContain(`Better places to found a city are darker green. ${touch ? 'Tap' : 'Hover'} a tile for why. No tint: not a site.`);
     expect(legend.querySelector('.settle-pips, [data-testid="settle-floor"]')).toBeNull();
     expect(legend.closest('[hidden]')).toBeNull();
     expect([...legend.querySelectorAll('.settle-scale [data-settle-band]')].map((el) => el.getAttribute('data-settle-band'))).toEqual(['Poor', 'Fair', 'Good', 'Great', 'Exceptional']);
     expect(legend.querySelector('.settle-risk-key')).toBeNull();
     expect(host.textContent).not.toMatch(/scores in points|0–59|159|158|157/);
-    if (phone) {
-      expect(host.querySelector<HTMLDivElement>('.lens-content')!.hidden).toBe(true);
-      act(() => host.querySelector<HTMLButtonElement>('.lens-toggle')!.click());
-    }
     const recommendations = [...host.querySelectorAll<HTMLButtonElement>('[data-settle-rank]')];
     expect(recommendations.map((el) => el.textContent)).toEqual(['Best spot', '#2', '#3']);
     act(() => recommendations[0].click());
@@ -110,20 +106,6 @@ it('Yields stacks over either lens and shows its one-line key', () => {
     expect(getOverlays().yields).toBe(true);
     act(() => checkbox(m.host, 'Yields').click());
     expect(getOverlays()).toEqual(DEFAULT_OVERLAYS);
-  } finally { m.done(); }
-});
-
-it('phone sheet: Settle drops the line that introduces Yields, and keeps the key once Yields is on', () => {
-  const m = mount({ shell: true });
-  const note = () => m.host.querySelector('[data-testid="lens-note"]')?.textContent;
-  try {
-    expect(note()).toBe('Yields shows what each tile gives.');
-    m.lens = 'settle';
-    expect(note()).toBeUndefined();
-    act(() => checkbox(m.host, 'Yields').click());
-    expect(note()).toBe('One icon per point; 5 or more shows a number.');
-    m.lens = 'default';
-    expect(note()).toBe('One icon per point; 5 or more shows a number.');
   } finally { m.done(); }
 });
 
@@ -231,18 +213,15 @@ it('the open sheet closes on Esc from the map too, and that Esc does nothing els
   } finally { window.removeEventListener('keydown', game); dialog.remove(); map.remove(); m.done(); }
 });
 
-it('on a phone the Lens button is back on the page before closing the sheet gives it focus (#2428)', () => {
-  const m = mount({ shell: true });
-  const toggle = m.host.querySelector<HTMLButtonElement>('.lens-toggle')!, sheet = m.host.querySelector('.map-lenses')!;
-  // The phone's styles hide the button while the sheet is open, and a browser won't focus a hidden button.
-  const openAtFocus: (string | null)[] = [];
-  toggle.addEventListener('focus', () => openAtFocus.push(sheet.getAttribute('data-open')));
+it('closing the sheet gives the Lens button focus (#2428)', () => {
+  const m = mount({ collapsed: true });
+  const toggle = m.host.querySelector<HTMLButtonElement>('.lens-toggle')!;
   try {
     act(() => toggle.click());
     act(() => { radio(m.host, 'Default').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    expect(document.activeElement).toBe(toggle);
     act(() => toggle.click());
-    act(() => m.host.querySelector<HTMLButtonElement>('.lens-sheet-close')!.click());
-    expect(openAtFocus).toEqual(['false', 'false']);
+    act(() => m.host.querySelector<HTMLButtonElement>('[aria-label="Close map options"]')!.click());
     expect(document.activeElement).toBe(toggle);
   } finally { m.done(); }
 });

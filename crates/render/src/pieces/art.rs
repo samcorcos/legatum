@@ -31,8 +31,6 @@ pub struct PieceArt {
     /// The icon set by name (`icons.ts`: `assets/icons/*.svg`, and every `heraldry/glyph-<faction>.svg` as both
     /// `glyph-<faction>` and `faction-<faction>`).
     icons: HashMap<String, PathBuf>,
-    /// The aircraft and drone seen from above (`units/air/<slug>-plan.png`), for [`crate::effects`].
-    pub plans: PathBuf,
     tinted: Mutex<Tinted>,
     roundel_cache: Mutex<Roundels>,
     /// The faces, when found (without them the pieces are drawn unlettered).
@@ -62,9 +60,9 @@ fn rasterise(data: &[u8], size: u32) -> Option<Pixmap> {
 }
 
 impl PieceArt {
-    /// Beside a `terrain/` folder: the checkout's `app/src/assets` (`<terrain>/../../src/assets`), else the app
-    /// bundle's `<terrain>/units`, `<terrain>/icons` and `<terrain>/heraldry`, as `tools/release/app-dist.sh` lays
-    /// them out. The faces: `<terrain>/fonts` (`app/public/terrain/fonts`, so the checkout and every build alike).
+    /// Beside a `terrain/` folder: the checkout's `app/src/assets` (`<terrain>/../../src/assets`), else
+    /// `<terrain>/units`, `<terrain>/icons` and `<terrain>/heraldry`, as `app/src/rustmap/art.ts` offers them. The faces:
+    /// `<terrain>/fonts` (`app/public/terrain/fonts`, so the checkout and every build alike).
     pub fn locate(terrain: &Path) -> PieceArt {
         let base = assets(terrain);
         let mut miniatures = HashMap::new();
@@ -97,7 +95,6 @@ impl PieceArt {
             miniatures,
             roundels,
             icons,
-            plans: base.join("units/air"),
             tinted: Mutex::new(HashMap::new()),
             roundel_cache: Mutex::new(HashMap::new()),
             faces,
@@ -243,8 +240,8 @@ pub fn faction_slug(f: Faction) -> String {
     format!("{f:?}").to_lowercase()
 }
 
-/// The art folder beside a `terrain/` folder: the checkout's `app/src/assets`, else the app's own `terrain/`
-/// (see [`PieceArt::locate`]).
+/// The art folder beside a `terrain/` folder: the checkout's `app/src/assets`, else `terrain/`
+/// itself (see [`PieceArt::locate`]).
 fn assets(terrain: &Path) -> PathBuf {
     let repo = terrain.join("../../src/assets");
     if files::is_dir(&repo.join("units")) {
@@ -252,55 +249,4 @@ fn assets(terrain: &Path) -> PathBuf {
     } else {
         terrain.to_path_buf()
     }
-}
-
-/// An icon of the web's set by its web name (`icons.ts`: "yield-food", "mark-heal", "faction-rome") at `px` device
-/// pixels square, for the native screens to tint: white, its shape in the alpha, premultiplied, so all four bytes of a
-/// pixel are its alpha. None when there is no such icon. It reads one file and touches no shared state, so any thread
-/// may call it. `terrain` as for [`PieceArt::locate`].
-pub fn icon_rgba(terrain: &Path, name: &str, px: u32) -> Option<Vec<u8>> {
-    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
-    if !name.bytes().all(plain) {
-        return None;
-    }
-    let base = assets(terrain);
-    let glyph = name
-        .strip_prefix("faction-")
-        .or_else(|| name.strip_prefix("glyph-"))
-        .and_then(|f| files::read(&base.join(format!("heraldry/glyph-{f}.svg"))).ok());
-    let svg = match glyph {
-        Some(svg) => svg,
-        // The reward emblems stand in a folder of their own in the checkout; the app has them among its icons.
-        None => files::read(&base.join(format!("icons/{name}.svg")))
-            .or_else(|_| files::read(&base.join(format!("rewards/{name}.svg"))))
-            .ok()?,
-    };
-    let pm = rasterise(&svg, px.clamp(1, 1024))?;
-    Some(
-        pm.data()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .flat_map(|p| [p[3]; 4])
-            .collect(),
-    )
-}
-
-/// A faction's seal (`heraldry/glyph-<faction>.svg`, the web's `faction-<faction>` icon) as a PNG of
-/// `px` device pixels square: white, its shape in the alpha, for the native screens to tint (the
-/// advisor's tip line). `terrain` as for [`PieceArt::locate`].
-pub fn seal_png(terrain: &Path, faction: Faction, px: u32) -> Option<Vec<u8>> {
-    let art = PieceArt::locate(terrain);
-    let path = art
-        .icons
-        .get(&format!("faction-{}", faction_slug(faction)))?;
-    let pm = rasterise(&std::fs::read(path).ok()?, px.max(8))?;
-    let mut rgba = Vec::with_capacity(pm.data().len());
-    for p in pm.data().as_chunks::<4>().0 {
-        rgba.extend_from_slice(&[255, 255, 255, p[3]]);
-    }
-    let img = image::RgbaImage::from_raw(pm.width(), pm.height(), rgba)?;
-    let mut out = std::io::Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png).ok()?;
-    Some(out.into_inner())
 }

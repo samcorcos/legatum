@@ -921,9 +921,6 @@ it('names one primary order for the card', () => {
   expect(unitLead({ ...base, locked: true })).toBeNull();
   // A Colonia site leads even while another decision holds the turn's call to action.
   expect(unitLead({ ...base, leads: false, canFound: true, coloniaHere: true })).toBe('found');
-  // A promotion waiting to be chosen leads both (it is free), ahead of an upgrade or a move.
-  expect(unitLead({ ...base, promote: true, improvePrimary: 'upgrade' })).toBe('promote');
-  expect(unitLead({ ...base, promote: true, leads: false })).toBe('promote');
 });
 
 it('shows Inca Hills/Forest 1-move tooltip with river caveat for Scout and Settler, and reverts when ablated', async () => {

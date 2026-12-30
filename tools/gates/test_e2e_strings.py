@@ -75,6 +75,15 @@ class Check(unittest.TestCase):
                                                   "export const B = 'Still here today';\n")
         self.assertEqual(gate.check(self.repo, base, tip), [])
 
+    def test_a_screenshot_name_expects_nothing(self):
+        self.commit("app/e2e/panel.spec.ts", "await shot(page, size, '44-Host this game');\n"
+                                             "await page.screenshot({ path: `${dir}/Host this game.png` });\n"
+                                             "await page.click('text=Host this game'); await shot(page, size, 'a');\n")
+        base = subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        tip = self.commit("app/src/ui/Panel.tsx", "export const A = () => <button title=\"Open the Guide\">Host a game</button>;\n")
+        found = gate.check(self.repo, base, tip)
+        self.assertEqual([f.split(": ")[0] for f in found], ["app/e2e/panel.spec.ts:3"])
+
 
 if __name__ == "__main__":
     unittest.main()

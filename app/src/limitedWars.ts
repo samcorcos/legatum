@@ -1,5 +1,5 @@
-// Limited wars (Beta, core `limited_wars`): what a Peace settles, in words. Shared by the desktop
-// peace table, the phone's, and every surface that reads an offer. Pure: the browser tests import it without a bundler.
+// Limited wars (Beta, core `limited_wars`): what a Peace settles, in words. Shared by the
+// peace table and every surface that reads an offer. Pure: the browser tests import it without a bundler.
 import type { ForYou } from './diplomacyTerms';
 import { empireMembers, headNameIfMet, headNamesIfMet } from './empires';
 import { possessiveName, upperFirst } from './plural';

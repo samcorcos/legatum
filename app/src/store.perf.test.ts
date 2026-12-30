@@ -187,25 +187,19 @@ afterEach(async () => {
   vi.stubGlobal('__BUILD_DESCRIBE__', 'test');
 });
 
-it('tags the zero-turn upload and preserves its cohort when a new game replaces it', async () => {
-  let phone = true;
-  vi.spyOn(window, 'matchMedia').mockImplementation((media) => ({
-    media, matches: phone && media === '(max-width: 699px)',
-  } as MediaQueryList));
+it('uploads a game at turn zero, and again as abandoned when a new game replaces it', async () => {
   const setup = coopVsAiSetup('7', [{ name: 'Player 1', faction: 'India' }]);
   nextClient = new StubGameClient('web-first');
   await useGame.getState().startGame(setup);
   const first = JSON.parse(hoisted.recordGameHistory.mock.calls[0][0] as string);
   expect(first.metadata.turn_count).toBe(0);
-  expect(first.perf.load.startedAtPhoneWidth).toBe(true);
 
-  phone = false;
   nextClient = new StubGameClient('web-next');
   await useGame.getState().startGame(setup);
   const abandoned = JSON.parse(hoisted.abandonGameHistory.mock.calls[0][0] as string);
   const next = JSON.parse(hoisted.recordGameHistory.mock.calls[1][0] as string);
-  expect(abandoned.perf.load.startedAtPhoneWidth).toBe(true);
-  expect(next.perf.load.startedAtPhoneWidth).toBe(false);
+  expect(abandoned.metadata.game_id).toBe(first.metadata.game_id);
+  expect(next.metadata.game_id).not.toBe(first.metadata.game_id);
 });
 
 it('end-turn -> hide/flush before rAF records the turn, attaches autosave IO, and ignores late rAF', async () => {

@@ -24,7 +24,7 @@ it('pins immutable HTTPS films with provenance and delivery metadata', () => {
   }
 });
 
-it('plays the films packed inside the iPhone app, from the same path bundle-films.mjs writes', () => {
+it('plays the films packed inside the desktop app, from the same path bundle-films.mjs writes', () => {
   for (const [id, film] of Object.entries(manifest.films)) {
     expect(filmUrl(id, true)).toBe(`/cinematics/${id}/${film.sha256}.mp4`);
     expect(filmUrl(id, false)).toBe(film.url);

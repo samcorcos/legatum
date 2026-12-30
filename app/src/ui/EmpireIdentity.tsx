@@ -23,7 +23,7 @@ export function EmpireWhere({ view, team }: { view: PlayerView; team: TeamId }) 
     {loc && <button className="link empire-show" onClick={() => {
       const game = useGame.getState();
       game.jumpTo(loc.at);
-      // The inbox covers the map's centre (the whole map on a phone): close it so the empire is in
+      // The inbox covers the map's centre: close it so the empire is in
       // view. The pending offer keeps its "Answer offer" call to action for the way back.
       game.set({ diplomacyOpen: false });
     }}>Show on map</button>}

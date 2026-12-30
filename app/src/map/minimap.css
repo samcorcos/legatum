@@ -1,7 +1,7 @@
-/* Minimap (map/Minimap.tsx). Pinned to the bottom-left corner in every non-phone layout with the
+/* Minimap (map/Minimap.tsx). Pinned to the bottom-left corner with the
    compact Lens strip docked directly along its top edge (#992 Stage 1). When a unit or city panel
    occupies `.left-dock`, the minimap+lens dock slides cleanly to the right of `.left-dock` so the
-   selection panel keeps full vertical height and both remain unobscured. Phones keep the Map button. */
+   selection panel keeps full vertical height and both remain unobscured. */
 .game .minimap {
   position: absolute;
   left: 16px;
@@ -212,75 +212,6 @@
     .minimap-toggle { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
   }
 }
-
-.minimap-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.minimap-legend li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.minimap-legend .mk {
-  display: inline-block;
-  flex: none;
-}
-.minimap-legend .mk.city {
-  width: 8px;
-  height: 8px;
-  background: var(--ink-2);
-  border: 1.5px solid var(--ink);
-}
-.minimap-legend .mk.capital {
-  width: 9px;
-  height: 9px;
-  background: var(--ink-2);
-  border: 1.5px solid var(--ink);
-  outline: 1.5px solid var(--ink);
-  outline-offset: 1.5px;
-}
-.minimap-legend .mk.scout {
-  width: 8px;
-  height: 8px;
-  background: var(--tip-bg);
-  border: 2px solid var(--seat, var(--accent));
-  transform: rotate(45deg);
-}
-.minimap-legend .mk.unit {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ink-2);
-  border: 1px solid var(--ink);
-}
-.minimap-legend .mk.view {
-  width: 14px;
-  height: 9px;
-  border: 2px solid var(--ink);
-}
-/* The minimap's own ring colours and dark keyline (minimapView.ts). */
-.minimap-legend .mk.attack {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2.4px solid #c1271b;
-  outline: 1px solid var(--ink);
-}
-.minimap-legend svg.mk.approach {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: #b8651d;
-  stroke-width: 2.4;
-}
-.minimap-legend svg.mk.approach .line { stroke: var(--ink); stroke-width: 1; }
 
 /* At inspection scale the selected hex can fill the entire lane between
    the city panel and the turn dock. Stack the minimap under the scrollable

@@ -22,6 +22,8 @@
 //!   `&GameState` (zero `PlayerView` or economy-yield allocations per rollout step), keeping
 //!   median turn latency well under WASM responsiveness limits.
 
+pub mod objective;
+
 use super::determinize;
 use super::{PlanKind, SearchConfig, SearchEvent, SearchOption};
 use crate::ScriptedBrain;
@@ -109,6 +111,7 @@ fn decode_air_policy_slot(order: &Order) -> Option<usize> {
 /// pair-swap coordination polish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct TacticsProfile {
+    roster_only: bool,
     deep: bool,
     v2: bool,
     air: bool,
@@ -136,6 +139,7 @@ impl TacticsProfile {
     fn from_depth_and_air(depth: u8, joint_tactics_air: bool) -> Self {
         match depth {
             0 => Self {
+                roster_only: false,
                 deep: false,
                 v2: false,
                 air: false,
@@ -150,6 +154,7 @@ impl TacticsProfile {
                 foe_modes: 2,
             },
             1 => Self {
+                roster_only: false,
                 deep: true,
                 v2: false,
                 air: joint_tactics_air,
@@ -164,6 +169,7 @@ impl TacticsProfile {
                 foe_modes: 3,
             },
             2 => Self {
+                roster_only: false,
                 deep: true,
                 v2: false,
                 air: joint_tactics_air,
@@ -178,6 +184,7 @@ impl TacticsProfile {
                 foe_modes: 3,
             },
             _ => Self {
+                roster_only: false,
                 deep: true,
                 v2: true,
                 air: joint_tactics_air,
@@ -1122,6 +1129,18 @@ fn fast_tactical_orders_inner(
     deep: bool,
     focus_threats: bool,
 ) -> Vec<Order> {
+    tactical_orders_for_roster(state, me, target_city, deep, focus_threats, None)
+}
+
+fn tactical_orders_for_roster(
+    state: &GameState,
+    me: PlayerId,
+    target_city: Option<CityId>,
+    deep: bool,
+    focus_threats: bool,
+    roster: Option<&[UnitId]>,
+) -> Vec<Order> {
+    let assigned = |id| roster.is_none_or(|ids| ids.contains(&id));
     let faction = state.player(me).faction;
     let foes: Vec<(UnitId, Hex, i32, i32, i32)> = state
         .units
@@ -1198,7 +1217,7 @@ fn fast_tactical_orders_inner(
     for u in state
         .units
         .values()
-        .filter(|u| u.owner == me && is_combat_unit(u.kind))
+        .filter(|u| u.owner == me && assigned(u.id) && is_combat_unit(u.kind))
     {
         let stats = data::unit_stats_for(faction, u.kind);
         if stats.ranged <= 0
@@ -1306,7 +1325,7 @@ fn fast_tactical_orders_inner(
         for u in state
             .units
             .values()
-            .filter(|u| u.owner == me && is_combat_unit(u.kind) && u.hp >= 40)
+            .filter(|u| u.owner == me && assigned(u.id) && is_combat_unit(u.kind) && u.hp >= 40)
         {
             let stats = data::unit_stats_for(faction, u.kind);
             if stats.ranged > 0 && !crate::composition::charges(u.kind) {
@@ -1359,7 +1378,7 @@ fn fast_tactical_orders_inner(
                 || est_city_dmg > 0
                 || (est_total_city_dmg > 0 && chp + walls_hp <= est_total_city_dmg * 3)
                 || state.units.values().any(|u| {
-                    if u.owner != me || !is_combat_unit(u.kind) {
+                    if u.owner != me || !assigned(u.id) || !is_combat_unit(u.kind) {
                         return false;
                     }
                     let st = data::unit_stats_for(faction, u.kind);
@@ -1373,7 +1392,7 @@ fn fast_tactical_orders_inner(
     for u in state
         .units
         .values()
-        .filter(|u| u.owner == me && is_combat_unit(u.kind))
+        .filter(|u| u.owner == me && assigned(u.id) && is_combat_unit(u.kind))
     {
         let stats = data::unit_stats_for(faction, u.kind);
         if stats.ranged > 0 && !crate::composition::charges(u.kind) {
@@ -2190,6 +2209,7 @@ fn score_arena(
     profile: TacticsProfile,
     peace_teams: &BTreeSet<legatum_core::TeamId>,
 ) -> i64 {
+    let counted = |id| !profile.roster_only || theater.units.contains(&id);
     let mut total = 0i64;
     let early_turns = i64::from(
         profile.horizon + 1
@@ -2218,7 +2238,11 @@ fn score_arena(
         }
         let now_city = end.cities.get(&c.id);
         let now_owner = now_city.map(|e| e.owner);
-        let now_mine = now_owner == Some(me);
+        let returned = profile.roster_only
+            && !was_mine
+            && c.occupied_from
+                .is_some_and(|p| Some(p) == now_owner && !start.at_war(me, p));
+        let now_mine = now_owner == Some(me) || returned;
         let is_target = Some(c.id) == theater.city;
         let mongol_unwalled = my_faction == legatum_core::Faction::Mongols
             && !legatum_core::data::has_building(&c.buildings, legatum_core::BuildingKind::Walls);
@@ -2290,6 +2314,7 @@ fn score_arena(
                                 .values()
                                 .filter(|u| {
                                     u.owner == me
+                                        && counted(u.id)
                                         && is_combat_unit(u.kind)
                                         && u.hp >= 40
                                         && u.pos.distance(c.pos) == 1
@@ -2321,7 +2346,7 @@ fn score_arena(
                     if end
                         .units
                         .values()
-                        .any(|u| u.owner == me && u.pos == c.pos && u.hp >= min_hp)
+                        .any(|u| u.owner == me && counted(u.id) && u.pos == c.pos && u.hp >= min_hp)
                     {
                         total += gar_bonus;
                     }
@@ -2332,7 +2357,11 @@ fn score_arena(
     }
 
     // 2. Unit kills & HP deltas (veteran-adjusted Production cost + asymmetric own-loss preservation).
-    for u in start.units.values().filter(|u| is_combat_unit(u.kind)) {
+    for u in start
+        .units
+        .values()
+        .filter(|u| is_combat_unit(u.kind) && (u.owner != me || counted(u.id)))
+    {
         let u_faction = start.player(u.owner).faction;
         let stats = data::unit_stats_for(u_faction, u.kind);
         let u_level = legatum_core::rules::promotion::level_for_rules(
@@ -3058,6 +3087,16 @@ impl Rollouts<'_> {
     /// Returns `(score, suffix_used_dice)` where `suffix_used_dice` propagates whether a cached
     /// continuation suffix drew dice so `score()` never misclassifies seed-dependent results.
     fn play(&mut self, unit_orders: &[Order], foe_mode: u8, dice_seed: u64) -> (i64, bool) {
+        self.play_inner(unit_orders, foe_mode, dice_seed, None)
+    }
+
+    fn play_inner(
+        &mut self,
+        unit_orders: &[Order],
+        foe_mode: u8,
+        dice_seed: u64,
+        mut objective: Option<&mut Option<u32>>,
+    ) -> (i64, bool) {
         let (me, theater) = (self.me, self.theater);
         let foe_t1 = match foe_mode {
             1 => &self.foes.sortie,
@@ -3133,7 +3172,14 @@ impl Rollouts<'_> {
                     orders.insert(p.id, fc);
                 }
             } else if self.profile.deep {
-                let mut my_cont = fast_tactical_orders_state_deep(s, me, my_target, false);
+                let mut my_cont = tactical_orders_for_roster(
+                    s,
+                    me,
+                    my_target,
+                    true,
+                    false,
+                    self.profile.roster_only.then_some(theater.units.as_slice()),
+                );
                 if self.profile.air && !s.aircraft.is_empty() {
                     my_cont.extend(fast_air_orders_state(s, me, my_target, false));
                 }
@@ -3157,13 +3203,50 @@ impl Rollouts<'_> {
 
             if let Some(cid) = theater.city {
                 let owner = s.cities.get(&cid).map(|c| c.owner);
+                let liberated = self.profile.roster_only
+                    && self
+                        .arena
+                        .cities
+                        .get(&cid)
+                        .and_then(|c| c.occupied_from)
+                        .is_some_and(|p| {
+                            (owner == Some(p) || owner == Some(me)) && !self.arena.at_war(me, p)
+                        });
                 let done = match theater.kind {
-                    TheaterKind::Attack => owner == Some(me) || owner.is_none(),
+                    TheaterKind::Attack => owner == Some(me) || owner.is_none() || liberated,
                     TheaterKind::Defend => owner != Some(me),
                     TheaterKind::Field => false,
                 };
                 if done {
                     decided = Some(t);
+                    // A capture that immediately loses the occupier is not secure.
+                    if self.profile.roster_only
+                        && theater.kind == TheaterKind::Attack
+                        && !liberated
+                        && owner == Some(me)
+                    {
+                        let mut reply: BTreeMap<_, _> = s
+                            .players
+                            .iter()
+                            .filter(|p| p.alive && p.id != me && s.at_war(me, p.id))
+                            .map(|p| {
+                                (
+                                    p.id,
+                                    fast_tactical_orders_state_deep(s, p.id, Some(cid), false),
+                                )
+                            })
+                            .collect();
+                        let support = tactical_orders_for_roster(
+                            s,
+                            me,
+                            None,
+                            true,
+                            false,
+                            Some(&theater.units),
+                        );
+                        reply.insert(me, support);
+                        play_tactical_turn(s, &reply);
+                    }
                     break;
                 }
             }
@@ -3195,6 +3278,9 @@ impl Rollouts<'_> {
                     pending.push((fp, t, snap, legatum_core::dice_reads()));
                 }
             }
+        }
+        if let Some(turn) = objective.as_mut() {
+            **turn = decided;
         }
         let score = score_arena(
             self.arena,

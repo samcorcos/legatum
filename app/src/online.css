@@ -687,20 +687,20 @@ div.seat {
 .spinner + .closed-why:not(:has(p)) { flex-basis: 120px; }
 .closed-why p { margin: 6px 0 0; font: 500 14px/1.35 var(--sans); }
 @media (min-width: 700px) {
-  .game:not(.mobile-game, .desk-game) { --conn-right: var(--story-right); }
+  .game:not(.desk-game) { --conn-right: var(--story-right); }
   /* Story cards and the turn report start below the banner. */
-  .game:not(.mobile-game, .desk-game):has(> .conn-banner) { --story-top: calc(76px + var(--conn-h, 0px)); }
+  .game:not(.desk-game):has(> .conn-banner) { --story-top: calc(76px + var(--conn-h, 0px)); }
 }
 /* No free column is left between an open panel and the sidebar: the panel opens under the banner too. :where() lets a story
    card's own rule win, which puts the panel under the card (touch.css). */
 @media (min-width: 700px) and (max-width: 960px) {
-  .game:where(:not(.mobile-game, .desk-game):has(> .conn-banner)) .left-dock { top: var(--story-top); }
+  .game:where(:not(.desk-game):has(> .conn-banner)) .left-dock { top: var(--story-top); }
   /* A story card under the banner can leave the panel no useful height: it waits for the card to close, not an empty strip. */
-  .game:not(.mobile-game, .desk-game):has(> .conn-banner):has(.moment-card) .left-dock { container-type: size; }
+  .game:not(.desk-game):has(> .conn-banner):has(.moment-card) .left-dock { container-type: size; }
   @container (max-height: 110px) { .left-dock > * { visibility: hidden; } }
 }
 @media (min-width: 961px) {
-  .game:not(.mobile-game, .desk-game):has(.left-dock > *) { --conn-left: var(--story-left); }
+  .game:not(.desk-game):has(.left-dock > *) { --conn-left: var(--story-left); }
   /* Any later notice goes under the banner, never over its buttons. */
   .game .closed-banner ~ .toast.game-error-toast { top: 250px; }
 }

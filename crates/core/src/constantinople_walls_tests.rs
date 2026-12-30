@@ -302,7 +302,7 @@ fn mean_breach(defender_era: u8, attacker_era: u8, ranged: usize, melee: usize) 
     (total * 10 / 16, failed)
 }
 
-// Measured 2026-12-30 at rules 199 (#4200; 10× ordinary Walls: 1,000..5,000 HP; deterministic
+// Measured 2026-12-30 at rules 200 (#4200; 10× ordinary Walls: 1,000..5,000 HP; deterministic
 // combat, pop-8 Constantinople with no garrison). The rules 119 numbers were slower because these
 // armies had no Iron and fought at -25%, a penalty that no longer exists.
 
