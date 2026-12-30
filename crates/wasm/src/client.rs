@@ -124,8 +124,7 @@ enum Request {
     Ledger,
     /// What the music is for (`legatum_client::music::music_for_view`).
     Music,
-    /// Each supply chip's tip: the chip, what uses it and where, the spare and the deposits
-    /// (`legatum_client::supply::supply_tip_with_orders`), and every revealed supply's chip (`supply_chip_with_orders`).
+    /// Each stockpile chip with its tip, after the queued orders (`legatum_client::supply::stockpile_tips`).
     Supply {
         #[serde(default)]
         orders: Vec<Order>,
@@ -407,12 +406,11 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
         }
         Request::Ledger => json!(legatum_client::ledger::ledger(view)),
         Request::Music => json!(legatum_client::music::music_for_view(view)),
-        Request::Supply { orders, errors } => json!(
-            legatum_client::supply::chip_supplies(view)
-                .into_iter()
-                .map(|s| legatum_client::supply::supply_tip_with_orders(view, s, &orders, &errors))
-                .collect::<Vec<_>>()
-        ),
+        Request::Supply { orders, errors } => {
+            json!(legatum_client::supply::stockpile_tips(
+                view, &orders, &errors
+            ))
+        }
         Request::Look {
             orders,
             attacker,

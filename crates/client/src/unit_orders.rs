@@ -142,7 +142,7 @@ pub fn short_blocker(why: &str) -> String {
     {
         return format!("No spare {word}");
     }
-    // The core's upgrade refusals: "Upgrading to Pikeman: needs Iron: ...".
+    // The core's upgrade refusals: "Upgrading to Pikeman: needs 10 Iron: ...".
     if let Some(k) = why.find(": needs ") {
         let rest = &why[k + ": needs ".len()..];
         let end = rest.find([':', '.', '(', ',']).unwrap_or(rest.len());
@@ -182,7 +182,7 @@ pub fn plain_reason(why: &str) -> String {
         .strip_prefix("Upgrading to ")
         .or_else(|| text.strip_prefix("upgrading to "))
     {
-        // "Upgrading to Pikeman: needs Iron: ..." or "Upgrading to Pikeman needs Mathematics".
+        // "Upgrading to Pikeman: needs 10 Iron: ..." or "Upgrading to Pikeman needs Mathematics".
         if let Some((_, reason)) = rest.split_once(": ") {
             text = reason;
         } else if let Some(at) = rest.find(" needs ") {
@@ -201,18 +201,7 @@ pub fn plain_reason(why: &str) -> String {
         }
         _ => {}
     }
-    // All in use: how many, and which builds hold some, are on the supply's own table.
-    if let Some((none, rest)) = text.split_once(": all ")
-        && none.ends_with(" to spare")
-        && let Some(at) = rest.find("Bring another ")
-    {
-        let fix = rest[at..].split(" for +").next().unwrap_or_default();
-        return format!("{none}. {}", sentence(fix));
-    }
-    match text.split_once(": you have none yet. ") {
-        Some((needs, fix)) => format!("{needs}, and you have none. {}", sentence(fix)),
-        None => text,
-    }
+    text
 }
 
 /// A Found city blocker in the 2 to 4 words that fit under its orb; the full sentence is the tray's status line

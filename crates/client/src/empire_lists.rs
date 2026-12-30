@@ -10,6 +10,7 @@ use crate::plan::{
     province_will_schedule_build,
 };
 use crate::purchase::city_automated;
+use crate::stock::short_reason;
 use legatum_core::data::{FOOD_PER_POP, building_family, is_aircraft};
 use legatum_core::economy::CityYields;
 use legatum_core::orders::Action;
@@ -168,11 +169,9 @@ fn short_why(reason: &str) -> String {
 /// TS `waitReason`: why the head of the queue has not started. None when it starts as the turn ends.
 fn wait_reason(d: &CityDetail, item: ProductionItem) -> Option<String> {
     let option = d.options.iter().find(|o| o.item == item);
-    if let Some(o) = option.filter(|o| o.resource_blocker.is_some()) {
-        return Some(o.supply_need.map_or_else(
-            || "short of supply".into(),
-            |r| format!("needs {}", legatum_core::resources::name(r)),
-        ));
+    if let Some(why) = option.and_then(|o| o.resource_blocker.as_deref()) {
+        let why = short_reason(why);
+        return Some(why.replacen("Needs", "needs", 1));
     }
     if d.walls_blocked && is_walls_work(item) {
         return Some("under attack".into());

@@ -8,10 +8,13 @@
 
 use crate::diplomacy::{relation_with, war_declaration, war_queued, war_queued_now};
 use crate::rel::{allied_owner, at_war, team_of};
+use crate::stock::PlannedStock;
 use legatum_core::data::{
     self, fighter_guard_radius, has_unlimited_air_range, is_aircraft, is_fighter, unit_name,
 };
+use legatum_core::industry;
 use legatum_core::kind_set::KindSet;
+use legatum_core::stockpile::COST;
 use legatum_core::view::{AircraftView, CityView, PlayerView};
 use legatum_core::{CityId, Hex, Order, PlayerId, TeamId, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
@@ -266,12 +269,6 @@ pub fn aircraft_as_unit(
         upgrade_breakdown: None,
         upgrade_need: None,
         upgrade_supply_needs: Vec::new(),
-        unsupplied: None,
-        unsupplied_manufactured: None,
-        also_unsupplied: None,
-        unsupplied_siege_steel: false,
-        unsupplied_steel: false,
-        unsupplied_loss: None,
         upgrade_supply_blocker: None,
         upgrade_held_back: None,
         upgrade_full_plan: None,
@@ -739,20 +736,10 @@ pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<
                     crate::plan::RazeForecast::Razed => {
                         Some(format!("{} is razed this turn", c.name))
                     }
-                    crate::plan::RazeForecast::Uncertain(reason) => Some(match reason {
-                        crate::plan::RazeUncertainty::FreeTechReveal => format!(
-                            "{} may be razed this turn: a free technology could reveal a hidden resource that changes what completes",
-                            c.name
-                        ),
-                        crate::plan::RazeUncertainty::ResumedImport => format!(
-                            "{} may be razed this turn: reconnecting a suspended resource lease could deliver less than contracted and change what completes",
-                            c.name
-                        ),
-                        crate::plan::RazeUncertainty::Both => format!(
-                            "{} may be razed this turn: a free technology reveal or a reconnected resource lease could change what completes",
-                            c.name
-                        ),
-                    }),
+                    crate::plan::RazeForecast::Uncertain => Some(format!(
+                        "{} may be razed this turn: a free technology could reveal a hidden resource that changes what completes",
+                        c.name
+                    )),
                     crate::plan::RazeForecast::Survives if count >= cap => {
                         Some("The hangar is full".into())
                     }
@@ -804,10 +791,8 @@ pub struct UpgradeRow {
     pub name: String,
     pub cost: i32,
     pub effect: String,
-    /// The supply the new form uses, when it changes.
-    pub need: Option<String>,
-    /// "Uses 1 Oil": the supply the new form draws, if any.
-    pub uses: Option<String>,
+    /// "Costs 10 Oil": the materials the upgrade takes, if any.
+    pub costs: Option<String>,
     /// Why it cannot be bought now.
     pub blocker: Option<String>,
 }
@@ -847,65 +832,20 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
     }
     let gold = view.economy.gold - gold_spent(view, orders, plane.id);
     let rules = view.rule_experiments;
-    let pending = crate::supply::pending_supply(view, orders, &[]);
-    let spare = |r| {
-        view.supply
-            .iter()
-            .find(|s| s.resource == r)
-            .map_or(0, |s| s.spare)
-            + pending.added_supply.get(&r).copied().unwrap_or(0)
-            - pending.net.get(&r).copied().unwrap_or(0)
-    };
+    let (stock, _) = PlannedStock::after(view, orders, &[]);
     plane
         .upgrade_options
         .iter()
         .map(|option| {
-            use legatum_core::industry::{self, SupplyKind};
-            use legatum_core::resources::Resource;
-            let kinds = industry::unit_supply_kinds(rules, option.to);
-            let added = industry::upgrade_supply_needs(rules, plane.kind, option.to);
-            let need_name = added.first().map(|n| n.name().to_string());
-            let missing = [plane.unsupplied_manufactured, plane.also_unsupplied]
-                .into_iter()
-                .flatten()
-                .find(|&good| kinds.contains(&SupplyKind::from_manufactured(good)));
-
-            let lacks_munitions = added.contains(&SupplyKind::Munitions)
-                && (view.industry.as_ref().is_none_or(|iv| {
-                    (iv.munitions_cities.len() + pending.bought_munitions_works_cities.len()) as i32
-                        * industry::MUNITIONS_PER_WORKS
-                        - iv.munitions_used
-                        - iv.munitions_reserved
-                        - pending.munitions_delta
-                        <= 0
-                }) || spare(Resource::Coal) <= 0
-                    || spare(Resource::Niter) <= 0);
+            let costs = industry::upgrade_supply_needs(rules, plane.kind, option.to);
             let blocker = if gold < option.cost {
                 Some(format!(
                     "Not enough Gold: the upgrade costs {} and you have {}.",
                     option.cost,
                     gold.max(0)
                 ))
-            } else if let Some(good) = missing {
-                Some(format!("Requires {}.", good.name()))
-            } else if added.contains(&SupplyKind::Microchips)
-                && let Some(reason) =
-                    pending.chip_blocker(view, i32::from(industry::unit_machines_need(plane.kind)))
-            {
-                Some(reason)
-            } else if lacks_munitions {
-                Some("Needs 1 spare Munitions from a Munitions Works with Niter and Coal.".into())
             } else {
-                added
-                    .iter()
-                    .filter_map(|k| k.as_resource())
-                    .find(|&r| spare(r) <= 0)
-                    .map(|r| {
-                        format!(
-                            "Needs 1 spare {} supply, and you have none.",
-                            legatum_core::resources::name(r)
-                        )
-                    })
+                stock.upgrade_blocker(plane.kind, option.to)
             };
             UpgradeRow {
                 via: option.via,
@@ -913,20 +853,12 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                 name: unit_name(option.to).into(),
                 cost: option.cost,
                 effect: upgrade_effect(option.to),
-                need: need_name,
-                uses: (!kinds.is_empty()).then(|| {
-                    format!(
-                        "Uses {}",
-                        kinds
-                            .iter()
-                            .map(|k| if *k == SupplyKind::Microchips {
-                                "1 Microchip".into()
-                            } else {
-                                format!("1 {}", k.name())
-                            })
-                            .collect::<Vec<_>>()
-                            .join(" · ")
-                    )
+                costs: (!costs.is_empty()).then(|| {
+                    let each: Vec<_> = costs
+                        .iter()
+                        .map(|k| format!("{COST} {}", k.name()))
+                        .collect();
+                    format!("Costs {}", each.join(" · "))
                 }),
                 blocker,
             }
