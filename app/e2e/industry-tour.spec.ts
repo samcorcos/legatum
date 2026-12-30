@@ -513,13 +513,13 @@ for (const vp of VIEWPORTS) {
       await page.evaluate((id) => {
         (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true);
       }, staged.donor2Id);
-      await expect(page.getByTestId('city-corridor-blocked')).toContainText('Supply to Dresden interrupted');
+      await expect(page.getByTestId('city-corridor-blocked')).toContainText('Production to Dresden interrupted on the road');
       await shot(page, `industry-donor-corridor-${vp.name}`);
 
       // Each chip's tooltip says what you have, what is set aside and where it comes from.
       await steelChip.click();
       const steelTip = page.getByTestId('stockpile-tip-Steel');
-      for (const line of ['You have 34', '10 set aside for builds in progress', '+1 a turn', 'Ruhr Foundry in Berlin']) await expect(steelTip).toContainText(line);
+      for (const line of ['You have34', 'Set aside for builds−10', 'Free to spend24', '+1 a turn', 'Ruhr Foundry in Berlin']) await expect(steelTip).toContainText(line);
       await shot(page, `industry-hud-steel-${vp.name}`);
       await page.keyboard.press('Escape');
       await munitionsChip.hover();

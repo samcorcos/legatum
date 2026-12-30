@@ -49,7 +49,7 @@ for (const size of [{ name: '1000', width: 1000, height: 600 }, { name: '1440', 
     expect(await page.locator('.topbar').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await chip.click();
     const tip = page.locator('.supply-tip');
-    await expect(tip).toContainText('10 set aside for builds in progress');
+    await expect(tip).toContainText('Set aside for builds−10');
     await expect(tip).toContainText('+2 a turn');
     await shot(page, `iron-tip-${size.name}`);
   });
@@ -79,7 +79,7 @@ for (const size of [{ name: '1000', width: 1000, height: 600 }, { name: '1440', 
     await page.mouse.move(2, 2);
     // "Iron" opens the Iron chip, which says where it comes from.
     await first.getByRole('button', { name: 'Open Iron stockpile' }).click();
-    await expect(page.locator('.supply-tip')).toContainText('You have 0');
+    await expect(page.locator('.supply-tip')).toContainText('You have0');
     await page.keyboard.press('Escape');
     await shot(page, `iron-short-${size.name}`);
   });

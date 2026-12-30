@@ -130,10 +130,9 @@ pub struct StockpileChip {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct StockpileTip {
     pub chip: StockpileChip,
-    /// "You have 24"
-    pub have: String,
-    /// "10 set aside for builds in progress"
-    pub set_aside: Option<String>,
+    /// "You have" 24. With builds in progress, "Set aside for builds" -10 and "Free to spend" 14 too: the last
+    /// figure is always the chip's own.
+    pub held: Vec<(&'static str, i32)>,
     /// "+3 a turn"
     pub income: Option<String>,
     /// What the income is made of, a line each.
@@ -184,15 +183,19 @@ pub fn stockpile_tips(
         .map(|s| {
             let aside = stock.set_aside(s.kind, None);
             let income = s.income.total;
+            let free = stock.free(s.kind, None).max(0);
+            let mut held = vec![("You have", stock.held(s.kind))];
+            if aside > 0 {
+                held.extend([("Set aside for builds", -aside), ("Free to spend", free)]);
+            }
             StockpileTip {
                 chip: StockpileChip {
                     kind: s.kind,
                     name: s.kind.name(),
-                    free: stock.free(s.kind, None).max(0),
+                    free,
                     income,
                 },
-                have: format!("You have {}", stock.held(s.kind)),
-                set_aside: (aside > 0).then(|| format!("{aside} set aside for builds in progress")),
+                held,
                 income: (!s.income.parts.is_empty()).then(|| format!("{} a turn", signed(income))),
                 sources: s.income.parts.clone(),
                 hint: (income <= 0).then(|| s.hint.clone()),
@@ -245,7 +248,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2));
         let tip = iron(&view_of(s.clone(), 0), &[], &[]);
         assert_eq!((tip.chip.free, tip.chip.income), (0, 0));
-        assert_eq!((tip.have.as_str(), &tip.set_aside), ("You have 0", &None));
+        assert_eq!(tip.held, [("You have", 0)]);
         assert_eq!((&tip.income, tip.sources.len()), (&None, 0));
         let hint = "Bring an Iron deposit inside your borders.";
         assert_eq!(tip.hint.as_deref(), Some(hint));
@@ -257,10 +260,10 @@ mod tests {
         let view = view_of(s, 0);
         let tip = iron(&view, &[], &[]);
         assert_eq!((tip.chip.free, tip.chip.income), (24, 3));
-        assert_eq!(tip.have, "You have 24");
+        assert_eq!(tip.held, [("You have", 24)]);
         assert_eq!(tip.income.as_deref(), Some("+3 a turn"));
         assert_eq!(tip.sources.iter().map(|s| s.1).sum::<i32>(), 3);
-        assert_eq!((tip.set_aside, tip.hint), (None, None));
+        assert_eq!(tip.hint, None);
 
         // A build queued this turn sets its Iron aside at once, unless the engine refused the order.
         let build = [Order::SetProduction {
@@ -270,9 +273,15 @@ mod tests {
             },
         }];
         let tip = iron(&view, &build, &[]);
-        assert_eq!((tip.chip.free, tip.have.as_str()), (14, "You have 24"));
-        let aside = "10 set aside for builds in progress";
-        assert_eq!(tip.set_aside.as_deref(), Some(aside));
+        assert_eq!(tip.chip.free, 14);
+        assert_eq!(
+            tip.held,
+            [
+                ("You have", 24),
+                ("Set aside for builds", -10),
+                ("Free to spend", 14)
+            ]
+        );
         let refused = OrderError {
             index: 0,
             message: String::new(),

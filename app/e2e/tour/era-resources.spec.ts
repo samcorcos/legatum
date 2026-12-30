@@ -150,7 +150,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.locator('.supply-niter').click();
     const tip = page.locator('.supply-tip');
     await expect(tip.locator('.bd-title')).toHaveText(['Niter']);
-    await expect(tip).toContainText('You have 0');
+    await expect(tip).toContainText('You have0');
     await expect(tip.locator('.bd-note')).toContainText('Niter deposit');
     await expect(tip).not.toContainText(/set aside|a turn/);
     await page.mouse.move(5, size.height / 2);
@@ -173,7 +173,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await chip.click();
     const tip = page.locator('.supply-tip');
     await expect(tip.locator('.bd-title')).toHaveText(['Niter']);
-    await expect(tip).toContainText('You have 0');
+    await expect(tip).toContainText('You have0');
     await expect(tip.locator('.bd-note')).toContainText('Niter deposit');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'e02-era-chip-no-niter-tip');
@@ -204,7 +204,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'unit', pike);
     await expectReasonsFit(page);
     await page.getByRole('button', { name: 'Open Niter stockpile' }).click();
-    await expect(page.locator('.supply-tip')).toContainText('You have 0');
+    await expect(page.locator('.supply-tip')).toContainText('You have0');
     await page.keyboard.press('Escape');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'e06-pikeman-upgrade-needs-niter');
@@ -216,7 +216,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(musket.locator('xpath=preceding-sibling::*[1]')).toHaveClass(/production-choice/);
     // Its "Niter" opens the stockpile tip.
     await musket.getByRole('button', { name: 'Open Niter stockpile' }).click();
-    await expect(page.locator('.supply-tip')).toContainText('You have 0');
+    await expect(page.locator('.supply-tip')).toContainText('You have0');
     await page.keyboard.press('Escape');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'e07-city-niter-build-card');
@@ -227,6 +227,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
 
   test('Industrial empire: Iron, Niter, Coal and Oil each have a chip and their own breakdown', async ({ page }) => {
     const s = improvementCity({ techs: known([0, 1, 2, 3], ['Industrialization', 'Electricity']) });
+    // The unit card reads the engine's own stockpile: the same amounts as the staged chips.
+    s.players[0].stock = { Iron: 24, Niter: 6, Oil: 112 };
     await loadFixture(page, coreFixture(s), 12);
     await page.evaluate((stockpiles) => {
       const game = (window as unknown as GameWindow).legatum;
@@ -257,7 +259,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       const tip = page.locator('.supply-tip');
       await expect(tip).toBeVisible();
       await expect(tip.locator('.bd-title')).toHaveText(resource);
-      if (resource === 'Iron') await expect(tip).toContainText('10 set aside for builds in progress');
+      if (resource === 'Iron') await expect(tip).toContainText('Set aside for builds−10Free to spend14');
       // gate-allow: the staged row's hint; the app shows the core's own
       if (resource === 'Coal') await expect(tip).toContainText('Bring a Coal deposit inside your borders.');
       await page.mouse.move(5, size.height / 2);
@@ -270,6 +272,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test('every strategic resource at far and close zoom', async ({ page }) => {
     test.setTimeout(120_000);
     const s = improvementCity({ techs: known([0, 1, 2, 3], ['Industrialization', 'Electricity']) });
+    // The unit card reads the engine's own stockpile: the same amounts as the staged chips.
+    s.players[0].stock = { Iron: 24, Niter: 6, Oil: 112 };
     const c = s.cities[0];
     put(s, ring(c.pos, 2)[4], 'Plains', 'Niter');
     put(s, ring(c.pos, 2)[10], 'Plains', 'Coal');

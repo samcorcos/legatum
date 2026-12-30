@@ -139,7 +139,7 @@ const namedMaterial = (reason: string, kinds: readonly SupplyKind[]): SupplyKind
  * (unitPanel.css, a promotion waiting). */
 function namedReason(reason: string, subject: 'Upgrade' | 'Siege' | 'Upgrade and Siege'): string {
   const needs = /^(?:Siege: )?needs /i.exec(reason);
-  if (needs) return `${subject} ${subject === 'Upgrade and Siege' ? 'need' : 'needs'} ${reason.slice(needs[0].length)}`;
+  if (needs) return `${subject} ${subject === 'Upgrade and Siege' ? 'each need' : 'needs'} ${reason.slice(needs[0].length)}`;
   if (/^Research .+ first$/.test(reason)) return `${subject}: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
   return /\b(upgrade|siege)\b/i.test(reason) ? reason : `${subject}: ${reason}`;
 }
@@ -172,7 +172,7 @@ export function ImproveRow({ label, effect, icon, cost, supplies = [], closed, p
     {closed ? <div className="improve-cost improve-closed" id={reasonId}>{closed}</div>
       : <div className="improve-cost" aria-label={costAria}>
         {cost !== null && cost > 0 && <span><Amounts text={`−${thousands(cost)} Gold`} /></span>}
-        {materials && <span className="improve-supply"><Amounts text={materials} /></span>}
+        {materials && <span className="improve-supply"><Amounts text={supplies.map((k) => `−${COST} ${k}`).join(' · ')} /></span>}
       </div>}
   </div>;
 }

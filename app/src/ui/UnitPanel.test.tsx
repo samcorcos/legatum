@@ -159,7 +159,7 @@ it('names both when the same reason blocks Upgrade and Siege', async () => {
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
-  expect(lines).toEqual(['Upgrade and Siege need 60 Gold (you have 59)']);
+  expect(lines).toEqual(['Upgrade and Siege each need 60 Gold (you have 59)']);
   expect(container.querySelector('.improve-reason b')?.textContent).toBe('Upgrade and Siege');
 });
 
@@ -226,7 +226,7 @@ it('puts Gold and material costs beside the benefit, keeping the treasury foreca
   expect(row.querySelector('.improve-cost')!.getAttribute('aria-label')).toBe('Costs 60 Gold and 10 Iron');
   expect(row.querySelector('.improve-copy small')!.textContent).toMatch(/\+\d+ Strength/);
   expect(row.querySelector('.improve-supply [data-amount="Iron"]')).not.toBeNull();
-  expect(row.querySelector('.improve-supply .amt-iron .amt-n')?.textContent).toBe('10');
+  expect(row.querySelector('.improve-supply .amt-iron .amt-n')?.textContent).toBe('−10');
   expect(row.querySelector('.improve-supply .amt-iron .amt-icon')).not.toBeNull();
 });
 
@@ -258,7 +258,7 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const reasons = container.querySelectorAll('.improve-reason');
   expect(reasons).toHaveLength(1);
-  expect(reasons[0].textContent).toBe('Upgrade and Siege need 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
+  expect(reasons[0].textContent).toBe('Upgrade and Siege each need 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
   expect(reasons[0].querySelector('.resource-reason-link')?.getAttribute('aria-label')).toBe('Open Iron stockpile');
   const buttons = [...container.querySelectorAll<HTMLButtonElement>('.improve-row button.act')];
   expect(buttons.length).toBeGreaterThan(0);

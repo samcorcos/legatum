@@ -34,7 +34,7 @@ import { capitalLine, capitalMark, replacementKickerLine } from './capitalMark';
 import { foreignCityChoice } from './foreignCity';
 import { cityFireStatus } from './format';
 import { goalCitiesAt, goalCityLine } from './goalCities';
-import { chipStockpiles } from './ui/SupplyChips';
+import { chipStockpiles, heldLines } from './ui/SupplyChips';
 import { signed } from './ui/bits';
 import { pendingSpend } from './ui/productionPurchases';
 import { freeStock } from './stockpile';
@@ -429,8 +429,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
       const { total, parts } = s.income;
       return {
         chip: { kind: s.kind, name: s.kind, free: Math.max(0, freeStock(s)), income: total },
-        have: `You have ${s.held}`,
-        set_aside: s.set_aside ? `${s.set_aside} set aside for builds in progress` : null,
+        held: heldLines(s),
         income: parts.length ? `${signed(total)} a turn` : null,
         sources: parts,
         hint: total <= 0 ? s.hint : null,

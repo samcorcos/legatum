@@ -921,7 +921,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     return <div className="upgrade-line unit-better" key={key} data-better={key}>
       <Tip as="span" className="upgrade-detail" placement="right" summary={o.resource_blocker!} content={<><p><Amounts text={`${o.resource_blocker} ${itemDescription(o.item, owner?.faction)}`} /></p>{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence">{classSentence(o.item.unit)}</p>}</>}>
         <ItemArt item={o.item} faction={owner?.faction} size={14} />
-        <span>{chip ? <ResourceReason text={short} resource={chip} /> : short}{o.item.kind === 'Unit' && <ClassLabel kind={o.item.unit} />}</span>
+        <span>{chip ? <ResourceReason text={short} resource={chip} /> : short}</span>
       </Tip>
       <button className="upgrade-queue" aria-label={`Queue ${name}`} disabled={view.finished || headOnly || queue.length >= 50}
         title={headOnly ? 'Nothing to queue behind yet. Start another build first.' : chip ? `Add to the end of the queue. It starts once you have enough ${chip}.` : 'Add to the end of the queue. It starts once this city can build it.'}

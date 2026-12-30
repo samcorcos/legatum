@@ -125,7 +125,7 @@ export function Side({ title, crest, lead, gold, gpt, food, resources, addableRe
     {empty && !lead && <p className="dt-nothing">Nothing yet.</p>}
     <div className="dt-add">
       {gold <= 0 && onGold && <button type="button" className="dt-add-btn" onClick={() => onGold(startGold)}><TradeIcon item="Gold" size={27} />+ Gold</button>}
-      {food && !food.amount && <button type="button" className="dt-add-btn" data-testid={`${testId}-add-food`} onClick={() => { food.setAmount(1); }}><TradeIcon item="Food" size={27} />+ Food a turn{food.spare !== undefined && ` (${food.spare} spare)`}</button>}
+      {food && !food.amount && <button type="button" className="dt-add-btn" data-testid={`${testId}-add-food`} onClick={() => { food.setAmount(1); }}><TradeIcon item="Food" size={27} />+ Food a turn{food.spare !== undefined && ` (${food.spare} free)`}</button>}
       {gpt <= 0 && onGpt && <button type="button" className="dt-add-btn" onClick={() => onGpt(startGpt)}><TradeIcon item="Gold" size={27} />+ Gold a turn</button>}
       {addableResources.map((r) => (
         <button key={r.resource} type="button" className="dt-add-btn dt-add-res" data-testid={`deal-add-${r.resource.toLowerCase()}`} onClick={() => onResource(r.resource, r.start)}>
@@ -191,6 +191,8 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
   const cancel = useRef<HTMLButtonElement>(null);
   const name = empireTitle(view, team);
   const front = kind === 'Peace' ? warFront(view, team) : undefined;
+  // Gold and resources change hands once; Gold or Food a turn, and any other agreement, starts and lasts.
+  const oneOff = kind === 'Trade' && !d.gpt && !d.sides.ours.food?.amount && !d.sides.theirs.food?.amount;
   const atWar = relationWith(view, team)?.state === 'War';
   const armies = atWar ? armyLine(view, team) : null;
   useEffect(() => { (effectiveBlocked ? cancel.current : send.current)?.focus({ preventScroll: true }); }, [team]);
@@ -261,7 +263,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             {deals && <button type="button" className={`btn ${canAsk && d.answer === 'more' ? 'primary' : 'quiet'}`} data-testid="deal-suggest" disabled={!canAsk} onClick={takeIt}>What would it take?</button>}
             <button ref={send} className={`btn ${proposeTone}`} data-testid="deal-propose" disabled={!!effectiveBlocked} onClick={propose}>Propose deal</button>
           </div>
-          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn{front ? `. ${answerWindow(front, withThe(name))}` : `; ${withThe(name)} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer.`} If they accept, it can start on turn {action.effective_turn}.</p>}
+          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn{front ? `. ${answerWindow(front, withThe(name))}` : `; ${withThe(name)} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer.`} If they accept, it can {oneOff ? 'happen' : 'start'} on turn {action.effective_turn}.</p>}
         </footer>
       </section>
       <People view={view} team={team} />

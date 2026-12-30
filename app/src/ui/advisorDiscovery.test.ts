@@ -343,12 +343,12 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
     other.detail!.production_queue = [option.item];
     expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'worksReserve', title: 'Save more Iron',
-      why: 'Your buildings turn Iron above 10 into Steel. To pay for 2 builds at once, raise what they leave you to 20.',
+      why: 'Your buildings turn Iron above 10 into Steel. To pay for 2 builds at once, let them use only Iron above 20.',
       steps: [{ target: { kind: 'control', name: 'stockpileKeep', value: 'Iron' } }] });
     // Told to leave nothing, they take what even one build waits for.
     other.detail!.production_queue = [];
     view.stockpiles = [stockRow('Iron', 4, { keep: 0, income: [['Iron near Bern', 2], ['Made into Steel', -2]] })];
-    expect(discoverySuggestion(ctx, others, [], {})?.why).toBe('Your buildings turn all your Iron into Steel. Raise what they leave you to 10.');
+    expect(discoverySuggestion(ctx, others, [], {})?.why).toBe('Your buildings turn all your Iron into Steel. Let them use only Iron above 10.');
     ctx.selection = { kind: 'city', id: city.id };
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
     expect(discoveriesUsed([{ type: 'SetReserve', kind: 'Iron', keep: 20 }])).toEqual(['worksReserve']);

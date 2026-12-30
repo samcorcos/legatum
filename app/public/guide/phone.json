@@ -560,27 +560,23 @@
     },
     {
      "k": "p",
-     "t": "Some buildings turn resources into goods at the end of every turn. They leave you 10 of each resource or good they use. They also leave what you have offered in a deal. To change the 10, open its chip in the top bar. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
+     "t": "Some buildings turn resources into goods at the end of every turn. They only use what you have above 10 of each resource or good, and never what you have offered in a deal. To change the 10, open its chip in the top bar. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
     },
     {
      "k": "p",
-     "t": "**Steel, Munitions, Machines and Microchips.** A **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) turns **1 Iron into 1 Steel** each turn, and keeps doing so as a Factory. A Forge itself costs 10 Iron. Siege, Crossbowmen, Knights, Cuirassiers and Cavalry each cost 10 Steel. Steam Power adds 2 Iron a turn to each improved Iron deposit (4 for Germany)."
+     "t": "**Steel, Munitions, Machines and Microchips.** A **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) turns **1 Iron into 1 Steel** each turn, and keeps doing so as a Factory. A Forge itself costs 10 Iron, and Siege costs 10 Steel. Steam Power adds 2 Iron a turn to each improved Iron deposit (4 for Germany)."
     },
     {
      "k": "p",
-     "t": "Machinery reveals Coal, and Gunpowder reveals Niter. Gunpowder also unlocks the **Munitions Works** (200 Production, population 4). Each turn it turns **1 Niter and 1 Coal into 1 Munitions**, up to 2 times. Before you can start or buy a Munitions Works or a Chip Fab, you need enough of each resource or good it uses. What comes in each turn, or what you have free above 10, must be more than your other buildings take each turn. Goods made only from what you have stored don’t count as coming in. A Factory needs this only for its Steel. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions."
+     "t": "Machinery reveals Coal, and Gunpowder reveals Niter. Gunpowder also unlocks the **Munitions Works** (200 Production, population 4). Each turn it turns **1 Niter and 1 Coal into 1 Munitions**, up to 2 times. You can start one only if more of each input comes in each turn than your other buildings use, or you have more than that free above 10. Goods made only from what you have stored don’t count as coming in. The same goes for a Chip Fab. A Factory waits only for Steel."
     },
     {
      "k": "p",
-     "t": "Once you know Combustion, a **Factory** turns **1 Steel and 1 Oil into 1 Machines** each turn. Early Tanks, Biplanes, Tanks, Fighters, Bombers, Mechanised Infantry, Main Battle Tanks and Hunter-Killers each cost 10 Machines. Only cities with a working Factory can build or buy them. Aircraft can upgrade at any base."
+     "t": "Once you know Combustion, a **Factory** turns **1 Steel and 1 Oil into 1 Machines** each turn. Only cities with a working Factory can build or buy units that cost Machines. Aircraft can upgrade at any base."
     },
     {
      "k": "p",
      "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). Each turn it turns **1 Machines, 1 Oil and 1 Silicon into 2 Microchips**. Nuclear Fission removes the Oil."
-    },
-    {
-     "k": "p",
-     "t": "Rocket Artillery, Jet Fighters, Jet Bombers, Autonomous Armour, Combat Drones, Stealth Fighters and Stealth Bombers each cost 10 Microchips. Rocket Artillery and bombers also cost 10 Munitions."
     },
     {
      "k": "p",
@@ -1902,7 +1898,7 @@
     },
     {
      "k": "p",
-     "t": "Ruhr Foundry replaces Forge: 320 Production. Needs Iron Working. Upgrades a Workshop in a city of 4 or more. Needs Iron."
+     "t": "Ruhr Foundry replaces Forge: 320 Production. Needs Iron Working. Upgrades a Workshop in a city of 4 or more. Costs 10 Iron."
     },
     {
      "k": "p",

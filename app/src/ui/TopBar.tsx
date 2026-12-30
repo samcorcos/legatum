@@ -32,18 +32,18 @@ import { thousands } from '../score';
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
  * stays in the tooltips, except the population and an online game's connection word) until the totals fit and the research cell shows its text in full.
- * "Pop." goes first. Egypt's Royal Tomb readout shortens to "6/15" before the brand or the Gold income go.
- * Resource names disappear together, and each income moves under its figure. Icons identify the resources and an alert marks one that something you chose is waiting for.
+ * "Pop." goes first. Egypt's Royal Tomb readout shortens to "6/15" before the brand goes.
+ * Resource names disappear together, and each income, Gold's too, moves under its figure. Icons identify the resources and an alert marks one that something you chose is waiting for.
  * The 'words' step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
  * (T12) and, beside a treasury warning, the Gold loss.
  * An online game's connection keeps only its coloured mark from the 'online' step (a banner over the map says when the
  * seat is taken or the game is reconnecting; its tooltip says every state).
  * The steps after 'words' are for desktop windows of 700 to about 860 px (#2535): Ask drops its label to its icon,
- * the connection mark closes up, the treasury warning drops its coin; then the calendar year goes, and the turn number stays.
+ * the connection mark closes up, the treasury warning drops its coin; then the calendar year goes, and the turn number stays. The chips' income goes last of all.
  * The research cell truncates only after the last step. Measured, not media queries, because what the
  * bar holds varies (0 to 9 material chips, the treasury warning, a one- or two-line research plan).
  */
-const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words', 'ask', 'marks', 'year'] as const;
+const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words', 'ask', 'marks', 'year', 'supplyincome'] as const;
 
 const compactSteps = TOP_BAR_COMPACTION.map((key, i) => ({
   key, value: TOP_BAR_COMPACTION.slice(0, i + 1).join(' '),

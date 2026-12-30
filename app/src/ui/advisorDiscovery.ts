@@ -212,8 +212,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const wanting = waits.filter((reason) => costs(reason, s.kind)).length;
       if (!good || wanting * COST <= s.keep) continue;
       return lesson('worksReserve', `Save more ${s.kind}`,
-        `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. ${wanting > 1 ? `To pay for ${wanting} builds at once, raise` : 'Raise'} what they leave you to ${wanting * COST}.`,
-        [{ instruction: `${click} ${s.kind}, then + beside “Your buildings leave you ${s.keep}”.`, target: control('stockpileKeep', s.kind) }], 0);
+        `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. ${wanting > 1 ? `To pay for ${wanting} builds at once, let` : 'Let'} them use only ${s.kind} above ${wanting * COST}.`,
+        [{ instruction: `${click} ${s.kind}, then + beside “Your buildings only use ${s.kind} above”.`, target: control('stockpileKeep', s.kind) }], 0);
     }
   }
   // After the opening, offer delegation when city management becomes repetitive. A large,

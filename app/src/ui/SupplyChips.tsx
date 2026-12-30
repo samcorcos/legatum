@@ -53,31 +53,38 @@ export const waitingBuilds = (view: PlayerView): ProductionOption[] => view.citi
   return option?.resource_blocker ? [option] : [];
 });
 
-/** "Your buildings leave you 10", in steps of 10: raise it to save up a material they would use. */
+/** "Your buildings only use Iron above 10", in steps of 10: raise it to save up a material they would use. */
 function ReserveStepper({ row }: { row: StockpileView }) {
   const editOrders = useGame((s) => s.editOrders);
   const standing = useGame((s) => s.views?.[s.seat]?.stockpiles?.find((r) => r.kind === row.kind)?.keep ?? row.keep);
   const playing = useGame((s) => !isReadOnlyObserver(s) && !s.views?.[s.seat]?.finished);
   const change = (by: number) => editOrders((orders) => setReserve(orders, row, Math.max(0, row.keep + by), standing), 'queue');
   return <div className="bd-row stock-keep" data-testid={`stockpile-keep-${row.kind}`}>
-    <span>Your buildings leave you {row.keep}</span>
-    {playing && <span className="gold-stepper">
-      <button type="button" className="gold-step" aria-label={`Buildings leave you ${COST} less ${row.kind}`} disabled={row.keep <= 0} onClick={() => change(-COST)}>−</button>
-      <button type="button" className="gold-step" aria-label={`Buildings leave you ${COST} more ${row.kind}`} onClick={() => change(COST)}>+</button>
-    </span>}
+    <span>Your buildings only use {row.kind} above</span>
+    {playing ? <span className="gold-stepper">
+      <button type="button" className="gold-step" aria-label={`${COST} ${row.kind} less`} disabled={row.keep <= 0} onClick={() => change(-COST)}>−</button>
+      <output className="gold-step-value">{row.keep}</output>
+      <button type="button" className="gold-step" aria-label={`${COST} ${row.kind} more`} onClick={() => change(COST)}>+</button>
+    </span> : <span>{row.keep}</span>}
   </div>;
+}
+
+/** What you hold, and how much of it is free to spend when builds have set some aside (Rust `supply::stockpile_tips`). The last figure is always the chip's own. */
+export function heldLines(s: StockpileView): [string, number][] {
+  const have: [string, number] = ['You have', s.held];
+  return s.set_aside ? [have, ['Set aside for builds', -s.set_aside], ['Free to spend', Math.max(0, freeStock(s))]] : [have];
 }
 
 /** What a chip opens: the same lines on every screen. */
 export function StockpileTip({ s, view, children }: { s: StockpileView; view: PlayerView; children?: ReactNode }) {
-  const aside = s.set_aside ?? 0;
   const { total, parts } = s.income;
   return <div className="bd supply-tip" data-testid={`stockpile-tip-${s.kind}`}>
     <div className="bd-title">{s.kind}</div>
-    <div className="bd-row"><span>You have {s.held}</span></div>
-    {aside > 0 && <div className="bd-row"><span>{aside} set aside for builds in progress</span></div>}
-    {(s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
-      return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
+    {heldLines(s).map(([label, n], i) => <Fragment key={label}>
+      <div className="bd-row"><span>{label}</span><span>{n < 0 ? signed(n) : n}</span></div>
+      {i === 1 && (s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
+        return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
+    </Fragment>)}
     {parts.length > 0 && <>
       <div className="bd-row bd-total"><span>{signed(total)} a turn</span></div>
       {parts.map(([label, n], i) => <div className="bd-row" key={`${label}-${i}`}><span>{label}</span><span>{signed(n)}</span></div>)}

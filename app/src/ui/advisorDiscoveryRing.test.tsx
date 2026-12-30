@@ -93,7 +93,7 @@ it.each(['topbar', 'd-strip'])('rings the real chip of a stockpile in the .%s ba
   const keep = () => targetElement({ kind: 'control', name: 'stockpileKeep', value: 'Iron' });
   expect(keep()).toBe(chip);
   act(() => chip!.click());
-  expect(keep()?.getAttribute('aria-label')).toBe('Buildings leave you 10 more Iron');
+  expect(keep()?.getAttribute('aria-label')).toBe('10 Iron more');
 });
 
 it('rings the Pillage action button on UnitPanel when pillage is available', () => {

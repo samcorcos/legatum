@@ -478,7 +478,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const tip = page.locator('.supply-tip');
     await expect(tip).toBeVisible();
     await expect(tip.locator('.bd-title')).toHaveText('Iron');
-    await expect(tip).toContainText('You have 4');
+    await expect(tip).toContainText('You have4');
     await expect(tip).toContainText('+2 a turn');
     await expect(tip).toContainText('Iron near');
     await page.mouse.move(5, size.height / 2);
