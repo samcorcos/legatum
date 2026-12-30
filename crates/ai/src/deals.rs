@@ -297,7 +297,7 @@ pub(crate) const MIN_GIFT: i32 = 10;
 /// Open Borders score (`plan_diplomacy` sends any Peace or Alliance offer first).
 const OPEN_BORDERS_SCORE: i32 = 5;
 /// Gold paid for Open Borders when a mission needs a friend: an empire that gains nothing from
-/// our passage refuses a free offer.
+/// our passage refuses a free offer. Gold travels only by road, so the rest are asked for free.
 const PASSAGE_GOLD: i32 = 40;
 /// Slow retry cadence (turns) for outgoing 0-Gold Open Borders offers when `other` is likely to
 /// refuse under public/visible `borders_threat_veto(Threat::Open)` rules. Prime (> max 7 AI
@@ -681,6 +681,7 @@ impl Planner<'_> {
         }
         if kind == TreatyKind::OpenBorders
             && self.lacks_friends()
+            && self.has_trade_route(to)
             && self.deal_gold() >= PASSAGE_GOLD
         {
             return (PASSAGE_GOLD, 0);
@@ -9225,6 +9226,8 @@ mod tests {
             // It pays for the passage while it has no partner, and only then: an empire that
             // gains nothing from ours refuses a free offer.
             v.economy.gold = 200;
+            let roadless = v.clone();
+            v.diplomacy.commercial_partners = vec![PlayerId(1)];
             let terms = |v: &PlayerView, difficulty| {
                 let mut p = hard_planner(v, faction);
                 p.difficulty = difficulty;
@@ -9240,6 +9243,8 @@ mod tests {
             let mut poor = v.clone();
             poor.economy.gold = PASSAGE_GOLD - 1;
             assert_eq!(terms(&poor, legatum_core::AiDifficulty::Normal), (0, 0));
+            // Without a road the order would be refused, so the offer goes out free.
+            assert_eq!(terms(&roadless, legatum_core::AiDifficulty::Normal), (0, 0));
             let mut idle = v.clone();
             idle.missions.clear();
             assert_eq!(terms(&idle, legatum_core::AiDifficulty::Normal), (0, 0));
