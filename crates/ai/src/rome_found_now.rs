@@ -36,9 +36,10 @@ pub(crate) enum Kept {
 }
 
 impl Planner<'_> {
-    /// Gene `rome_found_now` is on for this (Hard Roman) planner.
+    /// Gene `rome_found_now` is on for this Roman planner. Rome has no Settlers, so every
+    /// difficulty founds with its veterans.
     pub(crate) fn rome_found_now(&self) -> bool {
-        self.faction == Faction::Rome && self.hard_defense() && self.decisions.rome_found_now > 0
+        self.faction == Faction::Rome && self.decisions.rome_found_now > 0
     }
 
     /// A melee unit the rules let found a city this turn.
@@ -134,7 +135,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Whether Hard Rome still wants to spend veterans founding ordinary cities.
+    /// Whether Rome still wants to spend veterans founding ordinary cities.
     pub(crate) fn rome_wants_more_cities(&self) -> bool {
         let own_cities = self.ctx.own_cities.len();
         self.turns_remaining() > 8

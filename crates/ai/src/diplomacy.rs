@@ -1348,6 +1348,8 @@ impl Planner<'_> {
                         } else {
                             (0, 0)
                         };
+                        // Of several possible partners, first ask the one we can pay.
+                        let score = score + i32::from(kind == TreatyKind::OpenBorders && gold > 0);
                         let order = if gold == 0 && gold_per_turn == 0 {
                             a.order.clone()
                         } else {
