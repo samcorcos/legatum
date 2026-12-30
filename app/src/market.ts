@@ -2,7 +2,6 @@
 // (`crates/client/src/market.rs`), in hundredths of Gold, and hold if no other empire trades this turn.
 import { isNoGoldPlayer } from './data';
 import { dealsOn, freeGold, promisedResources } from './deals';
-import { STRATEGIC_RESOURCES } from './resources';
 import { thousands } from './score';
 import { freeStock } from './stockpile';
 import type { MarketView, Order, OrderError, PlayerView, Resource, SupplyKind } from './types';
@@ -81,6 +80,13 @@ export const hasMarket = (view: PlayerView): boolean => !!view.market?.length &&
 /** Whether the player can trade `kind` at the world market now. */
 export const canTrade = (view: PlayerView, kind: SupplyKind): boolean => hasMarket(view) && view.market!.some((m) => m.kind === kind && !m.blocked);
 
+/** The market's Gold for the same amount as an offer, to compare: what buying it costs and selling it pays. Null when you can't trade it there. */
+export function marketPrice(view: PlayerView, kind: SupplyKind, amount: number): { buy: number | null; sell: number } | null {
+  const row = canTrade(view, kind) && amount >= 1 ? view.market!.find((m) => m.kind === kind) : undefined;
+  const quote = row && tradeQuote(row, Math.min(Math.trunc(amount), MAX_TRADE));
+  return quote ? { buy: quote.cost, sell: quote.receipt } : null;
+}
+
 /** Where to buy `kind`, for advice: "at the world market", else "in a deal", or null. */
 export const whereToBuy = (view: PlayerView, kind: SupplyKind): string | null =>
-  canTrade(view, kind) ? 'at the world market' : dealsOn(view) && STRATEGIC_RESOURCES.some((r) => r === kind) ? 'in a deal' : null;
+  canTrade(view, kind) ? 'at the world market' : dealsOn(view) ? 'in a deal' : null;

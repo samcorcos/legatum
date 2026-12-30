@@ -1021,9 +1021,9 @@ export interface LimitedWarsView {
 }
 /** One city a settlement moved or returned (core `limited_wars::SettledCity`). */
 export interface SettledCity extends SettlementClaim { name: string; to: PlayerId }
-/** An amount of one strategic resource in a diplomatic offer (core `diplomacy::ResourceTerm`). */
+/** An amount of one strategic resource, or a good made from them, in a diplomatic offer (core `diplomacy::ResourceTerm`). */
 export interface ResourceTerm {
-  resource: Resource;
+  resource: SupplyKind;
   amount: number;
 }
 /** An active 30-turn Gold-per-turn transfer from a signed diplomatic deal (core `diplomacy::ActiveGptDeal`). */
@@ -1143,7 +1143,7 @@ export interface DiplomacyView {
   exportable_food?: [PlayerId, number][];
   effective_food_transfers?: [PlayerId, number][];
   /** What each met living empire could sell now, for resources both have revealed (the viewer's own entry too). Omitted when empty. */
-  spare_supply?: Record<number, Partial<Record<Resource, number>>>;
+  spare_supply?: Record<number, Partial<Record<SupplyKind, number>>>;
   /** Deals are on in this game (core `GameSetup::deals`). Omitted when off. */
   deals?: boolean;
   actions: DiplomaticAction[];

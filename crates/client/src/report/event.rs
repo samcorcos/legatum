@@ -424,7 +424,7 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             } else {
                 format!("none of the {asked} {name}")
             };
-            let (met, unmet): (Vec<_>, Vec<_>) = rivals
+            let (met, unmet): (Vec<&PlayerId>, Vec<&PlayerId>) = rivals
                 .iter()
                 .partition(|p| ctx.empire_of(**p) != crate::report::UNKNOWN_EMPIRE);
             let mut others: Vec<String> = met.iter().map(|p| ctx.whom(**p)).collect();

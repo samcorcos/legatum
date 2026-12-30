@@ -548,7 +548,10 @@ mod tests {
                 gold: 0,
                 gold_per_turn: 0,
                 food_per_turn: 0,
-                resources: Vec::new(),
+                resources: vec![legatum_core::diplomacy::ResourceTerm {
+                    resource: legatum_core::SupplyKind::Machines,
+                    amount: 10,
+                }],
             },
             Order::RespondToProposal {
                 proposal: ProposalId(4),

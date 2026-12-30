@@ -20,6 +20,8 @@ export interface ResourceInfo {
 export const RESOURCES: Resource[] = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Fish', 'Iron', 'Niter', 'Coal', 'Oil', 'Silicon'];
 /** The strategic resources in era order (core `Resource::STRATEGIC`). */
 export const STRATEGIC_RESOURCES = RULES.supply.strategic as unknown as Resource[];
+/** Everything a stockpile, the world market and deals hold: the raw resources, then the goods made from them (core `SupplyKind::ALL`). */
+export const MATERIALS: readonly SupplyKind[] = [...STRATEGIC_RESOURCES, 'Steel', 'Munitions', 'Machines', 'Microchips'];
 /** Strategic resources begin in the Classical era; nothing in the Ancient era costs one. */
 const ERA_RESOURCES = RULES.supply.eraResources as unknown as (Resource | null)[];
 /** The resource an era's new units and key building use; the last era's for any later one. */

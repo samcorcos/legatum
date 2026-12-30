@@ -396,7 +396,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const lack = (outside && materialShortage(spend.available({ type: 'UpgradeSiege', unit: outside.id }).stock, siegeSupplyKinds(v)))
     ?? blockers.find((b) => b.includes(`${COST} ${material}:`))?.replace(/^Siege: n/, 'N');
   if (lack) {
-    // With none coming in, the shortage itself says how to get some. The market sells it, or for a raw resource a deal does.
+    // With none coming in, the shortage itself says how to get some. The market sells it, or a deal does.
     const wait = !/\bready in\b/.test(lack) ? ''
       : material && whereToBuy(v, material) ? ` Wait, or buy ${material} ${whereToBuy(v, material)}.` : ` Wait for more ${material}.`;
     return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: null }] };

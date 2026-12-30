@@ -445,7 +445,7 @@ fn check_references(state: &GameState) -> Result<(), String> {
         let bad_proposal_resources = |p: &crate::diplomacy::PeaceProposal| {
             let mut seen = BTreeSet::new();
             p.resources.iter().any(|t| {
-                !crate::resources::is_strategic(t.resource)
+                (t.resource.as_resource().is_none() && !state.setup.rule_experiments.industry)
                     || t.amount == 0
                     || !(-crate::diplomacy::MAX_DEAL_RESOURCE..=crate::diplomacy::MAX_DEAL_RESOURCE)
                         .contains(&t.amount)

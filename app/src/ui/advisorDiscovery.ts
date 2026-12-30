@@ -347,7 +347,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         : peaceOnly && canImpose(v, dealRival) ? `Choose which cities to keep, then select ${imposeButtons(v, dealRival)}.`
         : peaceOnly && settlementFront(v, dealRival) ? 'Offer Peace and choose who keeps each city.'
         : noGold
-        ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade strategic resources in Diplomacy.')
+        ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade materials in Diplomacy.')
         : canQuote
         ? (peaceOnly
             ? 'Offer Peace, with Gold if you like. If you can pay their price, What would it take? fills it in.'
@@ -371,7 +371,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'quickTrade',
         'Compare prices in Quick deals',
-        `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a strategic resource to compare offers.`,
+        `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a material to compare offers.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );

@@ -803,3 +803,4 @@ dialog.diplomacy-takeover::backdrop {
     justify-content: space-between;
   }
 }
+.trade-market { margin: 0 !important; color: var(--ink-2); font-size: 14px; }

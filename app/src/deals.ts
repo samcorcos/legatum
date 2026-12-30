@@ -3,11 +3,11 @@
 // panel and the report; nothing here works out a rule the core does not state.
 import { isNoGoldPlayer } from './data';
 import { empireMembers } from './empires';
-import { STRATEGIC_RESOURCES, withThe } from './resources';
+import { MATERIALS, withThe } from './resources';
 import { COST, freeStock, pendingOutgoingResources } from './stockpile';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
-import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind, StockpileView } from './types';
+import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
 export const MAX_DEAL_GOLD = 999;
@@ -227,7 +227,7 @@ export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: 
 }
 
 /** How much `resource` queued orders already promise (offers we make, and accepting one that asks for it). */
-export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: readonly Order[], resource: Resource): number {
+export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: readonly Order[], resource: SupplyKind): number {
   const amount = (terms: readonly { resource: string; amount: number }[] | undefined) => terms?.find((t) => t.resource === resource)?.amount ?? 0;
   return orders.reduce((n, o) => {
     if (o.type === 'MarketSell') return n + (o.kind === resource ? o.amount : 0);
@@ -241,13 +241,13 @@ export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'>, 
 }
 
 /** How much `resource` `playerId` could sell now, or undefined if one of you has not revealed it. */
-export function spareSupplyOf(view: Pick<PlayerView, 'diplomacy'>, playerId: PlayerId | undefined, resource: Resource): number | undefined {
+export function spareSupplyOf(view: Pick<PlayerView, 'diplomacy'>, playerId: PlayerId | undefined, resource: SupplyKind): number | undefined {
   if (playerId === undefined) return undefined;
   return view.diplomacy?.spare_supply?.[playerId]?.[resource];
 }
 
 /** How much `resource` the viewer can still sell this turn, after open offers and queued orders (purchases spend theirs first). */
-export function freeExportableResource(view: PlayerView, orders: readonly Order[], resource: Resource): number {
+export function freeExportableResource(view: PlayerView, orders: readonly Order[], resource: SupplyKind): number {
   const free = (stock: readonly StockpileView[]) => { const row = stock.find((s) => s.kind === resource); return row ? freeStock(row) : 0; };
   const used = Math.max(0, free(view.stockpiles ?? []) - free(pendingSpend(view, orders).stock));
   return Math.max(0, (spareSupplyOf(view, view.me, resource) ?? 0) - used - pendingOutgoingResources(view, resource) - promisedResources(view, orders, resource));
@@ -264,17 +264,17 @@ export function eligibleTeamRecipients(view: Pick<PlayerView, 'players' | 'diplo
 }
 
 /** The most `resource` one member of `team` could sell, among those that could also take `existingTerms`. */
-export function theirExportableResource(view: Pick<PlayerView, 'players' | 'diplomacy'>, team: TeamId, resource: Resource, existingTerms: readonly ResourceTerm[] = []): number {
+export function theirExportableResource(view: Pick<PlayerView, 'players' | 'diplomacy'>, team: TeamId, resource: SupplyKind, existingTerms: readonly ResourceTerm[] = []): number {
   return Math.max(0, ...eligibleTeamRecipients(view, team, existingTerms).map((p) => spareSupplyOf(view, p.id, resource) ?? 0));
 }
 
 /**
- * Strategic resources mutually revealed with at least one living member of `team` that is also
+ * Materials (raw resources, then goods) known to you and at least one living member of `team` that is also
  * eligible for `existingTerms` (in canonical era order).
  */
-export function mutuallyRevealedResources(view: Pick<PlayerView, 'players' | 'diplomacy'>, team: TeamId, existingTerms: readonly ResourceTerm[] = []): Resource[] {
+export function mutuallyRevealedResources(view: Pick<PlayerView, 'players' | 'diplomacy'>, team: TeamId, existingTerms: readonly ResourceTerm[] = []): SupplyKind[] {
   const candidates = eligibleTeamRecipients(view, team, existingTerms);
-  return STRATEGIC_RESOURCES.filter((r) => candidates.some((p) => spareSupplyOf(view, p.id, r) !== undefined));
+  return MATERIALS.filter((r) => candidates.some((p) => spareSupplyOf(view, p.id, r) !== undefined));
 }
 
 const NO_SINGLE_SELLER = 'No single empire on that team can give all these resources: ask for fewer.';

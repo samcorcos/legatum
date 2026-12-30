@@ -73,18 +73,37 @@ pub fn affordable(state: &GameState, p: PlayerId, kind: SupplyKind, except: Opti
     (free(state, p, kind, except) / COST).max(0)
 }
 
-/// What `p` could sell now: raw resources only, never what a build in progress has set aside.
-pub fn for_sale(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
-    SupplyKind::from_resource(resource).map_or(0, |kind| free(state, p, kind, None).max(0))
+/// What `p` could sell now: never what a build in progress has set aside.
+pub fn for_sale(state: &GameState, p: PlayerId, kind: SupplyKind) -> i32 {
+    free(state, p, kind, None).max(0)
+}
+
+/// The technology that reveals a raw resource, or that opens the building that makes a good.
+pub fn needs(state: &GameState, p: PlayerId, kind: SupplyKind) -> Option<TechId> {
+    let rules = state.setup.rule_experiments;
+    match kind.as_resource() {
+        Some(r) => resources::revealed_by(rules, r),
+        None => {
+            rules
+                .building_stats_for(state.player(p).faction, works_that_make(kind))
+                .requires
+        }
+    }
+}
+
+/// Whether `p` can trade `kind`: the game has it, and `p` has the technology it [`needs`].
+pub fn knows(state: &GameState, p: PlayerId, kind: SupplyKind) -> bool {
+    (kind.as_resource().is_some() || state.setup.rule_experiments.industry)
+        && needs(state, p, kind).is_none_or(|tech| state.player(p).techs.contains(&tech))
 }
 
 /// What `target` could sell, as `viewer` sees it: only between living empires that have met, and
-/// only for a resource both have revealed.
+/// only what both know.
 pub fn public_for_sale(
     state: &GameState,
     viewer: PlayerId,
     target: PlayerId,
-) -> BTreeMap<Resource, i32> {
+) -> BTreeMap<SupplyKind, i32> {
     if !state.setup.deals || !state.player(target).alive {
         return BTreeMap::new();
     }
@@ -92,11 +111,10 @@ pub fn public_for_sale(
     if a != b && !state.diplomacy.as_ref().is_some_and(|d| d.met(a, b)) {
         return BTreeMap::new();
     }
-    let known = |p, r| resources::known_to(state.setup.rule_experiments, r, &state.player(p).techs);
-    Resource::STRATEGIC
+    SupplyKind::ALL
         .into_iter()
-        .filter(|&r| known(viewer, r) && known(target, r))
-        .map(|r| (r, for_sale(state, target, r)))
+        .filter(|&kind| knows(state, viewer, kind) && knows(state, target, kind))
+        .map(|kind| (kind, for_sale(state, target, kind)))
         .collect()
 }
 
@@ -677,9 +695,7 @@ fn income_from(
         .chain(GOODS)
         .map(|kind| {
             let gain = out.get(&kind).map_or(0, |b| b.total);
-            let promised = kind
-                .as_resource()
-                .map_or(0, |r| crate::diplomacy::promised(state, p, r));
+            let promised = crate::diplomacy::promised(state, p, kind);
             (kind, self::free(state, p, kind, None) - promised + gain)
         })
         .collect();
