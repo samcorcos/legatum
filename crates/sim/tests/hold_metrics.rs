@@ -43,13 +43,13 @@ fn run(args: &[&str]) -> (Value, String, TempDir) {
 
 #[test]
 fn standard_hard_duel_holds_are_consistent_and_never_stall() {
-    // Hard duels end by capitals in most games. Under rules 199 (stockpiles) seeds 20..=35 include
-    // three VP hold wins (29, 32 and 35).
+    // Hard duels end by capitals in most games. Under rules 206 seeds 48..=63 include two VP
+    // hold wins (48 and 50); seeds 20..=67 have four.
     let (report, md, _temp) = run(&[
         "--games",
         "16",
         "--seed",
-        "20",
+        "48",
         "--players",
         "2",
         "--difficulty",
