@@ -17,9 +17,13 @@ const sentence = (text: string) => !text || /[.!?]$/.test(text) ? text : text + 
 function question(v: PlayerView, s: Suggestion): string {
   const { about } = s, city = about && 'item' in about ? v.cities.find((c) => c.id === about.city)?.name : undefined;
   if (!about || ('item' in about && !city)) return 'Ask about this';
-  if ('site' in about) return suggestedSite(v, v.units.find((u) => u.id === about.site.unit), about.site.pos) === null ? 'Why move there?' : 'Why settle here?';
+  if ('site' in about) {
+    const { unit: id, pos } = about.site, unit = v.units.find((u) => u.id === id);
+    return unit && settlerErrand(v, unit, pos) || suggestedSite(v, unit, pos) === null ? 'Why move there?' : 'Why settle here?';
+  }
   if ('tech' in about) return `Why research ${techName(about.tech, isIndustryMode(v))}?`;
   if (about.item.kind === 'Project' && about.item.project === 'Grow') return `Why grow ${city}?`;
+  if (about.item.kind === 'Building' && about.item.building === 'UpgradeWalls') return `Why ${about.repair ? 'repair' : 'upgrade'} ${itemName({ kind: 'Building', building: 'Walls' }, factionOf(v))} in ${city}?`;
   return `Why ${about.repair ? 'repair' : 'build'} ${itemName(about.item, factionOf(v))} in ${city}?`;
 }
 
@@ -33,13 +37,14 @@ export function siteRank(v: PlayerView, unit: UnitView, pos: Hex, orders: Order[
   try { return settlementScores(v, unit, reservedSettlements(v, unit.id, orders)).find((s) => hexEq(s.pos, pos))?.rank ?? null; } catch { return null; }
 }
 
-/** Why a Settler moves there when it may not be for a city: the plan also sends it home, to a ruin or out of danger. */
-export function settlerErrand(v: PlayerView, unit: UnitView, to: Hex, orders: Order[]): string | null {
+/** Why a Settler moves there when it may not be for a city: the plan also sends it home, to a ruin or out of danger, even onto a good site. */
+export function settlerErrand(v: PlayerView, unit: UnitView, to: Hex): string | null {
+  if (hexEq(unit.pos, to)) return null;
   const home = v.cities.find((c) => c.owner === v.me && hexEq(c.pos, to));
   if (home) return `Bring your Settler back to ${home.name}.`;
-  if (v.tiles[tileIndex(to, v.width, v.height)]?.ruin) return 'There is a ruin there.';
-  const close = v.units.some((u) => u.military && ['War', 'Peace'].includes(relationKindOf(v, u.owner)!) && distance(u.pos, unit.pos) <= u.max_moves + 2);
-  return close && !siteRank(v, unit, to, orders) ? 'Other units are close to your Settler.' : null;
+  if (v.tiles[tileIndex(to, v.width, v.height)]?.ruin) return 'Your Settler is heading to a ruin.';
+  const close = v.units.some((u) => u.military && ['War', 'Peace'].includes(relationKindOf(v, u.owner)!) && distance(u.pos, unit.pos) <= u.max_moves + Math.max(2, u.range));
+  return close ? 'Other units are close to your Settler.' : null;
 }
 
 /** Why this site, from the numbers the Settle lens shades the map with, and how the other good ones compare. */
@@ -66,7 +71,7 @@ function siteLines(v: PlayerView, orders: Order[], id: number, pos: Hex): string
   const other = scores.filter((s) => s.rank !== null && !hexEq(s.pos, pos)).sort((a, b) => a.rank! - b.rank!)[0];
   const there = other && describe(other.pos), place = other && placeName(v, other.pos, Infinity);
   if (there) text.push(`${other.rank === 1 ? 'The map marks another spot as best' : 'The next best spot is'}${place ? `${other.rank === 1 ? ',' : ''} ${place}` : other.rank === 1 ? '' : ' nearby'}. It is ${/^[ae]/.test(there.band) ? 'an' : 'a'} ${there.band} spot${there.turns ? `, ${counted(there.turns, 'turn')} away` : ''}. ${sentence(there.land)}`);
-  if (other?.rank === 1) text.push('The map’s mark is not the only thing I weigh, so my pick can differ.');
+  if (other?.rank === 1 && !settlerErrand(v, unit, pos)) text.push('I look at more than the map’s mark, so my pick can differ.');
   text.push('The best spot can change as you explore and move.');
   return text;
 }
@@ -76,7 +81,9 @@ function lines(v: PlayerView, orders: Order[], s: Suggestion): string[] {
   if (!about) return own;
   if ('site' in about) {
     // The card stands without the engine; so does its answer.
-    try { const text = siteLines(v, orders, about.site.unit, about.site.pos); if (text.length) return text; } catch { /* below */ }
+    // Moving for another reason, it says that first, then what the place is like for a city.
+    const { unit: id, pos } = about.site, unit = v.units.find((u) => u.id === id), errand = unit && settlerErrand(v, unit, pos);
+    try { const text = siteLines(v, orders, id, pos); if (text.length) return errand ? [errand, ...text] : text; } catch { /* below */ }
     return own;
   }
   const industry = isIndustryMode(v), faction = factionOf(v);
@@ -90,7 +97,7 @@ function lines(v: PlayerView, orders: Order[], s: Suggestion): string[] {
   const card = sentence(itemDescription(about.item, faction, industry)), said = own.join(' ').toLowerCase();
   const what = (/ adds \d/.test(s.why) ? card.replace(/^\+\d+ [A-Z][a-z]+\. ?/, '') : card).split(/(?<=[.!?])\s+/).filter((t) => !said.includes(t.toLowerCase())).join(' ');
   return [...own, ...(what ? [what] : []),
-    ...(option && about.item.kind !== 'Project' && !option.resource_blocker && option.turns > 0 && option.turns < 100 ? [`It takes ${counted(option.turns, 'turn')} to build.`] : [])];
+    ...(option && about.item.kind !== 'Project' && !option.resource_blocker && option.turns > 0 && option.turns < 100 ? [`It takes ${counted(option.turns, 'turn')}${about.repair ? '' : ' to build'}.`] : [])];
 }
 
 const asked = new WeakMap<Suggestion, string>();

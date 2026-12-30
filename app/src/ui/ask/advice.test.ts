@@ -3,10 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { itemSummary } from '../../data';
 import { FixtureClient } from '../../test/fixtureEngine';
 import { settlementScores, settlementSite } from '../../settlement';
-import { advisorWhy, type Suggestion } from '../advisorModel';
+import { advisorSuggestion, advisorWhy, type Suggestion } from '../advisorModel';
 import { tileIndex } from '../../hex';
-import type { Hex } from '../../types';
-import { adviceLines, adviceQuestion } from './advice';
+import { advisor_orders } from '../../wasm-pkg/legatum.js';
+import type { Hex, Order } from '../../types';
+import { adviceLines, adviceQuestion, settlerErrand } from './advice';
 import { factsFor, requestFor, withoutNames } from './askClaude';
 import type { AskContext } from './questions';
 
@@ -64,9 +65,29 @@ describe('a city site', () => {
     const rival = { ...structuredClone(settler), id: 9999, owner: view.players.find((p) => p.team !== view.team)!.id, kind: 'Archer' as const, military: true };
     view.units.push(rival);
     expect(why(to)).toBe('Other units are close to your Settler.');
-    expect(why(settlementScores(view, settler, []).find((s) => s.rank === 1)!.pos)).toContain('best spot');
     view.tiles[tileIndex(to, view.width, view.height)].ruin = true;
-    expect(why(to)).toBe('There is a ruin there.');
+    expect(why(to)).toBe('Your Settler is heading to a ruin.');
+  });
+  it('asks about a retreat as a move, even onto one of the map’s top three', async () => {
+    const { view, settler, city } = await opening();
+    Object.assign(settler, { pos: { q: 14, r: 24 }, moves_left: 2, max_moves: 2, strength: 0, range: 0, ranged: 0 });
+    const guard = { ...structuredClone(settler), id: 9999, owner: 255, kind: 'Spearman' as const, military: true, strength: 20, pos: { q: 14, r: 25 } };
+    view.units = [settler, guard];
+    const plan = JSON.parse(advisor_orders(JSON.stringify(view))) as Order[], move = plan.find((o) => 'unit' in o && o.unit === settler.id)!;
+    expect(move.type).toMatch(/^MoveUnit/);
+    // Past the alarm for Athens, which comes first.
+    const skipped: string[] = [], next = () => advisorSuggestion({ view, orders: [], selection: { kind: 'unit', id: settler.id }, plan, humans: 1, touch: false }, ['welcome', 'report', 'howToWin'], skipped)!;
+    while (next().id !== `unit:${settler.id}`) skipped.push(next().id);
+    const said = next();
+    expect(said.why).toBe('Other units are close to your Settler.');
+    expect(adviceQuestion(view, said)).toBe('Why move there?');
+    expect(adviceLines(view, [], said)[0]).toBe('Other units are close to your Settler.');
+    expect(city.pos).toEqual({ q: 14, r: 26 });
+  });
+  it('is settled where it stands, whoever is close', async () => {
+    const { view, settler } = await opening();
+    view.units.push({ ...structuredClone(settler), id: 9999, owner: 255, kind: 'Spearman' as const, military: true });
+    expect(settlerErrand(view, settler, settler.pos)).toBeNull();
   });
 });
 
@@ -102,6 +123,12 @@ it('keeps its question after the city is lost', async () => {
   const was = adviceQuestion(view, said);
   view.cities = [];
   expect(adviceQuestion(view, said)).toBe(was);
+});
+
+it('words Walls work as an upgrade or a repair', async () => {
+  const { view, city } = await opening(), item = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  expect(adviceQuestion(view, card({ item, city: city.id }))).toBe(`Why upgrade Walls in ${city.name}?`);
+  expect(adviceQuestion(view, card({ item, city: city.id, repair: true }))).toBe(`Why repair Walls in ${city.name}?`);
 });
 
 it('words a repair and growth as the card does, and outlasts the city', async () => {

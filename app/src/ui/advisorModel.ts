@@ -289,11 +289,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     const supported = supportedCity(view, unit, at);
     if (supported) return `Support ${supported.name}: your ${itemName({ kind: 'Unit', unit: unit.kind }, factionOf(view))} stays beside it, shares its damage and fights back.`;
     if (unit.kind === 'Settler') {
-      const queued = [...(queuedOrders ?? [])], errand = settlerErrand(view, unit, at, queued);
+      const errand = settlerErrand(view, unit, at);
       if (errand) return errand;
       const site = suggestedSite(view, unit, at);
-      if (site === null) return 'You can’t found a city on that tile yet.';
-      if (site && siteRank(view, unit, at, queued) === 1) return 'This is the best spot for a city found so far.';
+      if (site === null) return 'You can’t found a city on that tile.';
+      if (site && siteRank(view, unit, at, [...(queuedOrders ?? [])]) === 1) return 'This is the best spot for a city found so far.';
       return site && (site.band === 'Poor' || site.band === 'Fair') ? 'There is room for a city here.' : 'This is a good place for a city.';
     }
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
@@ -333,7 +333,9 @@ function onHeldTile(city: CityView, item: ProductionItem): ProductionItem {
 function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): Suggestion {
   const planned = order?.type === 'SetProduction' ? order.item : order?.queue[0];
   const item = planned && onHeldTile(city, planned);
-  const name = item && (item.kind === 'Building' && item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1)) : itemName(item, factionOf(ctx.view)));
+  const upgradeWalls = item?.kind === 'Building' && item.building === 'UpgradeWalls';
+  const repairsWalls = upgradeWalls && wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1);
+  const name = item && (upgradeWalls ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), repairsWalls) : itemName(item, factionOf(ctx.view)));
   const opt = item ? city.detail?.options.find((o) => itemKey(o.item) === itemKey(item)) : undefined;
   const isRepair = item?.kind === 'Improvement' && !!opt?.improvement?.repair;
   const wonder = item?.kind === 'Wonder' ? item : null;
@@ -351,7 +353,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: (order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`)
       + (soldier ? ` ${cardReason(item!, factionOf(ctx.view))}` : ''),
-    about: item ? { item, city: city.id, ...(isRepair && { repair: true }) } : undefined,
+    about: item ? { item, city: city.id, ...((isRepair || repairsWalls) && { repair: true }) } : undefined,
     current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
@@ -380,7 +382,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   if (cityFireIsLethal(ctx.view, unit) && order?.type !== 'RangedAttack') return null;
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
-  const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') && !settlerErrand(ctx.view, unit, order.to, ctx.orders) ? order.to : null;
+  const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
   const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
