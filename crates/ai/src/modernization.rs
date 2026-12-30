@@ -351,7 +351,7 @@ impl Planner<'_> {
 
     /// Gene `modern_army`: the lowest era a defender or emergency build may come from when
     /// the newest of `units` is from `newest`: one era older still serves, two do not.
-    /// On Hard, also floor at `empire_era - 1` so a strategic-supply shortage never collapses
+    /// On Hard, also floor at `empire_era - 1` so a shortage of materials never collapses
     /// the floor back to Era I fodder.
     pub(crate) fn modern_floor(&self, units: impl Iterator<Item = UnitKind>) -> u8 {
         if self.decisions.modern_army == 0 {
@@ -493,7 +493,7 @@ impl Planner<'_> {
     }
 
     /// Spend before optional buildings only when the upgrade's combat gain per Gold wins.
-    /// Keep the ordinary solvency reserve, account for supply in the emitted order list.
+    /// Keep the ordinary solvency reserve, account for materials in the emitted order list.
     pub(crate) fn plan_modernization(&mut self) {
         if self.decisions.modernization_upgrade == 0 {
             return;
@@ -599,7 +599,7 @@ impl Planner<'_> {
     }
 
     /// Gene `modern_army` level 2: disband one combat unit a turn that is three or more eras
-    /// behind the empire and cannot be refitted (no researched upgrade, or no supply for one),
+    /// behind the empire and cannot be refitted (no researched upgrade, or no materials for one),
     /// while such units outnumber the empire's cities. It still pays upkeep and loses every
     /// fight; the cities each keep one as a body. Never one in reach of an enemy at war.
     pub(crate) fn retire_obsolete(&mut self) {

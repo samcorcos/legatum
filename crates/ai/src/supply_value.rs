@@ -623,8 +623,8 @@ pub(crate) fn bomber_reserve(view: &PlayerView, orders: &[legatum_core::Order]) 
 
 /// Production per turn, in thousandths, the extra strength of `to` over `from` is worth: the
 /// premium share of the cheaper unit's cost, spread over the 30-turn planning horizon. The
-/// stronger unit is worth it where fights decide things; the same supply in a key building pays
-/// `per_user_production` every turn.
+/// stronger unit is worth it where fights decide things; the same materials in a key building pay
+/// their Production every turn.
 fn strength_premium_milli(faction: Faction, from: UnitKind, to: UnitKind) -> i32 {
     let (a, b) = (
         data::unit_stats_for(faction, from),
@@ -697,7 +697,7 @@ pub(crate) fn rival_loss(
 }
 
 /// The strategic deposits the viewer knows on a city's land: tiles its owner holds that lie
-/// nearer this city than any other of the owner's cities, with the supply each gives.
+/// nearer this city than any other of the owner's cities, with what each gives a turn.
 pub(crate) fn city_deposits(view: &PlayerView, city: &CityView) -> Vec<(Resource, i32)> {
     let others: Vec<Hex> = view
         .cities
