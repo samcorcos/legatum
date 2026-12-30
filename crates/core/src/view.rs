@@ -4105,7 +4105,7 @@ fn knows(state: &GameState, team: TeamId, other: TeamId) -> bool {
 
 /// The facts about a city that the player's view and the observer's both show, `visible` or
 /// remembered: its Great Works, who founded it, the Walls and wonder it is building, and what
-/// taking it from Switzerland pays `me`.
+/// Switzerland loses from its treasury if the city falls.
 fn add_city_facts(state: &GameState, c: &City, visible: bool, observed: &mut CityView) {
     observed.great_works = c
         .buildings

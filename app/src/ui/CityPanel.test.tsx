@@ -188,11 +188,18 @@ it('shows razing and Swiss capture rewards in Food for moneyless Inca Mit’a', 
 
   // Enemy Swiss city with a capture_bounty on the view must not advertise Gold to Inca.
   const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };
-  view.cities = [city, swissCity];
+  view.cities = [swissCity];
   act(() => root.render(<CityPanel city={swissCity} view={view} />));
   expect(container.textContent).toMatch(/Capture bounty.*Food/);
   act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));
   expect(container.textContent).toMatch(/Capture bounty.*Food/);
+
+  // A teammate sees the Swiss treasury at risk, regardless of the viewer’s faction.
+  view.players = view.players.map((p) => p.id === swissCity.owner ? { ...p, team: view.team } : p);
+  act(() => root.render(<CityPanel city={swissCity} view={view} />));
+  expect(container.textContent).toMatch(/Capture bounty.*240 Gold/);
+  act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));
+  expect(container.textContent).toMatch(/Capture bounty.*240 Gold/);
 });
 
 it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is switched off', async () => {

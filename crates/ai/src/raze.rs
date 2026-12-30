@@ -152,7 +152,7 @@ impl Planner<'_> {
             0
         };
         // Gradual razing removes 1 pop/turn AFTER combat & ownership transfers, paying
-        // RAZE_GOLD_PER_POP per pop removed (0 for no-Gold empires). A same-turn capture
+        // RAZE_GOLD_PER_POP per pop removed (Food for the Inca). A same-turn capture
         // (`risk.falls`) clears `razing` and cancels this turn's tick and Gold payout, so
         // razing gains nothing when recapture happens first.
         if risk.falls {

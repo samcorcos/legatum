@@ -65,7 +65,7 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
           ))}
         </ul>
       )}
-      <p>+{razeGold} {noGold ? 'Food in all in your nearest city that is not being razed' : 'Gold in all'}.</p>
+      <p>+{razeGold} {noGold ? 'Food in all, sent to your nearest city that is not being razed' : 'Gold in all'}.</p>
       <div className="raze-buttons">
         <button type="button" className="btn" data-testid="raze-keep" autoFocus onClick={onCancel}>
           Keep it
