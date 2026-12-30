@@ -148,17 +148,18 @@ pub struct SettledCity {
 
 /// Whether `city` is held by an army that does not own it. A game with no treaties at all
 /// (`GameSetup::legacy_all_war`, benchmarks only) has nothing to settle: there a city is its
-/// captor's at once.
+/// captor's at once. Reads the setup, not `state.diplomacy`, which is taken out of the state while
+/// treaties and settlements resolve.
 #[inline]
 pub fn is_occupied(state: &GameState, city: &City) -> bool {
-    city.occupied_from.is_some() && state.diplomacy.is_some()
+    city.occupied_from.is_some() && !state.setup.legacy_all_war
 }
 
 /// The empire `city` belongs to by law.
 #[inline]
 pub fn legal_owner(state: &GameState, city: &City) -> PlayerId {
     city.occupied_from
-        .filter(|_| state.diplomacy.is_some())
+        .filter(|_| !state.setup.legacy_all_war)
         .unwrap_or(city.owner)
 }
 
