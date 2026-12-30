@@ -10,7 +10,7 @@
 
 ## Problem
 
-Under the 5-turn post-Alliance-end hysteresis (`ALLIANCE_EXIT_HYSTERESIS_TURNS = 5`, `#4108`), an empire could sign an Alliance, leave it for `0` Gold at `protected_until` (10 turns, zero betrayal record), wait 5 turns, and re-ally for `0` Gold repeatedly. On the Finish Line #4 24-game Exploit #2 harness (`2_sign_and_quit`), this allowed `138` unpaid quick re-alliances on `39918a99b6` (`153` on pre-R3 `640a3c859`).
+Under the 5-turn post-Alliance-end hysteresis (`ALLIANCE_EXIT_HYSTERESIS_TURNS = 5`, `#4108`), an empire could sign an Alliance, leave it for `0` Gold at `protected_until` (10 turns, zero betrayal record), wait 5 turns, and re-ally for `0` Gold repeatedly. On the Finish Line #4 24-game Exploit #2 harness (`2_sign_and_quit`), this allowed `138` unpaid re-alliances after a drop (any time later) on `39918a99b6`.
 
 ## Design (Opus Mode A Option 2 — Visible Bounded Score Term, Incident A Only)
 
@@ -47,16 +47,16 @@ The existing 5-turn `alliance_hard_veto` cooldown is unchanged. Incident B (sepa
 ## Verification & Results
 
 ### 1. Mutation-Killing Tests & Quality Gates
-- `crates/ai/src/diplomacy.rs` (3 unit suites): duration weighting (`0/10/20/30/45t`), decay (`0/40/50/60/100t`) and pruning, `-90` cap across 4 exits, every forgiving exemption (`self_broke_allies` vs `OpenBorders`, multi-player team vs dead teammate, `end_warring_alliances`, leader/`pact.target`/Hold, city loss, War/elimination), gap reset, double-reconcile idempotency, Victory Hold and `pact.target` waivers (and non-waiver when allied to holder or at Peace with `pact.target`), explanation slot 2 visibility, and `NeedsUpkeepFunding` `base_score` inclusion.
-- `crates/ai/tests/diplomacy.rs`: live `resolve_turn` test covering immediate post-drop quote vs live answer parity (accept at `q`, decline at `q - 1` with visible reason), double same-turn replan (`planning_campaigns`), mid-cooldown `OpponentMemory` save/reload round-trip + legacy old-save load compatibility, and `-999..=999` Gold quote monotonicity.
+- `crates/ai/src/diplomacy.rs` (3 unit suites): duration weighting (`0/10/20/30/45t`), decay (`0/40/50/60/100t`) and pruning, `-90` cap across 4 exits, every forgiving exemption isolated individually (`self_broke_allies` vs `OpenBorders`, multi-player team vs dead teammate, `end_warring_alliances`, coalition leader, isolated `prev_was_leader`, isolated `70%` `ally_progress_limit` vs `60%` control, `pact.target`, isolated own `VictoryHold`, city loss, War, continuing Alliance, and `0 -> 0`-city elimination), gap reset, same-turn guard preserving `self_broke_allies`, Victory Hold and `pact.target` waivers (including non-waiver when either partner or our team is allied to the Hold holder or partner is at Peace with `pact.target`), explanation slot 2 visibility, and `NeedsUpkeepFunding` `base_score` inclusion.
+- `crates/ai/tests/diplomacy.rs`: two live `resolve_turn` tests covering (1) immediate post-drop quote vs live answer parity (accept at `q`, decline at `q - 1` with visible reason), double same-turn replan (`planning_campaigns`), mid-cooldown `OpponentMemory` save/reload round-trip + legacy old-save load compatibility, and `-999..=999` Gold quote monotonicity; and (2) live `ScriptedBrain::orders()` -> `finish_logged` -> `note_self_broke_allies` emitting `BreakTreaty(Security)` and confirming zero penalty on the next turn's quote.
 - `app/src/diplomaticReplies.test.ts`: verified `SCORE_LINES` completeness against Rust `diplomacy.rs` and plain-language refusal line output.
-- Checks: `cargo test --release -p legatum-ai` (`1,368` lib + all integration tests), `cargo test --profile ci-test -p legatum-sim --bin legatum-sim --test determinism` (`144/144` + `12/12`), `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `scripts/build-wasm.sh` + `app` vitest (`564/565` on EC2; `6/6` `diplomaticReplies.test.ts`, `tsc -b`, `typecheck:strict-ui`, `vite build`), and `tools/gates/check.py` (`5/5` deterministic checks PASS).
+- Checks: `cargo test --release -p legatum-ai`, `cargo test --profile ci-test -p legatum-sim --bin legatum-sim --test determinism` (`144/144` + `12/12`), `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `scripts/build-wasm.sh` + `app` vitest (`564/565` on EC2; `6/6` `diplomaticReplies.test.ts`, `tsc -b`, `typecheck:strict-ui`, `vite build`), and `tools/gates/check.py` (`5/5` deterministic checks PASS).
 
 ### 2. Paired Exploit #2 Harness (`39918a99b6` vs `4018d44e81`, `seeds 2300001..2300024`, 24 games)
 
 | Metric | Baseline (`39918a99b6`) | F1 (`4018d44e81`) | Delta |
 |---|---:|---:|---:|
-| **`2_sign_and_quit` Unpaid Quick Re-Alliances** | `138` | **`103`** | **`-25.4%` (`-35`)** |
+| **`2_sign_and_quit` Unpaid Re-Alliances After a Drop (Any Time Later)** | `138` | **`103`** | **`-25.4%` (`-35`)** |
 | `2_sign_and_quit` AI-Initiated Re-Alliances | `80` | **`49`** | **`-38.8%` (`-31`)** |
 | `2_sign_and_quit` Total Alliances Signed | `236` | **`202`** | **`-14.4%` (`-34`)** |
 | `2_sign_and_quit` Free Alliance Drops | `194` | **`163`** | **`-16.0%` (`-31`)** |
@@ -68,7 +68,7 @@ The existing 5-turn `alliance_hard_veto` cooldown is unchanged. Incident B (sepa
 | `0_honest` Control Wins / Mean VP / Alliances | `3/24` / `6.08` / `43` | `3/24` / `6.04` / **`44`** | `0` / `-0.04` / `+1` |
 | `0_honest` Runaway-Leader Wins | `15/20` (`75.0%`) | `15/20` (`75.0%`) | `0.0 pp` |
 
-Remaining unpaid re-alliances occur after the 60-turn decay window expires, under active Victory Hold / `pact.target` waivers, or when baseline Alliance value exceeds `+30` (shared war + coalition target + shared threat).
+Remaining unpaid re-alliances may occur after the 60-turn decay window expires, under active Victory Hold / `pact.target` waivers, under the five forgiving attribution exemptions, or when baseline Alliance value exceeds `+30` (shared war + coalition target + shared threat); the harness counter does not break them down by cause.
 
 ### 3. 1,200-Seed (`2,400`-Game) Half-Roster Swap H2H (`52815805552`, `seeds 2351001..2352200`, `d41b4e0143` base)
 - **Protocol:** 6 players, `--random-all-factions`, Hard, 20 shards × 60 games, `0` panics (`HALF_A = {Switzerland, India, Byzantium, Germany, Celts, Mongols, Sparta}` ON in `d45d016efc`; `HALF_B = {Athens, Aztecs, Egypt, Rome, Russia, Inca}` ON in `aeb2588098`; both temporary branches deleted locally and remotely).

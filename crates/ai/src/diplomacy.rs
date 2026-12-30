@@ -7238,6 +7238,9 @@ mod multifront_tests {
             p40.difficulty = legatum_core::AiDifficulty::Hard;
             p40.reconcile_alliance_memory();
             p40.note_self_broke_allies(t40_orders);
+            // Same-turn reconcile after recording self_broke_allies must be a no-op and preserve
+            // self_broke_allies (kills removal of `if prev_turn == Some(turn) { return; }`).
+            p40.reconcile_alliance_memory();
             let mem40 = p40.campaigns;
 
             let mut p41 = Planner::new(v41, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
@@ -7257,6 +7260,17 @@ mod multifront_tests {
             mem.plan.quick_alliance_exits.get(&enemy_t),
             Some(&vec![(41, 100)]),
             "unexempt partner quick exit must record exactly one full-weight incident"
+        );
+
+        // Continuing Alliance (T40 Alliance -> T41 Alliance) must NOT record an incident
+        // (kills removal of the Peace-only check independently of side_went_to_war).
+        let (v41_still_allied, _, _) = build_pair(41, RelationState::Alliance, 31);
+        assert!(
+            run_step(&v40, &v41_still_allied, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty(),
+            "continuing Alliance must never record a quick-exit incident"
         );
 
         // Long alliance (30t: started 11, dropped on T41): duration = 30 -> 0 weight, not recorded.
@@ -7353,6 +7367,45 @@ mod multifront_tests {
                 .is_empty()
         );
 
+        // Exemption 4a (isolated `prev_was_leader`): we led on T40 (6 VP vs 3 VP) but no longer
+        // lead on T41 (3 VP vs 3 VP) — partner acted on T40 when we were leader.
+        assert_eq!(coalition_target(&v40_lead), Some(v40_lead.team));
+        assert_eq!(coalition_target(&v41), None);
+        assert!(
+            run_step(&v40_lead, &v41, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty(),
+            "prev_was_leader alone must exempt when we led on T40 but not T41"
+        );
+
+        // Exemption 4a (isolated `ally_progress_limit` = 70%): we are at 7/10 VP (70%) tied with
+        // third_t (7/10 VP) so `coalition_target` is None, no pact, no Victory Hold.
+        let mut v41_prog70 = v41.clone();
+        v41_prog70.standings[0].vp = 7;
+        v41_prog70.standings[2].vp = 7;
+        assert_eq!(coalition_target(&v41_prog70), None);
+        assert!(
+            run_step(&v40, &v41_prog70, &[])
+                .plan
+                .quick_alliance_exits
+                .is_empty(),
+            "reaching 70% ally_progress_limit alone (without coalition_target) must exempt"
+        );
+        // Control just below 70% (6/10 VP tied) is NOT exempt.
+        let mut v41_prog60 = v41.clone();
+        v41_prog60.standings[0].vp = 6;
+        v41_prog60.standings[2].vp = 6;
+        assert_eq!(coalition_target(&v41_prog60), None);
+        assert_eq!(
+            run_step(&v40, &v41_prog60, &[])
+                .plan
+                .quick_alliance_exits
+                .get(&enemy_t),
+            Some(&vec![(41, 100)]),
+            "tied 60% (< ally_progress_limit) must not exempt"
+        );
+
         // Exemption 4b: we are pact.target.
         let mut v41_pact = v41.clone();
         v41_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
@@ -7374,18 +7427,25 @@ mod multifront_tests {
                 .is_empty()
         );
 
-        // Exemption 4c: we are on a Victory Hold.
+        // Exemption 4c (isolated `own_hold`): VictoryHold active at 3/10 VP while third_t holds a
+        // shorter countdown so `coalition_target` points to third_t (not us), progress < 70%, and
+        // no pact — ONLY `own_hold` exempts.
         let mut v41_hold = v41.clone();
-        v41_hold.standings[0].vp = 10;
         v41_hold.standings[0].victory_hold = Some(legatum_core::view::VictoryHold {
             turns_held: 1,
             turns_needed: 5,
         });
+        v41_hold.standings[2].victory_hold = Some(legatum_core::view::VictoryHold {
+            turns_held: 2,
+            turns_needed: 5,
+        });
+        assert_ne!(coalition_target(&v41_hold), Some(v41_hold.team));
         assert!(
             run_step(&v40, &v41_hold, &[])
                 .plan
                 .quick_alliance_exits
-                .is_empty()
+                .is_empty(),
+            "own VictoryHold alone must exempt even without coalition_target or 70% VP"
         );
 
         // Exemption 5: partner lost a city since last turn (2 -> 1).
@@ -7405,6 +7465,8 @@ mod multifront_tests {
         );
 
         // Non-Peace transitions (War or eliminated) must NOT record a quick-exit incident.
+        // Start partner with 0 cities on T40 so elimination (0 -> 0 cities) isolates the
+        // living-partner check independently of the city-loss exemption.
         let (v41_war, _, _) = build_pair(41, RelationState::War, 31);
         assert!(
             run_step(&v40, &v41_war, &[])
@@ -7412,18 +7474,23 @@ mod multifront_tests {
                 .quick_alliance_exits
                 .is_empty()
         );
-        let mut v41_elim = v41.clone();
-        v41_elim
+        let mut v40_zero_cities = v40.clone();
+        v40_zero_cities
             .players
             .iter_mut()
             .find(|p| p.id == ENEMY)
             .unwrap()
-            .alive = false;
+            .cities = 0;
+        let mut v41_elim = v41.clone();
+        let elim_p = v41_elim.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
+        elim_p.cities = 0;
+        elim_p.alive = false;
         assert!(
-            run_step(&v40, &v41_elim, &[])
+            run_step(&v40_zero_cities, &v41_elim, &[])
                 .plan
                 .quick_alliance_exits
-                .is_empty()
+                .is_empty(),
+            "eliminated partner (with 0 -> 0 cities) must be exempted by living-partner check"
         );
 
         // Waivers on recorded incident:
@@ -7458,6 +7525,21 @@ mod multifront_tests {
         );
         p_ah.campaigns = mem.clone();
         assert_eq!(p_ah.quick_alliance_exit_penalty(enemy_t), -30);
+        // If WE are allied to the VictoryHold holder, NOT waived (-30).
+        let mut v_me_allied_holder = v_waive.clone();
+        v_me_allied_holder.diplomacy.relations[1].state = RelationState::Alliance;
+        let mut p_mah = Planner::new(
+            &v_me_allied_holder,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        p_mah.campaigns = mem.clone();
+        assert_eq!(
+            p_mah.quick_alliance_exit_penalty(enemy_t),
+            -30,
+            "waiver must not apply when we are allied to the VictoryHold holder"
+        );
 
         // 2) Living third party is pact.target: waived ONLY when partner is fighting it.
         let mut v_pt = v41.clone();

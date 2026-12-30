@@ -3373,3 +3373,109 @@ fn quick_alliance_exit_save_reload_replan_quote_parity_and_monotonicity() {
         "live T47 answer must accept the T46 quoted Gold ({q_reloaded}g): {orders47:?}"
     );
 }
+
+#[test]
+fn quick_alliance_exit_self_break_in_live_orders_carries_no_penalty() {
+    use legatum_ai::DealSuggestion;
+    use legatum_core::diplomacy::{Agreement, SecurityTreaty};
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+
+    // Live end-to-end test for `ScriptedBrain::finish_logged` -> `note_self_broke_allies(&orders)`:
+    // Team 0 (Germany) itself emits `BreakTreaty(Security)` against Team 1 (Rome) on Turn 40
+    // because their Alliance's coalition target (Team 2) has lapsed (`coalition_pressure == 0`).
+    // Neither side is leader, neither loses a city, and the Alliance duration at T41 is 10 turns
+    // (100% penalty weight if misattributed). After `resolve_turn`, Team 0's Turn-41 quote MUST
+    // match a clean control brain with zero penalty (fails with +300g penalty if
+    // `note_self_broke_allies` is removed from `finish_logged`).
+    let mut setup = GameSetup::all_ai(43);
+    setup.width = 32;
+    setup.height = 20;
+    setup.players.truncate(3);
+    setup.players[0].faction = Faction::Germany;
+    setup.players[1].faction = Faction::Rome;
+    setup.players[2].faction = Faction::Sparta;
+    setup.deals = true;
+    let mut s40 = blank_game(&setup, Map::new(32, 20, Terrain::Grassland));
+    for (p, pos) in [(0, h(4, 10)), (1, h(12, 10)), (2, h(22, 10))] {
+        let settler = spawn_unit(&mut s40, PlayerId(p), UnitKind::Settler, pos);
+        rules::cities::found_city(&mut s40, settler, &mut vec![]).unwrap();
+    }
+    roads::connect(&mut s40.map, h(4, 10), &[h(12, 10)]);
+    for p in &mut s40.players {
+        p.gold = 999;
+        for i in 0..s40.map.tiles.len() {
+            p.explored.set(i);
+        }
+    }
+    let teams = s40.teams();
+    s40.diplomacy.as_mut().unwrap().meet_all(&teams);
+    s40.turn = 40;
+    {
+        let r01 = relation_mut(&mut s40, 0, 1);
+        r01.state = RelationState::Alliance;
+        r01.effective_turn = 31;
+        r01.version = 2;
+        r01.security = Some(SecurityTreaty {
+            id: 1,
+            started_turn: 31,
+            // Free BreakTreaty on Turn 40 (`turn >= protected_until`), duration 10t at T41.
+            protected_until: 40,
+            coalition_target: Some(TeamId(2)),
+        });
+    }
+    visibility::update_explored(&mut s40);
+
+    let mut brain =
+        ScriptedBrain::with_difficulty(Faction::Germany, 43, PlayerId(0), AiDifficulty::Hard);
+    let orders40 = brain.orders(&player_view(&s40, PlayerId(0)));
+    assert!(
+        orders40.iter().any(|o| matches!(
+            o,
+            Order::BreakTreaty {
+                with: TeamId(1),
+                agreement: Agreement::Security,
+            }
+        )),
+        "expected Germany's live orders() to emit BreakTreaty(Security) on lapsed coalition target: {orders40:?}"
+    );
+
+    let mut turn40 = common::skip_all_units(&s40);
+    turn40.insert(PlayerId(0), orders40);
+    let (mut s41, _) = resolve_turn(&s40, &turn40);
+    assert_eq!(
+        s41.diplomacy
+            .as_ref()
+            .unwrap()
+            .relation(TeamId(0), TeamId(1))
+            .unwrap()
+            .state,
+        RelationState::Peace,
+        "self-issued BreakTreaty(Security) must transition Team 0 and Team 1 to Peace on T41"
+    );
+
+    // Clear the 5-turn exit hysteresis on a Turn-41 quote view (same pattern as the parity test)
+    // and ensure a shared war gives an affordable positive/small Alliance quote on both brains.
+    relation_mut(&mut s41, 0, 1).guarantee_until = 41 + diplomacy::PEACE_TRUCE_TURNS;
+    for (a, b) in [(0, 2), (1, 2)] {
+        let r = relation_mut(&mut s41, a, b);
+        r.state = RelationState::War;
+        r.effective_turn = 35;
+        r.war_id = Some(9);
+        r.declarers = vec![TeamId(2)];
+    }
+    let v41 = player_view(&s41, PlayerId(0));
+    let clean_ctrl =
+        ScriptedBrain::with_difficulty(Faction::Germany, 43, PlayerId(0), AiDifficulty::Hard);
+    let quote_clean =
+        clean_ctrl.suggest_deal_gold(&v41, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
+    let quote_self = brain.suggest_deal_gold(&v41, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
+    assert!(
+        matches!(quote_clean, DealSuggestion::Accepted { .. }),
+        "expected accepted baseline Alliance quote on T41, got {quote_clean:?}"
+    );
+    assert_eq!(
+        quote_self, quote_clean,
+        "AI's own BreakTreaty(Security) recorded in finish_logged must carry zero quick-exit penalty on T41"
+    );
+}
