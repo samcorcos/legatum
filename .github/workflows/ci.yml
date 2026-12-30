@@ -50,7 +50,7 @@ jobs:
         id: diff
         run: |
           if [ "${{ github.event_name }}" = pull_request ]; then
-            base="${{ github.event.pull_request.base.sha }}"
+            base="HEAD^1"  # The base GitHub actually merged for this PR run.
           elif [ "${{ github.event_name }}" = merge_group ]; then
             base="${{ github.event.merge_group.base_sha }}"
           else
@@ -210,7 +210,7 @@ jobs:
         run: tools/ci/render_3d_tests.sh ${{ matrix.part }}
 
   # Request both WASM runners before the Rust matrix enters the queue (#3414).
-  # Reuse the same diff against the event's fixed base in all three jobs. Docs-only
+  # All three jobs compare the same commits, even if master moves. Docs-only
   # runs pay for the two checkouts but skip builds, uploads and artifact consumers.
   wasm-engine:
     runs-on: ubuntu-24.04-arm
