@@ -294,6 +294,34 @@ mod tests {
         assert!(session.state.player(ME).campaigns[0].recovering.is_empty());
     }
 
+    /// The fall of Constantinople: the capital is taken and the towns that scatter are gone.
+    #[test]
+    fn campaigns_say_a_city_was_taken_or_is_gone() {
+        use legatum_core::{Faction, GameSetup, UnitKind, game::spawn_unit, new_game};
+        let mut state = new_game(&GameSetup::standard(
+            7,
+            [Faction::India, Faction::Byzantium],
+        ));
+        state.setup.rule_experiments.campaigns = true;
+        state.diplomacy = None;
+        let base = state.cities.values().find(|c| c.owner != ME).unwrap();
+        let (city, at) = (base.id, base.pos);
+        let member = spawn_unit(&mut state, ME, UnitKind::Spearman, at.neighbors()[0]);
+        legatum_core::visibility::update_explored(&mut state);
+        let assign = Order::SetCampaign {
+            city,
+            members: vec![member],
+        };
+        let mut view = player_view(&state, ME);
+        (view.campaigns, _) = campaigns::edited(&view, &[assign]);
+        assert_eq!(view.campaigns.len(), 1);
+        view.cities.iter_mut().find(|c| c.id == city).unwrap().owner = ME;
+        assert_eq!(preview(&view, &[])[0].reason, "City taken.");
+        view.cities.retain(|c| c.id != city);
+        let gone = "The city is no longer on the map.";
+        assert_eq!(preview(&view, &[])[0].reason, gone);
+    }
+
     #[test]
     fn campaign_replay_reload_and_override() {
         let (mut s, _) = recorded();

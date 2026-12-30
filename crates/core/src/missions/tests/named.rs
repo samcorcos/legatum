@@ -470,7 +470,9 @@ fn the_fall_of_constantinople_settles_the_cities_a_mission_names() {
         f.s.setup.rule_experiments.limited_wars = limited;
         f.s.players[1].faction = Faction::Byzantium;
         for (id, capital) in [(f.far, true), (f.near, false)] {
-            f.s.cities.get_mut(&id).unwrap().is_capital = capital;
+            let c = f.s.cities.get_mut(&id).unwrap();
+            // A later capital: to keep, a first one is named only when asked for.
+            (c.is_capital, c.original_capital) = (capital, false);
         }
         // Nobody is left to take it back at Peace, so no mission asks for that in Limited wars.
         let (r, _) = hand_made(&f.s, f.town, &[take(Aim::Nearest, 1, Terms::Return)]);
