@@ -26,3 +26,14 @@ pictures were too small to recognise.
 the queue itself.
 
 **Not chosen.** A picture grid (B) and grouped tabs (C): both hide the cost or the reason to choose behind another step.
+
+**Measured** on the same three saves: the height of an idle city's whole panel, and how many builds are whole on opening.
+
+| Save | 1000x600 | 1440x900 |
+| --- | --- | --- |
+| Turn 20 | 1886 to 1634 px, 3 to 4 builds | 1987 to 1596 px, 4 to 6 |
+| Turn 117 | 2230 to 2015 px, 3 and 3 | 2248 to 1978 px, 3 to 4 |
+| Turn 203 | 2340 to 2132 px, 3 and 3 | 2354 to 2011 px, 3 to 5 |
+
+The lists are 9 to 20% shorter, less than the 22 to 28% of the proposal's mock, because the row keeps "Build →", the
+class and the paid upkeep that the review asked for.
