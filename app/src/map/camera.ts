@@ -6,7 +6,7 @@ import { panned, type Camera, type Point, type Size } from './view';
 /** What the main map shows: camera center and zoom (world px) and canvas size (CSS px). */
 export interface MapViewport extends Camera, Size {}
 
-export type GlideSource = 'focus' | 'center' | 'queue' | 'reveal' | 'celebration' | 'touch';
+export type GlideSource = 'focus' | 'center' | 'queue' | 'reveal' | 'celebration';
 
 /**
  * Exclusive owner of MapCanvas camera motion. Entering any driver cancels the previous driver's

@@ -202,8 +202,9 @@ pub mod rules;
 /// 196: A unit or building a mission hands over is counted for supply the turn it arrives (#4056). `EmpireHistory::score` records each empire's score every turn in a `score_victory` game (#2235), omitted when empty.
 /// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
-/// 199: New mission trees (#4022, `missions::EDITION` 3): each people needs a fight to win, `Take` names rival cities (`MissionRecord::targets`), and the deeds `Take`, `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour` are new. `MissionRecord::taken` gives way to `Player::mission_cities` and `MissionRecord::travellers` is new, each omitted when empty. A chapter also opens an Age later, whatever was finished.
-pub const RULES_VERSION: u32 = 199;
+/// 199: Group late deposits into fields on newly generated maps (#4161).
+/// 200: New mission trees (#4022, `missions::EDITION` 3): each people needs a fight to win, `Take` names rival cities (`MissionRecord::targets`), and the deeds `Take`, `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour` are new. `MissionRecord::taken` gives way to `Player::mission_cities` and `MissionRecord::travellers` is new, each omitted when empty. A chapter also opens an Age later, whatever was finished.
+pub const RULES_VERSION: u32 = 200;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

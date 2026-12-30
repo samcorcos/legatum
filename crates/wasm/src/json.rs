@@ -703,8 +703,9 @@ mod tests {
         // Rules 196: Mission prizes count for supply the turn they arrive; score history in Blitz (#4056, #2235).
         // Rules 197: No building over an idle tier; pact declarations replace junk diplomacy (#3967, #4088).
         // Rules 198: A slain occupation garrison can return a city. No new required fields.
-        // Rules 199: new mission trees, so `mission_edition` is 3 (#4022). New fields are omitted when empty.
-        assert_eq!(legatum_core::RULES_VERSION, 199);
+        // Rules 199: New maps group late resources in fields. Save shape unchanged.
+        // Rules 200: new mission trees, so `mission_edition` is 3 (#4022). New fields are omitted when empty.
+        assert_eq!(legatum_core::RULES_VERSION, 200);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

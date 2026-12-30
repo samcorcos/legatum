@@ -59,19 +59,11 @@ Owner hints: **astra** = gpt-6-astra via `tools/astra/runner.sh` (write tasks ge
 | B16 | Colorblind-safe player colors and legibility review | astra | queued: a11y-atlas |
 | B19 | Final review: Astra + Claude code reviews of everything, fix confirmed findings | astra + lead | blocked (all) |
 
-## Mobile (plans/mobile.md)
-
-| ID | Item | Owner | Status |
-| --- | --- | --- | --- |
-| M1 | Skateboard: touch-playable in iPhone Safari (touch map controls, tap breakdowns, on-screen turn controls) | astra + claude | in progress |
-| M2 | Scooter: iPhone portrait layout, safe areas, autosave when hidden, motion and sound | astra | planned (next) |
-| M3 | Bicycle: an online game between two phones, reconnect on return, home-screen icon and manifest | claude + astra | planned |
-
 ## Presentation and data (2026-09-27)
 
 | ID | Item | Owner | Status |
 | --- | --- | --- | --- |
 | P1 | Game archive: every human and sim game stored as a compressed tape plus telemetry in ~/LegatumData/archive, outside the repo | astra | queued: game-archive |
-| P2 | New icon family (favicon, Mac, iOS and dashboard) in the Atlas style | claude | in progress |
+| P2 | New icon family (favicon, Mac and dashboard) in the Atlas style | claude | in progress |
 | P3 | Design consistency audit: recurring screenshot sweep of every screen, reviewed against the brand rubric | claude | after the QA harness lands |
 | P4 | Sound: SFX mapped to feel.* events, ambient music, volume and silent-mode handling; technical audio QA automated, taste judged by the user through a sound board | claude + astra | planned; needs source/licensing decision |

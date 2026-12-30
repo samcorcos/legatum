@@ -1,6 +1,6 @@
 // Choosing a mission's city over the live map: your cities, nearest to done first, each with what it would make first
 // and the deeds it already has. One click on a city, here or on the map, gives it the mission; a city that can't host it
-// gives its reason. A panel at the left on a computer, the foot tray on a phone.
+// gives its reason.
 import { useEffect, useMemo, useRef } from 'react';
 import { itemName } from '../data';
 import { feel } from '../feel';
@@ -12,7 +12,7 @@ import { missionText } from './catalog';
 import { allDone, cityChoices, missionNode, nameTargets, type CityChoice } from './model';
 import { openMissions, stopPicking, useMissionsUi } from './state';
 
-export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boolean }) {
+export function MissionPicker({ view }: { view: PlayerView }) {
   const { picking, city: pointed, tapped, keys, set } = useMissionsUi();
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const selection = useGame((s) => s.selection);
@@ -38,7 +38,7 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
   useEffect(() => { if (picking && (!open || covered)) stopPicking(); }, [picking, open, covered]);
   useEffect(() => { if (open && cities[0]) look(cities[0].city, true); }, [open, picking?.chapter, picking?.route]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opened from the keyboard, it starts on the first city that can take it.
-  useEffect(() => { if (open && !phone && keys) list.current?.querySelector<HTMLElement>('button[aria-disabled="false"]')?.focus({ preventScroll: true }); }, [open, phone, keys, picking?.chapter, picking?.route]);
+  useEffect(() => { if (open && keys) list.current?.querySelector<HTMLElement>('button[aria-disabled="false"]')?.focus({ preventScroll: true }); }, [open, keys, picking?.chapter, picking?.route]);
   useEffect(() => { if (!open) return; set({ live: true }); return () => set({ live: false }); }, [open, set]);
   // A city tapped on the map is the choice, not a panel to open.
   useEffect(() => {
@@ -58,7 +58,7 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
   });
   if (!open || !node || !text) return null;
   const moving = node.state === 'active', fits = cities.some((c) => !c.blocker && !isHere(c));
-  return <section className={phone ? 'm-fl m-tray ms-pick phone' : 'ms-pick panel'} aria-label={`${text.name}: choose a city`} data-testid="mission-picker">
+  return <section className="ms-pick panel" aria-label={`${text.name}: choose a city`} data-testid="mission-picker">
     <header>
       <h3>{text.name}</h3>
       <p>{fits ? moving ? 'Choose its new city. The mission starts over there.' : 'Choose a city. It starts on the mission at once.' : 'No city of yours can take it now.'}</p>
@@ -78,6 +78,6 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
         </li>;
       })}
     </ul>
-    <footer><button type="button" className={phone ? 'm-btn' : 'btn'} onClick={back} data-testid="mission-back">Back to the mission</button></footer>
+    <footer><button type="button" className="btn" onClick={back} data-testid="mission-back">Back to the mission</button></footer>
   </section>;
 }

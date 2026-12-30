@@ -1,19 +1,16 @@
-// Online: each seat's status as the seat list shows it (desktop ui/SeatBar.tsx::OnlineSeats, phone This turn rows in
-// mobile/sheets/ThisTurnSheet.tsx). A human who is not connected reads "Away", or "Away · AI plays" while a Hard AI plays
+// Online: each seat's status as the seat list shows it (ui/SeatBar.tsx::OnlineSeats). A human who is not connected reads "Away", or "Away · AI plays" while a Hard AI plays
 // the seat, never "Planning" (legatum-ui, online lobby and dropped players).
 import { connectionOver, connectionWord } from './connectionWords';
 import { unmetPlayer } from './empires';
 import type { NetState } from './store';
 import type { Faction, PlayerView } from './types';
 
-export interface SeatRow {
+interface SeatRow {
   seat: number;
   player: number;
   me: boolean;
   /** "You", or the seat's name. */
   name: string;
-  /** The player's own name, for your own row's second line. */
-  ownName: string | null;
   /** Null when unknown, or when this seat has not met the empire. */
   faction: Faction | null;
   /** Ready, Planning, Away, Away · AI plays, or Observing (an empire that fell). Null on your own row once the connection is over: you are not planning. */
@@ -40,7 +37,7 @@ export function seatRows(net: Pick<NetState, 'seats' | 'mySeat' | 'conn' | 'stat
     const status: SeatRow['status'] = p?.alive === false ? 'Observing' : over ? null : !me && !connected ? (st.stand_in ? 'Away · AI plays' : 'Away') : ready ? 'Ready' : 'Planning';
     const conn = connected ? (me ? st.name ?? p?.name ?? '' : 'online') : me ? connectionWord(net).toLowerCase() : st.reserved === false ? 'open' : 'not connected';
     return {
-      seat: st.seat, player: st.player, me, name: me ? 'You' : st.name ?? p?.name ?? 'Player', ownName: st.name ?? p?.name ?? null,
+      seat: st.seat, player: st.player, me, name: me ? 'You' : st.name ?? p?.name ?? 'Player',
       faction: p && !unmetPlayer(view!, p.id) ? p.faction : null, status, ready, connected, conn, orders: me ? myOrders : st.orders ?? 0,
       canOpen: !!net.status.is_local && !me && !connected && st.reserved !== false,
       canRemove: !!net.status.is_local && !me && (connected || st.reserved === false),

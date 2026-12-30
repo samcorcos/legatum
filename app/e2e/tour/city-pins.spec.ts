@@ -1,11 +1,11 @@
 // City pins (mapPins.ts): pinning on the Settle shading, a pin that blocks its neighbours, one a rival has spoiled,
-// taking pins off, and a reload, at both desktop sizes and on a phone.
+// taking pins off, and a reload, at both desktop sizes.
 import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { coreFixture } from '../../src/test/coreFixture';
 import type { Hex } from '../../src/types';
-import { hexPoint, loadFixture, parkMouse, shot, SIZES, type GameWindow, type Size } from './helpers';
+import { hexPoint, loadFixture, parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
 const stored = (page: Page) => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('legatum.city-pins.v1') ?? '{}') as Record<string, Hex[]>)[0] ?? []);
 const recommended = (page: Page) => page.locator('.settle-recommendations [data-settle-rank="1"]');
@@ -114,35 +114,5 @@ for (const size of SIZES) test.describe(`city pins ${size.name}`, () => {
     await expect(page.locator('.lens-toggle')).toHaveText('Pinning');
     await parkMouse(page);
     await shot(page, size, '08-desk');
-  });
-});
-
-test.describe('city pins on a phone', () => {
-  const size = { name: '390x664', width: 390, height: 664 } as unknown as Size;
-  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
-  test('pin and unpin by tapping', async ({ page }) => {
-    await load(page);
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-    await page.locator('.lens-toggle').tap();
-    await shot(page, size, '01-sheet');
-    await page.getByTestId('pins-button').tap();
-    await expect(page.getByTestId('pins-hint')).toBeVisible();
-    const hex = await page.evaluate(() => {
-      const s = (window as unknown as GameWindow).legatum.getState();
-      const v = s.views![0], home = v.cities.find((c) => c.owner === v.me)!.pos;
-      return home;
-    });
-    // The best spot is marked on the map; its button is in the sheet.
-    await page.locator('.lens-toggle').tap();
-    await recommended(page).tap();
-    const best = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().focus!.hex);
-    expect(best).not.toEqual(hex);
-    await page.locator('.map-touch-card').getByRole('button', { name: /close/i }).first().tap();
-    const at = await hexPoint(page, best);
-    await page.touchscreen.tap(at.x, at.y);
-    await expect.poll(() => stored(page)).toEqual([best]);
-    await shot(page, size, '02-pinned');
-    await page.touchscreen.tap(at.x, at.y);
-    await expect.poll(() => stored(page)).toEqual([]);
   });
 });

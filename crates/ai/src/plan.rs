@@ -508,6 +508,10 @@ pub struct PlanMemory {
     /// losing tribute if the enemy unit steps back or leaves sight.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub front_states: BTreeMap<TeamId, (u32, bool)>,
+    /// Recipient team we already started gifting toward our current active `Deed::Gift` mission,
+    /// keyed by `(slot_key, recipient_team)`. Cleared once no `Deed::Gift` need is active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission_gift_target: Option<(u8, TeamId)>,
 }
 
 /// A searched lean on the scripted knobs, held until the next search (Hard+Search only).

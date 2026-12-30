@@ -164,7 +164,7 @@
 .et-cine .et-cine-guide { background: transparent; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; animation: et-in 550ms ease-out backwards; }
 .et-cine.held .btn.et-skip { color: #2b2419; background: #f2ead8; border-color: #f2ead8; transition: background .5s, color .5s; }
 
-/* Upright (a phone): never crop a landscape film to a centre slice. The whole frame plays edge to edge with the words
+/* Upright (a tablet): never crop a landscape film to a centre slice. The whole frame plays edge to edge with the words
    and the button under it, on a dark, softly lit backdrop. Keep in step with e2e/tour/cinematics.spec.ts. */
 @media (orientation: portrait) {
   .et-cine {

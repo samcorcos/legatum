@@ -1,8 +1,8 @@
-# Design: the principles the user holds (full text)
+# Design history: the user's words behind older principles
 
 Every design principle with the user's words and dates: TI4 factions, story, scaling, every tech gives something, walls, air, AI by value scoring, information, conquest, zero-sum, research, real peoples, coalitions, rushes, simplicity, the triangle, Siege, objectives, resources, freeze history, army size.
 
-Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
+Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; this file is history. Where it disagrees with a [principles charter](../../../../docs/design/design-doc.md#principles-charters) or SKILL.md, they win. In particular, the overreach and decadence passages describe a tax on the leader, which Principles of Victory 6 now rules out.
 
 **Scoring words here are history.** Since rules 191 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 

@@ -1,4 +1,4 @@
-// A mission tree as data, for the desktop page, the phone page, the sidebar and the city panels: each mission's words
+// A mission tree as data, for the missions page, the sidebar and the city panels: each mission's words
 // joined to where it stands, with this turn's order laid over it. Pure. The rules are the engine's: what is locked,
 // which cities fit and why not, and how far each deed is all come in the view.
 import { isGreatWork, sameItem } from '../data';
@@ -141,7 +141,7 @@ export type Way = 'won' | 'open' | 'shut';
 /** What a mission does for the way down to the next Age. */
 export const wayFrom = (node: MissionNode): Way => (node.was === 'scored' ? 'won' : node.was === 'lost' ? 'open' : 'shut');
 
-/** Your own missions as the sidebar, the phone and the advisor need them. */
+/** Your own missions as the sidebar and the advisor need them. */
 export interface MissionSummary {
   /** Under way, begun this turn included: one that waits for its world wonder first, then nearest to done. */
   active: MissionNode[];
@@ -237,13 +237,13 @@ export function projectHolds(view: PlayerView, city: CityId, orders: readonly Or
   const automated = set?.type === 'SetCityAutomation' ? set.focus : d?.build_automation;
   return ordered || !automated || !d?.last_auto_pick || !sameItem(d.last_auto_pick, now);
 }
-/** What a city's work has to do with its mission: "For “Nine Ways”", or, after a build picked by hand, "Then back to “Nine Ways”" (`short`, on a phone: "Then “Nine Ways”"). */
-export function missionTag(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null, short = false): string | null {
+/** What a city's work has to do with its mission: "For “Nine Ways”", or, after a build picked by hand, "Then back to “Nine Ways”". */
+export function missionTag(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): string | null {
   const work = missionWork(view, city, orders);
   if (!work) return null;
   if (!now) return `Next for “${work.name}”`;
   if (sameItem(now, work.next)) return `For “${work.name}”`;
-  return projectHolds(view, city, orders, now) ? `Holds up “${work.name}” until you change it` : `Then ${short ? '' : 'back to '}“${work.name}”`;
+  return projectHolds(view, city, orders, now) ? `Holds up “${work.name}” until you change it` : `Then back to “${work.name}”`;
 }
 /** What the mission's city makes once its present build is finished, ahead of its own queue (core `missions::fill`). Null when it is making it already, or runs a project that never finishes. */
 export function missionThen(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): { name: string; next: ProductionItem } | null {
@@ -264,9 +264,8 @@ export function wonderToChoose(view: PlayerView, node: MissionNode, orders: read
   if (cityAfterMission(view, city!, orders).detail!.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
   return 'none';
 }
-/** Where a city's world wonders are listed: the panel's section, the phone's build cards, its city page. The Yam Relay Station is placed like a wonder and is not one. */
-export const WONDER_LIST: readonly string[] = ['.city-panel .cp-great-works',
-  '[data-testid="build-cards"] [data-item^="w:"]:not([data-item^="w:YamRelayStation:"])', '[data-advisor-build][data-item^="w:"]:not([data-item^="w:YamRelayStation:"])'];
+/** Where a city's world wonders are listed: the panel's section. */
+export const WONDER_LIST: readonly string[] = ['.city-panel .cp-great-works'];
 /** Whether this city's mission waits, now, for you to start its world wonder. */
 export const wonderWaits = (view: PlayerView, city: CityId, orders: readonly Order[]): boolean => ownNodes(view, orders).some((n) => n.view?.city === city && wonderToChoose(view, n, orders) === 'now');
 /** Whether your mission under way in this city asks for a world wonder still to build. */

@@ -49,7 +49,7 @@ it.each([
   useGame.setState({ client, humans: [0], views: [view, client.view(1)], orders: [queued, []], seat: 0, selection: { kind: 'unit', id: mine } });
   const ownSel = view.units.find((u) => u.id === mine)!;
   const input = { view, ownSel, seat: 0, mode: 'normal' as const, orders: queued, orderErrors: undefined, client: client as never, forecastTick: 0,
-    pingMode: false, hover: { hex: away }, dragTarget: null, shell: false };
+    pingMode: false, hover: { hex: away }, dragTarget: null };
   const { result } = renderHook(() => useMapPreview(input));
   expect(result.current.previewTarget).toEqual(away);
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); });

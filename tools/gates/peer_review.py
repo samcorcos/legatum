@@ -46,14 +46,14 @@ PINNED_USES_LINE = re.compile(
     r"@(?P<sha>[0-9a-f]{40})"
     r"(?:[ \t]+#[\x20-\x7e]*)?\Z")
 # An outside pull request may be peer-merged by any agent family, except when it touches these paths:
-# CI and repository settings, tools (gates, CI and scripts agents run with credentials), agent configuration, infrastructure, governance and security docs,
+# CI and repository settings, tools (gates, CI and scripts agents run with credentials), agent configuration, infrastructure, governance and security docs, the principles charters,
 # build scripts, dependencies and toolchains, hosted headers, and network or upload code.
 # Those always need explicit maintainer approval, however confident the review — with one narrow,
 # mechanically verified carve-out: same-repo dependabot[bot] PRs that only bump SHA-pinned
 # first-party (`actions/*`, `github/*`) `uses:` lines in existing workflow files to commits at
 # least DEPENDABOT_COOLDOWN_DAYS old (#1879).
 OUTSIDE_FENCE = re.compile(
-    r"^(\.github/|\.claude/|\.cargo/|tools/|infra/|scripts/|docs/ops/|app/hosted/"
+    r"^(\.github/|\.claude/|\.cargo/|tools/|infra/|scripts/|docs/ops/|docs/design/principles-of-|app/hosted/"
     r"|app/src/net/|app/src/platform/"
     r"|(SECURITY|CLAUDE|AGENTS|GEMINI)\.md$|\.git(attributes|modules|ignore)$|rust-toolchain(\.toml)?$)"
     r"|(^|/)(Cargo\.(toml|lock)|package(-lock)?\.json|\.npmrc|build\.rs|Makefile|[^/]*\.sh"

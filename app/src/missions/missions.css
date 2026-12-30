@@ -1,5 +1,4 @@
-/* The mission tree, its cards and the city picker (missions/). Atlas paper and ink: gilt is done, the accent is a loss. Shared by the desktop page and the phone's; the phone's
-   own sizes are under .ms-phone at the end. */
+/* The mission tree, its cards and the city picker (missions/). Atlas paper and ink: gilt is done, the accent is a loss. */
 .ms-art { position: relative; display: block; overflow: hidden; background: var(--panel-3); }
 .ms-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
 .ms-art.blank { display: grid; place-items: center; background: radial-gradient(ellipse at center, var(--tip-bg), var(--panel-2) 55%, var(--panel-3)); }
@@ -168,7 +167,7 @@
 .ms-bar i { display: block; height: 100%; background: var(--y-gold); }
 .ms-foot { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--ink); background: var(--panel); }
 .ms-foot > .btn { width: 100%; }
-.ms-busy .btn, .ms-busy .m-btn { width: 100%; }
+.ms-busy .btn { width: 100%; }
 .ms-busy > button + button { margin-top: 6px; }
 .ms-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .ms-acts > .btn { padding-inline: 8px; letter-spacing: .03em; }
@@ -214,52 +213,6 @@
 .ms-side-row.wonder small { color: var(--accent); font-weight: 700; }
 .ms-side-ready { display: flex; justify-content: space-between; width: 100%; margin-top: 6px; padding: 7px; border: 1px solid var(--rule-2); border-radius: 3px; background: none; color: var(--ink); font: 600 13px/1.2 var(--sans); cursor: pointer; }
 .ms-city-line { display: block; width: 100%; }
-
-/* The phone: the same tree, two missions to an Age. */
-.ms-phone .ms-todo { flex-wrap: wrap; margin: 10px 0 0; padding: 0; border: 0; background: none; }
-.ms-phone .ms-todo h3, .ms-phone .ms-todo p { flex: 1 0 100%; }
-.ms-phone .ms-todo button { flex: 1 1 100%; min-height: 44px; font-size: 15px; }
-.ms-phone .ms-todo > button { white-space: normal; flex-wrap: wrap; }
-.ms-phone .ms-todo > button > b { overflow: visible; }
-.ms-phone .ms-todo .ms-goal { flex: 1 1 100%; margin: 0; }
-.ms-phone .ms-goal .ms-art { width: 60px; height: 40px; }
-.ms-phone .ms-tree { --gap: 74px; min-height: 0; margin: 12px -10px 0; padding: 14px 8px 28px; }
-.ms-phone .ms-row { row-gap: 16px; }
-.ms-phone .ms-age { font-size: 20px; }
-.ms-phone .ms-node { width: calc(100% - 16px); height: 100%; }
-.ms-phone .ms-node-text { padding: 6px 9px 9px; }
-.ms-phone .ms-node-text b { font-size: 17px; hyphens: auto; }
-.ms-phone .ms-node :is(.ms-in, .ms-left) { display: none; }
-.ms-phone .ms-node.on { outline: 0; }
-.ms-phone .ms-row.last { row-gap: 0; }
-.ms-phone .ms-row.last .ms-age { font-size: 25px; }
-.ms-phone .ms-row.last .ms-node:not(.finish) { height: auto; margin-bottom: 32px; }
-.ms-phone .ms-node.finish { width: calc(100% - 16px); height: auto; }
-.ms-phone .ms-node.finish .ms-node-text { padding: 8px 10px 11px; }
-.ms-phone .ms-node.finish .ms-node-text b { font-size: 19px; }
-.ms-phone .ms-node.finish .ms-gives { font-size: 14px; }
-.ms-phone .ms-chip { top: -9px; left: -7px; width: 40px; height: 40px; }
-.ms-phone .ms-chip .ms-prize-art { width: 32px; height: 32px; }
-.ms-phone .ms-node.finish .ms-chip { width: 52px; height: 52px; }
-.ms-phone .ms-node.finish .ms-chip .ms-prize-art { width: 42px; height: 42px; }
-.ms-phone .ms-stamp { top: 5px; right: 5px; width: 28px; height: 28px; }
-.ms-phone .ms-head { padding: 10px 0 0; flex-wrap: wrap; gap: 8px; }
-.ms-phone .ms-head .ms-ambition { font-size: 15px; }
-.ms-phone .ms-owners { flex: 0 1 auto; flex-wrap: wrap; }
-.ms-phone .ms-owners button { width: 44px; height: 44px; }
-.ms-mpage .m-nav h1 { white-space: normal; }
-@media (max-width: 340px) { .ms-mpage .m-nav h1 { font-size: 22px; } }
-.ms-mpage .m-page-body { padding: 0; }
-.ms-mpage .ms-card-body { overflow: visible; }
-.ms-mpage .ms-art.big { height: auto; aspect-ratio: 3 / 2; max-height: 34vh; width: 100%; }
-.ms-mpage .ms-acts .m-btn { padding-inline: 12px; }
-.ms-mpage .ms-acts > :last-child { flex: 1 1 auto; }
-.ms-mpage .m-dock > .m-btn { width: 100%; }
-/* At either height a row is cut in half, so the list never looks complete when it is not. */
-.ms-pick.phone { max-height: 58vh; padding: 0; overflow: hidden; }
-@media (min-height: 600px) { .ms-pick.phone { max-height: 52vh; } }
-.ms-mpage .ms-why-text { font-size: 18px; }
-.ms-pick.phone .ms-cities { overscroll-behavior: contain; }
 
 .ms-gift label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 14px; }
 .ms-gift select { max-width: 100%; padding: 6px; font: inherit; }

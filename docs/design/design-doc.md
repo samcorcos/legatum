@@ -1,6 +1,6 @@
 # Legatum — Design Doc
 
-Started 2026-09-26. Moved here from the former Claude Doc on 2026-12-15 (issue 1907); this file and `decisions/` are the design source of truth. Where anything here conflicts with a newer decision in `decisions/` or the live rules references in `.claude/skills/legatum-*`, the newer decision and rules references win. Private details (names, family, machines, spending) were removed on import.
+Started 2026-09-26. Moved here from the former Claude Doc on 2026-12-15 (issue 1907); this file and `decisions/` are the design source of truth. When sources disagree, the principles charters come first, then the newest decision in `decisions/`, then this file and the skills. The rules reference (`.claude/skills/legatum-rules/`) describes what the game does today, not what it should do. Private details (names, family, machines, spending) were removed on import.
 
 ## Vision and pillars
 
@@ -18,7 +18,7 @@ Every design decision is tested against these pillars:
 8. **Nobody waits.** All players submit orders at once, then everything resolves together, like Diplomacy.
 9. **Strategic diversity, no dominant strategy.** Every viable strategy (rush, wide, defensive expand, economic, diplomatic) has a real counter, rock-paper-scissors style, so the best plan depends on your faction, the map, your neighbours and what opponents are doing, and players adapt instead of repeating one recipe. Expansion is the core loop: staying small ("tall") is deliberately not a viable strategy. The measure: in the simulations, winning strategies stay varied (winner-archetype entropy) and no archetype beats every other in the matchup matrix. AI tuning must not converge on one meta.
 
-**Platform and seats:** Web first (static web app; installed desktop and iPhone apps wrap the same build and play offline; see [ARCHITECTURE.md](../../ARCHITECTURE.md)). The design target is two humans on a permanent team plus 6 AI empires, played in 3–6 hours; solo (defaulting to five AI opponents on a Standard map; Blitz defaults to four empires on a Small map) and other seat counts (2–8) are supported. Personal project, built so a commercial release stays possible.
+**Platform and seats:** Web (static web app; the desktop app wraps the same build and plays offline; see [ARCHITECTURE.md](../../ARCHITECTURE.md)). The design target is two humans on a permanent team plus 6 AI empires, played in 3–6 hours; solo (defaulting to five AI opponents on a Standard map; Blitz defaults to four empires on a Small map) and other seat counts (2–8) are supported. Personal project, built so a commercial release stays possible.
 
 ## Principles charters
 
@@ -32,6 +32,7 @@ Maintainer-owned, enduring philosophy for each major vertical lives here. When t
 | [Principles of Economy](principles-of-economy.md) | Resources, production, industry chains, trade, growth |
 | [Principles of Empire Management](principles-of-empire-management.md) | Turn size, scaling decisions, automation, delegation, advice |
 | [Principles of Factions](principles-of-factions.md) | A people's broken rules, drawbacks, asymmetry, balance |
+| [Principles of Online Play](principles-of-online-play.md) | Joining, hosting, turn timers, pausing, leaving and returning |
 | [Principles of the Map](principles-of-the-map.md) | Map generation, asymmetric resources, start placement, fog of war |
 | [Principles of Victory](principles-of-victory.md) | Missions, scoring, victory conditions, pacing |
 | [Principles of Warfare](principles-of-warfare.md) | One-on-one combat, unit counters, terrain, defences, occupation |
@@ -76,7 +77,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 Enduring philosophy for map generation, starting placement, and fog of war lives in [Principles of the Map](principles-of-the-map.md). The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
 
-**Presentation:** the **3D tabletop map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for phones, installed apps, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
+**Presentation:** the **3D tabletop map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for the desktop app, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
 
 **Familiar from Civ 6:** hex tiles, cities that claim nearby tiles and push their borders out, tile yields, a tech tree, fog of war. **Deliberately different:** no builder units, no district puzzles, and cities visibly grow on their own across eras.
 
@@ -135,7 +136,7 @@ Enduring philosophy for scaling decisions, automation, and advice lives in [Prin
 - **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from Hard's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
 - **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
 - **Optional Provinces (Beta):** opt-in rule (`RuleExperiments::provinces`) where Provincial Seats run standing build programmes for member cities and conquered cities choose Annex, Occupy, or Raze.
-- **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)).
+- **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)). A second version is being designed behind a Beta switch ([#4171](https://github.com/samcorcos/legatum/issues/4171), [decision](decisions/2026-12/30-principles-follow-up.md)).
 
 **Success measure:** in playtests, the number of actions a human takes per turn at turn 150 is at most 1.5× the number at turn 20.
 
@@ -165,7 +166,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 **Anti-snowball mechanics:**
 
 - **Alliances and coalitions.** Rivals unite against a runaway ([Principles of Diplomacy](principles-of-diplomacy.md), [decision](decisions/2026-12/16-alliances-balance-of-power.md)).
-- **Tech diffusion.** Research is cheaper for tech your neighbors already have.
+- **Tech diffusion.** Research is cheaper for tech other empires already have.
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
@@ -197,7 +198,7 @@ The heart of the game is a deterministic Rust simulation core (`crates/core`, in
 | Component | Built with | What it does |
 | --- | --- | --- |
 | Simulation core (`crates/core`) | Rust, integer math only | All game rules, views, forecasts and scoring. Deterministic across native and WASM |
-| Web app & installed wrappers (`app/`, `crates/wasm`, `crates/map-web`, `crates/native`, `crates/render`) | TypeScript/React UI, WebGPU 3D tabletop map (default on desktop/tablet), permanent 2D Strategy View canvas, WASM engine | Runs in the browser as a static web app; Electron desktop and Capacitor iPhone wrappers pack the same build for offline play, with the iPhone app linking `crates/native` and `crates/render` |
+| Web app & desktop wrapper (`app/`, `desktop/`, `crates/wasm`, `crates/map-web`, `crates/render`) | TypeScript/React UI, WebGPU 3D tabletop map (default on desktop/tablet), permanent 2D Strategy View canvas, WASM engine | Runs in the browser as a static web app; the Electron desktop app packs the same build for offline play |
 | Headless runner & analysis (`crates/sim`, `crates/archive`, `crates/analysis`) | Rust CLI and libraries | Runs parallel AI-vs-AI simulations, determinism pin checks, recordings and diagnostics |
 | Offline RL environment (`crates/rl`) | Rust (`rlib` + `cdylib` C ABI) | Fog-isolated tensor environment for self-play research |
 | Online multiplayer (`crates/wasm/src/host`, `infra/relay`) | Browser-hosted authoritative `Session` over Cloudflare Worker WebSocket relay | Players send orders to the host's tab and receive per-seat fogged views; the relay parses no game state |

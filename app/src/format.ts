@@ -15,7 +15,7 @@ import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PlayerId, 
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, eraScaled, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
+import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
 import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
@@ -504,26 +504,6 @@ function battleTone(e: Battle, mine: Mine): Tone {
 export const CITY_STRIKE_RULE = 'Once a turn, before anyone moves, each walled city fires at the enemy military unit with the least health within 2 tiles.';
 
 /** How a city's HP comes back, for its health tooltip, the Guide and the attack forecast. */
-/** The rule behind a city's strength number, with the walls it has (one wording for the city panel and the Cities overview). */
-export function cityStrengthRule(city: Pick<CityView, 'walls'>, faction?: Faction, era = 0): string {
-  const at = (design: number) => eraScaled(design, era);
-  // The owner's own name for its Walls in every sentence ("+ 10 Castrum", "the Castrum bonus"; #2183).
-  const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
-  return `City strength: ${at(10)} + ${at(2)} × population${city.walls ? ` + ${at(wallsStrength(faction))} ${walls}` : ''}, less damage. These numbers grow with its owner's era.`;
-}
-/** The design-era strength a city's Walls add: Switzerland's Alpine Redoubt 15, every other Walls 10. */
-const wallsStrength = (faction?: Faction): number => (faction === 'Switzerland' ? 15 : 10);
-/**
- * The phone city page's defence tip, board-game short (#2183): the Walls bar under its owner's name, where hits land,
- * strength and healing. "Hits land on the Alpine Redoubt first. The city heals 20 health a turn, unless an enemy is next to it or
- * hit it." The strength sum, the Walls level and the carry-over to the garrison are in the Guide.
- */
-export function cityDefenceTip(city: CityView, faction?: Faction): string {
-  const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
-  const bar = (city.walls_max_hp ?? 0) > 0 ? `Hits land on the ${walls} first. ` : '';
-  return `${bar}The city heals ${CITY_HEAL} health a turn, unless an enemy is next to it or hit it.`;
-}
-
 export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of each turn, unless it took damage that turn or an enemy military unit is next to it. Empty to full takes ${CITY_HP / CITY_HEAL} turns.`;
 /**
  * The Walls tip's rule and live repair status: at most two short sentences, so the tip with its level line stays
@@ -1891,7 +1871,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'UnitSpecialized': {
-      // The player's choice, not a fight: filed under Orders (the phone's Empire section), never War.
+      // The player's choice, not a fight: filed under Orders, never War.
       return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
         at: e.at,
         players: [e.owner],

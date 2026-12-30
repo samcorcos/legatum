@@ -42,6 +42,6 @@ Ask it of every building, every use of a resource, and every other way to spend.
 
 ## When principles collide
 
-- **Compounding vs. an open game (1 & 5):** let growth compound, and make sure rivals can reach it. Never tax an empire for being ahead.
+- **Compounding vs. an open game (1 & 5):** let growth compound, and make sure rivals can reach it. Never tax an empire for being ahead. A larger empire may cost more to govern, because that rule is the same for everyone.
 - **An unequal map vs. a fair chance (3 & 4):** a shortage may ruin the plan you wanted. It must leave you another one worth trying.
 - **Conquest vs. building (2 & 5):** conquest may be the faster way to grow because it risks more. A failed war should leave you behind the rival who kept building.
