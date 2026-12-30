@@ -615,7 +615,7 @@ fn turn_move(
         let city = view.cities.iter().find(|c| c.pos == to);
         let attack = occupant.is_some_and(|e| view.at_war(view.me, e.owner))
             || city.is_some_and(|c| view.at_war(view.me, c.owner));
-        if attack && (!data::attacks_in_melee(u.kind) || claimed.contains(&to)) {
+        if attack && !data::attacks_in_melee(u.kind) {
             break;
         }
         if foreign_city(view, to, target) {
@@ -700,6 +700,41 @@ mod tests {
         }
         v.diplomacy.legacy = false;
         v.diplomacy.relations = d.relations;
+    }
+
+    #[test]
+    fn manual_attack_leaves_the_same_defender_open_to_campaign_melee() {
+        let at = Hex::new(6, 6);
+        let v = ViewBuilder::new(20, 16)
+            .city(1, ENEMY, at, 2)
+            .unit(10, ME, UnitKind::Spearman, at.neighbor(0))
+            .unit(11, ME, UnitKind::Spearman, at.neighbor(1))
+            .build();
+        let theater = Theater {
+            kind: TheaterKind::Attack,
+            center: at,
+            city: Some(CITY),
+            enemy: ENEMY,
+            units: vec![SOLDIER],
+        };
+        let arena = Arena::from_view(&v, &theater, 1, 6);
+        // The player has already sent unit 11 to attack the city.
+        let mut claimed = BTreeSet::from([at]);
+        let attack = Order::MoveUnit {
+            unit: SOLDIER,
+            to: arena.to_arena(at).unwrap(),
+        };
+        assert_eq!(
+            turn_move(&v, &arena, &attack, SOLDIER, CITY, &mut claimed),
+            Some(attack)
+        );
+        let empty = at.neighbor(0).neighbor(0);
+        claimed.insert(empty);
+        let march = Order::MoveUnit {
+            unit: SOLDIER,
+            to: arena.to_arena(empty).unwrap(),
+        };
+        assert!(turn_move(&v, &arena, &march, SOLDIER, CITY, &mut claimed).is_none());
     }
 
     #[test]

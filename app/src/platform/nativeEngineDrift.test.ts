@@ -10,8 +10,8 @@ const dts = read('../wasm-pkg/legatum.d.ts');
 const native = read('../../../crates/native/src/lib.rs');
 
 // Functions the phone does not need: online hosting keeps WebAssembly, WASM-only challenger benchmarks stay in Node,
-// and the rest are the package's own plumbing.
-const NOT_NATIVE = new Set(['free', 'constructor', 'initSync', 'online_rules_version', 'set_hard_search_spec']);
+// campaign previews are web-only, and the rest are the package's own plumbing.
+const NOT_NATIVE = new Set(['free', 'constructor', 'initSync', 'online_rules_version', 'set_hard_search_spec', 'campaign_preview']);
 
 function gameClass(): { methods: string[]; statics: string[] } {
   const start = dts.indexOf('export class Game {');
