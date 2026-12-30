@@ -402,6 +402,17 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
   await expect(page.locator('[data-testid="advisor-ring"].map-target'), 'and stays marked').toBeVisible();
 });
 
+/** The card first stands clear and moves once the map stops, so judge its place only after it has kept still. */
+const keptStill = (card: Locator) => card.evaluate((el) => new Promise<void>((done) => {
+  let last = '', since = performance.now();
+  const look = () => {
+    const r = el.getBoundingClientRect(), now = [r.x, r.y, r.width, r.height].join();
+    if (now !== last) { last = now; since = performance.now(); }
+    if (performance.now() - since > 2500) done(); else requestAnimationFrame(look);
+  };
+  look();
+}));
+
 // A slow computer moves the map after the card has chosen its place, which could leave it over the panel for good.
 test('on a slow computer the turn-117 advisor does not stay over the city panel', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'slowing the browser needs CDP (Chromium only)');
@@ -426,19 +437,36 @@ test('on a slow computer the turn-117 advisor does not stay over the city panel'
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 10 });
   await pick('city');
   await expect(page.locator('.city-panel')).toBeVisible();
-  // The card first stands clear and moves once the map stops, so judge it only after it has kept still.
-  await card.evaluate((el) => new Promise<void>((done) => {
-    let last = '', since = performance.now();
-    const look = () => {
-      const r = el.getBoundingClientRect(), now = [r.x, r.y, r.width, r.height].join();
-      if (now !== last) { last = now; since = performance.now(); }
-      if (performance.now() - since > 2500) done(); else requestAnimationFrame(look);
-    };
-    look();
-  }));
+  await keptStill(card);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await expect(card).toHaveAttribute('data-advisor-id', 'report');
   expect(await covered()).toEqual([]);
+});
+
+// The Victory race stays in view beside an open panel (#4260): the card moves to a free place, over a city's banner if it must.
+for (const width of [1000, 1025, 1200]) test(`the turn-117 advisor keeps clear of the race and the open panel at ${width}x600`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width, height: 600 });
+  await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome'] });
+  const card = page.getByTestId('advisor');
+  for (const kind of ['unit', 'city'] as const) {
+    await page.evaluate((kind) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+      s.select({ kind, id: (kind === 'unit' ? v.units : v.cities).find((u) => u.owner === v.me)!.id }, true);
+    }, kind);
+    await expect(page.locator(`.${kind}-panel`)).toBeVisible();
+    await expect(card).toHaveAttribute('data-advisor-id', 'report');
+    await expect(card).toBeVisible();
+    await expect(page.locator('.game .leader-ribbon')).toBeVisible();
+    await keptStill(card);
+    expect(await card.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [...document.querySelectorAll('.unit-panel, .city-panel, .leader-ribbon, .sidebar-goal, .minimap, .turn-action-dock')].filter((e) => {
+        const b = e.getBoundingClientRect();
+        return b.width && b.height && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+      }).map((e) => e.className);
+    }), kind).toEqual([]);
+  }
 });
 
 test('the turn-117 advisor leaves the selection and race clear when its step fits the dock', async ({ page }) => {
@@ -449,13 +477,23 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
     await page.setViewportSize({ width, height });
     for (const kind of ['unit', 'city', null] as const) {
       await page.evaluate((kind) => {
-        const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+        const w = window as unknown as GameWindow & { legatumMap: { camera: { x: number; y: number; zoom: number }; redraw(): void } };
+        const s = w.legatum.getState(), v = s.views![s.seat]!;
+        // Leave a city in the gap between Missions and the turn buttons. On clear map
+        // the full explanation can fit there, so there is no Why? button to expand.
+        if (kind) {
+          const map = w.legatumMap, p = map.toScreen(v.cities.find((c) => c.owner === v.me)!.pos);
+          map.camera.x += (p.x - (innerWidth - 210)) / map.camera.zoom;
+          map.camera.y += (p.y - 320) / map.camera.zoom;
+          map.redraw();
+        }
         const units = kind === 'unit' ? v.units : v.cities;
-        s.select(kind ? { kind, id: units.find((u) => u.owner === v.me)!.id } : null, true);
+        s.select(kind ? { kind, id: units.find((u) => u.owner === v.me)!.id } : null);
       }, kind);
       await expect(card).toHaveAttribute('data-advisor-id', 'report');
       if (!kind) {
         await expect(why).toHaveCount(0);
+        await expect(card.getByText('The Turn report lists battles, discoveries and failed orders.')).toBeVisible();
         continue;
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();

@@ -1,5 +1,7 @@
 # Simulation: blitz-v1 (2026-12-18)
 
+> Historical. Blitz and its empire score were removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)).
+
 1300 games, first seed 30001, brain `scripted`, turn limit 40, safety cap 1200, 16 threads, started 2026-12-18T22:58:25Z. Wall time 27.3s.
 
 Source checkout at run start: `06ec68d20b385e4a63d3cb03a1e055d46017fed3`; dirty: yes. Map 40×26, 4 initial seats. `first_setup` and exact binary argv are recorded in JSON. Ordinary games use seed + i (wrapping); the strategy tournament schedule is specified below. Seat factions follow the recorded command below; with no faction option, the seeded default draws distinct factions from the original nine, with any Proxy rotation described below.

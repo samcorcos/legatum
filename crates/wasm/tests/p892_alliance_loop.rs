@@ -15,7 +15,10 @@ fn game() -> Game {
         "fixtures/saves/p892-alliance-loop-t20.current.legatum"
     ))
     .unwrap();
-    Game::from_save_json(save["game"].as_str().unwrap()).unwrap()
+    Game::from_save_json(
+        &legatum_wasm::json::fixture_state(save["game"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap()
 }
 
 fn offers_to_me(game: &Game) -> Vec<Value> {

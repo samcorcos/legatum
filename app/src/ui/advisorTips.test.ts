@@ -827,10 +827,11 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(tip.steps).toHaveLength(1);
     expect(tip.why).toMatch(/^Race leader: (.+), 14 of 20 VP\. 30 Gold helps .+ keep fighting (?:the )?\1\.$/);
     // A mission gift has no stated military purpose, even if the recipient is fighting the leader.
-    const gift = missionTree('Athens')!.missions.find((m) => m.gift !== undefined)!;
+    const gift = missionTree('Celts')!.missions.find((m) => m.gift !== undefined)!;
     const missions = [{ chapter: gift.chapter, route: gift.route, player: v.me, status: 'active' as const,
       deeds: gift.deeds.map(() => ({ have: 0, need: 30, done: false })) }];
-    expect(strategyTip({ ...v, missions }, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
+    const celts = v.players.map((p) => p.id === v.me ? { ...p, faction: 'Celts' as const } : p);
+    expect(strategyTip({ ...v, players: celts, missions }, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
     // Not at War with the leader, or no leader yet: no tip.
     setRelation(v, leader, 'Peace', friend);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');

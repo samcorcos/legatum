@@ -1,6 +1,6 @@
 # 2026-12-29: 3D: a rider goes over with his horse
 
-From the shared fall of the Horseman, Cataphract and Knight (#3745). Code: `FALLEN` and `fall` in `tools/art/tabletop/units/riders-early.py`.
+From the shared fall of the Horseman, Cataphract and Knight (#3745). Code: `FALLEN` and `fall` in `tools/art/tabletop/units/rider_fall.py`.
 Finished 2026-12-30.
 
 - **The old fault was the order.** The rider folded some 50 degrees at the hips and chest before his hips had moved, so he lay down on the neck

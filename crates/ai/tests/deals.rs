@@ -276,13 +276,58 @@ fn open_borders_end_when_the_partner_becomes_a_threat_with_a_margin() {
 }
 
 #[test]
+fn open_borders_close_when_two_units_stage_inside_territory_near_same_city() {
+    let close = Order::BreakTreaty {
+        with: TeamId(1),
+        agreement: Agreement::OpenBorders,
+    };
+    let mut s = borders(true);
+    with_open_borders(&mut s);
+    // Mark tiles within 2 hexes of Sparta's city h(4, 6) as Sparta-owned territory.
+    for tile_pos in h(4, 6).within_iter(2) {
+        if let Some(t) = s.map.get_mut(tile_pos) {
+            t.owner = Some(PlayerId(0));
+        }
+    }
+    let p1 = h(6, 6);
+    let p2 = h(5, 5);
+    spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, p1);
+    spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, p2);
+    visibility::update_explored(&mut s);
+    let v_in = view_with(&s, &CALM);
+    assert_eq!(v_in.tile(p1).and_then(|t| t.owner), Some(PlayerId(0)));
+    assert_eq!(v_in.tile(p2).and_then(|t| t.owner), Some(PlayerId(0)));
+    assert!(
+        choices(&v_in).contains(&close),
+        "2 combat units inside own territory within 2 hexes of same city must emit CloseBorders"
+    );
+
+    // Same positions outside own territory: stays open.
+    s.map.get_mut(p1).unwrap().owner = None;
+    s.map.get_mut(p2).unwrap().owner = None;
+    visibility::update_explored(&mut s);
+    assert!(
+        !choices(&view_with(&s, &CALM)).contains(&close),
+        "2 combat units outside own territory must not close Open Borders"
+    );
+}
+
+#[test]
 fn hard_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
-    let gifts = |deals: bool, turn: u32, partner_gold: i32| {
+    let gifts = |deals: bool, turn: u32, partner_gold: i32, on_frontline: bool| {
         let mut s = situation(deals);
         s.turn = turn;
         s.players[1].gold = partner_gold;
         set_relation(&mut s, 0, 2, RelationState::War, 1);
         set_relation(&mut s, 1, 2, RelationState::War, 1);
+        if on_frontline {
+            // Visible non-Scout combat unit of Team 1 pressing leader Team 2's city h(24, 15),
+            // observed by a Sparta Scout.
+            spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(21, 15));
+            spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(22, 15));
+            visibility::update_explored(&mut s);
+            visibility::reveal_all_to_team(&mut s, PlayerId(0));
+        }
         let mut v = view_with(
             &s,
             &[(PlayerId(0), 100), (PlayerId(1), 80), (PlayerId(2), 100)],
@@ -307,16 +352,20 @@ fn hard_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
             .filter(|o| matches!(o, Order::GiveGold { .. }))
             .collect::<Vec<_>>()
     };
+    // Active frontline partner with needy treasury (200 <= 500 / 2): funded.
     assert_eq!(
-        gifts(true, 50, 300),
+        gifts(true, 50, 200, true),
         [Order::GiveGold {
             to: PlayerId(1),
             amount: 50
         }]
     );
-    // Equal start-of-turn Gold (500 vs 500): asymmetric DAG prevents circular swaps.
-    assert!(gifts(true, 50, 500).is_empty());
+    // Shirker with no frontline pressure on an old war (age 49): skipped.
+    assert!(gifts(true, 50, 200, false).is_empty());
+    // Partner above half our treasury (300 > 500 / 2) or equal (500 vs 500): skipped.
+    assert!(gifts(true, 50, 300, true).is_empty());
+    assert!(gifts(true, 50, 500, true).is_empty());
     // Only every fifth turn, and never without deals.
-    assert!(gifts(true, 51, 300).is_empty());
-    assert!(gifts(false, 50, 300).is_empty());
+    assert!(gifts(true, 51, 200, true).is_empty());
+    assert!(gifts(false, 50, 200, true).is_empty());
 }
