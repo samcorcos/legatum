@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Every level plays the same way. Easy and Normal hold the AI empires back: on Easy their cities make 40% less Production, Gold and Science and their units lose 15% of their strength before bonuses. On Normal the cuts are 20% and 5%. The strength lost is rounded to the nearest point. Hard plays by the same rules as you. No level gets a bonus."
+     "t": "**AI level.** Every level plays the same way. Easy and Normal hold the AI empires back: on Easy their cities make 25% less Production, Gold and Science and their units lose 20% of their strength before bonuses. On Normal the cuts are 10% and 5%. The strength lost is rounded to the nearest point. Hard plays by the same rules as you. No level gets a bonus."
     },
     {
      "k": "p",

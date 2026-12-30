@@ -24,11 +24,11 @@ impl Handicap {
     pub const fn of(level: AiDifficulty) -> Self {
         match level {
             AiDifficulty::Easy => Handicap {
-                yields: 40,
-                strength: 15,
+                yields: 25,
+                strength: 20,
             },
             AiDifficulty::Normal => Handicap {
-                yields: 20,
+                yields: 10,
                 strength: 5,
             },
             AiDifficulty::Hard => Self::NONE,

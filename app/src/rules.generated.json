@@ -2,12 +2,12 @@
   "aiAllianceAfterTurn": 15,
   "aiHandicap": {
     "Easy": {
-      "strength": 15,
-      "yields": 40
+      "strength": 20,
+      "yields": 25
     },
     "Normal": {
       "strength": 5,
-      "yields": 20
+      "yields": 10
     }
   },
   "airBaseCap": 2,
