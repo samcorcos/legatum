@@ -3,7 +3,7 @@
 // PROVINCES_SHOTS=<dir> keeps the pictures.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { devices, type Page, type TestInfo } from '@playwright/test';
+import { type Page, type TestInfo } from '@playwright/test';
 import { fromOffset, tileIndex, within } from '../src/hex';
 import { TECHS, TECH_ERA } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';

@@ -23,7 +23,7 @@
 .pv-chosen { display: flex; align-items: center; gap: 12px; margin: 0; }
 .pv-chosen > span { flex: 1 1 auto; }
 
-/* The governors' questions: a card over the map between the side panels, or a plate in the phone's notices column. */
+/* The governors' questions: a card over the map between the side panels. */
 .pv-prompts { position: relative; display: grid; gap: 12px; padding: 10px 12px; overflow-y: auto; color: var(--ink); }
 .game > .pv-prompts {
   position: absolute; top: 76px; z-index: 69; width: max-content; box-sizing: border-box; background: var(--panel); border: 1px solid var(--frame); border-left: 3px solid var(--ink); box-shadow: 2px 3px 0 var(--rule-2);
@@ -43,7 +43,3 @@
 .pv-ask-city > .pv-ask-why { color: var(--bad); }
 .pv-ask-given { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font: 600 13px/1.2 var(--sans); }
 .pv-prompts .pv-replacements { margin: 6px 0 8px; }
-.m-notes > .pv-prompts { max-height: 46vh; border-radius: 16px; }
-
-/* The phone's focus picker: five words in one row at 320 px. */
-.m-seg.pv-seg button { font-size: 13px; padding: 0 2px; letter-spacing: -0.01em; }
