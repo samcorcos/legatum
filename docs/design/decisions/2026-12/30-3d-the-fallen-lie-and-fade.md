@@ -6,15 +6,15 @@ covered half-way through. The stand went first. Legs, shields and spears stuck o
 
 **Decision.** A defender killed in 3D melee starts falling when the blow lands. The body tips faster at first, so the movement shows when
 “Destroyed” appears 60 ms later. A fatal shot still pushes the piece on impact and starts its fall 60 ms later, with the original lean and fall speed.
-The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/src/map/combatFx.ts` sets the fade and the time of arrival.
-`waitsOf` in `app/src/map/unitPoses.ts` times the winner’s step.
+The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/src/map/combatFx.ts` sets the fade.
+`waitsOf` in `app/src/map/unitPoses.ts` times the winner’s step (`STEP_IN_MS`). `SOLID_FALL` still times anyone else who steps onto the hex.
 
 | | Before | Now |
 | --- | --- | --- |
 | The body lies whole until | 462 (a machine 245) | 700, the end of its fall |
 | It is gone at | 700, out of sight at about 580 | 1,050 |
 | The winner sets off onto the hex | 462 | 938, as he finishes drawing back his weapon |
-| He is there | 700 | 1,200 |
+| He is there | 700 | 1,438 (1,200 at first) |
 
 - **It fades where it lies, all of it at once,** with its stand, as an aircraft does that leaves the air. Nothing is left over to stick out.
   Its shadow goes a little sooner, so that no dark patch shows through it.
@@ -23,7 +23,10 @@ The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/sr
   Other falls keep their respective delays of 430 and 260 ms.
 - **The banner fades with the body.** It is half gone by the end of the fall.
 - **The winner recovers while the loser falls.** The thrust stays extended for about a quarter second. He draws the weapon back until
-  about a quarter of the body remains, then walks the last half hex. If another order follows sooner, he leaves time for it.
+  about a quarter of the body remains, then walks the last half hex in 500 ms, on foot with two steps.
+  If another order follows sooner, or he is killed there, he hurries.
+  A winner who moved in the same fight before he struck still has the older times, 600 to 1,200 ms (#4338).
+  At first he took one step in 262 ms. Three blind judges saw him slide in without a step.
 - **No turn is longer.** Playback already ran 1.8 s past the last death. The next fight of a queue starts as before, 0.90 s after a fatal melee blow and as
   little as 0.35 s in a turn of nine fights, so there a body may still lie as the next fight begins.
 - The 2D map, and a turn that began on it, keep their times.
