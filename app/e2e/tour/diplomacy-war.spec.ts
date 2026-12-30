@@ -468,7 +468,9 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     })).toEqual([]);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
     await expect(card.getByRole('button', { name: 'Decide later' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    // Accept, Decline, Decide later: two steps back.
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
     await expect(card.getByRole('button', { name: 'Accept' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(card).toHaveCount(0);
