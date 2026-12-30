@@ -255,6 +255,20 @@ it('thins the smoke when many machines are lost at once, and draws a bounded num
   for (let ms = 0; ms < 1800; ms += 25) expect(pyre('RocketArtillery', ms).length, `${ms}`).toBeLessThanOrEqual(75);
 });
 
+it('brings a gun shell to the visible stand, leaving city fire, rockets and unseen targets alone', () => {
+  const x = (over: Partial<FxShot>, defender?: Pt) => {
+    const all = calls(plan({ shots: [shot('shell', over)] }), 1699.999, { defender });
+    const i = all.findIndex(c => keys.get(c.args[0]) === 'table-' + (over.kind ?? 'shell'));
+    return all.slice(0, i).findLast(c => c.name === 'translate')!.args[0];
+  };
+  const stand = { x: 274, y: 200 };
+  expect(x({}, stand)).toBeCloseTo(274 - 11.25);
+  for (const keep of [{ city: true }, { hit: false }, { atCity: true }, { kind: 'rocket' as const }]) {
+    expect(x(keep, stand)).toEqual(x(keep));
+  }
+  expect(x({})).toBeCloseTo(260 - 16.2);
+});
+
 it('draws a bounded number of small pictures for one blow, on a unit or on a town', () => {
   const most: Partial<Record<ShotKind, number>> = { bombs: 175, rocket: 100, shell: 72, drone: 55 };
   for (const kind of KINDS) for (const atCity of [false, true]) for (let seed = 0; seed < 6; seed++) for (let t = 1700; t < 1960; t += 25)

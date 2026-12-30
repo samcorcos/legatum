@@ -432,6 +432,9 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       if (big && !s.city) air(v.ground(s.from), s.seed + 40, s.launch, 700, a.x + sx * hp * 0.2, a.y + sy * hp * 0.2, 5, 0.05, 0.17, 0.42, 0.03, 0.5);
     }
     const heavy = HEAVY.has(s.kind), edge = s.kind === 'ball' || s.kind === 'stone' ? 0.62 : 0.4, side = Math.abs(sx) > 0.35 ? -Math.sign(sx) : rnd(s.seed, 16) < 0.5 ? -1 : 1;
+    // At the near foot, still beside the piece (#3484): "The struck piece, its banner and the damage number stay in sight."
+    const foot = s.kind === 'shell' && !s.city && !s.atCity && s.hit ? v.defender?.(s) : null;
+    const stand = foot && v.toScreen(foot);
     // A rocket's smoke stays in the air where it went, and thins there.
     const trail = (path: (q: number) => Pt, t0: number, long: number) => {
       for (let i = 0; i < 30; i++) { const q = (i + 0.4) / 30.6, at = path(q); air('smoke', s.seed + 60 + i, t0 + long * q, 800, at.x, at.y, 1, 0.075, 0.18, 0.04, 0.05, 0.62); }
@@ -455,6 +458,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       // One in three finds the piece itself: only the others are left standing in the ground.
       const body = !!volley && s.hit && !s.atCity && j % 3 === 0, stop = contact ? height : body ? CHEST : z1;
       const from = { x: -sy * off, y: sx * off }, about = (j + rnd(s.seed, j + 13)) / n * Math.PI * 2, wide = 0.42 + 0.3 * rnd(s.seed, j + 14), to = contact ? { x: contact.x - b.x - upB.x * height, y: contact.y - b.y - upB.y * height }
+        : stand ? { x: stand.x - b.x + side * 0.25 * hp, y: stand.y - b.y + 0.05 * hp }
         : body ? { x: (rnd(s.seed, j + 13) - 0.5) * 0.16 * hp, y: 0 }
         // The rest go in round its base, so that it stays in sight between them. Bombs keep to its near side: their smoke would rise over its banner.
         : (volley || s.kind === 'bombs') && !s.atCity ? { x: Math.cos(about) * wide * hp, y: ((s.kind === 'bombs' ? Math.abs(Math.sin(about)) : Math.sin(about)) * wide * 0.62 + 0.06) * hp } 
