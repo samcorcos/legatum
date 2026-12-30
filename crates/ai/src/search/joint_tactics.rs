@@ -2921,6 +2921,8 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.missions.clone_from(missions);
         if dp.stock != *stock {
             dp.stock.clone_from(stock);
+        }
+        if dp.reserve != *reserve {
             dp.reserve.clone_from(reserve);
         }
     }
