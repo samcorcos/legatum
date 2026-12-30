@@ -206,6 +206,8 @@ export interface MState {
   finished: boolean;
   /** Core `GameState::vp_holds`: consecutive turn ends each team has held its VP target (present only while holding). */
   vpHolds?: Record<number, number>;
+  /** Core `GameState::fought`: teams that have fought a rival, which every win needs. */
+  fought?: TeamId[];
   /** Core `GameState::era_firsts`: the first empire into each era (era index to player); Ancient has none. */
   eraFirsts?: Record<number, PlayerId>;
 }

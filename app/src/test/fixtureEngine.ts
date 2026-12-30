@@ -89,7 +89,7 @@ export function stateFromCore(save: string): MState {
     players, cities, units, nextUnitId: raw.next_unit_id, nextCityId: raw.next_city_id,
     knownOwner, knownTerrain, knownRuins, knownImproved,
     diplomacy: raw.diplomacy, barbarians: raw.barbarians,
-    winner: raw.winner, finished: raw.finished, vpHolds: raw.vp_holds, eraFirsts: raw.era_firsts,
+    winner: raw.winner, finished: raw.finished, vpHolds: raw.vp_holds, fought: raw.fought, eraFirsts: raw.era_firsts,
   };
 }
 

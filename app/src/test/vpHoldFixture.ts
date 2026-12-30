@@ -36,6 +36,7 @@ export function holdFixture(spec: HoldSpec): MState {
   s.tileCity.fill(-1);
   s.cities = [];
   s.nextCityId = 0;
+  s.fought = [...new Set(spec.teams)];
   if (spec.holds) s.vpHolds = { ...spec.holds };
   for (const p of s.players) {
     p.techs = [];

@@ -50,6 +50,7 @@ describe.skipIf(!available)('capitals victory core behavior', () => {
   it('taking the last rival capital ends the game with the new reason, and the view shows it fallen', () => {
     const s = fixture(); addCapital(s, 0, fromOffset(4, 5)); const rival = addCapital(s, 1, fromOffset(14, 5));
     rival.owner = 0;
+    s.fought = [0];
     refreshVision(s);
     const core = makeCore(); core.load(coreFixture(s));
     expect(core.view(0).players.map((p) => p.capital_stands)).toEqual([true, false]);
