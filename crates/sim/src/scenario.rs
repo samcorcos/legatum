@@ -66,7 +66,7 @@ pub struct Cli {
     /// `fast`, `k=0,jt,jtd=3,jta,vf,wp`). Omitted keeps plain `ScriptedBrain`.
     #[arg(long, value_parser = crate::parse_search_spec)]
     pub search: Option<legatum_ai::search::SearchConfig>,
-    /// Opt-in search profile for non-seat Hard AI rivals (default: `fast_hard()` when omitted).
+    /// Opt-in search profile for non-seat scripted AI rivals (default: `fast_hard()` when omitted).
     #[arg(long, value_parser = crate::parse_search_spec)]
     pub rival_search: Option<legatum_ai::search::SearchConfig>,
 }
@@ -82,7 +82,7 @@ pub struct SeatOptions {
     pub trace: bool,
     /// Optional search profile for the evaluated scenario seat (`file.seat`).
     pub seat_search: Option<legatum_ai::search::SearchConfig>,
-    /// Optional search profile for non-seat Hard AI rivals (`None` = `SearchConfig::fast_hard()`).
+    /// Optional search profile for non-seat scripted AI rivals (`None` = `SearchConfig::fast_hard()`).
     pub rival_search: Option<legatum_ai::search::SearchConfig>,
 }
 

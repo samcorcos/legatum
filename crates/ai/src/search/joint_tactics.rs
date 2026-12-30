@@ -1435,7 +1435,8 @@ fn tactical_orders_for_roster(
                     raw
                 }
             } else {
-                (stats.ranged * 2 / 3).max(15)
+                let atk = stats.ranged + handicap_change(state, me, stats.ranged);
+                (atk * 2 / 3).max(15)
             };
             out.push(Order::RangedAttack {
                 unit: u.id,

@@ -166,20 +166,20 @@ struct Cli {
     /// Difficulty of the scripted AI opponents in a Proxy benchmark, or of every seat otherwise.
     #[arg(long, default_value = "hard", conflicts_with = "difficulty_rotation", value_parser = parse_difficulty)]
     difficulty: legatum_core::AiDifficulty,
-    /// Hard+Search: scripted Hard seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
+    /// Hard+Search: scripted AI seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
     /// (any subset; `omniscient` adds the diagnostic upper bound that reads the true state).
     #[arg(long, value_parser = legatum_ai::search::SearchConfig::parse,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     search: Option<legatum_ai::search::SearchConfig>,
-    /// Non-focal Hard AI search profile (default: `fast_hard()` when omitted). Accepts the same
+    /// Non-focal scripted AI search profile (default: `fast_hard()` when omitted). Accepts the same
     /// spec as `--search` (e.g. `live`, `fast`, `k=0,jt,jtd=3,jta,vf,wp`). With
     /// `--search-rotation`, the focal rotated seat uses `--search` while other eligible scripted
-    /// Hard seats use `--rival-search`.
+    /// seats use `--rival-search`.
     #[arg(long, value_parser = parse_search_spec,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     rival_search: Option<legatum_ai::search::SearchConfig>,
     /// Fitted Phase 2 operation ranker weights JSON (from `fit_op_ranker.py --json-out`,
-    /// `train_op_ranker_nn.py`, or per-family JSON) applied to Hard seats with `--search ...,opr`
+    /// `train_op_ranker_nn.py`, or per-family JSON) applied to scripted seats with `--search ...,opr`
     /// (enables G3 full-game benchmarks without recompiling; accepts a path or inline `{...}` JSON).
     #[arg(long, requires = "search",
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
@@ -206,7 +206,7 @@ struct Cli {
     /// With --training or --retrain: rollouts per battle (deterministic budget; 0 = until converged).
     #[arg(long, default_value_t = 4096)]
     training_budget: u64,
-    /// With --search: one search seat per game (rotating across eligible scripted Hard seats),
+    /// With --search: one search seat per game (rotating across eligible scripted seats),
     /// the rest plain.
     #[arg(long, requires = "search")]
     search_rotation: bool,
