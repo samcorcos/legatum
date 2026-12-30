@@ -58,7 +58,8 @@ struct Stand {
 // Kept to six locations: with seven or more, Intel Gen12 (UHD 770) draws occasional triangles nondeterministically
 // across identical frames.
 struct Solid {
-    @builtin(position) clip: vec4f,
+    // The same to the last bit in both draws of what is half there (`Models::draw_fading`).
+    @invariant @builtin(position) clip: vec4f,
     @location(0) p: vec3f,
     @location(1) n: vec4f,
     @location(2) uv: vec2f,
@@ -255,6 +256,14 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
     var v = ridden(bent(h,s),c,s);
     v.uv -= run(h,s);
+    let shown = (s.tint.w*255.-128.)/127.;
+    if shown >= 0. && shown < 1. && s.tint.z < .5 {
+        // Contact shade goes by depth alone (finish.wgsl), and would keep the print of one who is gone. So as he fades he goes back
+        // from the eye, each place along its own line of sight, till he is flat on the ground. Nothing moves on the screen.
+        let ground = board.eye+(v.p-board.eye)*max((s.at.z+.5-board.eye.z)/(v.p.z-board.eye.z),1.);
+        let flat_on = board.view*vec4(mix(ground,v.p,shown),1.);
+        v.clip.z = flat_on.z/flat_on.w*v.clip.w;
+    }
     return v;
 }
 @vertex fn bending_simply(c: Corner, h: Hold, s: Stand) -> Solid { return ridden(bent_simply(h,s),c,s); }

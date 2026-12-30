@@ -3,7 +3,7 @@ import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
-import { deathPos, DEATH_MS, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
@@ -24,11 +24,8 @@ const IN_THE_AIR: Record<AirSpot['clip'], Clip> = { cruise: Clip.Rest, strike: C
 export const CONTACT = 0.35;
 const STRIKE_MS = 1000;
 const HIT_MS = 620;
-/** A fallen body lies still from here on, and fades. */
-const LIES = 0.66;
-/** Vehicles, and guns with their powder beside them. One that is lost burns and goes down slowly. */
+/** Vehicles, and guns with their powder beside them. One that is lost burns. */
 export const MACHINES: ReadonlySet<string> = new Set(['FieldCannon', 'Howitzer', 'Artillery', 'RocketArtillery', 'EarlyTank', 'Tank', 'MainBattleTank', 'MechanisedInfantry', 'CombatDrone', 'HunterKiller', 'AutonomousArmour']);
-const MACHINE_LIES = 0.35;
 /** Strength of each kind of shot. All but tracked and wheeled vehicles add three world units before scaling. */
 const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6, ball: 6, shell: 7, rocket: 8, drone: 5, bombs: 5 };
 const SHOVE_MS = 560, SHOVE_MOST = 9;
@@ -204,8 +201,10 @@ function starts(b: Beat, steps: readonly FxStep[] | undefined): number {
   return road ? Math.min(road.t1, b.clip === Clip.Strike ? Math.max(b.from, b.at - CHARGE * (road.t1 - road.t0) / (road.path.length - 1)) : b.at) : b.from;
 }
 
-/** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and ends as it fades. */
+/** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and goes on as it fades (`fallTimes`). */
 interface Wait { until: number; end: number }
+/** The least time the half hex over a body takes. */
+const HURRY_MS = 238;
 const waitLists = new WeakMap<CombatPlan, Map<FxStep, Wait>>();
 const edgeOf = (s: FxStep) => 1 - 0.5 / (s.path.length - 1);
 const eased = (s: FxStep, t: number) => glideEase((t - s.t0) / (s.t1 - s.t0), s.path.length - 1);
@@ -213,12 +212,13 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   const known = waitLists.get(plan);
   if (known) return known;
   const waits = new Map<FxStep, Wait>();
-  const bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), until: d.t + DEATH_MS * LIES, end: d.t + DEATH_MS }));
+  const { enter, entered } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), fell: d.t, until: d.t + enter, end: d.t + entered }));
   for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
-    const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.end - DEATH_MS <= s.t1)
+    const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
       .sort((a, b) => b.end - a.end)[0];
-    // Someone who marches on in the next round has no time to wait.
-    if (body && eased(s, body.until) > edgeOf(s) && !(steps[i + 1]?.t0 < body.end)) waits.set(s, body);
+    // Someone who marches on soon hurries over the rest, or has no time to wait at all.
+    const end = body && Math.min(body.end, steps[i + 1]?.t0 ?? Infinity);
+    if (body && end! - body.until >= HURRY_MS && eased(s, body.until) > edgeOf(s)) waits.set(s, { until: body.until, end: end! });
   });
   waitLists.set(plan, waits);
   return waits;
@@ -275,7 +275,7 @@ function slotsAt(everyone: readonly Member[], plan: CombatPlan | undefined, t: n
   const put = <T>(to: Map<string, T[]>, key: string, one: T) => { const list = to.get(key); if (list) list.push(one); else to.set(key, [one]); };
   for (const m of everyone) {
     const steps = plan?.moves.get(m.unit.id);
-    if (m.death !== undefined && t >= m.death + DEATH_MS) continue;
+    if (m.death !== undefined && plan && t >= m.death + fallTimes(plan).gone) continue;
     const at = Math.min(t, m.death ?? t), key = hexKey(plan ? whereabouts(m, plan, t) : m.unit.pos), end = (s: FxStep) => waits?.get(s)?.end ?? s.t1;
     if (steps?.some(s => at >= s.t0 && at <= end(s))) { if (within(stepPos(steps, at))) put(passing, key, m.unit); }
     else put(staying, key, { unit: m.unit, came: Math.max(-Infinity, ...(steps ?? []).filter(s => end(s) < at).map(end)) });
@@ -639,7 +639,7 @@ export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedA
   const cache = pair[Number(!!input.reducedMotion)]!;
   if (cache.has(clash)) return cache.get(clash)!;
   const member = ctx.all.find(m => m.unit.id === clash.attacker);
-  if (!member || member.death !== undefined && clash.t >= member.death + DEATH_MS) { cache.set(clash, null); return null; }
+  if (!member || member.death !== undefined && clash.t >= member.death + fallTimes(plan).gone) { cache.set(clash, null); return null; }
   const t = clash.t, steps = plan.moves.get(member.unit.id);
   const base = locateMember(member, view, plan, t, slotsAt(ctx.all, plan, t, ctx.allied), ctx.towns, unitPiece(view, member.unit), waitsOf(plan), {
     unitPos: steps?.length ? stepPos(steps, Math.min(t, member.death ?? t)) : undefined, unitShift: fxUnits(plan, t).shift.get(member.unit.id),
@@ -773,11 +773,9 @@ export function unitPoser() {
           progress = cutShort(own, own.indexOf(beat), death, steps, waits) ? 0 : Math.max(0, (t - beat.at) / (beat.to - beat.at));
         }
         if (fallen) {
-          const k = (t - death!) / DEATH_MS;
           clip = Clip.Fall;
-          progress = k;
-          const lies = MACHINES.has(u.kind) ? MACHINE_LIES : LIES;
-          fade = smooth((k - lies) / (1 - lies));
+          progress = (t - death!) / DEATH_MS;
+          fade = fallenAway(fx!.plan, t - death!);
         }
 
         const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;

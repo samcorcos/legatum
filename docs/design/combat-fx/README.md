@@ -41,7 +41,7 @@ Settings (title screen and game menu) has **Map animations: On or Off** (user, 2
 
 A unit's steps in consecutive rounds run as one smooth glide, eased only at its ends with an even pace in the middle. A multi-hex charge is one charge, and units still meet where the rules had them meet. A unit that waits a round starts a new glide. A step lasts 280 ms, and all the moves fit in at most 1.4 s.
 
-These are the 2D map's times. The 3D map moves at 500 ms a hex, never under 400 ms, so that steps match the ground covered (`docs/design/decisions/2026-12/30-3d-units-move-at-their-animations-pace.md`).
+These are the 2D map's times. The 3D map moves at 500 ms a hex, never under 400 ms, so that steps match the ground covered (`docs/design/decisions/2026-12/30-3d-units-move-at-their-animations-pace.md`). There a lost unit falls, lies until 0.7 s after its death, and has faded by 1.05 s (`docs/design/decisions/2026-12/30-3d-the-fallen-lie-and-fade.md`).
 
 Measured on busy real turns, with the human seat moved to the empire with the biggest army in contact (copies of 8.9.2 T221, 8.9.4 T234, 8.9.5 T172 and 8.9.6 T185: up to 13 movers, 5 clashes and 3 deaths): the playback lasts 3.1 to 3.9 s, with the last action at 1.3 to 2.3 s. The target is 4 to 6 s. Before and after clips: `~/LegatumRuns/combat-fx/before4/` and `after3/` (`battle185.mp4`, `battle172.mp4`).
 
