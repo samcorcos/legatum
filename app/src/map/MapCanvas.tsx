@@ -1746,6 +1746,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         overlays: f.overlays,
         yieldTiles: f.yieldTiles,
         lensAvoid: panels.current,
+        panelFaces: panelFaces.current,
         compass: compassFace.current,
         selectedUnit: f.selection?.kind === 'unit' ? f.selection.id : null,
         selectedAir,

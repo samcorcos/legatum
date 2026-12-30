@@ -334,3 +334,34 @@ it('keeps the survivor’s number still when the last fight ends before the numb
   input.fx = null;
   expect(sample()).toEqual(before);
 });
+
+it('uses the gap below the leader ribbon for a diagonal charge at 1000×600', () => {
+  const { input } = shotScene(true);
+  const death = input.fx!.plan.deaths[0];
+  // The recorded base is at (500, 308). The flat test board has no terrain height.
+  input.cam.y += 4;
+  input.cam.table!.board.look(input.cam, W, H);
+  death.unit.kind = 'Spearman';
+  death.unit.owner = 0;
+  input.view.units = [14, 3, 19, 20].map((tile, i) => ({ ...death.unit, owner: 1, id: 8 + i, pos: hexAt(tile, 6) }));
+  input.modeledUnits = new Map();
+  input.fx!.t = death.t + 700;
+  input.ghosts = [];
+  input.cues = [
+    { unit: 7, fallen: { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: A }, text: 'Destroyed', tone: 'bad', hex: A, alpha: 1, rise: 0 },
+    { unit: 8, text: '−25', tone: 'good', hex: hexAt(8, 6), alpha: 1, rise: 0 },
+  ];
+  // The sidebar and its dock both enclose the empty space left of Missions.
+  const sidebar = { x: 486, y: 62, w: 498, h: 144 };
+  input.lensAvoid = [sidebar, sidebar];
+  input.panelFaces = [{ ...sidebar, h: 64 }, { x: 672, y: 132, w: 312, h: 74 }];
+  const fillText = vi.fn();
+  draw(paper({ fillText, measureText: (s: string) => ({ width: s === 'Destroyed' ? 94 : 35 }) }), input);
+  const [, nx, ny] = fillText.mock.calls.find(([text]) => text === '−25')!;
+  const [, lx, ly] = fillText.mock.calls.find(([text]) => text === 'Destroyed')!;
+  expect(nx).toBeCloseTo(500, 0);
+  expect(ny + 12).toBeLessThan(226);
+  expect(ny - 12).toBeGreaterThan(126);
+  expect(lx - 11).toBeCloseTo(500, 0);
+  expect(ly - 12).toBeGreaterThan(305);
+});

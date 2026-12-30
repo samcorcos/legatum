@@ -188,11 +188,11 @@ it.each([[1000, 600], [1440, 900]])('keeps 3D results by the base, clear of bann
 
 it('keeps both results by the winner and casualty when the charge crosses diagonally between rows', () => {
   const front = { x: 500, y: 308 }, piece = { x: 485, y: 226, w: 30, h: 82 };
-  const banners = [
-    { x: 487, y: 226, w: 35, h: 25 }, { x: 563, y: 128, w: 25, h: 25 },
-    { x: 529, y: 279, w: 35, h: 25 }, { x: 446, y: 280, w: 35, h: 25 },
-  ];
-  const bodies = banners.map((b) => ({ ...b, h: 82 }));
+  // At normal zoom the next row's banners are only 25px wide. The base is 30px across.
+  const flags = [[487.5, 226], [563.3, 128], [529.2, 279.5], [445.8, 280.4]]
+    .map(([x, y]) => ({ x, y, w: 25, h: 25 }));
+  const bodies = flags.map((b) => ({ ...b, x: b.x - 2.5, w: 30, h: 82 }));
+  const banners = [...flags, { ...flags[0], w: 35 }, { x: 486, y: 62, w: 498, h: 64 }, { x: 672, y: 132, w: 312, h: 74 }];
   const number = tableCueSpot(front, piece, 35, 18, 1000, 600, banners, { bodies, travel: { x: 39, y: -52 } })!;
   const loss = tableCueSpot(front, piece, 116, 18, 1000, 600, [...banners, number.box], { bodies, loss: true })!;
   for (const at of [number, loss]) {

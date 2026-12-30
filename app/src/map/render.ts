@@ -258,6 +258,8 @@ export interface RenderInput {
   yieldTiles?: LensTile[];
   /** Screen rects of panels over the map: lens badges move clear of them. */
   lensAvoid?: readonly Rect[];
+  /** Only the visible panels block combat results. The sidebar also encloses empty map. */
+  panelFaces?: readonly Rect[];
   /** Where the compass stands on the 3D table: a wonder's label keeps off it. */
   compass?: Rect;
   /** Battle result cues (damage, losses) by the units and cities that took them, already faded for this frame. */
@@ -1681,7 +1683,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     // Choose sides with everyone at rest. A charge or a fading badge must not move a neighbour's word.
     const resting = far ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm) : pieces;
     const all = [...resting, ...losses.values()];
-    const covers = [...bannerCovers, ...all.map((p) => p.badge), ...(inp.lensAvoid ?? []), ...figureBoxes];
+    const covers = [...bannerCovers, ...all.map((p) => p.badge), ...(inp.panelFaces ?? []), ...figureBoxes];
     const bodies = all.map((p) => p.rect);
     ctx.save();
     ctx.font = `700 ${cueSize}px ${FONTS[look].sans}`;
