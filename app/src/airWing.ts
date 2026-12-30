@@ -1,6 +1,7 @@
 // What an aircraft in a city's hangar is doing, in plain words, and whether it needs the player (user,
 // 2026-10-17, Fighter at T204: "it's not clear to me that anything happened after that"). One place
 // for the Air wing card, the Return queue, This Turn and the map's range rings, so they never disagree.
+import { isOccupied } from './limitedWars';
 import { RULES, UNIT_NAME, siegeBonusOf } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
@@ -315,8 +316,7 @@ export function rebaseOptions(view: PlayerView, city: CityView, orders: Order[] 
       const count = (view.aircraft ?? []).filter((aircraft) => aircraft.city === candidate.id && !disbanded.has(aircraft.id)).length + queued;
       const cap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
       const razingFinalTurn = isRazingFinalTurn(candidate, validOrders, tombOnAfterOrders(view, validOrders), view);
-      const unannexedOutpost = candidate.detail?.disposition != null && candidate.detail.disposition !== 'Annexed';
-      return { city: candidate, count, queued, cap, razingFinalTurn, available: !razingFinalTurn && !unannexedOutpost && count < cap };
+      return { city: candidate, count, queued, cap, razingFinalTurn, available: !razingFinalTurn && !isOccupied(candidate) && count < cap };
     });
 }
 

@@ -1,7 +1,7 @@
 //! Limited wars (Beta, `RuleExperiments::limited_wars`, issue 4041): armies occupy, treaties annex.
 //!
 //! `City::owner` is the empire whose army holds the city; `City::occupied_from` is its legal owner
-//! while the two differ. An occupied city pays nobody (`provinces::is_unannexed_outpost`), scores
+//! while the two differ. An occupied city pays nobody (`is_occupied`), scores
 //! nothing and can't be razed. It becomes the occupier's only by a settlement: either side offers
 //! Peace naming the cities that change hands (`Order::ProposeSettlement`), and every other occupied
 //! city goes home. A side may also ask for a city it does not hold.
@@ -17,6 +17,7 @@
 
 use crate::diplomacy::{DiplomacyState, PeaceProposal, TreatyKind, pair};
 use crate::events::Event;
+use crate::hex::Hex;
 use crate::state::{City, GameState};
 use crate::types::{CityId, PlayerId, TeamId, UnitId};
 use serde::{Deserialize, Serialize};
@@ -161,6 +162,23 @@ pub fn enabled(state: &GameState) -> bool {
 #[inline]
 pub fn is_occupied(state: &GameState, city: &City) -> bool {
     city.occupied_from.is_some() && enabled(state)
+}
+
+/// Whether `pos` is a city `player` occupies, or its land: no base, Siege or upgrades there.
+pub fn in_occupied_territory(state: &GameState, player: PlayerId, pos: Hex) -> bool {
+    enabled(state)
+        && (state.city_at(pos))
+            .into_iter()
+            .chain((state.map.get(pos).and_then(|t| t.city)).and_then(|c| state.cities.get(&c)))
+            .any(|c| c.owner == player && is_occupied(state, c))
+}
+
+/// Whether a tile's deposit supplies nobody because the city it belongs to is occupied.
+pub fn deposit_suppressed(state: &GameState, tile_city: Option<CityId>) -> bool {
+    enabled(state)
+        && tile_city
+            .and_then(|c| state.cities.get(&c))
+            .is_some_and(|c| is_occupied(state, c))
 }
 
 /// The empire `city` belongs to by law (its owner, outside the beta).

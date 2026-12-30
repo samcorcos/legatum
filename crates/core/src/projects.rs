@@ -70,9 +70,7 @@ fn grow_to(
     target: i32,
     mut food: impl FnMut(&City) -> i32,
 ) -> Option<i32> {
-    if target > crate::validation::MAX_POPULATION
-        || crate::provinces::is_unannexed_outpost(state, city)
-    {
+    if target > crate::validation::MAX_POPULATION || crate::limited_wars::is_occupied(state, city) {
         return None;
     }
     let mut city = city.clone();
