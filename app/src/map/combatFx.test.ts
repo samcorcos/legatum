@@ -91,16 +91,25 @@ describe('combat plan', () => {
     expect(plan.cueDelay.get('5,3')).toBe(plan.clashes[0].t);
   });
 
-  it('starts the 3D fall at contact and shows the loss as the body tips', () => {
+  it('starts only a 3D melee defender’s fall at contact and keeps the label on its old clock', () => {
     for (const ranged of [false, true]) {
       const events = [battle({ ranged }), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at: { q: 5, r: 3 } } as Event];
       for (const pace of [SOLID_PACE, FLAT_PACE]) {
         const plan = buildCombatPlan(events, before, before, { pace, queue: true })!;
         const contact = ranged ? plan.shots[0]!.launch + plan.shots[0]!.flight : plan.clashes[0]!.t;
-        expect(plan.deaths[0]!.t).toBe(contact + (pace.solid ? 0 : 60));
-        expect(lossLabelAt(plan.deaths[0]!, plan.solid)).toBe(contact + 60);
+        expect(plan.deaths[0]!.t).toBe(contact + (pace.solid && !ranged ? 0 : 60));
+        expect(lossLabelAt(plan.deaths[0]!)).toBe(contact + 60);
       }
     }
+  });
+
+  it('keeps the original fall when the defender survives and the attacker dies', () => {
+    const plan = buildCombatPlan([
+      battle({ ranged: false, damage_to_attacker: 100 }),
+      { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Archer', at: { q: 3, r: 3 } },
+    ], before, before, { pace: SOLID_PACE })!;
+    expect(plan.deaths[0]!.t).toBe(plan.clashes[0]!.t + 60);
+    expect(plan.deaths[0]!.atContact).toBeUndefined();
   });
 
   it('takes a city when the taker arrives, and ends after the last effect', () => {

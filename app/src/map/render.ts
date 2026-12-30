@@ -942,7 +942,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     losses.set(u.id, { front: spot.front, rect, badge, alpha });
   };
   if (table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn) {
-    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - lossLabelAt(d, fxNow.plan.solid)));
+    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - lossLabelAt(d)));
   } else if (table && !fxNow && !inp.reducedMotion) {
     // A survivor's number can outlast the playback. Keep its neighbour's space until the cues end.
     for (const { fallen: e } of inp.cues ?? []) {

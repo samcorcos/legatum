@@ -83,7 +83,8 @@ export interface FxClash {
   stepMs?: number;
 }
 
-export interface FxDeath { unit: UnitView; t: number; seed: number }
+/** Only the defender killed in 3D melee starts falling at contact, before the loss label. */
+export interface FxDeath { unit: UnitView; t: number; seed: number; atContact?: true }
 
 /**
  * An air strike met in the air (core `air::resolve_ranged_phase`): the striking aircraft flies in from its base, the
@@ -178,7 +179,7 @@ export const SOLID_PACE: Readonly<Pace> = { step: 500, budget: 2000, least: 400,
 export const hexMs = (hexes: number, pace: Pace): number => Math.max(pace.least, Math.min(pace.step, pace.budget / Math.max(1, hexes)));
 /** How long a fallen unit takes to go, and the longest after-effect (a capture). */
 export const DEATH_MS = 700;
-/** The 3D fall starts at contact. Its label and the 2D fall keep the old delay. */
+/** Delay from a fatal blow to the loss label and, outside 3D melee, the fall. */
 const LOSS_DELAY_MS = 60;
 /** After its death (ms): when a fallen piece on the 3D map starts to go and is gone, and when the winner sets off onto its hex and is there.
  *  It falls for `DEATH_MS`, lies whole, and fades. A winner can wait longer to finish drawing back his weapon. A turn runs on for longer than this after its last death. */
@@ -491,10 +492,15 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   events.forEach((e, i) => {
     // An aircraft shot down in the air falls in its interception, not as a figure toppling at its base.
     if (e.type !== 'UnitDestroyed' || inAir.has(e.unit)) return;
-    let t = -1;
+    let t = -1, atContact = false;
     for (let j = i - 1; j >= 0; j--) {
       const b = events[j];
-      if (b.type === 'Battle' && ((b.defender.kind === 'Unit' && b.defender.unit === e.unit) || attackerUnit(b.attacker) === e.unit)) { t = impact.get(j) ?? -1; break; }
+      if (b.type !== 'Battle') continue;
+      const defending = b.defender.kind === 'Unit' && b.defender.unit === e.unit;
+      if (!defending && attackerUnit(b.attacker) !== e.unit) continue;
+      t = impact.get(j) ?? -1;
+      atContact = !!pace.solid && defending && !b.ranged && t >= 0;
+      break;
     }
     const seen = before?.units.find((x) => x.id === e.unit);
     if (t < 0) {
@@ -504,7 +510,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
       t = Math.max(volley, endMoves);
     }
     const u = seen ?? { id: e.unit, owner: e.owner, kind: e.unit_kind, pos: e.at, hp: 0, military: true } as UnitView;
-    deaths.push({ unit: u, t: pace.solid ? t : t + LOSS_DELAY_MS, seed: 3 + i * 17 });
+    deaths.push({ unit: u, seed: 3 + i * 17, ...(atContact ? { t, atContact: true } : { t: t + LOSS_DELAY_MS }) });
     ghosts.set(e.unit, u);
     firstAt(e.at, t + LOSS_DELAY_MS);
   });
@@ -540,7 +546,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   });
 
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
-  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => lossLabelAt(d, pace.solid) + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
+  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => lossLabelAt(d) + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
   return { seat: after.me, turn: after.turn, volley, stepMs, ...(pace.solid ? { solid: true } : {}), total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
 }
 
@@ -598,11 +604,11 @@ export interface FxQueue {
 }
 
 // The queue and the playback tail still count from the word, even when the fall starts sooner.
-export const lossLabelAt = (d: FxDeath, solid?: boolean) => d.t + (solid ? LOSS_DELAY_MS : 0);
+export const lossLabelAt = (d: FxDeath) => d.t + (d.atContact ? LOSS_DELAY_MS : 0);
 
 /** When an engagement's outcome has been shown: its last blow, fall or capture. */
 function decisiveMs(p: CombatPlan): number {
-  return Math.max(0, ...p.shots.map((s) => s.launch + s.flight + 400), ...p.clashes.map((c) => c.t + 500), ...p.deaths.map((d) => lossLabelAt(d, p.solid) + DEATH_MS),
+  return Math.max(0, ...p.shots.map((s) => s.launch + s.flight + 400), ...p.clashes.map((c) => c.t + 500), ...p.deaths.map((d) => lossLabelAt(d) + DEATH_MS),
     ...p.captures.map((c) => c.t + CAPTURE_MS / 2), ...p.loots.map((l) => l.t + LOOT_MS / 2), ...p.intercepts.map((x) => x.tOut + 400));
 }
 

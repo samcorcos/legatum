@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { aircraftAsUnit } from '../airWing';
 import { hexAt, hexToPixel } from '../hex';
-import type { UnitView } from '../types';
+import type { Event, UnitView } from '../types';
 import { buildCombatPlan, DEATH_MS, fallTimes, FLAT_PACE, fxUnits, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
 import type { RenderInput } from './render';
@@ -231,7 +231,7 @@ atEveryPace('drops the fallen when their blow lands, lets them lie, and fades th
   const f = frame(plan(), 0), { lies, gone } = fallTimes(pace), banner = (t: number) => f.at(t).ghosts!.find(g => g.unit.id === 6)!.alpha;
   expect(one(f.at(739), 6)!.clip).not.toBe(FALL);
   const half = one(f.at(740 + DEATH_MS / 2), 6)!;
-  expect([half.clip, half.progress, half.fade]).toEqual([FALL, pace.solid ? 0.625 : 0.5, 0]);
+  expect([half.clip, half.progress, half.fade]).toEqual([FALL, 0.5, 0]);
   expect(one(f.at(740 + lies), 6)!.fade).toBe(0);
   expect(one(f.at(740 + gone * 0.98), 6)!.fade).toBeGreaterThan(0.8);
   expect(one(f.at(740 + gone), 6)).toBeUndefined();
@@ -249,7 +249,7 @@ function duel(rounds = 1): CombatPlan {
   const step = { t0, t1: t0 + ms * 0.94, path: [pt(33), pt(34)], from: pt(33), to: pt(34) };
   const on = { t0: t0 + ms, t1: t0 + ms * 1.94, path: [pt(34), pt(35)], from: pt(34), to: pt(35) };
   const fallen = unit(2, 'Spearman', 1, 34);
-  return { ...plan(), shots: [], clashes: [{ ...plan().clashes[0]!, lunge: false }], deaths: [{ unit: fallen, t: 1700, seed: 1 }],
+  return { ...plan(), shots: [], clashes: [{ ...plan().clashes[0]!, lunge: false }], deaths: [{ unit: fallen, t: 1700, seed: 1, atContact: pace.solid ? true : undefined }],
     ghosts: new Map([[2, fallen]]), moves: new Map([[1, rounds > 1 ? [step, on] : [step]]]) };
 }
 const killed = (tile: number) => (v: RenderInput['view']) => { v.units = v.units.filter(u => u.id !== 2); v.units[0] = unit(1, 'Spearman', 0, tile); };
@@ -441,13 +441,29 @@ it('limits the whole shove in a volley, and gives less ground beside a partner o
   expect(one(crowd.at(540), 4)!.lean.x).toBeCloseTo(0.3, 5);
 });
 
-it('removes the painted token shake from a killing blow even when the fall has begun', () => {
-  const p = plan();
-  // The cannonball lands at 740. The combat planner starts the fall 60 ms later.
-  p.deaths[0]!.t = 800;
-  const hit = one(frame(p, 840), 6)!;
-  expect(hit.clip).toBe(FALL);
-  expect(hit.x - pt(42).x).toBeCloseTo(9, 3);
+it('keeps the shove and lean without a shudder when a fatal shot starts a fall', () => {
+  for (const [kind, shove, lean] of [['FieldCannon', 9, 0.234], ['Archer', 5, 0.174]] as const) {
+    const after = frame(plan(), 0, v => { v.units[4] = unit(5, kind, 0, 40); }).view;
+    const before = { ...after, units: [...after.units, unit(6, 'Spearman', 1, 42)] };
+    const events: Event[] = [
+      { type: 'Battle', attacker: 5, attacker_owner: 0, attacker_at: hex(40), at: hex(42), ranged: true, meeting: false,
+        defender: { kind: 'Unit', unit: 6, owner: 1, unit_kind: 'Spearman' }, damage_to_attacker: 0, damage_to_defender: 100,
+        attacker_hp_after: 100, defender_hp_after: 0, attacker_roll: 0, defender_roll: 0,
+        attacker_strength: { total: 40, parts: [] }, defender_strength: { total: 20, parts: [] } },
+      { type: 'UnitDestroyed', unit: 6, owner: 1, unit_kind: 'Spearman', at: hex(42) },
+    ];
+    const p = buildCombatPlan(events, before, after, { pace: SOLID_PACE, queue: true })!;
+    const shot = p.shots[0]!, impact = shot.launch + shot.flight;
+    expect(p.deaths[0]!.t).toBe(impact + 60);
+    const f = frame(p, 0, v => { v.units = after.units; });
+    for (const dt of [100, 120, 140, 160]) {
+      const row = one(f.at(impact + dt), 6)!;
+      expect(row.clip).toBe(FALL);
+      expect(row.progress).toBeCloseTo((dt - 60) / DEATH_MS);
+      expect(row.x - pt(42).x).toBeCloseTo(shove, 3);
+      if (dt === 100) expect(row.lean.x).toBeCloseTo(lean, 5);
+    }
+  }
 });
 
 it('hurries the winner over the last half hex when he marches on soon', () => {
@@ -808,13 +824,12 @@ it('leans a struck unit away from the blow, and rocks a gun back as it fires', (
   expect(much(one(f.at(70), 3)!)).toBe(0);
 });
 
-it('keeps reduced motion still and adds no lean to a fall from a fatal shot', () => {
+it('keeps reduced motion still', () => {
   const f = frame(plan(), 0);
   for (const t of [70, 270, 510, 800, 1770]) {
     const rows = player().show(Object.assign(f.at(t), { reducedMotion: true }));
     for (const row of rows.values()) expect(row.lean).toEqual({ x: 0, y: 0 });
   }
-  expect(one(f.at(810), 6)!.lean).toEqual({ x: 0, y: 0 });
 });
 
 it('leans a rider and a vehicle a little as they set off, turn and stop, and nobody on foot', () => {
@@ -933,7 +948,7 @@ it('shoves, tips and turns him for every blow, whether its clip plays or not', (
   const fatal = frame(blows([500], { death: 560 }), 0, mourned), before = one(fatal.at(559), 4)!, after = one(fatal.at(560), 4)!;
   expect([before.clip, before.progress, after.clip, after.progress]).toEqual([HIT, 0, FALL, 0]);
   expect(before.x).not.toBeCloseTo(pt(38).x, 0);
-  expect(one(fatal.at(560 + DEATH_MS / 2), 4)!.progress).toBe(0.625);
+  expect(one(fatal.at(560 + DEATH_MS / 2), 4)!.progress).toBe(0.5);
 });
 
 it('shows the same blow at a moment however the replay got there', () => {

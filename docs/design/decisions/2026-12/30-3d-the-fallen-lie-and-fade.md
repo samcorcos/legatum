@@ -4,7 +4,8 @@
 The sink began at 0.46 s, before the fall (0.7 s) was over, and its depth followed the unit's standing height, so a body lying flat was
 covered half-way through. The stand went first. Legs, shields and spears stuck out last.
 
-**Decision.** The 3D fall starts when the blow lands. The body tips faster at first, so the movement shows when “Destroyed” appears 60 ms later.
+**Decision.** A defender killed in 3D melee starts falling when the blow lands. The body tips faster at first, so the movement shows when
+“Destroyed” appears 60 ms later. A fatal shot still pushes the piece on impact and starts its fall 60 ms later, with the original lean and fall speed.
 The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/src/map/combatFx.ts` sets the fade and the time of arrival.
 `waitsOf` in `app/src/map/unitPoses.ts` times the winner’s step.
 
@@ -21,7 +22,7 @@ The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/sr
 - **The banner fades with the body.** It is already half gone when the body lands.
 - **The winner recovers while the loser falls.** The thrust stays extended for about a quarter second. He draws the weapon back until
   about a quarter of the body remains, then walks the last half hex. If another order follows sooner, he leaves time for it.
-- **No turn is longer.** Playback already ran 1.8 s past the last death. The next fight of a queue starts as before, 0.90 s after the fatal blow and as
+- **No turn is longer.** Playback already ran 1.8 s past the last death. The next fight of a queue starts as before, 0.90 s after a fatal melee blow and as
   little as 0.35 s in a turn of nine fights, so there a body may still lie as the next fight begins.
 - The 2D map, and a turn that began on it, keep their times.
 
