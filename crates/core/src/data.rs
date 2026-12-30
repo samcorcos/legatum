@@ -1700,6 +1700,9 @@ pub fn is_tambos_rules(off: FactionRuleSet, faction: Faction, kind: BuildingKind
         && !off.contains(FactionRule::IncaTambos)
 }
 
+/// Gold a turn each Mongol city earns while roads join it to another of theirs (`economy::silk_road`).
+pub const SILK_ROAD_GOLD: i32 = 1;
+
 /// Roadworks link range in hexes for `faction` (Tambos: 10 / 14 with Railways; standard: 8 / 12).
 pub fn roadworks_range_rules(off: FactionRuleSet, faction: Faction, has_railways: bool) -> i32 {
     if faction == Faction::Inca && !off.contains(FactionRule::IncaTambos) {

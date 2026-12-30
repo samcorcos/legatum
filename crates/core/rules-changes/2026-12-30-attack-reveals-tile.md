@@ -1,0 +1,1 @@
+**An attack reveals the attacker's tile (2026-12-30, #4204).** An attack shows the attacked team the attacker's tile for its next turn, not only the unit, so the team can shoot back. Before, the unit was listed on a tile still in fog and could not be a target. Save shape gains `Unit::attack_revealed_at`, omitted when unset.

@@ -84,14 +84,11 @@ describe('faction content and setup', () => {
     expect(FACTION_INFO.Celts.weakness).not.toContain('less strength');
     expect(FACTION_INFO.Celts.weakness).toContain(`Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`);
     expect(FACTION_INFO.Celts.ability).toContain("Barbarians don't attack the Celts");
-    expect(FACTION_INFO.Mongols.ability).toContain('at least 8 tiles from your capital');
-    expect(FACTION_INFO.Mongols.ability).toContain('+2 Gold');
-    for (const building of ['Market', 'Bank'] as const) {
-      const description = itemDescription({ kind: 'Building', building }, 'Mongols');
-      expect(description).toContain('at least 8 tiles from your capital');
-      expect(description).toContain('also earns +2 Gold');
-      expect(description).toContain('once for the Market and its upgrades');
-    }
+    const silkRoad = 'Each city joined by road to another of your cities earns +1 Gold.';
+    expect(FACTION_INFO.Mongols.ability).toContain(silkRoad);
+    expect(itemDescription({ kind: 'Building', building: 'Roadworks' }, 'Mongols')).toBe(`+1 Gold and roads to cities within 8 tiles (12 with Railways). ${silkRoad}`);
+    expect(itemDescription({ kind: 'Building', building: 'Roadworks' }, 'Athens')).not.toContain(silkRoad);
+    expect(itemDescription({ kind: 'Building', building: 'Market' }, 'Mongols')).toBe(itemDescription({ kind: 'Building', building: 'Market' }, 'Rome'));
     // Starting promoted is every Spartan unit's rule, not the Hoplite's; its own difference is the phalanx (pieceCompare).
     expect(itemDescription(FACTION_PIECES.Sparta.item, 'Sparta')).toContain('Spartan Hoplite replaces Spearman');
     expect(itemDescription(FACTION_PIECES.Sparta.item, 'Sparta')).not.toContain('starts promoted');

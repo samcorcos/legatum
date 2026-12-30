@@ -99,6 +99,11 @@ class Figure:
     def levels(self):
         return self.listed["models"]["gun"]["levels"]
 
+    def over(self, s, toe):
+        """How far up a foot goes, tipped by `toe` degrees, for its sole just to touch the stone."""
+        joint = self.J[f"foot_{s}"]
+        return G.STONE + 0.01 - joint[2] - ((self.soles[s] - joint) @ turned(toe, 0, 0).T)[:, 2].min()
+
     def limb(self, names, start, goal, pole):
         """Two bones from `start` to `goal`, their middle joint towards `pole`. Each keeps its side to the plane it bends in."""
         a, b, c = (self.J[n] for n in names)
@@ -207,26 +212,31 @@ READY = dict(at=(0.5, 1.9, -1.1), hips=(-2, 1, -8), chest=(-7, 2, -10), head=(2,
 DRILL = [(0, {}), (0.12, dict(REST, at=(0.4, 1.3, -0.5), head=(-3, 0, -56))), (0.28, CLEAR), (0.35, CLEAR), (0.42, BLAST), (0.50, BLAST), (0.68, UP), (0.84, READY), (1, {})]
 
 
-def marching(t):
-    """On the march he lifts one knee, then the other; `gait` in the manifest names the same times."""
-    row = {}
-    lift = {}
-    for s, start in (("l", 0.0), ("r", 0.5)):
-        w = min(max(((t - start) % 1) / 0.44, 0), 1)
-        lift[s] = math.sin(math.pi * w) ** 1.5 if w < 1 else 0
-        base = REST[f"foot_{s}"]
-        # His right boot starts almost four units behind the left. Let it pass the other boot at the top of the step.
-        reach = 2 if s == "l" else 5.6
-        row[f"foot_{s}"] = (base[0], base[1] + reach * lift[s], base[2] + 3.8 * lift[s], -20 * lift[s] * math.cos(math.pi * w) - 6 * lift[s], 0, 0)
-    sway, rise = lift["r"] - lift["l"], lift["r"] + lift["l"]
-    # Shift onto the supporting leg and counter the turn of the hips with his shoulders and rammer.
-    row["at"] = np.array(REST["at"]) + [0.6 * sway, 0.3, 0.9 * rise - 0.65]
-    row["hips"] = (0, 2 * sway, -4 - 7 * sway)
-    row["chest"] = (-6 + 2 * rise, -2 * sway - 1, -4 + 12 * sway)
-    row["head"] = (2 - 3 * rise, 0, -64 - 4 * sway)
-    row["grip"] = np.array(REST["grip"]) + [0.6 * sway, 0.7 - 0.65 * sway, rise - 0.2]
-    row["shaft"] = (-0.34 + 0.06 * sway, 0.2 - 0.1 * sway, 1)
-    return REST | row
+OUT = 1.2  # how far he keeps from the gun as he pushes it, so that it hides less of him from the far side
+LIFTS = 2 / 24  # where in the round his left foot leaves the stone, two rows in
+
+
+def packed(x, y, z):
+    """A place on the gun, in the measures he is posed in."""
+    return (np.array([x, y, z], float) - STANDS) / SMALL + FROM
+
+
+def marching(t, fig):
+    """On the march he bends to the wheel and pushes, both hands on its rim and the rammer laid on the trail. Two long steps a hex: the feet
+    drive back under him in turn, so `gait` in the manifest says they pass. The one that bears him lies flat on the stone."""
+    row, reach = {}, 4.6
+    for s, start, x in (("l", LIFTS, -6.4), ("r", LIFTS + 0.5, -9.2)):
+        u = (t - start) % 1 * 2
+        w = min(u, 1)  # through the air, and then back over the stone
+        y = -reach + 2 * reach * ease(w) if u < 1 else reach - 2 * reach * (u - 1)
+        # The heel comes up first and lands first.
+        toe = -24 * math.sin(math.pi * min(w / 0.55, 1)) + 14 * math.sin(math.pi * max((w - 0.5) / 0.5, 0))
+        joint = fig.J[f"foot_{s}"]
+        row[f"foot_{s}"] = (x - OUT - joint[0], y - 8.2 - joint[1], fig.over(s, toe) + 2.4 * math.sin(math.pi * w) ** 2, toe, 0, 0)
+    a, b = math.sin(math.tau * t), math.cos(2 * math.tau * t)
+    return REST | row | dict(at=np.array([0.3 * a - OUT, 0.4 * b - 0.6, 0.6 * b - 2.4]), hips=(-16, 0, 22 + 5 * a), chest=(-40 - 3 * b, 0, -6 * a), head=(34, 0, -14),
+                             grip=packed(2.6, -1, 11.8), shaft=(0, 1, 0.12), knees=(0, 1, 0.1), elbow_l=(0.6, -0.6, -0.5), elbow_r=(-0.8, -0.5, -0.4),
+                             free_l=(1, *packed(-6.6, 2.6, 13.6 + 0.3 * a)), free_r=(1, *packed(-10.2, 2.4, 12.6 - 0.3 * a)))
 
 
 def standing(t):
@@ -440,6 +450,13 @@ def cannon():
     out = BytesIO()
     sheet.save(out, "WEBP", quality=G.QUALITY["gun"], method=6)
 
+    # His boots as they are drawn, back where the first pack has them.
+    fig.soles = {}
+    for s in "lr":
+        b, off = B[f"foot_{s}"], REST[f"foot_{s}"][:3]
+        own = np.concatenate([v["p"][(hold["b"][:, 0] == b) & (hold["s"][:, 0] > 240)] for v, _, hold in parts])
+        fig.soles[s] = (own - STANDS) / SMALL + FROM - off
+
     k, ahead = G.PLACED["gun"]
     axle = near.placed((0, 0, near.sizes["wheel"][:, 2].max() / 2))
     r, tail = axle[2] - G.STONE, near.placed((0, -2.30, 0))
@@ -455,7 +472,7 @@ def cannon():
     for i in range(MARCH):
         t = i / MARCH
         jolt = -0.45 * (1 - math.cos(2 * math.tau * t)) - 0.2 * (1 - math.cos(3 * math.tau * t))
-        put(marching(t), G.about_x(jolt, axle))
+        put(marching(t, fig), G.about_x(jolt, axle))
     for i in range(STRIKE):
         t = i / (STRIKE - 1)
         far = -SHIFT * k * runs(t - G.HIT)
@@ -475,7 +492,7 @@ def cannon():
     listed["paint"]["size"] = list(SHEET)
     x = 0.76 * k
     y, z = axle[1:]
-    listed["gait"] = {"cycles": 0.5, "feet": [{"bones": [12, 13, 14], "lift": 0.0, "swing": 0.44}, {"bones": [18, 19, 20], "lift": 0.5, "swing": 0.44}],
+    listed["gait"] = {"cycles": 1.0, "passes": True, "feet": [{"bones": [14], "lift": round(LIFTS, 4), "swing": 0.5}, {"bones": [20], "lift": round(LIFTS + 0.5, 4), "swing": 0.5}],
                       "wheels": [{"bone": b, "axle": np.round([s * x, y, z], 3).tolist(), "radius": round(r, 3)} for b, s in ((2, 1), (23, -1))]}
     first, listed["clips"] = 1, {}
     for name, count, more in (("march", MARCH, dict(loop=True, seconds=0.8, stride=round(math.tau * r, 3))), ("strike", STRIKE, dict(hit=G.HIT, seconds=1.05)),
