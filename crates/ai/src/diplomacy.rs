@@ -384,7 +384,7 @@ pub(crate) fn participating_strength(
     total
 }
 
-fn coalition_target(view: &PlayerView) -> Option<TeamId> {
+pub(crate) fn coalition_target(view: &PlayerView) -> Option<TeamId> {
     legatum_core::diplomacy::coalition::target_view(view)
 }
 
@@ -630,7 +630,9 @@ impl Planner<'_> {
             .any(|t| {
                 v.teams_at_war(other, t)
                     && strength(v, t) >= ours
-                    && (v.teams_at_war(v.team, t) || self.tyrant_threat(v.team, t) >= 40)
+                    && (v.teams_at_war(v.team, t)
+                        || (self.difficulty == legatum_core::AiDifficulty::Hard
+                            && self.tyrant_threat(v.team, t) >= 40))
             });
         gene * i32::from(shared)
     }
@@ -648,18 +650,25 @@ impl Planner<'_> {
         if !v.teams_at_war(v.team, enemy) {
             return None;
         }
-        // Do not settle a war with an empire that is itself a rising Limited Wars conqueror
-        // or the biggest tyrant on the board.
-        let enemy_conq = v
-            .diplomacy
-            .limited
-            .as_ref()
-            .and_then(|l| l.conquests.iter().find(|c| c.team == enemy))
-            .map_or(0, |c| c.points);
-        if enemy_conq >= 2 {
-            return None;
+        // Hard: do not feel extra pull to settle a war with a rising Limited Wars conqueror
+        // or the biggest tyrant on the board (city settlements in `settlement.rs` still decide
+        // Limited Wars city deals on their own terms).
+        if self.difficulty == legatum_core::AiDifficulty::Hard {
+            let enemy_conq = v
+                .diplomacy
+                .limited
+                .as_ref()
+                .and_then(|l| l.conquests.iter().find(|c| c.team == enemy))
+                .map_or(0, |c| c.points);
+            if enemy_conq >= 2 {
+                return None;
+            }
         }
-        let enemy_threat = self.tyrant_threat(v.team, enemy);
+        let enemy_threat = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            self.tyrant_threat(v.team, enemy)
+        } else {
+            0
+        };
         let allied_with = |t: TeamId| {
             v.diplomacy
                 .relations
@@ -685,8 +694,9 @@ impl Planner<'_> {
             return Some(team);
         }
         let v = self.view();
-        // Limited wars: a public 3-conquest coalition target within reach is a containment target.
-        if let Some(pact) = v.diplomacy.pact.as_ref()
+        // Hard + Limited wars: a public 3-conquest coalition target within reach is a containment target.
+        if self.difficulty == legatum_core::AiDifficulty::Hard
+            && let Some(pact) = v.diplomacy.pact.as_ref()
             && pact.conquest.is_some()
             && pact.target != v.team
             && (pact.neighbour || self.helper_reach_percent(v.team, pact.target) > 0)
@@ -1236,18 +1246,29 @@ impl Planner<'_> {
                     && (progress(v, with) >= (self.decisions.ally_progress_limit as u32)
                         || v.economy.bankruptcy.is_some()
                         || (self.containment_target() == Some(with)
-                            && !self.shared_tyrant_threat(with).is_some_and(|(t, st)| {
-                                st >= 30
-                                    && coalition_target(v) != Some(with)
-                                    && v.diplomacy.pact.as_ref().is_none_or(|p| p.target != with)
-                                    && self.tyrant_threat(v.team, t)
-                                        > self.tyrant_threat(v.team, with)
-                            }))
+                            && (self.difficulty != legatum_core::AiDifficulty::Hard
+                                || coalition_target(v) == Some(with)
+                                || v.diplomacy.pact.as_ref().is_some_and(|p| p.target == with)
+                                || (self.tyrant_threat_raw(v.team, with) >= 45
+                                    && !v.standings.iter().any(|s| {
+                                        s.team != v.team
+                                            && s.team != with
+                                            && alive(s.team)
+                                            && v.teams_at_war(v.team, s.team)
+                                            && v.teams_at_war(with, s.team)
+                                    })
+                                    && !self.shared_tyrant_threat(with).is_some_and(|(t, st)| {
+                                        st >= 30
+                                            && self.partner_help_scale(with, t) >= 40
+                                            && self.tyrant_threat_raw(v.team, t)
+                                                > self.tyrant_threat_raw(v.team, with)
+                                    }))))
                         || oath_target == Some(with)
                         || (!self.endangered()
-                            && self
-                                .shared_tyrant_threat(with)
-                                .is_none_or(|(_, st)| st < 25)
+                            && (self.difficulty != legatum_core::AiDifficulty::Hard
+                                || self
+                                    .shared_tyrant_threat(with)
+                                    .is_none_or(|(_, st)| st < 25))
                             && target.is_none_or(|l| l == v.team || l == with)
                             && self.alliance_war_opportunity(with))
                         || v.diplomacy.relations.iter().any(|r| {
@@ -1255,16 +1276,21 @@ impl Planner<'_> {
                                 && r.state == RelationState::Alliance
                                 && r.security.as_ref().is_some_and(|t| {
                                     t.coalition_target.is_some_and(|old| {
-                                        let still_shared_war = alive(old)
+                                        let is_hard =
+                                            self.difficulty == legatum_core::AiDifficulty::Hard;
+                                        let still_shared_war = is_hard
+                                            && alive(old)
                                             && v.teams_at_war(v.team, old)
                                             && v.teams_at_war(with, old);
-                                        let still_tyrant_need = self
-                                            .shared_tyrant_threat(with)
-                                            .is_some_and(|(t, st)| {
-                                                st >= 20
-                                                    && (v.teams_at_war(v.team, t)
-                                                        || self.reachable_war_target(t))
-                                            });
+                                        let still_tyrant_need = is_hard
+                                            && self.shared_tyrant_threat(with).is_some_and(
+                                                |(t, st)| {
+                                                    st >= 20
+                                                        && self.partner_help_scale(with, t) >= 40
+                                                        && (v.teams_at_war(v.team, t)
+                                                            || self.reachable_war_target(t))
+                                                },
+                                            );
                                         target == Some(v.team)
                                             || target == Some(with)
                                             || (!still_shared_war
@@ -1289,8 +1315,7 @@ impl Planner<'_> {
                                                 ))
                                     })
                                 })
-                        })
-                        || self.tyrant_alliance_lapsed(with)) =>
+                        })) =>
                 {
                     decisions.push(a.order.clone());
                     handled.insert(with);
@@ -1686,71 +1711,6 @@ impl Planner<'_> {
         self.orders.extend(decisions);
     }
 
-    /// Principle 6: once a shared threat has passed (no shared active war, not endangered,
-    /// no active coalition/top threat, shared tyrant threat below 15, and alliance past its
-    /// protected window by at least 5 turns), loosen a free-exit Alliance whose underlying
-    /// peacetime pair value (without bloc-size distortion) is deeply negative (<= -20),
-    /// ensuring clean loosening with zero immediate re-sign flicker.
-    fn tyrant_alliance_lapsed(&self, with: TeamId) -> bool {
-        if self.difficulty != legatum_core::AiDifficulty::Hard
-            || self.endangered()
-            || self.wants_friends()
-        {
-            return false;
-        }
-        let v = self.view();
-        let long_enough = v.diplomacy.relations.iter().any(|r| {
-            r.between(v.team, with)
-                && r.state == RelationState::Alliance
-                && v.turn.saturating_sub(r.effective_turn)
-                    >= legatum_core::diplomacy::ALLIANCE_PROTECTED_TURNS + 5
-        });
-        if !long_enough {
-            return false;
-        }
-        let shares_war = v.standings.iter().any(|s| {
-            s.team != v.team
-                && s.team != with
-                && v.players.iter().any(|p| p.team == s.team && p.alive)
-                && v.teams_at_war(v.team, s.team)
-                && v.teams_at_war(with, s.team)
-        });
-        if shares_war
-            || self
-                .shared_tyrant_threat(with)
-                .is_some_and(|(_, st)| st >= 20)
-            || self.runaway_bloc_value(with) > 8
-            || self.runaway_alliance_value(with) > 0
-        {
-            return false;
-        }
-        // Keep the alliance if a formal coalition target or shared top threat still exists.
-        if self
-            .diplomatic_target()
-            .is_some_and(|l| l != v.team && l != with)
-            || self
-                .top_threat_team()
-                .is_some_and(|t| t != v.team && t != with)
-        {
-            return false;
-        }
-        let distance = nearest_known(v, with);
-        let (ours, theirs) = (strength(v, v.team), strength(v, with));
-        let security = alliance_security(ours, theirs, distance)
-            * (100 - self.decisions.ally_exit_discount_percent)
-            / 100;
-        let opportunity = alliance_opportunity(self.knobs.aggression, ours, theirs, distance);
-        let vision = self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2;
-        let passage = self.decisions.ally_passage_cost * treaty_reach(distance) / 100;
-        // Upkeep is already deducted from `v.economy.gold_per_turn.total` while the Alliance is
-        // active; do not call `treaty_cost` (which subtracts upkeep a second time and can add a
-        // spurious +50 deficit penalty that vanishes on exit and causes immediate re-sign flicker).
-        let upkeep_pen = TREATY_COST_HORIZON * treaty_upkeep(v, TreatyKind::Alliance, with)
-            / TREATY_GOLD_PER_POINT;
-        let pair_value = -10 + security - opportunity - vision - passage - upkeep_pen;
-        pair_value <= -25
-    }
-
     /// After the protected window, leave an Alliance when a reachable campaign's
     /// territorial and victory value exceeds the security that Alliance buys us.
     /// The ordinary war legality and force check still apply on the following turn.
@@ -2054,7 +2014,9 @@ impl Planner<'_> {
                 .as_ref()
                 .and_then(|p| p.kind.war_target())
                 .is_some_and(|t| t != enemy && !side.contains(&t));
-        let campaign = if fighting {
+        let major_tyrant = self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.tyrant_threat(v.team, enemy) >= 50;
+        let campaign = if fighting && !major_tyrant {
             let odds =
                 self.war_side_strength(enemy, v.team, false) * 100 / strength(v, v.team).max(1);
             20 + (odds / 5).clamp(0, 40)
@@ -2108,7 +2070,7 @@ impl Planner<'_> {
                     .is_some_and(|c| self.view().team_of(c.owner) == other)
                 && self
                     .shared_tyrant_threat(other)
-                    .is_none_or(|(_, st)| st < 40))
+                    .is_none_or(|(t, st)| st < 40 || self.partner_help_scale(other, t) < 40))
         {
             return Err(TreatyVeto::Private);
         }
@@ -2142,9 +2104,10 @@ impl Planner<'_> {
             let v = self.view();
             let bigger_tyrant = self.shared_tyrant_threat(other).is_some_and(|(t, st)| {
                 st >= 45
+                    && self.partner_help_scale(other, t) >= 40
                     && coalition_target(v) != Some(other)
                     && v.diplomacy.pact.as_ref().is_none_or(|p| p.target != other)
-                    && self.tyrant_threat(v.team, t) > self.tyrant_threat(v.team, other)
+                    && self.tyrant_threat_raw(v.team, t) > self.tyrant_threat_raw(v.team, other)
             });
             if !bigger_tyrant {
                 return Err(TreatyVeto::Private);
@@ -2208,7 +2171,9 @@ impl Planner<'_> {
                 // while we remain solvent.
                 let shared_leader = self.shared_leader_war(other);
                 let active_tyrant_war = self.shared_tyrant_threat(other).is_some_and(|(t, st)| {
-                    st >= 50 && (v.teams_at_war(v.team, t) || v.teams_at_war(other, t))
+                    st >= 50
+                        && self.partner_help_scale(other, t) >= 40
+                        && (v.teams_at_war(v.team, t) || v.teams_at_war(other, t))
                 });
                 let affordable = cost.affordable
                     || ((shared_leader.is_some() || active_tyrant_war)
@@ -2443,17 +2408,20 @@ impl Planner<'_> {
                 *t != v.team && crate::threat::hollow_bonus_from(v, *t, self.hollow_floor(*t)) > 0
             })
             .collect::<Vec<_>>();
-        let tyrant_pull = v
-            .players
-            .iter()
-            .filter(|p| p.alive && candidate(p.team))
-            .map(|p| p.team)
-            .filter_map(|t| {
-                let st = self.tyrant_threat(v.team, t);
-                (st >= 40).then(|| (st - 20).clamp(10, 20))
-            })
-            .max()
-            .unwrap_or(0);
+        let tyrant_pull = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            v.players
+                .iter()
+                .filter(|p| p.alive && candidate(p.team))
+                .map(|p| p.team)
+                .filter_map(|t| {
+                    let st = self.tyrant_threat(v.team, t);
+                    (st >= 40).then(|| (10 + (st - 40) / 4).clamp(10, 20))
+                })
+                .max()
+                .unwrap_or(0)
+        } else {
+            0
+        };
         [self.strict_leader(30), self.diplomatic_target()]
             .into_iter()
             .flatten()
@@ -3237,7 +3205,7 @@ impl Planner<'_> {
         }
         // Hard's plan decides: it ends every war except the one it fights (`plan.rs`).
         if let Some(plan) = self.routed_plan() {
-            // A serious third-party tyrant or runaway overrides a stale routed side-war
+            // Hard: a serious third-party tyrant or runaway overrides a stale routed side-war
             // campaign when we have no winning strike or immediate counterattack on `against`.
             let against_lw_conq = self
                 .view()
@@ -3246,7 +3214,8 @@ impl Planner<'_> {
                 .as_ref()
                 .and_then(|l| l.conquests.iter().find(|c| c.team == against))
                 .map_or(0, |c| c.points);
-            if plan.kind.war_target() == Some(against)
+            if self.difficulty == legatum_core::AiDifficulty::Hard
+                && plan.kind.war_target() == Some(against)
                 && against_lw_conq == 0
                 && self.settle_pull(against).is_some_and(|p| p >= 20)
                 && self.diplomatic_target() != Some(against)
@@ -5480,7 +5449,11 @@ mod multifront_tests {
                 effective_turn: 50,
                 guarantee_until: 60,
                 version: 2,
-                security: None,
+                security: Some(legatum_core::diplomacy::SecurityAgreement {
+                    signed_turn: 50,
+                    protected_until: 60,
+                    coalition_target: Some(TeamId(2)),
+                }),
                 war_id: None,
                 declarers: Vec::new(),
             },
@@ -5507,7 +5480,18 @@ mod multifront_tests {
                 declarers: Vec::new(),
             },
         ];
-        // While Team 2 is a clear 3-conquest tyrant, the Alliance must hold.
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: Order::BreakTreaty {
+                with: TeamId(1),
+                agreement: legatum_core::diplomacy::Agreement::Security,
+            },
+            cost: 0,
+            effective_turn: v.turn,
+            blocked_reason: None,
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+        });
+        // While Team 2 is a clear 3-conquest tyrant, the coalition Alliance must hold.
         v.diplomacy.limited = Some(legatum_core::limited_wars::LimitedWarsView {
             conquests: vec![legatum_core::limited_wars::ConquestView {
                 team: TeamId(2),
@@ -5522,25 +5506,42 @@ mod multifront_tests {
         });
         let mut p_threat = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
         p_threat.difficulty = legatum_core::AiDifficulty::Hard;
+        p_threat.plan_diplomacy();
         assert!(
-            !p_threat.tyrant_alliance_lapsed(TeamId(1)),
-            "alliance must hold while shared tyrant is active"
+            !p_threat.orders.iter().any(|o| matches!(
+                o,
+                Order::BreakTreaty {
+                    with: TeamId(1),
+                    agreement: legatum_core::diplomacy::Agreement::Security
+                }
+            )),
+            "alliance must hold while shared tyrant is active: {:?}",
+            p_threat.orders
         );
 
-        // Once the tyrant is eliminated (threat passed), the alliance loosens cleanly.
+        // Once the tyrant is eliminated (threat passed), the coalition Alliance loosens cleanly.
         let mut v_calm = v.clone();
         v_calm.players[2].alive = false;
         v_calm.diplomacy.limited = None;
         let mut p_calm = Planner::new(&v_calm, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
         p_calm.difficulty = legatum_core::AiDifficulty::Hard;
+        p_calm.plan_diplomacy();
         assert!(
-            p_calm.tyrant_alliance_lapsed(TeamId(1)),
-            "former rivals with negative peacetime value should loosen alliance once threat passes"
+            p_calm.orders.iter().any(|o| matches!(
+                o,
+                Order::BreakTreaty {
+                    with: TeamId(1),
+                    agreement: legatum_core::diplomacy::Agreement::Security
+                }
+            )),
+            "coalition alliance should loosen cleanly once tyrant is eliminated: {:?}",
+            p_calm.orders
         );
         // And after leaving (Peace relation), re-signing is clearly negative (no flicker).
         let mut v_after = v_calm.clone();
         v_after.diplomacy.relations[0].state = RelationState::Peace;
         v_after.diplomacy.relations[0].effective_turn = 70; // past 5t hysteresis too
+        v_after.diplomacy.relations[0].security = None;
         let mut p_after = Planner::new(
             &v_after,
             Knobs::for_faction(Faction::Rome),

@@ -684,12 +684,12 @@ impl ThreatTracker {
                     .as_ref()
                     .and_then(|l| l.conquests.iter().find(|c| c.team == p.team))
                     .map_or(0, |c| c.points.max(0) as u32);
-                let recent_captures = (record
+                let recent_captures = record
                     .captures
                     .iter()
                     .filter(|t| view.turn.saturating_sub(**t) <= recent)
-                    .count() as u32)
-                    .max(limited_conquests);
+                    .count() as u32;
+                let scored_captures = recent_captures.max(limited_conquests);
                 let captures = record.captures.len() as u32;
                 let eliminations = record.eliminations.len() as u32;
                 let assessed = rivals.get(&p.id);
@@ -809,7 +809,7 @@ impl ThreatTracker {
                 // Distinct wars it started and is still fighting against living empires.
                 let offensive = distinct_declared(true, true) as i32;
                 let conquest = 35 * eliminations.min(3) as i32
-                    + 15 * recent_captures.min(6) as i32
+                    + 15 * scored_captures.min(6) as i32
                     + 5 * captures.saturating_sub(recent_captures).min(4) as i32
                     + 10 * wars_declared.min(4) as i32
                     + 10 * offensive.min(2);

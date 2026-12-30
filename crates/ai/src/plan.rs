@@ -2591,6 +2591,19 @@ impl Planner<'_> {
         {
             teams.push(t);
         }
+        // Hard: any living non-ally public tyrant/runaway is also a containment candidate so
+        // allies and neighbours can open a second front against a conqueror before VP alone peaks.
+        if self.difficulty == legatum_core::AiDifficulty::Hard {
+            for s in &v.standings {
+                if s.team != v.team
+                    && alive(v, s.team)
+                    && !teams.contains(&s.team)
+                    && self.tyrant_threat(v.team, s.team) >= 45
+                {
+                    teams.push(s.team);
+                }
+            }
+        }
         // Every team counting down to victory is a public target (`hold.rs`).
         for hold in crate::hold::holds(v).iter().filter(|h| h.team != v.team) {
             if !teams.contains(&hold.team) {

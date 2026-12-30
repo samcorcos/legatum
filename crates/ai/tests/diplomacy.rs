@@ -1947,3 +1947,48 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
         "Victory Hold escape hatch must still lift hysteresis on Sparta's expedition target"
     );
 }
+
+#[test]
+fn easy_and_normal_break_lapsed_coalition_unchanged_while_hard_holds_shared_war() {
+    let mut s = four_team_coalition_game();
+    // Both allies (Team 0 and Team 1) are fighting lapsed coalition_target Team 2 since T36,
+    // with all teams at 2/10 VP on T40.
+    for (a, b) in [(0u8, 2u8), (1, 2)] {
+        let r = relation_mut(&mut s, a, b);
+        r.state = RelationState::War;
+        r.effective_turn = 36;
+        r.war_id = Some(9);
+        r.declarers = vec![TeamId(2)];
+    }
+    let mut v = player_view(&s, PlayerId(0));
+    for st in &mut v.standings {
+        st.target = 10;
+        st.vp = 2;
+    }
+    let breaks = |diff: AiDifficulty| {
+        ScriptedBrain::with_difficulty(Faction::Athens, 88, PlayerId(0), diff)
+            .orders(&v)
+            .iter()
+            .any(|o| {
+                matches!(
+                    o,
+                    Order::BreakTreaty {
+                        with: TeamId(1),
+                        agreement: diplomacy::Agreement::Security,
+                    }
+                )
+            })
+    };
+    assert!(
+        breaks(AiDifficulty::Easy),
+        "Easy must keep baseline BreakTreaty(Security) on lapsed coalition target"
+    );
+    assert!(
+        breaks(AiDifficulty::Normal),
+        "Normal must keep baseline BreakTreaty(Security) on lapsed coalition target"
+    );
+    assert!(
+        !breaks(AiDifficulty::Hard),
+        "Hard should hold the Alliance while both allies are still fighting the old coalition target"
+    );
+}
