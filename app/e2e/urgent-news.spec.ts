@@ -92,7 +92,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(report(page).locator('.rline.asked')).toBeInViewport();
     await expect(report(page).locator('.rline.urgent')).toHaveCount(3);
     await expect(report(page).getByRole('button', { name: /Renew/ })).toBeVisible();
-    await expect(report(page)).toContainText('Settler needs population 2');
+    await expect(report(page)).toContainText('can no longer build Settler: it needs 2 population');
     await shot(page, `${width}-more`);
   });
 
