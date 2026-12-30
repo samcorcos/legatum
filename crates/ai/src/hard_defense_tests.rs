@@ -179,6 +179,7 @@ fn athens_t36_garrisons_before_a_legal_spartan_declaration() {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     });
     let orders = plan(&view, AiDifficulty::Hard);
     assert!(
@@ -449,6 +450,7 @@ fn action(view: &mut PlayerView, order: Order) {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     });
 }
 
@@ -612,6 +614,7 @@ fn dispatch_maintains_containment_but_allows_peace_when_home_is_overrun() {
             vp: 4,
             target: 20,
             victory_hold: None,
+            fought: true,
         },
         TeamStanding {
             team: TeamId(2),
@@ -619,6 +622,7 @@ fn dispatch_maintains_containment_but_allows_peace_when_home_is_overrun() {
             vp: 8,
             target: 10,
             victory_hold: None,
+            fought: true,
         },
     ]
     .into();

@@ -3036,6 +3036,58 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
     }
 }
 
+/// A wood takes its ground from what lies round it, so new land may change the ground of the woods beside it, and with it the
+/// paint two hexes off. That reaches into stored pages which the new land itself does not touch.
+#[test]
+fn new_land_repaints_as_far_as_the_woods_beside_it_colour() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
+    let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let packet = |found: Option<i32>, new: i32| {
+        let tile = |i| {
+            let ground = if i == new { "Tundra" } else { "Forest" };
+            (i != new || found.is_some()).then_some((ground, true, 0))
+        };
+        let tiles: Vec<_> = (0..count).map(tile).collect();
+        serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []})
+            .to_string()
+    };
+    // Pages and hexes are not of one width, so each of these lies otherwise to the seams between pages.
+    for new in (3..10).map(|col| 4 * SIZE[0] + col) {
+        let [x, y] = middle(new);
+        let view = [x, y, 1.6, 90., 0.];
+        let mut grown = bare_board(&gpu, &packet(None, new), (size, inland.clone()));
+        let old = see(&gpu, &mut grown, view);
+        grown.update(&gpu.device, &packet(Some(new), new)).unwrap();
+        let mut fresh = bare_board(&gpu, &packet(Some(new), new), (size, inland.clone()));
+        let [a, b] = [&mut grown, &mut fresh].map(|board| see(&gpu, board, view));
+        let apart = |a: &image::RgbaImage, b: &image::RgbaImage, least: u8| {
+            let pixels = a.enumerate_pixels().zip(b.pixels());
+            let differ = pixels
+                .filter(|((_, _, a), b)| a.0.iter().zip(b.0).any(|(a, b)| a.abs_diff(b) >= least));
+            // How far to the side of the new hex, in map units.
+            let far = |x: u32| (x as f32 / 2. - 360.).abs() / 1.6;
+            differ.map(|((x, _, _), _)| far(x)).collect::<Vec<_>>()
+        };
+        // The case is the one meant: the paint changes past what the new land itself has painted again.
+        let reach = apart(&old, &b, 4).into_iter().fold(0., f32::max);
+        assert!(
+            reach > 105.,
+            "hex {new}: the paint changes only as far as {reach}"
+        );
+        let stale = apart(&a, &b, 2);
+        let most = stale.iter().copied().fold(0., f32::max);
+        assert!(
+            stale.is_empty(),
+            "hex {new}: {} old pixels, up to {most} off",
+            stale.len()
+        );
+    }
+}
+
 /// A town's only road frays out on its square, and a road that goes on through the town does not.
 #[test]
 fn a_towns_only_road_frays_out_on_its_square() {

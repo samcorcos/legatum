@@ -1056,7 +1056,7 @@ pub(crate) struct RazeOutcome {
 
 /// Resolve one gradual raze tick for every city with `razing == true` that is still held by a
 /// non-founder owner after combat and ownership changes. Each active city loses 1 population and
-/// pays `data::RAZE_GOLD_PER_POP` (10 Gold; 0 for no-Gold empires). A city reaching 0 population
+/// pays `data::RAZE_GOLD_PER_POP` (10 Gold or 10 Food for the Inca). A city reaching 0 population
 /// is destroyed (losing any remaining based aircraft and releasing all tiles and improvements).
 pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> RazeOutcome {
     let mut outcome = RazeOutcome::default();
@@ -1086,6 +1086,12 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         let occupied = crate::limited_wars::is_occupied(state, c);
         let at = c.pos;
         let original_capital = c.original_capital;
+        // Growth stops in razing cities and their stores disappear on the last tick.
+        let reward = super::food_target(state, owner, at, data::RAZE_GOLD_PER_POP, |c| !c.razing);
+        if let Some(reward) = reward {
+            super::credit_food_reward(state, reward);
+        }
+        let food = reward.map(|r| r.food);
         let gold = if data::no_gold_rules(
             state.setup.rule_experiments.faction_rules_off,
             state.player(owner).faction,
@@ -1123,6 +1129,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 by: owner,
                 at,
                 original_capital,
+                food,
                 sack_gold: (gold > 0).then_some(gold),
                 camp: None,
                 ordered: true,
@@ -1136,6 +1143,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 owner,
                 from,
                 at,
+                food,
                 population_left: pop_after,
                 gold,
             });

@@ -149,15 +149,16 @@ it('Back clears every amount typed over, not only Gold', async () => {
   expect($('answer-accept')!.disabled).toBe(false);
 });
 
-it('accepting an Alliance names the War it starts beside Accept, and a waived upkeep costs nothing', async () => {
+it('accepting an Alliance names the War and betrayal beside Accept, and a waived upkeep costs nothing', async () => {
   await start({ offer: { kind: 'Alliance' }, edit: (v) => {
     const accept = v.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.accept)!;
-    Object.assign(accept, { upkeep: 1, new_wars: [{ team: 0, enemy: 3 }] });
+    Object.assign(accept, { upkeep: 1, betrayal: true, betrayed_teams: [3], new_wars: [{ team: 0, enemy: 3 }] });
     v.diplomacy.upkeep_waivers = [[1, 3]];
   } });
   const foot = host.querySelector('.nt-foot')!;
   const seen = [...foot.querySelectorAll('p')].filter((p) => !p.closest('.sr-only')).map((p) => p.textContent).join(' ');
   expect(seen).toMatch(/join the war against/);
+  expect(seen).toMatch(/Betrayal: .+ won't ally with you for 20 turns/);
   expect(half('You give').textContent).toContain('No upkeep for now');
   expect(half('You give').textContent).not.toContain('1 Gold a turn');
   expect(host.querySelector('section[aria-label="You"]')!.textContent).not.toContain('→');

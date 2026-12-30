@@ -5241,16 +5241,14 @@ mod tests {
 
             // Oil for one more Fighter or Early Tank.
             stock(&mut s, 0, &[(SupplyKind::Oil, 10)]);
-            let settler_cost = economy::production_cost(&s, p0, settler);
-            {
-                let o = s.cities.get_mut(&base).unwrap();
-                o.resistance = 0;
-                o.occupied_from = None;
+            for c in [base, dest] {
+                s.cities.get_mut(&c).unwrap().occupied_from = None;
             }
+            let settler_cost = economy::production_cost(&s, p0, settler);
+            s.cities.get_mut(&base).unwrap().resistance = 0;
             {
                 let d = s.cities.get_mut(&dest).unwrap();
                 d.resistance = 0;
-                d.occupied_from = None;
                 d.razing = true;
                 d.population = 2;
                 d.producing = None;
@@ -5369,6 +5367,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             // 10 Machines, and Steel for a second Factory beside the one in `dest`. `home` has a Forge, not a Factory, so Fighter is NOT in
             // `home`'s initial view options.

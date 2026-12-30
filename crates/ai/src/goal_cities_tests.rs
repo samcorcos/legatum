@@ -95,6 +95,7 @@ fn egypt_guards_the_city_its_tomb_will_stand_in_while_the_work_is_wanted() {
         vp: 5,
         target: 10,
         victory_hold: None,
+        fought: true,
     }]
     .into();
     v.actions.tomb = Some(legatum_core::rules::actions::TombView {

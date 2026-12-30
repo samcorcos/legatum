@@ -23,6 +23,7 @@ fn standing(team: u8, vp: u32, target: u32, held: Option<u32>) -> TeamStanding {
             turns_held,
             turns_needed: 10,
         }),
+        fought: true,
     }
 }
 
@@ -51,6 +52,7 @@ fn action(order: Order) -> DiplomaticAction {
         cost: 0,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
         new_wars: Vec::new(),
         calls: Vec::new(),
         also_agree: Vec::new(),

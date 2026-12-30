@@ -206,10 +206,10 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+10 Gold in all.');
 });
 
-it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€™a', async () => {
+it('shows razing and Swiss capture rewards in Food for moneyless Inca Mitâ€™a', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   const { city, view } = await renderCity();
-  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland' }));
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland', team: view.team + 1 }));
   city.population = 3;
   city.original_capital = false;
   city.detail!.captured = true;
@@ -217,7 +217,7 @@ it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Gold');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
-  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('Gold');
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Food');
 
   // Moneyless Inca production cards omit the empty Buy column (.production-secondary) and Gold upkeep lines.
   expect(container.querySelectorAll('.production-choice')).not.toHaveLength(0);
@@ -229,11 +229,19 @@ it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€
 
   // Enemy Swiss city with a capture_bounty on the view must not advertise Gold to Inca.
   const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };
-  view.cities = [city, swissCity];
+  view.cities = [swissCity];
+  view.diplomacy.met = view.players.map((p) => p.team);
   act(() => root.render(<CityPanel city={swissCity} view={view} />));
-  expect(container.textContent).not.toContain('Capture bounty');
+  expect(container.textContent).toMatch(/Capture bounty.*Food/);
   act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));
-  expect(container.textContent).not.toContain('Capture bounty');
+  expect(container.textContent).toMatch(/Capture bounty.*Food/);
+
+  // A teammate sees the Swiss treasury at risk, regardless of the viewerâ€™s faction.
+  view.players = view.players.map((p) => p.id === swissCity.owner ? { ...p, team: view.team } : p);
+  act(() => root.render(<CityPanel city={swissCity} view={view} />));
+  expect(container.textContent).toMatch(/Capture bounty.*240 Gold/);
+  act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));
+  expect(container.textContent).toMatch(/Capture bounty.*240 Gold/);
 });
 
 it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is switched off', async () => {
@@ -2038,14 +2046,13 @@ it('calls a city held under Limited wars occupied, and offers to impose Peace on
 
 it('says what razing an occupied city costs before the click, and lets it be stopped', async () => {
   const { view, city } = await renderCity('Germany');
-  view.rule_experiments = { ...view.rule_experiments, limited_wars: true };
   view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [] } as never;
   Object.assign(city, { is_capital: false, original_capital: false, founder: 1, population: 3, occupied_from: 1, occupation_lock: 1 });
   Object.assign(city.detail!, { captured: true, producing: null, raze_blocker: undefined });
   const render = () => act(() => root.render(<CityPanel city={city} view={view} />));
   render();
   const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
-  expect(container.querySelector('[data-testid="occupied-city-card"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="occupied-city-card"]')!.textContent).toContain('If the garrison dies, replace it with your own military unit by the end of movement or lose the city.');
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('counts as 1 conquest');
   expect(container.textContent).not.toContain('Food, Gold and Science continue');
   act(() => { button('Raze city').click(); });

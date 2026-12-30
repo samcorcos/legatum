@@ -271,7 +271,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
   // A later-turn attack only confirms an order; a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
   const confirmVerb = aim === 'ranged' ? 'attack' : pathAttack && activePreview ? ((reachTurnsAt(activePreview.target) ?? 1) > 1 ? 'order' : 'attack') : 'move';
-  // A move that would end in an ally's city (Limited Wars): the card says why it can't, and offers no War.
+  // A move that would end in an ally's city: the card says why it can't, and offers no War.
   const allyRefusal = (hex: Hex, team: number) => view && aim !== 'ranged' && !warQueuedLater(view, orders ?? [], team) ? allyCityRefusal(view, hex) : null;
   const previewAlly = activePreview && previewPeace ? allyRefusal(activePreview.target, previewPeace.team) : null;
   const confirmButton = activePreview && !previewPeace && !previewDoomed && (

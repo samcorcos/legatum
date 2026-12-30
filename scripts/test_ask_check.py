@@ -10,7 +10,7 @@ SCRIPT = Path(__file__).resolve().parent.parent / 'tools/ops/ask-check.sh'
 CURL = r'''#!/usr/bin/env bash
 case "$*" in
   *versions.json*)
-    line=$(head -1 site); sed -i 1d site
+    line=$(head -1 site); tail -n +2 site > rest; mv rest site
     [ "$line" != down ] || exit 22
     echo "{\"builds\":[{\"rules\":$line}]}" ;;
   *)

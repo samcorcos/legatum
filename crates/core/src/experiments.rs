@@ -396,10 +396,6 @@ pub struct RuleExperiments {
     /// Provinces (Beta, #4107): five cities run by hand, governors for the rest (`provinces`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
-    /// Limited wars (Beta, #4041): a captured city is only occupied until a Peace settles who
-    /// owns it, conquest alarms the neighbours, and long wars wear every side down.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub limited_wars: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub campaigns: bool,
     /// Overseas expansion playtest (#4035).
@@ -596,7 +592,6 @@ impl RuleExperiments {
             "start-met" => self.start_met = true,
             "industry" => self.industry = true,
             "provinces" => self.provinces = true,
-            "limited-wars" => self.limited_wars = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')

@@ -601,9 +601,9 @@ pub fn diplomacy_mask(state: &GameState, player: PlayerId, rival: PlayerId) -> [
     mask
 }
 
-/// Whether the unit must leave the allied city it stands in (never in Limited wars, where it may guard one it freed).
+/// Whether the unit must leave the allied city it stands in (a soldier may guard one it freed).
 fn is_standing_in_allied_city(state: &GameState, unit: &Unit) -> bool {
-    !legatum_core::limited_wars::enabled(state)
+    !rules::is_military(unit.kind)
         && state
             .city_at(unit.pos)
             .is_some_and(|c| state.allied(c.owner, unit.owner))

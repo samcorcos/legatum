@@ -1,5 +1,7 @@
 # Limited wars (Beta): armies occupy, treaties annex
 
+**Update, 29 December 2026:** these are now the rules of every game, with no setting ([decision](29-limited-wars-standard.md)).
+
 User, 29 December 2026: “every war is a war of extermination” in Civ, and here too. “You could occupy the whole country and then give back almost all of it.” “Conquest snowballing should really trigger a violent response from neighbors, because they know with near certainty that they're going to be next.” He asked for a beta he can switch on to feel it, designed by three model families until they agreed (issue 4041: gpt-6.3-astra, gemini-4-neon and Claude each wrote a proposal, then agreed on the third round).
 
 **Principle.** Almost every war in history was a limited war: fought for something, ended by a treaty, and most of what was taken was given back. A war here should be able to end the same way. Extermination stays possible, and it should be slow, tiring and dangerous.

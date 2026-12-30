@@ -6,6 +6,7 @@ import { CounterDelta } from '../celebrate/MomentLane';
 import { PortraitRoundel } from './premium';
 import { TreatyEmblem } from './ringMedallion';
 import { bordersOpen } from '../deals';
+import { FIGHT_TO_WIN, NOT_FOUGHT } from '../vp';
 import { empireVars, VpPips } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
@@ -91,6 +92,7 @@ export function LeaderRibbon({
           const tipContent = unmet ? (
             <div className="lr-tip">
               <div className="lr-tip-head"><b>Unknown empire</b><span>{`${row.vp}/${row.target} VP`}</span></div>
+              {!row.fought && <div className="lr-tip-note">{NOT_FOUGHT}</div>}
               <div className="lr-tip-sub">Not met yet · Click to toggle Rivals ledger</div>
             </div>
           ) : (
@@ -108,6 +110,7 @@ export function LeaderRibbon({
               </div>
               {openBorders && <div className="lr-tip-note">Open Borders active</div>}
               {!row.capitalStands && <div className="lr-tip-note bad">Capital fallen</div>}
+              {!row.fought && <div className="lr-tip-note">{row.isMine && !observing ? FIGHT_TO_WIN : NOT_FOUGHT}</div>}
               <div className="lr-tip-sub">
                 {observing
                   ? (inspected ? 'Click to return to God view' : `Click to inspect ${empireTitle(view, row.team)}`)

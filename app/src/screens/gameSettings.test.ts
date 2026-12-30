@@ -12,7 +12,7 @@ describe('game settings', () => {
     const html = renderToStaticMarkup(createElement(Settings, { lobby, onChange: () => {} }));
     expect(buildSetup(lobby)).not.toHaveProperty('speed');
     for (const gone of ['Turn limit', 'Barbarians', 'AI alliances']) expect(html).not.toContain(`aria-label="${gone}"`);
-    expect(renderToStaticMarkup(createElement(Victory, { lobby }))).toContain(`the most VP at turn ${RULES.defaultTurnLimit} wins.`);
+    expect(renderToStaticMarkup(createElement(Victory, { lobby }))).toContain(`the most VP at turn ${RULES.defaultTurnLimit} wins, among teams that have fought.`);
   });
 
   it('keeps live game feedback and the map seed in a closed Advanced section', () => {
