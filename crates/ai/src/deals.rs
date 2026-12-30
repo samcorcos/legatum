@@ -696,8 +696,9 @@ impl Planner<'_> {
         // Only count our own units that `other` can also observe (inside its territory or
         // unobstructed `CITY_SIGHT` of its known cities) so "What would it take?" quotes never
         // reveal hidden advancing armies beyond rival sight (Pillar 5), and only when our public
-        // army ratio qualifies for winning-side tribute (`war_balance >= WINNING_PERCENT`) so a
-        // stray own unit near `other`'s city never unlocks losing-side Peace extortion against us.
+        // army ratio qualifies for winning-side tribute (`war_balance >= WINNING_PERCENT`).
+        // Losing-side `offer_terms` and incoming `asks_us` demands separately require
+        // `credible_incoming_pressure` (or previous-turn `credible_pressure_states` grace).
         let ours_seen_by_them = self.war_balance(other) >= WINNING_PERCENT
             && v.units.iter().any(|u| {
                 !u.owner.is_barbarian()
@@ -1437,7 +1438,15 @@ impl Planner<'_> {
                         None
                     };
                 let was_quiet_at_quote = prev_front_quiet == Some(true);
-                let was_active_at_quote = prev_front_quiet == Some(false);
+                let was_credible_at_quote = fresh_peace_reply
+                    && self
+                        .campaigns
+                        .plan
+                        .credible_pressure_states
+                        .get(&other)
+                        .is_some_and(|&(turn, had_credible)| {
+                            turn + 1 == self.view().turn && had_credible
+                        });
                 let price = if quiet || was_quiet_at_quote {
                     0
                 } else {
@@ -1453,7 +1462,9 @@ impl Planner<'_> {
                 }
                 let asks_us = pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0;
                 if asks_us {
-                    if (quiet && !was_active_at_quote) || self.refuses_pact_target_tribute(other) {
+                    if (!self.credible_incoming_pressure(other) && !was_credible_at_quote)
+                        || self.refuses_pact_target_tribute(other)
+                    {
                         return Ok(-100);
                     }
                     let lump_cost = (-lump_pays_us).max(0);
@@ -8352,7 +8363,7 @@ mod tests {
             "front already quiet on Turn 50 must still refuse -165 Gold on Turn 51"
         );
 
-        // 2) A 2-turn stale active front_states entry must NOT override a quiet front.
+        // 2) A 2-turn stale active front_states / credible_pressure_states entry must NOT override a quiet front.
         let mut v_stale = quiet_war_view(40);
         v_stale.turn = 51;
         let mut p_stale = planner(&v_stale);
@@ -8361,13 +8372,18 @@ mod tests {
             .plan
             .front_states
             .insert(enemy, (49, false));
+        p_stale
+            .campaigns
+            .plan
+            .credible_pressure_states
+            .insert(enemy, (49, true));
         let mut stale_offer = peace_from_enemy(-165);
         stale_offer.created_turn = 51;
         stale_offer.respond_by = 53;
         assert_eq!(
             p_stale.deal_response_score(&stale_offer, enemy, Some(20)),
             Some(-100),
-            "2-turn stale front_states must treat front as quiet and refuse tribute"
+            "2-turn stale front_states/credible_pressure_states must treat front as quiet and refuse tribute"
         );
     }
 
@@ -9679,61 +9695,180 @@ mod tests {
         assert_eq!(p_close.offer_terms(enemy, TreatyKind::Peace), (100, 0));
 
         // 4. Unreachable force across impassable mountains (`!enemy_reachable`) -> quiet!
-        let mut s_blocked = war_state(40, false);
-        for y in 0..20 {
-            if let Some(t) = s_blocked.map.get_mut(Hex::from_offset(7, y)) {
-                t.terrain = Terrain::Mountains;
-            }
-        }
+        //    Both Spearmen are at distance 5 from (4, 6) (`pressure_5 = 40 >= 24`), so removing
+        //    `enemy_reachable` would flip `credible_incoming_pressure` to true.
+        let mut s_open = war_state(40, false);
+        s_open.players[1].faction = Faction::Rome; // cannot cross mountains
         spawn_unit(
-            &mut s_blocked,
+            &mut s_open,
             PlayerId(0),
             UnitKind::Scout,
             Hex::from_offset(8, 6),
         );
         spawn_unit(
-            &mut s_blocked,
+            &mut s_open,
             PlayerId(1),
             UnitKind::Spearman,
-            Hex::from_offset(9, 6),
+            Hex::from_offset(9, 6), // dist 5 from (4, 6)
         );
         spawn_unit(
-            &mut s_blocked,
+            &mut s_open,
             PlayerId(1),
             UnitKind::Spearman,
-            Hex::from_offset(9, 5),
+            Hex::from_offset(8, 5), // dist 5 from (4, 6)
         );
+        visibility::update_explored(&mut s_open);
+        visibility::reveal_all_to_team(&mut s_open, PlayerId(0));
+        let mut v_open = player_view(&s_open, PlayerId(0));
+        v_open.players[0].army = 40;
+        v_open.players[1].army = 100;
+        assert!(
+            planner(&v_open).credible_incoming_pressure(enemy),
+            "control: same two dist-5 Spearmen without mountain wall must be credible"
+        );
+        let mut s_blocked = s_open.clone();
+        for y in 0..20 {
+            if let Some(t) = s_blocked.map.get_mut(Hex::from_offset(7, y)) {
+                t.terrain = Terrain::Mountains;
+            }
+        }
         visibility::update_explored(&mut s_blocked);
+        visibility::reveal_all_to_team(&mut s_blocked, PlayerId(0));
         let mut v_blocked = player_view(&s_blocked, PlayerId(0));
         v_blocked.players[0].army = 40;
         v_blocked.players[1].army = 100;
         let p_blocked = planner(&v_blocked);
         assert!(
-            p_blocked.quiet_war_front(enemy),
+            p_blocked.quiet_war_front(enemy) && !p_blocked.credible_incoming_pressure(enemy),
             "unreachable enemy force behind mountain wall must stay quiet"
         );
         assert_eq!(p_blocked.offer_terms(enemy, TreatyKind::Peace), (0, 0));
 
-        // 5. `offer_terms` and losing-side quotes are independent of `ours_seen_by_them`, while
-        //    winning-side `tribute` remains separate and active when our unit is seen at their city.
-        let mut s_ours = war_state(40, false);
+        // 5. Hard 3-row Peace-farming table (armies 200 AI vs 100 farmer, undefended city (4, 6)):
+        //    (a) bait Spearman at (9, 6) + AI Spearman at (21, 15) seen by farmer city
+        //    (b) bait Spearman at (9, 6) only
+        //    (c) AI Spearman at (21, 15) only
+        //    In all three rows, incoming farmer demands of 20g and 100g must be REFUSED.
+        let make_hard_case = |with_bait: bool, with_ai_seen: bool| {
+            let mut s = war_state(200, false);
+            if with_bait {
+                spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, Hex::from_offset(8, 6));
+                spawn_unit(
+                    &mut s,
+                    PlayerId(1),
+                    UnitKind::Spearman,
+                    Hex::from_offset(9, 6), // dist 5 from (4, 6)
+                );
+            }
+            if with_ai_seen {
+                spawn_unit(
+                    &mut s,
+                    PlayerId(0),
+                    UnitKind::Spearman,
+                    Hex::from_offset(21, 15), // dist 3 from P1 city (24, 15)
+                );
+            }
+            visibility::update_explored(&mut s);
+            visibility::reveal_all_to_team(&mut s, PlayerId(0));
+            let mut v = player_view(&s, PlayerId(0));
+            v.players[0].army = 200;
+            v.players[1].army = 100;
+            (s, v)
+        };
+        for (label, with_bait, with_ai_seen, expect_quiet, expect_losing, expect_offer) in [
+            ("bait + AI unit seen", true, true, false, true, (0, 0)),
+            ("bait only", true, false, true, true, (0, 0)),
+            ("AI unit seen only", false, true, false, false, (-125, 0)),
+        ] {
+            let (_s, v) = make_hard_case(with_bait, with_ai_seen);
+            let mut p = planner(&v);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            assert!(
+                !p.credible_incoming_pressure(enemy),
+                "{label}: credible_incoming_pressure must be false"
+            );
+            assert_eq!(p.quiet_war_front(enemy), expect_quiet, "{label}: quiet");
+            assert_eq!(p.losing_war(enemy), expect_losing, "{label}: losing");
+            assert_eq!(
+                p.offer_terms(enemy, TreatyKind::Peace),
+                expect_offer,
+                "{label}: offer_terms"
+            );
+            for ask in [20, 100] {
+                assert_eq!(
+                    p.deal_response_score(&peace_from_enemy(-ask), enemy, Some(20)),
+                    Some(-100),
+                    "{label}: farmer demand of {ask}g must be refused"
+                );
+            }
+            if expect_losing {
+                let quote = p.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500);
+                assert!(
+                    matches!(quote, DealSuggestion::Accepted { gold, .. } if gold >= 0)
+                        || matches!(quote, DealSuggestion::Refused { .. }),
+                    "{label}: quote must never pay Gold to farmer (got {quote:?})"
+                );
+            }
+        }
+
+        // 6. Live `resolve_turn` next-turn grace parity: when Turn T had ONLY `ours_seen_by_them`
+        //    + lone bait (`front_states = (T, false)` but `credible_pressure_states = (T, false)`),
+        //    freshly-arrived Turn T+1 demands (20g and 100g) must STILL be refused.
+        for ask in [20, 100] {
+            let (s_t50, v_t50) = make_hard_case(true, true);
+            let mut brain = crate::ScriptedBrain::with_difficulty(
+                v_t50.players[0].faction,
+                1,
+                PlayerId(0),
+                legatum_core::AiDifficulty::Hard,
+            );
+            let _ = crate::Brain::orders(&mut brain, &v_t50);
+            let mut orders = std::collections::BTreeMap::new();
+            orders.insert(
+                PlayerId(1),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(0),
+                    kind: TreatyKind::Peace,
+                    gold: -ask,
+                    gold_per_turn: 0,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                }],
+            );
+            let (s_t51, _) = rules::resolve_turn(&s_t50, &orders);
+            let mut v_t51 = player_view(&s_t51, PlayerId(0));
+            v_t51.players[0].army = 200;
+            v_t51.players[1].army = 100;
+            let pid = v_t51
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.from == enemy && p.kind == TreatyKind::Peace)
+                .expect("arrived Peace proposal")
+                .id;
+            assert_eq!(
+                response_accept(&crate::Brain::orders(&mut brain, &v_t51), pid),
+                Some(false),
+                "ours_seen_by_them-only active front on T50 must not unlock {ask}g payment on T51"
+            );
+        }
+
+        // 7. Losing-side `ours_seen_by_them` with army 40 vs 100 stays quiet (0g offer/quote).
+        let mut s_ours_lose = war_state(40, false);
         spawn_unit(
-            &mut s_ours,
+            &mut s_ours_lose,
             PlayerId(0),
             UnitKind::Spearman,
-            Hex::from_offset(21, 15), // dist 3: inside enemy CITY_SIGHT (3), outside <=2 siege veto
+            Hex::from_offset(21, 15),
         );
-        visibility::update_explored(&mut s_ours);
-        visibility::reveal_all_to_team(&mut s_ours, PlayerId(0));
-        let mut v_ours_lose = player_view(&s_ours, PlayerId(0));
+        visibility::update_explored(&mut s_ours_lose);
+        visibility::reveal_all_to_team(&mut s_ours_lose, PlayerId(0));
+        let mut v_ours_lose = player_view(&s_ours_lose, PlayerId(0));
         v_ours_lose.players[0].army = 40;
         v_ours_lose.players[1].army = 100;
         let mut p_ours_lose = planner(&v_ours_lose);
         assert!(!p_ours_lose.credible_incoming_pressure(enemy));
-        assert!(
-            p_ours_lose.quiet_war_front(enemy),
-            "stray own unit near rival city must not unlock losing-side Peace extortion"
-        );
+        assert!(p_ours_lose.quiet_war_front(enemy));
         assert_eq!(p_ours_lose.offer_terms(enemy, TreatyKind::Peace), (0, 0));
         assert_eq!(
             p_ours_lose.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
@@ -9743,12 +9878,95 @@ mod tests {
             }
         );
 
-        let mut v_ours_win = player_view(&s_ours, PlayerId(0));
-        v_ours_win.players[0].army = 200;
-        v_ours_win.players[1].army = 100;
-        let p_ours_win = planner(&v_ours_win);
-        assert!(!p_ours_win.quiet_war_front(enemy));
-        assert_eq!(p_ours_win.offer_terms(enemy, TreatyKind::Peace), (-125, 0));
+        // 8. E1 mutant coverage: Scout exclusion, `damaged_own_city`, `recent_fight`, `city_falling_to`.
+        let mut s_scouts = war_state(40, false);
+        for pos in [
+            Hex::from_offset(5, 6),
+            Hex::from_offset(6, 6),
+            Hex::from_offset(5, 5),
+        ] {
+            spawn_unit(&mut s_scouts, PlayerId(1), UnitKind::Scout, pos);
+        }
+        visibility::update_explored(&mut s_scouts);
+        let v_scouts = player_view(&s_scouts, PlayerId(0));
+        let p_scouts = planner(&v_scouts);
+        assert!(
+            !p_scouts.credible_incoming_pressure(enemy) && p_scouts.quiet_war_front(enemy),
+            "enemy Scouts near own city must be excluded from E1 pressure"
+        );
+
+        let mut v_dmg = quiet_war_view(40);
+        v_dmg.cities[0].hp = v_dmg.cities[0].max_hp - 10;
+        assert!(
+            planner(&v_dmg).credible_incoming_pressure(enemy),
+            "attributable damaged own city must count as credible_incoming_pressure"
+        );
+
+        let v_fight = quiet_war_view(40);
+        let mut p_fight = planner(&v_fight);
+        p_fight
+            .campaigns
+            .plan
+            .war_fights
+            .insert(enemy, v_fight.turn);
+        assert!(
+            p_fight.credible_incoming_pressure(enemy),
+            "recent recorded combat must count as credible_incoming_pressure"
+        );
+
+        // `city_falling_to` isolated: Byzantium capital at FULL hp (`damaged_own_city == false`),
+        // with a second titled city so `byz_capital_riders > 0`, walls damaged <= 60%, and a
+        // single enemy Horseman at dist 3 (`enemy_near_home_pressure == false` since
+        // pressure_5 = 25 < walled pop-4 city_power and pressure_2 = 0), no `recent_fight`.
+        let mut s_byz = war_state(40, false);
+        s_byz.players[0].faction = Faction::Byzantium;
+        let second_settler = spawn_unit(
+            &mut s_byz,
+            PlayerId(0),
+            UnitKind::Settler,
+            Hex::from_offset(2, 12),
+        );
+        rules::cities::found_city(&mut s_byz, second_settler, &mut vec![]).unwrap();
+        for c in s_byz
+            .cities
+            .values_mut()
+            .filter(|c| c.owner == PlayerId(0) && c.pos == Hex::from_offset(4, 6))
+        {
+            c.is_capital = true;
+            c.population = 4;
+            c.buildings.insert(legatum_core::BuildingKind::Walls);
+        }
+        spawn_unit(
+            &mut s_byz,
+            PlayerId(1),
+            UnitKind::Horseman,
+            Hex::from_offset(7, 6), // dist 3 from (4, 6)
+        );
+        visibility::update_explored(&mut s_byz);
+        let mut v_byz = player_view(&s_byz, PlayerId(0));
+        for c in v_byz
+            .cities
+            .iter_mut()
+            .filter(|c| c.owner == PlayerId(0) && c.pos == Hex::from_offset(4, 6))
+        {
+            assert!(c.walls_max_hp > 0);
+            c.walls_hp = c.walls_max_hp / 2;
+        }
+        let mut p_byz = Planner::new(
+            &v_byz,
+            Knobs::for_faction(Faction::Byzantium),
+            Faction::Byzantium,
+            1,
+        );
+        p_byz.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            p_byz.city_falling_to(enemy) && !p_byz.enemy_near_home_pressure(enemy),
+            "control: Byzantium walls-failing capital isolates city_falling_to"
+        );
+        assert!(
+            p_byz.credible_incoming_pressure(enemy),
+            "city_falling_to alone must make credible_incoming_pressure true"
+        );
     }
 
     #[test]
@@ -9908,6 +10126,46 @@ mod tests {
         }
         visibility::update_explored(&mut s_dmg);
         assert!(planner(&make_view(&s_dmg)).borders_threat(TeamId(1), Threat::End));
+
+        // 6. E2 mutant coverage:
+        //    (a) Scouts are excluded from the 2-unit per-city inside-territory count.
+        let mut s_scout_pair = s.clone();
+        spawn_unit(&mut s_scout_pair, PlayerId(1), UnitKind::Spearman, pos1);
+        spawn_unit(&mut s_scout_pair, PlayerId(1), UnitKind::Scout, pos2);
+        visibility::update_explored(&mut s_scout_pair);
+        assert!(
+            !planner(&make_view(&s_scout_pair)).borders_threat(TeamId(1), Threat::End),
+            "1 Spearman + 1 Scout inside own territory must not trip 2-unit staging veto"
+        );
+
+        //    (b) Single capable melee at dist 2 (not dist 1) of undefended city -> stays open!
+        let mut s_dist2_undef = s_undef.clone();
+        spawn_unit(
+            &mut s_dist2_undef,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 6), // dist 2 from (4, 6)
+        );
+        visibility::update_explored(&mut s_dist2_undef);
+        assert!(
+            !planner(&make_view(&s_dist2_undef)).borders_threat(TeamId(1), Threat::End),
+            "single melee at dist 2 from undefended city must stay open (adjacency requires dist == 1)"
+        );
+
+        //    (c) Adjacent melee too weak (`threat_power * 2 < city_power`) -> stays open!
+        let mut s_weak_melee = s_undef.clone();
+        let weak_id = spawn_unit(
+            &mut s_weak_melee,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(5, 6), // dist 1 from (4, 6)
+        );
+        s_weak_melee.units.get_mut(&weak_id).unwrap().hp = 20; // threat_power = 4 -> 4 * 2 = 8 < 24
+        visibility::update_explored(&mut s_weak_melee);
+        assert!(
+            !planner(&make_view(&s_weak_melee)).borders_threat(TeamId(1), Threat::End),
+            "badly wounded melee failing threat_power * 2 >= city_power must stay open"
+        );
     }
 
     #[test]
@@ -10013,8 +10271,18 @@ mod tests {
         );
 
         // 3. Frontline ally (Team 1 puts a Spearman within 5 hexes of Team 3's city) -> funded,
-        //    and outranks a richer/closer fogged non-frontline co-belligerent (Team 2 at war_age <= 10)!
+        //    and outranks a fogged non-frontline co-belligerent (Team 2 at war_age <= 10) that has
+        //    EXACT EQUAL reach (100% via city at dist 8 <= FULL_REACH) and LESS Gold (so removing
+        //    `!frontline` flips the winner to Team 2!).
         let mut s_front = s_mob.clone();
+        let full_reach_pos = Hex::new(p3_pos.q - 8, p3_pos.r); // dist 8 <= FULL_REACH -> reach 100%
+        for c in s_front
+            .cities
+            .values_mut()
+            .filter(|c| c.owner == PlayerId(1) || c.owner == PlayerId(2))
+        {
+            c.pos = full_reach_pos;
+        }
         for r in &mut s_front.diplomacy.as_mut().unwrap().relations {
             if r.between(TeamId(2), TeamId(3)) {
                 r.effective_turn = 20; // war_age == 5 (eligible fogged mobilization)
@@ -10032,6 +10300,11 @@ mod tests {
         let v_front = build_view(&s_front, 60, 60);
         let mut p_front = planner(&v_front);
         p_front.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(
+            p_front.helper_reach_percent(TeamId(1), TeamId(3)),
+            p_front.helper_reach_percent(TeamId(2), TeamId(3)),
+            "control: equal reach isolates the !frontline ranking term"
+        );
         assert!(
             matches!(
                 p_front.plan_coalition_gift(&[]),
@@ -10040,7 +10313,198 @@ mod tests {
                     ..
                 })
             ),
-            "verified active frontline ally must outrank fogged non-frontline partner even when richer"
+            "verified active frontline ally must outrank equal-reach poorer fogged partner"
+        );
+
+        // 3b. E3 mutant coverage:
+        //     (a) `reach > 0` required for fogged mobilization (city >= 16 hexes from leader -> skipped).
+        let mut s_far = s_mob.clone();
+        for c in s_far.cities.values_mut().filter(|c| c.owner == PlayerId(2)) {
+            c.pos = Hex::new(p3_pos.q - 18, p3_pos.r); // dist 18 >= NO_REACH (16)
+        }
+        for r in &mut s_far.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(2), TeamId(3)) {
+                r.effective_turn = 20; // war_age == 5
+            }
+        }
+        let v_far = build_view(&s_far, 60, 60);
+        let mut p_far = planner(&v_far);
+        p_far.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(p_far.helper_reach_percent(TeamId(2), TeamId(3)), 0);
+        assert_eq!(
+            p_far.plan_coalition_gift(&[]),
+            None,
+            "fogged co-belligerent with reach == 0 must be skipped even at war_age <= 10"
+        );
+
+        //     (b) Higher reach beats lower reach when both are fogged non-frontline co-belligerents,
+        //         even when the closer partner is richer.
+        let mut s_reach_rank = s_mob.clone();
+        for r in &mut s_reach_rank.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(0), TeamId(1)) {
+                r.state = RelationState::Peace; // Team 1 also fogged non-allied co-belligerent
+            }
+            if r.between(TeamId(1), TeamId(3)) || r.between(TeamId(2), TeamId(3)) {
+                r.effective_turn = 20;
+            }
+        }
+        for c in s_reach_rank
+            .cities
+            .values_mut()
+            .filter(|c| c.owner == PlayerId(1))
+        {
+            c.pos = Hex::new(p3_pos.q - 9, p3_pos.r); // closer (higher reach)
+        }
+        for c in s_reach_rank
+            .cities
+            .values_mut()
+            .filter(|c| c.owner == PlayerId(2))
+        {
+            c.pos = Hex::new(p3_pos.q - 13, p3_pos.r); // farther (lower reach)
+        }
+        s_reach_rank.players[1].gold = 250; // richer than Team 2 (150)
+        s_reach_rank.players[2].gold = 150;
+        let v_reach_rank = build_view(&s_reach_rank, 60, 60);
+        let mut p_reach_rank = planner(&v_reach_rank);
+        p_reach_rank.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            p_reach_rank.helper_reach_percent(TeamId(1), TeamId(3))
+                > p_reach_rank.helper_reach_percent(TeamId(2), TeamId(3))
+        );
+        assert!(
+            matches!(
+                p_reach_rank.plan_coalition_gift(&[]),
+                Some(Order::GiveGold {
+                    to: PlayerId(1),
+                    ..
+                })
+            ),
+            "higher reach must outrank lower reach even when closer partner is richer"
+        );
+
+        //     (c) Scout exclusion in `visible_frontline_pressure`: Ally Scout right next to leader
+        //         city does NOT qualify as frontline pressure.
+        let mut s_ally_scout = s.clone();
+        spawn_unit(
+            &mut s_ally_scout,
+            PlayerId(1),
+            UnitKind::Scout,
+            Hex::new(p3_pos.q - 1, p3_pos.r),
+        );
+        visibility::reveal_all_to_team(&mut s_ally_scout, PlayerId(0));
+        let mut v_ally_scout = build_view(&s_ally_scout, 60, 60);
+        v_ally_scout.diplomacy.met.retain(|&t| t != TeamId(2));
+        let mut p_ally_scout = planner(&v_ally_scout);
+        p_ally_scout.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(
+            p_ally_scout.plan_coalition_gift(&[]),
+            None,
+            "ally Scout next to leader city must not count as frontline pressure"
+        );
+
+        //     (d) Territory clause of `visible_frontline_pressure`: Ally Spearman on a tile owned
+        //         by leader > 5 hexes from leader's city and far from any leader unit -> funded!
+        let mut s_terr = s.clone();
+        let far_terr = Hex::new(p3_pos.q - 7, p3_pos.r);
+        if let Some(tile) = s_terr.map.get_mut(far_terr) {
+            tile.owner = Some(PlayerId(3));
+        }
+        spawn_unit(&mut s_terr, PlayerId(1), UnitKind::Spearman, far_terr);
+        visibility::reveal_all_to_team(&mut s_terr, PlayerId(0));
+        let mut v_terr = build_view(&s_terr, 60, 60);
+        v_terr.diplomacy.met.retain(|&t| t != TeamId(2));
+        let mut p_terr = planner(&v_terr);
+        p_terr.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            matches!(
+                p_terr.plan_coalition_gift(&[]),
+                Some(Order::GiveGold {
+                    to: PlayerId(1),
+                    ..
+                })
+            ),
+            "ally Spearman standing inside leader territory (> 5 from city) must count as frontline"
+        );
+
+        //     (e) Enemy-unit clause of `visible_frontline_pressure`: Ally Spearman on unowned tile
+        //         > 5 hexes from leader city, within 5 hexes of leader non-Scout unit -> funded!
+        //         (Leader Scout alone must NOT trigger it.)
+        let mut s_eunit = s.clone();
+        let ally_pos = Hex::new(p3_pos.q - 9, p3_pos.r);
+        let leader_unit_pos = Hex::new(p3_pos.q - 7, p3_pos.r); // dist 2 from ally_pos (shared sight), 7 from city
+        spawn_unit(&mut s_eunit, PlayerId(1), UnitKind::Spearman, ally_pos);
+        let mut s_escout = s_eunit.clone();
+        spawn_unit(&mut s_escout, PlayerId(3), UnitKind::Scout, leader_unit_pos);
+        visibility::update_explored(&mut s_escout);
+        visibility::reveal_all_to_team(&mut s_escout, PlayerId(0));
+        let mut v_escout = build_view(&s_escout, 60, 60);
+        v_escout.diplomacy.met.retain(|&t| t != TeamId(2));
+        let mut p_escout = planner(&v_escout);
+        p_escout.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(
+            p_escout.plan_coalition_gift(&[]),
+            None,
+            "leader Scout alone must not satisfy visible_frontline_pressure"
+        );
+        spawn_unit(
+            &mut s_eunit,
+            PlayerId(3),
+            UnitKind::Spearman,
+            leader_unit_pos,
+        );
+        visibility::update_explored(&mut s_eunit);
+        visibility::reveal_all_to_team(&mut s_eunit, PlayerId(0));
+        let mut v_eunit = build_view(&s_eunit, 60, 60);
+        v_eunit.diplomacy.met.retain(|&t| t != TeamId(2));
+        let mut p_eunit = planner(&v_eunit);
+        p_eunit.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            matches!(
+                p_eunit.plan_coalition_gift(&[]),
+                Some(Order::GiveGold {
+                    to: PlayerId(1),
+                    ..
+                })
+            ),
+            "ally Spearman within 5 hexes of visible leader non-Scout military unit must count"
+        );
+
+        //     (f) 50% leader threshold in `coalition_gift_leader`: strict leader at 4/10 VP (40%)
+        //         is skipped when not `diplomatic_target()`, while 5/10 VP (50%) is funded!
+        let mut v_40 = v_front.clone();
+        v_40.diplomacy.met.retain(|&t| t != TeamId(2));
+        for st in &mut v_40.standings {
+            st.target = 10;
+            st.vp = if st.team == TeamId(3) { 4 } else { 1 };
+        }
+        let mut p_40 = planner(&v_40);
+        p_40.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            p_40.diplomatic_target() != Some(TeamId(3)),
+            "control: 4/10 VP leader is not diplomatic_target"
+        );
+        assert_eq!(
+            p_40.plan_coalition_gift(&[]),
+            None,
+            "strict leader below 50% progress (4/10) must not trigger ordinary coalition gift"
+        );
+        let mut v_50 = v_40.clone();
+        for st in &mut v_50.standings {
+            if st.team == TeamId(3) {
+                st.vp = 5; // exact 50% threshold
+            }
+        }
+        let mut p_50 = planner(&v_50);
+        p_50.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            matches!(
+                p_50.plan_coalition_gift(&[]),
+                Some(Order::GiveGold {
+                    to: PlayerId(1),
+                    ..
+                })
+            ),
+            "strict leader at exact 50% progress (5/10) must qualify for ordinary coalition gift"
         );
 
         // 4. 0-army seat skipped even with frontline unit/reach; `max_gold > my_gold / 2` skipped.
