@@ -1061,9 +1061,9 @@ def feathers(roots, tips, wide, normals, place, bones, bow=0.):
     return join(out)
 
 
-def sling(rows, grip, size, ways, loose=None):
-    """The sling's bones. `ways` is the way from the hand to the stone in every row. `loose` gives the direction
-    from the cradle to the free end once it leaves his fingers."""
+def sling(k, rows, grip, size, ways, let=None, back=None):
+    """The sling's bones. `ways` is the way from the hand to the stone in every row. From row `let` the end he lets go swings out past
+    the cradle, and from row `back` he takes it up again."""
     rows = np.concatenate([rows, np.tile(np.eye(3, 4), (len(rows), 3, 1, 1))], 1)
     turns, r = [], np.eye(3)
     for i, s in enumerate(ways):
@@ -1072,13 +1072,14 @@ def sling(rows, grip, size, ways, loose=None):
     # It comes home turned about itself. Take that out while it only hangs.
     over = vector(r)
     for i, (row, s) in enumerate(zip(rows, ways)):
-        t = turns[i] @ turned(-over * float(step(44, 62, i))) if loose is not None else turns[i]
+        t = turned(-over * float(step(44, 62, i))) @ turns[i] if let is not None else turns[i]
         hand = at(row[B['hand_r']], grip)
         for b in (WEAPON, RELEASE, POUCH, STONE):
             row[b] = about(t, grip, hand)
-        if loose is not None:
-            # The free cord pivots at the pouch. Its other end stays one cord length away, even halfway through the turn.
-            row[RELEASE][:, 3] += (unit(s) + loose[i]) * size
+        if let is not None and i > let:
+            q = np.pi * float(step(let, let + 6, i) * (1 - step(back, back + 8, i)))
+            side = unit(np.cross(s, np.cross([0, 1., 0], s) + 1e-3 * UP))
+            row[RELEASE][:, 3] += unit(s) * size * (1 - np.cos(q)) + side * size * .5 * np.sin(q)
     return rows
 
 
@@ -1195,38 +1196,28 @@ def warakaq():
                                     [ahead + .1 * (-1) ** i * aside for i in range(many)], plume, [HEAD]))
         if n < 2:
             k.levels[n].append(lathe(crown - UP * .1, UP, [(-.3, .7), (.25, .55), (.45, .02)], (7, 5)[n], hide, HEAD))
-    # Andean sling, Dallas Museum of Art (https://dma.org/art/collection/object/4068367). The loop stays on his fingers.
-    # He draws the loaded pouch back, casts over his right shoulder and lets the short end run out behind the stone.
+    # The cast: back, up and once round over his head as he strides, and the stone goes from behind his shoulder. One end of the sling
+    # flies free. He takes it up again, and a stone from the bag at his belt.
     keys = {
-        'shift': {10: (-.8, -2.2, -.9), 16: (-.2, -.6, -1.), 23: (.5, 2.8, -.8), 30: (.7, 3.8, -1), 42: (.4, 2, -.6), 56: (0, 0, 0)},
+        'shift': {8: (-.6, -1.6, -.4), 16: (-.2, .2, -.5), 23: (.5, 2.8, -.8), 30: (.7, 3.8, -1), 42: (.4, 2, -.6), 56: (0, 0, 0)},
         'hips': {8: (-26, 0, 0), 15: (-14, 0, 0), 23: (24, 2, 0), 31: (36, 4, 0), 46: (8, 0, 0), 58: (0, 0, 0)},
-        'chest': {10: (-46, -12, -6), 16: (-40, -12, -8), 23: (26, 8, 8), 32: (52, 26, 8), 42: (32, 14, 0), 50: (-6, 5, -6), 60: (0, 0, 0)},
+        'chest': {9: (-40, -8, -6), 16: (-32, -10, -8), 23: (26, 8, 8), 30: (50, 20, 8), 41: (24, 10, 0), 50: (-6, 5, -6), 60: (0, 0, 0)},
         'head': {7: (-34, 0, 0), 20: (-40, 2, 0), 30: (-34, 6, 0), 42: (-34, 2, 0), 50: (-30, 14, 0), 60: (-6, 0, 0)},
         'fr': {7: (0, 0, 0, -8, 0), 15: (0, 0, 0, 0, 12), 23: (.4, 1.4, .2, 8, 40), 33: (.6, 2, .4, 8, 34), 46: (0, 0, 0, 0, 0)},
         'fl': {5: (0, 0, 0, 0, 0), 11: (0, .4, 1.8, 0, -6), 17: (0, 2.5, 0, 0, 0), 42: (0, 2.5, 0, 0, 0), 49: (0, 1.2, 1, 0, 5), 55: (0, 0, 0, 0, 0)},
-        'r': {5: (-7.2, .6, -.6), 10: (-5.8, -6.4, 3.8), 15: (-4.2, -7, 6), 19: (-3.8, -4.8, 8.6), 21: (-3.6, -.8, 10),
-              23.5: (-2.2, 7.6, 6.8), 27: (-.6, 10.4, 1.8), 32: (1.4, 9.8, -3.4), 40: (1, 8.6, -4.6), 50: (-3.8, 5.2, -4.4), 57: (-5.8, 4.6, -3)},
+        'r': {4: (-7.2, 3.6, -.6), 9: (-5.4, -4.4, 8), 12: (-3.6, -2.2, 10.4), 15: (-1.8, .2, 10.8), 18: (-2.6, -2.6, 10.6), 21: (-4.6, -1.4, 9.6),
+              23.5: (-3.2, 6.6, 8.2), 26: (-.4, 10, 3.6), 31: (2.4, 8.4, -4.4), 38: (1.2, 7.6, -5.4), 47: (-2.6, 4.6, -6.6), 52: (-2.6, 4.6, -6.6)},
         'pr': {9: (-.9, -.3, -.2), 15: (-.9, .3, -.1), 23: (-.9, .1, 0), 31: (-.8, -.5, .1), 47: (-.8, -.6, 0), 60: (-.8, -.4, -.4)},
         'hold': {0: 1, 6: 0, 58: 0, 67: 1},
         'l': {8: (3, 8.6, -4.4), 16: (3.4, 8.4, -4.2), 23: (5.6, 2.4, -7), 31: (6, .6, -7), 44: (4.6, 4.8, -6)},
         'lt': {8: (-12, 0, 0), 23: (24, 4, 0), 31: (28, 6, 0), 46: (0, 0, 0)},
     }
     strike = k.perform(thumb, keys)
-
-    # One rising arc outside his arm. At the top the stone is moving straight ahead. Both cords then follow his hand
-    # down, the free end trailing the pouch as he swings it up again to take it back.
-    def arc(keys):
-        angle, tilt = np.radians(track(keys, ROWS)).T
-        return np.stack([-np.sin(tilt), -np.sin(angle) * np.cos(tilt), -np.cos(angle) * np.cos(tilt)], 1)
-
-    ways = arc({0: (0, 0), 6: (-22, 14), 13: (26, 22), 18: (65, 24), 21: (115, 25), 23: (174, 28), 26: (259, 16),
-                32: (319, 5), 39: (365, 4), 49: (378, 6), 56: (360, 0), 67: (360, 0)})
-    loose = arc({23: (354, -28), 26: (292, -8), 30: (270, 2), 37: (304, 8), 43: (309, 22),
-                 51: (226, 11), 56: (180, 0), 67: (180, 0)})
-    release = int(HIT)
-    loose[:release + 1] = -ways[:release + 1]
-    strike = sling(strike, grips['r'], size, ways, loose)
-    leaving(strike[:, STONE], release, (0, 1, .06), 14, stone, 4)
+    round_ = track({0: (200, -90), 4: (200, -62), 9: (176, 2), 12: (100, 12), 15: (-15, 10), 18: (-122, 8), 21: (-215, 8), 23.5: (-285, 6), 26: (-345, 4), 30: (-362, -34),
+                    35: (-365, -78), 40: (-365, -90), 67: (-365, -90)}, ROWS)
+    ways = [np.array([-np.sin(a) * np.cos(b), np.cos(a) * np.cos(b), np.sin(b)]) for a, b in np.radians(round_)]
+    strike = sling(k, strike, grips['r'], size, ways, 23, 41)
+    leaving(strike[:, STONE], 23, (0, 1, .06), 14, stone, 4)
     for i in range(50, ROWS):
         q = min((i - 50) / 3, 1)
         m = strike[i, POUCH]
@@ -1234,7 +1225,7 @@ def warakaq():
     k.clips['strike'] = strike
     k.marches(thumb, grips['r'] - J['upperarm_r'], aimed(thumb), (5, 4.6, -6.2))
     swing = [np.array([.05 * np.sin(np.pi * i / 24), .16 * np.sin(np.pi * i / 12), -1]) for i in range(48)]
-    k.clips['march'] = sling(k.clips['march'], grips['r'], size, swing)
+    k.clips['march'] = sling(k, k.clips['march'], grips['r'], size, swing)
     fall = k.falls(thumb, thing=-UP)
     k.clips['fall'] = np.concatenate([fall, np.repeat(fall[:, WEAPON:WEAPON + 1], 3, 1)], 1)
     k.finish()
