@@ -76,7 +76,7 @@ describe.each<[string, P]>([['cavalry', [-9.9, -7.9, 40.2]], ['cuirassier', [-12
 
 /** The horse has the bones from `HORSE` to the rider's hips, and the Knight's horse its cloth: `MOST` and `KNIGHT` in `tools/art/tabletop/units/riding.py`. */
 const HORSE = 1, KNIGHTS = 17, OTHERS = 18, KNIGHTS_CLOTH = [27, 28, 29, 30];
-describe.each(['horseman', 'cataphract', 'rider'])('the straps and reins of the %s', (unit) => {
+describe.each(['horseman', 'cataphract', 'rider', 'cuirassier', 'keshig'])('horse, straps and rider of the %s', (unit) => {
   const pack = resolve(__dirname, `../../../assets/tabletop/unit-${unit}`), { bones, clips, models } = JSON.parse(readFileSync(resolve(pack, 'manifest.json'), 'utf8'));
   const [poses, mesh, skin, index] = ['poses.f32', 'mesh.v', 'skin.v', 'mesh.i'].map((f) => readFileSync(resolve(pack, f))) as [Buffer, Buffer, Buffer, Buffer];
   const hips = unit === 'rider' ? KNIGHTS : OTHERS;
@@ -100,8 +100,16 @@ describe.each(['horseman', 'cataphract', 'rider'])('the straps and reins of the 
       if (both.some((bone) => bone >= HORSE && !rides(bone)) && both.some(rides)) edges.set(`${Math.min(a, b)} ${Math.max(a, b)}`, [a, b]);
     }
     for (const [name, clip] of Object.entries(clips as Record<string, { first: number; count: number }>)) for (let row = clip.first; row < clip.first + clip.count; row++) {
+      if (unit === 'keshig' && name !== 'fall') continue; // On the march his reins are drawn out to his hand on purpose: `drawn_up` in `tools/art/keshig/build.py`.
       const drawn = [...edges.values()].map(([a, b]) => apart(place(a, row), place(b, row)) - apart(rest(a), rest(b)));
       expect(Math.max(0, ...drawn), `${name}, row ${row - clip.first}: units longer than made`).toBeLessThan(1.5);
     }
+  });
+
+  // The Keshig's bow once ended a third of a horse's height under the ground. The Cavalry's fall is older and is not held to this yet.
+  it.each([0, 1, 2])('leave no part of him under the ground as he lies: copy %i', (level) => {
+    const { corners: [first, count] } = models[unit].levels[level], fall = clips.fall as { first: number; count: number };
+    const his = Array.from({ length: count }, (_, i) => first + i).filter((corner) => held(corner).every(([bone]) => rides(bone)));
+    for (let row = fall.first + 26; row < fall.first + fall.count; row++) expect(Math.min(...his.map((corner) => place(corner, row)[2])), `row ${row - fall.first}`).toBeGreaterThan(0);
   });
 });

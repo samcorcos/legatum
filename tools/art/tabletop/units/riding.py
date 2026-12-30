@@ -67,10 +67,10 @@ def between(a, b, t, place):
     return about(a[:, :3] @ part_way(a[:, :3].T @ b[:, :3], t), place, at(a, place) * (1 - t) + at(b, place) * t)
 
 
-def joint(poses, a, b):
-    """The one place that two bones carry alike in every pose, and the nearest to the rider's middle where they leave it open."""
-    d = (poses[:, a] - poses[:, b]).astype(float)
-    return np.linalg.lstsq(d[..., :3].reshape(-1, 3), -d[..., 3].ravel(), rcond=1e-3)[0]
+def joint(poses, a, b, near=(0, 0, 0)):
+    """The one place that two bones carry alike in every pose, and the nearest to `near` (the rider's middle) where they leave it open."""
+    d, near = (poses[:, a] - poses[:, b]).astype(float), np.asarray(near, float)
+    return near + np.linalg.lstsq(d[..., :3].reshape(-1, 3), -(d[..., :3] @ near + d[..., 3]).ravel(), rcond=1e-3)[0]
 
 
 class Rig:
@@ -87,6 +87,7 @@ class Rig:
             self.J |= {f'{leg}.{n}': joint(moving, i + k, i + k - 1 if k else 1) for k, n in enumerate(('top', 'knee', 'fetlock'))}
         self.J |= {k: np.asarray(v, float) for k, v in arms.items()}
         self.knight = knight
+        self.arms = None  # What sets arms and weapon as he falls, for a rider whose own are unlike the others'.
         # The off fore stands lifted: what brings its hoof down flat on the stone beside the other's.
         self.flat, near, off = 46. if knight else 58., self.J['fl.fetlock'], self.J['fr.fetlock']
         self.reach = np.array([0, .4 * (near[1] - off[1]), near[2] - off[2]])

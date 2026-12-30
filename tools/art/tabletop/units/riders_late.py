@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rider_fall
 import rider_kit as kit  # noqa: E402
 
 SOURCE = '7450f6e19f3f2c27316f774be2e4493509fe028f'
@@ -422,6 +423,10 @@ def cuirassier():
     rider = kit.Rider(waist=(0, -1.74, 32.13), nape=nape, right=((-3.7, -2.5, 36.0), (-8.1, -3.9, 35.7)), left=((3.8, -1.3, 35.9), (5.5, 1.5, 32.4)),
                       hold=hold, rein=(.9, 5.7, 32.), rein_axes=((.35, .1, .95), (-.35, .9, .05)),
                       hips=((1.91, -1.7, 27.1), (-1.9, -1.89, 27.1)), knees=((5.49, .75, 22.44), (-5.45, .58, 22.42)), feet=((8.3, 1.6, 17.), (-8.3, 1.6, 17.)))
+    barrel = np.cos(np.radians(PISTOL)) * hold.rest[:, 0] + np.sin(np.radians(PISTOL)) * hold.rest[:, 1]
+    rig = rider_fall.late(pack.poses, 'cuirassier', {
+        'hips': rider.waist - [0, 0, 3.2], 'chest': rider.waist, 'head': nape, 'l.thigh': rider.hips[0], 'r.thigh': rider.hips[1], 'l.calf': rider.knees[0], 'r.calf': rider.knees[1],
+        'l.upper': rider.SL, 'l.fore': rider.EL, 'l.grip': rider.rein, 'r.upper': rider.S, 'r.fore': rider.E, 'r.hand': rider.W, 'grip': hold.grip, 'axis': barrel})
     sheet = kit.Sheet(pack.rgb, AREA)
     size = sheet.size
     glove = sheet.patch('glove', 192, 128, kit.fist_paint(IRON, 31, plated=True))
@@ -440,7 +445,6 @@ def cuirassier():
     pack.listed['paint']['quality'] = 90
     march, strike, fall = (horse_rows(pack, c) for c in ('march', 'strike', 'fall'))
     march[:] = trot(pack, march, legs)
-    fall[:] = dropped(fall)
     for i, m in enumerate(march):
         rise, lag = rising(i / len(march))
         # On the march he carries it muzzle up, clear of the horse.
@@ -469,9 +473,7 @@ def cuirassier():
             b = np.cos(np.radians(PISTOL)) * hold.rest[:, 0] + np.sin(np.radians(PISTOL)) * hold.rest[:, 1]
             u = np.sin(np.radians(PISTOL)) * hold.rest[:, 0] - np.cos(np.radians(PISTOL)) * hold.rest[:, 1]
             print('muzzle at the shot', at(m[WEAPON], hold.grip + 9.75 * b + .92 * u).round(2))
-    carried = aimed(20, -10, 30)
-    for i, m in enumerate(fall):
-        thrown(rider, m, i / (len(fall) - 1), carried)
+    fall[:] = [rider_fall.fall(rig, i / (len(fall) - 1)) for i in range(len(fall))]
     pack.write()
 
 

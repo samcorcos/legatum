@@ -23,8 +23,10 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tabletop/units"))
+import rider_fall  # noqa: E402
 import rider_kit as kit  # noqa: E402
-from riders_late import Pack as Shipped, dropped, groomed, legs_of, sleeve_paint, trot, tumbled  # noqa: E402
+import riding  # noqa: E402
+from riders_late import Pack as Shipped, groomed, legs_of, sleeve_paint, trot  # noqa: E402
 
 SOURCE = "c48ef4dd781d994966224625a1587a833bff102e"
 VISIBILITY = "c599747f4ee4f65f22974e4d8126489c02209077"
@@ -567,7 +569,6 @@ def poses(cavalry):
     walks = type("Pack", (), {"listed": {}})()
     legs = legs_of(horse[1:140])
     rows[MARCH, :, :3] = trot(walks, horse[MARCH], legs)
-    rows[FALL, :, :3] = dropped(horse[FALL])
     rows[STRIKE] = np.eye(4)
     rows[0] = np.eye(4)
 
@@ -592,21 +593,32 @@ def poses(cavalry):
         m[REINS] = m[2]
         rise = kit.spline([(0, 0), (0.14, 0.7), (0.35, 0.8), (0.5, 0), (1, 0)], s)
         ride(m, shift((0, 0.3 * rise, rise)), strike(s))
-    for i in range(40):
-        m, s = rows[FALL][i], i / 39
-        m[REINS] = m[1]
-        if s < 0.26:
-            t = float(kit.step(0, 0.26, s))
-            ride(m, m[1] @ shift((0, 1.2 * t, 0.7 * t)) @ about((1, 0, 0), -10 * t, SEAT), dict(REST, yaw=-18 * t, lean=10 * t, slack=SLACK * t, hold=1 - t, arrow=1 - t, look=-14 * t))
-            continue
-        t = (s - 0.26) / 0.74
-        body, feet = tumbled(SEAT + [0, 0, 1.9], FOOT, m[1][:3], t, (17.5, 4.0, 3.9))
-        limp = float(kit.step(0, 0.7, t))
-        ride(m, np.vstack([body, [0, 0, 0, 1]]), dict(REST, yaw=-18 - 18 * limp, lean=10 * (1 - limp), lift=8 * limp, cant=LAID * limp, slack=SLACK, hold=0.0, arrow=0.0, look=-14), feet)
+    rig = rider_fall.late(horse, "keshig", {
+        "hips": SEAT - [0, 0, 1.3], "chest": SEAT, "head": NK, "l.thigh": np.array(HIP[0]), "r.thigh": np.array(HIP[1]), "l.calf": np.array(KNEE[0]), "r.calf": np.array(KNEE[1]), "grip": N, "l.grip": G,
+    })
+    rig.arms = falling
+    rows[FALL, :, :3] = [rider_fall.fall(rig, i / 39) for i in range(40)]
     return rows[:, :, :3].astype("<f4"), walks.listed["gait"]
 
 
-LAID = 60  # degrees that the bow turns over as he lies, until it is flat on the ground
+# How he holds the bow as he falls: the arm's lift and spread and the bow's cant, in degrees. Then his free hand, from its place beside his face.
+BOW_ARM = (0, (0, 0, 0)), (0.2, (-2, -57, 4)), (0.3, (2, -81, -1)), (0.4, (2, -87, -3)), (0.48, (5, -91, -6)), (0.54, (7, -91, -10)), (0.59, (8, -93, -13)), (0.64, (0, -88, -17))
+FREE_HAND = (0, (0, 0, 0)), (0.22, (-1.2, 5.4, -1.8)), (0.5, (-1.8, 5.6, -2.2)), (0.64, (-2.1, 5.1, -3.2))
+SQUARE = 45  # degrees that his chest comes round to the left. He sits side-on to his aim, and faces ahead as he falls.
+
+
+def falling(row, t):
+    """His arms and head in a row of the fall, on the hips and chest that all riders share. The bow stays in his left hand."""
+    whole = lambda m: np.vstack([m, [0, 0, 0, 1]])  # noqa: E731
+    gone, round_ = riding.smooth(t, 0, 0.2), riding.smooth(t, 0.05, 0.34)
+    lift, spread, cant = riding.curve(BOW_ARM, t)
+    chest = whole(row["chest"]) @ about((0, 0, 1), -SQUARE * round_, SEAT)
+    nod = whole(riding.hung(np.eye(3, 4), riding.curve(rider_fall.FALLEN["head"], t), NK))
+    for k, bone in rider(lift=lift, spread=spread, cant=cant, slack=SLACK * gone, hold=1 - gone, arrow=1 - gone, hand=BACK_HAND + riding.curve(FREE_HAND, t)).items():
+        row.m[k] = (chest @ bone)[:3]
+    row.m[HEAD] = (chest @ about((0, 0, 1), (SQUARE + AIM) * round_, NK) @ nod)[:3]
+    row.m[REINS] = row["neck"]
+    return row.m
 
 
 # --- Clothes ------------------------------------------------------------------
