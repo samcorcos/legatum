@@ -2116,14 +2116,34 @@ impl Planner<'_> {
         self.gold_left -= owed;
     }
 
-    /// Hard's coalition Gold: every `GIFT_EVERY_TURNS` turns, a solvent AI gives a little of the
-    /// Gold above its reserve to the weakest partner at War with the leader it fights itself
-    /// (`shared_leader_war`), or an ally at War with our diplomatic target. `declaring` lists the
-    /// teams our own declarations put at War with us before core resolves gifts
-    /// (`war_before_gifts`): a gift to one of them would fail.
+    /// Hard's coalition and mission Gold gifts:
+    /// - Ordinary coalition Gold (`gift == 0`, every `GIFT_EVERY_TURNS` turns): strict
+    ///   public-Gold DAG comparing our start-of-turn `v.economy.gold` against the recipient
+    ///   team's richest living Gold-using seat (`v.economy.gold > partner_max_gold + MIN_GIFT`),
+    ///   capped at half the public Gold gap `((v.economy.gold - partner_max_gold) / 2)`, and
+    ///   skipping any team with an active `Deed::Gift` mission so ordinary aid never refunds
+    ///   mission progress from the turn after that mission begins.
+    /// - Mission `Deed::Gift` Gold (`gift > 0`): keeps every legal met Gold-using recipient
+    ///   eligible so a lone rival never blocks completion, ranking candidates by tier: (0) the
+    ///   harmless team we already started gifting for this mission; (1) other harmless teams
+    ///   (`vp_pct < 50` and army no larger than ours), weakest effective army first, with
+    ///   co-belligerents at 50% and Allies at 75%; (2) stronger teams or contenders; (3)
+    ///   recent-peace teams and invasion targets; (4) the strict VP leader, `pact.target`,
+    ///   `diplomatic_target()` and, last, a `VictoryHold` holder. Within tiers 1 and 2, teams
+    ///   without an active `Deed::Gift` come first.
+    ///
+    /// `declaring` lists the teams our own declarations put at War with us before core resolves
+    /// gifts (`war_before_gifts`): a gift to one of them would fail.
     pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
+        let active_gift = self.active_gift_mission();
+        let (gift_slot, gift) = match active_gift {
+            Some((slot_key, need)) => (Some(slot_key), need),
+            None => {
+                self.campaigns.plan.mission_gift_target = None;
+                (None, 0)
+            }
+        };
         let v = self.view();
-        let gift = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Gift(_)));
         if !self.deals_on()
             || self.no_gold()
             || self.difficulty != legatum_core::AiDifficulty::Hard
@@ -2135,45 +2155,154 @@ impl Planner<'_> {
         }
         let off = v.rule_experiments.faction_rules_off;
         let spare = self.gold_left - self.gold_reserve();
-        let amount = if gift > 0 {
+        let base_amount = if gift > 0 {
             gift.min(spare)
         } else {
             (spare * GIFT_PERCENT / 100).min(GIFT_MAX)
         };
-        if amount < if gift > 0 { 1 } else { MIN_GIFT } {
+        if base_amount < if gift > 0 { 1 } else { MIN_GIFT } {
             return None;
         }
         let target = self.diplomatic_target().filter(|t| *t != v.team);
-        let partner = v
-            .diplomacy
-            .met
-            .iter()
-            .copied()
-            .filter(|&t| {
-                t != v.team
-                    && Some(t) != target
-                    && !self.is_active_invasion_target(t)
-                    && !v.teams_at_war(v.team, t)
-                    && !declaring.contains(&t)
-                    && v.players.iter().any(|p| {
-                        p.team == t && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
-                    })
-                    && (gift > 0
-                        || self.shared_leader_war(t).is_some()
+        let partner_max_gold = |t: TeamId| -> Option<i32> {
+            v.players
+                .iter()
+                .filter(|p| {
+                    p.team == t && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
+                })
+                .map(|p| p.gold)
+                .max()
+        };
+        let (partner, amount) = if gift > 0 {
+            let strict_leader = self.strict_leader(0);
+            let pact_target = v.diplomacy.pact.as_ref().map(|p| p.target);
+            let own_strength = strength(v, v.team);
+            let team_vp_pct = |team: TeamId| -> u32 {
+                v.standings
+                    .iter()
+                    .find(|s| s.team == team && s.target > 0)
+                    .map_or(0, |s| s.vp.saturating_mul(100) / s.target)
+            };
+            let chosen = v
+                .diplomacy
+                .met
+                .iter()
+                .copied()
+                .filter_map(|t| {
+                    if t == v.team || v.teams_at_war(v.team, t) || declaring.contains(&t) {
+                        return None;
+                    }
+                    let max_gold = partner_max_gold(t)?;
+                    let army = strength(v, t);
+                    let vp_pct = team_vp_pct(t);
+                    let is_holder = crate::hold::rival_hold_of(v, t).is_some();
+                    let is_pact_or_target = pact_target == Some(t) || target == Some(t);
+                    let is_strict_leader = strict_leader == Some(t);
+                    let is_recent_peace = v.diplomacy.relations.iter().any(|r| {
+                        r.between(v.team, t)
+                            && r.state == RelationState::Peace
+                            && r.version >= 2
+                            && v.turn.saturating_sub(r.effective_turn) < 15
+                    });
+                    let is_invasion_target = self.is_active_invasion_target(t);
+                    let rival_gift_mission = crate::missions::team_has_active_gift_mission(v, t);
+                    let started_gifting = gift_slot
+                        .is_some_and(|k| self.campaigns.plan.mission_gift_target == Some((k, t)));
+                    let is_co_belligerent = self.shared_leader_war(t).is_some();
+                    let is_ally = v
+                        .diplomacy
+                        .relations
+                        .iter()
+                        .any(|r| r.between(v.team, t) && r.state == RelationState::Alliance);
+                    let is_contender = vp_pct >= 50 || army > own_strength;
+                    let (tier, subtier, eff_army) =
+                        if is_holder || is_pact_or_target || is_strict_leader {
+                            let sub = if is_holder {
+                                2u8
+                            } else if is_pact_or_target {
+                                1u8
+                            } else {
+                                0u8
+                            };
+                            (4u8, sub, army)
+                        } else if is_recent_peace || is_invasion_target {
+                            let sub =
+                                (u8::from(is_invasion_target) << 1) | u8::from(is_recent_peace);
+                            (3u8, sub, army)
+                        } else if started_gifting && !is_contender && !rival_gift_mission {
+                            (0u8, 0u8, army)
+                        } else if !is_contender {
+                            // Harmless clean partner: prefer weaker rivals so 100-560g mission
+                            // gifts do not fund strong contenders; give a modest preference to
+                            // co-belligerents fighting the leader (50%) and direct Allies (75%),
+                            // and prefer rivals without an active Deed::Gift (subtier 0 vs 1)
+                            // to avoid mutual net-gift cancellation without promoting contenders.
+                            let eff = if is_co_belligerent {
+                                army / 2
+                            } else if is_ally {
+                                army * 3 / 4
+                            } else {
+                                army
+                            };
+                            (1u8, u8::from(rival_gift_mission), eff)
+                        } else {
+                            let sub = (u8::from(vp_pct >= 60) << 1) | u8::from(rival_gift_mission);
+                            (2u8, sub, army)
+                        };
+                    Some((tier, subtier, eff_army, vp_pct, max_gold, t))
+                })
+                .min()?;
+            (chosen.5, base_amount)
+        } else {
+            let my_gold = v.economy.gold;
+            let chosen = v
+                .diplomacy
+                .met
+                .iter()
+                .copied()
+                .filter_map(|t| {
+                    if t == v.team
+                        || Some(t) == target
+                        || self.is_active_invasion_target(t)
+                        || v.teams_at_war(v.team, t)
+                        || declaring.contains(&t)
+                        || crate::missions::team_has_active_gift_mission(v, t)
+                    {
+                        return None;
+                    }
+                    let coalition_partner = self.shared_leader_war(t).is_some()
                         || (target.is_some_and(|l| v.teams_at_war(t, l))
                             && v.diplomacy.relations.iter().any(|r| {
                                 r.between(v.team, t) && r.state == RelationState::Alliance
-                            })))
-            })
-            .min_by_key(|&t| (strength(v, t), t))?;
+                            }));
+                    if !coalition_partner {
+                        return None;
+                    }
+                    let max_gold = partner_max_gold(t)?;
+                    // Strict inequality on start-of-turn public Gold guarantees a DAG across
+                    // all teams (including multi-player teams): opposing ordinary coalition
+                    // gifts on the same turn are mathematically impossible.
+                    if my_gold <= max_gold.saturating_add(MIN_GIFT) {
+                        return None;
+                    }
+                    let gap = my_gold.saturating_sub(max_gold);
+                    let capped = (gap / 2).min(base_amount);
+                    (capped >= MIN_GIFT).then_some((strength(v, t), max_gold, t, capped))
+                })
+                .min_by_key(|&(army, max_gold, t, _)| (army, max_gold, t))?;
+            (chosen.2, chosen.3)
+        };
         let to: PlayerId = v
             .players
             .iter()
             .filter(|p| {
                 p.team == partner && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
             })
-            .map(|p| p.id)
-            .min()?;
+            .min_by_key(|p| (p.gold, p.id))
+            .map(|p| p.id)?;
+        if let Some(slot_key) = gift_slot {
+            self.campaigns.plan.mission_gift_target = Some((slot_key, partner));
+        }
         self.gold_left -= amount;
         Some(Order::GiveGold { to, amount })
     }
@@ -8075,6 +8204,499 @@ mod tests {
             response_accept(&act_t51_orders, pid_act),
             Some(false),
             "active-front lowball 0-Gold Peace must still be declined on Turn 51: {act_t51_orders:?}"
+        );
+    }
+
+    #[test]
+    fn coalition_gift_public_gold_dag_prevents_same_turn_swaps_including_two_player_teams() {
+        // 1. Two-empire case: Team 0 and Team 1 both fight runaway VP leader Team 2.
+        let mut s = three_player_state(false);
+        s.turn = GIFT_EVERY_TURNS * 4;
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(0), TeamId(2)) || r.between(TeamId(1), TeamId(2)) {
+                r.state = RelationState::War;
+                r.effective_turn = 1;
+            }
+        }
+        let make_view = |state: &GameState, seat: PlayerId, gold: i32| {
+            let mut v = player_view(state, seat);
+            v.economy.gold = gold;
+            v.economy.gold_per_turn.total = 40;
+            v.economy.bankruptcy = None;
+            for st in &mut v.standings {
+                st.vp = if st.team == TeamId(2) { st.target } else { 1 };
+            }
+            v
+        };
+        // Equal start-of-turn Gold (300 vs 300): neither side emits GiveGold.
+        for &(g0, g1) in &[(300, 300), (300, 290), (290, 300), (300, 200), (200, 300)] {
+            s.players[0].gold = g0;
+            s.players[1].gold = g1;
+            let v0 = make_view(&s, PlayerId(0), g0);
+            let v1 = make_view(&s, PlayerId(1), g1);
+            let mut p0 = planner(&v0);
+            p0.difficulty = legatum_core::AiDifficulty::Hard;
+            let mut p1 = planner(&v1);
+            p1.difficulty = legatum_core::AiDifficulty::Hard;
+            let o0 = p0.plan_coalition_gift(&[]);
+            let o1 = p1.plan_coalition_gift(&[]);
+            assert!(
+                !(o0.is_some() && o1.is_some()),
+                "same-turn opposing ordinary coalition gifts must be impossible for ({g0}, {g1}): o0={o0:?}, o1={o1:?}"
+            );
+            if g0 == g1 || (g0 - g1).abs() < 2 * MIN_GIFT {
+                assert!(
+                    o0.is_none() && o1.is_none(),
+                    "expected no gifts for ({g0}, {g1})"
+                );
+            } else if g0 > g1 {
+                assert!(matches!(
+                    o0,
+                    Some(Order::GiveGold {
+                        to: PlayerId(1),
+                        ..
+                    })
+                ));
+                assert!(o1.is_none());
+            } else {
+                assert!(o0.is_none());
+                assert!(matches!(
+                    o1,
+                    Some(Order::GiveGold {
+                        to: PlayerId(0),
+                        ..
+                    })
+                ));
+            }
+        }
+
+        // 2. Two-player-team case: Team 0 = (P0, P1), Team 1 = (P2, P3), Team 2 = leader P4.
+        let mut setup = legatum_core::GameSetup::all_ai(5);
+        setup.deals = true;
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(0);
+        setup.players[2].team = TeamId(1);
+        setup.players[3].team = TeamId(1);
+        setup.players[4].team = TeamId(2);
+        let mut s2 = legatum_core::new_game(&setup);
+        s2.turn = GIFT_EVERY_TURNS * 4;
+        if let Some(d) = s2.diplomacy.as_mut() {
+            d.contacts = Some(
+                [
+                    (TeamId(0), TeamId(1)),
+                    (TeamId(0), TeamId(2)),
+                    (TeamId(1), TeamId(2)),
+                ]
+                .into_iter()
+                .collect(),
+            );
+            for r in &mut d.relations {
+                if r.between(TeamId(0), TeamId(2)) || r.between(TeamId(1), TeamId(2)) {
+                    r.state = RelationState::War;
+                    r.effective_turn = 1;
+                }
+            }
+        }
+        // Interleaved treasuries: Team 0 = (250, 100), Team 1 = (240, 100).
+        // P0 (250) > P3 (100) and P2 (240) > P1 (100), yet comparing against partner_max_gold
+        // (240 vs 250) guarantees zero opposing gifts on the same turn!
+        for &(g0, g1, g2, g3) in &[
+            (250, 100, 240, 100),
+            (300, 100, 200, 120),
+            (200, 120, 300, 100),
+        ] {
+            s2.players[0].gold = g0;
+            s2.players[1].gold = g1;
+            s2.players[2].gold = g2;
+            s2.players[3].gold = g3;
+            let gifts: Vec<(TeamId, Option<Order>)> =
+                [PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3)]
+                    .into_iter()
+                    .map(|pid| {
+                        let v = make_view(&s2, pid, s2.players[pid.0 as usize].gold);
+                        let mut p = planner(&v);
+                        p.difficulty = legatum_core::AiDifficulty::Hard;
+                        (v.team, p.plan_coalition_gift(&[]))
+                    })
+                    .collect();
+            let t0_gave = gifts.iter().any(|(t, o)| *t == TeamId(0) && o.is_some());
+            let t1_gave = gifts.iter().any(|(t, o)| *t == TeamId(1) && o.is_some());
+            assert!(
+                !(t0_gave && t1_gave),
+                "2-player teams must never emit opposing ordinary gifts on same turn for ({g0},{g1}) vs ({g2},{g3}): {gifts:?}"
+            );
+            if g0 == 300 && g2 == 200 {
+                // P0 gifts Team 1's poorer living seat (P3 at 120g).
+                assert!(
+                    matches!(
+                        gifts[0].1,
+                        Some(Order::GiveGold {
+                            to: PlayerId(3),
+                            ..
+                        })
+                    ),
+                    "expected P0 to gift poorer teammate P3, got {:?}",
+                    gifts[0].1
+                );
+                assert!(gifts[1].1.is_none());
+                assert!(!t1_gave);
+            }
+        }
+    }
+
+    #[test]
+    fn coalition_gift_caps_at_half_the_public_gold_gap() {
+        let mut s = three_player_state(false);
+        s.turn = GIFT_EVERY_TURNS * 4;
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(0), TeamId(2)) || r.between(TeamId(1), TeamId(2)) {
+                r.state = RelationState::War;
+                r.effective_turn = 1;
+            }
+        }
+        let check = |s: &mut GameState, donor: i32, recipient: i32| -> Option<Order> {
+            s.players[0].gold = donor;
+            s.players[1].gold = recipient;
+            let mut v = player_view(s, PlayerId(0));
+            v.economy.gold = donor;
+            v.economy.gold_per_turn.total = 40;
+            v.economy.bankruptcy = None;
+            for st in &mut v.standings {
+                st.vp = if st.team == TeamId(2) { st.target } else { 1 };
+            }
+            let mut p = planner(&v);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.plan_coalition_gift(&[])
+        };
+        // Donor 200g, recipient 150g -> gap 50g -> half-gap 25g -> gift <= 25g.
+        let o_small = check(&mut s, 200, 150);
+        match o_small {
+            Some(Order::GiveGold {
+                to: PlayerId(1),
+                amount,
+            }) => {
+                assert!(
+                    (MIN_GIFT..=25).contains(&amount),
+                    "donor 200g / recipient 150g must cap at <= 25g, got {amount}"
+                );
+            }
+            other => panic!("expected GiveGold for 200g vs 150g, got {other:?}"),
+        }
+        // Donor 500g, recipient 450g -> 10% spare = 50g, but half-gap cap binds strictly at 25g!
+        assert_eq!(
+            check(&mut s, 500, 450),
+            Some(Order::GiveGold {
+                to: PlayerId(1),
+                amount: 25
+            }),
+            "donor 500g / recipient 450g must bind at half the gap (25g)"
+        );
+        // Donor 500g, recipient 485g -> gap 15g -> half-gap 7g < MIN_GIFT -> None.
+        assert_eq!(check(&mut s, 500, 485), None);
+    }
+
+    #[test]
+    fn coalition_gift_skips_partner_with_active_gift_mission_preventing_refund() {
+        // B (Team 1, Mongols) has its Classical Gift(80) mission active (chapter 1, route 2:
+        // Capital site, Friends(1), Gift(80), Grow(2)) and gifts A (Team 0) 100g on turn 4. On
+        // turn 5 (GIFT_EVERY_TURNS), A is richer than B and both fight leader Team 2, yet A must
+        // NOT send an ordinary coalition gift back to B while B's Deed::Gift mission is active!
+        let mut s = three_player_state(false);
+        s.turn = GIFT_EVERY_TURNS - 1;
+        s.world_age = 2;
+        s.players[1].faction = Faction::Mongols;
+        s.players[0].gold = 400;
+        s.players[1].gold = 250;
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(0), TeamId(2)) || r.between(TeamId(1), TeamId(2)) {
+                r.state = RelationState::War;
+                r.effective_turn = 1;
+            }
+        }
+        // Start Mongols' Ch1R2 Deed::Gift(80) mission on B's capital.
+        let b_city = s
+            .cities
+            .values()
+            .find(|c| c.owner == PlayerId(1))
+            .unwrap()
+            .id;
+        let gift_slot = legatum_core::missions::Slot::new(1, 2).unwrap();
+        assert!(
+            gift_slot
+                .mission(Faction::Mongols)
+                .deeds
+                .iter()
+                .any(|d| matches!(d, legatum_core::missions::Deed::Gift(_))),
+            "expected Mongols Ch1R2 to contain Deed::Gift"
+        );
+        let mut begin_orders = std::collections::BTreeMap::new();
+        begin_orders.insert(
+            PlayerId(1),
+            vec![
+                Order::PursueMission {
+                    chapter: 1,
+                    route: 2,
+                    city: Some(b_city),
+                },
+                Order::GiveGold {
+                    to: PlayerId(0),
+                    amount: 100,
+                },
+            ],
+        );
+        let (mut s_t5, _) = legatum_core::resolve_turn(&s, &begin_orders);
+        assert_eq!(s_t5.turn, GIFT_EVERY_TURNS);
+        // Ensure A is clearly richer than B on Turn 5 and B's Deed::Gift mission is still active.
+        s_t5.players[0].gold = 500;
+        s_t5.players[1].gold = 150;
+        let mut v_t5 = player_view(&s_t5, PlayerId(0));
+        v_t5.economy.gold = 500;
+        v_t5.economy.gold_per_turn.total = 40;
+        v_t5.economy.bankruptcy = None;
+        for st in &mut v_t5.standings {
+            st.vp = if st.team == TeamId(2) { st.target } else { 1 };
+        }
+        assert!(
+            crate::missions::team_has_active_gift_mission(&v_t5, TeamId(1)),
+            "PlayerView::missions must publicly expose B's active Deed::Gift mission"
+        );
+        let mut p_t5 = planner(&v_t5);
+        p_t5.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(
+            p_t5.plan_coalition_gift(&[]),
+            None,
+            "A must not send an ordinary coalition gift back to B while B's Deed::Gift mission is active"
+        );
+
+        // Once B's Deed::Gift mission finishes (Status::Scored), A can resume coalition aid to B.
+        for m in &mut v_t5.missions {
+            if m.player == PlayerId(1) {
+                m.status = legatum_core::missions::Status::Scored;
+            }
+        }
+        let mut p_done = planner(&v_t5);
+        p_done.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            matches!(
+                p_done.plan_coalition_gift(&[]),
+                Some(Order::GiveGold {
+                    to: PlayerId(1),
+                    ..
+                })
+            ),
+            "once B's Deed::Gift mission is Scored, ordinary coalition aid may resume"
+        );
+    }
+
+    #[test]
+    fn mission_gift_ranks_recipients_without_ever_filtering_out_lone_rival() {
+        // 6-player deals game: P0 (Egypt, Team 0) has an active Deed::Gift(100) mission.
+        // Rivals:
+        //   Team 1: Ally (army 80)
+        //   Team 2: Neutral (army 80)
+        //   Team 3: Recent-peace (Peace, version 2, effective_turn = turn - 5, army 20)
+        //   Team 4: Strict VP leader (army 15)
+        //   Team 5: Active VictoryHold holder (weakest army 10)
+        let mut setup = legatum_core::GameSetup::all_ai(6);
+        setup.deals = true;
+        setup.players[0].faction = Faction::Egypt;
+        let mut s = legatum_core::new_game(&setup);
+        s.turn = 40;
+        s.world_age = 2;
+        if let Some(d) = s.diplomacy.as_mut() {
+            let mut contacts = std::collections::BTreeSet::new();
+            for t in 1..6 {
+                contacts.insert((TeamId(0), TeamId(t)));
+            }
+            d.contacts = Some(contacts);
+            for r in &mut d.relations {
+                if r.between(TeamId(0), TeamId(1)) {
+                    r.state = RelationState::Alliance;
+                    r.version = 1;
+                    r.effective_turn = 10;
+                } else if r.between(TeamId(0), TeamId(3)) {
+                    r.state = RelationState::Peace;
+                    r.version = 2;
+                    r.effective_turn = 35;
+                    r.declarers.clear();
+                }
+            }
+        }
+        let mut v = player_view(&s, PlayerId(0));
+        v.economy.gold = 400;
+        v.economy.gold_per_turn.total = 40;
+        v.economy.bankruptcy = None;
+        for p in &mut v.players {
+            p.gold = 200;
+            p.army = match p.team {
+                TeamId(1) => 80,
+                TeamId(2) => 80,
+                TeamId(3) => 20,
+                TeamId(4) => 15,
+                TeamId(5) => 10,
+                _ => 100,
+            };
+        }
+        for st in &mut v.standings {
+            st.target = 10;
+            st.vp = match st.team {
+                TeamId(4) => 8,
+                _ => 2,
+            };
+        }
+        // Attach P0's active Egypt Ch1R1 Deed::Gift(100) mission view (have=0, need=100).
+        let gift_slot = legatum_core::missions::Slot::new(1, 1).unwrap();
+        let deeds = gift_slot
+            .mission(Faction::Egypt)
+            .deeds
+            .iter()
+            .map(|d| match d {
+                legatum_core::missions::Deed::Gift(n) => legatum_core::missions::DeedProgress {
+                    have: 0,
+                    need: *n,
+                    done: false,
+                    now: None,
+                    saved: None,
+                    total: None,
+                },
+                _ => legatum_core::missions::DeedProgress {
+                    have: 1,
+                    need: 1,
+                    done: true,
+                    now: None,
+                    saved: None,
+                    total: None,
+                },
+            })
+            .collect();
+        v.missions.push(legatum_core::missions::MissionView {
+            player: PlayerId(0),
+            chapter: 1,
+            route: 1,
+            status: legatum_core::missions::Status::Active,
+            blocker: None,
+            city: v
+                .cities
+                .iter()
+                .find(|c| c.owner == PlayerId(0))
+                .map(|c| c.id),
+            city_name: None,
+            since: Some(39),
+            prize_given: false,
+            muster: None,
+            prize_use: None,
+            deeds,
+            stand_in: None,
+            next: None,
+            cities: Vec::new(),
+        });
+
+        let pick = |view: &PlayerView, mem_target: Option<(u8, TeamId)>| -> Option<PlayerId> {
+            let mut p = planner(view);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.campaigns.plan.mission_gift_target = mem_target;
+            match p.plan_coalition_gift(&[]) {
+                Some(Order::GiveGold { to, .. }) => Some(to),
+                _ => None,
+            }
+        };
+
+        // Mark Team 5 with a VictoryHold so Team 4 is pact target / near-leader and Team 5 is holder.
+        // First, with Team 4 as strict VP leader (8 VP) and Team 5 also at 8 VP + VictoryHold:
+        // Actually test strict VP leader cleanly first (only Teams 1..=4 met; Team 4 is strict leader).
+        v.diplomacy.met.retain(|&t| t != TeamId(5));
+
+        // 1. Teams 1..=4 met: prefers Ally (Team 1) on equal army over Neutral (Team 2), and
+        //    over weaker Recent-peace (Team 3) and strict VP leader (Team 4).
+        assert_eq!(
+            pick(&v, None),
+            Some(PlayerId(1)),
+            "prefers Ally on tie and over recent-peace/leader"
+        );
+
+        // 1a. When Neutral (Team 2) is strictly weaker than Ally (Team 1), prefers weaker
+        //     harmless Neutral so 100-560g mission gifts do not fund a strong contender Ally.
+        let mut v_weak_neutral = v.clone();
+        for p in &mut v_weak_neutral.players {
+            if p.team == TeamId(1) {
+                p.army = 150;
+            }
+        }
+        assert_eq!(
+            pick(&v_weak_neutral, None),
+            Some(PlayerId(2)),
+            "prefers weaker harmless Neutral over much stronger Ally"
+        );
+
+        // 1b. If we already started gifting Neutral Team 2 toward this mission, stay with Team 2!
+        assert_eq!(
+            pick(&v, Some((gift_slot.key(), TeamId(2)))),
+            Some(PlayerId(2)),
+            "prefers staying with team we already started gifting toward this mission"
+        );
+
+        // 2. Without Ally (Team 1 unmet): prefers Neutral (Team 2) over Recent-peace & strict VP leader.
+        v.diplomacy.met.retain(|&t| t != TeamId(1));
+        assert_eq!(
+            pick(&v, None),
+            Some(PlayerId(2)),
+            "prefers Neutral over Recent-peace & strict VP leader"
+        );
+
+        // 3. Without Neutral (Team 2 unmet): prefers Recent-peace (Team 3) over strict VP leader (Team 4).
+        v.diplomacy.met.retain(|&t| t != TeamId(2));
+        assert_eq!(
+            pick(&v, None),
+            Some(PlayerId(3)),
+            "prefers Recent-peace over strict VP leader"
+        );
+
+        // 4. Lone Recent-peace (ONLY Team 3 met): STILL emits GiveGold so mission completes!
+        let mut v_lone_recent = v.clone();
+        v_lone_recent.diplomacy.met = vec![TeamId(3)];
+        assert_eq!(
+            pick(&v_lone_recent, None),
+            Some(PlayerId(3)),
+            "lone Recent-peace rival must remain eligible so Deed::Gift never blocks"
+        );
+
+        // 5. Strict VP leader (Team 4) vs active VictoryHold holder (Team 5, weaker army 10):
+        //    Team 5 holds victory -> ranked strictly AFTER Team 4!
+        v.diplomacy.met = vec![TeamId(4), TeamId(5)];
+        for st in &mut v.standings {
+            if st.team == TeamId(5) {
+                st.vp = 10;
+                st.victory_hold = Some(legatum_core::view::VictoryHold {
+                    turns_held: 2,
+                    turns_needed: 5,
+                });
+            }
+        }
+        // Make Team 4 pact.target as well to test subtier 1 (pact target) < subtier 2 (VictoryHold).
+        v.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: TeamId(4),
+            members: vec![TeamId(0)],
+            launched: None,
+            strength: 100,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            join_blocked: None,
+            neighbour: false,
+            parts: Vec::new(),
+        });
+        assert_eq!(
+            pick(&v, None),
+            Some(PlayerId(4)),
+            "prefers non-holder pact target over active VictoryHold holder"
+        );
+
+        // 6. Lone VictoryHold holder (ONLY Team 5 met): STILL emits GiveGold so mission completes!
+        v.diplomacy.met = vec![TeamId(5)];
+        assert_eq!(
+            pick(&v, None),
+            Some(PlayerId(5)),
+            "lone VictoryHold holder must remain eligible so Deed::Gift never blocks"
         );
     }
 }
