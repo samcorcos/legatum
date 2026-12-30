@@ -44,7 +44,7 @@ Live rules live in [`.claude/skills/legatum-rules/references/diplomacy.md`](../.
 
 ### 7. Coalition transit and border passage
 - **Principles served:** 1 (Balance), 7 (Geography & resources).
-- **Current approach:** You can't declare War while your units are in the other empire's territory (rules 198, #4136, `decisions/2026-12/29-no-war-from-inside.md`), so an army let through can't attack from beside your cities. Nothing is expelled when borders close or War starts. The AI guards against such an attack still stand from before the rule: they blocked 329/337 coalition transit requests in #4061. The next step for coalition transit is to relax those guards and measure it.
+- **Current approach:** You can't declare War while your units are in the other empire's territory (rules 199, #4136, `decisions/2026-12/29-no-war-from-inside.md`), so an army let through can't attack from beside your cities. Nothing is expelled when borders close or War starts. The AI guards against such an attack still stand from before the rule: they blocked 329/337 coalition transit requests in #4061. The next step for coalition transit is to relax those guards and measure it.
 - **Evidence:** In #4061, in all 19 observed non-declarations where a seat knew a city and was free to declare during a victory hold, a neutral empire lay between that seat and the holder; in the two paired follow-ups, granting passage added no attacks on the target.
 - **What would change our mind:** Evidence that AI empires still can't grant passage safely with the guards relaxed, for example because an army walks out and declares War from just outside the border.
 

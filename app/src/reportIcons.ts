@@ -14,6 +14,7 @@ export const CATEGORY_ICON: Record<EventCategory, string> = {
 /** The icon for one event, or undefined to use its category's. `faction` names a player's faction; `mine` says whether a player is on the viewer's team (a sack you carried out wears the capture emblem, one you suffered the alert). */
 export function eventIcon(e: Event, faction?: (player: number) => Faction | undefined, mine?: (player: number) => boolean): string | undefined {
   switch (e.type) {
+    case 'CityLiberated':
     case 'CityCaptured': return 'emblem-captured';
     case 'CityRazed': return mine?.(e.by) ? 'emblem-captured' : 'ui-alert';
     case 'CityRazeTick': return 'goal-new-fire';

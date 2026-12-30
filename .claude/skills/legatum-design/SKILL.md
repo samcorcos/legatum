@@ -15,12 +15,15 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 ## Principles the user holds
 
+- **Holding a captured city in Limited Wars (Beta) only** (Sam, 2026-12-29, #4111). The lock stays. If the garrison dies, replace it by the end of movement or the city goes back. This supersedes the lock-only decision of 2026-11-09. See `docs/design/decisions/2026-12/29-occupied-city-garrison-loss.md`.
+
 - **Mission actions** (Sam, 2026-12-29, #4020, #4022). Obsolete unit purchases for VP are busywork — require current-era or newer units. Enduring faction-identity and non-arbitrary ambition rules live in `docs/design/principles-of-victory.md` (Principles 2 and 4).
 
 - **Mission rewards** (Sam, 2026-12-29, #3968). Show what a prize helps the same city do later, when the player earns it. Sam suspects the new AI explains the low number of late missions finished. Leave pacing alone pending better evidence.
 - **Credible allies are a priority** (Sam, 2026-12-29, #3937). Coordinate with the diplomacy work there. Test whether helping against a common enemy is misread as a reason to break the alliance.
 
 - **Principles charters** (Sam, 2026-12-29, #4094): the central index of all enduring vertical charters (Design, Diplomacy, Economy, Empire Management, Factions, Victory, Warfare — plus any newly added charters) lives in `docs/design/design-doc.md` ("Principles charters").
+- **Principles of the Map** (Sam, 2026-12-29, #4094): enduring philosophy for map generation, asymmetric resource pockets, historical start terrain, rival-human spacing, and fog of war lives in `docs/design/principles-of-the-map.md` (decision: `docs/design/decisions/2026-12/29-principles-of-the-map.md`). Deliberately leaves map types (such as archipelago) and map crowding open to setup choices.
 - **Principles of Factions** (Sam, 2026-12-29, #4094): enduring philosophy for high rule-breaking asymmetry, story-true drawbacks, balancing without homogenization, and keeping broken rules from blocking progression lives in `docs/design/principles-of-factions.md` (decision: `docs/design/decisions/2026-12/29-principles-of-factions.md`). Full method and live roster live in `legatum-factions`.
 - **Principles of Design** (Sam, 2026-12-29, #4094): enduring philosophy for visual presentation, map readability, visible growth/war damage, painted historical art, subtle ambient animation, breakdowns/forecasts, uncluttered screens, and plain rules text lives in `docs/design/principles-of-design.md` (decision: `docs/design/decisions/2026-12/29-principles-of-design.md`), cross-linked with `legatum-art` and `legatum-ui`.
 - **Principles of Warfare** (Sam, 2026-12-29, #4094): enduring philosophy for how wars are fought (one-on-one combat rules, counters, deterministic combat, terrain, capturable defences, occupation tying down armies, and avoiding tedious naval/air minigames) lives in `docs/design/principles-of-warfare.md` (decision: `docs/design/decisions/2026-12/29-principles-of-warfare.md`). Multilateral war politics belong in `docs/design/principles-of-diplomacy.md`.

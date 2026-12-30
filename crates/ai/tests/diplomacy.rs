@@ -1074,7 +1074,7 @@ fn ally_deterrence_game(ally_near: bool, allied: bool) -> GameState {
     visibility::update_explored(&mut s);
     let teams = s.teams();
     s.diplomacy.as_mut().unwrap().meet_all(&teams);
-    // Borders grew over the poised army, so it doesn't hold up the War (rules 198).
+    // Borders grew over the poised army, so it doesn't hold up the War (rules 199).
     let army = (s
         .units
         .iter()

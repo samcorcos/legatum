@@ -201,8 +201,9 @@ pub mod rules;
 /// 195: Limited wars (Beta, #4041, `RuleExperiments::limited_wars`, off by default): a captured city is occupied until a Peace settles who owns it (`Order::ProposeSettlement`, `PeaceProposal::settlement`, `Event::WarSettled`), War weariness costs Gold and ends long Wars (`Event::WarWearied`), and recent conquests make a team the coalition pact's target. Save shape gains `DiplomacyState::limited`, omitted when empty; games without the beta play as in 194.
 /// 196: A unit or building a mission hands over is counted for supply the turn it arrives (#4056). `EmpireHistory::score` records each empire's score every turn in a `score_victory` game (#2235), omitted when empty.
 /// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
-/// 198: No War by choice while your team has units in the other empire's territory: a declaration, an accepted call to arms, a coalition's launch and an Alliance that starts a War all wait (#4136). A unit whose tile the borders grew over doesn't count until it moves (`DiplomacyState::grown_over`, omitted when empty). A unit in an allied city can be disbanded there.
-pub const RULES_VERSION: u32 = 198;
+/// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
+/// 199: No War by choice while your team has units in the other empire's territory: a declaration, an accepted call to arms, a coalition's launch and an Alliance that starts a War all wait (#4136). A unit whose tile the borders grew over doesn't count until it moves (`DiplomacyState::grown_over`, omitted when empty). A unit in an allied city can be disbanded there.
+pub const RULES_VERSION: u32 = 199;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

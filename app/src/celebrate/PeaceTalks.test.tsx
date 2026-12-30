@@ -587,7 +587,7 @@ it('phone Answer -> Close in Quick deals and Empire page marks the Peace offer s
   expect(host.querySelector('[data-testid="offer-sheet"]')).not.toBeNull();
 });
 
-// Rules 198: the plate shows the War your units hold up, whose they are, and how to get to them.
+// Rules 199: the plate shows the War your units hold up, whose they are, and how to get to them.
 it('lists your units and your teammate\u2019s that hold up a declaration, and shows one on the map', () => {
   client.debugState().diplomacy!.proposals = [];
   const relation = client.debugState().diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!;

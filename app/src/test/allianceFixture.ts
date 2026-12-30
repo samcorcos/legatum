@@ -86,7 +86,7 @@ export function leaderAllianceOfferCoreSave() {
 
 /** Turn 16: team 1 is our ally and went to war with team 2 (the Byzantium), so team 0 (human) is called to arms. `secondWar`: the
  * same ally calls against team 3 too; `secondAlly`: team 3 is also an ally, and calls against team 2; `inside`: our Spearman and
- * Settler stand in team 2's land with Open Borders, so neither Declare War nor Join is possible yet (rules 198). */
+ * Settler stand in team 2's land with Open Borders, so neither Declare War nor Join is possible yet (rules 199). */
 export function callToArmsCoreSave(secondWar = false, secondAlly = false, inside = false) {
   const s = createAllianceState(16);
   s.players[0].gold = 300;

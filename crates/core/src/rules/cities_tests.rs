@@ -5274,3 +5274,19 @@ fn connected_food_in_human_ai_and_observer_forecasts_reaches_city_stores() {
         }
     }
 }
+
+#[test]
+fn a_garrison_disbanded_for_upkeep_does_not_return_the_city() {
+    let mut s = two_players();
+    s.setup.rule_experiments.limited_wars = true;
+    let pos = at(4, 4);
+    let id = crate::rules::test_support::city(&mut s, 1, pos, 5);
+    crate::rules::battle::capture_city(&mut s, id, P0, &mut vec![]);
+    let guard = spawn_unit(&mut s, P0, UnitKind::Spearman, pos);
+    s.player_mut(P0).gold = 0;
+    let mut events = vec![];
+    pay_gold(&mut s, P0, -1, &mut events);
+    assert!(!s.units.contains_key(&guard));
+    crate::rules::occupation::return_unrelieved(&mut s, &mut events);
+    assert_eq!(s.cities[&id].owner, P0);
+}

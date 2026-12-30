@@ -1,4 +1,4 @@
-// No War while your units are in their territory (rules 198, issue 4136): the War plate and the call to arms show the
+// No War while your units are in their territory (rules 199, issue 4136): the War plate and the call to arms show the
 // button off, the reason, and each unit with a way to it, on desktop and phone.
 import type { Page } from '@playwright/test';
 import { callToArmsCoreSave } from '../src/test/allianceFixture';

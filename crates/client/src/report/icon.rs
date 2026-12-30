@@ -28,7 +28,10 @@ pub fn category_icon(category: Category) -> &'static str {
 pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
     use Event as E;
     let name = match e {
-        E::CityCaptured { .. } | E::CityBought { .. } | E::CapitalFell { .. } => "emblem-captured",
+        E::CityCaptured { .. }
+        | E::CityLiberated { .. }
+        | E::CityBought { .. }
+        | E::CapitalFell { .. } => "emblem-captured",
         E::CityRazed { by, .. } if ctx.mine(*by) => "emblem-captured",
         E::CityRazed { .. } => "ui-alert",
         E::CityRazeTick { .. } => "goal-new-fire",
