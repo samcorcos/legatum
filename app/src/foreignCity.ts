@@ -7,7 +7,7 @@ import { atWar, relationWith, warDeclaration } from './diplomacy';
 import { declaredWarTeams, empireIfMet, unmetPlayer } from './empires';
 import { distance } from './hex';
 import { withThe } from './resources';
-import type { CityView, Order, PlayerId, PlayerView, UnitId } from './types';
+import type { CityView, Order, PlayerView, UnitId } from './types';
 
 /** Where you stand with a rival city's empire and whether the selected unit can attack it; null for other cities. */
 export function foreignCityChoice(view: PlayerView, city: CityView, attackerId: UnitId | null, orders: Order[], errors?: readonly { index: number }[]) {
@@ -32,27 +32,24 @@ export function foreignCityChoice(view: PlayerView, city: CityView, attackerId: 
     canAttack: inRange && (atWar || declared || 'action' in war) };
 }
 
-/** The ally or teammate this city goes back to, whole, if you take it (core `forecast::freed_for`); null for any other city. */
-export function freedFor(view: PlayerView, city: Pick<CityView, 'freed_for'>): PlayerId | null {
-  return city.freed_for != null && !atWar(view, city.freed_for, view.me) ? city.freed_for : null;
-}
-
 /** What taking a friend's captured city does, or null for any other city. */
 export function freedLine(view: PlayerView, city: Pick<CityView, 'freed_for'>): string | null {
-  const home = freedFor(view, city);
-  return home === null ? null : `Taking it returns it to ${withThe(empireIfMet(view, home))}`;
+  const home = city.freed_for;
+  return home == null ? null : `Taking it returns it to ${withThe(empireIfMet(view, home))}`;
 }
 
-/** Whether you can't keep this city: you free it for a friend, or retake your own by law (core `forecast::returns_home`). */
-export function returnsHome(view: PlayerView, city: Pick<CityView, 'occupied_from' | 'freed_for'>): boolean {
-  return city.occupied_from === view.me || freedFor(view, city) !== null;
+/**
+ * Limited wars: taking this city sends it home whole, to a legal owner you are not at War with (core `forecast::returns_home`).
+ */
+export function returnsHome(view: PlayerView, city: Pick<CityView, 'occupied_from'>, captor = view.me): boolean {
+  return city.occupied_from != null && !atWar(view, city.occupied_from, captor);
 }
 
 /**
  * What taking this city does when you are the Celts (rules 160): any city you did not found burns for Gold, but an
  * original capital is kept like any capture and never burnt. Null for anyone else, and for a city you founded.
  */
-export function celticCapture(view: PlayerView, city: Pick<CityView, 'owner' | 'population' | 'original_capital' | 'founder' | 'occupied_from' | 'freed_for'>): { burns: boolean; gold: number; line: string } | null {
+export function celticCapture(view: PlayerView, city: Pick<CityView, 'owner' | 'population' | 'original_capital' | 'founder' | 'occupied_from'>): { burns: boolean; gold: number; line: string } | null {
   if (view.players.find((p) => p.id === view.me)?.faction !== 'Celts' || city.owner === view.me || city.founder === view.me || returnsHome(view, city)) return null;
   if (city.original_capital) return { burns: false, gold: 0, line: 'Taking it keeps it: an original capital is never burnt' };
   const gold = RULES.celtsSackGoldPerPopulation * city.population;

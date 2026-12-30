@@ -11,7 +11,6 @@ import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
-import { freedFor } from '../foreignCity';
 import { cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
@@ -268,7 +267,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
       if (enemyCity && enemyCity.hp <= 0 && !enemy) {
         // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
-        const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : freedFor(view, enemyCity) !== null ? 'frees' : 'captures';
+        const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : enemyCity.freed_for != null ? 'frees' : 'captures';
         if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
         return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in ${takes} it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in ${takes} it instead.`;
       }

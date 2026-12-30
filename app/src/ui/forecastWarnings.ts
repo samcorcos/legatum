@@ -203,8 +203,8 @@ export function cityShotTarget(view: PlayerView, city: CityView): UnitView | nul
 
 /** A capture by this empire burns the city (core `battle.rs::capture_city`): the Celts sack every city they take, except one
  * they founded (it comes home) and an original capital (it cannot burn). The words then say "sack", never "capture". */
-export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'original_capital' | 'occupied_from' | 'freed_for'>, captor: PlayerId): boolean {
-  return !returnsHome(view, city) && view.players.find((p) => p.id === captor)?.faction === 'Celts' && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep') && city.founder !== captor && !city.original_capital;
+export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'original_capital' | 'occupied_from'>, captor: PlayerId): boolean {
+  return !returnsHome(view, city, captor) && view.players.find((p) => p.id === captor)?.faction === 'Celts' && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep') && city.founder !== captor && !city.original_capital;
 }
 
 /**

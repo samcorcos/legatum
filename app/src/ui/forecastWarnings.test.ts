@@ -558,12 +558,12 @@ it('knows which captures are Celtic sacks: not a city the Celts founded, not an 
   expect(celticSack(celts, { founder: 1 }, me)).toBe(true);
   expect(celticSack(celts, { founder: me }, me)).toBe(false);
   expect(celticSack(celts, { founder: 1, original_capital: true }, me)).toBe(false);
-  // A friend's city goes home whole, unless you declared War on that friend this turn.
+  // Limited wars: a city freed for an owner you are not at War with goes home whole.
   expect(celticSack(celts, { founder: 1, occupied_from: me }, me)).toBe(false);
   const rival = view.players.find((p) => p.team !== view.team)!;
   const relation = (state: 'War' | 'Peace') => ({ ...celts, diplomacy: { ...celts.diplomacy, legacy: false, relations: [{ a: view.team, b: rival.team, state }] } }) as unknown as PlayerView;
-  expect(celticSack(relation('War'), { founder: 1, freed_for: rival.id }, me)).toBe(true);
-  expect(celticSack(relation('Peace'), { founder: 1, freed_for: rival.id }, me)).toBe(false);
+  expect(celticSack(relation('War'), { founder: 1, occupied_from: rival.id }, me)).toBe(true);
+  expect(celticSack(relation('Peace'), { founder: 1, occupied_from: rival.id }, me)).toBe(false);
   const others = { ...view, players: view.players.map((p) => (p.id === me ? { ...p, faction: 'Rome' as const } : p)) };
   expect(celticSack(others, { founder: 1 }, me)).toBe(false);
 });

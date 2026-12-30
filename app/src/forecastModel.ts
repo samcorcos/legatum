@@ -4,7 +4,6 @@
 // chance is 0 or 100.
 import { ownerName as ownerNameOf } from './barbarians';
 import { empireIfMet, factionIfMet, unmetPlayer } from './empires';
-import { freedFor } from './foreignCity';
 import { withThe } from './resources';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { attacksInMelee, itemName } from './data';
@@ -310,8 +309,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const sacked = sackGold != null || (!!city && celticSack(view, city, unit.owner));
   const takenNow = assault ? assault.can_capture && assault.capture_chance >= 100
     : !ranged && win >= 100 && /capture/.test(winLabel);
-  // A friend's city goes back to them, so nothing a capture brings applies (core `forecast::freed_for`).
-  const freed = city && !destroyed && !ranged && attacksInMelee(unit.kind) ? freedFor(view, city) : null;
+  // A friend's city goes back to them, so nothing a capture brings applies (core `occupation::freed_for`).
+  const freed = city && !destroyed && !ranged && attacksInMelee(unit.kind) ? city.freed_for ?? null : null;
   const freedTo = freed === null ? null : withThe(empireIfMet(view, freed));
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
