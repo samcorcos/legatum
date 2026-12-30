@@ -8,7 +8,7 @@ import type { RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
 import { pieceHeight, pieceSpot, restingBadges } from './tableMarks';
 import { tableStandIn } from './tableStandIn';
-import { contactPlace, unitPoser, type Walk } from './unitPoses';
+import { contactPlace, MACHINES, unitPoser, type Walk } from './unitPoses';
 import { Board } from './view';
 
 const hex = (i: number) => hexAt(i, 16);
@@ -370,7 +370,7 @@ it('holds still when the player asked for less motion', () => {
 it('takes a single hit from either side, braces and recovers on the original clock', () => {
   for (const [kind, faction, weight] of [
     ['Spearman', 'Rome', 1], ['Archer', 'Rome', 1], ['Horseman', 'Rome', 0.85],
-    ['Knight', 'India', 0.65], ['Knight', 'Rome', 0.85], ['FieldCannon', 'Rome', 0.75], ['Tank', 'Rome', 0.55],
+    ['Knight', 'India', 0.65], ['Knight', 'Rome', 0.85],
   ] as const) for (const side of [-1, 1]) for (const ranged of [false, true]) {
     const p = plan(), tile = ranged ? 38 : 34, id = ranged ? 4 : 2, at = ranged ? 440 : 1700;
     p.shots[0]!.kind = 'arrows';
@@ -401,6 +401,41 @@ it('takes a single hit from either side, braces and recovers on the original clo
     expect(side * row(400).lean.x).toBeLessThan(0);
     expect([row(100).clip, row(100).fade, row(620).clip]).toEqual([HIT, 0, REST]);
   }
+});
+
+it('rocks surviving machines away and back once over a fixed base', () => {
+  for (const kind of MACHINES) for (const side of [-1, 1]) for (const ranged of [false, true]) {
+    const p = plan(), tile = ranged ? 38 : 34, id = ranged ? 4 : 2, at = ranged ? 440 : 1700;
+    p.shots[0]!.kind = 'arrows';
+    p.shots[0]!.from = pt(38 - side * 2);
+    p.clashes[0]!.from = pt(34 - side);
+    const f = frame(p, 0, v => {
+      v.players[1]!.faction = side > 0 ? 'Germany' : 'Rome';
+      v.units[id - 1] = unit(id, kind, 1, tile);
+    });
+    const row = (dt: number) => one(f.at(at + dt), id)!;
+    let last = 0;
+    for (let dt = 0; dt <= 620; dt += 20) {
+      const r = row(dt), tilt = side * r.lean.x;
+      expect(r.x).toBeCloseTo(pt(tile).x, 3);
+      expect(r.y).toBeCloseTo(pt(tile).y, 3);
+      expect(dt > 120 && dt <= 320 ? tilt <= last : tilt >= last).toBe(true);
+      last = tilt;
+    }
+    const peak = side * row(100).lean.x;
+    expect(peak).toBeGreaterThan(0.25);
+    expect(side * row(320).lean.x).toBeCloseTo(-0.4 * peak, 5);
+    expect([row(0).lean.x, row(600).lean.x, row(620).clip]).toEqual([0, 0, REST]);
+  }
+});
+
+it('keeps the shove of a ship carrying a machine and of a machine that falls', () => {
+  const ship = frame(plan(), 540, v => { v.units[3] = unit(4, 'Tank', 1, 38); v.tiles[38]!.terrain = 'Coast'; });
+  expect(one(ship, 4)!.x - pt(38).x).toBeCloseTo(6 * 0.65, 3);
+  const dead = unit(6, 'Tank', 1, 42);
+  const hit = one(frame({ ...plan(), deaths: [{ unit: dead, t: 800, seed: 1 }], ghosts: new Map([[6, dead]]) }, 840), 6)!;
+  expect(hit.clip).toBe(FALL);
+  expect(hit.x - pt(42).x).toBeCloseTo(9 * 0.55, 3);
 });
 
 it('limits the whole shove in a volley, and gives less ground beside a partner or at a town', () => {

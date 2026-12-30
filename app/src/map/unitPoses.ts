@@ -125,8 +125,9 @@ function roomFor(b: Beat, u: UnitView, everyone: readonly Member[], view: Player
   // An enemy in the hex is the one that struck.
   return view.cities.some(c => same(c.pos)) || everyone.some(m => m.unit.id !== u.id && allied(m.unit.owner, u.owner) && !(m.death! <= b.at) && same(hexOf(m.unit, plan, b.at))) ? TIGHT : 1;
 }
-/** Scale both the step back and the bend by the weight of the visible piece. */
-function giveOf({ kind, faction }: UnitPiece): number {
+/** A surviving machine rocks above a fixed base. Other pieces give ground according to their weight. */
+function giveOf({ kind, faction }: UnitPiece, death: number | undefined): number | 'suspension' {
+  if (death === undefined && MACHINES.has(kind)) return 'suspension';
   if (isStaticMountBase(kind) && mountFactions[kind] === faction) return 0.65;
   if (isArmourKind(kind)) return 0.55;
   if (kind === 'CombatDrone' || unitClass(kind) === 'Air') return 0.65;
@@ -160,14 +161,14 @@ function spring(dt: number): number {
   const k = (dt - DEEP_MS) / (LEAN_MS - DEEP_MS);
   return (1 - k) ** 2 * Math.cos(Math.PI * k);
 }
-/** The upper body takes the blow first, then braces a little forward while the base returns. */
-function brace(dt: number): number {
+/** A machine rocks back sooner and farther than a body bracing while its base returns. */
+function brace(dt: number, rebound = 0.08, back = 400): number {
   if (dt < 120) return smooth(dt / DEEP_MS);
-  if (dt < 400) return 1 - 1.08 * smooth((dt - 120) / 280);
-  return -0.08 * (1 - smooth((dt - 400) / (LEAN_MS - 400)));
+  if (dt < back) return 1 - (1 + rebound) * smooth((dt - 120) / (back - 120));
+  return -rebound * (1 - smooth((dt - back) / (LEAN_MS - back)));
 }
 /** How far a piece leans at `t`, for each unit of its height, away from the blows it took and from its own shots. */
-function leaning(beats: readonly Beat[], t: number, death: number | undefined, kind: UnitKind, give: number): Pt {
+function leaning(beats: readonly Beat[], t: number, death: number | undefined, kind: UnitKind, give: ReturnType<typeof giveOf>): Pt {
   if (!beats.length) return { x: 0, y: 0 };
   const out = { x: 0, y: 0 };
   for (const b of beats) {
@@ -175,6 +176,7 @@ function leaning(beats: readonly Beat[], t: number, death: number | undefined, k
     const dt = t - b.at;
     if (dt <= 0 || dt >= LEAN_MS) continue;
     const k = b.clip === Clip.Strike ? spring(dt) * (KICKS[kind] ?? 0)
+      : give === 'suspension' ? Math.min(LEAN_MOST, 0.24 + b.shove * 0.012) * brace(dt, 0.4, 320)
       : give * BENDS * Math.min(1, 0.6 + b.shove / 16) * brace(dt);
     out.x += Math.sin(b.heading) * k; out.y -= Math.cos(b.heading) * k;
   }
@@ -587,8 +589,9 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
 function finishPlace(base: ReturnType<typeof locateMember>, slip: Pt, member: Member, view: PlayerView, plan: CombatPlan | undefined, t: number, all: readonly Member[], allied: Allied, small: ReadonlySet<string>, giving: ReturnType<typeof givingWay> | undefined, rooms: Map<Beat, number>, own: readonly Beat[]) {
   const { unit: u, death } = member;
   // Every unit on water is drawn as a ship, even a rider with a distinctive mount.
-  const give = !own.length ? 0 : isWaterTerrain(view.tiles[base.home]?.terrain) ? 0.65 : giveOf(base.piece);
+  const give = !own.length ? 0 : isWaterTerrain(view.tiles[base.home]?.terrain) ? 0.65 : giveOf(base.piece, death);
   const back = plan ? shoved(own, t, death, b => {
+    if (give === 'suspension') return 0;
     let room = rooms.get(b);
     if (room === undefined) rooms.set(b, room = roomFor(b, u, all, view, plan, allied));
     return room * give;
