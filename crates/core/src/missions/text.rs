@@ -407,7 +407,7 @@ pub fn target_rule(whose: Whose, aim: Aim, cities: u8) -> String {
         ),
         Aim::Capital => format!("{n} of the {named} nearest rival capitals"),
         Aim::Lost => format!(
-            "back a city {} lost, or {n} of the {named} nearest rival cities",
+            "back a city {0} lost or, if {0} lost none, take {n} of the {named} nearest rival cities",
             whose.subject()
         ),
     }

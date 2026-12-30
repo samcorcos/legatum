@@ -20,7 +20,7 @@ export type PursueMission = Extract<Order, { type: 'PursueMission' }>;
 /** A mission's mark wherever a point or a city wears one. */
 export const MISSION_ICON = 'mark-mission';
 /** The mark of a city a mission names. */
-export const TARGET_ICON = 'emblem-captured';
+export const TARGET_ICON = 'ui-tally-city';
 export const sameSlot = (a: Slot, b: Slot): boolean => a.chapter === b.chapter && a.route === b.route;
 
 /** The mission under way that asks for the people's great deed. */
