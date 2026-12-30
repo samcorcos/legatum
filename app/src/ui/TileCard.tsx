@@ -138,10 +138,10 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
   const ownerRelation = owner && owner.id !== view.me && !unmetOwner ? relationBadgeOf(owner.id, owner.team) : null;
   const resourceStatus = !resource || !kind ? null
     : hasResourceWorks && t.improvement?.pillaged
-      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ' or improved supply' : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
+      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ` and no extra ${RESOURCE_INFO[resource].name}` : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? watching ? 'Unclaimed' : (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
-    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.supply).has(resource) ? ` You have no ${RESOURCE_INFO[resource].name} yet: take it or find another.` : ''}` : unmetOwner ? "In an unknown empire's territory" : `In ${ownerName} territory`)
+    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.stockpiles).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : unmetOwner ? "In an unknown empire's territory" : `In ${ownerName} territory`)
     : dormantNote;
   const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
     ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
@@ -233,11 +233,11 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
           ? `${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
           : `Striped: ${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. It gives no yield. It blocks rivals.`}
       </div>}
-      {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
-      {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
+      {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
+      {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
       {blockedCorridorsAt(view, hex).map((c) => (
         <div key={`cut-${c.from}-${c.to}`} className="tilecard-row bad" data-testid="tile-corridor-blocked">
-          <Icon name="ui-alert" size={12} className="ui-mark" /> Supply to {corridorCityName(view, c.to)} interrupted at this pass
+          <Icon name="ui-alert" size={12} className="ui-mark" /> Production to {corridorCityName(view, c.to)} interrupted at this pass
         </div>
       ))}
       {city && city.owner === view.me && (() => {

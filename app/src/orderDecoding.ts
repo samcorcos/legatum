@@ -6,7 +6,7 @@ const ORDER_KINDS = new Set<Order['type']>([
   'SetAutomation', 'SetAutoFire', 'MoveUnit', 'MoveUnitPath', 'SleepUnit', 'SkipUnit', 'FoundCity',
   'DisbandUnit', 'SetProduction', 'SetProductionQueue', 'SetCityAutomation', 'BuyItem', 'BuyTile',
   'PursueMission', 'SetCampaign', 'SetProvinceFocus', 'RunByHand', 'DeclineForge',
-  'SetResearch', 'SetResearchQueue', 'SetResearchGoal', 'SetScienceConversion', 'RangedAttack', 'AirStrike', 'AirHeal', 'AirRecon', 'Rebase', 'UpgradeAircraft',
+  'SetResearch', 'SetResearchQueue', 'SetResearchGoal', 'SetScienceConversion', 'SetReserve', 'RangedAttack', 'AirStrike', 'AirHeal', 'AirRecon', 'Rebase', 'UpgradeAircraft',
   'UpgradeUnit', 'UpgradeSiege', 'RemoveSiege', 'PromoteUnit', 'RenameUnit', 'Pillage', 'Raze', 'Action', 'GiveGold', 'BuyCity', 'Coalition',
 ]);
 

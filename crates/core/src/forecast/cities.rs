@@ -119,8 +119,8 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 free_techs_captured,
                 free_techs_pool,
                 veterans_retired,
-                supply,
-                industry_supply,
+                stock,
+                reserve,
                 cities_bought,
                 wild_called_turn,
             } = p;
@@ -166,8 +166,8 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 free_techs_captured: *free_techs_captured,
                 free_techs_pool: free_techs_pool.clone(),
                 veterans_retired: *veterans_retired,
-                supply: supply.clone(),
-                industry_supply: industry_supply.clone(),
+                stock: stock.clone(),
+                reserve: reserve.clone(),
                 cities_bought: *cities_bought,
                 wild_called_turn: *wild_called_turn,
             }
@@ -235,7 +235,10 @@ fn forecast_cities_with_clone(
         let ProductionItem::Unit { unit } = item else {
             continue;
         };
-        if city.resistance > 0 || !economy::can_produce(cur, city, item) {
+        if city.resistance > 0
+            || !economy::can_produce(cur, city, item)
+            || crate::stockpile::build_unpaid(cur, city, item)
+        {
             continue;
         }
         let yields = economy::city_totals_with_wonders(state, city, &wonders);

@@ -6,16 +6,13 @@
 
 use super::*;
 use crate::rules::cities::{advance_queue_with_planning, announce_start, egypt_building};
-use crate::{economy, resources};
+use crate::{economy, stockpile};
 
-/// Whether the city could start `item` now. An imported resource arrives by road, so `sight`
-/// matters here too. A city always sees its own land and the tiles beside it.
-fn can_start(state: &GameState, c: &City, item: ProductionItem, sight: Option<&BitSet>) -> bool {
-    let supply =
-        sight.and_then(|v| resources::ViewSupply::planning_with_visible(state, c.owner, v));
+/// Whether the city could start `item` now.
+fn can_start(state: &GameState, c: &City, item: ProductionItem) -> bool {
     economy::production_blocker(state, c, item, true).is_none()
         && economy::placement_blocker(state, c, item).is_none()
-        && resources::start_check_with_supply::<String>(state, c, item, supply.as_ref()).is_none()
+        && stockpile::start_blocker(state, c, item).is_none()
 }
 
 /// The city's own tiles, nearest first.
@@ -36,10 +33,10 @@ fn by_project(faction: Faction, deed: Deed) -> bool {
 }
 
 /// What the city can start for one deed that is not done.
-fn step(state: &GameState, c: &City, deed: Deed, sight: Option<&BitSet>) -> Option<ProductionItem> {
+fn step(state: &GameState, c: &City, deed: Deed) -> Option<ProductionItem> {
     let faction = state.player(c.owner).faction;
     let building = |building| ProductionItem::Building { building };
-    let ok = |item: &ProductionItem| can_start(state, c, *item, sight);
+    let ok = |item: &ProductionItem| can_start(state, c, *item);
     match deed {
         Deed::Build(target) => {
             // The first step of its line that is missing.
@@ -118,7 +115,7 @@ pub(super) fn next_item(
     };
     owed(false)
         .chain(owed(true))
-        .find_map(|(_, d)| step(state, c, *d, sight))
+        .find_map(|(_, d)| step(state, c, *d))
 }
 
 /// The mission `city` works on by itself, and what it should make next.
@@ -249,7 +246,7 @@ pub(super) fn project_city(state: &GameState, p: PlayerId, slot: Slot) -> Option
             by_project(faction, *d)
                 && r.counts.get(i).copied().unwrap_or(0) < owed
                 && c.producing.is_some()
-                && step(state, c, *d, None) == c.producing
+                && step(state, c, *d) == c.producing
         })
         .then_some(r.city)
 }

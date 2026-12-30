@@ -1,7 +1,7 @@
 //! Refit and replacement investments, using the Strongest Army square and only known foes.
 use crate::{composition, scripted::Planner};
 use legatum_core::view::UnitView;
-use legatum_core::{Faction, Hex, Order, UnitKind, army, combat, data, resources};
+use legatum_core::{Faction, Hex, Order, UnitKind, army, combat, data};
 
 /// A unit this close to a home city with an at-war enemy unit this close to it is defending,
 /// not part of a strike.
@@ -93,7 +93,6 @@ impl Planner<'_> {
                     e.ranged,
                     data::UNIT_HP,
                     e.level,
-                    e.unsupplied.is_some(),
                 ));
             }
         }
@@ -131,17 +130,10 @@ impl Planner<'_> {
     }
 
     /// Square effective strength, including the actual class counter and local phalanx.
-    /// HP measures endurance, promotions survive upgrades, and supply changes strength.
-    pub(crate) fn modernization_power(
-        &self,
-        kind: UnitKind,
-        level: u8,
-        hp: i32,
-        unsupplied: bool,
-        pos: Hex,
-    ) -> i32 {
+    /// HP measures endurance, and promotions survive upgrades.
+    pub(crate) fn modernization_power(&self, kind: UnitKind, level: u8, hp: i32, pos: Hex) -> i32 {
         let foes = self.modernization_foes(pos);
-        self.modernization_power_with_foes(kind, level, hp, unsupplied, pos, &foes)
+        self.modernization_power_with_foes(kind, level, hp, pos, &foes)
     }
 
     pub(crate) fn modernization_power_with_foes(
@@ -149,7 +141,6 @@ impl Planner<'_> {
         kind: UnitKind,
         level: u8,
         hp: i32,
-        unsupplied: bool,
         pos: Hex,
         foes: &[&UnitView],
     ) -> i32 {
@@ -157,7 +148,7 @@ impl Planner<'_> {
             .view()
             .rule_experiments
             .unit_stats_for(self.faction, kind);
-        let base = army::effective_strength(stats.strength, stats.ranged, level, unsupplied);
+        let base = army::effective_strength(stats.strength, stats.ranged, level);
         let off = self.view().rule_experiments.faction_rules_off;
         let phalanx = if data::is_hoplite_rules(off, self.faction, kind)
             && self.ctx.own_units.iter().any(|u| {
@@ -212,7 +203,7 @@ impl Planner<'_> {
         let v = self.view();
         let stats = v.rule_experiments.unit_stats_for(self.faction, kind);
         let level = u8::from(self.faction == Faction::Sparta);
-        let base = army::effective_strength(stats.strength, stats.ranged, level, false);
+        let base = army::effective_strength(stats.strength, stats.ranged, level);
         let off = v.rule_experiments.faction_rules_off;
         let phalanx = if front.adjacent_hoplite && data::is_hoplite_rules(off, self.faction, kind) {
             data::HOPLITE_PHALANX_STRENGTH
@@ -285,7 +276,6 @@ impl Planner<'_> {
             kind,
             u8::from(self.faction == Faction::Sparta),
             data::UNIT_HP,
-            false,
             pos,
         );
         old + (new - old) * self.decisions.modernization_value / 100
@@ -361,7 +351,7 @@ impl Planner<'_> {
 
     /// Gene `modern_army`: the lowest era a defender or emergency build may come from when
     /// the newest of `units` is from `newest`: one era older still serves, two do not.
-    /// On Hard, also floor at `empire_era - 1` so a strategic-supply shortage never collapses
+    /// On Hard, also floor at `empire_era - 1` so a shortage of materials never collapses
     /// the floor back to Era I fodder.
     pub(crate) fn modern_floor(&self, units: impl Iterator<Item = UnitKind>) -> u8 {
         if self.decisions.modern_army == 0 {
@@ -395,7 +385,7 @@ impl Planner<'_> {
         .min(self.gold_reserve())
     }
 
-    /// An upgrade order reaches the most advanced researched form its supply allows in one turn
+    /// An upgrade order reaches the most advanced researched form its materials allow in one turn
     /// and pays every step.
     pub(crate) fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
         if !composition::is_combat(u.kind)
@@ -410,11 +400,8 @@ impl Planner<'_> {
         }
         let to = u.upgrade_to?;
         let cost = u.upgrade_breakdown.as_ref()?.total;
-        let before = self.modernization_power(u.kind, u.level, u.hp, u.unsupplied.is_some(), u.pos);
-        let rules = self.view().rule_experiments;
-        let still_unsupplied = u.unsupplied.is_some()
-            && resources::unit_need_in(rules, to) == resources::unit_need_in(rules, u.kind);
-        let after = self.modernization_power(to, u.level, u.hp, still_unsupplied, u.pos);
+        let before = self.modernization_power(u.kind, u.level, u.hp, u.pos);
+        let after = self.modernization_power(to, u.level, u.hp, u.pos);
         let gain = after - before;
         (gain > 0).then_some((gain, cost, 1))
     }
@@ -506,7 +493,7 @@ impl Planner<'_> {
     }
 
     /// Spend before optional buildings only when the upgrade's combat gain per Gold wins.
-    /// Keep the ordinary solvency reserve, account for supply in the emitted order list.
+    /// Keep the ordinary solvency reserve, account for materials in the emitted order list.
     pub(crate) fn plan_modernization(&mut self) {
         if self.decisions.modernization_upgrade == 0 {
             return;
@@ -587,8 +574,7 @@ impl Planner<'_> {
             let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
                 || self.unit_protected_by_allocation(u.id)
-                || self.bomber_oil_blocks_upgrade(u)
-                || (!byz_cap && self.industry_reserve_blocks_upgrade(u))
+                || self.bombers_block_upgrade(u)
                 || (byz_cap
                     && (self.gold_left < immediate
                         || self.gold_left - immediate < self.defend_protected_gold_min()
@@ -613,7 +599,7 @@ impl Planner<'_> {
     }
 
     /// Gene `modern_army` level 2: disband one combat unit a turn that is three or more eras
-    /// behind the empire and cannot be refitted (no researched upgrade, or no supply for one),
+    /// behind the empire and cannot be refitted (no researched upgrade, or no materials for one),
     /// while such units outnumber the empire's cities. It still pays upkeep and loses every
     /// fight; the cities each keep one as a body. Never one in reach of an enemy at war.
     pub(crate) fn retire_obsolete(&mut self) {
@@ -650,12 +636,7 @@ impl Planner<'_> {
                             && e.pos.distance(u.pos) <= 4
                     })
             })
-            .min_by_key(|u| {
-                (
-                    self.modernization_power(u.kind, u.level, u.hp, u.unsupplied.is_some(), u.pos),
-                    u.id,
-                )
-            })
+            .min_by_key(|u| (self.modernization_power(u.kind, u.level, u.hp, u.pos), u.id))
         else {
             return;
         };
@@ -699,8 +680,7 @@ impl Planner<'_> {
             {
                 continue;
             }
-            let before =
-                self.modernization_power(u.kind, u.level, u.hp, u.unsupplied.is_some(), u.pos);
+            let before = self.modernization_power(u.kind, u.level, u.hp, u.pos);
             let mut destinations: Vec<_> = if self.no_gold() {
                 self.ctx
                     .own_cities
@@ -774,7 +754,19 @@ pub(crate) mod tests {
     use std::io::Read;
 
     pub(crate) fn saved(player: u8) -> legatum_core::PlayerView {
+        saved_with(player, &[])
+    }
+
+    /// The archived seat with these materials in stock, which the archive predates.
+    fn saved_with(
+        player: u8,
+        stock: &[(legatum_core::SupplyKind, i32)],
+    ) -> legatum_core::PlayerView {
         let mut state = saved_state();
+        state
+            .player_mut(legatum_core::PlayerId(player))
+            .stock
+            .extend(stock.iter().copied());
         // The archived views predate direct-to-newest upgrade quotes. Rebuild the view from
         // the archived state with enough Gold to expose those quotes for this counterfactual.
         state.player_mut(legatum_core::PlayerId(player)).gold = 10_000;
@@ -796,7 +788,8 @@ pub(crate) mod tests {
     }
 
     fn byzantium_refit_fixture() -> legatum_core::PlayerView {
-        let mut view = saved(3);
+        use legatum_core::SupplyKind::{Coal, Niter};
+        let mut view = saved_with(3, &[(Niter, 40), (Coal, 10)]);
         // Preserve the choice between refitting and buying when combat power grows more slowly.
         for detail in view
             .cities
@@ -844,7 +837,7 @@ pub(crate) mod tests {
         let mut p = fixture::planner(&v, 1);
         p.decisions.modernization_upgrade = 100;
         assert!(v.research.known.contains(&legatum_core::TechId::Gunpowder));
-        assert!(v.supply.iter().all(|s| s.spare <= 0));
+        assert!(v.stockpiles.iter().all(|s| s.affordable() == 0));
         p.plan_modernization();
         assert!(
             !p.orders
@@ -875,9 +868,9 @@ pub(crate) mod tests {
         let linear_percent = archer.ranged * 100 / stats.ranged;
         assert!(p.modernization_percent(UnitKind::Archer, pos) < linear_percent);
         assert!(
-            p.modernization_power(UnitKind::FieldCannon, 1, 100, false, pos)
+            p.modernization_power(UnitKind::FieldCannon, 1, 100, pos)
                 > (stats.ranged / archer.ranged)
-                    * p.modernization_power(UnitKind::Archer, 1, 100, false, pos)
+                    * p.modernization_power(UnitKind::Archer, 1, 100, pos)
         );
     }
 
@@ -945,21 +938,19 @@ pub(crate) mod tests {
             .unwrap();
         neighbor.pos = unit.pos.neighbors()[0];
         let p = fixture::planner(&v, 1);
-        let hoplite = p.modernization_power(UnitKind::Spearman, 0, 100, false, unit.pos);
-        let phalangite = p.modernization_power(UnitKind::Phalangite, 0, 100, false, unit.pos);
+        let hoplite = p.modernization_power(UnitKind::Spearman, 0, 100, unit.pos);
+        let phalangite = p.modernization_power(UnitKind::Phalangite, 0, 100, unit.pos);
         // With the class bonus a percentage of strength (2026-10-31) the Phalangite's larger bonus
         // against riders edges it ahead, but the phalanx keeps a Hoplite close.
         assert!(
             hoplite * 100 >= phalangite * 85,
             "{hoplite} vs {phalangite}"
         );
-        assert!(
-            p.modernization_power(UnitKind::Musketman, unit.level, 100, false, unit.pos) > hoplite
-        );
+        assert!(p.modernization_power(UnitKind::Musketman, unit.level, 100, unit.pos) > hoplite);
     }
     #[test]
     fn modernization_return_replaces_staging_hold_with_legal_home_route() {
-        let mut v = saved(3);
+        let mut v = saved_with(3, &[(legatum_core::SupplyKind::Niter, 10)]);
         v.economy.gold = 1500;
         let id = v
             .units
@@ -1014,14 +1005,13 @@ pub(crate) mod tests {
             }
         }
         v.aircraft.retain(|a| a.owner != v.me);
-        // 1 spare Oil, 0 Bombers: enough Oil for EITHER the ground upgrade OR the Bomber buy.
+        // Oil for one use, 0 Bombers: enough for EITHER the ground upgrade OR the Bomber buy.
         let oil = v
-            .supply
+            .stockpiles
             .iter_mut()
-            .find(|s| s.resource == Resource::Oil)
-            .expect("Oil supply entry");
-        oil.spare = 1;
-        oil.supplied.total = oil.supplied.total.max(1);
+            .find(|s| s.kind == legatum_core::SupplyKind::Oil)
+            .expect("Oil stockpile");
+        *oil = fixture::stockpile(oil.kind, 10, 0);
         // Pick one own unit already eligible to upgrade and make it an Oil-consuming refit (300 Gold).
         let uid = v
             .units
@@ -1201,7 +1191,6 @@ pub(crate) mod tests {
                             e.ranged,
                             legatum_core::data::UNIT_HP,
                             e.level,
-                            e.unsupplied.is_some(),
                         ))
                     })
                     .sum::<i64>()
@@ -1217,7 +1206,6 @@ pub(crate) mod tests {
                     kind,
                     1,
                     legatum_core::data::UNIT_HP,
-                    false,
                     pos,
                     &foes,
                 );

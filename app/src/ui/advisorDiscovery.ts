@@ -1,18 +1,20 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
 import { missionAt } from '../missions/model';
-import { thousands } from '../score';
 import { canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
 import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
-import { withThe } from '../resources';
+import { upperFirst } from '../plural';
+import { STRATEGIC_RESOURCES, withArticle, withThe } from '../resources';
 import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
-import { siegeBlocker, upgradeCheck } from './UnitImprovements';
+import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
+import { chipStockpiles, waitingBuilds } from './SupplyChips';
+import { COST, shortKind } from '../stockpile';
 import { provincesOn } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
@@ -23,7 +25,7 @@ import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'worksReserve'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -36,6 +38,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SetProvinceFocus') used.add('provinceFocus');
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
     if (order.type === 'UpgradeSiege') used.add('siege');
+    if (order.type === 'SetReserve') used.add('worksReserve');
     if (order.type === 'SetProduction' && order.item.kind === 'Project' && !isGrow(order.item)) used.add('projects');
     if ((order.type === 'SetProduction' && isGrow(order.item))
       || (order.type === 'SetProductionQueue' && order.queue.some((item) => isGrow(item)))) used.add('egyptGrow');
@@ -182,6 +185,37 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       { instruction: `${click} what comes first.`, target: control('provinceFocus') },
     ],
     ctx.selection?.kind === 'city' && ctx.selection.id === governed.id ? 1 : 0);
+  // The first shortage: an idle city's next build waits for a material, or the open city can't start a build for want of one.
+  // An open city with nothing in production still needs its build chosen first.
+  const openCity = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
+  const choosing = !!openCity?.detail && !openCity.detail.producing && !cityOrder(openCity.id);
+  // "Needs 10 Iron: …", unlike "Needs more than 10 Niter: …" and "Needs more Niter: …" (an input a new works would lack).
+  const costs = (reason: string, kind: string) => new RegExp(`\\bneeds ${COST} ${kind}:`, 'i').test(reason);
+  if (!ctx.placingBuild && !choosing && available('stockpiles')) {
+    const short = [...waitingBuilds(v), ...(openCity?.detail?.options ?? [])].filter((o) => o.resource_blocker);
+    const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
+    if (chip) {
+      const builds = short.filter((o) => shortKind(o.resource_blocker!) === chip.kind);
+      const deals = dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === chip.kind);
+      return lesson('stockpiles', `You need more ${chip.kind}`,
+        builds.some((o) => costs(o.resource_blocker!, chip.kind))
+          ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${deals ? `or buy ${chip.kind} in a deal` : 'then build'}.`
+          : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${deals ? ', or buy it in a deal' : ''}.`,
+        [{ instruction: `${click} ${chip.kind} to see where it comes from.`, target: control('stockpile', chip.kind) }], 0);
+    }
+  }
+  // More builds wait for a material at once than your own buildings leave you: they turn the rest into a good.
+  if (!ctx.placingBuild && !ctx.selection && available('worksReserve')) {
+    const waits = waitingBuilds(v).map((o) => o.resource_blocker!);
+    for (const s of chipStockpiles(v)) {
+      const good = s.income.parts.map(([label]) => /^Made into (.+)$/.exec(label)?.[1]).find(Boolean);
+      const wanting = waits.filter((reason) => costs(reason, s.kind)).length;
+      if (!good || wanting * COST <= s.keep) continue;
+      return lesson('worksReserve', `Save more ${s.kind}`,
+        `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. ${wanting > 1 ? `To pay for ${wanting} builds at once, let` : 'Let'} them use only ${s.kind} above ${wanting * COST}.`,
+        [{ instruction: `${click} ${s.kind}, then + beside “Your buildings only use ${s.kind} above”.`, target: control('stockpileKeep', s.kind) }], 0);
+    }
+  }
   // After the opening, offer delegation when city management becomes repetitive. A large,
   // mature empire reaches this sooner; a late-era small empire can benefit too.
   if (!ctx.placingBuild && !provincesOn(v) && available('cityAutomation') && ((v.turn >= 80 && cities.length >= 3) || v.research.era >= 4)) {
@@ -391,10 +425,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // unless the upgrade itself saves it (it lands before the shot).
   if (selected && available('modernize')) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
-    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions, balance.microchips);
+    const upgrade = upgradeCheck(unit, v, balance.gold, balance.stock);
     const liveTarget = upgrade && !upgrade.blocker && upgrade.cost != null ? upgrade.to : null;
     if (upgrade && !upgrade.blocker && upgrade.cost != null && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit, liveTarget))) {
-      const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(upgrade.cost)} Gold`;
+      const priceText = upgradePrice(v, upgrade);
       return lesson('modernize', 'Upgrade your experienced units',
         `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} ${priceText}. It keeps its promotions.`,
         [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
@@ -402,7 +436,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   if (selected && available('siege') && unit.siege_offer && !cityFireIsLethal(v, unit)) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
-    if (!siegeBlocker(unit, v, balance.gold, balance.supply, balance.steel, balance.machines)) return lesson('siege', 'Equip Siege',
+    if (!siegeBlocker(unit, v, balance.gold, balance.stock)) return lesson('siege', 'Equip Siege',
       siegeExplained(Math.max(1, siegeTier(v.research.known))),
       [{ instruction: `${click} Siege.`, target: control('siege') }], 0);
   }

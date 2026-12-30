@@ -11,7 +11,7 @@ fn governors_work(view: &PlayerView, item: ProductionItem) -> bool {
     match item {
         ProductionItem::Building { building } => {
             legatum_core::governor::develops(building)
-                && crate::supply::item_need_for_view(view, item).is_none()
+                && crate::supply::item_needs(view, item).is_empty()
         }
         ProductionItem::Improvement { .. } | ProductionItem::Project { .. } => true,
         ProductionItem::Unit { .. } | ProductionItem::Wonder { .. } => false,

@@ -375,23 +375,10 @@ mod tests {
         v.turn = 160;
         // A Germany with a Foundry in every city (at least 4) has no further city obligation from its goal.
         v.economy.gold = 5000;
-        for resource in [
-            legatum_core::resources::Resource::Iron,
-            legatum_core::resources::Resource::Coal,
-        ] {
-            v.supply.push(legatum_core::resources::SupplyView {
-                resource,
-                revealed_by: None,
-                revealed: true,
-                supplied: Default::default(),
-                deposits: vec![],
-                used: Default::default(),
-                idle: vec![],
-                undelivered: Vec::new(),
-                held: vec![],
-                spare: 4,
-            });
-        }
+        v.stockpiles.extend([
+            crate::fixture::stockpile(legatum_core::SupplyKind::Iron, 40, 0),
+            crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 40, 0),
+        ]);
         for c in &mut v.cities {
             let buildings = &mut c.detail.as_mut().unwrap().buildings;
             buildings.push(BuildingKind::Workshop);
