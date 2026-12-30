@@ -1,17 +1,17 @@
 ---
 name: legatum-ops
-description: "This skill should be used when supervising or running Legatum's parallel work at scale (many Claude agents, Codex/Astra tasks, simulation cohorts, releases): budgeting tokens and usage limits, choosing concurrency, recovering from failures, and keeping the machine efficient. It's the operations playbook maintained by the legatum-ops-supervisor agent from real incidents."
+description: "This skill should be used when supervising or running Legatum's parallel work at scale (many Claude agents, Codex/Astra tasks, simulation cohorts, releases): budgeting tokens and usage limits, choosing concurrency, recovering from failures, and keeping the machine efficient. It's the operations playbook, built from real incidents."
 ---
 
 # Legatum operations playbook (self-updating)
 
-Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep this file to current rules, one line each with date and who; put incidents and detail in `references/`. Delete anything proven wrong.
+Any agent that learns an operations rule updates it. The [constraint loop](../../../docs/ops/loops/constraints.md) finds and fixes what slows development down (it replaced the `legatum-ops-supervisor` agent on 2026-12-30). Keep this file to current rules, one line each with date and who; put incidents and detail in `references/`. Delete anything proven wrong.
 
 **Where work happens now (updated 2026-12-25, #3161).** GitHub `samcorcos/legatum` `master` is the source of truth (branch, PR, CI via `.github/workflows/ci.yml` or `tools/ci/local-ci.sh`, peer review and merge on GitHub per `docs/ops/multi-agent.md`). Playtests are Cloudflare Pages previews. AWS `cloud-box`/`cloud-sims` and the Mac-era Codex/Astra queue & ops scripts (formerly under `tools/{cloud,astra,ops}`) are retired; see `docs/design/decisions/2026-12/26-retire-aws-mac-tooling.md`.
 
 ## Principle
 
-- Question every requirement first: question, delete, simplify, accelerate, automate. Each supervisor run names one requirement questioned and its verdict (user, 2026-10-04).
+- Question every requirement first: question, delete, simplify, accelerate, automate (user, 2026-10-04).
 - A new standing check is added whenever we find a cost nobody was measuring (user, 2026-10-06).
 - A policy change does not reach running tasks: their prompts are frozen at start. Edit pending tasks and tell the lead about running ones (2026-10-04).
 
