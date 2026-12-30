@@ -383,7 +383,7 @@ class EvaluationTests(unittest.TestCase):
     def test_outside_fence_paths(self):
         for path in [".github/workflows/ci.yml", ".github/dependabot.yml", ".claude/hooks/x.sh", "tools/gates/check.py",
                      "tools/ci/local-ci.sh", "infra/relay/src/index.ts", "scripts/build-web.sh", "docs/ops/multi-agent.md",
-                     "app/hosted/_headers", "app/src/net/tunnel.ts", "app/src/platform/gameUpload.ts",
+                     "docs/design/principles-of-victory.md", "app/hosted/_headers", "app/src/net/tunnel.ts", "app/src/platform/gameUpload.ts",
                      "app/src/relaySocket.ts", "app/src/frameTelemetry.ts", "SECURITY.md", "CLAUDE.md", "AGENTS.md",
                      "GEMINI.md", ".gitattributes", "rust-toolchain.toml", "Cargo.lock", "crates/ai/Cargo.toml",
                      "app/package.json", "app/package-lock.json", "crates/wasm/build.rs", "app/vite.config.ts",
