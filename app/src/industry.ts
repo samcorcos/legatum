@@ -45,12 +45,21 @@ export const INDUSTRY_INPUTS: Partial<Record<SupplyKind, readonly Resource[]>> =
   Microchips: ['Iron', 'Oil', 'Silicon'],
 };
 
-/** What a new Factory, Munitions Works or Chip Fab works with (core `stockpile::works_inputs`): none may start without every input. */
+/** What a Factory, Munitions Works or Chip Fab uses in a turn when nothing runs short (core `stockpile::works_take`). */
+export function worksTake(item: ProductionItem | null, known: readonly TechId[], industry: boolean): Partial<Record<SupplyKind, number>> {
+  if (!industry || item?.kind !== 'Building') return {};
+  switch (item.building) {
+    case 'Factory': return { Steel: 1, Oil: 1 };
+    case 'MunitionsWorks': return { Niter: rules.industry.munitionsPerWorks, Coal: rules.industry.munitionsPerWorks };
+    case 'ChipFab': return { Machines: 1, Silicon: 1, ...(known.includes('NuclearFission') ? {} : { Oil: 1 }) };
+    default: return {};
+  }
+}
+
+/** The inputs a new Factory, Munitions Works or Chip Fab may not start without (core `stockpile::works_inputs`). A Factory waits only for Steel. */
 export const worksInputs = (item: ProductionItem | null, known: readonly TechId[], industry: boolean): readonly SupplyKind[] =>
-  !industry || item?.kind !== 'Building' ? []
-    : item.building === 'Factory' ? ['Steel']
-    : item.building === 'MunitionsWorks' ? ['Niter', 'Coal']
-      : item.building === 'ChipFab' ? ['Machines', 'Silicon', ...(known.includes('NuclearFission') ? [] : ['Oil' as const])] : [];
+  (Object.keys(worksTake(item, known, industry)) as SupplyKind[])
+    .filter((kind) => kind === 'Steel' || item?.kind !== 'Building' || item.building !== 'Factory');
 
 export const isCorridorBuilding = (building: BuildingKind): boolean => CORRIDOR_BUILDING_SET.has(building);
 
