@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 200 (2026-12-29).** Blitz is removed (#4223; decision `docs/design/decisions/2026-12/29-remove-blitz.md`), with the empire score only it used: `GameSetup::blitz`, `RuleExperiments::score_victory`, `PlayerPublic::score` and `EmpireHistory::score` are gone. A standard game plays exactly as before. A Blitz save or recording is refused with its reason (`wasm::json::refuse_blitz`), never replayed as a standard game.
+**Rules 201 (2026-12-29).** Blitz is removed (#4223; decision `docs/design/decisions/2026-12/29-remove-blitz.md`), with the empire score only it used: `GameSetup::blitz`, `RuleExperiments::score_victory`, `PlayerPublic::score` and `EmpireHistory::score` are gone. A standard game plays exactly as before. A Blitz save or recording is refused with its reason (`wasm::json::refuse_blitz`), never replayed as a standard game.
+
+**Rules 200 (2026-12-30).** In Industry, starting or buying a Munitions Works or Chip Fab requires the inputs for at least one more output or batch beyond existing capacity. Delivered imports count (#4158).
 
 **Rules 199 (2026-12-30).** New maps group Niter, Coal, Oil and Silicon in fields (#4161, see `economy-and-purchases.md`). Stored maps and save shape are unchanged.
 

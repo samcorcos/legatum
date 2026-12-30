@@ -4630,29 +4630,23 @@ impl Planner<'_> {
                 && (crate::supply_value::effective_city_producing(other, &self.orders) == Some(item)
                     || self.orders.iter().any(|o| matches!(o, Order::BuyItem { city, item: bought } if *city == other.id && *bought == item)))
         }).count();
-        let (capacity, demand, supported) =
-            if building == BuildingKind::ChipFab {
-                let demand = ind.microchips_used + ind.microchips_reserved;
-                let fabs = (ind.chip_fab_cities.len() + pending) as i32;
-                // A fighter or bomber can hand its Machine to the first Fab on upgrade.
-                let release =
-                    i32::from(self.view().aircraft.iter().any(|a| {
-                        a.owner == self.view().me && industry::unit_machines_need(a.kind)
-                    }));
-                let mut inputs = ind.fab_inputs(release);
-                inputs.fabs = fabs + 1;
-                (
-                    fabs * industry::MICROCHIPS_PER_FAB,
-                    demand,
-                    inputs.capacity(),
-                )
-            } else {
-                (
-                    (ind.munitions_cities.len() + pending) as i32 * industry::MUNITIONS_PER_WORKS,
-                    ind.munitions_used + ind.munitions_reserved,
-                    ind.niter_for_munitions.min(ind.coal_available),
-                )
-            };
+        let (capacity, demand, supported) = if building == BuildingKind::ChipFab {
+            let demand = ind.microchips_used + ind.microchips_reserved;
+            let fabs = (ind.chip_fab_cities.len() + pending) as i32;
+            let mut inputs = ind.fab_inputs(0);
+            inputs.fabs = fabs + 1;
+            (
+                fabs * industry::MICROCHIPS_PER_FAB,
+                demand,
+                inputs.capacity(),
+            )
+        } else {
+            (
+                (ind.munitions_cities.len() + pending) as i32 * industry::MUNITIONS_PER_WORKS,
+                ind.munitions_used + ind.munitions_reserved,
+                ind.niter_for_munitions.min(ind.coal_available),
+            )
+        };
         let k = self.knobs;
         if capacity >= supported || capacity - demand > 1 {
             0
@@ -8062,7 +8056,7 @@ mod bombardment_purchase_tests {
     }
 
     #[test]
-    fn chip_fab_needs_batch_inputs_and_can_reuse_a_fighters_machine() {
+    fn chip_fab_cannot_count_a_fighters_machine_before_upgrade() {
         let mut v = ViewBuilder::new(30, 20)
             .known_techs(&[legatum_core::TechId::Semiconductors])
             .city(1, ME, Hex::new(5, 5), 8)
@@ -8083,6 +8077,8 @@ mod bombardment_purchase_tests {
         };
         assert_eq!(value(&v), 0);
         v.industry.as_mut().unwrap().nuclear_fission = true;
+        assert_eq!(value(&v), 0);
+        v.industry.as_mut().unwrap().machines_used = 0;
         assert!(value(&v) > 0);
         v.industry.as_mut().unwrap().chip_fab_cities.push(CityId(2));
         assert_eq!(value(&v), 0);

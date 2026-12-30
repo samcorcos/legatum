@@ -4912,6 +4912,7 @@ fn city_detail(
                             || crate::industry::item_munitions_need(item)
                             || crate::industry::item_machines_need(item)
                             || crate::industry::item_microchips_need(item)
+                            || crate::industry::is_processor(item)
                             || item == crate::industry::PLANT))))
                 .then(|| {
                     worded(
