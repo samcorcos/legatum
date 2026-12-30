@@ -263,7 +263,7 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const taken: Event = { type: 'CityCaptured', city: city.id, from: rival.id, to: 0 };
   const founder = city.founder;
   city.founder = rival.id;
-  expect(map([taken, { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos }])).toEqual([]);
+  expect(map([taken, { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos }])).toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/) }]);
   const [gain] = map([taken]);
   expect(gain).toMatchObject({ tier: 'major', title: city.name, effect: `Captured from ${empireOfPlayer(view, rival.id)}`, kicker: 'A city taken', at: city.pos });
   expect(gain.loss).toBeUndefined();
@@ -752,4 +752,22 @@ describe('a rival your team knocks out (#3700)', () => {
     expect(lost.seen.map((e) => e.type)).toEqual(['CityCaptured', 'PlayerEliminated']);
     expect(lost.falls).toEqual([]);
   });
+});
+
+it('names a returned city in playback and the Losses card and keeps the capital point visible', () => {
+  const city = view.cities.find((c) => c.owner === 0)!;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const returned: Event = { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos };
+  const death: Event = { type: 'UnitDestroyed', unit: 99, unit_kind: 'Scout', owner: 0, at: city.pos };
+  const point: Event = { type: 'CapitalLost', player: 0, capital: city.id, name: city.name };
+  expect(fightLabel([returned], 0, view, view)).toBe(`Lost ${city.name}`);
+  const cards = map([death, returned, point]);
+  expect(cards.find((m) => m.vpLost)).toMatchObject({ title: city.name, vpLost: 1, effect: `−1 VP · Returned to ${empireOfPlayer(view, rival.id)}` });
+  expect(cards.find((m) => m.losses)?.losses?.[1]?.text).toContain(`${city.name}, returned to`);
+  expect(map([death, returned])).toMatchObject([{ title: `Lost a Scout and ${city.name}` }]);
+  expect(feedbackForTurn([returned], view, view)).toContain('cityLost');
+  const back: Event[] = [{ type: 'CityCaptured', city: city.id, from: 0, to: rival.id }, { ...returned, from: rival.id, to: 0 }];
+  expect(map(back)).toEqual([]);
+  expect(fightLabel(back, 0, view, view)).not.toContain('Lost');
+  expect(map([death, ...back])[0].losses).toHaveLength(1);
 });

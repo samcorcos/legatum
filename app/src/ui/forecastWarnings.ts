@@ -110,7 +110,8 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const by = ownerName(view, unit.occupation_lock);
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband. If it dies, replace it this turn or lose the city.`;
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`
+    + (view.diplomacy?.limited ? ' In Limited Wars (Beta), replace a fallen garrison by the end of movement or lose the city.' : '');
 }
 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */

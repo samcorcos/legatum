@@ -1,3 +1,4 @@
+import { cityChangedHands } from '../cityChanges';
 import { BARBARIAN } from '../barbarians';
 import { isGreatWork } from '../data';
 import { barbariansSpareMe } from '../diplomacy';
@@ -49,6 +50,7 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
       case 'CityFounded': if (e.owner === viewer.me) calls.add('cityFounded'); break;
       case 'CityLiberated':
       case 'CityCaptured':
+        if (!cityChangedHands(e, events)) break;
         if (e.to === viewer.me) calls.add('cityCaptured');
         if (e.from === viewer.me) calls.add('cityLost');
         break;
