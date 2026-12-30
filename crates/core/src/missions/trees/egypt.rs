@@ -189,7 +189,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The treasury needs Gold and the street needs bread. Find a way to have both.",
                 history: "In January 1977 the government halved subsidies on 25 goods, as the International Monetary Fund advised. Crowds filled the streets for two days, and it backed down. Egyptians call bread aish, which also means life.",
                 site: &[Provincial],
-                deeds: &[Grow(5), Treasury(560)],
+                deeds: &[Grow(3), Treasury(560)],
                 prize: Prize::Building {
                     building: AirDefence,
                 },

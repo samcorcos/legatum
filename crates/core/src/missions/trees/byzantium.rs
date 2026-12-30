@@ -159,17 +159,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1915 Ottoman troops stopped the Allies at Gallipoli, on the way to Constantinople, with huge losses on both sides. That same spring the Ottoman government began the genocide of the Armenians, in which at least 664,000 people died.",
                 site: &[Coastal],
                 deeds: &[
-                    Rout {
-                        units: 2,
-                        by: None,
-                        place: Place::Home,
-                    },
-                    Veterans { level: 1, units: 2 },
+                    Garrison { units: 3, turns: 5 },
+                    Veterans { level: 1, units: 1 },
                 ],
-                prize: Prize::Units {
-                    unit: UnitKind::Howitzer,
-                    count: 1,
-                },
+                prize: Prize::Building { building: Factory },
             },
         ],
         [
@@ -212,7 +205,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The oldest pages were scraped clean. Save for a camera, and send someone to read them.",
                 history: "Justinian founded Saint Catherine’s Monastery in Sinai. Its monks kept parchments that had been scraped clean and written over. Visiting researchers with special cameras have read the erased words, some in Caucasian Albanian, a language that had vanished.",
                 site: &[Provincial],
-                deeds: &[Voyage(11), Treasury(600)],
+                deeds: &[Voyage(10), Treasury(600)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -232,7 +225,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The new railway runs through an old port. Dig slowly, and win back a whole fleet.",
                 history: "In 2004 Istanbul began digging a railway station and found the lost harbour of the emperor Theodosius. In the mud lay 37 Byzantine ships, rowed warships among them. The station had to wait for the archaeologists.",
                 site: &[Capital],
-                deeds: &[Link(2), Work(Science, 8), Treasury(700)],
+                deeds: &[Link(2), Work(Science, 6), Treasury(700)],
                 prize: Prize::Building {
                     building: AirDefence,
                 },
@@ -242,7 +235,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "What was taken from your city may come back. Ask as a friend, and guard it when it does.",
                 history: "In 2004 the patriarch of Constantinople flew to Rome, and the pope gave him relics of two saints. The Orthodox Church says crusaders took them in 1204. The Vatican says one saint’s bones reached Rome centuries earlier, with Byzantine monks.",
                 site: &[Capital],
-                deeds: &[Friends(2), Voyage(14), Garrison { units: 2, turns: 5 }],
+                deeds: &[Friends(2), Voyage(10), Garrison { units: 2, turns: 5 }],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],

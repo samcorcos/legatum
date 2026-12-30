@@ -172,7 +172,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Dig carefully as you build, and let your city meet the people beneath it.",
                 history: "In 1994 and 1995, digging for a metro station at Kerameikos uncovered a mass grave, probably from the great plague of Athens. The station there was cancelled. From one skull, scientists rebuilt the face of a girl of about eleven and named her Myrtis.",
                 site: &[Provincial],
-                deeds: &[Link(2), Work(Science, 8)],
+                deeds: &[Link(2), Work(Science, 6)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -192,7 +192,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Send someone to ask a friend for your lost treasures, and bring them home.",
                 history: "In 2023 Pope Francis gave Athens three pieces of the Parthenon that the Vatican had held for about two hundred years. They joined the Acropolis Museum. Greece has also asked for the many sculptures in the British Museum, which Britain has not returned.",
                 site: &[Capital],
-                deeds: &[Abroad { units: 1, turns: 4 }, Voyage(14)],
+                deeds: &[Abroad { units: 1, turns: 4 }, Voyage(10)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {

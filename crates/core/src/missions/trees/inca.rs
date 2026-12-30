@@ -118,22 +118,18 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Win the last battle",
-                why: "The king’s last great army is in your mountains. Find an ally, and beat it here.",
+                name: "Join the last battle",
+                why: "The king’s last great army is in your mountains. Find an ally, and bring up your guns.",
                 history: "On 9 December 1824 Peruvian and Colombian troops under Antonio José de Sucre met the Spanish king’s army on a high plain near Ayacucho. They were outnumbered, but won and captured the viceroy. It was the last great battle for South America’s independence.",
                 site: &[Highland],
                 deeds: &[
                     Friends(1),
-                    Rout {
+                    Muster {
+                        class: Ranged,
                         units: 2,
-                        by: None,
-                        place: Place::Home,
                     },
                 ],
-                prize: Prize::Units {
-                    unit: UnitKind::FieldCannon,
-                    count: 1,
-                },
+                prize: Prize::Food { amount: 600 },
             },
         ],
         [
@@ -171,17 +167,13 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1932 Bolivia, whose highlands the Inca once ruled, fought Paraguay for the hot plains of the Chaco. Most of its soldiers were Indigenous people from the Andes. At Boquerón they held out for about three weeks, ran out of water and surrendered.",
                 site: &[Distant(6)],
                 deeds: &[
-                    Garrison { units: 3, turns: 4 },
-                    Rout {
+                    Garrison { units: 3, turns: 6 },
+                    Muster {
+                        class: Ranged,
                         units: 2,
-                        by: None,
-                        place: Place::Home,
                     },
                 ],
-                prize: Prize::Units {
-                    unit: UnitKind::Infantry,
-                    count: 1,
-                },
+                prize: Prize::Food { amount: 1000 },
             },
             Mission {
                 name: "Take back the valley",
@@ -216,7 +208,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A road is only as good as its worst crossing. Remake the bridge every year, together.",
                 history: "Every June four Quechua communities twist grass into ropes, let last year’s bridge fall into the Apurímac gorge and weave a new one. Cars use a metal bridge nearby, but people still cross the grass one on foot.",
                 site: &[Provincial],
-                deeds: &[Link(2), Work(Food, 8)],
+                deeds: &[Link(2), Work(Food, 6)],
                 prize: Prize::Food { amount: 500 },
             },
         ],
@@ -234,7 +226,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Save the last rains in the hills, and every city on your road will eat in the dry months.",
                 history: "About 1,400 years ago, before the Inca, people at Huamantanga cut canals that lead wet-season water into the hillside. It comes out of springs weeks or months later. Villagers have restored the system, and scientists think more like it could help Lima in dry months.",
                 site: &[Provincial],
-                deeds: &[Improve(Farm, 5), Link(4), Grow(3)],
+                deeds: &[Improve(Farm, 5), Link(3), Grow(3)],
                 prize: Prize::Food { amount: 1500 },
             },
         ],

@@ -134,7 +134,6 @@ pub(super) const TREE: Tree = Tree {
                         class: Mounted,
                         units: 2,
                     },
-                    Ring(3),
                     Take {
                         aim: Aim::Nearest,
                         cities: 1,
@@ -147,16 +146,15 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Drive out the warlord",
-                why: "A warlord’s men hold your capital. Find a friend and beat him when he marches.",
+                name: "Raise the partisans",
+                why: "A warlord’s men hold your capital. Find a friend, and raise riders to meet him.",
                 history: "Baron Ungern, a Russian warlord, ruled from Urga, now Ulaanbaatar, and forced Mongolians into his army. When he marched north in 1921, Sükhbaatar’s cavalry broke his advance force. The Red Army helped defeat him, and in July they entered Urga together.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Friends(1),
-                    Rout {
+                    Muster {
+                        class: Mounted,
                         units: 3,
-                        by: Some(Mounted),
-                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Building { building: Factory },
@@ -204,7 +202,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your last wild horses live in foreign zoos. Go and bring them home.",
                 history: "The takhi, Mongolia’s wild horse, was last seen free in the 1960s and lived on only in captivity. In June 1992 a first small herd was flown from Europe to Hustai. By 2018 more than 500 roamed free in Mongolia.",
                 site: &[Provincial],
-                deeds: &[Voyage(12), Grow(3)],
+                deeds: &[Voyage(10), Grow(3)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {

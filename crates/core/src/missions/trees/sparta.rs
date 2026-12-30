@@ -59,15 +59,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Stay on their land all year, and they will lose their fields and their workers.",
                 history: "In 413 BC King Agis of Sparta built a fort at Decelea, in sight of Athens, and kept soldiers there all year. Thucydides says Athens lost all its sheep, and more than twenty thousand slaves escaped, many of them craftsmen.",
                 site: &[Frontier(6)],
-                deeds: &[
-                    Encamp { units: 2, turns: 3 },
-                    Raid(3),
-                    Rout {
-                        units: 2,
-                        by: Some(Melee),
-                        place: Place::Anywhere,
-                    },
-                ],
+                deeds: &[Encamp { units: 2, turns: 3 }, Raid(2)],
                 prize: Prize::Building { building: Agoge },
             },
         ],

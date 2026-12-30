@@ -34,22 +34,11 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Take them alive",
-                why: "Your soldiers rise by the captives they take. Win hand to hand, then make peace.",
+                why: "Your soldiers rise by the captives they take. Season them in battle, then make peace.",
                 history: "From about 1455 to 1519 the Mexica fought the flower wars against Tlaxcala and its neighbours. Many captives were led home and killed as offerings. Historians argue whether these wars were mostly ritual, or a conquest that kept failing.",
                 site: &[Frontier(5)],
-                deeds: &[
-                    Rout {
-                        units: 2,
-                        by: Some(Melee),
-                        place: Place::Anywhere,
-                    },
-                    Veterans { level: 1, units: 2 },
-                    Peace(8),
-                ],
-                prize: Prize::Units {
-                    unit: UnitKind::Pikeman,
-                    count: 2,
-                },
+                deeds: &[Veterans { level: 1, units: 2 }, Peace(8)],
+                prize: Prize::Gold { amount: 400 },
             },
             Mission {
                 name: "Leave the king in place",
@@ -111,22 +100,11 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Break the siege ring",
-                why: "They mean to starve you out. Dig in, hold on, and beat them outside your own walls.",
+                why: "They mean to starve you out. Dig in, and keep your soldiers fed until they give up.",
                 history: "In 1812 José María Morelos fortified Cuautla, in a region later named after him, against the Spanish king’s army. People inside starved and fell ill. After 72 days he and some of his troops broke through the lines and escaped.",
                 site: &[Provincial, Small(7)],
-                deeds: &[
-                    Fortify(2),
-                    Rout {
-                        units: 2,
-                        by: None,
-                        place: Place::Home,
-                    },
-                    Garrison { units: 3, turns: 4 },
-                ],
-                prize: Prize::Units {
-                    unit: UnitKind::Rifleman,
-                    count: 2,
-                },
+                deeds: &[Fortify(1), Garrison { units: 3, turns: 4 }, Work(Food, 4)],
+                prize: Prize::Building { building: Bank },
             },
             Mission {
                 name: "Hold the hill forts",
@@ -139,7 +117,7 @@ pub(super) const TREE: Tree = Tree {
                         units: 2,
                     },
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Melee),
                         place: Place::Anywhere,
                     },
@@ -222,7 +200,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You learned to pull people from the rubble. Go wherever the ground shakes next.",
                 history: "After the 1985 earthquake in Mexico City, volunteers searched fallen buildings for survivors. People called them the Topos, or Moles. The next year an earthquake struck San Salvador, and Mexican Topos crawled into its collapsed buildings to bring out the victims.",
                 site: &[Provincial],
-                deeds: &[Voyage(12), Gift(420)],
+                deeds: &[Voyage(10), Gift(420)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -242,7 +220,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "It took centuries to drain. Feed the city from farms that leave room for the water.",
                 history: "The Spaniards began draining the lakes around Mexico City in 1607. In 2018 voters rejected a new airport, already partly built on the dry bed of Lake Texcoco. A park with wetlands and lagoons opened there in 2024.",
                 site: &[Capital],
-                deeds: &[Work(Food, 8), Peace(12), Grow(5)],
+                deeds: &[Work(Food, 6), Peace(8), Grow(3)],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],

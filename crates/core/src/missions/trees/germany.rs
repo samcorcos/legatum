@@ -129,11 +129,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "From September 1870 German armies surrounded Paris, and in January they shelled the city itself. The shells killed about 100 people, and hunger and cold killed many thousands more. Paris gave in after four months, and France gave up Alsace and part of Lorraine.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Take {
-                        aim: Aim::Capital,
-                        cities: 1,
-                        terms: Terms::Taken,
-                    },
+                    Encamp { units: 3, turns: 4 },
                     Muster {
                         class: Ranged,
                         units: 2,
@@ -208,7 +204,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They have closed every road. Prove that a city can live on what friends fly in.",
                 history: "In 1948 the Soviets blocked the way into West Berlin, and the Western Allies flew in food and coal. To land more planes, 19,000 people built an airport at Tegel in three months. The French blew up two Soviet-run radio towers that stood too close.",
                 site: &[Frontier(5)],
-                deeds: &[Friends(2), Work(Food, 8), Grow(4)],
+                deeds: &[Friends(2), Work(Food, 6), Grow(3)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -228,7 +224,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Send a ship to the far north, and bring home what it learns about a warming world.",
                 history: "In 2019 the German research ship Polarstern let itself freeze into the Arctic ice and drifted with it for most of a year. Scientists from 20 countries studied the changing climate there. It came home to Bremerhaven after 389 days.",
                 site: &[Coastal],
-                deeds: &[Voyage(14), Work(Science, 6)],
+                deeds: &[Voyage(10), Work(Science, 6)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
@@ -236,7 +232,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Win over the powers that can say no, then join the two halves together again.",
                 history: "In October 1989 some 70,000 people marched through Leipzig, chanting “No violence”, and a month later the Berlin Wall opened. Britain, France and the Soviet Union had doubts, but agreed to one Germany. East and West were united on 3 October 1990.",
                 site: &[Distant(5)],
-                deeds: &[Friends(2), Link(4), Grow(5)],
+                deeds: &[Friends(2), Link(3), Grow(3)],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],

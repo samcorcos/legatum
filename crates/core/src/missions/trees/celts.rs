@@ -20,7 +20,7 @@ pub(super) const TREE: Tree = Tree {
                         cities: 1,
                         terms: Terms::Taken,
                     },
-                    Treasury(100),
+                    Treasury(50),
                 ],
                 prize: Prize::Units {
                     unit: Spearman,
@@ -33,12 +33,11 @@ pub(super) const TREE: Tree = Tree {
                 history: "Romans flogged Boudica, widow of the Icenian king, and raped her daughters. Around AD 60 her army burned Colchester, London and St Albans. Tacitus says it took no prisoners and killed almost 70,000 people before the Romans crushed the revolt.",
                 site: &[River],
                 deeds: &[
-                    Take {
-                        aim: Aim::River,
-                        cities: 1,
-                        terms: Terms::Taken,
+                    Raid(1),
+                    Muster {
+                        class: Melee,
+                        units: 3,
                     },
-                    Raid(2),
                 ],
                 prize: Prize::Gold { amount: 400 },
             },
@@ -176,18 +175,8 @@ pub(super) const TREE: Tree = Tree {
                 why: "You cannot win a set battle. Burn the barracks, ambush the patrols and disappear.",
                 history: "From 1919 the Irish Republican Army burned police barracks and ambushed patrols, often in small moving groups. About 1,400 people died, civilians among them. A truce came in July 1921, and the settlement that followed divided the island.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Raid(3),
-                    Rout {
-                        units: 2,
-                        by: None,
-                        place: Place::Home,
-                    },
-                ],
-                prize: Prize::Units {
-                    unit: Artillery,
-                    count: 1,
-                },
+                deeds: &[Raid(2), Garrison { units: 2, turns: 3 }],
+                prize: Prize::Gold { amount: 1000 },
             },
             Mission {
                 name: "Fight on from abroad",
@@ -231,7 +220,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They say your language is dead. Visit every town and record the people who speak it.",
                 history: "In 1948 an Irish recording van toured the Isle of Man and recorded eight of the last native speakers of Manx. In 2009 UNESCO listed the language as extinct. Pupils at a Manx school wrote to complain, in Manx, and the listing was changed.",
                 site: &[Small(10)],
-                deeds: &[Tour(3), Grow(4)],
+                deeds: &[Tour(3), Grow(3)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
@@ -239,7 +228,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Neither side can win. Stop fighting, open your borders and share the power.",
                 history: "In some thirty years the Troubles in Northern Ireland killed more than 3,500 people, about half of them civilians. In the Good Friday Agreement of 1998, unionists and nationalists agreed to share power. Voters on both sides of the Irish border approved it.",
                 site: &[Provincial],
-                deeds: &[Peace(12), Friends(2)],
+                deeds: &[Peace(8), Friends(2)],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],

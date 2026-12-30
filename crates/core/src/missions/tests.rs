@@ -128,6 +128,7 @@ fn problems(f: Faction) -> Vec<String> {
     }
     let (mut work, mut garrison, mut great, mut peace, mut wonder, mut fights) = (0, 0, 0, 0, 0, 0);
     let mut keeps: Vec<u8> = Vec::new();
+    let mut fights_in = [0; CHAPTERS as usize];
     let mut sets: BTreeMap<String, &str> = BTreeMap::new();
     let mut names = BTreeSet::new();
     for (slot, m) in deeds(f) {
@@ -211,6 +212,7 @@ fn problems(f: Faction) -> Vec<String> {
         }
         let fight = m.deeds.iter().any(|d| d.fights());
         fights += usize::from(fight);
+        fights_in[usize::from(ch - 1)] += usize::from(fight);
         keeps.extend(m.deeds.iter().filter_map(|d| match d {
             Deed::Take {
                 terms: Terms::Keep, ..
@@ -370,6 +372,13 @@ fn problems(f: Faction) -> Vec<String> {
         if matches!(m.prize, Prize::Building { .. }) && from + 2 < slot.age() {
             say("a building every city has by then".into());
         }
+    }
+    // One mission of nearly every pair can be done by an empire that is losing its Wars.
+    if fights_in.iter().filter(|n| **n > 1).count() > 1 {
+        note(
+            "",
+            format!("needs two fights in too many Ages: {fights_in:?}"),
+        );
     }
     if work > 4 || garrison > 4 || great > 1 || peace > 2 || wonder != 1 || fights < FIGHTS {
         note(

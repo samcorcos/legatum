@@ -98,25 +98,17 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Land with a thousand",
-                why: "Land with a small army, beat the first force you meet, then make for a great city.",
+                why: "Kings will not unite this country. Raise volunteers, and put them ashore far from home.",
                 history: "In May 1860 Garibaldi landed at Marsala in Sicily with about a thousand volunteers. They won at Calatafimi and took Palermo after three days of fighting. When peasants later rose against the landowners, his government put them down harshly.",
                 site: &[Coastal],
                 deeds: &[
-                    Rout {
-                        units: 2,
-                        by: None,
-                        place: Place::TheirLand,
+                    Muster {
+                        class: Melee,
+                        units: 3,
                     },
-                    Take {
-                        aim: Aim::Largest,
-                        cities: 1,
-                        terms: Terms::Hold(3),
-                    },
+                    Voyage(8),
                 ],
-                prize: Prize::Units {
-                    unit: UnitKind::Rifleman,
-                    count: 2,
-                },
+                prize: Prize::Building { building: Bank },
             },
             Mission {
                 name: "Breach the old wall",
@@ -126,7 +118,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Muster {
                         class: Ranged,
-                        units: 2,
+                        units: 1,
                     },
                     Take {
                         aim: Aim::Nearest,
@@ -190,22 +182,18 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Drive them from the bay",
-                why: "Your people are being marched off to forced labour. Drive the soldiers out of this city.",
+                name: "Rise against the garrison",
+                why: "Your people are being marched off to forced labour. Arm this city and hold its streets.",
                 history: "In September 1943, after the German army ordered men into forced labour, the people of Naples rose. About a thousand fought, joined by Italian soldiers, and some 300 died. Allied troops arriving on 1 October found the city free.",
                 site: &[Coastal, Provincial],
                 deeds: &[
-                    Rout {
+                    Muster {
+                        class: Melee,
                         units: 2,
-                        by: None,
-                        place: Place::Home,
                     },
-                    Veterans { level: 1, units: 2 },
+                    Garrison { units: 3, turns: 5 },
                 ],
-                prize: Prize::Units {
-                    unit: UnitKind::Artillery,
-                    count: 1,
-                },
+                prize: Prize::Gold { amount: 1000 },
             },
         ],
         [
@@ -224,7 +212,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Rome once made nations kneel. Now ask them here to sign as equals and feed each other.",
                 history: "In 1957 six countries signed the Treaty of Rome on the Capitoline Hill. It began what is now the European Union and promised a common farm policy. The printing was late, so most of the pages they signed were blank.",
                 site: &[Provincial],
-                deeds: &[Friends(2), Improve(Farm, 4), Peace(10)],
+                deeds: &[Friends(2), Improve(Farm, 4), Peace(8)],
                 prize: Prize::Gold { amount: 1200 },
             },
         ],
@@ -234,7 +222,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You cannot dig a hole in Rome without finding Rome. Build the new, and keep the old.",
                 history: "Builders of a metro line in Rome struck an army barracks from Hadrian’s time, nine metres down. It had 39 rooms, some with mosaic floors. The station, Porta Metronia, opened in December 2025 with panels showing what was found.",
                 site: &[Capital],
-                deeds: &[Work(Science, 8), Grow(4), Treasury(700)],
+                deeds: &[Work(Science, 6), Grow(3), Treasury(700)],
                 prize: Prize::Building {
                     building: AirDefence,
                 },

@@ -199,7 +199,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Every voice counts, even in the last village before the snow.",
                 history: "In India’s first general election the voters of Chini, high in the Himalaya, went first, in October 1951, ahead of the snow. Most Indians could not read, so every candidate had a picture for a symbol and a separate ballot box.",
                 site: &[Provincial],
-                deeds: &[Road, Link(2), Grow(4)],
+                deeds: &[Road, Link(2), Grow(3)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -226,7 +226,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your last lander crashed. Find out why, build another and go back.",
                 history: "In 2019 a software fault sent India’s lander off course, and it was lost close to the Moon. The next one had almost the same design. On 23 August 2023 it became the first to land near the lunar south pole.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Work(Science, 8), Grow(4)],
+                deeds: &[Work(Science, 6), Grow(3)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -234,7 +234,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The old rulers took their court on the road. Now take your guests to see every corner.",
                 history: "India led the G20, a club of large economies, from December 2022 to November 2023. It held about 200 meetings in 60 cities instead of only the capital. At the New Delhi summit the African Union became a permanent member.",
                 site: &[Provincial],
-                deeds: &[Tour(3), Friends(2), Link(4)],
+                deeds: &[Tour(3), Friends(2), Link(3)],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],

@@ -86,7 +86,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Arm the runaways",
-                why: "Men who fled your lords ride better than your army. Send them to take a port.",
+                why: "Men who fled your lords ride better than your army. Arm them, and pay the neighbours they rob.",
                 history: "Many early Cossacks were runaways from serfdom who lived by raiding. In 1637 Don Cossacks took the Ottoman port of Azov and destroyed its garrison. The tsar did not want a war over it, and in 1642 he ordered them to give it back.",
                 site: &[Frontier(4)],
                 deeds: &[
@@ -94,16 +94,9 @@ pub(super) const TREE: Tree = Tree {
                         class: Mounted,
                         units: 2,
                     },
-                    Take {
-                        aim: Aim::Port,
-                        cities: 1,
-                        terms: Terms::Return,
-                    },
+                    Gift(100),
                 ],
-                prize: Prize::Units {
-                    unit: FieldCannon,
-                    count: 1,
-                },
+                prize: Prize::Building { building: Bank },
             },
         ],
         [
@@ -119,7 +112,7 @@ pub(super) const TREE: Tree = Tree {
                         by: None,
                         place: Place::Home,
                     },
-                    Grow(2),
+                    Grow(1),
                 ],
                 prize: Prize::Building { building: Bank },
             },
@@ -177,15 +170,15 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Hold the ruined city",
-                why: "Do not give up another street. Close the ring behind them and win the city back.",
+                why: "Do not give up another street. Put every soldier you can find into this city.",
                 history: "At Stalingrad in 1942 soldiers fought over single houses while civilians hid in the cellars. German bombing may have killed 40,000 people. In November Soviet armies met behind the Germans and trapped about 220,000 men, the last of whom surrendered in February.",
                 site: &[River],
                 deeds: &[
-                    Ring(3),
-                    Take {
-                        aim: Aim::Lost,
-                        cities: 1,
-                        terms: Terms::Hold(3),
+                    Garrison { units: 4, turns: 6 },
+                    Fortify(1),
+                    Muster {
+                        class: Melee,
+                        units: 1,
                     },
                 ],
                 prize: Prize::Gold { amount: 1000 },
@@ -195,18 +188,11 @@ pub(super) const TREE: Tree = Tree {
                 why: "The war ends in their capital. Take it, make peace and bring your soldiers home.",
                 history: "The Red Army took Berlin in May 1945. Historians estimate that Soviet soldiers raped about 100,000 women and girls there. On 24 June troops marched across Red Square in Moscow and threw some 200 captured German banners to the ground.",
                 site: &[Capital],
-                deeds: &[
-                    Take {
-                        aim: Aim::Capital,
-                        cities: 1,
-                        terms: Terms::Triumph,
-                    },
-                    Rout {
-                        units: 2,
-                        by: None,
-                        place: Place::TheirLand,
-                    },
-                ],
+                deeds: &[Take {
+                    aim: Aim::Capital,
+                    cities: 1,
+                    terms: Terms::Triumph,
+                }],
                 prize: Prize::Units {
                     unit: Tank,
                     count: 1,
@@ -239,7 +225,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "No ship has sailed to the top of the world. Send one there and bring it home.",
                 history: "On 9 August 1977 the Soviet nuclear icebreaker Arktika left Murmansk. Eight days later it became the first surface ship to reach the North Pole, after breaking through some 1,200 nautical miles of old ice. It was back by 22 August.",
                 site: &[Coastal],
-                deeds: &[Voyage(14), Build(ResearchLab)],
+                deeds: &[Voyage(10), Build(ResearchLab)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
@@ -247,7 +233,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You have filled the land. Now meet your oldest rival half way, above the sky.",
                 history: "In July 1975 a Soviet Soyuz and an American Apollo docked in orbit, and their crews shook hands. Alexei Leonov handed his guests tubes with vodka labels. Inside were borsch and blackcurrant juice.",
                 site: &[Provincial],
-                deeds: &[Friends(2), Peace(10), Build(ResearchLab)],
+                deeds: &[Friends(2), Peace(8), Build(ResearchLab)],
                 prize: Prize::Gold { amount: 3000 },
             },
         ],
