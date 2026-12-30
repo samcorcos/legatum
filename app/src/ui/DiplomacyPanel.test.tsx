@@ -14,7 +14,7 @@ import { TurnReport } from './TurnReport';
 import { contextFromViews, formatEvents } from '../format';
 import type { DiplomaticAction, Event, PlayerView } from '../types';
 import { playerColor } from '../theme';
-import { betrayalLines } from '../diplomacyTerms';
+import { warLines } from '../diplomacyTerms';
 import { allianceTerms } from '../treaties';
 import { empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -507,9 +507,9 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
 
 it('names the former ally when joining a different team’s war', () => {
   const view = priced();
-  const lines = betrayalLines({
+  const lines = warLines({
     order: { type: 'RespondToProposal', proposal: 1, accept: true },
-    effective_turn: view.turn + 1, cost: 0, blocked_reason: null, betrayal: true, betrayed_teams: [2],
+    effective_turn: view.turn + 1, cost: 0, blocked_reason: null, betrayal: true, betrayed_teams: [2], new_wars: [{ team: view.team, enemy: 2 }],
   }, view);
   expect(lines[0].text).toContain(`Betrayal: ${withThe(empireTitle(view, 2))} won't ally`);
 });
