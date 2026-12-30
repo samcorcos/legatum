@@ -12,6 +12,7 @@ import type {
   ProductionItem,
   Resource,
   SupplyKind,
+  TechId,
   UnitKind,
 } from './types';
 
@@ -43,6 +44,12 @@ export const INDUSTRY_INPUTS: Partial<Record<SupplyKind, readonly Resource[]>> =
   Machines: ['Iron', 'Oil'],
   Microchips: ['Iron', 'Oil', 'Silicon'],
 };
+
+/** What a new Munitions Works or Chip Fab works with (core `stockpile::works_inputs`): neither may start without every input. */
+export const worksInputs = (item: ProductionItem | null, known: readonly TechId[]): readonly SupplyKind[] =>
+  item?.kind !== 'Building' ? []
+    : item.building === 'MunitionsWorks' ? ['Niter', 'Coal']
+      : item.building === 'ChipFab' ? ['Machines', 'Silicon', ...(known.includes('NuclearFission') ? [] : ['Oil' as const])] : [];
 
 export const isCorridorBuilding = (building: BuildingKind): boolean => CORRIDOR_BUILDING_SET.has(building);
 

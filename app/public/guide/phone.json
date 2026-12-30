@@ -568,7 +568,7 @@
     },
     {
      "k": "p",
-     "t": "Machinery reveals Coal, and Gunpowder reveals Niter. Gunpowder also unlocks the **Munitions Works** (200 Production, population 4). Each turn it turns **1 Niter and 1 Coal into 1 Munitions**, up to 2 times. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions."
+     "t": "Machinery reveals Coal, and Gunpowder reveals Niter. Gunpowder also unlocks the **Munitions Works** (200 Production, population 4). Each turn it turns **1 Niter and 1 Coal into 1 Munitions**, up to 2 times. You can start or buy a Munitions Works or a Chip Fab only if each resource it uses is coming in, or you have more than 10 of it free. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions."
     },
     {
      "k": "p",

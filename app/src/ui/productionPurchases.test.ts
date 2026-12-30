@@ -165,6 +165,42 @@ describe('purchase previews', () => {
     expect(late.builds.get(1)).toEqual(view.cities.find((c) => c.id === 1)!.detail!.producing ?? null);
   });
 
+  it('a Munitions Works or Chip Fab starts, and is bought, only with every input', () => {
+    const { client } = fixture();
+    const view = client.view(0);
+    view.economy.gold = 5000;
+    const works: ProductionItem = { kind: 'Building', building: 'MunitionsWorks' }, fab: ProductionItem = { kind: 'Building', building: 'ChipFab' };
+    const start = (item: ProductionItem): Order[] => [{ type: 'SetProductionQueue', city: 1, queue: [item] }];
+    const builds = (orders: Order[]) => pendingSpend(view, orders).effectiveProducing.get(1);
+    const buys = (item: ProductionItem) => pendingSpend(view, [{ type: 'BuyItem', city: 1, item }]).entries.length;
+    view.stockpiles = [stockRow('Niter', 10), stockRow('Coal', 0, { income: 1 })];
+    expect(builds(start(works))).not.toEqual(works);
+    expect(buys(works)).toBe(0);
+    view.stockpiles = [stockRow('Niter', 11), stockRow('Coal', 0, { income: 1 })];
+    expect(builds(start(works))).toEqual(works);
+    expect(buys(works)).toBe(1);
+    // Oil until Nuclear Fission.
+    const known = view.research.known.filter((t) => t !== 'NuclearFission');
+    view.research = { ...view.research, known };
+    view.stockpiles = [stockRow('Oil', 0), stockRow('Silicon', 11), stockRow('Machines', 11)];
+    expect(builds(start(fab))).not.toEqual(fab);
+    view.research = { ...view.research, known: [...known, 'NuclearFission'] };
+    expect(builds(start(fab))).toEqual(fab);
+  });
+
+  it('a purchase this turn can take the last input a new works needs', () => {
+    const { client } = fixture();
+    const view = client.view(0);
+    view.economy.gold = 5000;
+    view.rule_experiments = { ...view.rule_experiments, industry: true };
+    view.stockpiles = [stockRow('Machines', 20), stockRow('Silicon', 11), stockRow('Oil', 11)];
+    const city = view.cities.find((c) => c.id === 1)!;
+    const fab = { ...city.detail!.options[0]!, item: { kind: 'Building', building: 'ChipFab' } as ProductionItem, supply_need: null, supply_needs: undefined, resource_blocker: null };
+    const buyTank: Order[] = [{ type: 'BuyItem', city: 2, item: { kind: 'Unit', unit: 'Tank' } }];
+    expect(liveResourceBlocker(view, city, fab, pendingSpend(view, []))).toBeNull();
+    expect(liveResourceBlocker(view, city, fab, pendingSpend(view, buyTank))).toMatch(/^Needs more Machines: you have 10 free, and no more is coming in\./);
+  });
+
   it('walks a mixed queue by resolution phase, using each core view price and supply need', () => {
     const { client, unit } = fixture();
     const view = client.view(0);

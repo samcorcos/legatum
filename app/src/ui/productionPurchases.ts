@@ -8,8 +8,8 @@ import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, BuildingKind, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, StockpileView, SupplyKind, UnitKind, UnitView } from '../types';
 import { itemSupplyKinds, upgradeSupplyKinds } from '../resources';
-import { COST, freeStock, materialShortage } from '../stockpile';
-import { isIndustryMode } from '../industry';
+import { COST, freeStock, inputShortage, materialShortage, shortKind } from '../stockpile';
+import { isIndustryMode, worksInputs } from '../industry';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -174,6 +174,10 @@ interface Move { phase: number; at: number; kind: SupplyKind; held: number; asid
 const givenBack = (stock: Stock, back: readonly SupplyKind[]): Stock =>
   back.length ? stock.map((s) => (back.includes(s.kind) ? { ...s, set_aside: Math.max(0, (s.set_aside ?? 0) - COST) } : s)) : stock;
 
+/** Why `stock` can't start or buy `item`: a material it costs, or an input a new works lacks. */
+const itemShortage = (view: PlayerView, stock: Stock, item: ProductionItem | null): string | null =>
+  materialShortage(stock, itemSupplyKinds(view, item)) ?? inputShortage(stock, worksInputs(item, view.research?.known ?? []));
+
 /** One queued order this turn's Gold and materials pay for. */
 export interface SpendEntry { order: SpendOrder; index: number; gold: number; supplies: readonly SupplyKind[] }
 
@@ -253,7 +257,8 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   /** Pays for a purchase or an aircraft upgrade, unless the Gold or the materials left are short. `back`: what the build it finishes set aside. */
   const payLate = (order: Extract<SpendOrder, { type: 'BuyItem' | 'BuyTile' | 'UpgradeAircraft' }>, index: number, back: readonly SupplyKind[] = []) => {
     const entry: SpendEntry = { order, index, ...quoteLate(order, index) };
-    if (entry.gold > remaining || materialShortage(givenBack(stockAfter(), back), entry.supplies)) return;
+    const left = givenBack(stockAfter(), back);
+    if (entry.gold > remaining || (order.type === 'BuyItem' ? itemShortage(view, left, order.item) : materialShortage(left, entry.supplies))) return;
     remaining -= entry.gold;
     affordableSpend.add(index);
     entries.push(entry);
@@ -302,7 +307,7 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   const switchCityBuild = (cityId: number, nextItem: ProductionItem | null, at: number): boolean => {
     const prev = effectiveProducing.get(cityId) ?? null;
     if (sameItem(prev, nextItem)) return true;
-    if (materialShortage(givenBack(stockAfter(), itemSupplyKinds(view, prev)), itemSupplyKinds(view, nextItem))) return false;
+    if (itemShortage(view, givenBack(stockAfter(), itemSupplyKinds(view, prev)), nextItem)) return false;
     for (const kind of itemSupplyKinds(view, prev)) moves.push({ phase: 1, at, kind, held: 0, aside: -COST });
     for (const kind of itemSupplyKinds(view, nextItem)) moves.push({ phase: 1, at, kind, held: 0, aside: COST });
     effectiveProducing.set(cityId, nextItem);
@@ -343,7 +348,7 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     }
     const kinds = itemSupplyKinds(view, item);
     if (item.kind === 'Unit' && kinds.includes('Machines') && !runningFactories.has(c.id)) return false;
-    return !materialShortage(stockAfter((m) => m.phase === 0 || (m.phase === 1 && m.at <= at)), kinds);
+    return !itemShortage(view, stockAfter((m) => m.phase === 0 || (m.phase === 1 && m.at <= at)), item);
   };
   orders.forEach((o, i) => {
     if (rejected.has(i)) return;
@@ -451,17 +456,18 @@ export const siegeSupplyKinds = (view: Pick<PlayerView, 'industry' | 'rule_exper
  */
 function liveShortage(view: PlayerView, option: ProductionOption, pending: PendingSpend, base: string | null, credit: { start: ProductionItem | null; now: ProductionItem | null; own?: boolean }): string | null {
   // "Needs a working Factory" and other refusals about this city, not the stockpiles.
-  if (base && !base.startsWith(`Needs ${COST} `)) return base;
+  if (base && !shortKind(base)) return base;
   const kinds = option.supply_needs?.length ? option.supply_needs : itemSupplyKinds(view, option.item);
+  const inputs = worksInputs(option.item, view.research?.known ?? []);
   const start = itemSupplyKinds(view, credit.start), now = itemSupplyKinds(view, credit.now);
-  const given = (stock: Stock, back: readonly SupplyKind[], own: boolean) => stock.filter((s) => kinds.includes(s.kind)).map((s) => ({
+  const given = (stock: Stock, back: readonly SupplyKind[], own: boolean) => stock.filter((s) => kinds.includes(s.kind) || inputs.includes(s.kind)).map((s) => ({
     ...s,
-    held: s.held + (own ? COST : 0),
+    held: s.held + (own && kinds.includes(s.kind) ? COST : 0),
     set_aside: Math.max(0, (s.set_aside ?? 0) - (back.includes(s.kind) ? COST : 0)),
   }));
   const before = given(view.stockpiles ?? [], start, false), after = given(pending.stock, now, !!credit.own);
   if (after.every((s, i) => freeStock(s) === freeStock(before[i]!))) return base;
-  return materialShortage(after, kinds);
+  return materialShortage(after, kinds) ?? inputShortage(after, inputs);
 }
 
 /**

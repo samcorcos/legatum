@@ -1,6 +1,6 @@
 // Costs in materials, and the words for having too little (#4200).
 import { expect, it } from 'vitest';
-import { costText, freeStock, materialShortage, shortKind, shortageText } from './stockpile';
+import { costText, freeStock, inputShortage, materialShortage, shortKind, shortageText } from './stockpile';
 import { stockRow } from './test/stockFixture';
 
 it('writes a cost as 10 of each material', () => {
@@ -27,5 +27,16 @@ it('names the first material that is short', () => {
 it('reads the material out of a refusal', () => {
   expect(shortKind('Siege: needs 10 Iron: you have 4.')).toBe('Iron');
   expect(shortKind('Hamburg cannot start Musketman: Needs 10 Niter: you have 0.')).toBe('Niter');
+  expect(shortKind('Needs more Niter: you have 4 free, and no more is coming in.')).toBe('Niter');
   expect(shortKind('Needs a working Factory')).toBeNull();
+});
+
+it('new works need each input coming in, or more of it free than works leave alone', () => {
+  const niter = (held: number, over = {}) => inputShortage([stockRow('Niter', held, { hint: 'Trade for Niter.', ...over }), stockRow('Coal', 11)], ['Niter', 'Coal']);
+  expect(niter(10)).toBe('Needs more Niter: you have 10 free, and no more is coming in. Trade for Niter.');
+  expect(niter(11)).toBeNull();
+  expect(niter(0, { income: 1 })).toBeNull();
+  // What a build has set aside is not free.
+  expect(niter(14, { aside: 10 })).toMatch(/^Needs more Niter: you have 4 free/);
+  expect(inputShortage([stockRow('Niter', 0)], [])).toBeNull();
 });

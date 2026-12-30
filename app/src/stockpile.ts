@@ -31,6 +31,15 @@ export function materialShortage(stock: readonly StockpileView[], kinds: readonl
   return short ? shortageText(short) : null;
 }
 
-/** The material a refusal is short of: "Needs 10 Steel: you have 4…" gives Steel. Null for any other refusal. */
+/** Whether new works have an input: more of it free than works leave alone, or some coming in (core `stockpile::has_input`). */
+const hasInput = (s: StockpileView): boolean => freeStock(s) > KEPT || s.income.total > 0;
+
+/** The first of `inputs` that a new Munitions Works or Chip Fab would lack, in the core's words (`stockpile::input_text`), or null. */
+export function inputShortage(stock: readonly StockpileView[], inputs: readonly SupplyKind[]): string | null {
+  const short = stock.find((s) => inputs.includes(s.kind) && !hasInput(s));
+  return short ? `Needs more ${short.kind}: you have ${Math.max(0, freeStock(short))} free, and no more is coming in. ${short.hint}` : null;
+}
+
+/** The material a refusal is short of: "Needs 10 Steel: you have 4…" and "Needs more Steel: you have 4…" give Steel. Null for any other refusal. */
 export const shortKind = (reason: string): SupplyKind | null =>
-  (/\bneeds \d+ (\w+): you have/i.exec(reason)?.[1] as SupplyKind | undefined) ?? null;
+  (/\bneeds (?:\d+|more) (\w+): you have/i.exec(reason)?.[1] as SupplyKind | undefined) ?? null;
