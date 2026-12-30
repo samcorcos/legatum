@@ -1,3 +1,4 @@
+import { currentSave } from '../src/test/currentSave.mjs';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -45,7 +46,8 @@ export function readSaveFile(filename: string): string {
   const cached = saveCache.get(filename);
   if (cached !== undefined) return cached;
   const raw = readFileSync(fileURLToPath(new URL(filename, savesDir)));
-  const text = filename.endsWith('.gz') ? gunzipSync(raw).toString('utf8') : raw.toString('utf8');
+  const decoded = filename.endsWith('.gz') ? gunzipSync(raw).toString('utf8') : raw.toString('utf8');
+  const text = filename.includes('.current.') ? currentSave(decoded) : decoded;
   saveCache.set(filename, text);
   return text;
 }

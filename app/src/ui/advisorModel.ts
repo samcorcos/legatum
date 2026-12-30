@@ -591,8 +591,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'city') {
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || city.detail?.colony || skipped.includes(`city:${d.id}`)) continue;
-      // The turn button asks for the mission's world wonder, so the card does too while the tip that says it is resting.
-      const wonder = missionWonderTip(v, ctx.touch, ctx.selection, orders, city.id);
+      // Once the player chooses a wonder, let the plan point to its tile instead of asking them to choose again.
+      const wonder = !ctx.placingBuild && missionWonderTip(v, ctx.touch, ctx.selection, orders, city.id);
       if (wonder) {
         if (skipped.includes(`tip:${wonder.key}`)) continue;
         return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });

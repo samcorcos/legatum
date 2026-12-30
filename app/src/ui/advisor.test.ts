@@ -1,7 +1,8 @@
 import { withThe } from '../resources';
 import { describe, expect, it, vi } from 'vitest';
 import * as cityFire from '../cityFire';
-import { FixtureClient } from '../test/fixtureEngine';
+import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
+import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { neighbors, tileIndex } from '../hex';
 import type { Order, TechId } from '../types';
@@ -607,6 +608,20 @@ describe('one decision at a time', () => {
     const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam' } }, seen, []);
     expect(wrongWonder?.current).toBe(1);
     expect(view.turn).toBeGreaterThan(0);
+  });
+
+  it('rings the planned tile once the player chooses the wonder for a mission', () => {
+    const save = improvementCity({ techs: ['Masonry', 'IronWorking'] });
+    save.turn = 85;
+    beginWonder(save, 0);
+    const view = viewFromFixture(save, 0);
+    const city = view.cities.find((c) => c.detail)!;
+    const site = city.detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === 'MaribDam')!.item;
+    if (site.kind !== 'Wonder') throw new Error('Expected a wonder site');
+    const ctx: AdvisorContext = { view, orders: [], selection: { kind: 'city', id: city.id }, humans: 1, touch: false,
+      plan: [{ type: 'SetProduction', city: city.id, item: site }], placingBuild: { city: city.id, building: site.building } };
+    const advice = advisorSuggestion(ctx, ['welcome', 'report', 'howToWin', 'tileImprovements'], []);
+    expect(advice?.steps[advice.current]?.target).toEqual({ kind: 'tile', hex: site.tile });
   });
 
   it('sends a world wonder back to the tile that holds its progress, not the tile the plan picked', async () => {

@@ -1,5 +1,7 @@
 # Step 1c: End-to-End `OperationAllocation` Enforcement & Truthful Refusal Traces (2026-12-26)
 
+> `finish_for_score` and score-victory games (finding 3) were removed with Blitz on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The lesson still holds: enforce reservations after the last planner pass.
+
 ## Context (Refs #3236, PR #3280)
 
 Hard AI's resource and unit ownership previously split across ad-hoc per-pass reserves (`WinPlanMemory::byz_city_buy_reserve`, flat `80g` upgrade reserve, uncoordinated planner passes) and `decision_trace::reconcile` labeled any selected strategic `plan` as `"executed"` even when `begin_campaign` refused it or only an unrelated unit moved.

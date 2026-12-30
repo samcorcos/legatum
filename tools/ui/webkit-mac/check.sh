@@ -13,7 +13,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-runs=8; dist="$root/app/dist"; save="$root/crates/wasm/tests/fixtures/saves/p894-rects-t36.current.legatum"; out=""
+runs=8; dist="$root/app/dist"; default_save="$root/crates/wasm/tests/fixtures/saves/p894-rects-t36.current.legatum"; save=""; out=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --runs) runs="$2"; shift 2;;
@@ -25,6 +25,10 @@ while [ $# -gt 0 ]; do
 done
 [ -f "$dist/index.html" ] || { echo "no built app at $dist (build with: scripts/build-wasm.sh && (cd app && npm run build))" >&2; exit 2; }
 work="$(mktemp -d)"; out="${out:-$work/out}"; mkdir -p "$out"
+if [ -z "$save" ]; then
+  save="$work/current.legatum"
+  node -e 'process.stdout.write(require(process.argv[1]).currentSave(require("node:fs").readFileSync(process.argv[2], "utf8")))' "$root/app/src/test/currentSave.mjs" "$default_save" > "$save"
+fi
 swiftc -O "$here/wk.swift" -o "$work/wk"
 port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"
 (cd "$dist" && exec python3 -m http.server "$port" --bind 127.0.0.1 >/dev/null 2>&1) &

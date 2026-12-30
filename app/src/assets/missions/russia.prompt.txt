@@ -8,18 +8,43 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 | russia-1-2 | Win the fur trade | existing | Novgorod’s market |
 | russia-2-1 | Plant a fort in Siberia | existing | Ostrog |
 | russia-2-2 | Take Kazan by river | existing | Down the Volga |
-| russia-3-1 | Win back Moscow | none yet: the game shows the people’s seal |  |
+| russia-3-1 | Win back Moscow | new (#4190) |  |
 | russia-3-2 | Arm the runaways | existing | Cossack host |
 | russia-4-1 | Raise a city on a marsh | existing | Hare Island |
 | russia-4-2 | Outlast Napoleon | existing | The camp at Tarutino |
 | russia-5-1 | Cross Siberia by rail | existing | Trans-Siberian Railway |
-| russia-5-2 | Lay rails to the oasis | none yet: the game shows the people’s seal |  |
+| russia-5-2 | Lay rails to the oasis | new (#4190) |  |
 | russia-6-1 | Hold the ruined city | existing |  |
-| russia-6-2 | Bring the banners home | none yet: the game shows the people’s seal |  |
+| russia-6-2 | Bring the banners home | new (#4190) |  |
 | russia-7-1 | Build a city of science | existing | Akademgorodok |
 | russia-7-2 | Put a man in orbit | existing |  |
-| russia-8-1 | Break ice to the Pole | none yet: the game shows the people’s seal |  |
+| russia-8-1 | Break ice to the Pole | new (#4190) |  |
 | russia-8-2 | Shake hands in orbit | existing |  |
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### russia-3-1: Win back Moscow
+Nizhny Novgorod, Muscovy, late autumn 1611. A small group of townspeople seen over their shoulders, dressed in long russet and dark olive belted caftans with low fur caps and plain linen kerchiefs, gather round a rough plank table in an open loggia. One man sets down a silver cup while another offers a silver necklace. The centre of the composition is an illuminated collection of silver cups, chains, bracelets and a small scattering of tiny irregular oval silver wire kopecks like slivers of rice glinting on the table. Absolutely no large round coins. Beyond, distant brick kremlin wall above the Volga. Quiet resolve, no soldiers.
+
+### russia-5-2: Lay rails to the oasis
+Transcaspian railway across the sandy steppe towards a distant low mud-brick fort at the foot of the Kopet Dag, 1880. A single completed railway line, exactly two parallel steel rails on regularly spaced wooden sleepers, runs straight from the broad foreground to a vanishing point directly below the fort in the exact centre of the horizon. Three tiny distant workers in white linen blouses and forage caps stand beside a pile of spare sleepers well to the right of the line. No trains, no cross rails, no fighting. Hot pale dusty noon, empty desert.
+
+Edit of the 768×512 painting, without the shared suffix:
+End the two rails abruptly halfway up the picture, with a large expanse of untouched flat sand between their open ends and the distant fort. Move the three white-shirted workers to the railhead, two bending to place a timber sleeper directly ahead of the track. Preserve the straight foreground rails, sleepers, distant fort, mountains and light unchanged. No cross rail, no flags, no lettering. Keep 3:2.
+
+### russia-6-2: Bring the banners home
+June 1945, rain on Red Square in Moscow, solemn and muted. Viewed from behind, three Soviet infantrymen in olive belted 1945 tunics, tall boots, peaked service caps and gloves bow their heads and lower long wooden trophy poles diagonally to the ground. Heavy plain dark crimson unmarked ceremonial cloth drapes in loose deep folds from each pole and trails in heaps on wet cobblestones in the foreground. All cloth is down on the pavement, nothing unfurled, absolutely no flags or insignia. Side of a stepped red granite reviewing platform on right. Brick Kremlin wall, grey rain, reflections. No celebration.
+
+Edit of the 768×512 painting, without the shared suffix:
+Remove the distant twin-spired museum at the far left and all buildings to the left of the clock tower. Replace only those buildings with misty grey rain. Preserve the clock tower, the wall, the steps, the soldiers, the lowered cloth and everything else unchanged. No text, flags or symbols. Keep 3:2.
+
+### russia-8-1: Break ice to the Pole
+High three-quarter view from just ahead of the bow of the original 1977 Soviet nuclear icebreaker Arktika near the North Pole, a solitary ship pushing towards lower left through huge fractured slabs of pale blue sea ice. Distinctive broad curved black hull with thin red waterline, boxy stepped vermilion red superstructure continuous amidships with wide forward bridge and two tall black radar masts on red towers, orange lifeboats amidships and flat helicopter deck aft. Clear clean sky, NO smoke or exhaust, no flags, no lettering. Ship centred occupying 65 percent width with ample space around. Trail of dark open water behind winds to a flat horizon in luminous low sunlight. No mountains, land or humans.
 
 ## OpenAI paintings for #3522
 

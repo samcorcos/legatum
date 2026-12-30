@@ -91,6 +91,17 @@ pub fn state_to_value(state: &GameState) -> Value {
     v
 }
 
+/// Expand the top-level marker in a repository fixture only. Never called by player loaders.
+pub fn fixture_state(json: &str) -> Result<String, String> {
+    check_json_size(json)?;
+    let mut value: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    if value["save_version"] != "current" {
+        return Err("expected a current fixture".into());
+    }
+    value["save_version"] = Value::from(legatum_core::RULES_VERSION);
+    Ok(value.to_string())
+}
+
 pub fn parse_state(json: &str) -> Result<GameState, String> {
     parse_state_with_version(json, true)
 }
@@ -239,9 +250,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-203 saved state as a current (rules-204) one, for analysis that starts from
+/// Read a saved state from rules 49 through the current version, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 203) or a bare state line with no `save_version` (`audit_states` output; a
+/// or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -717,7 +728,7 @@ mod tests {
         // Rules 203: Provinces (Beta, #4107) replaces Provinces & Outposts; the old beta's city fields are ignored on load.
         // Rules 204: Campaigns (Beta), with private rosters omitted when empty (#4171).
         // Rules 205: new mission trees, so `mission_edition` is 3 (#4022). New fields are omitted when empty.
-        assert_eq!(legatum_core::RULES_VERSION, 205);
+        // Later changes are recorded in crates/core/rules-changes/.
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -764,6 +775,12 @@ mod tests {
         let upgraded = upgrade_from_49(&old.to_string()).unwrap();
         assert_eq!(upgraded, state);
         assert!(upgraded.units.values().all(|u| u.name.is_none()));
+        for unsupported in [48, legatum_core::RULES_VERSION + 1] {
+            old["save_version"] = Value::from(unsupported);
+            assert!(upgrade_from_49(&old.to_string()).is_err());
+        }
+        old["save_version"] = Value::from("current");
+        assert!(parse_state(&old.to_string()).is_err());
     }
 
     #[test]
