@@ -277,3 +277,33 @@ it('keeps the resource aside through the fall and times the word to the dying un
   draw(paper({ fillText }), input);
   expect(fillText.mock.calls.some(([text]) => text === 'Destroyed')).toBe(true);
 });
+
+it('holds the loss still as the winner and its damage number cross onto that hex', () => {
+  const { input, at } = shotScene(true);
+  const win = { ...input.fx!.plan.deaths[0].unit, id: 8, owner: 0 };
+  input.view.units = [win];
+  input.modeledUnits = new Map();
+  input.cues = [
+    { unit: 7, fallen: { type: 'UnitDestroyed', unit: 7, owner: 1, unit_kind: 'Archer', at: A }, text: 'Destroyed', tone: 'good', hex: A, alpha: 1, rise: 0 },
+    { unit: 8, text: '−25', tone: 'bad', hex: B, alpha: 1, rise: 0 },
+  ];
+  const sample = (share: number) => {
+    input.fx!.t = input.fx!.plan.deaths[0].t + share * CUE_MIN_MS;
+    if (share === 1) input.ghosts = [];
+    const from = hexToPixel(B, HEX_SIZE), pos = { x: from.x + share * (at.x - from.x), y: at.y };
+    input.unitPos.set(8, pos);
+    const fillText = vi.fn();
+    draw(paper({ fillText, measureText: (s: string) => ({ width: s.length * 10 }) }), input);
+    const number = fillText.mock.calls.find(([text]) => text === '−25')!;
+    const front = pieceSpot(input.cam, W, H, pos, 40).front;
+    return { loss: fillText.mock.calls.find(([text]) => text === 'Destroyed'), dx: number[1] - front.x, dy: number[2] - front.y };
+  };
+  const first = sample(0);
+  expect(first.loss).toBeDefined();
+  for (const share of [0.25, 0.5, 0.75, 1]) {
+    const next = sample(share);
+    expect(next.loss).toEqual(first.loss);
+    expect(next.dx).toBeCloseTo(first.dx);
+    expect(next.dy).toBeCloseTo(first.dy);
+  }
+});

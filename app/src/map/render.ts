@@ -930,7 +930,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     : view;
   // Reserve the place where each unit falls. Following its march would move every marker it passes.
   const resourceCovers = pieces.map((p) => p.rect);
-  const losses = new Map<number, { front: Point; rect: Rect; alpha: number }>();
+  const losses = new Map<number, { front: Point; rect: Rect; badge: Rect; alpha: number }>();
   if (table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn) {
     for (const death of fxNow.plan.deaths) {
       const u = death.unit, faction = factionOf.get(u.owner);
@@ -939,7 +939,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const flag = badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u));
       const rect = pieceRect(spot, flag, z);
       if (!far && inp.ghosts?.some((g) => g.unit.id === u.id)) resourceCovers.push(rect);
-      losses.set(u.id, { front: spot.front, rect, alpha: lossAlpha(fxNow.t - death.t) });
+      losses.set(u.id, { front: spot.front, rect, badge: flag, alpha: lossAlpha(fxNow.t - death.t) });
     }
   }
   const medallions: Rect[] | undefined = table && inp.cues?.length ? [] : undefined;
@@ -1251,7 +1251,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const drawnUnits: DrawnUnitBox[] = [];
   // Where each token stands (a lunge aside), for the damage figures that go with it.
   const unitStands = new Map<number, Point>();
-  const tableUnits = new Map<number, { front: Point; rect: Rect }>();
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
   // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
@@ -1304,7 +1303,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const flag = badgeRect(badge, r, u, faction, mine, !!leftMark(view, u));
         const rect = far ? flag : pieceRect(spot, flag, z);
         if (!far) drawnUnits.push({ id: u.id, pos: u.pos, rect });
-        if (inp.cues?.length) tableUnits.set(u.id, { front: far ? { x: badge.x, y: flag.y + flag.h } : front, rect });
+        if (inp.cues?.length) unitStands.set(u.id, far ? { x: badge.x, y: flag.y + flag.h } : front);
       }
       const tile = tileIndex(u.pos, W, H);
       unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, front.y - S2(u.pos).y + 4));
@@ -1447,14 +1446,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   wonderPillsOverUnits();
 
   // Units that fell this turn stand (from the view before the turn) until their blow lands, then sink and fade.
-  const ghostBadges: Rect[] = [];
   for (const g of inp.ghosts ?? []) {
     let { x, y } = worldToScreen(cam, w, h, g.x, g.y);
     if (x < -60 || x > w + 60 || y < -60 || y > h + 60 || g.alpha <= 0) continue;
     if (table) {
       // Its body falls in 3D, and its badge fades with it.
       const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceHeight(view, g.unit, faction, solid?.home));
-      if (inp.cues?.length) ghostBadges.push(badgeRect(badge, badgeRadius(hexPx), g.unit, faction, false, false));
       ctx.save();
       ctx.globalAlpha = g.alpha;
       drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);
@@ -1674,9 +1671,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const spots = spreadCues(figures, cueSize, bannerCovers);
   const figureBoxes = figures.map((f, i) => cueBox(f.text, cueSize, spots[i]));
   if (table && cues.length) {
-    const covers = [...bannerCovers, ...ghostBadges, ...unitHits.map((u) => u.rect), ...(inp.lensAvoid ?? []),
-      ...figureBoxes];
-    const bodies = [...(medallions ?? []), ...Array.from(tableUnits.values(), (u) => u.rect), ...Array.from(losses.values(), (l) => l.rect)];
+    // Choose sides with everyone at rest. A charge or a fading badge must not move a neighbour's word.
+    const resting = far ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm) : pieces;
+    const all = [...resting, ...losses.values()];
+    const covers = [...bannerCovers, ...all.map((p) => p.badge), ...(inp.lensAvoid ?? []), ...figureBoxes];
+    const bodies = [...(medallions ?? []), ...all.map((p) => p.rect)];
     ctx.save();
     ctx.font = `700 ${cueSize}px ${FONTS[look].sans}`;
     // A survivor keeps the space by its base while a loss beside it fades.
@@ -1685,10 +1684,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const lost = losses.get(c.unit);
       if (c.fallen && !lost && !inp.reducedMotion) continue;
       const alpha = lost?.alpha ?? c.alpha;
-      const unit = lost ?? tableUnits.get(c.unit), front = unit?.front ?? S2(c.hex);
-      const rect = unit?.rect ?? { ...front, w: 0, h: 0 };
+      const rest = resting.find((p) => p.id === c.unit), here = S2(c.hex);
+      const rect = lost?.rect ?? (far ? rest?.badge : rest?.rect) ?? { ...here, w: 0, h: 0 };
+      const end = rest ? S2(rest.pos) : here;
+      const front = lost?.front ?? { x: end.x, y: rect.y + rect.h };
+      const travel = { x: here.x - end.x, y: here.y - end.y };
       const width = ctx.measureText(c.text).width + (c.fallen ? cueSize + 4 : 0);
-      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers, bodies, !!c.fallen);
+      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers, bodies, !!c.fallen, travel, unitStands.get(c.unit));
       if (!at) continue;
       const spot = { x: at.x, y: at.y, down: true, under: at.y };
       covers.push(at.box);
@@ -1841,7 +1843,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     let tx = p.x;
     if (c.fallen) {
       // The winner may now stand on this hex. Keep the fallen unit's own colour and symbol with the word.
-      const { owner, unit_kind } = c.fallen, cloth = mapPlayerColor(owner);
+      const { owner, unit_kind } = c.fallen, cloth = isBarbarian(owner) ? S.barb.ink : mapPlayerColor(owner);
       const icon = tintedIcon(unitIconName(unit_kind, factionOf.get(owner)), symbolInk(cloth), (cueSize - 3) * dpr);
       const x = p.x - ctx.measureText(c.text).width / 2 - 2;
       ctx.beginPath();

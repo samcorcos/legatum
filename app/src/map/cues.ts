@@ -91,9 +91,11 @@ type Box = { x: number; y: number; w: number; h: number };
  * Other figures sit just below their base. Keep clear of banners first, then of bodies and resources.
  * If a ring of units leaves no clear spot, take the least covered one. */
 export function tableCueSpot(front: { x: number; y: number }, piece: Box, width: number, size: number, w: number, h: number,
-  banners: readonly Box[], bodies: readonly Box[] = [], loss = false) {
-  if (front.x < 0 || front.x > w || front.y < 0 || piece.y > h) return;
+  banners: readonly Box[], bodies: readonly Box[] = [], loss = false, travel = { x: 0, y: 0 }, now = front) {
+  if (now.x < 0 || now.x > w || now.y < 0 || now.y - piece.h > h) return;
   const half = width / 2 + 3, high = size / 2 + 3;
+  const fitX = (x: number) => Math.max(half, Math.min(w - half, x));
+  const fitY = (y: number) => Math.max(high, Math.min(h - high, y));
   const x = front.x, y = front.y + high + 2;
   const beside = front.y - high;
   const overlap = (at: Box, boxes: readonly Box[]) => boxes.reduce((area, b) => area +
@@ -101,11 +103,13 @@ export function tableCueSpot(front: { x: number; y: number }, piece: Box, width:
     Math.max(0, Math.min(at.y + at.h, b.y + b.h) - Math.max(at.y, b.y)), 0);
   let best: { x: number; y: number; box: Box } | undefined, blocked = Infinity, least = Infinity;
   const tryAt = (cx: number, cy: number) => {
-    const x = Math.max(half, Math.min(w - half, cx)), y = Math.max(high, Math.min(h - high, cy));
-    const box = { x: x - half, y: y - high, w: half * 2, h: high * 2 };
+    const x = fitX(cx), y = fitY(cy);
+    // Reserve the entire line a winner's number travels, so another label never has to jump aside.
+    const box = { x: x - half + Math.min(0, travel.x), y: y - high + Math.min(0, travel.y),
+      w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y) };
     const ink = overlap(box, banners), score = ink + overlap(box, bodies);
     if (ink < blocked || ink === blocked && score < least) {
-      best = { x, y, box };
+      best = { x: fitX(x + now.x - front.x), y: fitY(y + now.y - front.y), box };
       blocked = ink;
       least = score;
     }
