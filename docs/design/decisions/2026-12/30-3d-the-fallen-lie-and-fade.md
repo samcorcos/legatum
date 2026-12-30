@@ -27,6 +27,7 @@ The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/sr
   If another order follows sooner, or he is killed there, he hurries.
   A winner who moved in the same fight before he struck still has the older times, 600 to 1,200 ms (#4338).
   At first he took one step in 262 ms. Three blind judges saw him slide in without a step.
+  Later the same day a winner on foot or mounted got new times: he sets off at 982 and turns back as he walks in (`30-3d-a-winner-turns-as-he-arrives.md`).
 - **No turn is longer.** Playback already ran 1.8 s past the last death. The next fight of a queue starts as before, 0.90 s after a fatal melee blow and as
   little as 0.35 s in a turn of nine fights, so there a body may still lie as the next fight begins.
 - The 2D map, and a turn that began on it, keep their times.

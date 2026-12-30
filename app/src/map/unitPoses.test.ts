@@ -262,7 +262,7 @@ function duel(rounds = 1): CombatPlan {
   const step = { t0, t1: t0 + ms * 0.94, path: [pt(33), pt(34)], from: pt(33), to: pt(34) };
   const on = { t0: t0 + ms, t1: t0 + ms * 1.94, path: [pt(34), pt(35)], from: pt(34), to: pt(35) };
   const fallen = unit(2, 'Spearman', 1, 34);
-  return { ...plan(), shots: [], clashes: [{ ...plan().clashes[0]!, lunge: false }], deaths: [{ unit: fallen, t: 1700, seed: 1, atContact: pace.solid ? true : undefined }],
+  return { ...plan(), shots: [], clashes: [{ ...plan().clashes[0]!, lunge: false, ...(pace.solid && { walksIn: true as const }) }], deaths: [{ unit: fallen, t: 1700, seed: 1, atContact: pace.solid ? true : undefined }],
     ghosts: new Map([[2, fallen]]), moves: new Map([[1, rounds > 1 ? [step, on] : [step]]]) };
 }
 const killed = (tile: number) => (v: RenderInput['view']) => { v.units = v.units.filter(u => u.id !== 2); v.units[0] = unit(1, 'Spearman', 0, tile); };
@@ -271,7 +271,7 @@ atEveryPace('never brings a movement back, or turns anyone twice, from the first
   // Every phase the refreshes can fall on, at 60 and at 120 a second.
   for (const [ms, first] of [0, 4, 8, 12, 16].flatMap(d => [[1000 / 60, d], [1000 / 120, d]] as const)) {
     const f = frame(duel(), 0, killed(34)), p = player(), seen = new Map<number, string[]>();
-    for (let t = 1000 + first; t < 3200; t += ms) for (const [id, row] of p.show(f.at(t), ms)) {
+    for (let t = 1000 + first; t < 3450; t += ms) for (const [id, row] of p.show(f.at(t), ms)) {
       if (id > 2) continue;
       const side = row.clip === REST ? '' : row.facing.toFixed(2), last = seen.get(id) ?? [], now = `${row.clip} ${side}`;
       if (last.at(-1) !== now) seen.set(id, [...last, now]);
@@ -984,7 +984,7 @@ it('has a winning machine turned back by the end of the replay, without sliding 
   for (const drives of [false, true]) for (const over of [410, 660]) for (const to of AROUND) {
     const fallen = unit(2, 'Spearman', 1, to), won = duel();
     const make = (total: number) => drives ? drive('Tank', to, [1700 + 730, 1700 + 1438], total) : drive('Tank', to, [won.moves.get(1)![0]!.t0, won.moves.get(1)![0]!.t1], total,
-      { clashes: [{ ...won.clashes[0]!, from: pt(37), to: pt(to) }], deaths: [{ ...won.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]) });
+      { clashes: [{ ...won.clashes[0]!, walksIn: undefined, from: pt(37), to: pt(to) }], deaths: [{ ...won.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]) });
     let ends = 2400;
     while (Math.hypot(one(make(9000).at(ends), 1)!.x - pt(to).x, one(make(9000).at(ends), 1)!.y - pt(to).y) > 0.01) ends += 10;
     expect(ends - 1700).toBeGreaterThan(1100);
@@ -1035,7 +1035,7 @@ it('stands a winner at rest when the replay runs out between two frames, and tur
   for (const to of AROUND) {
     const fallen = unit(2, 'Spearman', 1, to), won = duel(), total = 3560;
     const f = drive('Tank', to, [won.moves.get(1)![0]!.t0, won.moves.get(1)![0]!.t1], total,
-      { clashes: [{ ...won.clashes[0]!, from: pt(37), to: pt(to) }], deaths: [{ ...won.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]) });
+      { clashes: [{ ...won.clashes[0]!, walksIn: undefined, from: pt(37), to: pt(to) }], deaths: [{ ...won.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]) });
     const after = quiet(v => { v.units = [unit(1, 'Tank', 0, to)]; });
     for (let from = 2700; from < total; from += 30) for (const rate of [1, 4]) {
       const start = () => { const run = player(); let row: Row; for (let t = 1400; t <= from; t += 10) row = run.show(f.at(t), 10 / rate).get(1)!; return { run, row: row! }; };
@@ -1540,40 +1540,43 @@ it('holds a lethal thrust, recovers as the Cuirassier falls, then walks in as th
   expect(row(0).progress).toBe(Math.fround(0.35));
   expect(row(60).progress).toBe(row(0).progress);
   expect(row(250).progress).toBeCloseTo(0.48);
-  for (let dt = 0; dt < 938; dt += 5) {
+  for (let dt = 0; dt < 982; dt += 5) {
     const winner = row(dt);
     expect(winner.clip).toBe(STRIKE);
     expect(row(dt, 2).x - winner.x).toBeGreaterThan(10.836 + 15.624);
     if (dt > 60) expect(winner.progress).toBeGreaterThan(row(dt - 5).progress);
   }
-  expect(row(937).progress).toBeCloseTo(1, 2);
-  expect(row(938, 2).fade).toBeGreaterThan(0.75);
-  // Two steps over the last half hex.
-  for (const dt of [938, 1000, 1188, 1300, 1438]) {
+  expect(row(981.9).progress).toBeCloseTo(1, 2);
+  expect(row(982, 2).fade).toBeGreaterThanOrEqual(0.9);
+  // Two steps over the last half hex, and one more where he stands, as he turns.
+  for (const dt of [982, 1050, 1210, 1300, 1438]) {
     const step = row(dt);
-    expect([step.clip, step.total]).toEqual([WALK, 2]);
-    expect(step.progress).toBeCloseTo(2 * (dt - 938) / 500, 5);
+    expect([step.clip, step.total]).toEqual([WALK, 3]);
+    expect(step.progress).toBeCloseTo(2 * (dt - 982) / 456, 5);
   }
   expect(pt(34).x - row(1300).x).toBeGreaterThan(1);
   expect(row(1438).x).toBeCloseTo(pt(34).x, 4);
   expect(1700 + 1438).toBeLessThan(p.total);
 });
 
-it('gives only a man on foot two steps over the last half hex, and one if he has to hurry', () => {
+it('gives only a man on foot two steps over the last half hex, half as many again as he turns, and one if he has to hurry', () => {
   const steps = (kind: string, tune: (p: CombatPlan) => void = () => {}, faction = 'Switzerland', terrain = 'Grassland') => {
     const p = duel();
+    // The planner leaves out who fires and who is on the water.
+    if (['Tank', 'HunterKiller'].includes(kind) || terrain !== 'Grassland') p.clashes[0]!.walksIn = undefined;
     tune(p);
     const f = frame(p, 0, v => {
       killed(34)(v); v.units[0] = unit(1, kind, 0, 34); v.players[0]!.faction = faction as never;
       if (terrain !== 'Grassland') v.tiles.forEach(t => { t.terrain = terrain as never; });
     });
-    const row = one(f.at(1700 + 940), 1)!;
+    const row = one(f.at(1700 + 1020), 1)!;
     expect(row.clip).toBe(WALK);
     return row.total;
   };
-  for (const kind of ['Spearman', 'Pikeman', 'Musketman', 'Infantry']) expect(steps(kind), kind).toBe(2);
-  for (const kind of ['Horseman', 'Cuirassier', 'Cavalry', 'Tank', 'HunterKiller']) expect(steps(kind), kind).toBe(1);
-  expect(steps('Knight', undefined, 'India')).toBe(1);
+  for (const kind of ['Spearman', 'Pikeman', 'Musketman', 'Infantry']) expect(steps(kind), kind).toBe(3);
+  for (const kind of ['Horseman', 'Cuirassier', 'Cavalry']) expect(steps(kind), kind).toBe(1.5);
+  for (const kind of ['Tank', 'HunterKiller']) expect(steps(kind), kind).toBe(1);
+  expect(steps('Knight', undefined, 'India')).toBe(1.5);
   expect(steps('Spearman', undefined, 'Switzerland', 'Ocean')).toBe(1);
   const path = [pt(34), pt(35)], next = 1700 + 1250;
   expect(steps('Spearman', p => p.moves.get(1)!.push({ t0: next, t1: next + 470, path, from: path[0]!, to: path[1]! }))).toBe(1);
@@ -1646,14 +1649,14 @@ it('walks a winner in the same way when he falls later in the turn, and brings h
       const f = frame(p, 0, v => { killed(34)(v); v.units[0] = winner; v.units = v.units.filter(u => u.id !== 9 && (dies === undefined || u.id !== 1)).concat(unit(9, 'Spearman', 1, 35)); });
       return (dt: number) => one(f.at(1700 + dt), 1)!;
     };
-    const lives = drawn(), late = drawn(1500), soon = drawn(1000);
+    const lives = drawn(), late = drawn(2200), soon = drawn(1000);
     // Until the blow is on its way he does what a survivor does.
     for (let dt = 0; dt < 1250; dt += 25) {
       const [a, b] = [late(dt), lives(dt)];
       expect(a.x, `${kind} ${dt}`).toBeCloseTo(b.x, 3);
-      expect([a.clip, a.progress, a.total]).toEqual([b.clip, b.progress, b.total]);
+      expect([a.clip, a.progress]).toEqual([b.clip, b.progress]);
     }
-    expect(pt(34).x - late(1188).rest.x).toBeCloseTo(far / 4, 1);
+    expect(pt(34).x - late(1210).rest.x).toBeCloseTo(far / 4, 1);
     expect(late(1438).rest.x).toBeCloseTo(pt(34).x, 2);
     // With less time he stays at the edge as long, and hurries.
     expect(pt(34).x - soon(760).rest.x).toBeGreaterThan(far * 0.49);
@@ -1673,15 +1676,177 @@ it('keeps the times of a turn from the 2D map for a winner who falls later', () 
   for (const dt of [550, 600]) expect(one(f.at(1700 + dt), 1)!.clip, `${dt}`).toBe(WALK);
 });
 
+/** A 3D melee winner of this kind, who goes on as `more` says. The replay ends 1860 ms after the blow, as it does in a turn with one kill. */
+function victory(kind: string, more: (p: CombatPlan) => void = () => {}, faction = 'Switzerland') {
+  const p = { ...duel(), total: 1700 + 1860 }, mounted = ['Horseman', 'Cataphract', 'Knight', 'Cuirassier', 'Cavalry'].includes(kind);
+  p.clashes[0]!.mounted = mounted;
+  if (['Tank', 'MechanisedInfantry'].includes(kind)) p.clashes[0]!.walksIn = undefined;
+  more(p);
+  return Object.assign(frame(p, 0, v => { killed(34)(v); v.units[0] = unit(1, kind, 0, 34); v.players[0]!.faction = faction as never; }), { mounted });
+}
+
+it('turns a winner back as he arrives, stepping until he has turned, and brings him there when it always did', () => {
+  for (const kind of ['Spearman', 'Pikeman', 'Musketman', 'TrenchInfantry', 'Horseman', 'Knight', 'Cuirassier', 'Cavalry']) {
+    const f = victory(kind), run = player(), begins = f.mounted ? 1238 : 1188;
+    let was: Row | undefined;
+    for (let dt = -400; dt <= 1860; dt += 10) {
+      const row = run.show(f.at(1700 + dt), 10).get(1)!, name = `${kind} ${dt}`;
+      if (dt >= 0) expect(row.clip, name).toBe(dt < 982 ? STRIKE : dt < 1690 ? WALK : REST);
+      if (dt >= 0 && dt <= 982) expect(pt(34).x - row.x, name).toBeGreaterThan((pt(34).x - pt(33).x) * 0.49);
+      if (dt === 1430) expect(pt(34).x - row.x, name).toBeGreaterThan(0.01);
+      if (dt >= 1440) expect(row.x, name).toBeCloseTo(pt(34).x, 4);
+      if (dt >= 0 && dt <= begins) expect(row.turned, name).toBe(1);
+      if (dt > begins + 10 && dt < begins + 420) { expect(row.turned, name).toBeLessThan(1); expect(row.turned, name).toBeGreaterThan(0); }
+      if (dt >= begins + 420) expect(row.turned, name).toBe(0);
+      // He turns one way, and evenly.
+      if (was && dt > 0) { expect(row.turned, name).toBeLessThanOrEqual(was.turned); expect(was.turned - row.turned, name).toBeLessThan(1.5 * 10 / 415); }
+      // No step is cut off or taken back.
+      if (was?.clip === WALK && row.clip === WALK) expect(row.progress - was.progress, name).toBeCloseTo((dt <= 1438 ? 10 / 456 : 10 / 504) * (f.mounted ? 1 : 2), 1);
+      if (was?.clip === WALK && row.clip === REST) expect(was.progress / was.total, name).toBeGreaterThan(0.97);
+      was = row;
+    }
+  }
+});
+
+it('turns a winner toward whoever he strikes or is struck by after he has turned back', () => {
+  const blow = { ...plan().clashes[0]!, lunge: true }, west = Math.PI / 2;
+  for (const kind of ['Spearman', 'Cuirassier']) for (const strikes of [true, false]) for (const ms of [10, 1000 / 60, 133]) {
+    const lands = 2150, name = `${kind} ${strikes ? 'strikes' : 'is struck'}, ${ms}`;
+    const f = victory(kind, p => {
+      p.clashes.push(strikes ? { ...blow, attacker: 1, defender: null, from: pt(34), to: pt(33), t: 1700 + lands } : { ...blow, attacker: 9, defender: 1, from: pt(33), to: pt(34), t: 1700 + lands });
+      p.total += 2200;
+    }), run = player();
+    let faced = 0, before = 1, last = 1;
+    for (let dt = 0; dt < 4000; dt += ms) {
+      const row = run.show(f.at(1700 + dt), ms).get(1)!;
+      if (dt > 1700 && dt < 1750) before = row.turned;
+      if (dt >= lands + (strikes ? 0 : 60) && dt < lands + 200) { faced++; expect(row.turned, `${name} ${dt}`).toBe(1); expect(row.facing, `${name} ${dt}`).toBeCloseTo(west, 2); }
+      last = row.turned;
+    }
+    expect(faced, name).toBeGreaterThan(0);
+    if (ms < 20) expect(before, name).toBe(0);
+    expect(last, name).toBe(0);
+  }
+});
+
+/** A 3D melee win from 33 to 34 as the planner lays it out, with these tiles under water. */
+function won(kind: string, wet: readonly number[]) {
+  const sea = (v: RenderInput['view']) => { Object.assign(v, { team: 0, aircraft: [] }); v.players.forEach((p, i) => { p.team = i; }); for (const tile of wet) v.tiles[tile]!.terrain = 'Coast'; };
+  const was = frame(plan(), 0, v => { sea(v); v.units = [unit(1, kind, 0, 33), unit(2, 'Spearman', 1, 34)]; }).view, now = (v: RenderInput['view']) => { sea(v); v.units = [unit(1, kind, 0, 34)]; };
+  const strength = { total: 20, parts: [] };
+  const events = [
+    { type: 'Battle', attacker: 1, attacker_owner: 0, defender: { kind: 'Unit', unit: 2, owner: 1, unit_kind: 'Spearman' }, at: hex(34), attacker_at: hex(33), attacker_strength: strength, defender_strength: strength,
+      damage_to_attacker: 0, damage_to_defender: 100, attacker_roll: 0, defender_roll: 0, attacker_hp_after: 100, defender_hp_after: 0, ranged: false, meeting: false },
+    { type: 'UnitDestroyed', unit: 2, owner: 1, unit_kind: 'Spearman', at: hex(34) },
+    { type: 'UnitMoved', unit: 1, owner: 0, from: hex(33), to: hex(34) },
+  ] as unknown as Event[];
+  const p = buildCombatPlan(events, was, frame(plan(), 0, now).view, { pace: SOLID_PACE, queue: true })!;
+  return { p, now };
+}
+
+it('leaves a winner on the water his own times, as the turn is planned', () => {
+  for (const kind of ['Spearman', 'Cuirassier']) for (const wet of [[], [33, 34], [34], [33]]) {
+    const { p, now } = won(kind, wet), blow = p.clashes[0]!.t, f = frame(p, 0, now), run = player();
+    for (let dt = 0; dt <= 1700; dt += 5) {
+      const row = run.show(f.at(blow + dt), 5).get(1)!, name = `${kind} on ${wet} ${dt}`;
+      if (!wet.length) { expect(row.clip, name).toBe(dt < 982 ? STRIKE : dt < 1690 ? WALK : REST); continue; }
+      expect(row.clip, name).toBe(dt < 938 ? STRIKE : dt < 1438 ? WALK : REST);
+      if (dt >= 250 && dt < 938) expect(row.progress, name).toBeCloseTo(0.48 + 0.52 * (dt - 250) / 688, 3);
+      if (dt < 1438) expect(row.turned, name).toBe(1);
+    }
+  }
+});
+
+it('leaves a winner with something else to do soon the times he had', () => {
+  const path = [pt(34), pt(35)], blow = { ...plan().clashes[0]!, lunge: true };
+  for (const kind of ['Spearman', 'Cuirassier']) for (const at of [1250, 1300, 1438, 1600, 1680]) for (const [what, more] of [
+    ['marches', (p: CombatPlan) => { p.moves.get(1)!.push({ t0: 1700 + at, t1: 1700 + at + 470, path, from: path[0]!, to: path[1]! }); }],
+    ['is struck', (p: CombatPlan) => { p.clashes.push({ ...blow, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + at }); }],
+  ] as const) {
+    const f = victory(kind, p => { more(p); p.total += 2000; }), drawn = (dt: number) => one(f.at(1700 + dt), 1)!, name = `${kind} ${what} at ${at}`;
+    expect([drawn(930).clip, drawn(945).clip], name).toEqual([STRIKE, WALK]);
+    expect(drawn(600).progress, name).toBeCloseTo(0.48 + 0.52 * 350 / 688, 3);
+    const run = player();
+    for (let dt = 0; dt < Math.min(at, 1438); dt += 10) expect(run.show(f.at(1700 + dt), 10).get(1)!.turned, `${name}, ${dt}`).toBe(1);
+  }
+});
+
+it('holds a winning vehicle on its own hex until it drives in, and turns it back its own way, as the turn is planned', () => {
+  for (const kind of ['Tank', 'MainBattleTank', 'MechanisedInfantry']) {
+    const { p, now } = won(kind, []), blow = p.clashes[0]!.t, f = frame(p, 0, now), run = player(), half = (pt(33).x + pt(34).x) / 2;
+    expect([p.clashes[0]!.vehicle, p.clashes[0]!.walksIn], kind).toEqual(['advance', undefined]);
+    let turnedAt = Infinity, rest = 0;
+    const ways: number[] = [];
+    for (let dt = -300; blow + dt < p.total; dt += 10) {
+      const row = run.show(f.at(blow + dt), 10).get(1)!, name = `${kind} ${dt}`;
+      if (dt >= 0 && dt <= 730) expect(row.rest.x, name).toBeCloseTo(pt(33).x, 1);
+      if (dt >= 0) expect(row.clip === WALK, name).toBe(dt >= 730 && dt < 1438);
+      if (dt === 1080) expect(row.rest.x, name).toBeLessThan(half);
+      if (dt === 1090) expect(row.rest.x, name).toBeGreaterThan(half);
+      if (dt >= 1440) expect(row.x, name).toBeCloseTo(pt(34).x, 3);
+      if (dt >= 0) ways.push(row.facing * row.turned);
+      rest = row.facing * row.turned;
+    }
+    // It keeps to its line until it slows down, and turns on after it stands.
+    turnedAt = ways.findIndex(way => Math.abs(way - ways[73]!) > 0.02) * 10;
+    expect(turnedAt, kind).toBeGreaterThan(1250);
+    expect(turnedAt, kind).toBeLessThan(1500);
+    expect(Math.abs(rest - ways[143]!), kind).toBeGreaterThan(0.3);
+  }
+});
+
+it('has a winner turned back by the end of a replay at any speed, and eases one who is cut off', () => {
+  for (const kind of ['Spearman', 'Cuirassier']) for (const speed of [1, 2, 4, 8, 16]) for (const phase of [0, 0.3, 0.7]) {
+    const f = victory(kind), plan = f.at(0).fx!.plan, dt = 1000 / 60, went = dt * speed;
+    const quietly = (ended: boolean) => ({ ...f.at(0), fx: undefined, ghosts: undefined, unitPos: new Map(), unitShift: undefined, ...(ended && { ended: plan }) }) as unknown as RenderInput;
+    const run = player(), name = `${kind} ${speed} ${phase}`;
+    for (let t = 1000 + phase * went; t < plan.total; t += went) run.show(f.at(t), dt);
+    const row = run.show(quietly(true), dt).get(1)!;
+    expect([row.turned, row.clip], name).toEqual([0, REST]);
+    expect(row.x, name).toBeCloseTo(pt(34).x, 3);
+    for (const cut of [900, 1100, 1250, 1400, 1500, 1600]) {
+      const run = player();
+      let was: Row | undefined;
+      for (let t = 1000 + phase * went; t <= 1700 + cut; t += went) was = run.show(f.at(t), dt).get(1)!;
+      for (let k = 0; k < 40; k++) {
+        const row = run.show(quietly(false), dt).get(1)!;
+        expect(was!.turned - row.turned, `${name} cut at ${cut}, ${k}`).toBeLessThan(1.5 * dt / 415);
+        was = row;
+      }
+      expect(was!.turned, `${name} cut at ${cut}`).toBe(0);
+    }
+  }
+});
+
+it('does not turn a winner early if he marches on, strikes or is struck soon after', () => {
+  const path = [pt(34), pt(35)], blow = { ...plan().clashes[0]!, lunge: true };
+  for (const kind of ['Spearman', 'Cuirassier']) for (const [what, at, more] of [1300, 1438, 1500, 1680, 1700, 1800].flatMap(at => ([
+    ['marches', (p: CombatPlan) => { p.moves.get(1)!.push({ t0: 1700 + at, t1: 1700 + at + 470, path, from: path[0]!, to: path[1]! }); }],
+    ['strikes', (p: CombatPlan) => { p.clashes.push({ ...blow, attacker: 1, defender: null, from: pt(34), to: pt(35), t: 1700 + at + 350 }); }],
+    ['is struck', (p: CombatPlan) => { p.clashes.push({ ...blow, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + at + 220 }); }],
+  ] as const).map(([what, more]) => [what, at, more] as const))) {
+    const f = victory(kind, p => { more(p); p.total += 2000; }), run = player();
+    let was: Row | undefined;
+    for (let dt = 0; dt < 3000; dt += 10) {
+      const row = run.show(f.at(1700 + dt), 10).get(1)!, name = `${kind} ${what} at ${at}: ${dt}`;
+      if (dt < at && dt > 0 && at < 1690) expect(row.turned, name).toBeGreaterThan(dt <= 1438 ? 0.999 : 0.05);
+      if (was && row.clip !== STRIKE && was.clip !== STRIKE) expect(Math.hypot(row.x - was.x, row.y - was.y), name).toBeLessThan((pt(34).x - pt(33).x) * 0.09);
+      if (was) expect(Math.abs(row.turned - was.turned), name).toBeLessThan(1.5 * 10 / 215);
+      was = row;
+    }
+    if (at >= 1690) expect(one(f.at(1700 + 1500), 1)!.clip, `${kind} ${what} at ${at}`).toBe(WALK);
+  }
+});
+
 it('waits for the one he killed when two bodies lie there', () => {
   const step = (first: boolean) => {
     const p = duel(), other = unit(8, 'Settler', 1, 34);
     p.deaths[first ? 'unshift' : 'push']({ unit: other, t: 1700, seed: 3 }); p.ghosts.set(8, other);
-    const row = one(frame(p, 0, killed(34)).at(1700 + 1188), 1)!;
+    const row = one(frame(p, 0, killed(34)).at(1700 + 1210), 1)!;
     return [row.clip, row.progress, row.total];
   };
   expect(step(true)).toEqual(step(false));
-  expect(step(true)).toEqual([WALK, 1, 2]);
+  expect(step(true)).toEqual([WALK, 1, 3]);
 });
 
 it('brings a winner cut off on his way to his place beside another', () => {
