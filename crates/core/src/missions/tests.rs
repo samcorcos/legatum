@@ -1420,14 +1420,14 @@ fn the_view_says_a_lost_missions_prize_is_already_given() {
 }
 
 /// A mission made for a test, begun in `city` by a human or an AI empire.
-fn hand_made(s: &GameState, city: CityId, deeds: &'static [Deed]) -> (MissionRecord, Mission) {
+fn hand_made(s: &GameState, city: CityId, deeds: &[Deed]) -> (MissionRecord, Mission) {
     let m = Mission {
         name: "Test",
         why: "",
         prize: Prize::Gold { amount: 1 },
         history: "",
         site: &[Site::Provincial],
-        deeds,
+        deeds: deeds.to_vec().leak(),
     };
     (fresh_record(s, P0, &s.cities[&city], &m), m)
 }

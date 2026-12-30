@@ -88,7 +88,7 @@ fn names(r: &MissionRecord) -> Vec<CityId> {
 }
 
 /// The mission begun last turn, so a capture now counts.
-fn began(f: &Field, deeds: &'static [Deed]) -> (MissionRecord, Mission) {
+fn began(f: &Field, deeds: &[Deed]) -> (MissionRecord, Mission) {
     let (mut r, m) = hand_made(&f.s, f.town, deeds);
     r.started = 0;
     (r, m)
@@ -249,7 +249,7 @@ fn holding_giving_back_and_keeping_follow_the_war() {
     for limited in [false, true] {
         let mut f = field();
         f.s.setup.rule_experiments.limited_wars = limited;
-        let run = |deeds: &'static [Deed]| {
+        let run = |deeds: &[Deed]| {
             let (mut r, m) = began(&f, deeds);
             let mut s = f.s.clone();
             let fell = seize(&mut s, f.near);
