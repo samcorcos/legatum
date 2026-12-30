@@ -296,6 +296,10 @@ pub(crate) const GIFT_MAX: i32 = 50;
 pub(crate) const MIN_GIFT: i32 = 10;
 /// Open Borders score (`plan_diplomacy` sends any Peace or Alliance offer first).
 const OPEN_BORDERS_SCORE: i32 = 5;
+/// Slow retry cadence (turns) for outgoing 0-Gold Open Borders offers when `other` is likely to
+/// refuse under public/visible `borders_threat_veto(Threat::Open)` rules. Prime (> max 7 AI
+/// senders) so it never collides permanently with `offer_slot_open`'s human-slot modulus.
+pub(crate) const OPEN_BORDERS_SLOW_RETRY_TURNS: u32 = 29;
 /// Hexes from our nearest city within which a stronger empire is a neighbour to fear.
 const NEIGHBOUR_HEXES: i32 = 10;
 /// A useful partner's city lies between ours and a target no further than this.
@@ -1954,6 +1958,64 @@ impl Planner<'_> {
         } else {
             Err(TreatyVeto::Private)
         }
+    }
+
+    /// Public-plausibility check for whether `other` is likely to refuse an outgoing 0-Gold
+    /// Open Borders offer under its own `borders_threat_veto(Threat::Open)` rules, reading
+    /// strictly from our own `PlayerView`:
+    /// 1. we are the strict public VP leader (`other.strict_leader(0) == Some(v.team)`),
+    /// 2. we are a stronger neighbour (`nearest_known(v, other) <= NEIGHBOUR_HEXES` and
+    ///    `strength(v, v.team) > strength(v, other)`), or
+    /// 3. one of our team's non-Scout military units stands within 5 hexes of a known city of
+    ///    `other`.
+    ///
+    /// Because `other` may not yet see our city or units, or units may move before it answers, a
+    /// `true` result indicates *likely* (not guaranteed) refusal; callers throttle to a slow retry
+    /// cadence rather than hard-banning forever.
+    pub(crate) fn open_borders_likely_refused(&self, other: TeamId) -> bool {
+        let v = self.view();
+        let pct = |s: &legatum_core::view::TeamStanding| s.vp * 100 / s.target.max(1);
+        let alive = |team: TeamId| v.players.iter().any(|p| p.team == team && p.alive);
+        let own_strict_leader = alive(v.team)
+            && v.standings
+                .iter()
+                .find(|s| s.team == v.team && s.target > 0)
+                .is_some_and(|own| {
+                    v.standings
+                        .iter()
+                        .all(|s| s.team == v.team || !alive(s.team) || pct(s) < pct(own))
+                });
+        if own_strict_leader {
+            return true;
+        }
+        if nearest_known(v, other).is_some_and(|d| d <= NEIGHBOUR_HEXES)
+            && strength(v, v.team) > strength(v, other)
+        {
+            return true;
+        }
+        v.units.iter().any(|u| {
+            !u.owner.is_barbarian()
+                && v.team_of(u.owner) == v.team
+                && u.military
+                && u.kind != UnitKind::Scout
+                && v.cities.iter().any(|c| {
+                    !c.owner.is_barbarian()
+                        && v.team_of(c.owner) == other
+                        && c.pos.distance(u.pos) <= 5
+                })
+        })
+    }
+
+    /// Whether an outgoing 0-Gold Open Borders offer to `other` should be throttled this turn.
+    /// Active `Deed::Friends` / `Deed::Abroad` missions (`wants_friends`) are never throttled;
+    /// otherwise likely-refused offers retry only on `OPEN_BORDERS_SLOW_RETRY_TURNS` (staggered by
+    /// `other.0`). Never used by incoming responses or `suggest_deal_gold*`.
+    pub(crate) fn open_borders_offer_throttled(&self, other: TeamId) -> bool {
+        if self.wants_friends() || !self.open_borders_likely_refused(other) {
+            return false;
+        }
+        self.view().turn % OPEN_BORDERS_SLOW_RETRY_TURNS
+            != (other.0 as u32 % OPEN_BORDERS_SLOW_RETRY_TURNS)
     }
 
     /// Whether `other` is a threat we keep out of our land (see `Threat`).
@@ -8697,6 +8759,382 @@ mod tests {
             pick(&v, None),
             Some(PlayerId(5)),
             "lone VictoryHold holder must remain eligible so Deed::Gift never blocks"
+        );
+    }
+
+    #[test]
+    fn open_borders_outgoing_throttle_suppresses_likely_refused_and_retries_slowly() {
+        // Three-player geometry where P1's city lies strictly between P0's city (4, 6)
+        // and P2's city (22, 6) at War (road = 18 <= BETWEEN_REACH = 20), so `borders_useful(1)`
+        // is true while P1 is NOT a threat to P0.
+        let build_state = |p1_x: i32, turn: u32| {
+            let mut setup = GameSetup::all_ai(44);
+            setup.width = 28;
+            setup.height = 20;
+            setup.players.truncate(3);
+            setup.deals = true;
+            let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
+            for (player, pos) in [
+                (0, Hex::from_offset(4, 6)),
+                (1, Hex::from_offset(p1_x, 6)),
+                (2, Hex::from_offset(22, 6)),
+            ] {
+                let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
+                rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+            }
+            visibility::update_explored(&mut s);
+            visibility::reveal_all_to_team(&mut s, PlayerId(0));
+            let teams = s.teams();
+            let d = s.diplomacy.as_mut().unwrap();
+            d.meet_all(&teams);
+            // Put P0 at War with P2 so P1 lies on the road between P0 and its enemy P2.
+            for r in &mut d.relations {
+                if r.between(TeamId(0), TeamId(2)) {
+                    r.state = RelationState::War;
+                    r.effective_turn = 10;
+                }
+            }
+            s.turn = turn;
+            s
+        };
+
+        let sends_open_borders = |v: &PlayerView, to: TeamId| {
+            let mut p = planner(v);
+            p.plan_diplomacy();
+            p.orders.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::ProposeTreaty {
+                        to: t,
+                        kind: TreatyKind::OpenBorders,
+                        gold: 0,
+                        gold_per_turn: 0,
+                        ..
+                    } if *t == to
+                )
+            })
+        };
+
+        // Pick a non-retry turn and a designated retry turn for TeamId(1).
+        let retry_turn = OPEN_BORDERS_SLOW_RETRY_TURNS + 1;
+        let non_retry_turn = retry_turn + 1;
+        assert_eq!(retry_turn % OPEN_BORDERS_SLOW_RETRY_TURNS, 1);
+        assert_ne!(non_retry_turn % OPEN_BORDERS_SLOW_RETRY_TURNS, 1);
+
+        // Baseline control: distant (12 hexes > NEIGHBOUR_HEXES), tied VP, equal army ->
+        // NOT likely refused, so outgoing OpenBorders fires immediately on a non-retry turn.
+        let s_ok = build_state(16, non_retry_turn);
+        let mut v_ok = player_view(&s_ok, PlayerId(0));
+        v_ok.players[0].army = 100;
+        v_ok.players[1].army = 100;
+        let p_ok = planner(&v_ok);
+        assert!(p_ok.borders_useful(TeamId(1)));
+        assert!(!p_ok.open_borders_likely_refused(TeamId(1)));
+        assert!(!p_ok.open_borders_offer_throttled(TeamId(1)));
+        assert!(
+            sends_open_borders(&v_ok, TeamId(1)),
+            "likely-accepted OpenBorders must send on non-retry turns"
+        );
+
+        // Criterion 1: Strict VP leader -> suppressed on non-retry turn, fires on retry turn.
+        let mut v_leader = v_ok.clone();
+        v_leader.standings.iter_mut().for_each(|st| {
+            st.target = 10;
+            st.vp = if st.team == TeamId(0) { 4 } else { 3 };
+        });
+        assert!(planner(&v_leader).open_borders_likely_refused(TeamId(1)));
+        assert!(planner(&v_leader).open_borders_offer_throttled(TeamId(1)));
+        assert!(
+            !sends_open_borders(&v_leader, TeamId(1)),
+            "strict VP leader must suppress OpenBorders on non-retry turn"
+        );
+        // Tied VP lead is NOT strict leader -> sends immediately.
+        let mut v_tied = v_leader.clone();
+        v_tied
+            .standings
+            .iter_mut()
+            .find(|st| st.team == TeamId(2))
+            .unwrap()
+            .vp = 4;
+        assert!(!planner(&v_tied).open_borders_likely_refused(TeamId(1)));
+        assert!(
+            sends_open_borders(&v_tied, TeamId(1)),
+            "tied VP lead must not be throttled"
+        );
+        // On designated retry turn, strict VP leader retries slowly.
+        let mut v_leader_retry = v_leader.clone();
+        v_leader_retry.turn = retry_turn;
+        assert!(planner(&v_leader_retry).open_borders_likely_refused(TeamId(1)));
+        assert!(!planner(&v_leader_retry).open_borders_offer_throttled(TeamId(1)));
+        assert!(
+            sends_open_borders(&v_leader_retry, TeamId(1)),
+            "slow retry must fire on designated retry turn"
+        );
+
+        // Criterion 2: Stronger neighbor (<= NEIGHBOUR_HEXES = 10) -> suppressed on non-retry,
+        // fires on retry turn. Equal strength or distance > 10 is not throttled.
+        let s_near = build_state(12, non_retry_turn); // distance 8 <= 10
+        let mut v_strong = player_view(&s_near, PlayerId(0));
+        v_strong.players[0].army = 120;
+        v_strong.players[1].army = 100;
+        assert!(planner(&v_strong).open_borders_likely_refused(TeamId(1)));
+        assert!(
+            !sends_open_borders(&v_strong, TeamId(1)),
+            "stronger neighbor (<= NEIGHBOUR_HEXES) must suppress OpenBorders on non-retry turn"
+        );
+        let mut v_equal = v_strong.clone();
+        v_equal.players[0].army = 100;
+        assert!(!planner(&v_equal).open_borders_likely_refused(TeamId(1)));
+        assert!(sends_open_borders(&v_equal, TeamId(1)));
+        let mut v_strong_far = v_ok.clone(); // distance 12 > 10
+        v_strong_far.players[0].army = 200;
+        v_strong_far.players[1].army = 100;
+        assert!(!planner(&v_strong_far).open_borders_likely_refused(TeamId(1)));
+        assert!(sends_open_borders(&v_strong_far, TeamId(1)));
+        let mut v_strong_retry = v_strong.clone();
+        v_strong_retry.turn = retry_turn;
+        assert!(sends_open_borders(&v_strong_retry, TeamId(1)));
+
+        // Criterion 3: Own non-Scout military unit within 5 hexes of other's known city ->
+        // suppressed on non-retry turn, fires on retry turn. Scout within 5 or Spearman at 6 ->
+        // NOT throttled.
+        let mut s_scout = build_state(16, non_retry_turn);
+        spawn_unit(
+            &mut s_scout,
+            PlayerId(0),
+            UnitKind::Scout,
+            Hex::from_offset(13, 6), // distance 3 <= 5
+        );
+        visibility::update_explored(&mut s_scout);
+        let mut v_scout = player_view(&s_scout, PlayerId(0));
+        v_scout.players[0].army = 100;
+        v_scout.players[1].army = 100;
+        assert!(!planner(&v_scout).open_borders_likely_refused(TeamId(1)));
+        assert!(
+            sends_open_borders(&v_scout, TeamId(1)),
+            "Scout within 5 hexes must not trigger likely-refused throttle"
+        );
+
+        let mut s_far_spear = build_state(16, non_retry_turn);
+        spawn_unit(
+            &mut s_far_spear,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(10, 6), // distance 6 > 5
+        );
+        visibility::update_explored(&mut s_far_spear);
+        let mut v_far_spear = player_view(&s_far_spear, PlayerId(0));
+        v_far_spear.players[0].army = 100;
+        v_far_spear.players[1].army = 100;
+        assert!(!planner(&v_far_spear).open_borders_likely_refused(TeamId(1)));
+        assert!(sends_open_borders(&v_far_spear, TeamId(1)));
+
+        let mut s_near_spear = build_state(16, non_retry_turn);
+        spawn_unit(
+            &mut s_near_spear,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(11, 6), // distance 5 <= 5
+        );
+        visibility::update_explored(&mut s_near_spear);
+        let mut v_near_spear = player_view(&s_near_spear, PlayerId(0));
+        v_near_spear.players[0].army = 100;
+        v_near_spear.players[1].army = 100;
+        assert!(planner(&v_near_spear).open_borders_likely_refused(TeamId(1)));
+        assert!(
+            !sends_open_borders(&v_near_spear, TeamId(1)),
+            "non-Scout military unit within 5 hexes of rival city must suppress on non-retry turn"
+        );
+        let mut v_near_spear_retry = v_near_spear.clone();
+        v_near_spear_retry.turn = retry_turn;
+        assert!(sends_open_borders(&v_near_spear_retry, TeamId(1)));
+    }
+
+    #[test]
+    fn open_borders_throttle_exempts_friends_and_abroad_missions() {
+        use legatum_core::missions::{Deed, DeedProgress, MissionView, Slot, Status};
+
+        for (label, matcher) in [
+            (
+                "Deed::Friends",
+                (|d: Deed| matches!(d, Deed::Friends(_))) as fn(Deed) -> bool,
+            ),
+            (
+                "Deed::Abroad",
+                (|d: Deed| matches!(d, Deed::Abroad { .. })) as fn(Deed) -> bool,
+            ),
+        ] {
+            let (faction, slot) = Faction::ALL
+                .into_iter()
+                .find_map(|f| {
+                    Slot::all()
+                        .find(|s| s.mission(f).deeds.iter().copied().any(matcher))
+                        .map(|s| (f, s))
+                })
+                .unwrap_or_else(|| panic!("no mission found for {label}"));
+
+            let mut setup = GameSetup::all_ai(44);
+            setup.width = 28;
+            setup.height = 20;
+            setup.players.truncate(2);
+            setup.players[0].faction = faction;
+            setup.deals = true;
+            let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
+            for (player, pos) in [(0, Hex::from_offset(4, 6)), (1, Hex::from_offset(12, 6))] {
+                let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
+                rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+            }
+            visibility::update_explored(&mut s);
+            visibility::reveal_all_to_team(&mut s, PlayerId(0));
+            let teams = s.teams();
+            s.diplomacy.as_mut().unwrap().meet_all(&teams);
+            // Turn 10 is <= ALLIANCE_ACQUAINTANCE_TURNS (so Alliance cannot shadow OpenBorders)
+            // and is a non-retry turn for TeamId(1) (10 % 29 != 1).
+            s.turn = 10;
+
+            let mut v = player_view(&s, PlayerId(0));
+            v.players[0].army = 150;
+            v.players[1].army = 100;
+            v.standings.iter_mut().for_each(|st| {
+                st.target = 10;
+                st.vp = if st.team == TeamId(0) { 6 } else { 2 };
+            });
+
+            fn hard_planner(v: &PlayerView, faction: Faction) -> Planner<'_> {
+                let mut p = Planner::new(v, Knobs::for_faction(faction), faction, 1);
+                p.difficulty = legatum_core::AiDifficulty::Hard;
+                p
+            }
+
+            // Without the active mission, we are strict leader + stronger neighbor -> throttled.
+            assert!(hard_planner(&v, faction).open_borders_likely_refused(TeamId(1)));
+            assert!(hard_planner(&v, faction).open_borders_offer_throttled(TeamId(1)));
+
+            // Attach the active unfinished Friends / Abroad mission -> throttle bypassed cleanly.
+            v.missions.push(MissionView {
+                player: PlayerId(0),
+                chapter: slot.chapter,
+                route: slot.route,
+                status: Status::Active,
+                blocker: None,
+                city: Some(v.cities[0].id),
+                city_name: None,
+                since: Some(12),
+                prize_given: false,
+                prize_use: None,
+                muster: None,
+                deeds: slot
+                    .mission(faction)
+                    .deeds
+                    .iter()
+                    .map(|&d| DeedProgress {
+                        have: if matcher(d) { 0 } else { 1 },
+                        need: 1,
+                        done: !matcher(d),
+                        now: None,
+                        saved: None,
+                        total: None,
+                    })
+                    .collect(),
+                stand_in: None,
+                next: None,
+                cities: vec![],
+            });
+            let mut p = hard_planner(&v, faction);
+            assert!(
+                p.wants_friends(),
+                "{label} must activate wants_friends() on Hard"
+            );
+            assert!(
+                p.open_borders_likely_refused(TeamId(1)),
+                "{label} still detects likely refusal"
+            );
+            assert!(
+                !p.open_borders_offer_throttled(TeamId(1)),
+                "{label} must bypass outgoing OpenBorders throttle"
+            );
+            p.plan_diplomacy();
+            assert!(
+                p.orders.iter().any(|o| matches!(
+                    o,
+                    Order::ProposeTreaty {
+                        to: TeamId(1),
+                        kind: TreatyKind::OpenBorders,
+                        ..
+                    }
+                )),
+                "{label} must still send OpenBorders immediately on a non-retry turn"
+            );
+        }
+    }
+
+    #[test]
+    fn open_borders_throttle_leaves_incoming_answers_and_quotes_untouched() {
+        let mut setup = GameSetup::all_ai(44);
+        setup.width = 28;
+        setup.height = 20;
+        setup.players.truncate(3);
+        setup.deals = true;
+        let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
+        for (player, pos) in [
+            (0, Hex::from_offset(4, 6)),
+            (1, Hex::from_offset(12, 6)),
+            (2, Hex::from_offset(18, 6)),
+        ] {
+            let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        // Place our own Spearman within 5 hexes of Team 1's city, and make us strict VP leader
+        // and stronger neighbor — so ALL THREE `open_borders_likely_refused` branches fire!
+        spawn_unit(
+            &mut s,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(11, 6),
+        );
+        visibility::update_explored(&mut s);
+        visibility::reveal_all_to_team(&mut s, PlayerId(0));
+        let teams = s.teams();
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            if r.between(TeamId(0), TeamId(2)) {
+                r.state = RelationState::War;
+                r.effective_turn = 10;
+            }
+        }
+        s.turn = OPEN_BORDERS_SLOW_RETRY_TURNS + 2; // non-retry turn for TeamId(1)
+        let pid = push_incoming(&mut s, 901, TeamId(1), TreatyKind::OpenBorders, 0);
+
+        let mut v = player_view(&s, PlayerId(0));
+        v.players[0].army = 150;
+        v.players[1].army = 100;
+        v.standings.iter_mut().for_each(|st| {
+            st.target = 10;
+            st.vp = if st.team == TeamId(0) { 6 } else { 2 };
+        });
+
+        let mut p = planner(&v);
+        assert!(p.open_borders_likely_refused(TeamId(1)));
+        assert!(p.open_borders_offer_throttled(TeamId(1)));
+        // Incoming 0-Gold OpenBorders from harmless useful partner is still accepted cleanly.
+        assert_eq!(
+            p.open_borders_score_with_veto(TeamId(1)),
+            Ok(OPEN_BORDERS_SCORE)
+        );
+        assert_eq!(
+            p.suggest_deal_gold(TeamId(1), TreatyKind::OpenBorders, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            }
+        );
+        p.plan_diplomacy();
+        assert_eq!(
+            response_accept(&p.orders, pid),
+            Some(true),
+            "incoming OpenBorders answer must remain untouched even when outgoing is throttled: {:?}",
+            p.orders
         );
     }
 }
