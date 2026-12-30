@@ -327,7 +327,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const steps: AdvisorStep[] = [
     { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
     { instruction: name ? `${press} ${action}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
-    ...(wonder ? [{ instruction: `${press} the marked tile.`, target: tile(wonder.tile) }] : []),
+    ...(wonder ? [{ instruction: `${press} the ringed tile.`, target: tile(wonder.tile) }] : []),
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`,
@@ -368,7 +368,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     const at = order.type === 'RangedAttack' ? order.target : order.to;
     const enemy = ctx.view.units.find((u) => hexEq(u.pos, at) && otherSide(ctx.view, u.owner));
     const targetCity = ctx.view.cities.find((c) => hexEq(c.pos, at) && otherSide(ctx.view, c.owner));
-    const targetLabel = targetCity?.name ?? (enemy ? `the ${unitName(ctx.view, enemy)}` : 'the marked tile');
+    const targetLabel = targetCity?.name ?? (enemy ? `the ${unitName(ctx.view, enemy)}` : 'the ringed tile');
     const ranged = order.type === 'RangedAttack';
     if (ranged) return { ...base, title: `Attack with your ${name}`, current: !selected(ctx, 'unit', unit.id) ? 0 : ctx.mode === 'ranged' ? 2 : 1,
       steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} Ranged Attack.`, key: ctx.touch ? undefined : 'R', target: control('ranged') },
@@ -591,8 +591,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'city') {
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || city.detail?.colony || skipped.includes(`city:${d.id}`)) continue;
-      // The turn button asks for the mission's world wonder, so the card does too while the tip that says it is resting.
-      const wonder = missionWonderTip(v, ctx.touch, ctx.selection, orders, city.id);
+      // Once the player chooses a wonder, let the plan point to its tile instead of asking them to choose again.
+      const wonder = !ctx.placingBuild && missionWonderTip(v, ctx.touch, ctx.selection, orders, city.id);
       if (wonder) {
         if (skipped.includes(`tip:${wonder.key}`)) continue;
         return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });

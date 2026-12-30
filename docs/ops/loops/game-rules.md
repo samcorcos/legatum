@@ -44,7 +44,7 @@ Run one campaign of Loop 4 (Game rules, economy, and victory) on samcorcos/legat
 
 4. Batch merges cleanly to protect Loops 2 and 3
 - You may prototype and benchmark non-overlapping rule experiments on separate branches in parallel, but run **only one active confirmation experiment per rules area at a time**.
-- Coordinate final `lane:core` integration so rules changes merge in clean **batches** (one `RULES_VERSION` bump, `tools/sim/refresh-save-version-fixtures.py`, `rehash_scenarios`, `UPDATE_UI_RULES=1`, and tape pin refresh per batch).
+- Coordinate final `lane:core` integration so rules changes merge in clean **batches** (one new file in `crates/core/rules-changes/` per batch, refreshing affected scenarios, UI data and tape pins only when their contents change).
 - After a rules batch merges onto `master`, notify Loops 2 and 3 to rebuild their starting baselines once against the new `master` SHA.
 
 5. Stop and pause rules

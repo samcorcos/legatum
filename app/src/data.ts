@@ -1,3 +1,4 @@
+import { rulesVersion } from '../rules-version.mjs';
 // UI-side copy of the display data in crates/core/src/data.rs and the first-playable spec.
 // Numbers here are only for display fallbacks and the client-side path preview; the core is
 // authoritative for every rule.
@@ -21,7 +22,7 @@ import { industryBuildingRecipe } from './industry';
 import coreRules from './rules.generated.json' with { type: 'json' };
 
 /** Offline presentation data exported and checked by crates/ai/tests/ui_rules.rs. */
-export const RULES = coreRules;
+export const RULES = { ...coreRules, saveVersion: rulesVersion };
 
 /** The turn the game ends on: the configured limit, else the default (core `data::DEFAULT_TURN_LIMIT`, rules 62). */
 export const effectiveTurnLimit = (limit: number | null | undefined): number => limit ?? RULES.defaultTurnLimit;
@@ -112,6 +113,8 @@ export const TECHS: TechId[] = ALL_TECHS.filter((t) => !(RULES.techsLeftOut as s
 export const treeTechs = (industry: boolean): TechId[] =>
   industry ? ALL_TECHS.filter((t) => !(RULES.industry.techsLeftOut as string[]).includes(t)) : TECHS;
 export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca"];
+/** The people a new lobby selects for you (`crates/client/src/lobby.rs::DEFAULT_PEOPLE`). `FACTIONS` keeps its order: the seeded Random draws and saved data depend on it. */
+export const DEFAULT_PEOPLE: Faction = 'Athens';
 
 const UNIT_DATA = RULES.unitStats as unknown as Record<
   UnitKind,

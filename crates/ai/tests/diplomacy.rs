@@ -1960,8 +1960,8 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
     // ago (age = 2), and Team 2 (Athens) is a second enemy. Verify:
     // 1. Sampled monotonicity across -999..=999 Gold (boundaries, multiples of 50, and ±5 around
     //    the quote) for fresh chosen war, launched pact (< 8t), and active rival Victory Hold.
-    // 2. Identical-state next-turn quote-to-answer consistency: a positive Peace quote on Turn T
-    //    (age = 2) matching the live scan's first accepted Gold is accepted on Turn T+1 (age = 3),
+    // 2. The live quote stays exact. The reply gets five points of grace (#4125).
+    //    The full age-2 quote is accepted on Turn T+1 (age = 3),
     //    while 0-Gold free Peace is declined on a parallel copy where fresh-war penalty still binds.
     // 3. Launched coalition pact (< 8t) and active rival Victory Hold return Refused { reason: None }
     //    across all Gold and GPT terms (no bribery bypass, zero hidden info leak).
@@ -2068,6 +2068,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
                 || gold == 0
                 || gold == 999
                 || gold % 50 == 0
+                || gold == 149 // One Gold short of the fresh reply threshold.
                 || matches!(quote, DealSuggestion::Accepted { gold: q, .. } if (gold - q).abs() <= 5);
             if !check {
                 continue;
@@ -2093,7 +2094,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
     };
 
     // 1. Fresh chosen war (age = 2): monotone in Gold, guaranteed affordable positive quote
-    //    matching the live scan's first accepted Gold, accepted on Turn 61 (age = 3) when paid,
+    //    accepted on Turn 61 (age = 3) when paid,
     //    and explicitly declined on a parallel copy when 0 Gold is offered while fresh-war binds.
     let (quote_fresh, first_fresh) = assert_monotone(&s, "fresh chosen war age 2");
     let DealSuggestion::Accepted {
@@ -2107,14 +2108,11 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
             "expected affordable positive Peace quote on fresh chosen war, got {quote_fresh:?}, first_fresh={first_fresh:?}, diag={diag:?}"
         );
     };
-    assert!(
-        quoted > 0,
-        "fresh-war penalty on age 2 must require positive tribute, got {quoted}"
-    );
+    assert_eq!(quoted, 200, "the age-2 live quote gets no reply allowance");
     assert_eq!(
         first_fresh,
-        Some(quoted),
-        "live scan first accepted Gold must match suggest_deal_gold quote"
+        Some(150),
+        "a fresh reply gets five points at ten Gold per point"
     );
 
     // 1a. Submit the exact quoted Gold on Turn 60 -> accepted on Turn 61 (age = 3).

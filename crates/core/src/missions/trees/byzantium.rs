@@ -4,124 +4,186 @@ use crate::types::UnitKind;
 
 pub(super) const TREE: Tree = Tree {
     title: "The queen of cities",
-    ambition: "Everything hangs on one city. How far beyond its walls will you dare to build?",
+    ambition: "Everything hangs on one city. How far beyond its walls will you dare to reach?",
     missions: [
         [
             Mission {
-                name: "Raise the fallen walls",
-                why: "Attila is close and your walls are rubble. Have them standing before he arrives.",
-                history: "In 447 an earthquake threw down 57 towers on the walls of Constantinople while Attila was in the Balkans. The city put its rival chariot racing clubs to work. The walls stood again in sixty days.",
+                name: "Win back Carthage",
+                why: "Carthage was yours a century ago. Send the fleet and bring it back into the empire.",
+                history: "The Vandals had taken Carthage from the Roman empire. In 533 Belisarius won it back for Justinian and ate the lunch cooked for their king. Procopius, who was there, says the soldiers paid for their own food.",
                 site: &[Capital],
-                deeds: &[Fortify(0), Grow(2), Garrison { units: 3, turns: 6 }],
+                deeds: &[Take {
+                    aim: Aim::Lost,
+                    cities: 1,
+                    terms: Terms::Keep,
+                }],
+                prize: Prize::Units {
+                    unit: UnitKind::Cataphract,
+                    count: 2,
+                },
+            },
+            Mission {
+                name: "Set foe against foe",
+                why: "Two peoples threaten your border. Pay one of them, and let the other look behind it.",
+                history: "When the Kutrigurs raided the empire around 551, Justinian sent money to their neighbours, the Utigurs, to attack them at home. The Utigurs won and enslaved the women and children. Procopius says many Roman captives escaped during the fighting.",
+                site: &[Frontier(5)],
+                deeds: &[Subsidy(100), Fortify(0)],
                 prize: Prize::Building {
                     building: Roadworks,
                 },
             },
-            Mission {
-                name: "Steal the secret of silk",
-                why: "Silk from the east costs a fortune. Learn to make it, and the fortune is yours.",
-                history: "Procopius says monks brought silkworm eggs from the east to the emperor Justinian. Another writer of the same century, Theophanes, credits a Persian who hid them in a hollow cane. The popular story mixes the two.",
-                site: &[Distant(4)],
-                deeds: &[Build(Market), Friends(1), Grow(2)],
-                prize: Prize::Gold { amount: 300 },
-            },
         ],
         [
             Mission {
-                name: "Settle the holy mountain",
-                why: "Give the monks a far headland, a road and walls, and they will stay for good.",
-                history: "Hermits lived on Mount Athos before Athanasius built a great monastery there in the 960s. The hermits complained to the emperor, who ruled that both ways of life could stay. His charter was written on goatskin and is still called the Goat.",
-                site: &[Distant(5)],
-                deeds: &[Road, Fortify(0), Treasury(180)],
-                prize: Prize::Building {
-                    building: University,
-                },
-            },
-            Mission {
-                name: "Give back the fields",
-                why: "Take the land back from the rich, and you will have farmers who fight for it.",
-                history: "Byzantine families held land in return for sending a soldier. Rich neighbours kept buying them out. In the tenth century an emperor ordered soldiers’ land sold in the last thirty years to be handed back, with nothing for the buyers.",
-                site: &[Frontier(5)],
+                name: "Break the great siege",
+                why: "An army and a fleet are coming for the city. Finish its walls and let your archers work.",
+                history: "The emperor Anastasius II had repaired the walls of Constantinople before an Arab army and fleet arrived in 717. The defenders destroyed ships with Greek fire, a burning liquid. Bulgar allies helped them on land, and the siege ended in 718.",
+                site: &[Capital],
                 deeds: &[
-                    Improve(Farm, 2),
-                    Muster {
-                        class: Melee,
-                        units: 3,
+                    GreatDeed,
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Anywhere,
                     },
-                    Raid(2),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Pikeman,
                     count: 2,
                 },
             },
+            Mission {
+                name: "Drive out your hireling",
+                why: "You paid him to fight your neighbour, and he stayed. Take the river city and end it.",
+                history: "Nikephoros II sent gold to Sviatoslav of Kyiv so that he would attack Bulgaria. Sviatoslav came, and stayed. In 971 the next emperor, John Tzimiskes, besieged him at Dorystolon on the Danube, made him leave and left a garrison there.",
+                site: &[Provincial],
+                deeds: &[
+                    Subsidy(150),
+                    Take {
+                        aim: Aim::River,
+                        cities: 1,
+                        terms: Terms::Hold(3),
+                    },
+                ],
+                prize: Prize::Units {
+                    unit: UnitKind::Knight,
+                    count: 1,
+                },
+            },
         ],
         [
             Mission {
-                name: "Take the Armenian city",
-                why: "Win the strong city on the border. Then pay for its guard, as the emperor did not.",
-                history: "In 1045 the emperor invited King Gagik to Constantinople and made him give up Ani, his Armenian capital. Later the emperor made the frontier militia pay taxes instead of serving. In 1064 the Seljuks took the city.",
+                name: "Climb in by night",
+                why: "Your best city is in other hands and its guards are away. Send men who can climb.",
+                history: "Crusaders took Constantinople in 1204. In July 1261 a small Byzantine force found most of its defenders away. Men climbed the walls by night, killed drowsy guards, broke down a blocked gate and won back the city.",
                 site: &[Frontier(5)],
-                deeds: &[Conquer(1), Fortify(1), Garrison { units: 3, turns: 8 }],
+                deeds: &[
+                    Take {
+                        aim: Aim::Lost,
+                        cities: 1,
+                        terms: Terms::Taken,
+                    },
+                    Veterans { level: 1, units: 2 },
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
                     count: 1,
                 },
             },
             Mission {
-                name: "Teach in the hill town",
-                why: "The empire is shrinking. Its best ideas can still win over the world.",
-                history: "In the last years of the empire, the philosopher Plethon taught a circle of students in the hill town of Mystras. One of them, the monk Bessarion, later became a cardinal in Rome.",
-                site: &[Distant(4)],
-                deeds: &[Build(University), Fortify(1), Grow(2)],
+                name: "Buy back the hill town",
+                why: "You sold the town and its people hate you for it. Pay what it costs and wall it well.",
+                history: "In 1400 Theodore, the Byzantine ruler of Mistra, sold it and Corinth to the Knights of St John, hoping they could stop the Turks. The people of Mistra rose with sticks and stones. He repaid the Knights and regained Corinth in 1404.",
+                site: &[Provincial],
+                deeds: &[Buy(1), Fortify(1)],
                 prize: Prize::Building { building: Bank },
             },
         ],
         [
             Mission {
-                name: "Make the city safe again",
-                why: "Your own men crept in by night to win it back. Make sure no enemy can do the same.",
-                history: "Crusaders took Constantinople in 1204. In 1261 a small Byzantine force found most of its defenders away. Men climbed the walls, killed drowsy guards, broke down a blocked gate and won back the city.",
-                site: &[Capital],
+                name: "Hold the Danube fort",
+                why: "The enemy must pass this river town first. Hold it, and they never reach the capital.",
+                history: "In 1854 the Ottomans, rulers of Constantinople since 1453, held Silistra against a Russian siege. It is the same Danube town as Dorystolon. The Russians left as Austria threatened to act and British and French troops gathered nearby.",
+                site: &[River, Frontier(6)],
                 deeds: &[
-                    GreatDeed,
-                    Muster {
-                        class: Melee,
-                        units: 4,
+                    Fortify(2),
+                    Rout {
+                        units: 2,
+                        by: Some(Ranged),
+                        place: Place::Anywhere,
                     },
+                    Garrison { units: 3, turns: 4 },
                 ],
                 prize: Prize::Units {
-                    unit: UnitKind::Rifleman,
-                    count: 2,
+                    unit: UnitKind::FieldCannon,
+                    count: 1,
                 },
             },
-            Mission {
-                name: "Save the Greek books",
-                why: "Your city may fall, but its books need not. Buy them up and get them away safely.",
-                history: "After Constantinople fell, Cardinal Bessarion gathered Greek books so they would not be lost. In 1468 he gave them to Venice, which he called another Byzantium. Years later many were still stacked in crates.",
-                site: &[Distant(5)],
-                deeds: &[Link(2), Treasury(490), Grow(2)],
-                prize: Prize::Building { building: Factory },
-            },
-        ],
-        [
             Mission {
                 name: "Speak for the sultan",
                 why: "The sultan needs people who know every language. Make yourselves hard to replace.",
                 history: "After the empire fell, some Greek families of Constantinople rose through trade and learning. From the 1660s they supplied the Ottoman court’s chief interpreters. In the next century many were sent to rule Wallachia and Moldavia, north of the Danube.",
                 site: &[Frontier(5)],
-                deeds: &[Build(StockExchange), Gift(420), Friends(2)],
+                deeds: &[Friends(2), Gift(250)],
+                prize: Prize::Building { building: Factory },
+            },
+        ],
+        [
+            Mission {
+                name: "Take Edirne back",
+                why: "It was yours until the spring. Its new owner is busy elsewhere, so send the cavalry.",
+                history: "Bulgaria took Edirne from the Ottomans in March 1913. That July, while Bulgaria fought its neighbours, the Ottoman army returned and found the city evacuated. An international inquiry reported that cavalry sent ahead of the army massacred Bulgarian villagers in Thrace.",
+                site: &[Provincial],
+                deeds: &[
+                    Take {
+                        aim: Aim::Lost,
+                        cities: 1,
+                        terms: Terms::Hold(3),
+                    },
+                    Raid(2),
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::TrenchInfantry,
                     count: 1,
                 },
             },
             Mission {
-                name: "Rebuild the old school",
-                why: "Your empire is gone. Teach its children well, and they may run the next one.",
-                history: "The Great School of the Nation in Istanbul dates itself to 1454, the year after the city fell. Princes of Wallachia and Moldavia studied there. A Greek banker paid for its red building, which looks like a castle and was finished in 1883.",
-                site: &[Small(9), Provincial],
-                deeds: &[Work(Science, 7), Road, Grow(4)],
+                name: "Shut the straits",
+                why: "Whoever passes the straits reaches the capital. Meet them on the beaches with old hands.",
+                history: "In 1915 Ottoman troops stopped the Allies at Gallipoli, on the way to Constantinople, with huge losses on both sides. That same spring the Ottoman government began the genocide of the Armenians, in which at least 664,000 people died.",
+                site: &[Coastal],
+                deeds: &[
+                    Garrison { units: 3, turns: 5 },
+                    Veterans { level: 1, units: 1 },
+                ],
+                prize: Prize::Building { building: Factory },
+            },
+        ],
+        [
+            Mission {
+                name: "Throw them off the pass",
+                why: "They have come over the mountains into your land. Throw them back and follow them down.",
+                history: "Modern Greece was once part of the Byzantine empire. When Italy invaded it in October 1940, Greek troops surrounded an Italian mountain division in the Pindus. In November they crossed into Albania and took the town of Korçë.",
+                site: &[Highland],
+                deeds: &[
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Home,
+                    },
+                    Encamp { units: 2, turns: 2 },
+                ],
+                prize: Prize::Units {
+                    unit: UnitKind::Tank,
+                    count: 1,
+                },
+            },
+            Mission {
+                name: "Feed the starving port",
+                why: "A city across the water is starving in someone else’s war. Send help, and send a ship.",
+                history: "In 1941 people were starving in Greece under Axis occupation. Turkey, which stayed out of the war, sent the steamer Kurtuluş to Piraeus, the port of Athens, with grain, beans and medicine. It sank on a later voyage, and another ship took over.",
+                site: &[Coastal],
+                deeds: &[Subsidy(350), Voyage(10)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -129,42 +191,22 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Reach the far bank",
-                why: "The border has cut a town from its fields. Get its people across the river again.",
-                history: "Silk made the Thracian town of Soufli prosperous. When Greece and Turkey divided Thrace after the First World War, the border followed the river. Much of the town’s land was left on the other side.",
-                site: &[Frontier(4)],
-                deeds: &[Road, Abroad { units: 2, turns: 7 }, Grow(4)],
-                prize: Prize::Gold { amount: 1000 },
-            },
-            Mission {
-                name: "Replan the burnt city",
-                why: "Half the city has burned. Do not copy the old one. Draw a better one.",
-                history: "In 1917 fire left more than 70,000 people homeless in Thessaloniki, once a great Byzantine city. Most were Jews, and many left for good. The architect Ernest Hébrard planned a new centre, with squares and façades that recalled Byzantium.",
-                site: &[Provincial],
-                deeds: &[Grow(5), Link(2), Treasury(630)],
-                prize: Prize::Building {
-                    building: StockExchange,
-                },
-            },
-        ],
-        [
-            Mission {
-                name: "Restore Hagia Sophia",
-                why: "Its dome once fell and its mosaics were hidden. Make it a wonder again.",
-                history: "The dome of Hagia Sophia, Justinian’s church, fell in 558 and was rebuilt steeper. The Ottomans made the church a mosque, and its mosaics were covered. From 1931 an American team uncovered them, and it was a museum until becoming a mosque again in 2020.",
-                site: &[Capital],
-                deeds: &[Wonder(None), Grow(2)],
-                prize: Prize::Gold { amount: 1200 },
-            },
-            Mission {
                 name: "Read the erased words",
-                why: "The oldest pages were scraped clean and written over. Find a way to read them.",
-                history: "Justinian founded Saint Catherine’s Monastery in Sinai. Its monks kept parchments that had been scraped clean and written over. Modern cameras have read the erased words, some in Caucasian Albanian, a language that had vanished.",
-                site: &[Distant(5)],
-                deeds: &[Build(ResearchLab), Road, Work(Science, 7)],
+                why: "The oldest pages were scraped clean. Save for a camera, and send someone to read them.",
+                history: "Justinian founded Saint Catherine’s Monastery in Sinai. Its monks kept parchments that had been scraped clean and written over. Visiting researchers with special cameras have read the erased words, some in Caucasian Albanian, a language that had vanished.",
+                site: &[Provincial],
+                deeds: &[Voyage(10), Treasury(600)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
+            },
+            Mission {
+                name: "Restore Hagia Sophia",
+                why: "Its dome once fell and its mosaics were hidden. Keep the peace and make it a wonder again.",
+                history: "The dome of Hagia Sophia, Justinian’s church, fell in 558 and was rebuilt steeper. The Ottomans made the church a mosque, and its mosaics were covered. From 1931 an American team uncovered them, and it was a museum until becoming a mosque again in 2020.",
+                site: &[Capital],
+                deeds: &[Wonder(None), Peace(8)],
+                prize: Prize::Gold { amount: 1200 },
             },
         ],
         [
@@ -173,22 +215,18 @@ pub(super) const TREE: Tree = Tree {
                 why: "The new railway runs through an old port. Dig slowly, and win back a whole fleet.",
                 history: "In 2004 Istanbul began digging a railway station and found the lost harbour of the emperor Theodosius. In the mud lay 37 Byzantine ships, rowed warships among them. The station had to wait for the archaeologists.",
                 site: &[Capital],
-                deeds: &[Link(2), Work(Science, 8), Treasury(700)],
-                prize: Prize::Units {
-                    unit: UnitKind::HunterKiller,
-                    count: 1,
+                deeds: &[Link(2), Work(Science, 6), Treasury(700)],
+                prize: Prize::Building {
+                    building: AirDefence,
                 },
             },
             Mission {
                 name: "Bring the saints home",
-                why: "What was taken from your city may come back, if you ask a rival as a friend.",
-                history: "In 2004 the pope gave the patriarch in Istanbul relics of two saints of Constantinople. The Orthodox Church says crusaders took them in 1204. The Vatican says one saint’s bones had reached Rome centuries earlier, with Byzantine monks.",
-                site: &[Provincial],
-                deeds: &[Friends(2), Gift(560), Grow(4)],
-                prize: Prize::Units {
-                    unit: UnitKind::HunterKiller,
-                    count: 3,
-                },
+                why: "What was taken from your city may come back. Ask as a friend, and guard it when it does.",
+                history: "In 2004 the patriarch of Constantinople flew to Rome, and the pope gave him relics of two saints. The Orthodox Church says crusaders took them in 1204. The Vatican says one saint’s bones reached Rome centuries earlier, with Byzantine monks.",
+                site: &[Capital],
+                deeds: &[Friends(1), Voyage(10), Garrison { units: 2, turns: 5 }],
+                prize: Prize::Gold { amount: 3000 },
             },
         ],
     ],

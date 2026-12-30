@@ -3040,7 +3040,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             supply,
             industry_supply,
             cities_bought,
+            campaigns: _,
             wild_called_turn,
+            mission_cities,
         } = sp;
         dp.alive = *alive;
         dp.gold = *gold;
@@ -3092,6 +3094,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             dp.power_history.clone_from(power_history);
         }
         dp.missions.clone_from(missions);
+        if dp.mission_cities != *mission_cities {
+            dp.mission_cities.clone_from(mission_cities);
+        }
         if !dp.supply.is_empty() || !supply.is_empty() {
             dp.supply.clone_from(supply);
         }

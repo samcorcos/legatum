@@ -229,9 +229,9 @@ fn the_player_places_the_wonder() {
 }
 
 #[test]
-fn a_city_byzantium_buys_is_taken() {
+fn a_city_byzantium_buys_is_bought_and_not_taken() {
     let (s, _, town) = game();
-    let (mut r, m) = hand_made(&s, town, &[Deed::Conquer(1)]);
+    let (mut r, m) = hand_made(&s, town, &[Deed::Buy(1)]);
     let bought = Event::CityBought {
         city: s.cities_of(P1).next().unwrap().id,
         buyer: P0,

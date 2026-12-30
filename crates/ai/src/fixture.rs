@@ -191,6 +191,7 @@ impl ViewBuilder {
         let mut b = Self {
             view: PlayerView {
                 added_city_upkeep: 0,
+                campaigns: Vec::new(),
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
                 provinces: Default::default(),
@@ -816,6 +817,8 @@ fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missio
         .find(|s| s.mission(faction).deeds.iter().copied().any(&deed))
         .unwrap_or_else(|| panic!("{faction:?} has no such mission"));
     view.missions.push(MissionView {
+        targets: Vec::new(),
+        travellers: Default::default(),
         player: view.me,
         chapter: slot.chapter,
         route: slot.route,
@@ -883,6 +886,9 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
     let mut research = 0;
     for o in orders {
         match o {
+            Order::SetCampaign { .. } | Order::CampaignReport { .. } => {
+                panic!("AI seats do not submit player campaigns")
+            }
             Order::SetAutoFire { .. } => panic!("AI seats do not set human garrison automation"),
             Order::SetCityAutomation { .. } => panic!("AI seats do not delegate city production"),
             Order::BuyTile { city, tile } => {

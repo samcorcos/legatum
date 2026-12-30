@@ -1,4 +1,5 @@
 // The charts during play and ending a game early, on the real engine: a late eight-empire save.
+import { currentGame } from './test/currentSave.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ import { WasmClient } from './wasmClient';
 
 const available = existsSync(fileURLToPath(new URL('./wasm-pkg/legatum.js', import.meta.url)));
 const saveUrl = new URL('../e2e/saves/p895-athens-bomber-1916.current.legatum.gz', import.meta.url);
-const save = () => (JSON.parse(gunzipSync(readFileSync(fileURLToPath(saveUrl))).toString('utf8')) as { game: string }).game;
+const save = () => currentGame((JSON.parse(gunzipSync(readFileSync(fileURLToPath(saveUrl))).toString('utf8')) as { game: string }).game);
 
 describe.skipIf(!available)('charts during play (WASM)', () => {
   let client: WasmClient;

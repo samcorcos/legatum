@@ -33,6 +33,20 @@ async function fixture() {
 const seen = ['welcome', 'report', 'howToWin'];
 
 describe('feature discovery', () => {
+  it('teaches campaigns only with a target and records using one', async () => {
+    const { ctx, scout, view, city } = await fixture();
+    const known = [...seen, ...DISCOVERY_IDS.filter(id => id !== 'campaigns')];
+    view.rule_experiments = { ...view.rule_experiments, campaigns: true };
+    view.diplomacy = { ...view.diplomacy, legacy: true };
+    view.cities = [city];
+    view.units = [10, 11, 12].map(id => ({ ...scout, id, military: true, kind: 'Spearman', occupation_lock: null }));
+    expect(discoverySuggestion(ctx, known, [], {})?.id).not.toBe('campaigns');
+    const rival = view.players.find(p => p.team !== view.team)!;
+    view.cities.push({ ...city, id: 21, owner: rival.id });
+    expect(discoverySuggestion(ctx, known, [], {})?.id).toBe('campaigns');
+    expect(discoveriesUsed([{ type: 'SetCampaign', city: 21, members: [10, 11, 12] }])).toContain('campaigns');
+  });
+
   it('explains crossing a nearby ridge once when a Swiss unit is selected', async () => {
     const { ctx, scout, view } = await fixture();
     view.players.find((p) => p.id === view.me)!.faction = 'Switzerland';

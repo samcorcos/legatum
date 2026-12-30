@@ -4,13 +4,11 @@ In the order of the tree: two missions for each Age. Links to the Web Archive ar
 
 ## Classical Age
 
-### Stock the storehouse
+### Start from the edges
 
-The order fills a storehouse with rice, oil and small coins against water, fire and parrots, to relieve people in distress. It is Bengal’s earliest inscription. [Banglapedia](https://en.banglapedia.org/index.php/Mahasthan_Brahmi_Inscription). Bhandarkar read it as famine relief from the royal granary. [Epigraphia Indica 21, number 14](https://archive.org/download/in.ernet.dli.2015.56981/2015.56981.Epigraphia-Indica-Vol21_djvu.txt).
+The commentary on the Great Chronicle of Ceylon tells of the boy who ate the centre of his cake and threw away the edges. Chandragupta, “without beginning from the frontiers”, had invaded the heart of the country and lost his army. [Rhys Davids, Buddhist India, pages 269 and 270](https://archive.org/stream/buddhistindia00davi/buddhistindia00davi_djvu.txt).
 
-**Disputed** The parrots themselves. Search extracts of Bhandarkar’s translation show “insects [parrots?]”. The scan’s text is too garbled there to confirm the wording. The card says scholars argue.
-
-**Trade-off** A tiny town must build and grow while 180 Gold sits unspent that the capital could use.
+**Disputed** It is a legend, and Rhys Davids compares it with King Alfred’s cakes. A Jain version has a bowl of hot gruel. The card says legend.
 
 ### Make peace for elephants
 
@@ -18,73 +16,49 @@ Seleucus gave land to Sandrocottus “in consequence of a marriage contract, and
 
 **Disputed** The marriage may have been a royal match or a right for Greeks and Indians to marry. How much land changed hands is also debated.
 
-**Trade-off** Raise riders on the border, then make a friend of the neighbour they were meant for.
-
 ## Medieval Age
 
-### Win without an army
+### Take the court on tour
 
-Ashoka regrets Kalinga, tells unconquered peoples beyond the border to live without fear of him, and has herbs for humans and animals grown in neighbouring realms. [Dhammika, The Edicts of King Asoka](https://www.cs.colostate.edu/~malaiya/ashoka.html).
+Except in the rainy season he was “incessantly on the move”, in a “travelling palace” of boughs and reeds burned at his departure, punishing wrongdoers and rewarding the deserving. Every five years he gave away his treasure where the Ganges and Jumna meet. [History of India, edited by A. V. Williams Jackson, volume 2, chapter 13](https://ibiblio.org/britishraj/Jackson2/chapter13.html).
 
-**Disputed** These are the king’s own words. The same edicts warn that he forgives only what can be forgiven.
+**Disputed** The account rests on Harsha’s court poet and on Xuanzang, his guest, and both admired him.
 
-**Trade-off** Pay a neighbour and leave them alone at the moment you could take their land.
+### Put down the sword
 
-### Feed a great school
+100,000 were killed and 150,000 deported, and Ashoka felt “deep remorse”. He told peoples beyond the border to live without fear of him and had herbs for humans and animals grown there. [Dhammika, The Edicts of King Asoka](https://www.cs.colostate.edu/~malaiya/ashoka.html). Kalinga was the strip of coast on the Bay of Bengal, it stayed part of the empire, and he fought no more aggressive wars. [History of India, edited by A. V. Williams Jackson, volume 2, chapter 6](https://ibiblio.org/britishraj/Jackson2/chapter06.html).
 
-Harsha granted 100 villages and told 200 households in each to supply rice, butter and milk daily. Xuanzang’s 10,000 students do not fit the rooms found, and a later pilgrim, Yijing, gives just over 3,000. [Wikipedia, Nalanda, citing Asher](https://en.wikipedia.org/wiki/Nalanda_mahavihara).
-
-**Disputed** The number of students, and the card says so. The burning of Nalanda around 1200 is also argued over and is not on the card.
-
-**Trade-off** The first University goes to a small town, where it earns the least.
+**Disputed** These are the king’s own words. The same edict warns the forest peoples that he can still punish them, and he did not give Kalinga back.
 
 ## Renaissance Age
 
-### Found a second capital
+### Count ten years’ crops
 
-It was the Mughal capital for only some ten years. [UNESCO](https://web.archive.org/web/2024/https://whc.unesco.org/en/list/255/). Akbar founded it in 1571 where the holy man Salim Chishti lived, and left in 1585. [Wikipedia, Fatehpur Sikri](https://en.wikipedia.org/wiki/Fatehpur_Sikri). Many faiths debated in the house of worship. [Wikipedia, Ibadat Khana](https://en.wikipedia.org/wiki/Ibadat_Khana).
+In 1579 and 1580 yearly assessments gave way to one based on the average of ten years. Smith holds that the aim was more revenue. [Smith, Akbar the Great Mogul, pages 188 and 189](https://archive.org/stream/akbargreatmogul100smit/akbargreatmogul100smit_djvu.txt). In Akbar’s fortieth year a separate diwan was posted to each province, working directly under the revenue minister. [Moreland, The Agrarian System of Moslem India](https://digi.econbiz.de/viewer/fulltext/1804119261/130/).
 
-**Disputed** Water shortage and war in Punjab are both given as reasons for leaving. The card gives neither.
-
-**Trade-off** A small outlying town gets the walls and the Food that the old capital could use.
+**Disputed** Smith credits Shah Mansur with the settlement, while others name Todar Mal, so the card names neither. How severe the tax was depends on how one line of Abul Fazl is read.
 
 ### Raid by the rules
 
-No women or children captured, no cows taken, and the whole army searched at the frontier against an earlier inventory, with any excess deducted from pay. [Sabhasad, tr. Surendranath Sen, Siva Chhatrapati](https://archive.org/stream/sivachhatrapatib00sensuoft/sivachhatrapatib00sensuoft_djvu.txt). Khafi Khan wrote that his men were to do no harm to mosques, the Quran or women. [Elliot and Dowson, volume 7](https://archive.org/stream/cu31924073036778/cu31924073036778_djvu.txt).
+No women or children captured, no cows taken, and the whole army searched at the frontier. [Sabhasad, tr. Surendranath Sen, Siva Chhatrapati](https://archive.org/stream/sivachhatrapatib00sensuoft/sivachhatrapatib00sensuoft_djvu.txt). Coming home from Surat in October 1670 he was met by Daud Khan near Vani and Dindori. The battle “neutralised the Mughal power” for more than a month, and Daud Khan marched off with “the broken remnant of his army”. [Sarkar, Shivaji and His Times, pages 205 to 207](https://en.wikisource.org/wiki/Page:Shivaji_and_His_Times.djvu/227). Shivaji as founder of an independent Maratha kingdom: [EBSCO, Sivaji](https://www.ebsco.com/research-starters/history/sivaji).
 
-Shivaji as founder of an independent Maratha kingdom: [EBSCO, Sivaji](https://www.ebsco.com/research-starters/history/sivaji).
-
-**Disputed** Rules are not proof of conduct. Jadunath Sarkar thought private looting could not be stopped, and the same rules allow men to be captured.
-
-**Trade-off** A hill fort and an army go to raiding, and you must be at War to raid.
+**Disputed** Rules are not proof of conduct. Sarkar thought private looting could not be stopped, and the same rules allow men to be captured. Mughal guns also drove the Marathas back that day.
 
 ## Industrial Age
 
-### Open a school for girls
+### Collect from the Nizam
 
-She helped open the school in January 1848, and a biographer says she carried an extra sari because opponents threw stones and dung. [Wikipedia, Savitribai Phule](https://en.wikipedia.org/wiki/Savitribai_Phule). Her colleague Fatima Sheikh was hit too. [ThePrint, book extract](https://web.archive.org/web/2024/https://theprint.in/pageturner/excerpt/savitribai-phule-carried-an-extra-saree-to-school-brahmins-regularly-threw-filth-at-her/1777412/).
+The Nizam left Delhi in October 1737 to expel the Marathas. Bajirao besieged him in Bhopal from 14 December and stopped his provisions, keeping out of range of his guns. On 7 January 1738 he signed terms: Malwa, the land up to the Jumna, and 50 lakhs in cash. [Sardesai, New History of the Marathas 2, pages 156 to 160](https://archive.org/stream/in.ernet.dli.2015.32142/2015.32142.New-History-Of-The-Marathas-Vol2_djvu.txt).
 
-**Disputed** Often called India’s first girls’ school, or the first run by Indians. The card says only that she helped open one.
-
-**Trade-off** A small town grows by two and gets the University and the study that the capital would use better.
+**Disputed** Sardesai admires Bajirao. The card says promised, because the page does not show that the money was handed over.
 
 ### Fire the iron rockets
 
-Hyder Ali used iron cylinders, which gave more thrust than paper. Tipu Sultan reportedly raised the rocket corps to 5,000 men and used it in 1792 and 1799. Congreve then began his own experiments. [Britannica, Rocket and missile system](https://web.archive.org/web/2023/https://www.britannica.com/technology/rocket-and-missile-system).
+Hyder Ali used iron cylinders, which gave more thrust than paper. [Britannica, Rocket and missile system](https://web.archive.org/web/2023/https://www.britannica.com/technology/rocket-and-missile-system). At Pollilur in September 1780 two tumbrils of ammunition blew up and silenced Baillie’s guns. [Vibart, Military History of the Madras Engineers 1](https://archive.org/stream/militaryhistoryo01viba/militaryhistoryo01viba_djvu.txt). Hyder Ali then gained Arcot, on the south side of the Palar. [Encyclopædia Britannica 1842, Arcot](https://jimclifford.ca/early_encyclopedia_britannica/articles/1842/eb_7th_1842_001922.html).
 
-**Disputed** How much Congreve owed to Mysore is debated. The card gives the order of events only.
-
-**Trade-off** Walls and new guns go to the border, and then the guns must leave it to take a city.
+**Disputed** Some accounts say a rocket set off the ammunition, others name the French officer Lally’s guns. The card says it is disputed.
 
 ## Machine Age
-
-### Sell your own milk
-
-Farmers sold no milk to the dealers for fifteen days, then the milk commissioner accepted their demand. [Amul Dairy, history](https://amuldairy.com/history.php). The Anand cooperative was formed in 1946 against exploitation by private traders. [National Dairy Development Board](https://www.nddb.coop/farmer/dairying/movement).
-
-**Disputed** The fifteen days are the cooperative’s own account, and the card says so.
-
-**Trade-off** A small outlying town gets a Factory and grows by four while 630 Gold sits unspent.
 
 ### March to the sea
 
@@ -92,9 +66,27 @@ Britain’s Salt Act forbade Indians to collect or sell salt. The police had cru
 
 **Disputed** Whether he reached the salt on 5 or 6 April differs between sources, so the card gives only the year. The police said they used force only when nothing else worked.
 
-**Trade-off** Fourteen turns without a war is a long time to leave your rivals alone, and one of them must be won as a friend.
+### Charge the harbour town
+
+The Jodhpur Lancers changed direction under machine gun fire, forced the defile and “charged straight into and through the town”. One squadron rode along the lower slopes of Mount Carmel, the Mysore Lancers came by the beach, and fighting continued in the streets. [Massey, Allenby’s Final Triumph, pages 191 to 193](https://archive.org/stream/cu31924027811573/cu31924027811573_djvu.txt).
+
+**Disputed** The number of prisoners differs between sources, so the card gives none. These were troops of Indian princes, serving an empire that ruled India.
 
 ## World War Age
+
+### Dam the mountain river
+
+Nehru opened the power house in 1961. A fifth of Bilaspur went under the reservoir and a third of its people were uprooted, while the power went to Punjab, Haryana and Rajasthan. [The Tribune, 2006](https://tribuneindia.com/2006/20060715/saturday/main1.htm). The old town was submerged, and its shrines show when the water recedes. [The Tribune](https://www.tribuneindia.com/news/archive/himachal-tribune/bilaspur-s-submerged-shrines-832455).
+
+**Disputed** How many villages and families had to leave differs widely between sources. Nehru’s words on temples are reported in several forms.
+
+### Hold the hill road
+
+The Japanese cut the road between Imphal and Kohima on 29 March 1944. About 2,500 held Kohima against some 15,000, on ground that shrank to 350 metres square. The road was open again on 22 June. An Indian National Army division fought on the Japanese side. [National Army Museum](https://www.nam.ac.uk/explore/battle-imphal).
+
+**Disputed** Many of the 2,500 were not fighting troops. How much the Indian National Army did in the battle is argued over.
+
+## Modern Age
 
 ### Carry the vote uphill
 
@@ -104,33 +96,11 @@ The first votes of the first general election were cast there. [1951–52 Indian
 
 **Disputed** None on these points.
 
-**Trade-off** A small town that adds little yet must become a city joined to others.
+### End the last colonies
 
-### Dam the mountain river
+On the night of 17 December 1961 an estimated 30,000 Indian troops marched into Goa, Damao and Diu, and the Portuguese surrendered on 19 December. The United States called it a breach of the Charter, and a resolution asking India to withdraw was vetoed by the Soviet Union. [US State Department, Foreign Relations 1961 to 1963, volume 19, document 76](https://history.state.gov/historicaldocuments/frus1961-63v19/d76). India’s letter to the Council spoke of repression in the Portuguese pockets. [United Nations, S/5020](https://digitallibrary.un.org/record/632002) (search extract).
 
-Nehru called it the “New Temple of Resurgent India” and said it was built “with the unrelenting toil of man for the benefit of mankind”. [Wikipedia, Bhakra Dam](https://en.wikipedia.org/wiki/Bhakra_Dam). The old town of Bilaspur was submerged, and its shrines show when the water recedes. [The Tribune](https://www.tribuneindia.com/news/archive/himachal-tribune/bilaspur-s-submerged-shrines-832455).
-
-**Disputed** How many villages and families had to leave differs widely between sources, so the card gives no number.
-
-**Trade-off** A wonder’s Production goes to a hill town in place of an army.
-
-## Modern Age
-
-### Fly from a fishing town
-
-The church became the first office and 183 families moved out. [Onmanorama](https://www.onmanorama.com/news/kerala/2019/11/26/latin-church-india-space-mission-vssc-title-deed.html). Rockets came on bicycles. [The Better India](https://www.thebetterindia.com/74283/first-rocket-india-thumba-vikram-sarabhai-abdul-kalam/). The first was an American Nike Apache. [Wikipedia, Thumba station](https://en.wikipedia.org/wiki/Thumba_Equatorial_Rocket_Launching_Station).
-
-**Disputed** The church agreed to the move. It waited 57 years for the title deed to its new land.
-
-**Trade-off** A small town studies when it could build.
-
-### Make one tax for all
-
-22 states abolished their border check posts within three days of the start on 1 July 2017; the posts checked goods and tax and caused long queues of lorries. [The Quint](https://www.thequint.com/india/2017/07/03/gst-on-first-working-day). It began at midnight in a session of Parliament. [Prime Minister’s Office](https://www.pmindia.gov.in/en/news_updates/india-ushers-in-gst-amid-historic-midnight-session-of-parliament/).
-
-**Disputed** The tax was criticised for its several rates and the burden on small businesses, and the main opposition party stayed away from the launch. [Wikipedia](https://en.wikipedia.org/wiki/Goods_and_Services_Tax_(India)).
-
-**Trade-off** Every city, however poor, needs a Revenue Office before the Diwan, which rivals can then capture.
+**Disputed** Whether it was liberation or aggression. The card gives both views. The wars with Pakistan are left out on purpose, because Kashmir is still fought over.
 
 ## Future Age
 
@@ -140,18 +110,14 @@ A software glitch made the 2019 lander veer off course within five kilometres of
 
 **Disputed** How near the pole counts as “near” is argued over. The card says near, as the sources do.
 
-**Trade-off** A small city studies for eight turns while a fortune sits unspent.
+### Bring the world to court
 
-### Share the sun
+Around 200 meetings were held in 60 cities under India’s presidency, and the African Union’s permanent membership was accepted by all. [Press Information Bureau, September 2023](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2023/sep/doc2023925255601.pdf). The presidency ran from 1 December 2022 to 30 November 2023. [G20 Research Group, University of Toronto](https://g20.utoronto.ca/2023/231130-synopsis.html) (search extract).
 
-Founded in 2015 by India and France during the Paris climate conference; it now has more than 120 member countries. [International Solar Alliance](https://isa.int/who-we-are). The headquarters are in Gurugram, Haryana. [Wikipedia](https://en.wikipedia.org/wiki/International_Solar_Alliance).
+**Disputed** The count of meetings is the government’s own.
 
-**Disputed** Counts of members differ between those who signed and those who ratified. A news extract said the United States left in 2026; it was not confirmed, and the card does not mention it.
+## Weakest links between story and deed
 
-**Trade-off** Gold goes to rivals in the last Age, when they may be close to winning.
-
-## Three weakest missions
-
-- **Fly from a fishing town** and **Land on the Moon** are both study missions, one Age apart.
-- **Make one tax for all** uses the Imperial Diwan, a Mughal office, for a modern tax.
-- **Sell your own milk** is a city builder’s mission with a protest story.
+- **Start from the edges** is a legend.
+- **Count ten years’ crops** is a tax reform, and the Diwan stands for its office.
+- **Charge the harbour town** was fought by Indians for Britain.

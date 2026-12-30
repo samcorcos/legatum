@@ -1323,6 +1323,25 @@ export interface DeedProgress {
   total?: [number, number];
 }
 
+/** A rival city a mission names (core `missions::TargetView`). Its name is public; how far it is, only your team's. */
+export interface MissionTarget {
+  city: CityId;
+  name: string;
+  /** Whom it has to be taken from. */
+  owner: PlayerId;
+  /** Your own city, held by that empire's army. */
+  own?: boolean;
+  /** No city of the kind the mission asks for is known, so this is the nearest of any. */
+  stand_in?: boolean;
+  /** The turn your army took it, while the mission still waits for more. */
+  taken?: number;
+  /** The unit to bring home. */
+  captor?: UnitId;
+  /** Your army closed the ring the mission asks for around it. */
+  ringed?: boolean;
+  done?: boolean;
+}
+
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
 export interface MissionCity {
   wonders?: { option: ProductionOption; other_sites: WonderPreview[] }[];
@@ -1332,6 +1351,8 @@ export interface MissionCity {
   deeds?: DeedProgress[];
   /** What the city would make first for it, by itself. */
   next?: ProductionItem;
+  /** The rival cities the mission would name if it began here. */
+  targets?: MissionTarget[];
 }
 
 /**
@@ -1357,6 +1378,10 @@ export interface MissionView {
   prize_given?: boolean;
   /** A later use for the building in this city, only on the first completion turn. */
   prize_use?: string;
+  /** The rival cities it names, while under way. A rival's only where you know the city and its owner. */
+  targets?: MissionTarget[];
+  /** Your units on its journey, with the cities each has been to. */
+  travellers?: [UnitId, CityId[]][];
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */
@@ -1367,7 +1392,13 @@ export interface MissionView {
   cities?: MissionCity[];
 }
 
+export interface Campaign {
+  city: CityId; at: Hex; name: string; owner: PlayerId; members: UnitId[]; stopped: string | null;
+  recovering: UnitId[]; quiet: number; stalled: number; lost: number;
+}
+
 export interface PlayerView {
+  campaigns?: Campaign[];
   /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
   observer?: boolean;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
@@ -1542,6 +1573,8 @@ export type Chronicle =
 export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
+  | { type: 'SetCampaign'; city: CityId; members: UnitId[] }
+  | { type: 'CampaignReport'; groups: Campaign[] }
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
   | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
@@ -1760,6 +1793,8 @@ export type Event =
   | { type: 'AgeBegan'; era: number; first: PlayerId }
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
   | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
+  /** A mission names a rival city, in place of `old` (`why`: what became of that one). Without a city none is known now. Told to the mission's team and to the named empire's. */
+  | { type: 'MissionTarget'; player: PlayerId; chapter: number; route: number; city?: CityId; name?: string; owner?: PlayerId; old?: string; why: 'gone' | 'changed' | 'missed' | 'found' }
   /** A mission scored. `again`: it was done before and its city is held again. Public. */
   | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean; prize?: MissionPrize }
   /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */
@@ -1966,6 +2001,7 @@ export interface RuleSwitches {
   provinces?: boolean;
   /** Beta: Limited wars (#4041). */
   limited_wars?: boolean;
+  campaigns?: boolean;
   colonies?: boolean;
 }
 

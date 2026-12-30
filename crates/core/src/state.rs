@@ -1171,6 +1171,8 @@ pub struct Player {
     /// Owner-only history keeps stateless AI budgets stable across save/load.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub military_purchases: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub campaigns: Vec<crate::campaigns::Campaign>,
     /// Science generated in each of the last few turns, newest last (for "Most Advanced").
     pub science_history: Vec<i32>,
     /// Total yields (Food + Production + Gold + Science) of each of the last turns,
@@ -1188,6 +1190,10 @@ pub struct Player {
     /// Mission trees: the missions this empire has begun, by `missions::Slot::key`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub missions: BTreeMap<u8, crate::missions::MissionRecord>,
+    /// Mission trees: the rival cities a `Take` was credited with, and in which War
+    /// (`missions::targets`): one city counts once in each War.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mission_cities: BTreeMap<CityId, u32>,
     /// Permanently chosen on completion; captured buildings never populate this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub great_work_completed: Option<BuildingKind>,
@@ -1486,6 +1492,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     failed_city_sites: BTreeSet::new(),
     ruins_explored: 0,
     settlers_trained: 0,
+    campaigns: Vec::new(),
     military_purchases: 0,
     science_history: Vec::new(),
     power_history: Vec::new(),
@@ -1497,6 +1504,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     },
     decadence_percent: 0,
     missions: Default::default(),
+    mission_cities: BTreeMap::new(),
     great_work_completed: None,
     great_work_holder: None,
     faction_goal_done: false,

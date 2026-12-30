@@ -4,6 +4,7 @@
 //! The logic lives in plain-Rust functions (`Result<_, String>`) so it is testable natively;
 //! the `#[wasm_bindgen]` methods only convert errors to `BindErr`.
 
+mod campaigns;
 #[cfg(feature = "browser")]
 pub mod client;
 pub mod history;
@@ -2508,13 +2509,13 @@ mod tests {
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                6_199_215_095_847_544_938u64,
-                3_195_226_190_734_495_332u64,
+                6_198_084_797_893_933_255u64,
+                3_194_386_163_850_731_353u64,
             ),
             (
                 true,
-                18_362_184_623_732_295_550u64,
-                13_738_572_727_353_167_648u64,
+                18_361_335_800_755_505_883u64,
+                13_737_451_225_492_581_653u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -4337,6 +4338,15 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
 pub fn city_automation_orders(view_json: &str, orders_json: &str) -> Result<String, BindErr> {
     js(guard(|| {
         city_automation_orders_json(view_json, orders_json)
+    }))
+}
+
+#[wasm_bindgen]
+pub fn campaign_preview(view_json: &str, orders_json: &str) -> Result<String, BindErr> {
+    js(guard(|| {
+        let view = parse_planning_view(view_json)?;
+        let orders: Vec<Order> = serde_json::from_str(orders_json).map_err(|e| e.to_string())?;
+        to_json(&campaigns::preview(&view, &orders))
     }))
 }
 
