@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { auditLayout } from './layoutAudit';
+import { beginGreatDeed, beginWonder } from '../src/test/fixtureEngine';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
 import type { useGame } from '../src/store';
@@ -174,10 +175,11 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
   });
 
   test('a Great Work is one card; Build lights its tiles on the map, and the pick records the chosen site', async ({ page }) => {
-    await load(page);
+    await load(page, (f) => beginWonder(f, 0, f.cities.find((c) => c.name === 'Zurich')!.id));
     const data = await facts(page);
     const ready = data.filter((c) => c.gl !== null && c.gl > 0);
-    expect(ready.map((c) => c.name).sort()).toEqual(['Bern', 'Zurich']);
+    // Bern has a Library too, but only Zurich has the mission.
+    expect(ready.map((c) => c.name)).toEqual(['Zurich']);
     const zurich = data.find((c) => c.name === 'Zurich')!;
     await select(page, zurich.id);
     const sites = page.locator('.cp-great-works .production-choice[data-item^="w:GreatLibrary:"]');
@@ -197,7 +199,11 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
   });
 
   test('Shift+click queues a chosen wonder tile behind current production; a costly building keeps its city comparison', async ({ page }) => {
-    await load(page, (f) => { f.players[0].techs.push('IronWorking'); f.resource![f.owner.indexOf(0)] = 'Iron'; });
+    await load(page, (f) => {
+      beginWonder(f, 0, f.cities.find((c) => c.name === 'Bern')!.id);
+      f.players[0].techs.push('IronWorking');
+      f.resource![f.owner.indexOf(0)] = 'Iron';
+    });
     const data = await facts(page);
     const bern = data.find((c) => c.name === 'Bern')!;
     await select(page, bern.id);
@@ -225,6 +231,8 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
   test('while the Royal Tomb is ordered, where to build and the technology detail say what the cities wait for', async ({ page }) => {
     await load(page, (f) => {
       f.players[0].faction = 'Egypt'; bankCities(f);
+      beginGreatDeed(f, 0, f.cities.find((c) => c.name === 'Zurich')!.id);
+      beginWonder(f, 0, f.cities.find((c) => c.name === 'Bern')!.id);
       f.players[0].techs.push('Combustion');
       f.resource![f.owner.indexOf(0)] = 'Oil';
     });
@@ -243,7 +251,8 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await page.keyboard.press('Escape');
     await page.keyboard.press('t');
     const d = page.locator('dialog.tech-modal');
-    await d.locator('.tree-node[data-tech="Guilds"]').click();
+    // Egypt’s wonder mission asks for the Suez Canal, which Steam Power unlocks.
+    await d.locator('.tree-node[data-tech="SteamPower"]').click();
     await d.getByText('Build and upgrade forecasts', { exact: true }).click();
     const cities = d.locator('.research-unlock details').filter({ hasText: 'City forecasts' }).first();
     await cities.locator('summary').click();
@@ -254,7 +263,11 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
 
   test('the technology detail says what its city figures mean once, and words a missing building as Where to build does', async ({ page }) => {
     // Bern and Zurich stand at 8 population with a Market and a Bank. Only Basel has the Granary a Mill replaces.
-    await load(page, (f) => { bankCities(f); for (const c of f.cities) if (c.name === 'Basel') { c.buildings.push('Granary'); c.population = 5; } });
+    await load(page, (f) => {
+      beginWonder(f, 0);
+      bankCities(f);
+      for (const c of f.cities) if (c.name === 'Basel') { c.buildings.push('Granary'); c.population = 5; }
+    });
     await page.keyboard.press('t');
     const d = page.locator('dialog.tech-modal');
     for (const tech of ['Feudalism', 'Banking', 'Guilds']) {
@@ -346,7 +359,10 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
   });
 
   test('before the technology is researched, its card and hovercard say where it will be fastest, with no buttons', async ({ page }) => {
-    await load(page, (f) => { f.players[0].techs = f.players[0].techs.filter((t) => t !== 'Philosophy'); });
+    await load(page, (f) => {
+      beginWonder(f, 0, f.cities.find((c) => c.name === 'Zurich')!.id);
+      f.players[0].techs = f.players[0].techs.filter((t) => t !== 'Philosophy');
+    });
     await page.keyboard.press('t');
     const d = page.locator('dialog.tech-modal');
     await expect(d).toBeVisible();

@@ -1,5 +1,7 @@
 # Polytopia fits a whole 4X arc into 30 turns; one Legatum era does not (2026-12-17)
 
+> Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The findings about Polytopia stand; the plans for Blitz are history.
+
 Play study for Blitz (issue 2188): three full Polytopia games, logged turn by turn. Full write-up and logs: `docs/research/polytopia-blitz-study.md`.
 
 - A 30-turn Perfection game went from 1 city to 9, from 2 stars a turn to 36, and through all 25 techs. The short game feels complete because the whole arc fits, not because a slice of a long game was cut out.
