@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { DealPage } from '../mobile/pages/race/DealPage';
+import { buildQuickTradeRows } from '../quickTrade';
 import { useGame } from '../store';
 import type { ClaimView, PeaceProposal, PlayerView, WarFront } from '../types';
 import { DiplomacyPanel } from '../ui/DiplomacyPanel';
@@ -143,6 +144,27 @@ it('phone: the empire page shows the queued terms, with Cancel', () => {
   expect(onScreen('empire-queued-offer').textContent).toContain('Impose Peace on');
   act(() => onScreen('empire-queued-offer').querySelector('button')!.click());
   expect(useGame.getState().orders[0]).toEqual([]);
+});
+
+it('desktop: queued terms are named by what they do, never as something they would agree to', () => {
+  war({ impose: true, cities: [city(10, 2, 0)] });
+  for (const [impose, name] of [[true, 'Impose Peace'], [false, 'Demand cities']] as const) {
+    useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: 1, cities: [10], impose }]] });
+    empirePage('desktop');
+    expect(onScreen('settlement-queued').textContent).toContain(name);
+    expect(document.body.textContent).not.toContain('Offer queued');
+    act(() => onScreen('settlement-queued').querySelector('button')!.click());
+    expect(useGame.getState().orders[0]).toEqual([]);
+    expect(onScreen('settlement-queued')).toBeNull();
+  }
+});
+
+it('Quick deals: queued terms say what they are', () => {
+  war({ impose: true, cities: [city(10, 2, 0)] });
+  const row = (cities: number[], impose: boolean) => buildQuickTradeRows(useGame.getState().views![0]!, [{ type: 'ProposeSettlement', to: 1, cities, impose }], null, 'sell', 'Peace').find((r) => r.team === 1);
+  expect(row([10], true)).toMatchObject({ status: 'queued', reason: 'Impose Peace' });
+  expect(row([10], false)).toMatchObject({ status: 'queued', reason: 'Send demands' });
+  expect(row([], false)).toMatchObject({ status: 'queued', reason: null });
 });
 
 it.each(shells)('%s: the title, button and forecast follow the terms', (_, open) => {
