@@ -11,7 +11,6 @@ mod occupied;
 /// What the design review of 2026-12-27 found could go wrong in play.
 mod play;
 /// Prizes and the supply they use.
-mod prize_supply;
 /// What an independent review reproduced on 2026-12-28.
 mod review;
 /// What a second one did, the same day.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemName } from './data';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, TechUnlock, UnavailableOption } from './types';
-import { blockerChip, shortReason, COSTLY_LISTED_COST, fastestSite, plainReason, showsWhereToBuild, siteOffers, sortSites, whereOrders, whereSummary, whereToBuild, type BuildSite } from './whereToBuild';
+import { COSTLY_LISTED_COST, fastestSite, plainReason, showsWhereToBuild, siteOffers, sortSites, whereOrders, whereSummary, whereToBuild, type BuildSite } from './whereToBuild';
 
 const GL: ProductionItem = { kind: 'Building', building: 'GreatLibrary' };
 const MARKET: ProductionItem = { kind: 'Building', building: 'Market' };
@@ -118,7 +118,7 @@ describe('where to build', () => {
   });
 
   it('leaves a city short of the resource out of the fastest pick, and offers it Queue only behind another build', () => {
-    const short = (o: ProductionOption): ProductionOption => ({ ...o, supply_need: 'Oil', resource_blocker: 'Needs 1 Oil: you have none yet.' });
+    const short = (o: ProductionOption): ProductionOption => ({ ...o, supply_need: 'Oil', resource_blocker: 'Needs 10 Oil: you have 0. Bring an Oil deposit inside your borders.' });
     const idle = city({ id: 1, name: 'Bern', options: [short(option(FACTORY, 400, 0, 5))] });
     const busy = city({ id: 2, name: 'Zurich', options: [short(option(FACTORY, 400, 50, 8))], producing: MARKET });
     const waiting = city({ id: 3, name: 'Basel', options: [short(option(FACTORY, 400, 0, 9))], producing: MARKET, queue: [FACTORY] });
@@ -126,28 +126,20 @@ describe('where to build', () => {
     const w = whereToBuild(view([idle, busy, waiting], [factory]), FACTORY, []);
     const site = (name: string) => w.sites.find((s) => s.name === name)!;
     expect(w.fastest).toBeNull();
-    expect(whereSummary(w).text).toBe('No city can build it now: you need Oil');
-    expect(site('Bern')).toMatchObject({ state: 'blocked', reason: 'Needs Oil', turns: null });
-    expect(site('Zurich')).toMatchObject({ state: 'blocked', reason: 'Needs Oil', turns: null, replaces: null });
-    expect(site('Basel')).toMatchObject({ state: 'queued', position: 2, reason: 'Needs Oil', turns: null });
+    expect(whereSummary(w).text).toBe('No city can build it now: you need 10 Oil');
+    expect(site('Bern')).toMatchObject({ state: 'blocked', reason: 'Needs 10 Oil', turns: null });
+    expect(site('Zurich')).toMatchObject({ state: 'blocked', reason: 'Needs 10 Oil', turns: null, replaces: null });
+    expect(site('Basel')).toMatchObject({ state: 'queued', position: 2, reason: 'Needs 10 Oil', turns: null });
     expect(['Bern', 'Zurich', 'Basel'].map((n) => siteOffers(w, site(n)))).toEqual([{ build: false, queue: false }, { build: false, queue: true }, { build: false, queue: false }]);
-    // The city already making it holds the supply: it is the answer, and the others say what they lack.
+    // The city already making it has paid its Oil: it is the answer, and the others say what they lack.
     const making = city({ id: 4, name: 'Chur', options: [option(FACTORY, 400, 200, 4)], producing: FACTORY, turnsToComplete: 4 });
     const m = whereToBuild(view([idle, making], [factory]), FACTORY, []);
     expect(m.fastest?.name).toBe('Chur');
-    expect(whereSummary(m, 1).text).toBe('Best city for this: Chur, done in 4 turns. Not here yet: needs Oil.');
+    expect(whereSummary(m, 1).text).toBe('Best city for this: Chur, done in 4 turns. Not here yet: needs 10 Oil.');
     expect(whereSummary(m, 1, false).text).toBe('Best city for this: Chur, done in 4 turns.');
-    // An idle Forge stops a Factory too, for want of Iron, though the Factory itself uses Oil here.
-    const idleForge = city({ id: 5, name: 'Sion', options: [{ ...option(FACTORY, 400, 0, 5), supply_need: 'Oil', resource_blocker: "This city's Forge is idle (no Iron). A Factory needs a working Forge" }] });
-    expect(whereToBuild(view([idleForge, making], [factory]), FACTORY, []).sites.find((s) => s.name === 'Sion')).toMatchObject({ state: 'blocked', reason: 'Its Forge is idle (no Iron)', turns: null });
-    // A reason every city shares speaks for them all.
-    const other = { ...idleForge, id: 6, name: 'Thun' };
-    expect(whereSummary(whereToBuild(view([idleForge, other], [factory]), FACTORY, [])).text).toBe('No city can build it now: every Forge is idle (no Iron)');
-    const built = unlock(FACTORY, 'Electricity', 400, { 7: { blocker: 'The Factory already stands in this city' } });
-    expect(whereSummary(whereToBuild(view([idleForge, other, city({ id: 7, name: 'Visp' })], [built]), FACTORY, [])).text).toBe("The cities without it can't build it now: their Forge is idle (no Iron)");
     // The tomb's work ends by itself; the shortage doesn't, so the row keeps naming the resource.
     const tomb = whereToBuild({ ...view([idle, waiting], [factory]), actions: { tomb: { working: true } } } as unknown as PlayerView, FACTORY, []);
-    expect(tomb.sites.map((s) => [s.reason, !!s.waits])).toEqual([['Needs Oil', false], ['Needs Oil', false]]);
+    expect(tomb.sites.map((s) => [s.reason, !!s.waits])).toEqual([['Needs 10 Oil', false], ['Needs 10 Oil', false]]);
   });
 
   it('says where the one allowed Great Work is already being built, and the summary follows it', () => {
@@ -235,17 +227,4 @@ describe('Build here and Queue here', () => {
     // A city the viewer cannot see into gives no order.
     expect(whereOrders([], view, 9, MARKET, 'queue')).toEqual([]);
   });
-});
-
-it.each([
-  ['Needs 1 spare Niter and 1 spare Coal', 'Niter and Coal', 'Niter'],
-  ['Needs 1 spare Coal', 'Coal', 'Coal'],
-  ['Needs 1 spare Niter', 'Niter', 'Niter'],
-  ['Needs 1 spare Silicon', 'Silicon', 'Silicon'],
-  ['Needs 1 spare Oil for Machines', 'Oil', 'Oil'],
-  ['Needs 2 spare Oil, 1 for Machines and 1 for the Chip Fab', 'Oil', 'Oil'],
-  ['Needs spare Machines from a working Factory with Steel', 'Machines', 'Machines'],
-])('names the processor input for %s', (reason, label, chip) => {
-  expect(shortReason(reason, null)).toBe(`Needs ${label}`);
-  expect(blockerChip(reason, null)).toBe(chip);
 });

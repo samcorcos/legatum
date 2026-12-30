@@ -174,7 +174,7 @@ export const extendsQueue = (before: Order | undefined, after: Order | undefined
   before?.type === 'SetProductionQueue' && after?.type === 'SetProductionQueue' && before.city === after.city
   && after.queue.length > before.queue.length && before.queue.every((item, i) => sameItem(item, after.queue[i]));
 
-export function productionQueue(orders: Order[], city: CityId, current: ProductionItem | null, tail: ProductionItem[] = []): ProductionItem[] {
+export function productionQueue(orders: readonly Order[], city: CityId, current: ProductionItem | null, tail: ProductionItem[] = []): ProductionItem[] {
   const pending = orders.findLast((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
   if (pending?.type === 'SetProductionQueue') return pending.queue;
   if (pending?.type === 'SetProduction') return [pending.item];
@@ -200,7 +200,7 @@ export function queueAfterBuild(queue: ProductionItem[], producing: ProductionIt
 }
 
 /** Retained, blocked queue entries are not the active build. Pending choices override it. */
-export function effectiveProduction(orders: Order[], city: CityId, current: ProductionItem | null): ProductionItem | null {
+export function effectiveProduction(orders: readonly Order[], city: CityId, current: ProductionItem | null): ProductionItem | null {
   return productionQueue(orders, city, current)[0] ?? null;
 }
 
@@ -285,7 +285,7 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
         if (orders.length > 0) {
           spend ??= pendingSpend(view, orders, []);
           const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, orders.length);
-          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines, bal.steel, bal.munitions, bal.microchips);
+          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.stock);
           if (!upgradeSaves(view, u, liveTarget)) return false;
         } else if (!upgradeSaves(view, u)) {
           return false;
@@ -329,7 +329,7 @@ export const isProductionOrder = (o: Order, city: CityId) => (o.type === 'SetPro
 
 /**
  * Why this turn's production order for `city` was refused, if it was. Orders are checked in list order, so a
- * build can be refused by an earlier one this turn (the last spare Niter went to another city's Musketman).
+ * build can be refused by an earlier one this turn (the last 10 Niter went to another city's Musketman).
  */
 export function productionRefusal(orders: Order[], errors: OrderError[], city: CityId): string | null {
   return errorsWhere(orders, errors, (o) => isProductionOrder(o, city))[0] ?? null;
@@ -341,7 +341,7 @@ export function refusalLine(message: string): string {
   return /[.!?]$/.test(line) ? line : `${line}.`;
 }
 
-/** "Hamburg cannot start Musketman: No Niter to spare: all 4 …" → "Musketman can't start: No Niter to spare". */
+/** "Hamburg cannot start Musketman: Needs 10 Niter: you have 4 …" → "Musketman can't start: Needs 10 Niter". */
 export function shortRefusal(message: string): string | null {
   const m = /cannot (?:start|produce) ([^:]+): ([^:.]+)/.exec(message);
   return m ? `${m[1]} can't start: ${m[2].trim()}` : null;
@@ -541,6 +541,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return o.techs.length ? `Research ${o.techs.map((t) => techName(t, isIndustryMode(view))).join(' → ')}` : 'Clear research queue';
     case 'SetResearchGoal': return o.tech ? `Research goal: ${techName(o.tech, isIndustryMode(view))}` : 'Clear the research goal';
     case 'SetScienceConversion': return `Convert Science to ${o.to}`;
+    case 'SetReserve': return `Your buildings only use ${o.kind} above ${o.keep}`;
     case 'Coalition': return `${o.join ? 'Join' : 'Leave'} the coalition against ${headNameIfMet(view, o.against)}`;
     case 'GiveGold': return `Give ${o.amount} Gold to ${withThe(empireOfPlayer(view, o.to))}`;
     case 'BuyCity': {

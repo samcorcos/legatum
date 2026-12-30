@@ -81,7 +81,7 @@ fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usiz
                     occupied,
                     ..
                 } if *from == fallen && (*occupied || !*ordered) => Some((i, Some(*by))),
-                Event::CityLiberated { from, .. } if *from == fallen => Some((i, None)),
+                Event::CityLiberated { from, by, .. } if *from == fallen => Some((i, *by)),
                 Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
                 _ => None,
             });
@@ -414,10 +414,21 @@ pub fn visible_events(
                 | Event::ProductionCompleted { city, owner, .. } => {
                     teammates.contains(owner) || cities.contains(city)
                 }
-                Event::CityCaptured { city, from, to, .. }
-                | Event::CityLiberated { city, from, to, .. } => {
+                Event::CityCaptured { city, from, to, .. } => {
                     teammates.contains(from) || teammates.contains(to) || cities.contains(city)
                 }
+                Event::CityLiberated {
+                    city, from, to, by, ..
+                } => {
+                    [Some(*from), Some(*to), *by]
+                        .iter()
+                        .flatten()
+                        .any(|p| teammates.contains(p))
+                        || cities.contains(city)
+                }
+                Event::GuardLeft {
+                    owner, city_owner, ..
+                } => teammates.contains(owner) || teammates.contains(city_owner),
                 Event::SpartaConquest { player, .. } => teammates.contains(player),
                 Event::CityRazed {
                     from, by, at: pos, ..
@@ -470,12 +481,6 @@ pub fn visible_events(
                 | Event::FreeTechsChosen { player, .. }
                 | Event::VeteranRetired { player, .. }
                 | Event::ResourcesRevealed { player, .. }
-                | Event::SupplyShortage { player, .. }
-                | Event::SteelShortage { player, .. }
-                | Event::MunitionsShortage { player, .. }
-                | Event::MachinesShortage { player, .. }
-                | Event::MicrochipsShortage { player, .. }
-                | Event::ResourceLeaseExpiring { player, .. }
                 | Event::ResearchQueueAdvanced { player, .. }
                 | Event::OrderFailed { player, .. } => teammates.contains(player),
             };
@@ -483,10 +488,15 @@ pub fn visible_events(
                 return None;
             }
             let mut event = event.clone();
-            if let Event::SupplyShortage { player, reason, .. } = &mut event
-                && *player != before.me
-            {
-                *reason = None;
+            // The city's return is news to anyone who sees it; its liberator is named only to those
+            // who have met them.
+            if let Event::CityLiberated { by, .. } = &mut event {
+                *by = by.filter(|p| {
+                    let team = before.team_of(*p);
+                    team == before.team
+                        || before.diplomacy.met.contains(&team)
+                        || after.diplomacy.met.contains(&team)
+                });
             }
             // A no-Gold empire's Food reward (rules 144) names its receiving city: an observer
             // outside that team who cannot see the city learns the amount, not the city.
@@ -808,25 +818,6 @@ mod tests {
             assert_eq!(
                 visible_events(&events, &view, &view).len(),
                 usize::from(player != PlayerId(2))
-            );
-        }
-    }
-
-    #[test]
-    fn only_the_owner_gets_the_reason_and_old_events_stay_unchanged() {
-        let setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
-        let state = blank_game(&setup, Map::new(48, 32, Terrain::Grassland));
-        let old = serde_json::json!({"type":"SupplyShortage", "player":0, "resource":"Iron", "idle":1, "supplied":0, "used":1});
-        let legacy: Event = serde_json::from_value(old.clone()).unwrap();
-        assert_eq!(serde_json::to_value(&legacy).unwrap(), old);
-        let mut full = old.clone();
-        full["reason"] = serde_json::json!({"kind":"LeasedOut"});
-        let events: Vec<Event> = vec![serde_json::from_value(full.clone()).unwrap()];
-        for (seat, expected) in [(1, vec![old]), (2, vec![]), (0, vec![full])] {
-            let view = player_view(&state, PlayerId(seat));
-            assert_eq!(
-                serde_json::to_value(visible_events(&events, &view, &view)).unwrap(),
-                serde_json::json!(expected)
             );
         }
     }

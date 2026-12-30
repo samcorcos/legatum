@@ -1246,15 +1246,12 @@ pub struct Player {
     /// `goals::SPARTA_RETIRE_COUNT`.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub veterans_retired: u8,
-    /// Strategic supply users (Forges, Factories, Pikemen), sorted by user, with since when
-    /// each has used supply and whether it is idle (`resources::update_supply`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub supply: Vec<crate::resources::SupplyRecord>,
-    /// Industry (Beta) (#3333, #3691): manufactured supply users (`Steel`, `Munitions`,
-    /// `Machines`), sorted by `(user, material)`, tracking `since`, `idle`, and `bottleneck`.
-    /// Empty and omitted outside `industry` mode.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub industry_supply: Vec<crate::industry::IndustrySupplyRecord>,
+    /// Strategic resources and goods saved up (`stockpile`). Kinds with none are left out.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub stock: crate::stockpile::Stock,
+    /// What the works leave of a material, where the player changed it (`Order::SetReserve`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub reserve: crate::stockpile::Stock,
     /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -1519,9 +1516,9 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     free_techs_captured: None,
     free_techs_pool: KindSet::new(),
     veterans_retired: 0,
-    // Barbarians have no economy: no supply.
-    supply: Vec::new(),
-    industry_supply: Vec::new(),
+    // Barbarians have no economy: no stockpiles.
+    stock: std::collections::BTreeMap::new(),
+    reserve: std::collections::BTreeMap::new(),
     cities_bought: 0,
     wild_called_turn: None,
 });

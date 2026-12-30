@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { Icon } from './bits';
-import type { DiplomaticAction, Order, PlayerView } from '../types';
+import type { DiplomaticAction, Order, PlayerView, SupplyKind } from '../types';
 import { freeGold } from '../deals';
 import { thousands } from '../score';
 import './CostChip.css';
 
-/** What a pool loses: a yield or a strategic resource. */
-type SpendUnit = 'Gold' | 'Science' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon' | 'population';
+/** What a pool loses: a yield or a material. */
+type SpendUnit = 'Gold' | 'Science' | SupplyKind | 'population';
 
 export type Spend = {
   unit: SpendUnit;
@@ -19,7 +19,7 @@ export type Spend = {
   perTurn?: boolean;
 };
 
-const ICON: Partial<Record<SpendUnit, string>> = { Gold: 'yield-gold', Science: 'yield-science', Iron: 'resource-iron', Niter: 'resource-niter', Coal: 'resource-coal', Oil: 'resource-oil', Silicon: 'resource-silicon' };
+const ICON: Partial<Record<SpendUnit, string>> = { Gold: 'yield-gold', Science: 'yield-science', Iron: 'resource-iron', Niter: 'resource-niter', Coal: 'resource-coal', Oil: 'resource-oil', Silicon: 'resource-silicon', Steel: 'resource-steel', Munitions: 'resource-munitions', Machines: 'resource-machines', Microchips: 'supply-microchips' };
 
 /** A pool below 0 is debt. */
 const inDebt = (s: Spend) => s.to !== undefined && s.to < 0;

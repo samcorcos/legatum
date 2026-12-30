@@ -86,7 +86,7 @@ pub(crate) fn strike_turns(e: &UnitView, target: Hex) -> i32 {
 }
 
 pub(crate) fn unit_value(u: &UnitView) -> i32 {
-    army::combat_value(u.strength, u.ranged, u.hp, u.level, u.unsupplied.is_some())
+    army::combat_value(u.strength, u.ranged, u.hp, u.level)
 }
 
 fn city_value(c: &CityView) -> i32 {
@@ -253,7 +253,7 @@ impl Planner<'_> {
 
     /// The strength a unit of `kind` brings to `pos` against the foes seen there.
     fn door_power(&self, kind: UnitKind, level: u8, hp: i32, pos: Hex) -> i32 {
-        self.modernization_power(kind, level, hp, false, pos)
+        self.modernization_power(kind, level, hp, pos)
     }
 
     /// Gold and Production for the threatened cities, sized to each front's gap.

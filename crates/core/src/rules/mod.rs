@@ -407,13 +407,7 @@ pub fn resolve_turn(
     visibility::remember_threats(&mut s);
     let resource_sources = crate::resources::source_counts(&s);
     // 0. Surprise wars at plain Peace begin now, before ranged fire and movement (G20).
-    let resource_deals_before = s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len());
     let surprise = crate::diplomacy::declare_surprise_wars(&mut s, &orders, &mut events);
-    // A war against a transit state suspends third-party supply even when
-    // the contract survives. Combat must use the new supply immediately.
-    if resource_deals_before > 0 && !surprise.is_empty() {
-        crate::resources::update_supply(&mut s, &mut events);
-    }
     // 1. Orders (barbarians choose their moves from the same start-of-turn state).
     let barbarian = barbarians::plan_turn(&mut s, &mut events);
     let mut plan = unit_phases_before_cities(&mut s, &orders, &mut events);
@@ -548,7 +542,6 @@ pub fn resolve_turn(
     crate::roads::extend(&mut s, &mut events);
     crate::roads::extend_roadworks_after_production(&mut s, &events);
     crate::resources::announce(&resource_sources, &s, &mut events);
-    crate::resources::update_supply(&mut s, &mut events);
     let need_seen_mid = units::has_sleeping_units(&s);
     let seen_mid = visibility::update_explored_and_seen(&mut s, need_seen_mid, true);
     crate::wonders::discover(&mut s, &mut events);
@@ -580,9 +573,6 @@ pub fn resolve_turn(
     if raze_outcome.destroyed {
         units::check_elimination(&mut s, &mut events);
     }
-    if raze_outcome.ticked {
-        crate::resources::update_supply(&mut s, &mut events);
-    }
     // 11. Scoring, then diplomacy (so an eliminated team or ended game cannot activate treaties,
     // and coalition dissolution sees final VP standings).
     // Limited wars settle first: a treaty moves cities, so victory is judged once, below.
@@ -590,10 +580,6 @@ pub fn resolve_turn(
     if !limited {
         scoring::update(&mut s, &mut events, &capitals);
     }
-    let had_resource_deals = s
-        .diplomacy
-        .as_ref()
-        .is_some_and(|d| !d.resource_deals.is_empty());
     let sight_shares = |st: &GameState| -> Vec<(crate::TeamId, crate::TeamId)> {
         st.diplomacy
             .as_ref()
@@ -609,25 +595,18 @@ pub fn resolve_turn(
     let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
+    // After the deals, so an empire can sell all it saw in stock before its works use any.
+    crate::stockpile::collect(&mut s);
     if limited {
         scoring::update(&mut s, &mut events, &capitals);
         crate::diplomacy::pact::finalize(&mut s, &mut events);
     }
-    if had_resource_deals
-        || s.diplomacy
-            .as_ref()
-            .is_some_and(|d| !d.resource_deals.is_empty())
-    {
-        crate::resources::update_supply(&mut s, &mut events);
-    } else {
-        // Everyone else keeps this turn's count: a new War or a sold city shows in the next one.
-        crate::resources::update_supply_after_prizes(&mut s, &mut events);
-    }
-    crate::diplomacy::emit_expiring_lease_warnings(&s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.
     let walls_changed = cities::scale_walls_to_era(&mut s);
+    // Before sight is settled: an attack reveal shows where its attacker ended the turn.
+    occupation::leave_foreign_cities(&mut s, &mut events);
     // An attack reveal lasts one planning turn.
     visibility::settle_attack_reveals(&mut s, true);
     // Newly allied sight must enter observation memory before its sources can disappear.
@@ -956,6 +935,18 @@ pub(crate) mod test_support {
 
     pub fn unit(s: &mut GameState, owner: u8, kind: UnitKind, at: Hex) -> UnitId {
         crate::game::spawn_unit(s, PlayerId(owner), kind, at)
+    }
+
+    /// Fills `player`'s stockpiles with exactly `held` and nothing else.
+    pub fn stock(s: &mut GameState, player: PlayerId, held: &[(crate::industry::SupplyKind, i32)]) {
+        s.player_mut(player).stock = held.iter().copied().filter(|(_, n)| *n > 0).collect();
+    }
+
+    /// What `player`'s stockpile of `kind` gains or loses at the end of this turn.
+    pub fn income(s: &GameState, player: PlayerId, kind: crate::industry::SupplyKind) -> i32 {
+        crate::stockpile::income(s, player)
+            .get(&kind)
+            .map_or(0, |row| row.total)
     }
 
     pub fn goto(s: &mut GameState, u: UnitId, to: Hex) {
@@ -1349,14 +1340,9 @@ mod tests {
         let e = errors(&s, 0, &up(spearman));
         assert!(e[0].1.contains("Feudalism"), "{}", e[0].1);
         s.player_mut(PlayerId(0)).techs.insert(TechId::Feudalism);
-        // Phalangite→Pikeman also uses 1 Iron supply; this test is about Gold.
-        s.player_mut(PlayerId(0))
-            .techs
-            .extend([TechId::BronzeWorking, TechId::IronWorking]);
         let e = errors(&s, 0, &up(spearman));
         assert!(e[0].1.contains("territory"), "{}", e[0].1);
         city(&mut s, 0, hex(2, 2), 1);
-        s.map.get_mut(hex(3, 2)).unwrap().resource = Some(crate::Resource::Iron);
         let e = errors(&s, 0, &up(spearman));
         assert!(e[0].1.contains("Gold"), "{}", e[0].1);
         s.player_mut(PlayerId(0)).gold = 84;

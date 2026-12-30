@@ -1,5 +1,5 @@
 // The Siege upgrade on the unit card (user decision 2026-10-22; Iron only, no Gold, since rules 75): a spearman without Siege offers it
-// with the Iron it uses, says why it cannot be bought now, and queues the order when it can. WASM engine. SIEGE_SHOTS=<dir> picks where the shots go.
+// for 10 Iron, says why it cannot be bought now, and queues the order when it can. WASM engine. SIEGE_SHOTS=<dir> picks where the shots go.
 // SIEGE_SHOTS=<dir> picks where the shots go.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
@@ -37,7 +37,7 @@ const shot = (page: Page, size: { width: number }, name: string) => page.screens
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test.describe(`${size.width}x${size.height}`, () => {
-    test('a unit without Siege offers it for 1 Iron and no Gold, blocked until Iron is revealed and spare', async ({ page }) => {
+    test('a unit without Siege offers it for 10 Iron and no Gold, blocked until there is enough', async ({ page }) => {
       test.setTimeout(120_000);
       await boot(page, size);
       // The spearman without Siege stands in your own land, beside the capital.
@@ -55,27 +55,18 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       const siege = page.getByRole('button', { name: /^Siege/ });
       await expect(siege).toBeVisible();
       const siegeRow = page.locator('.improve-row').filter({ has: siege });
-      // Siege costs no Gold: its price is the Iron it uses.
-      await expect(siegeRow.locator('.improve-cost')).toHaveAttribute('aria-label', 'Uses 1 Iron');
+      // Siege costs no Gold: its price is 10 Iron.
+      await expect(siegeRow.locator('.improve-cost')).toHaveAttribute('aria-label', 'Costs 10 Iron');
       await expect(siegeRow.locator('.improve-cost')).not.toContainText('Gold');
-      await expect(siegeRow.locator('.improve-supply')).toContainText('Uses 1 Iron');
+      await expect(siegeRow.locator('.improve-supply')).toContainText('10 Iron');
       await expect(siege).toBeDisabled();
       await expect(page.locator('.act-reason').first()).toContainText('Iron');
       await shot(page, size, '01-siege-blocked');
-      // A deposit remains hidden until Iron Working. Learning it reveals Iron and makes the spare supply usable.
       await page.evaluate(() => {
-        const g = (window as unknown as { legatum: { getState(): { client: { debugState(): { resource: (string | null)[]; owner: number[]; players: { techs: string[] }[] }; view(p: number): unknown }; set(s: unknown): void } } }).legatum.getState();
-        const f = g.client.debugState();
-        // Four units with Siege (archer, spearman, Arquebusier, Musketman) already use 4 Iron: three deposits (2 supply each) leave some to spare.
-        let placed = 0;
-        for (let k = 0; k < f.owner.length && placed < 3; k++) if (f.owner[k] === 0 && !f.resource[k]) { f.resource[k] = 'Iron'; placed++; }
-        g.set({ views: [g.client.view(0)] });
-      });
-      await page.waitForTimeout(600);
-      await expect(siege).toBeDisabled();
-      await page.evaluate(() => {
-        const g = (window as unknown as { legatum: { getState(): { client: { debugState(): { players: { techs: string[] }[] }; view(p: number): unknown }; set(s: unknown): void } } }).legatum.getState();
-        g.client.debugState().players[0].techs.push('IronWorking');
+        const g = (window as unknown as { legatum: { getState(): { client: { debugState(): { players: { techs: string[]; stock?: Record<string, number> }[] }; view(p: number): unknown }; set(s: unknown): void } } }).legatum.getState();
+        const me = g.client.debugState().players[0];
+        me.techs.push('IronWorking');
+        me.stock = { Iron: 10 };
         g.set({ views: [g.client.view(0)] });
       });
       await expect(siege).toBeEnabled();
@@ -85,7 +76,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await shot(page, size, '03-siege-ordered');
     });
 
-    test('a unit with Siege in your own land offers Remove Siege, which frees its Iron', async ({ page }) => {
+    test('a unit with Siege in your own land offers Remove Siege for free', async ({ page }) => {
       test.setTimeout(90_000);
       await boot(page, size);
       await page.evaluate(() => {
@@ -98,7 +89,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       });
       const remove = page.getByRole('button', { name: /^Remove Siege/ });
       await expect(remove).toBeEnabled();
-      await expect(page.locator('.improve-row').filter({ has: remove }).locator('.improve-cost')).toHaveText('Frees 1 Iron'); // gate-allow: the app builds this from the resource name
+      await expect(page.locator('.improve-row').filter({ has: remove }).locator('.improve-cost')).toHaveAttribute('aria-label', 'Free');
       await shot(page, size, '04-remove-siege');
       await remove.click();
       await expect(page.locator('.up-status')).toContainText('Remove Siege');
