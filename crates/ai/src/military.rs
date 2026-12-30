@@ -104,6 +104,8 @@ impl Planner<'_> {
         // The capitals victory: a rival in reach of our capital keeps its garrison home.
         self.pass("secure_capital");
         self.secure_capital(&army);
+        self.pass("guard_named");
+        self.guard_named(&army);
         self.pass("gather_veterans");
         self.gather_veterans();
         self.pass("hold_captures");
@@ -190,9 +192,6 @@ impl Planner<'_> {
                 })
                 .collect();
             self.mission_troops(&spare);
-            if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Camps(_))) > 0 {
-                self.clear_barbarian_camps(&spare);
-            }
             if raid > 0 {
                 self.raid_enemy_resources(&spare);
             }

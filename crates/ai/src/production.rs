@@ -5943,6 +5943,7 @@ impl Planner<'_> {
                                 || self.goal_city_guard(c)
                                 || self.held_points(c) > 0
                                 || self.own_original_capital(c)
+                                || (self.is_named_by_rival(c.id) && border)
                             {
                                 // A goal's city keeps its points behind walls, and so does the
                                 // Station's city, whose land every empire may cross.

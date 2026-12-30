@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/aztecs.md`.
 use super::prelude::*;
-use crate::types::UnitKind;
+use crate::types::{UnitClass, UnitKind};
 
 pub(super) const TREE: Tree = Tree {
     title: "Out of the lake",
@@ -13,65 +13,84 @@ pub(super) const TREE: Tree = Tree {
                 history: "Farmers marked out beds in the shallow lake, built them up with mud and rotting plants, and planted willows round the edges. Canals between the beds watered the crops.",
                 site: &[Provincial, Small(3)],
                 deeds: &[Found(1), Improve(Farm, 3)],
+                prize: Prize::Building { building: Workshop },
+            },
+            Mission {
+                name: "Bring back the ears",
+                why: "Your overlord doubts that you can fight. Beat his enemy hand to hand, and bring proof.",
+                history: "Legend says the city of Culhuacan sent its Mexica subjects to fight Xochimilco, to test them. Ten men took eighty captives and cut off their ears as proof. The rulers of Culhuacan now saw that the Mexica were warriors.",
+                site: &[Frontier(5)],
+                deeds: &[Rout {
+                    units: 2,
+                    by: Some(Melee),
+                    place: Place::Anywhere,
+                }],
                 prize: Prize::Units {
                     unit: UnitKind::Spearman,
                     count: 2,
-                },
-            },
-            Mission {
-                name: "Rewrite your history",
-                why: "Decide what your people will remember about where they came from.",
-                history: "The ruler Itzcoatl had the old painted histories burned, saying common people had no need to know them. A surviving book paints the Mexica’s journey from Aztlan as a trail of footprints. Nobody knows where Aztlan was.",
-                site: &[Provincial, Small(3)],
-                deeds: &[Build(Library), Work(Science, 4), Grow(2)],
-                prize: Prize::Building {
-                    building: Roadworks,
                 },
             },
         ],
         [
             Mission {
                 name: "Take them alive",
-                why: "A captive is worth more than a dead enemy. Send soldiers who can bring one home.",
-                history: "A Mexica soldier rose in rank by the captives he took. They were led home alive, and many were killed as offerings to the gods. Each rank had its own war suit.",
+                why: "Your soldiers rise by the captives they take. Season them in battle, then make peace.",
+                history: "From about 1455 to 1519 the Mexica fought the flower wars against Tlaxcala and its neighbours. Many captives were led home and killed as offerings. Historians argue whether these wars were mostly ritual, or a conquest that kept failing.",
                 site: &[Frontier(5)],
+                deeds: &[Veterans { level: 1, units: 1 }, Peace(5)],
+                prize: Prize::Gold { amount: 400 },
+            },
+            Mission {
+                name: "Leave the king in place",
+                why: "Camp on his land until the king gives in, then give him back his city to run for you.",
+                history: "In the 1430s the Mexica conquered Cuauhnahuac, now Cuernavaca, and made it pay in cotton cloth. A modern study finds that its royal family went on ruling. One early account says the Mexica king removed its lords.",
+                site: &[Provincial],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 3,
+                    Take {
+                        aim: Aim::Nearest,
+                        cities: 1,
+                        terms: Terms::Return,
                     },
-                    Raid(2),
-                    Veterans { level: 1, units: 2 },
+                    Encamp { units: 2, turns: 3 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Pikeman,
                     count: 2,
                 },
             },
-            Mission {
-                name: "Wall out the lake",
-                why: "The water that guards your city also floods it. Build a wall across it.",
-                history: "Lake Texcoco kept flooding Tenochtitlan. Moctezuma I asked for help from Nezahualcoyotl, the king of allied Texcoco, and a dike some sixteen kilometres long was built across the lake.",
-                site: &[Capital],
-                deeds: &[Fortify(1), Link(2), Grow(2)],
-                prize: Prize::Gold { amount: 450 },
-            },
         ],
         [
             Mission {
-                name: "Out-argue the priest",
-                why: "Open a college, and your students will know Latin better than the priests do.",
-                history: "In a story told of a college for Nahua (Aztec) nobles, a Spanish priest says a student’s Latin is wrong. The student answers with a question about Latin grammar. The priest cannot follow it, and the student was right.",
-                site: &[Provincial, Small(6)],
-                deeds: &[Road, Build(University), Grow(2)],
-                prize: Prize::Building { building: Bank },
+                name: "Raise the great temple",
+                why: "Your temple must outgrow every rival’s. Build it, and win the war that will open it.",
+                history: "In 1487 the ruler Ahuitzotl finished a larger great temple in Tenochtitlan. War captives were killed at its opening. Accounts written after the Spanish conquest disagree widely on how many, and the largest figure is over 80,000.",
+                site: &[Capital],
+                deeds: &[
+                    Wonder(None),
+                    Rout {
+                        units: 2,
+                        by: Some(Melee),
+                        place: Place::Anywhere,
+                    },
+                ],
+                prize: Prize::Units {
+                    unit: UnitKind::Arquebusier,
+                    count: 1,
+                },
             },
             Mission {
                 name: "Hold the causeways",
                 why: "They have cut the water and they outnumber you. Make them pay for every bridge.",
-                history: "In 1521 the Spaniards and many thousands of Indigenous allies cut the aqueduct to Tenochtitlan, a city already struck by smallpox. People drank from the salt lake and ate lizards and leather. The city held for about three months.",
-                site: &[Frontier(5)],
-                deeds: &[Fortify(2), Garrison { units: 4, turns: 8 }, Repel(4)],
+                history: "In 1521 the Spaniards and many thousands of allies, among them the Nahua of Tlaxcala, besieged Tenochtitlan. Smallpox had already struck, the aqueduct was cut, and people drank salty water and ate lizards and leather. The city fell after about three months.",
+                site: &[Capital],
+                deeds: &[
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Home,
+                    },
+                    Garrison { units: 3, turns: 4 },
+                ],
                 prize: Prize::Units {
                     unit: UnitKind::Arquebusier,
                     count: 1,
@@ -80,25 +99,25 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Move to higher ground",
-                why: "Build a second city on dry land, in case the lake takes the first.",
-                history: "In 1629 the lake came back and stood in Mexico City for five years. Perhaps 30,000 people died. The viceroy considered moving the capital to drier ground, then stayed.",
-                site: &[Distant(5), Small(7)],
-                deeds: &[Road, Build(Bank), Grow(4)],
-                prize: Prize::Building { building: Factory },
+                name: "Break the siege ring",
+                why: "They mean to starve you out. Dig in, and keep your soldiers fed until they give up.",
+                history: "In 1812 José María Morelos fortified Cuautla, in a region later named after him, against the Spanish king’s army. People inside starved and fell ill. After 72 days he and some of his troops broke through the lines and escaped.",
+                site: &[Provincial, Small(7)],
+                deeds: &[Fortify(1), Garrison { units: 3, turns: 4 }, Work(Food, 4)],
+                prize: Prize::Building { building: Bank },
             },
             Mission {
                 name: "Hold the hill forts",
                 why: "The best army in the world is climbing the hill. Meet it with what you have.",
-                history: "On 5 May 1862 French troops attacked the hill forts at Puebla. Farmers from the mountains to the north, many of them Indigenous and armed mostly with machetes, were first to face them. The French failed to take the hill.",
+                history: "On 5 May 1862 French troops attacked the hill forts at Puebla. Farmers from the mountains to the north, armed mostly with machetes, were first to face them. The French failed to take the hill, but took the city a year later.",
                 site: &[Highland, Frontier(6)],
                 deeds: &[
-                    Fortify(2),
-                    Muster {
-                        class: Melee,
-                        units: 4,
+                    Rout {
+                        units: 2,
+                        by: Some(Melee),
+                        place: Place::Anywhere,
                     },
-                    Repel(3),
+                    Garrison { units: 2, turns: 3 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,
@@ -110,94 +129,96 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Buy back the oil",
                 why: "Take the wells from the foreign companies, then find the Gold to pay for them.",
-                history: "In 1938 President Lázaro Cárdenas seized the foreign oil companies, which had defied Mexico’s Supreme Court over workers’ pay. Mexico had to compensate them. Crowds came to Mexico City’s arts palace to help, bringing anything from jewellery to chickens.",
+                history: "In 1938 President Lázaro Cárdenas seized the foreign oil companies, which had defied Mexico’s Supreme Court in a dispute with their workers. Mexico had to pay for them. People gave what they had, from jewellery to hens and turkeys.",
                 site: &[Provincial, Small(8)],
-                deeds: &[Build(Factory), Treasury(630), Grow(3)],
+                deeds: &[Build(Factory), Treasury(630)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
             },
             Mission {
-                name: "Fight for the fields",
-                why: "A big estate has taken your village’s land. Take up arms and win it back.",
-                history: "The village of Anenecuilco kept its old land papers in a tin box. Emiliano Zapata studied them, and a priest translated the Nahuatl words. Zapata hid the box in the church before going to war for the fields.",
-                site: &[Frontier(5), Small(8)],
+                name: "Take the city, go home",
+                why: "You went to war for your village’s fields. Take their capital, then go back and farm.",
+                history: "Emiliano Zapata’s village had studied its old land papers before he went to war for its fields. In December 1914 his army and Pancho Villa’s occupied Mexico City. Zapata cared more for Morelos than for governing Mexico, and soon went home.",
+                site: &[Provincial],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 4,
+                    Take {
+                        aim: Aim::Capital,
+                        cities: 1,
+                        terms: Terms::Return,
                     },
                     Improve(Farm, 4),
-                    Raid(3),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::TrenchInfantry,
-                    count: 1,
+                    count: 2,
                 },
             },
         ],
         [
             Mission {
-                name: "Dig up the great temple",
-                why: "It lies under your busiest streets. Pull down the houses and find it.",
-                history: "In 1978 electricity workers digging in Mexico City hit a carved stone of the goddess Coyolxauhqui. Thirteen buildings were pulled down to uncover the great temple the Spaniards had destroyed.",
-                site: &[Capital],
-                deeds: &[Work(Science, 7), Treasury(630), Grow(3)],
-                prize: Prize::Building {
-                    building: ResearchLab,
+                name: "Fly for your ally",
+                why: "A friend is fighting far from your border. Send planes to help the soldiers on the ground.",
+                history: "In 1945 Mexico sent a fighter squadron, nicknamed the Aztec Eagles, to the Philippines. Its pilots attacked Japanese positions to help American and Filipino soldiers advancing on foot across Luzon. Seven of the pilots died.",
+                site: &[Provincial],
+                deeds: &[
+                    Friends(1),
+                    Rout {
+                        units: 1,
+                        by: Some(UnitClass::Air),
+                        place: Place::Anywhere,
+                    },
+                ],
+                prize: Prize::Units {
+                    unit: UnitKind::Infantry,
+                    count: 1,
                 },
             },
             Mission {
                 name: "Cover a library in stone",
                 why: "Fetch rock of every colour, and tell your whole history on one building.",
-                history: "Juan O’Gorman covered Mexico City’s university library in pictures of the country’s history, from the peoples before the conquest onwards. He used natural stones from many regions. He found none in blue, so that part is crushed glass.",
+                history: "Juan O’Gorman covered Mexico City’s university library in pictures of the country’s history, from the peoples before the conquest onwards. He looked for natural stones in many regions. He found none in blue, so that part is crushed glass.",
                 site: &[Provincial],
-                deeds: &[Wonder(None), Link(3)],
+                deeds: &[Tour(3), Work(Science, 5)],
                 prize: Prize::Gold { amount: 1000 },
             },
         ],
         [
             Mission {
                 name: "Save the lake farms",
-                why: "Your people’s oldest farms still feed the city. Keep them from being paved over.",
-                history: "Mexico City drained its lake and pumped water from Xochimilco’s springs. In 2019 a UN study counted some 20,900 chinampas, farm beds built up in the lake, with about 3,600 still farmed. Wild axolotls live in the canals.",
-                site: &[Distant(5), Small(10)],
-                deeds: &[Build(Supermarket), Link(2), Grow(5)],
+                why: "Your people’s oldest farms still feed the city. Keep them from being abandoned.",
+                history: "The old lake farms of Mexico City are still worked, mostly for vegetables, maize and flowers. In 2019 a United Nations study counted about 20,900 of these beds, called chinampas. Only about 3,600 were still farmed.",
+                site: &[Provincial],
+                deeds: &[Improve(Farm, 5), Grow(2)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
                 name: "Rescue the neighbours",
                 why: "You learned to pull people from the rubble. Go wherever the ground shakes next.",
-                history: "After the 1985 earthquake in Mexico City, young people with no training searched fallen buildings to find survivors. They became the Topos, the Moles of Tlatelolco. The next year they went to help in San Salvador, and later to many other countries.",
+                history: "After the 1985 earthquake in Mexico City, volunteers searched fallen buildings for survivors. People called them the Topos, or Moles. The next year an earthquake struck San Salvador, and Mexican Topos crawled into its collapsed buildings to bring out the victims.",
                 site: &[Provincial],
-                deeds: &[Abroad { units: 3, turns: 7 }, Gift(420)],
-                prize: Prize::Units {
-                    unit: UnitKind::MechanisedInfantry,
-                    count: 1,
+                deeds: &[Voyage(10), Gift(420)],
+                prize: Prize::Building {
+                    building: ResearchLab,
                 },
             },
         ],
         [
             Mission {
-                name: "Bring back the lake",
-                why: "It took centuries to drain. Feed the city from farms that leave room for the water.",
-                history: "The Spaniards began draining the lakes around Mexico City in 1607. In 2018 voters rejected an airport already being built on the dry bed of Lake Texcoco. A park with restored wetlands opened there in 2024.",
-                site: &[Provincial, Small(10)],
-                deeds: &[Improve(Farm, 5), Peace(14), Grow(5)],
-                prize: Prize::Building {
-                    building: ResearchLab,
-                },
-            },
-            Mission {
                 name: "Photograph a black hole",
-                why: "Put a great dish on a volcano, and see what nobody has ever seen.",
+                why: "One telescope is too small. Join yours with your friends’ and see what nobody has.",
                 history: "A telescope on the Sierra Negra, a volcano in Puebla, joined others around the world in 2017 to act as one. Together they produced the first images of black holes. Their sharpness could pick out a doughnut on the Moon.",
                 site: &[Distant(5)],
-                deeds: &[Build(ResearchLab), Work(Science, 8), Link(2)],
-                prize: Prize::Units {
-                    unit: UnitKind::HunterKiller,
-                    count: 3,
-                },
+                deeds: &[Friends(2), Build(ResearchLab), Work(Science, 6)],
+                prize: Prize::Gold { amount: 1000 },
+            },
+            Mission {
+                name: "Bring back the lake",
+                why: "It took centuries to drain. Feed the city from farms that leave room for the water.",
+                history: "The Spaniards began draining the lakes around Mexico City in 1607. In 2018 voters rejected a new airport, already partly built on the dry bed of Lake Texcoco. A park with wetlands and lagoons opened there in 2024.",
+                site: &[Capital],
+                deeds: &[Work(Food, 6), Peace(8), Grow(2)],
+                prize: Prize::Gold { amount: 3000 },
             },
         ],
     ],

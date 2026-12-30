@@ -421,6 +421,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         | Event::ProposalInvalidated { .. }
         | Event::OrderSuperseded { .. } => return diplomacy_line(ctx, e),
 
+        Event::MissionTarget { .. } => mission_target_line(ctx, e)?,
         Event::MissionBegun { .. } | Event::MissionCompleted { .. } | Event::MissionLost { .. } => {
             return mission_line(ctx, e);
         }
@@ -2800,6 +2801,74 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
         format!("{} declared war {what}", ctx.empire(*by)),
         Tone::Bad,
     )
+}
+
+/// Mission trees: a mission names a rival city, or, for the empire that owns it, one of yours.
+fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
+    use legatum_core::missions::Retarget;
+    let Event::MissionTarget {
+        player,
+        chapter,
+        route,
+        city,
+        name,
+        owner,
+        old,
+        why,
+    } = e
+    else {
+        return None;
+    };
+    let title = ctx
+        .after
+        .players
+        .iter()
+        .find(|p| p.id == *player)
+        .filter(|p| !crate::diplomacy::unmet_team(ctx.after, p.team))
+        .zip(legatum_core::missions::Slot::new(*chapter, *route))
+        .map_or("a mission", |(p, slot)| slot.mission(p.faction).name);
+    let at = city.and_then(|c| ctx.city_pos(c));
+    let players: Vec<_> = std::iter::once(*player).chain(*owner).collect();
+    if !ctx.mine(*player) && !ctx.watching {
+        let who = ctx.whom(*player);
+        return Some(
+            line(
+                Category::Victory,
+                format!("A mission of {who} names your city {name}: {title}"),
+            )
+            .at(at)
+            .players(players)
+            .weight(2)
+            .tone(Tone::Bad),
+        );
+    }
+    let named = if ctx.watching {
+        format!("{} mission “{title}”", cap(&ctx.possessive(*player)))
+    } else {
+        format!("“{title}”")
+    };
+    let gone = old.as_ref().map(|old| {
+        let what = match why {
+            Retarget::Changed => "belongs to another empire now",
+            Retarget::Missed => "fell before the terms were met",
+            Retarget::Gone | Retarget::Found => "was destroyed",
+        };
+        (city.is_some(), old, what)
+    });
+    let whose = owner.map_or_else(String::new, |o| format!(", a city of {}", ctx.whom(o)));
+    let now = if old.is_some() { "now " } else { "" };
+    // "names Bern: Kiev was destroyed", or "no longer names Kiev: it was destroyed".
+    let gone_words = gone.map_or_else(String::new, |(renamed, old, what)| {
+        format!(": {} {what}", if renamed { old.as_str() } else { "it" })
+    });
+    let text = if city.is_some() {
+        format!("{named} {now}names {name}{whose}{gone_words}")
+    } else {
+        let name = old.as_deref().unwrap_or("a city");
+        format!("{named} no longer names {name}{gone_words}")
+    };
+    let out = line(Category::Victory, text).at(at).players(players);
+    Some(if old.is_some() { out.weight(2) } else { out })
 }
 
 /// Mission trees: one line for a mission begun, done or lost.

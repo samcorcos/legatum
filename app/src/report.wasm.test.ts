@@ -194,6 +194,7 @@ const ORDER_REASONS = (p: Chooser): string[] => {
 const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   MissionBegun: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), city: p.city(), name: 'Tver' }),
   MissionCompleted: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), city: p.city(), name: p.chance() ? 'Tver' : '', vp: p.of([1, 2, 3]), ...(p.chance() ? { again: true } : { prize: p.of([{ kind: 'Gold', amount: 1300 }, undefined]) }) }),
+  MissionTarget: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), ...(p.chance() ? { city: p.city(), name: 'Tver', owner: p.player() } : {}), ...(p.chance() ? { old: 'Kiev', why: p.of(['gone', 'changed', 'missed'] as const) } : { why: 'found' as const }) }),
   MissionLost: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), name: p.chance() ? 'Tver' : '', vp: p.of([0, 2, 3]) }),
   WonderDiscovered: (p) => ({ owner: p.player(), at: p.tile(), wonder: p.of(WONDERS), ...(p.chance() ? { gold: 50, science: 0 } : { gold: 0, science: 40 }) }),
   WarSettled: (p) => {
@@ -349,7 +350,7 @@ const build = (type: Type, p: Chooser): Event => ({ type, ...BUILD[type](p) }) a
 /** The events lines fold together or read from one another. */
 const LINKED: Type[] = ['Battle', 'Battle', 'Battle', 'Battle', 'Battle', 'UnitDestroyed', 'UnitDestroyed', 'CityCaptured', 'UnitMoved', 'UnitMoved', 'MoveBlocked', 'MoveBlocked',
   'CityRazed', 'CityBombarded', 'CityReinforced', 'UnitUpgraded', 'BarbarianScoutSpotted', 'SettlerCaptured', 'WarDeclared', 'WarJoined', 'TreatyActivated'];
-const GOALS: Type[] = ['MissionCompleted', 'MissionLost', 'CityCaptured', 'CityRazed', 'CityFounded', 'TombRaised', 'ProductionCompleted',
+const GOALS: Type[] = ['MissionCompleted', 'MissionTarget', 'MissionLost', 'CityCaptured', 'CityRazed', 'CityFounded', 'TombRaised', 'ProductionCompleted',
   'EraEntered', 'AgeBegan', 'ProposalAccepted', 'GoldGiven'];
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;

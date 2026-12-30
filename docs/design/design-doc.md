@@ -156,7 +156,7 @@ A team wins immediately by being the **last team standing** or the **sole team s
 
 | Point source | How it works |
 | --- | --- |
-| Missions | Every people has a tree of 16, drawn from its own history: two for each Age from the Classical to the Future, 1 VP each. Finishing either one opens the next Age's pair. Missions up to the Renaissance are kept for good. From the Industrial Age on they score only while their city is held, so rivals always have somewhere to march |
+| Missions | Every people has a tree of 16, drawn from its own history: two for each Age from the Classical to the Future, 1 VP each. Finishing either one opens the next Age's pair, and an Age later it opens to everyone. At least 7 of the 16 need a fight with a rival empire, so nobody can win in peace, and missions to take a city name real ones on this map (#4022). Missions up to the Renaissance are kept for good. From the Industrial Age on they score only while their city is held, so rivals always have somewhere to march |
 | Captured capitals | 1 VP for each rival original capital while it is held |
 
 Missions have been the standard way to score since 2026-12-28 ([decision](decisions/2026-12/28-missions-are-the-standard-game.md)). They replaced contested titles, Age cards, standalone faction goals and VP for world wonders. How trees are written: [missions/README.md](missions/README.md).

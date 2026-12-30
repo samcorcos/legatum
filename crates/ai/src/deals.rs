@@ -501,7 +501,10 @@ impl Planner<'_> {
             .min()
             .unwrap_or(0)
             .max(0);
-        let gold = (treasury * TRIBUTE_PERCENT / 100).min(TRIBUTE_MAX);
+        // A mission's tribute is asked in full, as far as the loser can pay it.
+        let gold = (treasury * TRIBUTE_PERCENT / 100)
+            .min(TRIBUTE_MAX)
+            .max(self.mission_tribute().min(treasury));
         if gold >= MIN_DEAL_GOLD { gold } else { 0 }
     }
 
@@ -2004,15 +2007,15 @@ impl Planner<'_> {
         self.gold_left -= owed;
     }
 
-    /// Hard's coalition and mission Gold gifts:
-    /// - Ordinary coalition Gold (`gift == 0`, every `GIFT_EVERY_TURNS` turns): strict
+    /// Coalition and mission Gold gifts:
+    /// - Ordinary coalition Gold (Hard only, `gift == 0`, every `GIFT_EVERY_TURNS` turns): strict
     ///   public-Gold DAG comparing our start-of-turn `v.economy.gold` against the recipient
     ///   team's richest living Gold-using seat (`v.economy.gold > partner_max_gold + MIN_GIFT`),
     ///   capped at half the public Gold gap `((v.economy.gold - partner_max_gold) / 2)`, and
     ///   skipping any team with an active `Deed::Gift` mission so ordinary aid never refunds
     ///   mission progress from the turn after that mission begins.
-    /// - Mission `Deed::Gift` Gold (`gift > 0`): keeps every legal met Gold-using recipient
-    ///   eligible so a lone rival never blocks completion, ranking candidates by tier: (0) the
+    /// - Mission `Deed::Gift` Gold (every difficulty, `gift > 0`): keeps every legal met
+    ///   Gold-using recipient eligible so a lone rival never blocks completion, ranking candidates by tier: (0) the
     ///   harmless team we already started gifting for this mission; (1) other harmless teams
     ///   (`vp_pct < 50` and army no larger than ours), weakest effective army first, with
     ///   co-belligerents at 50% and Allies at 75%; (2) stronger teams or contenders; (3)
@@ -2032,10 +2035,19 @@ impl Planner<'_> {
             }
         };
         let v = self.view();
+        // A subsidy names whom it may go to, so it comes first.
+        let subsidy = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Subsidy(_)));
+        let (gift_slot, gift) = if subsidy > 0 {
+            (None, subsidy)
+        } else {
+            (gift_slot, gift)
+        };
         if !self.deals_on()
             || self.no_gold()
-            || self.difficulty != legatum_core::AiDifficulty::Hard
-            || gift == 0 && !v.turn.is_multiple_of(GIFT_EVERY_TURNS)
+            // Every difficulty pays what its own mission asks; only Hard sends ordinary aid.
+            || gift == 0
+                && (self.difficulty != legatum_core::AiDifficulty::Hard
+                    || !v.turn.is_multiple_of(GIFT_EVERY_TURNS))
             || v.economy.bankruptcy.is_some()
             || v.economy.gold_per_turn.total - self.gpt_committed <= 0
         {
@@ -2077,7 +2089,11 @@ impl Planner<'_> {
                 .iter()
                 .copied()
                 .filter_map(|t| {
-                    if t == v.team || v.teams_at_war(v.team, t) || declaring.contains(&t) {
+                    if t == v.team
+                        || v.teams_at_war(v.team, t)
+                        || declaring.contains(&t)
+                        || (subsidy > 0 && !self.subsidized(t))
+                    {
                         return None;
                     }
                     let max_gold = partner_max_gold(t)?;
@@ -8133,14 +8149,14 @@ mod tests {
 
     #[test]
     fn coalition_gift_skips_partner_with_active_gift_mission_preventing_refund() {
-        // B (Team 1, Mongols) has its Classical Gift(80) mission active (chapter 1, route 2:
-        // Capital site, Friends(1), Gift(80), Grow(2)) and gifts A (Team 0) 100g on turn 4. On
+        // B (Team 1, India) has its Medieval Gift(100) mission active (chapter 2, route 1, in a
+        // town that is not its capital) and gifts A (Team 0) 50g on turn 4. On
         // turn 5 (GIFT_EVERY_TURNS), A is richer than B and both fight leader Team 2, yet A must
         // NOT send an ordinary coalition gift back to B while B's Deed::Gift mission is active!
         let mut s = three_player_state(false);
         s.turn = GIFT_EVERY_TURNS - 1;
-        s.world_age = 2;
-        s.players[1].faction = Faction::Mongols;
+        s.world_age = 4;
+        s.players[1].faction = Faction::India;
         s.players[0].gold = 400;
         s.players[1].gold = 250;
         for r in &mut s.diplomacy.as_mut().unwrap().relations {
@@ -8149,34 +8165,35 @@ mod tests {
                 r.effective_turn = 1;
             }
         }
-        // Start Mongols' Ch1R2 Deed::Gift(80) mission on B's capital.
-        let b_city = s
-            .cities
-            .values()
-            .find(|c| c.owner == PlayerId(1))
-            .unwrap()
-            .id;
-        let gift_slot = legatum_core::missions::Slot::new(1, 2).unwrap();
+        // Start India's Deed::Gift(100) mission in B's second city.
+        let settler = spawn_unit(
+            &mut s,
+            PlayerId(1),
+            UnitKind::Settler,
+            Hex::from_offset(18, 6),
+        );
+        let b_city = rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        let gift_slot = legatum_core::missions::Slot::new(2, 1).unwrap();
         assert!(
             gift_slot
-                .mission(Faction::Mongols)
+                .mission(Faction::India)
                 .deeds
                 .iter()
                 .any(|d| matches!(d, legatum_core::missions::Deed::Gift(_))),
-            "expected Mongols Ch1R2 to contain Deed::Gift"
+            "expected India's 2-1 to contain Deed::Gift"
         );
         let mut begin_orders = std::collections::BTreeMap::new();
         begin_orders.insert(
             PlayerId(1),
             vec![
                 Order::PursueMission {
-                    chapter: 1,
-                    route: 2,
+                    chapter: 2,
+                    route: 1,
                     city: Some(b_city),
                 },
                 Order::GiveGold {
                     to: PlayerId(0),
-                    amount: 100,
+                    amount: 50,
                 },
             ],
         );
@@ -8226,7 +8243,7 @@ mod tests {
 
     #[test]
     fn mission_gift_ranks_recipients_without_ever_filtering_out_lone_rival() {
-        // 6-player deals game: P0 (Egypt, Team 0) has an active Deed::Gift(100) mission.
+        // 6-player deals game: P0 (Egypt, Team 0) has an active Deed::Gift(200) mission.
         // Rivals:
         //   Team 1: Ally (army 80)
         //   Team 2: Neutral (army 80)
@@ -8280,8 +8297,8 @@ mod tests {
                 _ => 2,
             };
         }
-        // Attach P0's active Egypt Ch1R1 Deed::Gift(100) mission view (have=0, need=100).
-        let gift_slot = legatum_core::missions::Slot::new(1, 1).unwrap();
+        // Attach P0's active Egypt 4-1 Deed::Gift(200) mission view (have=0, need=200).
+        let gift_slot = legatum_core::missions::Slot::new(4, 1).unwrap();
         let deeds = gift_slot
             .mission(Faction::Egypt)
             .deeds
@@ -8307,7 +8324,7 @@ mod tests {
             .collect();
         v.missions.push(legatum_core::missions::MissionView {
             player: PlayerId(0),
-            chapter: 1,
+            chapter: 4,
             route: 1,
             status: legatum_core::missions::Status::Active,
             blocker: None,
@@ -8321,6 +8338,8 @@ mod tests {
             prize_given: false,
             muster: None,
             prize_use: None,
+            targets: Vec::new(),
+            travellers: Default::default(),
             deeds,
             stand_in: None,
             next: None,
@@ -8349,6 +8368,20 @@ mod tests {
             Some(PlayerId(1)),
             "prefers Ally on tie and over recent-peace/leader"
         );
+
+        // Every difficulty pays for its own mission. Normal once left gifts to Hard, and none of
+        // its gift missions was ever finished.
+        for difficulty in [
+            legatum_core::AiDifficulty::Easy,
+            legatum_core::AiDifficulty::Normal,
+        ] {
+            let mut p = planner(&v);
+            p.difficulty = difficulty;
+            assert!(
+                matches!(p.plan_coalition_gift(&[]), Some(Order::GiveGold { .. })),
+                "{difficulty:?} pays for its mission"
+            );
+        }
 
         // 1a. When Neutral (Team 2) is strictly weaker than Ally (Team 1), prefers weaker
         //     harmless Neutral so 100-560g mission gifts do not fund a strong contender Ally.
@@ -8711,6 +8744,8 @@ mod tests {
                     })
                     .collect(),
                 stand_in: None,
+                targets: vec![],
+                travellers: Default::default(),
                 next: None,
                 cities: vec![],
             });
