@@ -55,6 +55,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]')) ?? null;
   const action = (label: RegExp) => [...document.querySelectorAll<HTMLElement>('.unit-panel button')]
     .find((e) => label.test(e.getAttribute('aria-label') ?? e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
+  const stockpileChip = (kind: string) => first(`.topbar .supply-${kind.toLowerCase()}`, `.d-strip .supply-${kind.toLowerCase()}`);
   switch (target.name) {
     case 'menu': return first('.game .menu > .icon-btn');
     case 'ask': return first('.game .menu > .ask-top');
@@ -91,6 +92,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'heal': return action(/^Heal/i);
     case 'upgrade': return action(/^Upgrade to /i);
     case 'siege': return action(/^Siege/i);
+    case 'stockpile': return stockpileChip(target.value!);
+    // The + stands in the chip's tip: the chip until that opens.
+    case 'stockpileKeep': return first(`[data-testid="stockpile-keep-${target.value}"] .gold-step:last-child`) ?? stockpileChip(target.value!);
     case 'cities': return first('[data-testid="cities-button"]');
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.
@@ -169,7 +173,7 @@ export function stepInstruction(
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
-    if (kind === 'rivals-toggle') {
+    if (kind === 'rivals-toggle' && / in the leader ribbon/.test(step.instruction)) {
       return step.instruction
         .replace(/^(Click|Tap) (.+?) in the leader ribbon, then /, (_, verb: string, name: string) =>
           `Open Rivals in the leader ribbon, ${verb.toLowerCase()} ${name}, then `)
@@ -180,14 +184,13 @@ export function stepInstruction(
       return step.instruction.replace(/^(Click|Tap) (.+?) in the leader ribbon/, '$1 $2 in Rivals');
     }
   }
-  if (step.target?.kind === 'control' && step.target.name === 'diplomacy') {
-    if (kind === 'rivals-toggle') {
-      return step.instruction.replace(/^Make Peace /, 'Open Rivals, then make Peace ').replace(/^(Offer|Impose) Peace /, (_, verb: string) => `Open Rivals, then ${verb.toLowerCase()} Peace `);
-    }
-    if (kind === 'rivals-diplomacy') {
-      return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>
-        `${verb.charAt(0).toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
-    }
+  // Rivals is closed, and what the lesson points at is inside it.
+  if (kind === 'rivals-toggle' && !/^Open Rivals\b/.test(step.instruction)) {
+    return `Open Rivals, then ${step.instruction.charAt(0).toLowerCase()}${step.instruction.slice(1)}`;
+  }
+  if (kind === 'rivals-diplomacy') {
+    return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>
+      `${verb.charAt(0).toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
   }
   return step.instruction;
 }

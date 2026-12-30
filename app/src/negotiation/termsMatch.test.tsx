@@ -37,7 +37,7 @@ async function start({ offer, war, edit, answer = () => true }: { offer?: Partia
   if (war || offer?.kind === 'Peace') Object.assign(s.diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!, { state: 'War', war_id: 1, declarers: [1], effective_turn: 1, version: 0 });
   s.diplomacy!.proposals = offer ? [{ ...base, ...offer } as PeaceProposal] : [];
   view = client.view(0);
-  // They have an Iron to lease, and their offer can be accepted.
+  // They have Iron to sell, and their offer can be accepted.
   view.diplomacy.spare_supply = Object.fromEntries(view.players.map((p) => [p.id, { Iron: 2 }]));
   for (const a of view.diplomacy.actions) if (a.order.type === 'RespondToProposal') a.blocked_reason = null;
   if (war) view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...war }] };

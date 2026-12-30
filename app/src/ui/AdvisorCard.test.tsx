@@ -221,7 +221,7 @@ it('counts routine steps the player does, once per turn', () => {
 
 it('logs a tip when it shows, and Not now puts it away for the turn', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
-  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }] }));
   render(<Advisor />);
   expect(screen.getByTestId('advisor').dataset.advisorId).toBe('tip:gold');
   expect(useAdvisor.getState().tips.gold).toBe(30);
@@ -232,7 +232,7 @@ it('logs a tip when it shows, and Not now puts it away for the turn', () => {
 
 it('stands down while a mission’s city is being chosen', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
-  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }] }));
   render(<Advisor />);
   expect(screen.getByTestId('advisor')).toBeTruthy();
   act(() => useMissionsUi.setState({ picking: { chapter: 1, route: 1 } }));
@@ -299,7 +299,7 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   const lesson = render(<Advisor />);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('garrisonLock');
-  expect(card.textContent).toContain('It cannot leave or shoot until Peace');
+  expect(card.textContent).toContain('it isn’t yours until Peace');
   lesson.unmount();
 
   // At 1000x600 Rivals is collapsed behind the small toggle: the instruction names opening Rivals first (#2805).
@@ -310,18 +310,25 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   expect(stepInstruction(step, toggle)).toBe('Open Rivals, then make Peace with Switzerland in Diplomacy to free your garrison.');
   expect(stepInstruction({ ...step, instruction: 'Offer Peace to Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then offer Peace to Switzerland in Diplomacy.');
   expect(stepInstruction({ ...step, instruction: 'Impose Peace on Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then impose Peace on Switzerland in Diplomacy.');
+  // Any lesson that points into Rivals says so, whatever its verb, and only once.
+  const weary = { ...step, instruction: 'Click Diplomacy to see how tired each side is.' };
+  const lastTurn = { ...step, instruction: 'Open Diplomacy to see who keeps Bern. Peace comes at the end of this turn.' };
+  const quick = { ...step, instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.' };
+  expect(stepInstruction(weary, toggle)).toBe('Open Rivals, then click Diplomacy to see how tired each side is.');
+  expect(stepInstruction(lastTurn, toggle)).toBe('Open Rivals, then open Diplomacy to see who keeps Bern. Peace comes at the end of this turn.');
+  expect(stepInstruction(quick, toggle)).toBe(quick.instruction);
   collapsed.unmount();
 
   const open = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);
   const dipBtn = targetElement({ kind: 'control', name: 'diplomacy' });
-  expect(stepInstruction(step, dipBtn)).toBe('Make Peace with Switzerland in Diplomacy to free your garrison.');
+  for (const s of [step, weary, lastTurn]) expect(stepInstruction(s, dipBtn)).toBe(s.instruction);
   open.unmount();
 });
 
 it('while a tile is being placed, shows only the tip that asked for it', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
   const city = view.cities.find((c) => c.owner === view.me)!;
-  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }], place: { city: city.id, building: null, intent: 'tile', pick: null } }));
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }], place: { city: city.id, building: null, intent: 'tile', pick: null } }));
   render(<Advisor />);
   expect(screen.queryByTestId('advisor')).toBeNull();
 });
@@ -570,7 +577,7 @@ it("on the desktop frame the ring lands on the strip's faces, and a control insi
 
 it('stands down while your fights play one at a time, and returns after Skip or once they are over (#2097)', async () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
-  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }] }));
   const mine = view.units.find((u) => u.owner === view.me)!;
   const rival = view.players.find((p) => p.team !== view.team)!;
   const fight = [{ type: 'Battle', attacker: 9001, attacker_owner: rival.id, defender: { kind: 'Unit', unit: mine.id, owner: view.me, unit_kind: mine.kind }, at: mine.pos,

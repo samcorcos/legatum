@@ -82,7 +82,7 @@ faction_rules! {
     CeltsGoal => ("celts_goal", Celts, Strength),
     MongolsMoves => ("mongols_moves", Mongols, Strength),
     // Keep bit 31 vacant: retired Mongol Peace passage.
-    MongolsCommerce = 32 => ("mongols_commerce", Mongols, Strength),
+    MongolsSilkRoad = 32 => ("mongols_silk_road", Mongols, Strength),
     MongolsKeshig => ("mongols_keshig", Mongols, Strength),
     MongolsNoTerrain => ("mongols_no_terrain", Mongols, Drawback),
     MongolsNoWalls => ("mongols_no_walls", Mongols, Drawback),
@@ -358,9 +358,6 @@ pub struct RuleExperiments {
     /// Extra starting Settlers per seat, placed around the already-founded capital.
     #[serde(skip_serializing_if = "is_zero")]
     pub start_settlers: u8,
-    /// V10 candidate: Gold per active remote Market-family city (default: two).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mongols_commerce_gold: Option<u16>,
     /// Experimental research price as a percent of normal cost, after diffusion and city research.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tech_cost_percent: Option<u8>,
@@ -399,10 +396,6 @@ pub struct RuleExperiments {
     /// Provinces (Beta, #4107): five cities run by hand, governors for the rest (`provinces`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
-    /// Limited wars (Beta, #4041): a captured city is only occupied until a Peace settles who
-    /// owns it, conquest alarms the neighbours, and long wars wear every side down.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub limited_wars: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub campaigns: bool,
     /// Overseas expansion playtest (#4035).
@@ -599,7 +592,6 @@ impl RuleExperiments {
             "start-met" => self.start_met = true,
             "industry" => self.industry = true,
             "provinces" => self.provinces = true,
-            "limited-wars" => self.limited_wars = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')
@@ -609,7 +601,6 @@ impl RuleExperiments {
                     .map_err(|_| format!("invalid experiment value: {flag}"))?;
                 match (name, value) {
                     ("start-settlers", 0..=8) => self.start_settlers = value as u8,
-                    ("mongols-commerce-gold", 2..=8) => self.mongols_commerce_gold = Some(value),
                     ("tech-cost-percent", 1..=100) => self.tech_cost_percent = Some(value as u8),
                     ("decadence-slope", 0..=1000) => {
                         self.decadence_slope = (value != DEFAULT_DECADENCE_SLOPE).then_some(value)

@@ -199,7 +199,8 @@ fn the_walls_count_while_they_stand_and_a_capture_destroys_them_for_good() {
     assert_eq!((c.wall_tier(), c.walls_hp()), (0, 0));
     assert!(!met(&s, P0) && !met(&s, P1));
     // Retaken, the city has no Walls of Constantinople until Byzantium builds them again.
-    s.cities.get_mut(&capital).unwrap().owner = P0;
+    crate::rules::battle::capture_city(&mut s, capital, P0, &mut Vec::new());
+    s.cities.get_mut(&capital).unwrap().resistance = 0;
     assert!(!met(&s, P0));
     assert!(economy::can_produce(&s, &s.cities[&capital], walls_item()));
 }

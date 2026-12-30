@@ -461,7 +461,7 @@ fn competing_proposals_and_withdrawal_before_acceptance_are_deterministic() {
 }
 
 #[test]
-fn accepting_peace_does_not_cancel_the_current_city_assault() {
+fn accepting_peace_does_not_cancel_the_current_city_assault_which_voids_the_offer() {
     let mut s = establish_war(&game(&[0, 1]));
     let c = city(&mut s, 1, h(6, 4));
     // P1 keeps its own original capital elsewhere, so the capitals victory does not end the game
@@ -485,7 +485,8 @@ fn accepting_peace_does_not_cancel_the_current_city_assault() {
         ],
     );
     assert_eq!(s.cities[&c].owner, PlayerId(0));
-    assert_eq!(relation(&s).state, RelationState::Peace);
+    assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(1)));
+    assert_eq!(relation(&s).state, RelationState::War);
     assert!(
         events
             .iter()
@@ -786,13 +787,15 @@ fn legacy_saves_keep_all_war_and_new_games_start_peace() {
 }
 
 #[test]
-fn eliminated_team_cannot_accept_and_scoring_precedes_diplomacy() {
-    let s = establish_war(&game(&[0, 1, 2]));
+fn eliminated_team_cannot_accept_and_a_peace_on_the_last_turn_counts() {
+    let mut s = establish_war(&game(&[0, 1, 2]));
+    s.player_mut(PlayerId(0)).faction = legatum_core::Faction::Celts;
     let (mut s, _) = step(&s, &[(0, vec![offer(1)])]);
-    // P1's last city falls in the same resolution as its acceptance.
+    // The Celts sack P1's last city in the same resolution as its acceptance.
     let last = s.cities_of(PlayerId(1)).next().unwrap().id;
     let at = s.cities[&last].pos;
     s.cities.get_mut(&last).unwrap().hp = 1;
+    s.cities.get_mut(&last).unwrap().original_capital = false;
     let a = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 10));
     let (after, events) = step(
         &s,
@@ -808,58 +811,14 @@ fn eliminated_team_cannot_accept_and_scoring_precedes_diplomacy() {
             .iter()
             .any(|e| matches!(e, Event::PeaceEstablished { .. }))
     );
+    // Treaties move cities, so they are signed before the last turn is scored.
     s.setup.turn_limit = Some(s.turn);
     let (after, events) = step(&s, &[(1, vec![response(1, true)])]);
     assert!(after.finished);
     assert!(
-        !events
+        events
             .iter()
             .any(|e| matches!(e, Event::PeaceEstablished { .. }))
-    );
-
-    // Implicit DEFAULT_TURN_LIMIT (turn_limit = None) must also finish before diplomacy activates.
-    // Set turn = DEFAULT_TURN_LIMIT - 1 BEFORE offering Peace so proposal expiration cannot mask a regression.
-    let mut implicit_base = establish_war(&game(&[0, 1, 2]));
-    implicit_base.setup.turn_limit = None;
-    implicit_base.turn = legatum_core::data::DEFAULT_TURN_LIMIT - 1;
-    let (implicit, _) = step(&implicit_base, &[(0, vec![offer(1)])]);
-    assert_eq!(implicit.turn, legatum_core::data::DEFAULT_TURN_LIMIT);
-    let (after_implicit, ev_implicit) = step(&implicit, &[(1, vec![response(1, true)])]);
-    assert!(after_implicit.finished);
-    assert!(
-        !ev_implicit
-            .iter()
-            .any(|e| matches!(e, Event::PeaceEstablished { .. })),
-        "Peace must not activate on implicit DEFAULT_TURN_LIMIT winning turn"
-    );
-
-    // Non-limit victory (conquest: P0 captures P2's only city while P1 accepts Peace with P0):
-    // scoring finishes the game before diplomacy activates, so Peace must not activate.
-    let win_game = establish_war(&game(&[0, 1]));
-    let (mut win_game, _) = step(&win_game, &[(0, vec![offer(1)])]);
-    let p1_city = win_game.cities_of(PlayerId(1)).next().unwrap().id;
-    let p1_pos = win_game.cities[&p1_city].pos;
-    win_game.cities.get_mut(&p1_city).unwrap().hp = 1;
-    let killer = spawn_unit(&mut win_game, PlayerId(0), UnitKind::Spearman, h(5, 10));
-    let (after_win, ev_win) = step(
-        &win_game,
-        &[
-            (
-                0,
-                vec![Order::MoveUnit {
-                    unit: killer,
-                    to: p1_pos,
-                }],
-            ),
-            (1, vec![response(1, true)]),
-        ],
-    );
-    assert!(after_win.finished);
-    assert!(
-        !ev_win
-            .iter()
-            .any(|e| matches!(e, Event::PeaceEstablished { .. })),
-        "Peace must not activate on a conquest winning turn"
     );
 }
 
@@ -3517,7 +3476,9 @@ fn surprise_war_order_permutations_give_identical_verdicts_and_keep_automation_p
     let (mut s, _) = corridor_fixture();
     s.players[0].techs.insert(TechId::Mathematics);
     s.players[0].techs.insert(TechId::IronWorking);
-    s.map.get_mut(h(1, 3)).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+    s.players[0]
+        .stock
+        .insert(legatum_core::industry::SupplyKind::Iron, 10);
     s.players[0].gold = 500;
     // Place one unit per order type so every order targets a distinct unit.
     let u_auto = spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(3, 3));
@@ -3606,12 +3567,13 @@ fn surprise_war_projection_does_not_leak_into_post_unit_city_or_raze_checks() {
         let rc = s.cities.get_mut(&raze_city).unwrap();
         rc.population = 1;
         rc.founder = PlayerId(1);
-        rc.occupied_from = Some(PlayerId(1));
     }
     let bomber = spawn_bomber(&mut s, 0, raze_city);
     s.players[0].techs.insert(TechId::Mathematics);
     s.players[0].techs.insert(TechId::IronWorking);
-    s.map.get_mut(h(1, 3)).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+    s.players[0]
+        .stock
+        .insert(legatum_core::industry::SupplyKind::Iron, 10);
     s.players[0].gold = 500;
     let u_disband = spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(1, 3));
     let u_upgrade = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(1, 3));

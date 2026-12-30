@@ -180,7 +180,7 @@ test('desktop 1000x600 garrison lesson names opening Rivals while ringing the co
   const advisor = page.getByTestId('advisor');
   await expect(advisor).toHaveAttribute('data-advisor-id', 'garrisonLock');
   await expect(page.getByTestId('leader-ribbon-toggle')).toBeVisible();
-  await expect(advisor).toContainText('Open Rivals, then make Peace with Switzerland in Diplomacy to free your garrison.');
+  await expect(advisor).toContainText('Open Rivals, then offer Peace to Switzerland in Diplomacy and choose who keeps ');
 
   if (SHOTS) {
     await mkdir(SHOTS, { recursive: true });
@@ -190,7 +190,7 @@ test('desktop 1000x600 garrison lesson names opening Rivals while ringing the co
 
   // Opening Rivals switches the ring to the Diplomacy button and updates the instruction cleanly.
   await page.getByTestId('leader-ribbon-toggle').click();
-  await expect(advisor).toContainText('Make Peace with Switzerland in Diplomacy to free your garrison.');
+  await expect(advisor).toContainText('Offer Peace to Switzerland in Diplomacy and choose who keeps ');
   await expect(advisor).not.toContainText('Open Rivals, then');
 
   if (SHOTS) {

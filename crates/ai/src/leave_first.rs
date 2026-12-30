@@ -753,6 +753,36 @@ mod tests {
         assert_ne!(at, h(25, 10));
     }
 
+    /// The soldier that freed an ally's city guards it. It walks out of the city, then the War starts.
+    #[test]
+    fn a_guard_leaves_the_city_it_freed_before_a_betrayal() {
+        let mut s = open_land();
+        let relation = &mut s.diplomacy.as_mut().unwrap().relations[0];
+        relation.state = legatum_core::diplomacy::RelationState::Alliance;
+        relation.security = Some(legatum_core::diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 0,
+            protected_until: 0,
+            coalition_target: None,
+        });
+        let guard = spawn_unit(&mut s, ME, UnitKind::Spearman, h(9, 5));
+        let betray = Order::DeclareWar {
+            against: TeamId(1),
+            breach: true,
+        };
+        for _ in 0..6 {
+            if s.at_war(ME, RIVAL) {
+                break;
+            }
+            let mut orders = vec![betray.clone()];
+            leave_first(&player_view(&s, ME), None, &mut orders);
+            assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
+            s = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
+        }
+        assert!(s.at_war(ME, RIVAL));
+        assert_ne!(s.map.get(s.units[&guard].pos).unwrap().owner, Some(RIVAL));
+    }
+
     /// Two Hills take a Spearman two turns, and the War needs a turn of its own after that.
     #[test]
     fn a_way_out_that_leaves_no_turn_for_the_war_is_not_walked() {

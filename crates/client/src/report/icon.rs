@@ -40,6 +40,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::UnitDestroyed {
             unit_kind, owner, ..
         }
+        | E::GuardLeft {
+            unit_kind, owner, ..
+        }
         | E::UnitPromoted {
             unit_kind, owner, ..
         }
@@ -98,15 +101,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::RuinExplored { .. } => "emblem-ruin",
         E::WonderDiscovered { wonder, .. } => return Some(format!("wonder:{wonder:?}")),
         E::BarbarianCampCleared { .. } => "emblem-camp",
-        E::ResourcesRevealed { resource, .. }
-        | E::SupplyShortage { resource, .. }
-        | E::ResourceLeaseExpiring { resource, .. } => {
+        E::ResourcesRevealed { resource, .. } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }
-        E::SteelShortage { .. } => "resource-steel",
-        E::MunitionsShortage { .. } => "resource-munitions",
-        E::MachinesShortage { .. } => "resource-machines",
-        E::MicrochipsShortage { .. } => "supply-microchips",
         E::WarDeclared { .. }
         | E::WarJoined { .. }
         | E::CallToArms { .. }

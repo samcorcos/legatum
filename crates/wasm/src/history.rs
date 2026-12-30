@@ -837,9 +837,8 @@ pub fn snapshot(turn: u32, state: &GameState) -> TurnTelemetry {
             .map(|p| PlayerTelemetry {
                 player: p.id.0,
                 vp: scoring::vp_total(state, p.id),
-                cities: state.cities_of(p.id).count() as u32,
-                population: state
-                    .cities_of(p.id)
+                cities: legatum_core::limited_wars::owned_cities(state, p.id).count() as u32,
+                population: legatum_core::limited_wars::owned_cities(state, p.id)
                     .fold(0i32, |acc, c| acc.saturating_add(c.population)),
                 science: p.science_history.last().copied().unwrap_or(0),
                 science_stored: p.science_stored,
@@ -921,6 +920,8 @@ mod tests {
         let other_city = found(PlayerId(1), 12);
 
         capture_city(&mut state, capital, PlayerId(0), &mut events);
+        // Kept in a Peace.
+        state.cities.get_mut(&capital).unwrap().occupied_from = None;
         scoring::refresh(&mut state);
 
         assert!(state.finished);

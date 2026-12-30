@@ -318,13 +318,81 @@ it('gives the 3D map one pace, with and without a fight, that never outruns the 
     const path = Array.from({ length: hexes }, (_, i) => moved(8, { q: 3 + i, r: 4 }, { q: 4 + i, r: 4 }));
     for (const queue of [false, true]) {
       const plan = buildCombatPlan([...path, battle({ attacker: 8, ranged: false })], before, before, { queue, pace: SOLID_PACE })!;
-      expect(plan.clashes[0].stepMs ?? plan.stepMs).toBe(stepMs);
+      // Only the march to your own fight is a little quicker, to leave time for the blow.
+      expect(plan.clashes[0].stepMs ?? plan.stepMs).toBe(queue ? Math.min(433, stepMs!) : stepMs);
     }
   }
   // One hex takes a hex's time beside a march of four, and then he stands.
   const { duration, stepMs } = plainMoves(4, SOLID_PACE);
   expect(plainGlide(1, stepMs!, duration, stepMs)).toEqual({ k: 1, e: 1 });
   expect(plainGlide(4, stepMs! * 2, duration, stepMs)).toEqual({ k: 0.5, e: 0.5 });
+});
+
+describe.each([['3D', SOLID_PACE], ['2D', FLAT_PACE]] as const)('a unit that marches and then fights, on the %s map', (_name, pace) => {
+  const A = { q: 2, r: 3 }, B = { q: 3, r: 3 }, C = { q: 4, r: 3 }, D = { q: 5, r: 3 };
+  const you = view([{ id: 8, owner: 0, kind: 'Spearman', pos: A }, { id: 9, owner: 2, kind: 'Spearman', pos: C }, { id: 7, owner: 0, kind: 'Archer', pos: { q: 4, r: 5 } }]);
+  const hits = (over = {}) => battle({ attacker: 8, attacker_at: B, at: C, ranged: false, ...over });
+  const kills = [moved(8, A, B), hits(), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at: C } as Event, moved(8, B, C)];
+  const beat = (events: Event[]) => { const plan = buildCombatPlan(events, you, you, { queue: true, pace })!; return { plan, b: plan.queue!.beats[0], one: plan.queue!.beats[0].plan }; };
+  const at = (p: ReturnType<typeof beat>['one'], id: number, t: number) => stepPos(p.moves.get(id)!, t);
+  const ms = Math.min(433, pace.step);
+
+  it('arrives beside his enemy first, and then strikes', () => {
+    const { b, one } = beat([moved(8, A, B), hits()]), blow = one.clashes[0];
+    expect(blow.lunge).toBe(true);
+    expect(at(one, 8, blow.t)).toEqual(world(B));
+    expect(one.moves.get(8)![0].t1).toBeLessThan(blow.t);
+    expect(blow.t).toBeCloseTo(ms * 1.5);
+    // The march begins while the camera is on its way: the blow lands no later than when both shared a round.
+    expect(b.lead + blow.t).toBeCloseTo(BEAT_LEAD_MS + Math.max(0, blow.t - b.early));
+    expect(b.lead).toBeLessThan(BEAT_LEAD_MS);
+  });
+
+  it('makes a step of its own out of the way in, once he has killed', () => {
+    const { one } = beat(kills), blow = one.clashes[0];
+    expect(blow.lunge).toBe(false);
+    expect(one.moves.get(8)!.map((s) => s.path)).toEqual([[world(A), world(B)], [world(B), world(C)]]);
+    // Half-way in.
+    expect(Math.abs(at(one, 8, blow.t).x - (world(B).x + world(C).x) / 2)).toBeLessThan(5);
+  });
+
+  it('may march while others shoot, but not before a shot at him has landed', () => {
+    const free = beat([battle({ attacker: 7, attacker_at: { q: 4, r: 5 }, at: D, defender: { kind: 'City', city: 1, owner: 2 } as never }), moved(8, A, B), hits()]).one;
+    expect(free.moves.get(8)![0].t0).toBeLessThan(free.shots[0].launch + free.shots[0].flight);
+    expect(at(free, 8, free.clashes[0].t)).toEqual(world(B));
+    const shot = beat([battle({ attacker: 9, attacker_owner: 2, attacker_at: C, at: A, defender: { kind: 'Unit', unit: 8, owner: 0, unit_kind: 'Spearman' } }), moved(8, A, B), hits()]).one;
+    expect(shot.moves.get(8)![0].t0).toBeGreaterThanOrEqual(shot.shots[0].launch + shot.shots[0].flight - 1e-6);
+    expect(at(shot, 8, shot.clashes[0].t)).toEqual(world(B));
+  });
+
+  it('keeps the slot of every fight, so that a full queue gets no longer', () => {
+    const units: Parameters<typeof view>[0] = [{ id: 10, owner: 0, kind: 'Spearman', pos: { q: 2, r: 10 } }, { id: 11, owner: 0, kind: 'Spearman', pos: { q: 12, r: 10 } }, { id: 40, owner: 2, kind: 'Spearman', pos: { q: 14, r: 10 } }];
+    const events: Event[] = [];
+    for (let i = 0; i < 5; i++) {
+      const from = { q: 4 + i * 6, r: 20 }, at = { q: 4 + i * 6, r: 2 };
+      units.push({ id: 30 + i, owner: 2, kind: 'Spearman', pos: at });
+      events.push(battle({ attacker: 1 + i, attacker_at: from, at, defender: { kind: 'Unit', unit: 30 + i, owner: 2, unit_kind: 'Spearman' }, air_strike: true } as never));
+    }
+    const go = (unit: number, q: number) => moved(unit, { q, r: 10 }, { q: q + 1, r: 10 });
+    events.push(go(10, 2), battle({ attacker: 10, attacker_at: { q: 3, r: 10 }, at: { q: 4, r: 10 }, defender: { kind: 'City', city: 1, owner: 2 }, ranged: false } as never), { type: 'CityCaptured', city: 1, from: 2, to: 0 } as Event, go(10, 3),
+      go(11, 12), battle({ attacker: 11, attacker_at: { q: 13, r: 10 }, at: { q: 14, r: 10 }, defender: { kind: 'Unit', unit: 40, owner: 2, unit_kind: 'Spearman' }, ranged: false }));
+    const all = { ...view(units, [{ id: 1, owner: 2, pos: { q: 4, r: 10 } }]), width: 60, aircraft: [1, 2, 3, 4, 5].map((id) => ({ id, kind: 'Bomber' })) } as unknown as PlayerView;
+    all.players.forEach((p) => { p.era = 6; });
+    const plan = buildCombatPlan(events, all, all, { queue: true, pace })!;
+    // How long it took when a blow shared the round of the march before it.
+    const [end, total] = pace.solid ? [8865.45, 9470.81] : [8916.13, 9416.13];
+    expect(plan.queue!.beats).toHaveLength(7);
+    expect(plan.queue!.end).toBeLessThan(end + 0.01);
+    expect(plan.total).toBeLessThan(total + 0.01);
+  });
+
+  it('keeps the order when the fights are skipped or replayed', () => {
+    const { plan, b } = beat(kills);
+    for (const p of [replayPlan(b), ...[0, 50, 300, 700].map((t) => skipQueue(plan, b.start + t))]) {
+      expect(Math.abs(at(p, 8, p.clashes[0].t).x - (world(B).x + world(C).x) / 2)).toBeLessThan(5);
+    }
+    expect(replayPlan(b).queue!.end).toBeGreaterThan(b.plan.clashes[0].t + CUE_MIN_MS - 1);
+  });
 });
 
 it('keeps its pace when the fights are skipped or replayed', () => {
@@ -589,5 +657,51 @@ describe('engagement queue', () => {
     const replay = replayPlan(plan.queue!.beats[0]);
     expect(replay.queue!.replay).toBe(true);
     expect(replay.shots.map((s) => s.shooter)).toEqual([21]);
+  });
+});
+
+describe('Field Cannon release on the 3D table', () => {
+  const guns = view([...before.units.map(u => u.id === 7 ? { ...u, kind: 'FieldCannon' } : u),
+    { id: 11, owner: 2, kind: 'Arquebusier', pos: { q: 5, r: 3 } }]);
+  const make = (events: Event[], solid: boolean, queue = false) => buildCombatPlan(events, guns, guns, { pace: solid ? SOLID_PACE : FLAT_PACE, queue })!;
+  const impact = (p: ReturnType<typeof make>) => p.shots.map(s => s.launch + s.flight);
+
+  it('halves flight without moving a hit, damage, death or the end of the turn', () => {
+    for (const queue of [true, false]) {
+      const events = [battle({ damage_to_defender: 100 }), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at: { q: 5, r: 3 } } as Event];
+      const flat = make(events, false, queue), solid = make(events, true, queue);
+      expect(flat.shots[0]!.fieldCannon).toBeUndefined();
+      expect(solid.shots[0]!.fieldCannon).toBe(true);
+      expect(solid.shots[0]!.flight).toBeCloseTo(flat.shots[0]!.flight / 2);
+      expect(impact(solid)).toEqual(impact(flat));
+      expect(solid.cueDelay).toEqual(flat.cueDelay);
+      expect(solid.hp).toEqual(flat.hp);
+      expect(solid.deaths).toEqual(flat.deaths);
+      expect(solid.total).toBe(flat.total);
+    }
+  });
+
+  it('leaves city guns, siege bombards and unidentified shooters on their usual flight', () => {
+    const v = view(guns.units, before.cities);
+    v.players[0]!.era = 4;
+    v.players[1]!.era = 4;
+    v.units[0]!.owner = 2;
+    v.units[0]!.kind = 'Arquebusier';
+    v.units[0]!.siege = true;
+    const events = [battle({ attacker: { city: 1 } }), battle({ at: v.cities[0]!.pos, defender: { kind: 'City', city: 1, owner: 2 } }), battle({ attacker: 99 })];
+    const shots = buildCombatPlan(events, v, v, { pace: SOLID_PACE })!.shots;
+    expect(shots.map(s => s.kind)).toEqual(['ball', 'ball', 'ball']);
+    expect(shots).toEqual(buildCombatPlan(events, v, v)!.shots);
+  });
+
+  it('allows longer flights in a crowded volley and releases before the crew falls', () => {
+    const mixed = [battle({}), battle({ attacker: 11 })];
+    const p = make(mixed, true);
+    expect(p.shots[1]!.launch - p.shots[0]!.launch).toBeGreaterThanOrEqual(150);
+    expect(impact(p)).toEqual(impact(make(mixed, false)));
+    const counter = [battle({ attacker: 11, defender: { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'FieldCannon' }, damage_to_defender: 100 }),
+      { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'FieldCannon', at: { q: 3, r: 3 } } as Event, battle({})];
+    const volley = make(counter, true);
+    expect(volley.shots[1]!.launch).toBe(volley.deaths[0]!.t - 1);
   });
 });

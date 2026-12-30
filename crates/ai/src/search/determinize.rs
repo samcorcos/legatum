@@ -19,9 +19,11 @@
 use crate::winchance::WinFacts;
 use legatum_core::bitset::BitSet;
 use legatum_core::data;
-use legatum_core::diplomacy::DiplomacyState;
+use legatum_core::diplomacy::{DiplomacyState, RelationState, pair};
 use legatum_core::flat_map::FlatMap;
+use legatum_core::history::Chronicle;
 use legatum_core::kind_set::KindSet;
+use legatum_core::limited_wars::{self, Conquest, Countdown, LimitedWars, Stormed, WarToll};
 use legatum_core::rng::Rng;
 use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
@@ -42,6 +44,94 @@ const UNKNOWN_CITY: CityId = CityId(u32::MAX);
 pub struct Prior {
     pub map: Map,
     pub starts: Vec<Hex>,
+}
+
+/// What the Wars have cost and how close each is to its end, rebuilt from what the seat is told.
+/// `state` holds the sampled cities. Another two teams' War is known only by when it began.
+fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
+    let mut record = LimitedWars::default();
+    let Some(known) = view.diplomacy.limited.as_ref() else {
+        return record;
+    };
+    let wars = (view.diplomacy.relations.iter()).filter(|r| r.state == RelationState::War);
+    for (a, b, began) in wars.map(|r| (r.a, r.b, r.effective_turn)) {
+        let mut toll = WarToll {
+            a,
+            b,
+            since: began,
+            units_lost: [0; 2],
+            cities_destroyed: [0; 2],
+            countdown: None,
+        };
+        let front = known
+            .wars
+            .iter()
+            .find(|w| pair(view.team, w.enemy) == (a, b));
+        if let Some(w) = front {
+            let sides = if a == view.team {
+                [&w.mine, &w.theirs]
+            } else {
+                [&w.theirs, &w.mine]
+            };
+            let count = |n: i32| u32::try_from(n).unwrap_or(0);
+            let held = limited_wars::occupations(state, a, b);
+            toll.since = view.turn - count(sides[0].turns / limited_wars::WEARY_PER_TURN);
+            toll.units_lost = sides.map(|s| count(s.units / limited_wars::WEARY_PER_UNIT));
+            // The weariness counts cities held as well as destroyed; the map says which are held.
+            for (i, team) in [a, b].into_iter().enumerate() {
+                let taken = held.iter().filter(|c| state.team_of(c.legal) == team);
+                toll.cities_destroyed[i] = count(sides[i].cities / limited_wars::WEARY_PER_CITY)
+                    .saturating_sub(taken.count() as u32);
+            }
+            toll.countdown = w.ends_turn.map(|ends_turn| Countdown {
+                ends_turn,
+                tired: if sides[0].total >= limited_wars::WEARY {
+                    a
+                } else {
+                    b
+                },
+                held: (held.into_iter())
+                    .filter(|h| (w.cities.iter()).any(|c| c.city == h.city && (c.kept || c.waived)))
+                    .collect(),
+            });
+        }
+        record.tolls.push(toll);
+    }
+    record.tolls.sort_by_key(|t| (t.a, t.b));
+    // The view says when its own team's conquests are forgotten, and which of another team's are in
+    // the next two turns; the rest of those count as new.
+    for c in &known.conquests {
+        let forgotten_on = |turn: u32| turn.saturating_sub(limited_wars::CONQUEST_TURNS);
+        let ledger = if c.fades.is_empty() {
+            vec![
+                (forgotten_on(view.turn + 1), c.points - c.at_signing),
+                (forgotten_on(view.turn + 2), c.at_signing - c.at_answer),
+                (view.turn, c.at_answer),
+            ]
+        } else {
+            (c.fades.iter())
+                .map(|(t, points)| (forgotten_on(*t), *points))
+                .collect()
+        };
+        for (turn, points) in ledger {
+            if points > 0 {
+                record.conquests.push(Conquest {
+                    team: c.team,
+                    turn,
+                    points,
+                });
+            }
+        }
+    }
+    // A city held now was halved when it fell: taking it back costs no more people.
+    record.stormed = (state.cities.values())
+        .filter(|c| c.occupied_from.is_some())
+        .map(|c| Stormed {
+            city: c.id,
+            by: state.team_of(c.owner),
+        })
+        .collect();
+    record
 }
 
 /// The sampled planet for unexplored tiles: a fresh map of the same size and setup.
@@ -194,6 +284,10 @@ pub(crate) fn determinize_with(
     state.winner = view.winner;
     state.finished = view.finished;
     state.continued_after_victory = view.continued_after_victory;
+    // A held victory target also stops the war clock.
+    state.vp_holds = (view.standings.iter())
+        .filter_map(|s| Some((s.team, s.victory_hold.as_ref()?.turns_held)))
+        .collect();
     for p in &view.players {
         let player = state.player_mut(p.id);
         player.alive = p.alive;
@@ -227,7 +321,18 @@ pub(crate) fn determinize_with(
         player.techs = my_techs.clone();
         player.failed_city_sites = view.failed_city_sites.clone();
         player.observed_threats = view.observed_threats.clone();
-        player.supply = own_supply(view);
+        player.stock = view
+            .stockpiles
+            .iter()
+            .filter(|s| s.held > 0)
+            .map(|s| (s.kind, s.held))
+            .collect();
+        player.reserve = view
+            .stockpiles
+            .iter()
+            .filter(|s| s.keep != legatum_core::stockpile::KEPT)
+            .map(|s| (s.kind, s.keep))
+            .collect();
         player.provinces = legatum_core::provinces::Provinces {
             hand_run: view.provinces.hand_run.clone(),
             provinces: view.provinces.provinces.clone(),
@@ -237,48 +342,6 @@ pub(crate) fn determinize_with(
                 .unwrap_or(0),
             offer: view.provinces.offer,
         };
-        if view.rule_experiments.industry {
-            let mut ind_supply: Vec<legatum_core::industry::IndustrySupplyRecord> = Vec::new();
-            for u in view.units.iter().filter(|u| u.owner == view.me) {
-                for mat in legatum_core::industry::unit_manufactured_needs(u.kind) {
-                    let idle =
-                        u.unsupplied_manufactured == Some(mat) || u.also_unsupplied == Some(mat);
-                    ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
-                        user: legatum_core::resources::SupplyUser::Unit { unit: u.id },
-                        material: mat,
-                        since: if idle { view.turn } else { 0 },
-                        idle,
-                        bottleneck: None,
-                    });
-                }
-                if u.siege && legatum_core::data::SIEGE_USES_IRON {
-                    let idle = u.unsupplied_siege_steel;
-                    ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
-                        user: legatum_core::resources::SupplyUser::Siege { unit: u.id },
-                        material: legatum_core::industry::ManufacturedGood::Steel,
-                        since: if idle { view.turn } else { 0 },
-                        idle,
-                        bottleneck: None,
-                    });
-                }
-            }
-            for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
-                for mat in legatum_core::industry::unit_manufactured_needs(a.kind) {
-                    let idle = a.unsupplied_manufactured == Some(mat)
-                        || a.also_unsupplied == Some(mat)
-                        || (a.unsupplied_manufactured.is_none() && a.unsupplied_steel);
-                    ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
-                        user: legatum_core::resources::SupplyUser::Unit { unit: a.id },
-                        material: mat,
-                        since: if idle { view.turn } else { 0 },
-                        idle,
-                        bottleneck: None,
-                    });
-                }
-            }
-            ind_supply.sort_by_key(|r| (r.user, r.material));
-            player.industry_supply = ind_supply;
-        }
         // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
         player.wild_called_turn = view.actions.wild.as_ref().and_then(|w| w.called_turn);
     }
@@ -289,6 +352,16 @@ pub(crate) fn determinize_with(
         player.gold = p.gold.max(0);
         player.techs = my_techs.clone();
         player.settlers_trained = (p.cities as i32 - 1).max(0);
+        // Only what it could sell is public. Its goods and what its builds hold are not.
+        player.stock = view
+            .diplomacy
+            .spare_supply
+            .get(&p.id)
+            .into_iter()
+            .flatten()
+            .filter(|&(_, &n)| n > 0)
+            .filter_map(|(&r, &n)| Some((legatum_core::SupplyKind::from_resource(r)?, n)))
+            .collect();
     }
     // Teammates share our research view only through what's public: treat like rivals.
 
@@ -307,6 +380,7 @@ pub(crate) fn determinize_with(
         .map(|id| id.0 + 1)
         .max()
         .unwrap_or(0);
+    let first_unseen = CityId(next_city);
     // Unseen rival cities, by public count.
     let seen: Vec<bool> = view.tiles.iter().map(|t| t.visible).collect();
     let (width, height) = (view.width, view.height);
@@ -385,7 +459,7 @@ pub(crate) fn determinize_with(
                     tiles_claimed: 0,
                     grown_tiles: Vec::new(),
                     is_capital: capital,
-                    original_capital: capital,
+                    original_capital: false,
                     greece_captive_paid: Default::default(),
                     occupied_from: None,
                     walls_breached_by: None,
@@ -399,6 +473,7 @@ pub(crate) fn determinize_with(
         }
     }
     state.next_city_id = next_city;
+    place_unseen_capitals(&mut state, &mut cities, view, first_unseen);
 
     // Finished missions score in a rollout too. Work under way is left out: it restarts there.
     for m in &view.missions {
@@ -823,7 +898,6 @@ pub(crate) fn determinize_with(
         s.peace_cooldowns = d.peace_cooldowns.clone();
         s.gpt_deals = d.gpt_deals.clone();
         s.food_deals = d.food_deals.clone();
-        s.resource_deals = d.resource_deals.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
@@ -860,6 +934,7 @@ pub(crate) fn determinize_with(
             }
         }
         s.contacts = Some(met);
+        s.limited = war_record(&state, view);
         state.diplomacy = Some(s);
     }
 
@@ -960,8 +1035,35 @@ pub(crate) fn determinize_with(
         player.explored = explored;
         player.tile_memory = memory;
     }
+    grant_known_sight(&mut state, view);
     legatum_core::visibility::update_explored(&mut state);
     state
+}
+
+/// Keep in sight, for this turn only, each rival unit the view shows on a visible tile that nothing
+/// rebuilt here sees, such as one that attacked us from the fog. Uses the rules' own one-tile,
+/// one-turn sight (`visibility::settle_attack_reveals`), so a playout can return fire and then loses it.
+pub(crate) fn grant_known_sight(state: &mut GameState, view: &PlayerView) {
+    let team = state.team_of(view.me);
+    let Some(last_turn) = state.turn.checked_sub(1) else {
+        return;
+    };
+    let mut seen = None;
+    for u in &view.units {
+        if view.team_of(u.owner) == team || !view.tile(u.pos).is_some_and(|t| t.visible) {
+            continue;
+        }
+        let Some(pos) = state.units.get(&u.id).map(|unit| unit.pos) else {
+            continue;
+        };
+        let seen = seen.get_or_insert_with(|| legatum_core::visibility::visible_tiles(state, team));
+        if state.map.index(pos).is_some_and(|i| !seen.get(i)) {
+            let unit = state.units.get_mut(&u.id).expect("unit from the view");
+            unit.attack_revealed_to = [team].into();
+            unit.attack_revealed_turn = Some(last_turn);
+            unit.attack_revealed_at = Some(pos);
+        }
+    }
 }
 
 fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
@@ -987,6 +1089,51 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
     }
 }
 
+/// Whose original capital stands is public, and a capitals victory turns on it. One we have not
+/// seen is an unseen city of its founder's, else one an enemy of theirs holds.
+fn place_unseen_capitals(
+    state: &mut GameState,
+    cities: &mut FlatMap<CityId, City>,
+    view: &PlayerView,
+    first_unseen: CityId,
+) {
+    for p in view.players.iter().filter(|p| p.alive) {
+        if !p.capital_stands {
+            // With no founding on record, an empire counts as not having had a capital yet.
+            state.history.chronicle.push(Chronicle::Founded {
+                turn: 1,
+                player: p.id,
+                city: String::new(),
+            });
+            continue;
+        }
+        let known = cities.values().any(|c| {
+            c.original_capital
+                && c.founder == p.id
+                && view.team_of(c.occupied_from.unwrap_or(c.owner)) == p.team
+        });
+        if known {
+            continue;
+        }
+        let free = |c: &&City| c.id >= first_unseen && !c.original_capital;
+        let site = (cities.values().filter(free))
+            .find(|c| c.owner == p.id)
+            .or_else(|| (cities.values().filter(free)).find(|c| view.at_war(p.id, c.owner)))
+            .map(|c| c.id);
+        let seated = cities.values().any(|c| c.owner == p.id && c.is_capital);
+        if let Some(c) = site.and_then(|id| cities.get_mut(&id)) {
+            c.original_capital = true;
+            c.founder = p.id;
+            if c.owner == p.id {
+                c.is_capital |= !seated;
+            } else {
+                c.occupied_from = Some(p.id);
+                c.is_capital = false;
+            }
+        }
+    }
+}
+
 pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
     let mut buildings: KindSet<BuildingKind> = KindSet::new();
     if c.walls {
@@ -1005,11 +1152,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         last_attacked_turn: None,
         id: c.id,
         owner: c.owner,
-        founder: c
-            .detail
-            .as_ref()
-            .and_then(|d| d.former_owner)
-            .unwrap_or(c.owner),
+        founder: c.founder.unwrap_or(c.owner),
         name: c.name.clone(),
         pos: c.pos,
         population: c.population.max(1),
@@ -1032,9 +1175,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         tiles_claimed: 0,
         grown_tiles: Vec::new(),
         is_capital: c.is_capital,
-        original_capital: c.original_capital
-            || c.detail.as_ref().is_some_and(|d| d.original_capital)
-            || c.is_capital,
+        original_capital: c.original_capital,
         greece_captive_paid: if !c.greece_captive_tech && c.owner != me {
             [me].into_iter().collect()
         } else {
@@ -1042,7 +1183,8 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         },
         occupied_from: c
             .occupied_from
-            .or((c.owner == me).then_some(c.occupation_lock).flatten()),
+            .or((c.owner == me).then_some(c.occupation_lock).flatten())
+            .or(c.freed_for),
         walls_breached_by: c.walls_breached.then_some(me),
         founded_turn: 1,
         resistance: 0,
@@ -1109,6 +1251,7 @@ pub(crate) fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
         created_turn: u.created_turn.unwrap_or(1),
         attack_revealed_to: BTreeSet::new(),
         attack_revealed_turn: None,
+        attack_revealed_at: None,
     }
 }
 
@@ -1144,6 +1287,7 @@ pub(crate) fn fresh_unit(
         created_turn: 1,
         attack_revealed_to: BTreeSet::new(),
         attack_revealed_turn: None,
+        attack_revealed_at: None,
     }
 }
 
@@ -1291,61 +1435,6 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
             }
         }
     }
-}
-
-/// The seat's own supply records as its view shows them: which key buildings and units are
-/// idle. `since` is unknown to the view, so idle users keep their place by staying idle.
-fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
-    use legatum_core::resources::{
-        SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need_with_techs, unit_need_in,
-    };
-    let rules = view.rule_experiments;
-    let has_fusion = view
-        .research
-        .known
-        .contains(&legatum_core::TechId::FusionPower);
-    let mut out = Vec::new();
-    for c in view.cities.iter().filter(|c| c.owner == view.me) {
-        let Some(d) = c.detail.as_ref() else { continue };
-        for tier in SUPPLY_TIERS {
-            let Some(resource) = building_need_with_techs(rules, has_fusion, tier) else {
-                continue;
-            };
-            if !d
-                .buildings
-                .iter()
-                .any(|b| legatum_core::data::building_satisfies(*b, tier))
-            {
-                continue;
-            }
-            out.push(SupplyRecord {
-                user: SupplyUser::Building {
-                    city: c.id,
-                    building: tier,
-                },
-                resource,
-                since: if d.idle_buildings.iter().any(|i| i.building == tier) {
-                    view.turn
-                } else {
-                    0
-                },
-                idle: d.idle_buildings.iter().any(|i| i.building == tier),
-            });
-        }
-    }
-    for u in view.units.iter().filter(|u| u.owner == view.me) {
-        if let Some(resource) = unit_need_in(rules, u.kind) {
-            let unit_idle = u.unsupplied == Some(resource);
-            out.push(SupplyRecord {
-                user: SupplyUser::Unit { unit: u.id },
-                resource,
-                since: if unit_idle { view.turn } else { 0 },
-                idle: unit_idle,
-            });
-        }
-    }
-    out.sort_by_key(|r| r.user);
-    out
 }
 
 #[cfg(test)]

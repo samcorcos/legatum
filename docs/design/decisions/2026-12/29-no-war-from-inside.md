@@ -9,7 +9,7 @@ User, 29 December 2026 (issue 4136): “In Civilization, if you have open border
 **What counts:**
 
 - Every unit of the team: soldiers, Settlers and a teammate's units.
-- The land of the empire you declare on, and of any ally of theirs who would join at once.
+- The land of the empire you declare on, and of any ally of theirs who would join at once. Land around an occupied city counts as the occupier's until a Peace returns it (30 December, when occupation became the rule in every game).
 - Every War you choose: a declaration, breaking an Alliance with one, joining an ally's War, a coalition's launch, and an Alliance that would put you at War. Defending an ally is not a choice and never waits.
 - The moment the War starts. A surprise War starts before anyone moves, so marching in with the declaration still works. A betrayal and an accepted call start after the turn's moves, so they are checked again there, before any Gold is paid or an Alliance ends.
 

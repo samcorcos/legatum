@@ -120,8 +120,8 @@ Every player, human or AI, plans at the same time. When everyone locks in (or th
 4. Movement rounds with melee combat (looping until nobody advances; moving onto a hostile unit or city is the attack, and meeting engagements resolve simultaneously), followed by barbarian camp clearing.
 5. Pillaging and city founding.
 6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), resting heal and fortification, and Heal-order wake-ups.
-7. City production, growth, Gold income and upkeep, research, borders, roads and strategic supply.
-8. Scoring and victory checks, the diplomacy boundary (treaties, calls to arms, Peace, coalition pledges and pact upkeep; under the Limited wars beta, diplomacy and city settlement run just before scoring), and turn advance.
+7. City production, growth, Gold income and upkeep, research, borders and roads.
+8. The diplomacy boundary (treaties, calls to arms and Peace), city settlements, stockpiles (deposits pay in, works run), scoring and victory checks, coalition pact upkeep, and turn advance.
 
 Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/references/turn-and-orders.md`](../../.claude/skills/legatum-rules/references/turn-and-orders.md).
 
@@ -146,9 +146,9 @@ Enduring combat and campaign philosophy lives in [Principles of Warfare](princip
 
 - **Terrain and fortifications matter:** Hills, Forest, Rivers, Mountains, Walls and Siege equipment shape choke points and assaults.
 - **Combined arms across eras:** melee, ranged, mounted, Siege, and late-game air power (Fighters, Bombers and Air Defence) counter one another.
-- **Strategic supply chains:** Industry manufacturing chains (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
+- **Strategic stockpiles:** resources pile up each turn and are spent on units and buildings ([decision](decisions/2026-12/30-stockpiles.md)). Industry works (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
 - **Battle forecasts before committing:** exact damage, losses and city capture outcomes are computed by the core engine before you submit orders (see Legibility).
-- **Diplomacy and coalitions:** sticky alliances, occupation locks and balance-of-power coalitions shape when wars open and how they settle ([Principles of Diplomacy](principles-of-diplomacy.md)).
+- **Diplomacy and coalitions:** armies occupy cities and a Peace decides who keeps them, long Wars end by themselves, and neighbours unite against a conqueror ([Principles of Diplomacy](principles-of-diplomacy.md)).
 
 ## Victory and anti-snowball
 
@@ -157,7 +157,7 @@ A team wins immediately by being the **last team standing** or the **sole team s
 | Point source | How it works |
 | --- | --- |
 | Missions | Every people has a tree of 16, drawn from its own history: two for each Age from the Classical to the Future, 1 VP each. Finishing either one opens the next Age's pair, and an Age later it opens to everyone. At least 7 of the 16 need a fight with a rival empire, so nobody can win in peace, and missions to take a city name real ones on this map (#4022). Missions up to the Renaissance are kept for good. From the Industrial Age on they score only while their city is held, so rivals always have somewhere to march |
-| Captured capitals | 1 VP for each rival original capital while it is held |
+| Captured capitals | 1 VP for each rival original capital a Peace gave you, while it is yours |
 
 Missions have been the standard way to score since 2026-12-28 ([decision](decisions/2026-12/28-missions-are-the-standard-game.md)). They replaced contested titles, Age cards, standalone faction goals and VP for world wonders. How trees are written: [missions/README.md](missions/README.md).
 
@@ -170,7 +170,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
-**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Limited wars, Campaigns, Colonies).
+**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Campaigns, Colonies).
 
 A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026-12/29-remove-blitz.md)).
 
@@ -209,8 +209,8 @@ The heart of the game is a deterministic Rust simulation core (`crates/core`, in
 
 ## Open design tracks
 
-Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Provinces, Limited wars, and Colonies betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
+Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Provinces and Colonies betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
 
 ## Economy, resources and eras
 
-Enduring economic philosophy lives in [Principles of Economy](principles-of-economy.md). Live resource, manufacturing, supply, and technology rules live in [`.claude/skills/legatum-rules/references/economy-and-purchases.md`](../../.claude/skills/legatum-rules/references/economy-and-purchases.md) and [`.claude/skills/legatum-rules/references/research-and-eras.md`](../../.claude/skills/legatum-rules/references/research-and-eras.md).
+Enduring economic philosophy lives in [Principles of Economy](principles-of-economy.md). Live resource, stockpile, manufacturing, and technology rules live in [`.claude/skills/legatum-rules/references/economy-and-purchases.md`](../../.claude/skills/legatum-rules/references/economy-and-purchases.md) and [`.claude/skills/legatum-rules/references/research-and-eras.md`](../../.claude/skills/legatum-rules/references/research-and-eras.md).

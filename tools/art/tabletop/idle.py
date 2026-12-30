@@ -58,7 +58,7 @@ UNITS = {
     'musketman': ([('lr', [19, 20, 21], .5, 'end')], []),  # The foot of the rest under his musket stays where it stands.
     'infantry': ([('l', [19], .4, 'end'), ('r', [20], .8, '')], []),
     'trench-infantry': ([('r', [19, 20], .4, 'end'), EMPTY], []),
-    'scout': ([('r', [20], .45, 'end'), ('l', [], 1, 'Head')], [19], [21]),
+    'scout': ([('r', [20], .45, 'end'), ('l', [], 1, 'Head')], [19, 21]),
     'settler': ([('r', [20], .45, 'end'), EMPTY], [19]),
 }
 KNEELS = 'composite-archer',  # His hips can't shift without his knee sliding on the stone.

@@ -1747,15 +1747,15 @@ impl Planner<'_> {
             (t.economy as i64 * weight / total_weight) as i32
         }) * self.decisions.capture_economy_percent
             / 100;
-        // The city's strategic deposits: the Forges and Factories their supply would put to
-        // work for us, and what their owner loses (`supply_value.rs`).
+        // The city's strategic deposits: what their income would pay for, and the units their
+        // owner could not replace (`supply_value.rs`).
         let (supply_gain, supply_loss) =
             crate::supply_value::capture_value_cached(v, &self.supply_demand, city);
-        // A seat short of supply (idle users, or cities ready for a Forge or Factory with no
-        // Iron or Coal to spare) counts a deposit city's supply for more: the shortage is the
+        // A seat whose stock and income will not cover what it wants to build with its era's
+        // resource counts a deposit city's income for more: the shortage is the
         // reason. The Production is also a term of its own (`supply_term` win-chance points per
         // Production per turn): its share of the public economy metric is too small to move a
-        // target choice, though supply is what Forges, Factories and Pikemen run on.
+        // target choice, though Forges, Factories and Pikemen all cost materials.
         let shortage = if crate::supply_value::short_cached(v, &self.supply_demand) {
             self.decisions.supply_shortage_percent
         } else {
@@ -1765,6 +1765,8 @@ impl Planner<'_> {
             (supply_gain + supply_loss / 2) * self.decisions.supply_term * shortage / 100;
         let supply_gain = supply_gain * self.decisions.supply_value_percent / 100;
         let supply_loss = supply_loss * self.decisions.supply_value_percent / 100;
+        // Limited wars: a city freed for a friend hurts its holder and adds nothing to our team.
+        let given_away = city.freed_for.is_some_and(|home| !v.same_team(v.me, home));
         // A capture after a holder's countdown ends comes too late to matter: it has won.
         let in_time = crate::hold::rival_hold_of(v, owner)
             .is_none_or(|h| f.turns.max(1) <= h.turns_left as i32);
@@ -1800,7 +1802,7 @@ impl Planner<'_> {
                     t.vp -= 100 * denied;
                 });
                 self.project_capital_capture(&mut win, city);
-            } else {
+            } else if !given_away {
                 let (goal_taken, _) = self.capture_goal_swing(city);
                 adjust(&mut win, v.team, |t| {
                     t.cities += 10 * falls;
@@ -1923,7 +1925,7 @@ impl Planner<'_> {
             ));
         }
         self.push_retaliation_term(&mut terms, q, c_common, owner, &f.force, || hit.chance());
-        if supply_points > 0 && in_time && !self.sacks_city(city) {
+        if supply_points > 0 && in_time && !given_away && !self.sacks_city(city) {
             terms.push(("supply".into(), p * supply_points / 100));
         }
         let captive_tech = self.greece_captive_tech_value(city);
@@ -2637,7 +2639,7 @@ impl Planner<'_> {
         let v = self.view();
         if v.units
             .iter()
-            .any(|u| u.pos == city.pos && u.military && u.owner == city.owner)
+            .any(|u| crate::analysis::defends_city(v, u, city))
         {
             return None;
         }
@@ -2690,7 +2692,7 @@ impl Planner<'_> {
                 let garrisoned = v
                     .units
                     .iter()
-                    .any(|u| u.pos == c.pos && u.military && u.owner == c.owner);
+                    .any(|u| crate::analysis::defends_city(v, u, c));
                 let bought = self
                     .bought_defender(c)
                     .map_or(0, |u| crate::analysis::threat_power(v, &u));

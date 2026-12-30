@@ -139,7 +139,9 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   const spare = !invalid && !goldTo?.error, spareGpt = !invalid && !gptTo?.error;
   const front = kind === 'Peace' ? warFront(view, team) : undefined;
   const lead = empireMembers(view, team)[0];
-  const when = `Sent when you end the turn${front ? `. ${answerWindow(front, them)}` : `; ${them} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer.`} If they accept, it can start on turn ${d.action?.effective_turn}.`;
+  // Gold and resources change hands once; Gold or Food a turn, and any treaty, starts and lasts.
+  const oneOff = kind === 'Trade' && !d.gpt && !d.sides.ours.food?.amount && !d.sides.theirs.food?.amount;
+  const when = `Sent when you end the turn${front ? `. ${answerWindow(front, them)}` : `; ${them} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer.`} If they accept, it can ${oneOff ? 'happen' : 'start'} on turn ${d.action?.effective_turn}.`;
   const headline = !offer ? <>{war ? 'Peace' : 'Deal'} with {keepNameTogether(them)}</> : reading ? offerHeadline(offer, view) : `Your counter-offer to ${them}`;
   const what = !reading && kind ? treatyDefinition(kind) : null;
 
@@ -177,7 +179,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
         {kind === 'Trade' && effects.map((e) => <p key={e.text}>{e.text}</p>)}
         {kind && !invalid && turn !== undefined && !d.engineBlocked && <Tip as="div" className="nt-starts-on" content={<>{what && <p>{what}</p>}{kind !== 'Trade' && <Terms items={effects} />}{!offer && <p>{when}</p>}</>}>
           <div className="sr-only">{what && <p>{what}</p>}{kind !== 'Trade' && effects.length > 0 && <Terms items={effects} className="nt-terms-list" />}{!offer && <p data-testid="deal-window">{when}</p>}</div>
-          <span aria-hidden="true">{kind === 'Trade' ? 'Deal' : treatyLabel(kind)} from turn {turn}</span></Tip>}
+          <span aria-hidden="true">{kind === 'Trade' ? 'Deal' : treatyLabel(kind)} {oneOff ? 'on' : 'from'} turn {turn}</span></Tip>}
         {reading ? <ReplyActs key={offer.id} accept={accept} decline={decline} onAnswer={answer} onLater={close} />
           : <div className="nt-acts">
             {drop && <Act ref={primary} primary data-testid="deal-drop" onClick={() => { next(); d.setKind('Trade'); }}>Drop {treatyLabel(drop)}</Act>}

@@ -1115,7 +1115,7 @@ impl Game {
     }
 
     /// Read-only valuation query with optional Food and strategic resource terms (JSON array of
-    /// `{ resource, amount }`; positive = `from` supplies, negative = `to` supplies).
+    /// `{ resource, amount }`; positive = `from` gives, negative = `to` gives).
     pub fn suggest_trade_gold_json(
         &self,
         from: u8,
@@ -1147,7 +1147,7 @@ impl Game {
     }
 }
 
-/// Limited wars (Beta): whether AI empire `to` would sign Peace with `from` on `cities` now.
+/// Whether AI empire `to` would sign Peace with `from` on `cities` now.
 /// `None` for a human, or terms that can't be offered.
 fn settlement_answer(
     session: &Session,
@@ -1164,7 +1164,7 @@ fn settlement_answer(
 }
 
 /// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable,
-/// given its recurring Gold, Food and strategic goods (positive means `from` supplies them).
+/// given its recurring Gold, Food and the strategic resources handed over once (positive means `from` gives them).
 /// Check each side's route and export capacity from its own view before AI valuation.
 /// Shared by the local engine and the online host (`deal_quote`).
 pub(crate) fn suggest_deal_with_resources(
@@ -1184,7 +1184,7 @@ pub(crate) fn suggest_deal_with_resources(
         legatum_core::diplomacy::MAX_DEAL_GPT,
     );
     // Requester-side core legality: refuse if `from_id` cannot legally cover its outgoing GPT
-    // (for standalone Trade or Alliance) or outgoing strategic resource leases under core rules.
+    // (for standalone Trade or Alliance) or outgoing strategic resources under core rules.
     if matches!(
         kind,
         legatum_core::diplomacy::TreatyKind::Trade | legatum_core::diplomacy::TreatyKind::Alliance
@@ -1231,7 +1231,7 @@ pub(crate) fn suggest_deal_with_resources(
     let ai_view = legatum_core::ai_view(&state, to_id);
     let requester_view = player_view(&session.state, from_id);
     // A quote is for this exact pair of players, even if their teammates have other
-    // connections. Check only what each side can see about its own supply.
+    // connections. Check only what each side can see about its own stock.
     let connected = requester_view
         .diplomacy
         .commercial_partners
@@ -1866,7 +1866,7 @@ impl Game {
         }))
     }
 
-    /// Limited wars (Beta): `true`, `false` or `null` as JSON: whether AI empire `to` would sign
+    /// `true`, `false` or `null` as JSON: whether AI empire `to` would sign
     /// Peace with `from` on the cities in `cities_json` now.
     pub fn settlement_answer(
         &self,
@@ -1877,8 +1877,8 @@ impl Game {
         js(guard(|| self.settlement_answer_json(from, to, cities_json)))
     }
 
-    /// Read-only valuation query with optional Food and strategic resource lease terms (JSON array of
-    /// `{ resource, amount }`; positive = `from` supplies, negative = `to` supplies).
+    /// Read-only valuation query with optional Food and strategic resource terms (JSON array of
+    /// `{ resource, amount }`; positive = `from` gives, negative = `to` gives).
     pub fn suggest_trade_gold(
         &self,
         from: u8,
@@ -4000,7 +4000,7 @@ mod bicycle_two_tests {
 
     #[test]
     fn game_set_hard_search_spec_validates_and_replays_deterministically() {
-        let mut setup = legatum_core::GameSetup::all_ai(7_100_003);
+        let mut setup = legatum_core::GameSetup::all_ai(7_100_005);
         setup.players.truncate(4);
         setup.width = 40;
         setup.height = 26;

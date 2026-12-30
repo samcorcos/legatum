@@ -163,9 +163,6 @@ pub struct Lobby {
     /// Provinces (Beta) opt-in rule experiment (#4107).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
-    /// Limited wars (Beta) opt-in rule experiment (#4041).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub limited_wars: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -230,7 +227,6 @@ pub fn new_lobby_with_search(
         live_feedback: false,
         observer: false,
         provinces: false,
-        limited_wars: false,
         campaigns: false,
         colonies: false,
     };
@@ -456,16 +452,6 @@ pub fn set_provinces(l: &Lobby, on: bool) -> Lobby {
     }
     let mut next = l.clone();
     next.provinces = on;
-    next
-}
-
-/// Toggle Limited wars (Beta).
-pub fn set_limited_wars(l: &Lobby, on: bool) -> Lobby {
-    if on == l.limited_wars {
-        return l.clone();
-    }
-    let mut next = l.clone();
-    next.limited_wars = on;
     next
 }
 
@@ -731,7 +717,6 @@ pub fn build_setup_with(
     setup.industry = true;
     setup.rule_experiments.provinces = l.provinces;
     setup.rule_experiments.campaigns = l.campaigns;
-    setup.rule_experiments.limited_wars = l.limited_wars;
     Ok(setup)
 }
 
@@ -774,9 +759,6 @@ pub enum Change {
         on: bool,
     },
     SetProvinces {
-        on: bool,
-    },
-    SetLimitedWars {
         on: bool,
     },
     SetSeed {
@@ -827,7 +809,6 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
             next
         }
         Change::SetProvinces { on } => set_provinces(l, on),
-        Change::SetLimitedWars { on } => set_limited_wars(l, on),
         Change::SetSeed { seed } => {
             let mut next = l.clone();
             next.seed = seed.trim().to_string();

@@ -274,7 +274,7 @@ pub trait Brain: Send {
     /// this hook to their underlying scripted brain; calling `plan` alone omits aircraft.
     fn add_air_orders(&self, _view: &PlayerView, _orders: &mut Vec<Order>) {}
 
-    /// Limited wars (Beta): whether this AI would sign `offer`, a Peace naming cities, now.
+    /// Whether this AI would sign `offer`, a Peace naming cities, now.
     /// `None` when it can't say.
     fn would_settle(
         &self,
@@ -369,8 +369,8 @@ pub trait Brain: Send {
         std::collections::BTreeSet::new()
     }
 
-    /// Every brain sees only production it has strategic supply for and never starts more
-    /// supply users than are spare, so its orders stay valid.
+    /// Every brain sees only production it has the materials for and never spends more of one
+    /// than is free, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
@@ -411,8 +411,10 @@ pub(crate) fn drop_stays_in_allied_cities(view: &PlayerView, orders: &mut Vec<Or
         })
     };
     let in_ally_city = |id: legatum_core::UnitId| {
+        // A soldier that freed the city may stay.
         view.units.iter().any(|u| {
             u.id == id
+                && !legatum_core::rules::is_military(u.kind)
                 && view.cities.iter().any(|c| {
                     c.pos == u.pos
                         && !view.same_team(view.me, c.owner)
