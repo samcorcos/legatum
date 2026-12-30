@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the Rust map renderer for the browser into app/src/rustmap-pkg (git-ignored), for the web app's ?rustmap=1 dev
-# flag (plans/native-client.md, Phase 3). The next `npm run dev` or scripts/build-web.sh picks it up. Without it the
+# flag (plans/map-surface.md). The next `npm run dev` or scripts/build-web.sh picks it up. Without it the
 # flag shows the ordinary map.
 # SIMD: every browser with WebGPU has it, and tiny-skia paints with it.
 # Set LEGATUM_WASM_NO_OPT=1 when the host cannot download or run wasm-opt (as scripts/build-wasm.sh).

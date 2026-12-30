@@ -11,7 +11,7 @@ import type {
 export interface WorkerWasmGame {
   view(p: number): string;
   player_city_fire_snapshot?(player: number): string;
-  player_game_report?(player: number, neutral: boolean, compact: boolean): string;
+  player_game_report?(player: number, neutral: boolean): string;
   observer_view?(): string;
   end_turn(humanOrdersJson: string): string;
   plan_ahead?(): number;
@@ -127,14 +127,14 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
             const reportPlayers = args.observerView ? [0] : args.viewsFor;
             gameReportsJson = reportPlayers.map((p) => {
               try {
-                const raw = g.player_game_report!(p, false, true);
+                const raw = g.player_game_report!(p, false);
                 return raw && raw !== 'null' ? raw : null;
               } catch {
                 return null;
               }
             });
             try {
-              const raw = g.player_game_report(reportPlayers[0] ?? 0, true, true);
+              const raw = g.player_game_report(reportPlayers[0] ?? 0, true);
               neutralGameReportJson = raw && raw !== 'null' ? raw : null;
             } catch {
               neutralGameReportJson = null;

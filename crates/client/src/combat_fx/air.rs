@@ -19,8 +19,6 @@ pub const INTERCEPT_LABEL_MS: f64 = 2600.0;
 /// How long the Fighter takes from its base to the striker's tail, and home again.
 pub const FIGHTER_CLIMB_MS: f64 = 1100.0;
 const FIGHTER_HOME_MS: f64 = 1500.0;
-/// The bursts of the exchange (ms from the meeting).
-pub const INTERCEPT_BURSTS: [f64; 3] = [0.0, 340.0, 680.0];
 const INTERCEPT_RUN_HEX: f64 = 3.4;
 const TURN_MS: f64 = 700.0;
 

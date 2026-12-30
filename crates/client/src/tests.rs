@@ -1,29 +1,16 @@
 //! Tests for the client logic: small hand-built games (the core's own test builders, rebuilt
 //! here since they are private to the core) and the playtest fixture saves.
 
-use crate::envelope::{
-    EnvelopeInfo, build_envelope, iso_timestamp, parse_envelope, parse_iso_timestamp,
-};
-use crate::founding::{FoundBlocker, found_blocker_text, found_city_blocker};
-use crate::intent::{
-    PointerIntent, PreviewTap, TapAction, TapMode, TapOrder, pointer_intent, retaps_preview,
-    tap_order,
-};
-use crate::pickers::{item_name, production_rows, research_rows};
-use crate::plan::{
-    Decision, Plan, next_unit_needing_orders, pending_decisions, queue_after_build,
-    units_needing_orders,
-};
+use crate::intent::{PointerIntent, TapAction, TapMode, TapOrder, pointer_intent, tap_order};
+use crate::pickers::item_name;
+use crate::plan::{Decision, next_unit_needing_orders, pending_decisions, units_needing_orders};
 use crate::reach::reach_tiles;
 use crate::route::preview_route;
 use legatum_core::diplomacy::RelationState;
-use legatum_core::settlement::SiteBlocker;
 use legatum_core::state::{City, GameSetup, Map, PlayerSetup};
 use legatum_core::view::{PlayerView, player_view};
 use legatum_core::*;
 use std::collections::BTreeSet;
-
-mod advisor;
 
 // ---- builders ----
 
@@ -518,127 +505,9 @@ fn a_second_tap_on_the_same_tile_confirms() {
         TapAction::Select
     );
     assert_eq!(tap_order(None, None, None, origin), TapAction::Select);
-
-    let made = PreviewTap {
-        point: (100.0, 100.0),
-        cam: (0.0, 0.0, 1.0),
-    };
-    assert!(
-        !retaps_preview(Some(&made), (101.0, 101.0), (0.0, 0.0, 1.0)),
-        "an unmoved map hit-tests as usual"
-    );
-    assert!(retaps_preview(
-        Some(&made),
-        (110.0, 110.0),
-        (30.0, 0.0, 1.0)
-    ));
-    assert!(!retaps_preview(
-        Some(&made),
-        (120.0, 110.0),
-        (30.0, 0.0, 1.0)
-    ));
-    assert!(!retaps_preview(None, (100.0, 100.0), (30.0, 0.0, 1.0)));
 }
 
 // ---- plan ----
-
-#[test]
-fn a_unit_has_one_order_and_a_new_one_replaces_it() {
-    let mut plan = Plan::default();
-    let u = UnitId(4);
-    plan.set_unit_order(Order::SkipUnit { unit: u }).unwrap();
-    plan.set_unit_order(Order::SetResearch {
-        tech: TechId::Irrigation,
-    })
-    .unwrap_err();
-    plan.set_unit_order(Order::MoveUnit {
-        unit: UnitId(5),
-        to: hex(1, 1),
-    })
-    .unwrap();
-    plan.set_unit_order(Order::FoundCity { unit: u }).unwrap();
-    assert_eq!(plan.orders.len(), 2);
-    assert_eq!(
-        plan.pending_unit_order(u),
-        Some(&Order::FoundCity { unit: u })
-    );
-    plan.clear_unit_order(u);
-    assert_eq!(plan.pending_unit_order(u), None);
-    assert_eq!(plan.orders.len(), 1);
-}
-
-#[test]
-fn a_production_edit_goes_before_the_citys_purchase() {
-    let city = CityId(2);
-    let spear = ProductionItem::Unit {
-        unit: UnitKind::Spearman,
-    };
-    let mut plan = Plan::new(vec![
-        Order::SkipUnit { unit: UnitId(1) },
-        Order::BuyItem { city, item: spear },
-    ]);
-    plan.set_production_queue(city, vec![spear]);
-    plan.set_production_queue(city, vec![]);
-    assert_eq!(
-        plan.orders,
-        vec![
-            Order::SkipUnit { unit: UnitId(1) },
-            Order::SetProductionQueue {
-                city,
-                queue: vec![]
-            },
-            Order::BuyItem { city, item: spear },
-        ]
-    );
-}
-
-#[test]
-fn build_puts_the_item_first_and_never_queues_a_building_twice() {
-    let spear = ProductionItem::Unit {
-        unit: UnitKind::Spearman,
-    };
-    let granary = ProductionItem::Building {
-        building: BuildingKind::Granary,
-    };
-    let walls = ProductionItem::Building {
-        building: BuildingKind::UpgradeWalls,
-    };
-    assert_eq!(
-        queue_after_build(&[spear, granary], Some(spear), granary),
-        vec![granary]
-    );
-    assert_eq!(
-        queue_after_build(&[spear, granary], Some(spear), spear),
-        vec![spear, granary]
-    );
-    assert_eq!(
-        queue_after_build(&[granary, spear], None, spear),
-        vec![spear, granary, spear]
-    );
-    assert_eq!(
-        queue_after_build(&[spear, walls, walls], Some(spear), walls),
-        vec![walls, walls]
-    );
-}
-
-#[test]
-fn research_edits_drop_when_they_restore_the_plan() {
-    let mut s = game(&[0]);
-    s.player_mut(PlayerId(0)).researching = Some(TechId::Irrigation);
-    let view = view_of(s, 0);
-    let mut plan = Plan::default();
-    assert_eq!(
-        plan.research_queue(&view.research),
-        vec![TechId::Irrigation]
-    );
-    plan.set_research_queue(vec![TechId::BronzeWorking], &view.research);
-    assert_eq!(
-        plan.research_queue(&view.research),
-        vec![TechId::BronzeWorking]
-    );
-    plan.set_research_queue(vec![TechId::Irrigation], &view.research);
-    assert!(plan.orders.is_empty());
-}
 
 #[test]
 fn units_needing_orders_skip_ordered_parked_and_doomed_units() {
@@ -698,7 +567,6 @@ fn decisions_list_units_then_idle_cities_then_research() {
             .map(|d| match d {
                 Decision::Unit { id, .. } => format!("unit {}", id.0),
                 Decision::Promotion { id, .. } => format!("promotion {}", id.0),
-                Decision::Air { id, .. } => format!("air {}", id.0),
                 Decision::City { id, .. } => format!("city {}", id.0),
                 Decision::Research { .. } => "research".into(),
                 Decision::FreeTechs { .. } => "free techs".into(),
@@ -790,124 +658,10 @@ fn a_research_goal_answers_the_empty_queue() {
     assert!(!researches(&standing, &[]));
 }
 
-// ---- founding ----
-
-#[test]
-fn founding_blockers_cover_sites_and_romes_veterans() {
-    let mut s = game_with(
-        &[0, 1],
-        &[Faction::Rome, Faction::Switzerland],
-        RelationState::Peace,
-    );
-    let settler = unit(&mut s, 0, UnitKind::Settler, hex(1, 1));
-    let near = unit(&mut s, 0, UnitKind::Settler, hex(9, 6));
-    let inside = unit(&mut s, 0, UnitKind::Settler, hex(9, 8));
-    let scout = unit(&mut s, 0, UnitKind::Scout, hex(3, 1));
-    let legion = unit(&mut s, 0, UnitKind::Spearman, hex(1, 5));
-    city(&mut s, 1, hex(9, 8));
-    let rival_city = &s.cities.values().next().unwrap().name.clone();
-    let view = view_of(s.clone(), 0);
-    let b = |s: &PlayerView, id| found_city_blocker(s, unit_view(s, id));
-    assert_eq!(b(&view, settler), None);
-    assert_eq!(b(&view, scout), Some(FoundBlocker::NotAFounder));
-    assert_eq!(b(&view, legion), Some(FoundBlocker::NeedsPromotion));
-    assert!(matches!(
-        b(&view, inside),
-        Some(FoundBlocker::Site {
-            blocker: SiteBlocker::Foreign(PlayerId(1))
-        })
-    ));
-    let too_close = b(&view, near).expect("near a city");
-    assert!(
-        matches!(&too_close, FoundBlocker::Site { blocker: SiteBlocker::TooClose { city, distance: 2, .. } } if city == rival_city)
-    );
-    assert_eq!(
-        found_blocker_text(&view, &too_close, false),
-        format!("Too close to {rival_city}: cities must be at least 4 tiles apart.")
-    );
-    assert_eq!(
-        found_blocker_text(&view, &too_close, true),
-        format!("Too close to {rival_city}")
-    );
-
-    let vet = s.units.get_mut(&legion).unwrap();
-    vet.xp = legatum_core::rules::promotion::threshold_for(Faction::Rome, 1).unwrap();
-    vet.hp = 60;
-    let view = view_of(s.clone(), 0);
-    assert_eq!(
-        b(&view, legion),
-        Some(FoundBlocker::NeedsFullHealth { hp: 60 })
-    );
-    // The full line says what the promotion is for: alone above the iPhone's buttons, it has no "Found city" beside it (#2478).
-    assert_eq!(
-        found_blocker_text(&view, &FoundBlocker::NeedsPromotion, false),
-        "To found a city, this unit must first earn a promotion."
-    );
-    assert_eq!(
-        found_blocker_text(&view, &FoundBlocker::NeedsFullHealth { hp: 60 }, false),
-        "Needs full health: 60/100. Heal before founding."
-    );
-    s.units.get_mut(&legion).unwrap().hp = 100;
-    let view = view_of(s, 0);
-    assert_eq!(b(&view, legion), None);
-}
-
-// ---- the city list ----
-
-/// A queued unit needs room only when every tile it could stand on is taken; otherwise it starts by itself (#2799).
-/// The Inca buy nothing, so their buy block never says there is no room.
-#[test]
-fn a_waiting_unit_needs_room_only_when_there_is_none() {
-    let at = hex(4, 4);
-    for faction in [Faction::Switzerland, Faction::Inca] {
-        let doing = |crowded: bool| {
-            let mut s = game_with(&[0], &[faction], RelationState::War);
-            let c = city(&mut s, 0, at);
-            s.cities.get_mut(&c).unwrap().production_queue = vec![ProductionItem::Unit {
-                unit: UnitKind::Spearman,
-            }];
-            if crowded {
-                for h in at.within(1) {
-                    unit(&mut s, 0, UnitKind::Spearman, h);
-                }
-            }
-            let view = view_of(s, 0);
-            let row = crate::empire_lists::city_list(&view, &Plan::default(), &[]).remove(0);
-            (row.doing.split_once(" · ").unwrap().1.to_owned(), row.bad)
-        };
-        assert_eq!(doing(false), ("starts at turn end".into(), false));
-        assert_eq!(doing(true), ("needs room nearby".into(), true));
-    }
-}
-
 // ---- pickers ----
 
 #[test]
-fn pickers_list_the_citys_builds_and_the_research_in_the_factions_names() {
-    let mut s = game(&[0]);
-    let c = city(&mut s, 0, hex(4, 4));
-    s.cities
-        .get_mut(&c)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Walls);
-    let view = view_of(s, 0);
-    let rows = production_rows(&view, c);
-    assert!(rows.iter().any(|r| r.item
-        == ProductionItem::Unit {
-            unit: UnitKind::Settler
-        }
-        && r.blocked.is_none()
-        && r.turns.is_some()));
-    let detail = view.cities[0].detail.as_ref().unwrap();
-    assert_eq!(rows.len(), detail.options.len() + detail.unavailable.len());
-    assert!(
-        rows[detail.options.len()..]
-            .iter()
-            .all(|r| r.blocked.is_some() && r.turns.is_none()),
-        "later builds say why they wait"
-    );
-    assert_eq!(production_rows(&view, CityId(99)), vec![]);
+fn items_carry_the_factions_names() {
     let spear = ProductionItem::Unit {
         unit: UnitKind::Pikeman,
     };
@@ -933,201 +687,6 @@ fn pickers_list_the_citys_builds_and_the_research_in_the_factions_names() {
         ),
         "Gold project"
     );
-    let research = research_rows(&view);
-    assert!(!research.is_empty());
-    assert!(
-        research
-            .iter()
-            .all(|r| r.name == data::tech_name(r.item) && r.cost > 0)
-    );
-}
-
-/// One row per wonder and per improvement, on its best tile, with every other tile in `sites`.
-#[test]
-fn a_build_that_takes_a_tile_is_one_row_with_its_tiles() {
-    let mut s = game(&[0]);
-    let c = city(&mut s, 0, hex(4, 4));
-    let me = PlayerId(0);
-    assert!(legatum_core::missions::fixture::begin_wonder(
-        &mut s,
-        c,
-        BuildingKind::MaribDam
-    ));
-    s.player_mut(me).techs.insert(TechId::Masonry);
-    // One Desert tile (1 Gold) at the edge of the city, among Grassland.
-    let desert = hex(4, 4)
-        .within(1)
-        .into_iter()
-        .rfind(|h| *h != hex(4, 4))
-        .unwrap();
-    for h in hex(4, 4).within(1) {
-        let t = s.map.get_mut(h).unwrap();
-        t.owner = Some(me);
-        t.city = Some(c);
-    }
-    s.map.get_mut(desert).unwrap().terrain = Terrain::Desert;
-    let view = view_of(s.clone(), 0);
-    let detail = view.cities[0].detail.as_ref().unwrap();
-    let offered = detail
-        .options
-        .iter()
-        .filter(|o| matches!(o.item, ProductionItem::Wonder { .. }))
-        .count();
-    assert!(offered > 1, "the core offers the wonder once per tile");
-    let rows = production_rows(&view, c);
-    let open: Vec<&str> = rows
-        .iter()
-        .filter(|r| r.blocked.is_none())
-        .map(|r| r.name.as_str())
-        .collect();
-    let names: BTreeSet<&str> = open.iter().copied().collect();
-    assert_eq!(names.len(), open.len(), "{open:?}");
-    let at = rows.iter().position(|r| r.name == "Marib Dam").unwrap();
-    let mut dam = rows[at].clone();
-    assert_eq!(dam.sites.len(), offered);
-    let wonder = |tile| ProductionItem::Wonder {
-        building: BuildingKind::MaribDam,
-        tile,
-    };
-    assert_eq!(dam.item, wonder(desert), "the tile that gives up least");
-    assert_eq!(dam.sites[0].note, "Gives up 1 Gold");
-    assert_eq!(dam.sites[1].note, "Gives up 2 Food");
-    // The row can stand for another tile; the tiles keep their order.
-    let other = dam.sites[2].item;
-    let order: Vec<_> = dam.sites.iter().map(|x| x.item).collect();
-    assert!(dam.covers(other));
-    dam.show(other);
-    assert_eq!(dam.item, other);
-    assert_eq!(dam.sites.iter().map(|x| x.item).collect::<Vec<_>>(), order);
-    // Two tiles that read the same are one choice, and the row's own tile is the one that stays.
-    let mut twins = dam.clone();
-    twins.sites[2].place = twins.sites[0].place.clone();
-    twins.sites[2].note = twins.sites[0].note.clone();
-    twins.sites[2].turns = twins.sites[0].turns;
-    twins.merge_alike();
-    assert_eq!(twins.sites.len(), dam.sites.len() - 1);
-    assert_eq!(twins.sites[0].item, other);
-    // Progress on a tile makes that tile the suggestion, while it is the build in hand and once it is banked.
-    let kept = other;
-    let suggested = |s: &GameState| {
-        production_rows(&view_of(s.clone(), 0), c)
-            .into_iter()
-            .find(|r| r.name == "Marib Dam")
-            .unwrap()
-            .item
-    };
-    let city = s.cities.get_mut(&c).unwrap();
-    city.producing = Some(kept);
-    city.production_stored = 40;
-    assert_eq!(suggested(&s), kept);
-    s.cities.get_mut(&c).unwrap().switch_production(None);
-    assert_eq!(suggested(&s), kept);
-}
-
-/// A Mine on Iron says the supply it adds, also for Egypt, whose tiles give no Production.
-#[test]
-fn a_mine_on_iron_says_the_supply_it_adds() {
-    for (faction, note) in [
-        (Faction::Egypt, "Adds 1 Iron supply"),
-        (Faction::Sparta, "Adds 2 Production · 1 Iron supply"),
-    ] {
-        let mut s = game_with(&[0], &[faction], RelationState::War);
-        let c = city(&mut s, 0, hex(4, 4));
-        let me = PlayerId(0);
-        s.player_mut(me)
-            .techs
-            .extend([TechId::BronzeWorking, TechId::IronWorking]);
-        let t = s.map.get_mut(hex(5, 4)).unwrap();
-        t.owner = Some(me);
-        t.city = Some(c);
-        t.terrain = Terrain::Hills;
-        t.resource = Some(legatum_core::resources::Resource::Iron);
-        let rows = production_rows(&view_of(s, 0), c);
-        let mine = rows.iter().find(|r| r.name == "Mine").unwrap();
-        assert_eq!(mine.sites[0].note, note, "{faction:?}");
-    }
-}
-
-// ---- envelope ----
-
-#[test]
-fn timestamps_read_and_write_like_javascript_dates() {
-    assert_eq!(iso_timestamp(0), "1970-01-01T00:00:00.000Z");
-    assert_eq!(iso_timestamp(951_782_400_000), "2000-02-29T00:00:00.000Z");
-    assert_eq!(iso_timestamp(-1), "1969-12-31T23:59:59.999Z");
-    for ms in [0, 951_782_400_123, 1_798_000_000_456, -86_400_000] {
-        assert_eq!(parse_iso_timestamp(&iso_timestamp(ms)), Some(ms));
-    }
-    assert_eq!(
-        parse_iso_timestamp("2026-12-21T10:00:00Z"),
-        Some(parse_iso_timestamp("2026-12-21T10:00:00.000Z").unwrap())
-    );
-    assert_eq!(
-        parse_iso_timestamp("2026-12-21T12:00:00.000+02:00"),
-        parse_iso_timestamp("2026-12-21T10:00:00.000Z")
-    );
-    for bad in [
-        "",
-        "yesterday",
-        "2026-13-01T00:00:00.000Z",
-        "2026-12-21 10:00:00Z",
-        "2026-12-21T10:00:00.Z",
-    ] {
-        assert_eq!(parse_iso_timestamp(bad), None, "{bad}");
-    }
-}
-
-#[test]
-fn envelopes_round_trip_and_refuse_other_files() {
-    let orders = vec![vec![Order::SkipUnit { unit: UnitId(2) }]];
-    let made = build_envelope(
-        "{\"turn\":3}".into(),
-        EnvelopeInfo {
-            turn: 3,
-            names: vec!["Ada".into()],
-            saved_at_ms: 1_798_000_000_000,
-            playtest: Some("native".into()),
-            build: None,
-            pending_orders: Some(orders.clone()),
-        },
-    );
-    let text = made.to_text();
-    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(value["format"], "legatum-save");
-    assert_eq!(value["client"], "wasm");
-    assert_eq!(value["rulesVersion"], RULES_VERSION);
-    assert_eq!(value["pendingOrders"][0][0]["type"], "SkipUnit");
-    assert!(value.get("build").is_none());
-    let back = parse_envelope(&text).unwrap();
-    assert_eq!(back, made);
-    assert_eq!(back.pending_orders(), Some(orders));
-    // Unknown fields survive a round trip; empty plans are not written.
-    let mut extra = value.clone();
-    extra["online"] = true.into();
-    extra["liveFeedback"] = serde_json::json!([{"turn": 3, "text": "hi"}]);
-    let kept = parse_envelope(&extra.to_string()).unwrap();
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&kept.to_text()).unwrap(),
-        extra
-    );
-    let empty = build_envelope(
-        "{}".into(),
-        EnvelopeInfo {
-            pending_orders: Some(vec![vec![]]),
-            ..Default::default()
-        },
-    );
-    assert_eq!(empty.pending_orders, None);
-    assert_eq!(empty.turn, 1);
-    for bad in [
-        value.to_string().replace("legatum-save", "other"),
-        value.to_string().replace("\"wasm\"", "\"remote\""),
-        value.to_string().replace("2026-", "20x6-"),
-        "{}".into(),
-        "not json".into(),
-    ] {
-        assert!(parse_envelope(&bad).is_err(), "{bad}");
-    }
 }
 
 // ---- fixture saves ----
@@ -1163,8 +722,8 @@ const SAVES: [(&str, &str); 6] = [
 /// The engine state in a save envelope (what `legatum_wasm::json::parse_state` reads: the seed is
 /// a decimal string, other session fields are ignored).
 fn state_of(envelope: &str) -> GameState {
-    let save = parse_envelope(envelope).expect("a web save envelope");
-    let mut v: serde_json::Value = serde_json::from_str(&save.game).unwrap();
+    let save: serde_json::Value = serde_json::from_str(envelope).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(save["game"].as_str().unwrap()).unwrap();
     assert_eq!(
         v["save_version"], RULES_VERSION,
         "fixture saves are current"
@@ -1215,8 +774,6 @@ fn every_previewed_route_on_real_saves_is_an_order_the_core_accepts() {
                 assert!(errors.is_empty(), "{name}: {order:?} refused: {errors:?}");
                 checked += 1;
             }
-            // Every decision helper answers on a real view.
-            let _ = found_city_blocker(&view, u);
         }
         let ids: Vec<UnitId> = units_needing_orders(&view, &[])
             .iter()
@@ -1231,25 +788,8 @@ fn every_previewed_route_on_real_saves_is_an_order_the_core_accepts() {
             })
             .collect();
         assert_eq!(ids, decided, "{name}");
-        for c in view.cities.iter().filter(|c| c.owner == view.me) {
-            assert!(
-                !production_rows(&view, c.id).is_empty(),
-                "{name}: {} has builds",
-                c.name
-            );
-        }
     }
     assert!(checked > 100, "only {checked} routes checked");
-}
-
-#[test]
-fn fixture_envelopes_round_trip_unchanged() {
-    for (name, text) in SAVES {
-        let save = parse_envelope(text).unwrap();
-        let original: serde_json::Value = serde_json::from_str(text).unwrap();
-        let again: serde_json::Value = serde_json::from_str(&save.to_text()).unwrap();
-        assert_eq!(again, original, "{name}");
-    }
 }
 
 // ---- city alarms (the world map's rings) ----
@@ -1320,7 +860,6 @@ fn yield_tiles_list_explored_land_but_not_towns() {
 /// Fogged land shows its owner, so words about it must not name an empire you have not met.
 #[test]
 fn land_of_an_empire_not_met_never_names_it() {
-    use legatum_core::settlement::SiteBlocker;
     let mut s = game_with(
         &[0, 1, 2],
         &[Faction::Switzerland, Faction::Rome, Faction::Sparta],
@@ -1334,40 +873,16 @@ fn land_of_an_empire_not_met_never_names_it() {
         view.tiles[i].owner = Some(PlayerId(owner));
         view.tiles[i].resource = Some(legatum_core::resources::Resource::Iron);
     }
-    let said = |view: &PlayerView| {
-        let blocker = crate::founding::FoundBlocker::Site {
-            blocker: SiteBlocker::Foreign(PlayerId(1)),
-        };
+    let holders = |view: &PlayerView| {
         let iron = legatum_core::resources::Resource::Iron;
-        (
-            crate::founding::found_blocker_text(view, &blocker, true),
-            crate::supply::deposit_holders(view, iron).empires,
-        )
-    };
-    view.royal_tombs = vec![legatum_core::view::GoalCityView {
-        of: PlayerId(1),
-        holder: PlayerId(2),
-        city: legatum_core::CityId(99),
-        at: hex(5, 5),
-        name: "Memphis".into(),
-    }];
-    let tomb = |view: &PlayerView| {
-        let look = crate::look::tile_look(view, hex(5, 5), false).unwrap();
-        serde_json::to_string(&look).unwrap()
+        crate::supply::deposit_holders(view, iron).empires
     };
     let all: Vec<TeamId> = view.players.iter().map(|p| p.team).collect();
     view.diplomacy.met = all;
-    let (land, iron) = said(&view);
-    assert_eq!(land, "This tile belongs to Rome");
+    let iron = holders(&view);
     assert!(iron.contains(&"Rome".into()) && iron.contains(&"Sparta".into()));
-    assert!(tomb(&view).contains("Rome's Royal Tomb."));
     view.diplomacy.met = vec![view.team];
-    let (land, iron) = said(&view);
-    assert_eq!(land, "This tile belongs to an unknown empire");
-    assert_eq!(iron, ["an unknown empire"]);
-    let look = tomb(&view);
-    assert!(look.contains("An unknown empire's Royal Tomb."));
-    assert!(!look.contains("Rome") && !look.contains("Sparta"), "{look}");
+    assert_eq!(holders(&view), ["an unknown empire"]);
 }
 
 /// Limited wars: Egypt's own tomb in a city it only occupies waits for a Peace.

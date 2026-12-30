@@ -1,6 +1,6 @@
 import { CALENDAR_NOTE, calendarLabel, FACTION_INFO, factionName } from '../data';
 import type { Faction } from '../types';
-import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { currentCampaign, needsOnlineHost, opensWatched, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
 import { accountsEnabled, getKnownCloudRevision, playedAt, playerSignedOut, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
@@ -52,15 +52,8 @@ export type MultiAction =
   | { kind: 'resuming' }
   | { kind: 'failed'; source: 'hosting' | 'resuming'; error: string };
 
-// The phone-native pages the title opens (mobile/): loaded when first opened, never with the title.
-const SettingsPage = lazy(() => import('../mobile/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
-const AccountPage = lazy(() => import('../mobile/pages/AccountPage').then((m) => ({ default: m.AccountPage })));
-const MultiplayerHome = lazy(() => import('../mobile/pregame/MultiplayerHome').then((m) => ({ default: m.MultiplayerHome })));
-
-/** Main menu: Single Player, online Multiplayer, Continue, Load Game. `phone`: a phone-sized window (App.tsx asks): the
- * same title with the phone spec's changes (02-spec.md, section 14): New game, Multiplayer, Load game and How to Play as
- * rows, sign-in in Settings, and the phone pages (mobile/) behind them. */
-export function TitleScreen({ phone = false }: { phone?: boolean }) {
+/** Main menu: Single Player, online Multiplayer, Continue, Load Game. */
+export function TitleScreen() {
   const [menu, setMenu] = useState<'main' | 'multi' | 'host'>(() => {
     const launch = pageLaunch();
     return useGame.getState().titleMenu ?? (!launchHandled && launch?.kind === 'menu' && launch.menu === 'multi' ? 'multi' : 'main');
@@ -76,22 +69,11 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
   const [hostSave, setHostSave] = useState<SaveFile | null>(null);
   // The main menu's notice speaks about its Continue, so it goes when that menu does.
   const openMulti = (save: SaveFile | null) => { useGame.setState({ error: null }); setHostSave(save); setMenu('multi'); };
-  // Where the player signs in: the corner button, or the gear on a phone.
+  // Where the player signs in: the corner button.
   const signIn = useRef<HTMLButtonElement>(null);
   const note = browserNote();
-  // On a phone the painting is the screen: no build line over it (Settings shows the version), and Settings is a
-  // gear in the corner, as in a native game.
   const [first] = useState(() => !titleArrived);
   useEffect(() => { titleArrived = true; }, []);
-  // On a phone the menu reaches the foot, so a browser note follows it in the scroll, never over a row.
-  const footInFlow = phone;
-  const foot = phone && !note ? null : <div className={`title-foot${footInFlow ? ' in-flow' : ''}`}>
-    {!phone && <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>}
-    {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
-  </div>;
-  if (phone && menu !== 'main') {
-    return <Suspense fallback={null}><MultiplayerHome hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} pickSave={(onSave, onError) => void pickSaveFile(onSave, onError)} /></Suspense>;
-  }
   return (
     // One haptic per menu press, haptic only (menu taps make no sound): the primary action lands firmer than a row.
     <div className={`title-screen${menu === 'main' ? ' title-main' : ''}${first ? ' title-first' : ''}`} onClickCapture={(e) => {
@@ -112,15 +94,15 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
         </h1>
         <div className="title-menu">
           {menu === 'main'
-            ? <MainMenu phone={phone} signIn={signIn} onMultiplayer={() => openMulti(null)} onHostSave={openMulti} />
+            ? <MainMenu signIn={signIn} onMultiplayer={() => openMulti(null)} onHostSave={openMulti} />
             : <MultiplayerMenu hostSave={hostSave} hostFirst={menu === 'host'} onBack={() => { setHostSave(null); setMenu('main'); }} />}
         </div>
-        {footInFlow && foot}
       </div>
-      {!footInFlow && foot}
-      {/* Sign-in lives in Settings on the phone-native title (02-spec.md, decision 5). */}
-      {menu === 'main' && accountsEnabled() && !phone && <AccountButton trigger={signIn} onHostSave={openMulti} />}
-      {phone && menu === 'main' && <Settings gear={signIn} onHostSave={openMulti} />}
+      <div className="title-foot">
+        <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>
+        {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
+      </div>
+      {menu === 'main' && accountsEnabled() && <AccountButton trigger={signIn} onHostSave={openMulti} />}
     </div>
   );
 }
@@ -162,10 +144,9 @@ function ResumeButton() {
   );
 }
 
-/** A phone's title has no Sign in button: it is in Settings. */
-const signedOutMessage = (phone: boolean) => `You were signed out. Sign in again${phone ? ' in Settings' : ''} to open your synced games.`;
+const SIGNED_OUT = 'You were signed out. Sign in again to open your synced games.';
 
-function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean; signIn: RefObject<HTMLButtonElement | null>; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
+function MainMenu({ signIn, onMultiplayer, onHostSave }: { signIn: RefObject<HTMLButtonElement | null>; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
   const online = useGame((s) => s.online);
   const openSetup = useGame((s) => s.openSetup);
   const loadSave = useGame((s) => s.loadSave);
@@ -208,7 +189,7 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
     // Signed in again, so a message that asked for it is answered. Signed out by hand, so the synced game it spoke of is gone.
     // Signed out by the server: no synced game is left to try again, so it says that instead.
     if (keepsContinue && useGame.getState().error === keepsContinue) {
-      const message = session || playerSignedOut() ? null : signedOutMessage(phone);
+      const message = session || playerSignedOut() ? null : SIGNED_OUT;
       setKeepsContinue(message);
       set({ error: message });
     }
@@ -266,7 +247,7 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
       else if (!result.signedOut) unopenableCloudSaves.add(cloudEntryKey(summary));
       const message = result.downloadFailed && localTakesOver(failedDownloads + 1)
         ? 'Could not download your synced game. Continue opens this device\'s save.'
-        : result.signedOut ? signedOutMessage(phone) : result.error;
+        : result.signedOut ? SIGNED_OUT : result.error;
       setKeepsContinue(result.downloadFailed || result.signedOut ? message : null);
       set({ error: message });
       refresh((n) => n + 1);
@@ -362,8 +343,6 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
   const newGamePrimary = !views && records !== null && (!hasContinue || newGameNext || (!newestCloud && (olderAuto || unreadableAuto || autoBlocked)));
   const continuePrimary = !views && hasContinue && !newGameNext && (!!newestCloud || (!olderAuto && !unreadableAuto && !autoBlocked));
   // Carrying on a game has one place: the top of the menu, as Resume or as the primary Continue.
-  // With no saved game at all, Continue is a dead row: a phone leaves it out.
-  const noSave = records !== null && slots.length === 0 && !newestCloud;
   const continueButton = autoIsOpen ? null : newestCloud ? (
     <button
       ref={continueRef}
@@ -378,7 +357,7 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
       </span>
     </button>
   ) : (
-    <button ref={continueRef} className={`btn big ${continuePrimary ? 'primary' : ''}${noSave ? ' title-no-save' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
+    <button ref={continueRef} className={`btn big ${continuePrimary ? 'primary' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
       {olderAuto ? 'Saved game (older version)' : unreadableAuto ? 'Saved game (unreadable)' : 'Continue'}
       <span className="btn-sub">
         {olderAuto ? 'Cannot continue with these rules' : unreadableAuto ? "This save file is damaged"
@@ -398,22 +377,20 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
       <div className="title-actions">
         <ResumeButton />
         {continuePrimary && continueButton}
-        {/* Phone-native: the doors are serif rows with no second line; a line stays only where it says something new. */}
         <button ref={newGameRef} className={`btn big ${newGamePrimary ? 'primary' : ''}`} onClick={startSolo}>
-          {phone ? 'New game' : 'Single Player'}
-          {(!phone || behind) && <span className="btn-sub">{behind ? 'New games start on the newest version' : `You against ${MIN_SEATS - 1} to ${MAX_PLAYERS - 1} AI empires`}</span>}
+          Single Player
+          <span className="btn-sub">{behind ? 'New games start on the newest version' : `You against ${MIN_SEATS - 1} to ${MAX_PLAYERS - 1} AI empires`}</span>
         </button>
         <button className="btn big" disabled={!online?.relay} onClick={openMultiplayer}>
           Multiplayer
-          {(!phone || !online?.relay) && <span className="btn-sub">{online?.relay ? 'Host or join a game online' : 'Online play is unavailable in this version'}</span>}
+          <span className="btn-sub">{online?.relay ? 'Host or join a game online' : 'Online play is unavailable in this version'}</span>
         </button>
         {!continuePrimary && continueButton}
-        {/* Phone-native keeps Load Game: a phone player with a saved file has no other way to open it. */}
         <button className="btn big quiet" onClick={() => pickSaveFile(askThenLoad, (m) => set({ error: m }))}>
-          {phone ? 'Load game' : 'Load Game…'}
+          Load Game…
         </button>
         <button className="btn big quiet" onClick={openGuide}>How to Play</button>
-        {!phone && <Settings />}
+        <Settings />
       </div>
       {uploadsGames() && !isAstraPlaytestPage() && (
         <p className="title-hosted-note title-upload-note">
@@ -621,25 +598,10 @@ function openFrom(trigger: HTMLButtonElement | null, show: (open: boolean) => vo
   show(true);
 }
 
-/** Settings open in a modal over the title, so the menu never changes size. On a phone the trigger is a gear in the
- * top corner, clear of the menu, and `gear` is its ref. */
-function Settings({ gear, onHostSave }: { gear?: RefObject<HTMLButtonElement | null>; onHostSave?: (save: SaveFile) => void }) {
+/** Settings open in a modal over the title, so the menu never changes size. */
+function Settings() {
   const [open, setOpen] = useState(false);
-  const [account, setAccount] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  if (gear) {
-    return (
-      <>
-        <button ref={gear} className="title-gear" onClick={() => openFrom(gear.current, setOpen)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
-          <GearIcon />
-        </button>
-        {/* The phone-native Settings page: sign-in is a row in it (02-spec.md, section 13). */}
-        {open && <Suspense fallback={null}><SettingsPage onClose={() => setOpen(false)} onAccount={() => setAccount(true)} /></Suspense>}
-        {/* Its Account row opens the phone Account page over it, Back returns to Settings. */}
-        {account && <Suspense fallback={null}><AccountPage onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} /></Suspense>}
-      </>
-    );
-  }
   return (
     <div className="title-settings">
       <button ref={trigger} className="btn big quiet title-divided" onClick={() => openFrom(trigger.current, setOpen)} aria-haspopup="dialog" aria-expanded={open}>
@@ -680,12 +642,3 @@ function AccountButton({ trigger, onHostSave }: { trigger: RefObject<HTMLButtonE
   );
 }
 
-/** A fine-lined gear in the house ink: eight square teeth round a ring. */
-function GearIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden focusable="false">
-      <path d="M10.3 2.5h3.4l.5 2.6 1.6.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.6 2.6.5v3.4l-2.6.5-.7 1.6 1.5 2.2-2.4 2.4-2.2-1.5-1.6.7-.5 2.6h-3.4l-.5-2.6-1.6-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.6-2.6-.5v-3.4l2.6-.5.7-1.6-1.5-2.2 2.4-2.4 2.2 1.5 1.6-.7z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-      <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
-    </svg>
-  );
-}

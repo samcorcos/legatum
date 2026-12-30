@@ -251,8 +251,8 @@ it('always shows the occupation lock', () => {
   expect(on).toContain('Occupation lock.');
   expect(on).toContain('stays as its garrison');
   expect(on).toContain('it cannot move, shoot, or disband');
-  expect(on).toContain('it builds nothing and buys nothing');
-  expect(on).toContain('as soon as you make Peace with the empire you took the city from');
+  expect(on).toContain('The city makes nothing, builds nothing and buys nothing.');
+  expect(on).toContain('as soon as you make Peace with the empire that owns the city');
   expect(on).not.toMatch(/at the defence ratio|scaled by the ratio|added up/);
 });
 

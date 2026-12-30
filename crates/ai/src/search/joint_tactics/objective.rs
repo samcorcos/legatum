@@ -741,7 +741,6 @@ mod tests {
                 .unit(10, ME, UnitKind::Spearman, at.neighbor(0))
                 .build();
             peace_with_third(&mut v);
-            v.rule_experiments.limited_wars = true;
             v.cities[0].occupied_from = Some(owner);
             v.cities[0].hp = 0;
             assert!(legatum_core::forecast::returns_home(&v, &v.cities[0]));
@@ -761,7 +760,6 @@ mod tests {
             .unit_hp(11, ME, UnitKind::Archer, at, 1)
             .unit(12, ENEMY, UnitKind::Archer, at.neighbor(3))
             .build();
-        v.rule_experiments.limited_wars = true;
         v.cities[0].hp = 0;
         v.cities[0].occupied_from = Some(ENEMY);
         v.cities[0].occupation_lock = Some(ENEMY);
@@ -779,7 +777,6 @@ mod tests {
             .unit_hp(10, ME, UnitKind::Spearman, at.neighbor(0), 1)
             .unit(12, ENEMY, UnitKind::Archer, at.neighbor(3).neighbor(3))
             .build();
-        exposed.rule_experiments.limited_wars = true;
         exposed.cities[0].hp = 0;
         assert!(plan(&exposed, CITY, &[SOLDIER], 0).is_none());
     }

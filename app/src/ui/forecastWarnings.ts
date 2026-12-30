@@ -3,7 +3,7 @@ import { verbFor } from '../plural';
 import { isAircraft } from '../airText';
 import { damage } from '../combat';
 import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
-import { Game } from '../engineGame';
+import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
 import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq, hexToPixel } from '../hex';
@@ -48,12 +48,6 @@ export function occupationLockWarning(view: PlayerView, mover: UnitView | undefi
   if (!mover?.military || !city || city.occupation_lock == null || hexEq(mover.pos, city.pos)) return null;
   const name = itemName({ kind: 'Unit', unit: mover.kind }, view.players.find((p) => p.id === mover.owner)?.faction);
   return `${entering ? 'Ending here: your' : 'Your'} ${name} stays as ${city.name}'s garrison until Peace.`;
-}
-
-/** The occupation lock in one line, for the phone's forecast strip (its full rule is behind Why?). */
-export function occupationLockShort(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
-  if (!occupationLockWarning(view, mover, city)) return null;
-  return `Your unit stays in ${city!.name} as its garrison until Peace with ${withThe(empireIfMet(view, city!.occupation_lock!))}.`;
 }
 
 /** A captured city is still its owner's until Peace, so only a Celtic sack eliminates an empire, and only if it owns no other city, occupied or not. Its army then turns barbarian rebel (rules 134). */

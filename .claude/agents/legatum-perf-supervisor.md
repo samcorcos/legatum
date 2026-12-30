@@ -126,7 +126,7 @@ Sam: "have some kind of general reviewer that looks for more surface area that n
 surface area beyond what we have defined now." Every lag found so far sat outside every benchmark, so part of
 the job is to widen what is watched, not only to speed up what already is.
 - **The map:** `docs/status/perf-surface.md` lists every surface (opening the game, each frame, each turn, memory
-  and storage, network, phones, and what runs outside the browser), what triggers it, what it grows with, and the
+  and storage, network, tablets, and what runs outside the browser), what triggers it, what it grows with, and the
   number that watches it. A row with no number says **unwatched**.
 - **Weekly, before choosing the improvement:** take the two or three unwatched rows most likely to hurt a player
   (by how often the trigger fires and how fast the cost grows), and measure each once with whatever is cheapest: a
@@ -139,7 +139,7 @@ the job is to widen what is watched, not only to speed up what already is.
   `WebSocket(`, `measureTurn(`. In `infra/`: every Worker route. A new loop, listener, timer, store or request in
   the week's merged PRs is a new surface until a row says what watches it.
 - **Ask the questions a benchmark doesn't:** what does a first visit download, and how long to turn 1? What does
-  the page do when the player does nothing? What does a phone do? What does the tab hold in memory at turn 250?
+  the page do when the player does nothing? What does a tablet do? What does the tab hold in memory at turn 250?
   What does one game cost the Workers? What does a player on a slow connection wait for?
 - **Log it:** one line per sweep in the page's sweep log. If a sweep finds nothing to fix, the rows it closed are
   still the result.

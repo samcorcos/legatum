@@ -246,7 +246,7 @@ describe('what an aircraft is doing, in plain words', () => {
     const headline = airHeadline(bomber, city, state, v);
     expect(headline).toMatch(/ within reach, but at Peace$/);
     expect(headline).not.toMatch(/No targets/);
-    // The tray's status line says it in the fewest words, so it fits two lines at 320 (#2131).
+    // The status line says it in the fewest words (#2131).
     expect(airChoices(v, city, bomber, [], [], undefined).status).toMatch(/^Needs orders · At Peace with [^,]+$/);
   });
 
@@ -640,7 +640,7 @@ describe('airRestingHeal', () => {
   });
 });
 
-describe('an aircraft upgrade, shared by the desktop card and the phone air wing page (issue 2142)', () => {
+describe('an aircraft upgrade (issue 2142)', () => {
   it('only the bomber branch spends the last Munitions and checks both ingredients', () => {
     const { v, bomber } = wing();
     const plane: AircraftView = { ...bomber, kind: 'Biplane', upgrade_options: [

@@ -769,7 +769,7 @@ describe('occupation lock experiment', () => {
     view.players.find((p) => p.id === view.me)!.faction = 'Celts';
     const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
     const target = { q: city.pos.q + 5, r: city.pos.r };
-    const enemy = { ...city, id: city.id + 200, owner: rival.id, name: 'Lastholt', pos: target, hp: 0, original_capital: false, occupation_lock: null as never };
+    const enemy = { ...city, id: city.id + 200, owner: rival.id, founder: rival.id, name: 'Lastholt', pos: target, hp: 0, original_capital: false, occupation_lock: null as never };
     view.cities.push(enemy);
     const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 12, parts: [] },
       win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 0, attacker_hp: 100, defender_hp: 0, ranged: false };

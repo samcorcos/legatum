@@ -52,7 +52,7 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   return `${city.name} finishes ${itemName(now, faction)} first, then ${itemName(next, faction)} for this mission.`;
 }
 
-export function MissionCardBody({ view, node, tree, mine, orders = [], heading = true }: { view: PlayerView; node: MissionNode; tree: MissionTreeText; mine: boolean; orders?: Order[]; heading?: boolean }) {
+export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view: PlayerView; node: MissionNode; tree: MissionTreeText; mine: boolean; orders?: Order[] }) {
   const { text } = node, site = mine ? text.site : text.rival_site;
   const city = node.state === 'active' || node.state === 'scored' || node.state === 'lost' ? cityOf(view, node.view) : null;
   const work = mine ? cityWork(view, node, orders) : null;
@@ -60,7 +60,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
   return <div className="ms-card-body">
     <MissionArt faction={tree.faction} text={text} eager seal={84} className="big" />
     <div className="ms-card-text">
-      {heading && <h3>{text.name}</h3>}
+      <h3>{text.name}</h3>
       <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}`}><StateMark state={node.state} />{standWords(view, node, mine, orders)}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
       <p className="ms-why-text">{text.why}</p>
       <PrizeRow prize={text.prize} faction={tree.faction} rule={!node.view?.prize_given ? text.prize.rule : mine ? 'You already got this prize.' : 'They already got this prize.'} />
@@ -77,34 +77,34 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
   </div>;
 }
 
-export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primary = 'btn primary' }: { view: PlayerView; node: MissionNode; orders: Order[]; onOpen(slot: Slot): void; btn?: string; primary?: string }) {
+export function MissionActions({ view, node, orders, onOpen }: { view: PlayerView; node: MissionNode; orders: Order[]; onOpen(slot: Slot): void }) {
   const city = cityOf(view, node.view);
-  if (view.finished) return node.view?.city !== undefined && city ? <button type="button" className={primary} onClick={() => showMissionCity(view, node)}>Show {city} on the map</button> : null;
+  if (view.finished) return node.view?.city !== undefined && city ? <button type="button" className="btn primary" onClick={() => showMissionCity(view, node)}>Show {city} on the map</button> : null;
   const slot = { chapter: node.chapter, route: node.route };
   if (node.order?.city === null) return <>
     <p className="ms-why" role="status">Stopped. You keep your Gold and what you built, but the mission’s count starts over.</p>
-    <button type="button" className={primary} onClick={() => cancelMission(node)} data-testid="mission-cancel">Keep going</button>
+    <button type="button" className="btn primary" onClick={() => cancelMission(node)} data-testid="mission-cancel">Keep going</button>
   </>;
   if (node.state === 'active') return <div className="ms-acts">
-    {node.order ? <button type="button" className={btn} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
-      : <button type="button" className={btn} onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
-    <button type="button" className={btn} onClick={(e) => pickCity(slot, e.detail === 0)} data-testid="mission-move">Move</button>
-    {wonderToChoose(view, node, orders) === 'now' ? <button type="button" className={primary} onClick={() => chooseWonder(view, node)} data-testid="mission-wonder">Start the wonder</button>
-    : <button type="button" className={primary} onClick={() => showMissionCity(view, node)} aria-label={`Show ${city ?? 'its city'} on the map`} data-testid="mission-show">Show city</button>}
+    {node.order ? <button type="button" className="btn" onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
+      : <button type="button" className="btn" onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
+    <button type="button" className="btn" onClick={(e) => pickCity(slot, e.detail === 0)} data-testid="mission-move">Move</button>
+    {wonderToChoose(view, node, orders) === 'now' ? <button type="button" className="btn primary" onClick={() => chooseWonder(view, node)} data-testid="mission-wonder">Start the wonder</button>
+    : <button type="button" className="btn primary" onClick={() => showMissionCity(view, node)} aria-label={`Show ${city ?? 'its city'} on the map`} data-testid="mission-show">Show city</button>}
   </div>;
-  if (node.state === 'scored') return <button type="button" className={btn} onClick={() => showMissionCity(view, node)}>Show {city ?? 'city'} on the map</button>;
+  if (node.state === 'scored') return <button type="button" className="btn" onClick={() => showMissionCity(view, node)}>Show {city ?? 'city'} on the map</button>;
   if (node.state === 'available' || node.state === 'lost') {
     const why = cannotBegin(view, node, orders), busy = inTheWay(view, node, orders);
     // No city can help while two are under way: the way on is one of those.
     if (busy.length) return <div className="ms-busy"><p className="ms-why">{why}.</p>
-      {busy.map((n) => <button key={`${n.chapter}-${n.route}`} type="button" className={btn} data-testid={`mission-busy-${n.chapter}-${n.route}`} onClick={() => onOpen({ chapter: n.chapter, route: n.route })}>Open “{n.text.name}”</button>)}</div>;
+      {busy.map((n) => <button key={`${n.chapter}-${n.route}`} type="button" className="btn" data-testid={`mission-busy-${n.chapter}-${n.route}`} onClick={() => onOpen({ chapter: n.chapter, route: n.route })}>Open “{n.text.name}”</button>)}</div>;
     return <>{why && <p className="ms-why">{why}.</p>}
-      <button type="button" className={why ? btn : primary} onClick={(e) => { feel.select(); pickCity(slot, e.detail === 0); }} data-testid="mission-choose">{why ? 'See your cities' : 'Choose a city'}</button></>;
+      <button type="button" className={why ? 'btn' : 'btn primary'} onClick={(e) => { feel.select(); pickCity(slot, e.detail === 0); }} data-testid="mission-choose">{why ? 'See your cities' : 'Choose a city'}</button></>;
   }
   // Locked by the Age, or by the pair above it: then the way in is a click away.
   const before = worldAge(view) >= node.text.age ? node.chapter - 1 : 0;
   return <div className="ms-locked">
     <p className="ms-why">{node.view?.blocker ?? `Opens when the ${ageName(node.text.age_name)} begins`}</p>
-    {before > 0 && <button type="button" className={btn} onClick={() => onOpen({ chapter: before, route: 1 })}>See those missions</button>}
+    {before > 0 && <button type="button" className="btn" onClick={() => onOpen({ chapter: before, route: 1 })}>See those missions</button>}
   </div>;
 }

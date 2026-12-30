@@ -1,6 +1,6 @@
 // One icon by name for report lines and medallions: the plain icons plus the reward emblems (`emblem-*`), the treaty
-// glyphs (`treaty-*`), an era's numeral seal and a natural wonder's painting. Shared by the desktop medallion
-// (ringMedallion.tsx) and the phone shell's rows, which style the `rm-*` parts themselves.
+// glyphs (`treaty-*`), an era's numeral seal and a natural wonder's painting. Drawn in the
+// medallion (ringMedallion.tsx).
 import { emblemUrl } from '../celebrate/RewardEmblem';
 import type { Emblem } from '../celebrate/moments';
 import { Star } from '../brand/ornaments';

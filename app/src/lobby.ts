@@ -53,7 +53,7 @@ export interface Lobby {
 }
 
 export const MIN_SEATS = 2;
-/** Plain-language summary of Provinces & Outposts (Beta), shared by desktop and phone lobbies. */
+/** Plain-language summary of Provinces & Outposts (Beta). */
 export const PROVINCES_DESCRIPTION = 'Provincial Seats choose what nearby cities build.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.

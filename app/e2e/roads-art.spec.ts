@@ -12,7 +12,7 @@ import { expectGameTurn } from './tour/helpers';
 
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void }; };
 const out = process.env.ROADS_SHOTS ? path.resolve(process.env.ROADS_SHOTS) : path.resolve('test-results/roads-art');
-const [W, H] = (process.env.ROADS_VIEWPORT ?? '390x760').split('x').map(Number);
+const [W, H] = (process.env.ROADS_VIEWPORT ?? '768x1024').split('x').map(Number);
 
 async function open(page: Page, f: ReturnType<typeof roadsFixture>) {
   await openGame(page, coreFixture(f.fixture), { turn: 40, waitTurn: false });

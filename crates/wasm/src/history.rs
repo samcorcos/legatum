@@ -37,8 +37,8 @@ pub fn game_id() -> String {
             (js_sys::Math::random() * u64::MAX as f64) as u64
         )
     }
-    // The iPhone app runs this engine as native code, and its games are uploaded like the website's: the upload
-    // server takes only this form (infra/games `GAME_ID_RE`), so native games are named the same way.
+    // Native games (tests and the headless tools) are named the way the website's are, the only form the upload
+    // server takes (infra/games `GAME_ID_RE`).
     #[cfg(not(target_arch = "wasm32"))]
     {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
