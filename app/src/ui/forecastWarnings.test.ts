@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
+import { withThe } from '../resources';
+import { ownerName } from '../barbarians';
+import { verbFor } from '../plural';
 import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
@@ -72,19 +75,31 @@ it('warns of an empire’s last city, and under Limited wars only when a Celtic 
   expect(lastCityWarning(view, target)).toBeNull();
 });
 
-it('says what taking Constantinople gives and costs, Limited wars or not', () => {
+it('says what taking Constantinople gives and costs, in both modes and whatever is left', () => {
   const foe = view.players.find((p) => p.team !== view.team)!;
+  const third = view.players.find((p) => p.team !== view.team && p.id !== foe.id)!;
   const target = { ...city, id: 900, name: 'Constantinople', owner: foe.id, founder: foe.id, original_capital: true, occupied_from: undefined } as CityView;
   view.cities.push(target);
   foe.cities = 4;
   expect(lastCityWarning(view, target)).toBeNull();
-  view.byzantine_capitals = [{ player: foe.id, capital: 900, towns: 3 }];
-  expect(lastCityWarning(view, target)).toMatch(/^Taking Constantinople eliminates .+\. You keep it, but 3 other cities become barbarian camps and raid you\.$/);
+  const fall = (towns: number, more: object = { camps: true }) => { view.byzantine_capitals = [{ player: foe.id, capital: 900, towns, ...more }]; return lastCityWarning(view, target); };
+  const them = withThe(ownerName(view, foe.id));
+  expect(fall(3)).toBe(`Taking Constantinople eliminates ${them}. You keep it, but 3 other cities become barbarian camps and raid you.`);
+  expect(fall(1)).toBe(`Taking Constantinople eliminates ${them}. You keep it, but 1 other city becomes a barbarian camp and raids you.`);
+  // With nothing left to lose it is still the end of the empire.
+  expect(fall(0)).toBe(`Taking Constantinople eliminates ${them}. You keep it.`);
+  expect(fall(1, {})).toBe(`Taking Constantinople eliminates ${them}. You keep it, but 1 other city is destroyed.`);
+  // Limited wars: only if you still hold it, and then every occupier keeps what it holds.
   view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+  const hold = `Hold Constantinople to the end of this turn and ${them} ${verbFor(them, 'fall')}.`;
+  expect(fall(0)).toBe(`${hold} You keep it.`);
   view.cities.push({ ...target, id: 901, owner: view.me, occupied_from: foe.id });
-  expect(lastCityWarning(view, target)).toContain('You keep it and the city you occupy, but 3 other cities');
+  expect(fall(0)).toBe(`${hold} You keep it and the city you occupy.`);
+  expect(fall(1)).toBe(`${hold} You keep it and the city you occupy, but 1 other city becomes a barbarian camp and raids you.`);
+  view.cities.push({ ...target, id: 902, owner: third.id, occupied_from: foe.id });
+  expect(fall(0)).toBe(`${hold} You keep it and the city you occupy. Other armies keep the cities they hold.`);
   view.players.find((p) => p.id === view.me)!.faction = 'Celts';
-  expect(lastCityWarning(view, target)).toMatch(/3 other cities become barbarian camps\.$/);
+  expect(fall(3)).toContain('3 other cities become barbarian camps.');
 });
 
 describe('bankruptcy warnings', () => {

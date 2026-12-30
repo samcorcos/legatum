@@ -251,6 +251,15 @@ describe('one decision at a time', () => {
     const occupied = advisorSuggestion(ctx(), seen, []);
     expect(occupied?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
     expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
+    // Byzantium's cities are settled by its capital too; the way out it teaches stays the Peace.
+    view.byzantine_capitals = [{ player: rival.id, capital: 990 }];
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you or ${possessiveName(people)} capital falls. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
+    view.cities.push({ ...city, id: 990, name: 'Constantinople', owner: rival.id });
+    const byz = advisorSuggestion(ctx(), seen, []);
+    expect(byz?.why).toContain(`or ${possessiveName(people)} capital, Constantinople, falls. Until then`);
+    expect(byz?.steps).toEqual(occupied?.steps);
+    view.cities.pop();
+    delete view.byzantine_capitals;
     delete view.diplomacy.limited;
     expect(advisorSuggestion(ctx(), [...seen, 'garrisonLock'], [])?.id).not.toBe('garrisonLock');
     expect(advisorSuggestion({ ...ctx(), techOpen: true }, seen, [])?.id).not.toBe('garrisonLock');

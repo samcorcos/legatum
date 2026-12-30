@@ -27,6 +27,7 @@ import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
 import { perkName } from '../promotion';
+import { possessiveName } from '../plural';
 import { reachesThisTurn } from '../map/battlePreview';
 import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
@@ -584,8 +585,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
+    // The fall of Constantinople settles every occupied Byzantine city at once (core `limited_wars::annex_fallen`).
+    const seat = v.byzantine_capitals?.find((f) => f.player === garrison.occupation_lock)?.capital;
+    const seatName = v.cities.find((c) => c.id === seat)?.name;
+    const capital = seat == null ? null : `${possessiveName(people)} capital${seatName ? `, ${seatName},` : ''}`;
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
-      why: v.diplomacy.limited ? `In Limited Wars (Beta), you occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`
+      why: v.diplomacy.limited ? `In Limited Wars (Beta), you occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you${capital ? ` or ${capital} falls` : ''}. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`
         : `It cannot leave or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: v.diplomacy.limited ? `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.` : `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };

@@ -122,11 +122,12 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
       break;
     case 'decision': {
       const d = resolved.decision;
-      const w = nextWords(view, d, d.kind === 'siege' ? alarms.find((a) => a.cityId === d.id)?.forecast.short : undefined);
-      plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}`} disabled={resolved.disabled}
+      const alarm = d.kind === 'siege' ? alarms.find((a) => a.cityId === d.id) : undefined;
+      const w = nextWords(view, d, alarm?.forecast.short);
+      plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}${alarm?.stake ? `. ${alarm.stake}` : ''}`} disabled={resolved.disabled}
         onClick={() => { useGame.getState().nextDecision(resolved.wrap); feel.select(); }}>
         {w.art ? <img src={w.art} alt="" width={44} height={44} draggable={false} /> : <span className="m-next-art"><Glyph name={w.icon ?? 'mark-move'} size={22} /></span>}
-        <span><small>{w.kicker}</small><b>{w.what}</b></span>
+        <span><small>{w.kicker}</small><b>{w.what}</b>{alarm?.stake && <small className="m-next-stake">{alarm.stake}</small>}</span>
       </button>;
       break;
     }

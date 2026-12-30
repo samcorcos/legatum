@@ -44,6 +44,9 @@ describe('This turn rows', () => {
     expect(rows[4]).toMatchObject({ subject: 'Research', rest: 'needs a choice' });
     expect(rows[5]).toMatchObject({ subject: 'Bern', rest: "can't start its Castle", sub: 'Choose another build' });
     expect(rows[6]).toMatchObject({ rest: 'offers Open Borders', sub: 'Answer by turn 14' });
+    // A city whose loss ends an empire says so before End turn anyway.
+    const stake = [{ cityId: 10, forecast: { short: 'could fall next turn' }, stake: 'Lose this city and your empire falls.' }] as never;
+    expect(decisionRows(view, decisions, stake)[0].sub).toBe('Could fall next turn. Lose this city and your empire falls.');
     // Every row is short: the subject and the rest make at most six words.
     for (const r of rows) expect(`${r.subject} ${r.rest ?? ''}`.trim().split(/\s+/).length).toBeLessThanOrEqual(6);
   });

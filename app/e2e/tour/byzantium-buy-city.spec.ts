@@ -159,7 +159,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('option', { name: /^Byzantium / }).click();
     const sheet = page.getByRole('dialog', { name: 'Choose your empire' }).getByTestId('faction-sheet');
     await expect(sheet).toContainText('Buy a bordering rival city with Gold.');
-    await expect(sheet).toContainText('Lose your capital and your empire falls. Your other cities turn barbarian.');
+    await expect(sheet).toContainText('Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror.');
     await parkMouse(page);
     await shot(page, size, '10-byzantium-faction-sheet');
   });

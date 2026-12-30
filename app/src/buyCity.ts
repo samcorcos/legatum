@@ -63,20 +63,31 @@ export function capitalFallOf(view: Partial<Pick<PlayerView, 'byzantine_capitals
   return (view.byzantine_capitals ?? []).find((fall) => fall.capital === city);
 }
 
-/** "3 other cities become barbarian camps and raid you": what the captor of a Byzantine capital gets besides the capital. */
-export const townsTurn = (n: number, spared: boolean): string => n === 1
-  ? `1 other city becomes a barbarian camp${spared ? '' : ' and raids you'}`
-  : `${n} other cities become barbarian camps${spared ? '' : ' and raid you'}`;
+/** "3 other cities become barbarian camps and raid you, and 2 you have not seen may too": what the fall does besides the capital. Empty when it does nothing more. */
+export function townsTurn({ towns = 0, unseen = 0, camps }: Pick<CapitalFallView, 'towns' | 'unseen' | 'camps'>, spared: boolean): string {
+  const raid = (one: boolean) => (spared ? '' : ` and raid${one ? 's' : ''} you`);
+  const known = towns === 1 ? `1 other city ${camps ? `becomes a barbarian camp${raid(true)}` : 'is destroyed'}`
+    : `${towns} other cities ${camps ? `become barbarian camps${raid(false)}` : 'are destroyed'}`;
+  if (!unseen) return towns ? known : '';
+  if (towns) return `${known}, and ${unseen} you have not seen may ${camps ? '' : 'be '}too`;
+  return `${unseen} ${unseen === 1 ? 'city' : 'cities'} you have not seen may ${!camps ? 'be destroyed' : `become ${unseen === 1 ? 'a barbarian camp' : 'barbarian camps'}${raid(false)}`}`;
+}
+
+/** "3 other cities became barbarian camps": what a fall did besides the capital, for the report and the big moments. */
+export const othersLost = (n: number, camps?: boolean): string => n === 1
+  ? `1 other city ${camps ? 'became a barbarian camp' : 'was destroyed'}`
+  : `${n} other cities ${camps ? 'became barbarian camps' : 'were destroyed'}`;
 
 /** The public line on a Byzantine capital, from the viewer's side: none until it has met Byzantium, which the line names. */
 export function capitalFallLine(view: Contacts & Pick<PlayerView, 'cities'> & Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: CityView | number): string | null {
   const fall = capitalFallOf(view, typeof city === 'number' ? city : city.id);
   if (!fall) return null;
-  if (isUnseated(view)) return 'Whoever takes it ends Byzantium. Its other cities turn barbarian.';
+  if (isUnseated(view)) return `Whoever takes it ends Byzantium. Armies keep the cities they hold. The rest ${fall.camps ? 'become barbarian camps' : 'are destroyed'}.`;
   if (unmetPlayer(view, fall.player)) return null;
   if (fall.player === view.me) return 'Lose this city and your empire falls.';
   if (view.players.find((p) => p.id === fall.player)?.team === view.team) return 'Lose this city and Byzantium falls.';
-  return `Take it and Byzantium falls${fall.towns ? `: ${townsTurn(fall.towns, barbariansSpareMe(view))}` : ''}.`;
+  const rest = townsTurn(fall, barbariansSpareMe(view));
+  return `Take it and Byzantium falls${rest && `: ${rest}`}.`;
 }
 
 /**

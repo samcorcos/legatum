@@ -250,11 +250,11 @@ it('the capital fall card counts the cities that turned barbarian and omits an e
   const rival = view.players.find((p) => p.team !== view.team)!;
   const empire = empireOfPlayer(view, rival.id);
   const fall = (cities: number[], player = rival.id, captor = 0) =>
-    map([{ type: 'CapitalFell', player, captor, capital: capital.id, cities }])[0];
+    map([{ type: 'CapitalFell', player, captor, capital: capital.id, cities, camps: true }])[0];
   expect(fall([])).toMatchObject({ title: capital.name, effect: `Taken from ${empire}`, details: [] });
   expect(fall([], 0, rival.id)).toMatchObject({ effect: `Taken by ${empire}`, details: [], loss: true });
-  expect(fall([101]).effect).toBe(`Taken from ${empire} · 1 other city turned barbarian`);
-  expect(fall([101, 102]).effect).toBe(`Taken from ${empire} · 2 other cities turned barbarian`);
+  expect(fall([101]).effect).toBe(`Taken from ${empire} · 1 other city became a barbarian camp`);
+  expect(fall([101, 102]).effect).toBe(`Taken from ${empire} · 2 other cities became barbarian camps`);
 });
 
 it('a captured city is a major card with what you gain; a lost city is a sober loss card', () => {
@@ -380,6 +380,15 @@ describe('barbarian raids on your cities', () => {
     const cards = momentsForTurn(events, 0, view, view);
     expect(cards.filter((m) => m.raid)).toHaveLength(1);
     expect(cards.find((m) => !m.raid)).toMatchObject({ kicker: 'A city is lost', effect: 'Burned by Barbarians' });
+  });
+
+  it('the towns lost with Constantinople bring no raid film, and a real raid the same turn still does', () => {
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const razed = (id: number): Event => ({ type: 'CityRazed', city: id, from: 0, by: BARB, at: city.pos });
+    const fell: Event = { type: 'CapitalFell', player: 0, captor: rival.id, capital: 900, cities: [901], camps: true };
+    expect(momentsForTurn([fell, razed(901)], 0, view, view).some((m) => m.raid)).toBe(false);
+    expect(momentsForTurn([razed(city.id), fell, razed(901)], 0, view, view).filter((m) => m.raid)).toMatchObject([{ eventIndex: 0 }]);
   });
 
   it('no film for a teammate\'s city, a rival\'s city or a sack by an empire', () => {

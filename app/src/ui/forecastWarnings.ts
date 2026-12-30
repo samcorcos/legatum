@@ -61,11 +61,17 @@ export function occupationLockShort(view: PlayerView, mover: UnitView | undefine
 export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
   if (!city || city.owner === view.me) return null;
   // Byzantium's capital ends the empire whatever else it holds (core `buy_city::collapse`).
-  const towns = capitalFallOf(view, city.id)?.towns ?? 0;
-  if (towns) {
-    const occupied = view.cities.filter((c) => c.owner === view.me && c.occupied_from === city.owner).length;
-    const keep = celticSack(view, city, view.me) ? '' : `You keep it${occupied ? ` and the ${occupied === 1 ? 'city' : `${occupied} cities`} you occupy` : ''}, but `;
-    return `Taking ${city.name} eliminates ${unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : withThe(ownerName(view, city.owner))}. ${keep}${townsTurn(towns, barbariansSpareMe(view))}.`;
+  const fall = capitalFallOf(view, city.id);
+  if (fall) {
+    const empire = unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : withThe(ownerName(view, city.owner));
+    const held = view.cities.filter((c) => c.occupied_from === city.owner && c.owner !== city.owner);
+    const mine = held.filter((c) => c.owner === view.me).length;
+    // Limited wars: the city goes back if its new garrison falls this turn, and then nothing else happens.
+    const falls = view.diplomacy?.limited ? `Hold ${city.name} to the end of this turn and ${empire} ${verbFor(empire, 'fall')}` : `Taking ${city.name} eliminates ${empire}`;
+    const keep = celticSack(view, city, view.me) ? '' : `You keep it${mine ? ` and the ${mine === 1 ? 'city' : `${mine} cities`} you occupy` : ''}`;
+    const others = held.length > mine ? ' Other armies keep the cities they hold.' : '';
+    const rest = townsTurn(fall, barbariansSpareMe(view));
+    return `${falls}. ${[keep, rest].filter(Boolean).join(', but ')}${keep || rest ? '.' : ''}${others}`.trim();
   }
   // Limited wars: a captured city is still its owner's, so only a Celtic sack takes a last one, and an empire lives while it owns any city.
   if (view.diplomacy?.limited && (!celticSack(view, city, view.me) || city.occupied_from != null

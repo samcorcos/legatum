@@ -1464,8 +1464,12 @@ export interface CapitalFallView {
   player: PlayerId;
   /** Whoever takes it ends the empire. */
   capital: CityId | null;
-  /** How many of its other cities would become barbarian camps now. Absent for none. */
+  /** How many of its other cities, of those you know, the fall would destroy now. Absent for none. */
   towns?: number;
+  /** How many more cities it holds that you have not seen: no telling what becomes of them. Absent for none. */
+  unseen?: number;
+  /** Barbarian camps rise where the cities stood. Absent with barbarians off. */
+  camps?: boolean;
 }
 
 // ---- history.rs ----
@@ -1648,7 +1652,7 @@ export type Event =
   | { type: 'WonderDiscovered'; owner: PlayerId; at: Hex; wonder: Wonder; gold: number; science: number }
   | { type: 'WarDeclared' | 'PeaceEstablished'; relation: Relation }
   /** Limited wars (Beta): cities annexed and sent home by a Peace; `forced` when a weary War ran out. */
-  | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; forced: boolean }
+  | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; forced: boolean; fallen?: PlayerId }
   | { type: 'WarWearied'; a: TeamId; b: TeamId; tired: TeamId; ends_turn: number }
   /** An Alliance carried `team` into `ally`'s war: `relation` is `team`'s war with the enemy. */
   | { type: 'WarJoined'; relation: Relation; team: TeamId; ally: TeamId }
@@ -1657,8 +1661,8 @@ export type Event =
   | { type: 'CallLapsed'; call: WarCall; effective_turn: number; reason: string }
   /** Byzantium bought a rival's city: `paid` Gold went to `seller` and `city` transferred to `buyer`. */
   | { type: 'CityBought'; city: CityId; buyer: PlayerId; seller: PlayerId; paid: number }
-  /** The fall of Constantinople: `captor` took Byzantium's capital and ended the empire; every city in `cities` turned barbarian (each also has its `CityRazed`). */
-  | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[] }
+  /** The fall of Constantinople: `captor` took Byzantium's capital and ended the empire; every city in `cities` is destroyed (each also has its `CityRazed`), and `camps` says barbarian camps stand there. */
+  | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[]; camps?: boolean }
   | { type: 'TreatyActivated'; relation: Relation }
   | { type: 'TreatyEnded'; treaty_id: number; a: TeamId; b: TeamId; effective_turn: number; reason: string }
   | { type: 'BordersOpened'; a: TeamId; b: TeamId; effective_turn: number }
