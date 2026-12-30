@@ -166,7 +166,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await page.locator('.m-turn').tap();
     const row = page.getByRole('button', { name: /Constantinople is under attack/ });
     await expect(row).toContainText(stake);
-    await page.screenshot({ path: info.outputPath(`stake-this-turn-${size.width}.png`) });
+    await page.screenshot({ path: info.outputPath(`stake-this-turn-${size.width}.png`), animations: 'disabled' });
   });
 
   test('in the Lens sheet, Yields on is ticked and framed, never filled like the chosen lens', async ({ page }, info) => {

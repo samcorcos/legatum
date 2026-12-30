@@ -8,6 +8,7 @@ use legatum_core::forecast::{
     AttackMode, BattleForecast, CityAssaultForecast, city_fire_outcome, forecast_attack_mode,
     forecast_city_assault,
 };
+use legatum_core::view::{PlayerView, player_view};
 use legatum_core::*;
 
 /// The card of `unit`'s attack on `to`, with the attacks in `orders`, and the forecasts it was made from.
@@ -18,13 +19,22 @@ fn card(
     mode: AttackMode,
     orders: &[Order],
 ) -> (FightCard, BattleForecast, Option<CityAssaultForecast>) {
-    let view = view_of(s.clone(), 0);
-    let f = forecast_attack_mode(&view, who, to, mode).expect("an attack the core forecasts");
-    let others = alongside(&view, orders, who, to);
-    let a = forecast_city_assault(&view, who, to, mode, &others);
+    card_in(&view_of(s.clone(), 0), who, to, mode, orders)
+}
+
+fn card_in(
+    view: &PlayerView,
+    who: UnitId,
+    to: Hex,
+    mode: AttackMode,
+    orders: &[Order],
+) -> (FightCard, BattleForecast, Option<CityAssaultForecast>) {
+    let f = forecast_attack_mode(view, who, to, mode).expect("an attack the core forecasts");
+    let others = alongside(view, orders, who, to);
+    let a = forecast_city_assault(view, who, to, mode, &others);
     let u = view.units.iter().find(|u| u.id == who).unwrap();
     let left_out = if a.is_some() { 0 } else { others.len() };
-    let card = fight_card(&view, u, to, &f, a.as_ref(), left_out);
+    let card = fight_card(view, u, to, &f, a.as_ref(), left_out);
     adds_up(&card, &f);
     (card, f, a)
 }
@@ -329,12 +339,13 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
     );
     let to = hex(7, 5);
     let capital = city(&mut s, 1, to);
-    let towns = [hex(12, 9), hex(16, 5)].map(|at| city(&mut s, 1, at));
+    let towns = [hex(1, 2), hex(11, 9)].map(|at| city(&mut s, 1, at));
     let c = s.cities.get_mut(&capital).unwrap();
     (c.hp, c.is_capital, c.original_capital) = (1, true, true);
+    s.barbarians = Some(Default::default());
     let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
-    let said = |s: &GameState| {
-        let (c, ..) = card(s, soldier, to, AttackMode::Melee, &[]);
+    let read = |view: &PlayerView| {
+        let (c, ..) = card_in(view, soldier, to, AttackMode::Melee, &[]);
         let vp = note(&c, "capital-vp").expect("a capital's point");
         (c.warn.expect("the fall"), vp)
     };
@@ -343,25 +354,17 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
     let storm = format!("Taking {name} eliminates Byzantium.");
     let hold = format!("Hold {name} to the end of this turn and Byzantium falls.");
     let camps = "but 2 other cities become barbarian camps and raid you.";
-    // Every city in sight, then only the capital.
-    let known = |s: &mut GameState, yes: bool| {
-        s.players[0].explored = legatum_core::bitset::BitSet::new(s.map.tiles.len());
-        for i in 0..s.map.tiles.len() {
-            let near = s.map.hex_at(i).distance(to) <= 2;
-            if yes || near {
-                s.players[0].explored.set(i);
-            }
-        }
-    };
-    known(&mut s, true);
+    let said = |s: &GameState| read(&view_of(s.clone(), 0));
     assert_eq!(
         said(&s),
         (format!("{storm} You keep it, {camps}"), now.clone())
     );
-    known(&mut s, false);
+    // Only the capital in sight.
+    let mut fogged = s.clone();
+    legatum_core::visibility::update_explored(&mut fogged);
+    let fogged = player_view(&fogged, PlayerId(0));
     let hidden = "but 2 cities you have not seen may become barbarian camps and raid you.";
-    assert_eq!(said(&s).0, format!("{storm} You keep it, {hidden}"));
-    known(&mut s, true);
+    assert_eq!(read(&fogged).0, format!("{storm} You keep it, {hidden}"));
     s.setup.rule_experiments.limited_wars = true;
     assert_eq!(
         said(&s),

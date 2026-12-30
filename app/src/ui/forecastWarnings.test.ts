@@ -80,6 +80,7 @@ it('says what taking Constantinople gives and costs, in both modes and whatever 
   const target = { ...city, id: 900, name: 'Constantinople', owner: foe.id, founder: foe.id, original_capital: true, occupied_from: undefined } as CityView;
   view.cities.push(target);
   foe.cities = 4;
+  view.diplomacy.met = [foe.team, third.team];
   expect(lastCityWarning(view, target)).toBeNull();
   const fall = (towns: number, more: object = { camps: true }) => { view.byzantine_capitals = [{ player: foe.id, capital: 900, towns, ...more }]; return lastCityWarning(view, target); };
   const them = withThe(ownerName(view, foe.id));

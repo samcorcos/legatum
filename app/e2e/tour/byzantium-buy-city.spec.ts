@@ -128,12 +128,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     test.setTimeout(120_000);
     const fx = buyCityState('seller');
     const unit = siege(fx);
-    const fixture = coreFixture(fx.state);
-    const state = JSON.parse(fixture);
-    state.setup.rule_experiments = { ...state.setup.rule_experiments, limited_wars: true };
-    const nicaea = Object.values(state.cities as Record<string, { id: number; owner: number; occupied_from?: number }>).find((c) => c.id === fx.nicaea)!;
-    Object.assign(nicaea, { owner: fx.seller, occupied_from: fx.byzantium });
-    await loadFixture(page, JSON.stringify(state), fx.turn);
+    // Text edits: a round trip through JSON.parse would lose the save's 64-bit seeds.
+    fx.state.cities.find((c) => c.id === fx.nicaea)!.owner = fx.seller;
+    const save = coreFixture(fx.state)
+      .replace('"name":"Nicaea",', `"name":"Nicaea","occupied_from":${fx.byzantium},`)
+      .replace('"turn_limit":', '"rule_experiments":{"limited_wars":true},"turn_limit":');
+    await loadFixture(page, save, fx.turn);
     await selectThing(page, 'unit', unit);
     const warning = page.getByText('Hold Constantinople to the end of this turn and Byzantium falls. You keep it and the city you occupy.');
     await aim(page, await cityPos(page, fx.constantinople), warning);
@@ -152,6 +152,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       };
     });
     const fx = buyCityState('buyer');
+    // Fed, or the advisor speaks of its hunger first.
+    fx.state.cities.find((c) => c.id === fx.constantinople)!.buildings = ['Granary'];
     await loadFixture(page, coreFixture(fx.state), fx.turn, true);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await parkMouse(page);

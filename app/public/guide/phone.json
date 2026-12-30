@@ -428,7 +428,11 @@
     },
     {
      "k": "p",
-     "t": "**The fall of Constantinople.** When a rival captures Byzantium’s capital, Byzantium is out of the game. Each army keeps the Byzantine cities it holds, the captor’s and any other empire’s. Every other Byzantine city becomes a barbarian camp, and its garrison and new raiders set out for the captor’s nearest city. To gain more than the capital, take the other cities first. A rival’s original capital that Byzantium held goes back to its first owner, or to the captor if that empire is gone. Barbarians never raid the Celts, so Celtic captors only leave camps behind."
+     "t": "**The fall of Constantinople.** When a rival captures Byzantium’s capital, Byzantium is out of the game that same turn, once all units have moved. If Byzantium holds its capital again by then, it does not fall. Its army or an ally’s can win it back. In Limited wars the city also returns if the new garrison dies and no other unit replaces it. Each army keeps the Byzantine cities it holds, the captor’s and any other empire’s. Every other Byzantine city becomes a barbarian camp and sends one raid of three units at the captor’s nearest city. The city’s garrison counts among the three. Units of other empires in the city move out first. To gain more than the capital, take the other cities first."
+    },
+    {
+     "k": "p",
+     "t": "Some cities are exceptions. A rival’s original capital that Byzantium held goes back to its first owner, or to the captor if that empire is gone. In Limited wars, any city Byzantium only occupied goes back to its owner. Barbarians never raid the Celts, so Celtic captors only leave camps behind. With barbarians off, the cities are destroyed and no camps rise. If two Byzantine empires capture each other’s capitals in the same turn, neither falls and both capitals go back."
     },
     {
      "k": "h",
@@ -564,7 +568,7 @@
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. Byzantium is the exception: it falls with its capital, and each army then keeps the Byzantine cities it occupies. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps, and every other occupied city goes home. While either side occupies a city, you may also ask for one your army never took, but not for a capital."
+     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. Byzantium is the exception: it falls with its capital, and each army then owns the Byzantine cities it occupies. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps, and every other occupied city goes home. While either side occupies a city, you may also ask for one your army never took, but not for a capital."
     },
     {
      "k": "p",
@@ -1826,7 +1830,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** If a rival captures your capital, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp and sends a raid at the captor."
+     "t": "**Price:** If a rival captures your capital and you don’t hold it again when that turn’s fighting ends, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp and sends one raid at the captor: three units, its garrison included."
     },
     {
      "k": "p",
