@@ -1,4 +1,4 @@
-# The small house on the 3D map becomes 1.5 times larger, and towns show fewer of them (2026-12-31)
+# The small house on the 3D map becomes 1.5 times as large, and towns show fewer of them (2026-12-31)
 
 **Decision (user).** Everything in a town keeps one scale, measured from its smallest house. That is what he meant on 28 December, and it
 stands: "everything should be relative to the size of a small house. [...] if we change the scale of things, all of the things should be
