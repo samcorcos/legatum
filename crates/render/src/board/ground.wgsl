@@ -310,13 +310,15 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f3
     let rut = near_*(1.-smoothstep(.12*half_,.3*half_+.35*pixel,abs(way+.35*grain(p,.3,scale)+.2*grain(p,1.1,scale)-.5*half_)));
     let crown = near_*(1.-smoothstep(.12*half_,.3*half_,way))*smoothstep(-.05,.25,grain(p,.17,scale)+.4*blades);
     let light = pow(dot(ground,vec3(.2126,.7152,.0722)),.4545);
-    let pale = smoothstep(.60,.76,light+.10*grain(p,.12,scale));
+    // Snow is as pale as sand, but has none of its warmth. A road over it is a darker brown.
+    let cold = 1.-smoothstep(.1,.4,1.-ground.z/max(ground.x,.001));
+    let pale = mix(smoothstep(.68,.82,light+.10*grain(p,.12,scale)),smoothstep(.60,.76,light+.10*grain(p,.12,scale)),cold);
     // The wash over remembered land takes much of a road's contrast, so there it keeps more of its own.
     let past = f32((hex.x&3u) != 2u);
-    var bed = mix(vec3(196.,174.,134.),vec3(160.,132.,94.),pale);
-    var worn_ = mix(vec3(216.,196.,158.),vec3(180.,152.,112.),pale);
-    bed = mix(bed,mix(vec3(214.,198.,162.),vec3(146.,116.,80.),pale),.6*past);
-    worn_ = mix(worn_,mix(vec3(236.,224.,196.),vec3(166.,136.,98.),pale),.6*past);
+    var bed = mix(vec3(204.,184.,145.),vec3(160.,132.,94.),pale);
+    var worn_ = mix(vec3(233.,217.,183.),mix(vec3(198.,171.,130.),vec3(180.,152.,112.),cold),pale);
+    bed = mix(bed,mix(vec3(214.,198.,162.),vec3(146.,116.,80.),pale),mix(.8,.6,cold)*past);
+    worn_ = mix(worn_,mix(vec3(236.,224.,196.),mix(vec3(198.,171.,130.),vec3(166.,136.,98.),cold),pale),mix(.8,.6,cold)*past);
     var c = mix(bed,worn_,1.-smoothstep(.3*half_,half_,far+.8*grain(p,.6,scale)))/255.;
     c *= 1.+.12*grain(p,.46,scale)+.14*grain(p,1.6,scale)+.05*blades;
     c = mix(c,vec3(150.,124.,88.)/255.,.62*rut);
@@ -324,7 +326,7 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f3
     c = mix(c,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),.7*stone.x*(1.-rut));
     var beside = mix(ground,ground*vec3(.85,.72,.52),.7*dusty);
     beside = mix(beside,pow(vec3(92.,72.,46.)/255.*(1.+.3*grain(p,1.1,scale)),vec3(2.2)),mix(.75,.95,smoothstep(.48,.64,light))*edge);
-    let own_ = mix(pow(c,vec3(2.2)),ground,mix(.18,.05,past));
+    let own_ = mix(pow(c,vec3(2.2)),ground,mix(mix(.08,.18,cold),mix(.03,.05,cold),past));
     return vec4(mix(beside,mix(own_,ground,.4*crown),road),road);
 }
 // Trodden earth under and round a land work, and a cart track from it to the road in the middle of the hex. Where no road
