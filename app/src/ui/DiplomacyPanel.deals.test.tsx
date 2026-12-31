@@ -175,7 +175,7 @@ it('Give Gold to a met empire at Peace queues a gift to its leader', async () =>
   render();
   act(() => container.querySelector<HTMLButtonElement>('[data-testid=give-gold-open]')!.click());
   const gift = container.querySelector('[data-testid=rival-gift]')!;
-  expect(gift.textContent).toContain('It arrives next turn, after this turn’s purchases.');
+  expect(gift.textContent).toContain('It arrives next turn, after this turn’s purchases and fighting.');
   expect(gift.querySelector('.gold-stepper')).toBeTruthy();
   act(() => (gift.querySelector('[data-testid=give-gold]') as HTMLButtonElement).click());
   expect(orders()).toEqual([{ type: 'GiveGold', to: leader, amount: 50 }]);
