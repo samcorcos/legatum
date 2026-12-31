@@ -602,6 +602,8 @@ mod faction_tests;
 #[cfg(test)]
 mod india_settler_tests;
 #[cfg(test)]
+mod settler_scout_tests;
+#[cfg(test)]
 mod spend_hoard_tests;
 
 #[cfg(test)]
