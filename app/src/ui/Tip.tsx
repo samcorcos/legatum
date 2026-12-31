@@ -1,7 +1,7 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useCoarsePointer } from './useCoarsePointer';
-import { BreakdownTable, Icon, signed, YIELD_LABEL, YieldSourceTable, YieldsAfter } from './bits';
+import { BreakdownTable, Icon, InfoMark, signed, YIELD_LABEL, YieldSourceTable, YieldsAfter } from './bits';
 import { Amounts } from './Amounts';
 import { thousands } from '../score';
 
@@ -126,6 +126,7 @@ export function Tip({
   rich,
   onOpenChange,
   hoverOnly,
+  info,
 }: {
   content: ReactNode;
   children: ReactNode;
@@ -143,6 +144,8 @@ export function Tip({
    * beside a label that already says it to a screen reader: hover shows it, but it takes no focus and no click.
    */
   hoverOnly?: boolean;
+  /** Always show the ⓘ beside a control, also for plain text and a mouse, under this name ("Details of Scout"). */
+  info?: string;
 }) {
   const id = useId();
   const coarse = useCoarsePointer();
@@ -291,12 +294,12 @@ export function Tip({
   }, [token]);
 
   // Controls keep their click for the action: rich content opens from a separate ⓘ, as on touch.
-  const infoButton = hasContent && controlTip && (coarse || isRich);
+  const infoButton = hasContent && controlTip && (coarse || isRich || !!info);
   const autoSummary = summary ?? summarize(table);
   const hoverBody = isRich ? (
     <>
       {autoSummary && <div className="tip-summary">{withAmounts(autoSummary)}</div>}
-      {controlTip && <div className="tip-more">ⓘ for the full breakdown</div>}
+      {controlTip && <div className="tip-more"><InfoMark /> for the full breakdown</div>}
     </>
   ) : withAmounts(content);
 
@@ -332,8 +335,8 @@ export function Tip({
       }}
     >
       {children}
-      {infoButton && <button type="button" className="tip-info" data-tip-info aria-label="Show explanation"
-        aria-controls={id} aria-expanded={mode === 'pinned'} onClick={(e) => { e.stopPropagation(); togglePin(); }}>ⓘ</button>}
+      {infoButton && <button type="button" className="tip-info" data-tip-info aria-label={info ?? 'Show explanation'}
+        aria-controls={id} aria-expanded={mode === 'pinned'} onClick={(e) => { e.stopPropagation(); togglePin(); }}><InfoMark /></button>}
       {host && hasContent && createPortal(
         <Bubble id={id} rect={rect} trigger={ref} placement={placement} mode={mode} onClose={close} near={hoverOnly}>
           {mode === 'pinned' ? withAmounts(content) : hoverBody}

@@ -455,10 +455,12 @@ fn to_json<T: serde::Serialize>(v: &T) -> Result<String, String> {
     serde_json::to_string(v).map_err(|e| format!("serialize: {e}"))
 }
 
-/// `parse_view` for the advisor and the automation: they plan from a player's own view, without its charts.
+/// `parse_view` for the advisor and the automation: they plan from a player's own view, without its charts and
+/// without what no screen shows of an unmet empire.
 fn parse_planning_view(view_json: &str) -> Result<PlayerView, String> {
     let mut view = parse_view(view_json)?;
     view.history = None;
+    legatum_core::hide_unmet(&mut view);
     Ok(view)
 }
 
@@ -4000,7 +4002,7 @@ mod bicycle_two_tests {
 
     #[test]
     fn game_set_hard_search_spec_validates_and_replays_deterministically() {
-        let mut setup = legatum_core::GameSetup::all_ai(7_100_005);
+        let mut setup = legatum_core::GameSetup::all_ai(7_100_012);
         setup.players.truncate(4);
         setup.width = 40;
         setup.height = 26;

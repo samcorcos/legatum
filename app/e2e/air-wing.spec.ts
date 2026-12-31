@@ -58,7 +58,12 @@ async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { 
     setup.fixture.cities.push(target);
     return target;
   })() : null;
-  if (producing) { own.producing = { kind: 'Unit', unit: producing }; own.prod = 400; setup.fixture.players[0].techs.push('Flight', 'AirPower'); }
+  if (producing) {
+    own.producing = { kind: 'Unit', unit: producing };
+    own.prod = 400;
+    setup.fixture.players[0].techs.push('Flight', 'AirPower');
+    setup.fixture.players[0].stock = { Oil: 10 };
+  }
   const aircraft = JSON.stringify([...planes.map((p) => ({ id: p.id, kind: p.kind, city: setup.own, hp })), ...(destination ? [{ id: 902, kind: 'Bomber', city: destination.id, hp: 100 }] : [])]);
   // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
   // Saves are validated: aircraft ids may not exceed the next unit id.
