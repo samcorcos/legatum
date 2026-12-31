@@ -10,7 +10,7 @@ import { choosePeople, setMapSeed } from '../mapSeed';
 import { endPlanning, skipEraFilm } from '../turnActions';
 import { Film, centre, command, load, move, newGame, nextTurn, noPopUps, over, pagePoint, park, pause, pictures, rehearse, resolveTurn, save, state, test, until, wanted, watched, type Cam, type Hex, type W } from './stage';
 
-const SAVES = 'app/e2e/saves/';
+const SAVES = 'app/e2e/saves/media/';
 const ROME = `${SAVES}media-rome-t115.current.legatum.gz`, CAPITAL: Hex = { q: 22, r: 24 };
 const RISEN = `${SAVES}media-rome-t208.current.legatum.gz`;         // the same game at turn 208: Rome has 19 people
 
