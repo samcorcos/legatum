@@ -99,7 +99,7 @@ Plains or Hills, Copper +2 Gold on Hills, Fish +2 Food on Coast, placed sparsely
 - Steel: Crossbowman, Knight, Cuirassier, Cavalry.
 - Munitions: Musketman, Arquebusier, Rifleman, Trench Infantry, Infantry, Field Cannon, Howitzer, Artillery, Rocket Artillery, every bomber.
 - Machines: Early Tank, Tank, Main Battle Tank, Mechanised Infantry, Hunter-Killer, Biplane, Fighter, Bomber. Training or buying these also needs a working Factory in the city.
-- Microchips: Combat Drone, Autonomous Armour, Rocket Artillery, jet and stealth aircraft. No local Factory or Fab needed.
+- Microchips: Combat Drone, Autonomous Armour, Rocket Artillery, jet and stealth aircraft. No local Factory or Fab needed. Each repeat of Recursive AI also costs 10 (`recursive_ai`, `research-and-eras.md`).
 
 Special units cost what the unit they replace costs.
 

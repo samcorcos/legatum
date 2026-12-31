@@ -1,7 +1,7 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
 import { missionAt } from '../missions/model';
-import { canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
+import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
 import { proposeAction } from '../quickTrade';
@@ -14,7 +14,7 @@ import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { chipStockpiles, waitingBuilds } from './SupplyChips';
-import { COST, freeStock, shortKind } from '../stockpile';
+import { COST, freeStock, materialShortage, shortKind } from '../stockpile';
 import { provincesOn } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
@@ -25,7 +25,7 @@ import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'worksReserve'] as const;
+export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'worksReserve', 'recursiveAiAgain'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -39,6 +39,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
     if (order.type === 'UpgradeSiege') used.add('siege');
     if (order.type === 'SetReserve') used.add('worksReserve');
+    if (order.type === 'SetResearch' && order.tech === 'RecursiveAi') used.add('recursiveAiAgain');
     if (order.type === 'SetProduction' && order.item.kind === 'Project' && !isGrow(order.item)) used.add('projects');
     if ((order.type === 'SetProduction' && isGrow(order.item))
       || (order.type === 'SetProductionQueue' && order.queue.some((item) => isGrow(item)))) used.add('egyptGrow');
@@ -221,6 +222,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. ${wanting > 1 ? `To pay for ${wanting} builds at once, let` : 'Let'} them use only ${s.kind} above ${wanting * COST}.`,
         [{ instruction: `${click} ${s.kind}, then + beside “Your buildings only use ${s.kind} above”.`, target: control('stockpileKeep', s.kind) }], 0);
     }
+  }
+  // Every technology is known and there are chips to spare after this turn's orders: Science has one more use.
+  const again = v.research.again;
+  if (!ctx.placingBuild && !ctx.selection && available('recursiveAiAgain') && again && !again.under_way && again.gain > 0 && again.turns !== null
+    && !materialShortage(pendingSpend(v, ctx.orders, ctx.errors ?? []).stock, ['Microchips'])) {
+    return lesson('recursiveAiAgain', 'Research Recursive AI again',
+      `Each time adds ${RECURSIVE_AI_PERCENT}% ${faction === 'Egypt' ? 'to the progress Food makes on builds' : 'Production in every city'}. It costs ${again.microchips} Microchips and all your Science until it is done.`,
+      [{ instruction: `${click} Research at the top to compare it with your other choices.`, target: control('research') }], 0);
   }
   // After the opening, offer delegation when city management becomes repetitive. A large,
   // mature empire reaches this sooner; a late-era small empire can benefit too.
