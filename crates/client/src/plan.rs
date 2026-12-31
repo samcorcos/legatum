@@ -2558,6 +2558,7 @@ fn raze_forecast_internal(
                     sim_mission_city_eligible(view, &sim_cities, me_team, faction, slot, cid)
                 });
             }
+            Order::SetReserve { kind, keep } => stock.set_reserve(*kind, *keep),
             Order::SetProduction { city: cid, item } => {
                 if !sim_cities.contains_key(cid) {
                     continue;
@@ -3258,7 +3259,8 @@ fn raze_forecast_internal(
                 && view.rule_experiments.egypt_construction();
             let sim = sim_cities.get_mut(&c.id).expect("own city");
             let before = sim.producing;
-            sim.schedule_governor(d.governor_next, egypt);
+            let next = d.governor_next.filter(|&item| stock.can_start(c.id, item));
+            sim.schedule_governor(next, egypt);
             if sim.producing != before {
                 stock.set_build(c.id, sim.producing);
             }
