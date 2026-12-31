@@ -187,7 +187,7 @@ export const hexMs = (hexes: number, pace: Pace): number => Math.max(pace.least,
 /** How long a fallen unit takes to go, and the longest after-effect (a capture). */
 export const DEATH_MS = 700;
 /** Delay from a fatal blow to the loss label and, outside 3D melee, the fall. */
-const LOSS_DELAY_MS = 60;
+export const LOSS_DELAY_MS = 60;
 /** After its death (ms): when a fallen piece on the 3D map starts to go and is gone, and when the winner sets off onto its hex and is there.
  *  It falls for `DEATH_MS`, lies whole, and fades. The winner of a melee sets off and arrives later (`waitsOf` in unitPoses.ts). A turn runs on for longer than this after its last death. */
 export const SOLID_FALL = { lies: 700, gone: 1050, enter: 600, entered: 1200 } as const;

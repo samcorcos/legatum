@@ -124,6 +124,7 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     const own = Math.hypot(x - front.x, Math.max(0, piece.y - y, y - front.y));
     return neighbours.some((b) => distance(x, y, b) <= own || distance(x + travel.x, y + travel.y, b) <= own);
   };
+  // `best` rests by the base. Only the drawing below moves it with its unit: near an edge a moved place, once clamped, no longer tells where it rests.
   let best: { x: number; y: number; box: Box } | undefined, blocked = Infinity, detached = true, least = Infinity;
   const tryAt = (cx: number, cy: number) => {
     const x = fitX(cx), y = fitY(cy);
@@ -132,7 +133,7 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
       w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y) };
     const ink = overlap(box, banners), away = nearerOther(x, y), score = overlap(box, bodies) + overlap(box, markers);
     if (ink < blocked || ink === blocked && (away !== detached ? !away : score < least)) {
-      best = { x: fitX(x + now.x - front.x), y: fitY(y + now.y - front.y), box };
+      best = { x, y, box };
       blocked = ink;
       detached = away;
       least = score;
@@ -169,8 +170,9 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     return Math.max(0, ...fight.map((b) => { const share = overlap(words, [b]) / (b.w * b.h); return share < (b.most ?? FIGHT_SHOWS) ? 0 : share; }));
   };
   if (!best) return;
-  let hidden = hides(best.x - now.x + front.x, best.y - now.y + front.y), nearest = Infinity;
-  if (!hidden) return best;
+  const drawn = (at: { x: number; y: number; box: Box }) => ({ x: fitX(at.x + now.x - front.x), y: fitY(at.y + now.y - front.y), box: at.box });
+  let hidden = hides(best.x, best.y), nearest = Infinity;
+  if (!hidden) return drawn(best);
   const all = own.map((b) => ({ ...b, x: b.x - step.x, y: b.y - step.y }));
   const left = Math.min(piece.x, ...all.map((b) => b.x)) - half - 2, right = Math.max(piece.x + piece.w, ...all.map((b) => b.x + b.w)) + half + 2;
   const under = Math.max(front.y, ...all.map((b) => b.y + b.h)) + high + 2;
@@ -179,10 +181,10 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     if (overlap(box, banners) || nearerOther(x, y)) continue;
     const hide = hides(x, y), far = Math.hypot(Math.max(0, Math.abs(x - front.x) - half), Math.max(0, piece.y - y, y - front.y)) + (overlap(box, neighbours) + overlap(box, markers)) / 20;
     if (hide > hidden || hide === hidden && far >= nearest) continue;
-    best = { x: fitX(x + now.x - front.x), y: fitY(y + now.y - front.y), box };
+    best = { x, y, box };
     hidden = hide; nearest = far;
   }
-  return best;
+  return drawn(best);
 }
 
 /** Start at this unit's fatal blow, even if another blow landed on the same hex first. */

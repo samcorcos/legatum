@@ -1,6 +1,6 @@
 // What of a fight on the 3D map its words and numbers must leave in sight: whoever strikes, where he and his flag stand then, whoever is hit or falls, and where the weapon meets.
 import type { Faction, UnitView } from '../types';
-import { deathPos, type CombatPlan, type FxClash, type FxShot, type Pt } from './combatFx';
+import { deathPos, LOSS_DELAY_MS, type CombatPlan, type FxClash, type FxDeath, type FxShot, type Pt } from './combatFx';
 import { HEX_SIZE } from './grid';
 import type { RenderInput } from './render';
 import { badgeRadius, badgeRect, clashStart, pieceHeight, pieceSpot, shotStart, weaponSpot } from './tableMarks';
@@ -9,8 +9,8 @@ import { worldToScreen } from './view';
 
 /** `most`: the share of it that a label may take, where that is not the usual one. */
 type Box = { x: number; y: number; w: number; h: number; most?: number };
-/** One blow: when it lands, how long it is worth seeing, who takes part, the front of the attacker's base then, and what to keep in sight. */
-export interface FightSpace { t: number; until: number; attacker: number | null; defender: number | null; front: Pt | null; boxes: Box[] }
+/** One blow: when it lands, how long it is worth seeing, who takes part, who falls to it, the front of the attacker's base then, and what to keep in sight. */
+export interface FightSpace { t: number; until: number; attacker: number | null; defender: number | null; falls: number[]; front: Pt | null; boxes: Box[] }
 
 /** Half the width of a figure with its weapon, of a machine, and of a body on the ground, and round the point of the blow (world units). */
 const FIGURE = 15, MACHINE = 20, LYING = 19, POINT = 10;
@@ -36,8 +36,11 @@ export function fightSpaces(inp: RenderInput, plan: CombatPlan, factionOf: Reado
     const tip = weaponSpot(board.stand(cam, w, h, from), blow, start, hit && board.stand(cam, w, h, hit)), p = worldToScreen(cam, w, h, tip.x, tip.y, start.high);
     return { x: p.x - POINT * z, y: p.y - POINT * z, w: 2 * POINT * z, h: 2 * POINT * z };
   };
+  /** Whether a unit falls to the blow landing at `t`: at once, or a moment after it (`combatFx.ts`). */
+  const fallsAt = (d: FxDeath, t: number) => Math.abs(d.t - (d.atContact ? 0 : LOSS_DELAY_MS) - t) < 1;
+  const falls = (t: number, ids: (number | null)[]) => plan.deaths.flatMap((d) => ids.includes(d.unit.id) && fallsAt(d, t) ? [d.unit.id] : []);
   const struck = (blow: FxClash | FxShot, from: Pt, id: number | null, t: number): { place: Pt | null; box: Box[] } => {
-    const u = unit(id), death = plan.deaths.find((d) => d.unit.id === id && d.t >= t - 1 && d.t < t + 100);
+    const u = unit(id), death = plan.deaths.find((d) => d.unit.id === id && fallsAt(d, t));
     const place = u ? contactPlace(at, blow, 'defender') ?? (death ? deathPos(plan, death) : null) : null;
     return { place, box: u && place ? [death && !MACHINES.has(u.kind) ? body(u, place, LYING, undefined, THROWN * (place.x - from.x) / (Math.hypot(place.x - from.x, place.y - from.y) || 1)) : body(u, place)] : [] };
   };
@@ -51,19 +54,20 @@ export function fightSpaces(inp: RenderInput, plan: CombatPlan, factionOf: Reado
   for (const c of plan.clashes) {
     const u = unit(c.attacker), stand = u ? contactPlace(at, c) : null, hit = struck(c, c.from, c.defender, c.t), boxes = hit.box;
     if (u && stand) boxes.push(body(u, stand, undefined, stand.home), point(stand, c, clashStart(view, u, factionOf.get(u.owner), stand.home), hit.place ?? undefined), flag(u, stand, stand.home));
-    out.push({ t: c.t, until: c.t + FALL_MS, attacker: c.attacker, defender: c.defender, front: u && stand ? spot(u, stand, stand.home).front : null, boxes: seen(boxes) });
+    out.push({ t: c.t, until: c.t + FALL_MS, attacker: c.attacker, defender: c.defender, falls: falls(c.t, [c.attacker, c.defender]), front: u && stand ? spot(u, stand, stand.home).front : null, boxes: seen(boxes) });
   }
   for (const s of plan.shots) {
     const u = s.city || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs' ? undefined : unit(s.shooter), t = s.launch + s.flight;
-    out.push({ t, until: t + FALL_MS, attacker: s.shooter, defender: s.target, front: null, boxes: seen(struck(s, s.from, s.target, t).box) });
-    if (u) out.push({ t: s.launch, until: s.launch + FLASH_MS, attacker: null, defender: null, front: null, boxes: seen([point(s.from, s, shotStart(view, u, factionOf.get(u.owner)))]) });
+    out.push({ t, until: t + FALL_MS, attacker: s.shooter, defender: s.target, falls: falls(t, [s.shooter, s.target]), front: null, boxes: seen(struck(s, s.from, s.target, t).box) });
+    if (u) out.push({ t: s.launch, until: s.launch + FLASH_MS, attacker: null, defender: null, falls: [], front: null, boxes: seen([point(s.from, s, shotStart(view, u, factionOf.get(u.owner)))]) });
   }
   return out;
 }
 
-/** What is going on around a unit's own blow while its label is new: from a fall that still lies there to the next blow. */
+/** What is going on around a unit's own blow while its label is new: from a fall that still lies there to the next blow.
+ * A loss belongs to the blow the unit fell to, whichever side it was on: the last, if two land together. Its word stays where the unit fell. */
 export function besideFight(fights: readonly FightSpace[], id: number, loss: boolean): { fight: Box[]; own: Box[]; from: Pt | null } {
-  const mine = fights.filter((f) => f.attacker === id || f.defender === id).sort((a, b) => a.t - b.t), first = loss ? mine.filter((f) => f.defender === id).at(-1) ?? mine.at(-1) : mine[0];
+  const mine = fights.filter((f) => loss ? f.falls.includes(id) : f.attacker === id || f.defender === id).sort((a, b) => a.t - b.t), first = mine.at(loss ? -1 : 0);
   if (!first) return { fight: [], own: [], from: null };
-  return { fight: fights.filter((f) => f.until > first.t && f.t < first.t + 1260).flatMap((f) => f.boxes), own: first.boxes, from: first.attacker === id ? first.front : null };
+  return { fight: fights.filter((f) => f.until > first.t && f.t < first.t + 1260).flatMap((f) => f.boxes), own: first.boxes, from: !loss && first.attacker === id ? first.front : null };
 }

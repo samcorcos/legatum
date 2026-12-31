@@ -1,27 +1,33 @@
 // @vitest-environment happy-dom
+// Where the words and numbers of a fight go on the 3D map, through the game's own plan, poses, meshes and drawing. No graphics chip.
+//
+// The 864 cases, with and without `fightSpace.ts`: LABELS=DIR/1of8 npx vitest run src/map/fightSpace.test.ts
+// Run 1of8 to 8of8 side by side, in any order, then LABELS=DIR/table for the table (DIR/table.txt).
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, resolve } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { hexAt, hexToPixel } from '../hex';
 import type { Event, PlayerView } from '../types';
 import { buildCombatPlan, fxUnits, SOLID_PACE } from './combatFx';
 import { battleCues, cuesAt } from './cues';
 import { drawTableFx } from './combatFxTable';
-import { fightSpaces } from './fightSpace';
+import { besideFight, fightSpaces } from './fightSpace';
 import { HEX_SIZE } from './grid';
 import { draw, type RenderInput } from './render';
 import { tableStandIn } from './tableStandIn';
 import { unitPoser } from './unitPoses';
-import { Board, type Camera } from './view';
+import { Board, worldToScreen, type Camera } from './view';
 
-// Where the words and numbers of a fight go on the 3D map, through the game's own plan, poses and drawing.
-
+const without = vi.hoisted(() => ({ fight: false }));
 vi.mock('../icons', async (original) => ({ ...await original<object>(), resourceArtSprite: () => ({ width: 20 }) }));
 vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
 vi.mock('./combatFxTable', async (original) => ({ ...await original<object>(), drawTableFx: vi.fn() }));
+vi.mock('./fightSpace', async (original) => { const real = await original<typeof import('./fightSpace')>(); return { ...real, fightSpaces: (...a: Parameters<typeof real.fightSpaces>) => without.fight ? [] : real.fightSpaces(...a) }; });
 const getContext = HTMLCanvasElement.prototype.getContext;
 const paper = (record = {}) => new Proxy({
   canvas: { width: 1000, height: 600 }, measureText: (s: string) => ({ width: s === 'Destroyed' ? 94 : 35 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
   createPattern: () => ({ setTransform() {} }), getImageData: () => ({ data: new Uint8ClampedArray(16) }), createImageData: () => ({ data: new Uint8ClampedArray(16) }), ...record,
-}, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
+}, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: (o, k, v) => { (o as Record<PropertyKey, unknown>)[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
 beforeAll(() => {
   vi.stubGlobal('OffscreenCanvas', undefined);
   vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} arc() {} });
@@ -31,50 +37,163 @@ afterAll(() => { vi.unstubAllGlobals(); HTMLCanvasElement.prototype.getContext =
 
 const W = 1000, H = 600, SIZE = 24, AT = hexAt(12 * SIZE + 12, SIZE);
 const DIRS = { E: [1, 0], SE: [0, 1], SW: [-1, 1], W: [-1, 0], NW: [0, -1], NE: [1, -1] } as const;
+type Dir = keyof typeof DIRS;
 type Box = { x: number; y: number; w: number; h: number };
-const covered = (label: Box, b: Box) => Math.max(0, Math.min(label.x + label.w, b.x + b.w) - Math.max(label.x, b.x)) * Math.max(0, Math.min(label.y + label.h, b.y + b.h) - Math.max(label.y, b.y)) / (b.w * b.h);
+type Mask = Set<number>;
+const NAMES = Object.keys(DIRS) as Dir[];
+const PACKS: Record<string, string> = { Spearman: 'foot', Cuirassier: 'cuirassier', Archer: 'archer', Tank: 'tank', Artillery: 'artillery' };
+const cut = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
-/** A unit of `kind` destroys a Spearman to its `dir`, at a `loss` to itself: the word's box at times after the blow, and what the fight shows. */
-function kill(kind: string, dir: keyof typeof DIRS, loss: number, zoom = 1.25) {
-  const [q, r] = DIRS[dir], from = { q: AT.q - q, r: AT.r - r };
+/** A figure's middle level of detail in any pose. Bone 0 is its base, which is left out. */
+function load(name: string) {
+  const dir = resolve(__dirname, `../../../assets/tabletop/unit-${name}`), m = JSON.parse(readFileSync(`${dir}/manifest.json`, 'utf8')), B = m.bones;
+  const buf = (f: string) => { const b = readFileSync(`${dir}/${f}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+  const v = new DataView(buf('mesh.v')), skin = new Uint8Array(buf('skin.v')), idx = new Uint16Array(buf('mesh.i')), poses = new Float32Array(buf('poses.f32')), stride = v.byteLength / (skin.length / 8);
+  const { corners: [c0, cn], indices: [i0, inum] } = (Object.values(m.models)[0] as { levels: { corners: [number, number]; indices: [number, number] }[] }).levels[1]!, tris: number[] = [];
+  for (let i = i0; i < i0 + inum; i += 3) { const t = [0, 1, 2].map((n) => idx[i + n]! + c0); if (!t.every((k) => skin[k * 8] === 0 && skin[k * 8 + 4] === 255)) tris.push(...t.map((k) => k - c0)); }
+  const at = (rows: [number, number][]) => {
+    const out = new Float32Array(cn * 3);
+    for (let n = 0; n < cn; n++) for (let h = 0; h < 4; h++) {
+      const p = c0 + n, s = skin[p * 8 + 4 + h]! / 255;
+      if (s) for (const [row, k] of rows) for (let a = 0; k && a < 3; a++) { const o = (row * B + skin[p * 8 + h]!) * 12 + a * 4; out[n * 3 + a]! += s * k * (poses[o]! * v.getFloat32(p * stride, true) + poses[o + 1]! * v.getFloat32(p * stride + 4, true) + poses[o + 2]! * v.getFloat32(p * stride + 8, true) + poses[o + 3]!); }
+    }
+    return out;
+  };
+  const clip = (name: string, share: number) => { const c = m.clips[name], round = name === 'march', f = round ? ((share % 1) + 1) % 1 * c.count : Math.min(1, Math.max(0, share)) * (c.count - 1), i = Math.floor(f);
+    return at([[c.first + i % c.count, 1 - f + i], [c.first + (round ? (i + 1) % c.count : Math.min(c.count - 1, i + 1)), f - i]]); };
+  return { rest: m.base.rest as number, tris, clip, idle: m.clips.idle ? 'idle' : 'march' };
+}
+const packs: Record<string, ReturnType<typeof load>> = {};
+/** The screen pixels of a posed figure: one row of the poser. */
+function pixels(name: string, r: Float32Array | number[], o: number, cam: Camera): Mask {
+  const p = packs[name] ??= load(name), clip = ['idle', 'march', 'strike', 'hit', 'fall', 'strike'][r[o + 6]!]!, done = r[o + 7]!, still = clip === 'idle' || clip === 'hit';
+  const verts = p.clip(still ? p.idle : clip, clip === 'march' && p.idle !== 'march' ? 0.0625 + 0.5 * done : still ? 0 : done), turn = p.rest + Math.atan2(Math.sin(r[o + 4]! - p.rest), Math.cos(r[o + 4]! - p.rest)) * r[o + 5]!, c = Math.cos(turn), s = Math.sin(turn), at: { x: number; y: number }[] = [], mask: Mask = new Set();
+  for (let i = 0; i < verts.length; i += 3) { const x = verts[i]!, y = verts[i + 1]!, z = verts[i + 2]!; at.push(worldToScreen(cam, W, H, r[o + 2]! + x * c - y * s + r[o + 15]! * z, r[o + 3]! + x * s + y * c + r[o + 16]! * z, z)); }
+  for (let i = 0; i < p.tris.length; i += 3) {
+    const [A, B, C] = [0, 1, 2].map((n) => at[p.tris[i + n]!]!) as [Box, Box, Box], area = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
+    if (area) for (let y = Math.ceil(Math.min(A.y, B.y, C.y) - 0.5); y + 0.5 <= Math.max(A.y, B.y, C.y); y++) for (let x = Math.ceil(Math.min(A.x, B.x, C.x) - 0.5); x + 0.5 <= Math.max(A.x, B.x, C.x); x++)
+      if ([[A, B], [B, C], [C, A]].every(([P, Q]) => ((Q!.x - P!.x) * (y + 0.5 - P!.y) - (Q!.y - P!.y) * (x + 0.5 - P!.x)) / area >= 0)) mask.add(y * 4096 + x);
+  }
+  return mask;
+}
+const disc = (p: { x: number; y: number }, r: number): Mask => { const s: Mask = new Set(); for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) s.add(Math.round(p.y + y) * 4096 + Math.round(p.x + x)); return s; };
+const covered = (mask: Mask, by: Box[]) => { let n = 0; for (const k of mask) { const x = k % 4096 + 0.5, y = Math.floor(k / 4096) + 0.5; if (by.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) n++; } return mask.size ? n / mask.size : 0; };
+
+interface Case { kind: string; what: 'kill' | 'hurt' | 'city' | 'dies'; scene?: string; loss: number; dir: Dir; zoom: number }
+/** A unit strikes a Spearman or a city to its `dir`. At `times` (ms) after the blow: the labels as drawn, and how much of each part of the fight they cover. */
+function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[]) {
+  const kills = what === 'kill', town = what === 'city', di = NAMES.indexOf(dir), turned = (n: number) => DIRS[NAMES[(di + n) % 6]!], side = turned(2), ranged = kind === 'Archer' || kind === 'Artillery', far = ranged ? 2 : 1, back = ranged ? 0 : what === 'dies' ? 100 : loss;
+  const by = (p: { q: number; r: number }, [q, r]: readonly [number, number], n: number) => ({ q: p.q + q * n, r: p.r + r * n }), home = by(AT, DIRS[dir], -far);
   const unit = (id: number, owner: number, kind: string, pos: object, hp = 100) => ({ id, owner, kind, military: true, siege: false, pos, hp, moves_left: 2, max_moves: 2, strength: 20, level: 0, xp: 0 });
+  const crowd = scene === 'crowd' ? NAMES.flatMap((n, i) => n === NAMES[(di + 3) % 6] ? [] : [unit(20 + i, i % 2, 'Spearman', by(AT, DIRS[n], 1))]) : [];
   const view = (units: object[]) => ({
     me: 0, team: 0, turn: 5, width: SIZE, height: SIZE, finished: false, diplomacy: { met: [0, 1], strangers: [], relations: [] },
-    tiles: Array.from({ length: SIZE * SIZE }, () => ({ explored: true, visible: true, terrain: 'Plains', owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
-    players: [{ id: 0, name: 'Rome', faction: 'Rome', era: 3, team: 0, alive: true }, { id: 1, name: 'Greece', faction: 'Greece', era: 3, team: 1, alive: true }],
-    units, cities: [], barbarian_camps: [], research: { known: [] }, aircraft: [],
+    tiles: Array.from({ length: SIZE * SIZE }, () => ({ explored: true, visible: true, terrain: scene === 'hills' ? 'Hills' : 'Plains', owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
+    players: [{ id: 0, name: 'Russia', faction: 'Russia', era: 3, team: 0, alive: true }, { id: 1, name: 'Byzantium', faction: 'Byzantium', era: 3, team: 1, alive: true }], units: [...units, ...crowd],
+    cities: town ? [{ id: 50, owner: 1, name: 'Nicaea', pos: AT, hp: 160, max_hp: 200, population: 5, visible: true, capital: false, buildings: [], tiles: [], walls: 0, walls_hp: 0, strength: 20 }] : [], barbarian_camps: [], research: { known: [] }, aircraft: [],
   }) as unknown as PlayerView;
-  const before = view([unit(7, 0, kind, from), unit(8, 1, 'Spearman', AT)]), after = view([unit(7, 0, kind, AT, 100 - loss)]);
+  const pairs = [0, ...scene === 'two' ? [1] : scene === 'three' ? [1, -1] : []].map((n, i) => ({ a: 7 + 2 * i, d: 8 + 2 * i, foe: by(AT, side, n), from: by(home, side, n) }));
+  const before = view(pairs.flatMap((p) => [unit(p.a, 0, kind, p.from), ...town ? [] : [unit(p.d, 1, 'Spearman', p.foe)]]));
+  const after = view(pairs.flatMap((p) => [...what === 'dies' ? [] : [unit(p.a, 0, kind, kills && !ranged ? p.foe : p.from, 100 - back)], ...kills || town ? [] : [unit(p.d, 1, 'Spearman', p.foe, 62)]]));
   const events = [
-    { type: 'Battle', attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 8, owner: 1, unit_kind: 'Spearman' }, at: AT, attacker_at: from, damage_to_attacker: loss, damage_to_defender: 100, attacker_hp_after: 100 - loss, defender_hp_after: 0, ranged: false, meeting: false },
-    { type: 'UnitDestroyed', unit: 8, owner: 1, unit_kind: 'Spearman', at: AT }, { type: 'UnitMoved', unit: 7, owner: 0, from, to: AT },
+    ...pairs.map((p) => ({ type: 'Battle', attacker: p.a, attacker_owner: 0, defender: town ? { kind: 'City', city: 50, owner: 1 } : { kind: 'Unit', unit: p.d, owner: 1, unit_kind: 'Spearman' }, at: p.foe, attacker_at: p.from, attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 10, parts: [] },
+      damage_to_attacker: back, damage_to_defender: kills ? 100 : 38, attacker_roll: 0, defender_roll: 0, attacker_hp_after: 100 - back, defender_hp_after: town ? 160 : kills ? 0 : 62, ranged, meeting: false })),
+    ...pairs.flatMap((p) => [...kills ? [{ type: 'UnitDestroyed', unit: p.d, owner: 1, unit_kind: 'Spearman', at: p.foe }] : what === 'dies' ? [{ type: 'UnitDestroyed', unit: p.a, owner: 0, unit_kind: kind, at: p.from }] : [], ...kills && !ranged ? [{ type: 'UnitMoved', unit: p.a, owner: 0, from: p.from, to: p.foe }] : []]),
   ] as unknown as Event[];
-  const plan = buildCombatPlan(events, before, after, { queue: true, pace: SOLID_PACE })!, c = plan.clashes[0]!;
-  const mid = hexToPixel(AT, HEX_SIZE), board = new Board(tableStandIn(SIZE, SIZE, 0, undefined, true)), cam: Camera = { x: mid.x, y: mid.y, zoom, table: { board, lean: 50, turn: 0 } };
+  const plan = buildCombatPlan(events, before, after, { queue: true, pace: SOLID_PACE })!, clash = plan.clashes.find((c) => c.attacker === 7), shot = plan.shots.find((s) => s.shooter === 7), hit = clash ? clash.t : shot!.launch + shot!.flight;
+  const mid = hexToPixel(AT, HEX_SIZE), [ex, ey] = scene === 'left' ? [W / 2 - 30, 0] : scene === 'right' ? [30 - W / 2, 0] : scene === 'foot' ? [0, 40 - H / 2] : [0, 0];
+  const board = new Board(tableStandIn(SIZE, SIZE, scene === 'hills' ? 14 : 0, undefined, true)), cam: Camera = { x: mid.x + ex! / zoom, y: mid.y + ey! / zoom / 0.77, zoom, table: { board, lean: 50, turn: 0 } };
   board.look(cam, W, H);
-  const poser = unitPoser(), cues = battleCues(events, after, '3d');
-  let input!: RenderInput;
-  const words = [100, 400, 700, 900].map((dt) => {
-    const t = c.t + dt, u = fxUnits(plan, t);
+  const poser = unitPoser(), cues = battleCues(events, after, '3d'), start = hexToPixel(home, HEX_SIZE), away = Math.hypot(mid.x - start.x, mid.y - start.y), short = town ? 22 : 0;
+  const shotAt = clash ? [] : [worldToScreen(cam, W, H, mid.x - (mid.x - start.x) / away * short, mid.y - (mid.y - start.y) / away * short, town ? 8 : 26)];
+  let list: { id: number }[] = [], points: { x: number; y: number }[] = [], input!: RenderInput;
+  const frames = times.map((dt) => {
+    const t = Math.max(0, hit + dt), u = fxUnits(plan, t), on = t < plan.total, labels: (Box & { text: string; alpha: number })[] = [];
     input = { view: after, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null,
-      seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, fx: { plan, t }, cues: cuesAt(cues, t, false, (h) => plan.cueDelay.get(`${h.q},${h.r}`) ?? 0) };
-    poser.cast(input);
-    input.modeledUnits = poser.pose(input, t).places;
+      seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, fx: on ? { plan, t } : null, ended: on ? null : plan, panelFaces: scene === 'panel' ? [{ x: W / 2 + 45, y: 0, w: W, h: H }] : [], cues: cuesAt(cues, t, false, (h) => plan.cueDelay.get(`${h.q},${h.r}`) ?? 0) } as unknown as RenderInput;
+    list = poser.cast(input) as typeof list | undefined ?? list;
+    const posed = poser.pose(input, t), r = posed.rows, parts: Record<string, Mask[]> = { body: [], attacker: [], weapon: [] };
+    input.modeledUnits = posed.places;
+    const ctx: CanvasRenderingContext2D = paper({ globalAlpha: 1, font: '', fillText: (text: string, x: number, y: number) => {
+      // A word is centred to the right of its unit's symbol.
+      if (/^(Destroyed|−\d+)$/.test(text)) { const s = Number(/(\d+)px/.exec(ctx.font)?.[1] ?? 18), w = text === 'Destroyed' ? 94 : 35, icon = text === 'Destroyed' ? s + 4 : 0; labels.push({ text, x: x - w / 2 - icon, y: y - s * 0.42, w: w + icon, h: s * 0.84, alpha: ctx.globalAlpha }); }
+    } });
     vi.mocked(drawTableFx).mockClear();
-    draw(paper(), input);
-    // The word is placed last, after every number.
-    const b = vi.mocked(drawTableFx).mock.calls[0]![3].figures!.at(-1)!, high = (b.h - 6) * 0.84;
-    // The word itself, without the room kept round it.
-    return { x: b.x + 3, y: b.y + (b.h - high) / 2, w: b.w - 6, h: high };
+    const flags = draw(ctx, input).unitHits.map((h) => ({ ...h.rect })), look = vi.mocked(drawTableFx).mock.calls[0]?.[3];
+    for (let o = 0; o < r.length; o += 17) { const id = list[r[o]!]!.id; if (id > 12 || id % 2 === 0 && r[o + 10]! >= 0.9) continue; parts[id % 2 ? 'attacker' : 'body']!.push(pixels(id % 2 ? PACKS[kind]! : 'foot', r as Float32Array, o, cam)); }
+    // Where the blows land and the shots leave: the same places for the whole fight.
+    const now = [...plan.clashes.flatMap((c) => look?.muzzle?.(c, look.defender?.(c) ?? undefined) ?? []), ...plan.shots.flatMap((s) => s.shooter === 7 ? look?.muzzle?.(s) ?? [] : [])];
+    if (now.length > points.length) points = now;
+    return { dt, labels, flags, parts };
   });
-  return { words, fight: fightSpaces(input, plan, new Map())[0]!.boxes };
+  const weapon = [...points, ...shotAt].map((p) => disc(p, Math.round(10 * zoom)));
+  return { plan, input, frames: frames.map(({ dt, labels, flags, parts }) => {
+    const on = labels.filter((l) => l.alpha > 0.3), most = (m: Mask[]) => Math.max(0, ...m.map((k) => covered(k, on)));
+    return { dt, labels, shares: { body: most(parts.body!), attacker: most(parts.attacker!), weapon: most(weapon), flag: Math.max(0, ...flags.flatMap((f) => on.map((l) => cut(l, f) / (f.w * f.h)))) } };
+  }) };
 }
 
-it.each(Object.keys(DIRS) as (keyof typeof DIRS)[])('keeps "Destroyed" off the body, the attacker, his weapon and his flag, in one place, striking %s', (dir) => {
+it.each(NAMES)('keeps every label off the body, the attacker, his weapon and his flag, striking %s', (dir) => {
   for (const kind of ['Spearman', 'Cuirassier', 'Tank']) for (const loss of [0, 12]) for (const zoom of [1, 1.25]) {
-    const { words, fight } = kill(kind, dir, loss, zoom);
-    expect(new Set(words.map((b) => `${b.x.toFixed(2)},${b.y.toFixed(2)}`)).size, `${kind} ${loss} ${zoom}`).toBe(1);
-    expect(fight).toHaveLength(4);
-    for (const [i, b] of fight.entries()) expect(covered(words[0]!, b), `${kind} ${loss} ${zoom}: ${['body', 'attacker', 'weapon', 'flag'][i]}`).toBeLessThanOrEqual(i === 3 ? 0.05 : 0.1);
+    const name = `${kind} ${loss} ${zoom}`, { frames, input, plan } = fight({ kind, what: 'kill', loss, dir, zoom }, [100, 300, 500, 700, 900]);
+    expect(fightSpaces(input, plan, new Map())[0]!.boxes, name).toHaveLength(4);
+    for (const { dt, labels, shares } of frames) {
+      expect(labels.map((l) => l.text).sort(), `${name} at ${dt}`).toEqual(loss ? ['Destroyed', '−12'] : ['Destroyed']);
+      if (loss) expect(cut(labels[0]!, labels[1]!), `${name} at ${dt}`).toBe(0);
+      for (const [part, share] of Object.entries(shares)) expect(share, `${name} at ${dt}: ${part}`).toBeLessThan(0.1);
+    }
+    expect(new Set(frames.map(({ labels }) => { const { x, y } = labels.find((l) => l.text === 'Destroyed')!; return `${x.toFixed(2)},${y.toFixed(2)}`; })).size, name).toBe(1);
+    for (const part of ['body', 'attacker', 'weapon', 'flag'] as const) expect(frames.reduce((n, f) => n + f.shares[part], 0) / frames.length, `${name}: ${part}`).toBeLessThan(0.05);
   }
+});
+
+it('leaves the word of an attacker who falls where he fell', () => {
+  for (const dir of NAMES) {
+    const { frames, input, plan } = fight({ kind: 'Spearman', what: 'dies', loss: 100, dir, zoom: 1.25 }, [100, 300, 500, 700, 900]), words = frames.flatMap((f) => f.labels.filter((l) => l.text === 'Destroyed'));
+    expect(words, dir).toHaveLength(5);
+    expect(new Set(words.map((l) => `${l.x.toFixed(2)},${l.y.toFixed(2)}`)).size, dir).toBe(1);
+    expect(besideFight(fightSpaces(input, plan, new Map()), 7, true)).toMatchObject({ own: [{}, {}, {}, {}], from: null });
+  }
+});
+
+it.each([['shot at before', true], ['struck in the same moment', false]])('ties a loss to the blow the unit fell to, not to one it survived as a defender: %s', (_, ranged) => {
+  const { input } = fight({ kind: 'Spearman', what: 'hurt', loss: 12, dir: 'E', zoom: 1.25 }, [100]), [q, r] = DIRS.E, { view } = input;
+  const hit = (attacker: number, unit: number, at: object, attacker_at: object, hurts: number, costs: number, left: number, ranged = false) => ({ type: 'Battle', attacker, attacker_owner: attacker === 7 ? 0 : 1, defender: { kind: 'Unit', unit, owner: unit === 7 ? 0 : 1, unit_kind: 'Spearman' }, at, attacker_at, damage_to_attacker: costs, damage_to_defender: hurts, attacker_hp_after: left, defender_hp_after: 60, ranged, meeting: false });
+  const from = { q: AT.q - q, r: AT.r - r }, other = { q: AT.q - 2 * q, r: AT.r - 2 * r }, unit = view.units[0]!;
+  // 9 strikes or shoots 7, who holds. Then 7 strikes 8 and dies.
+  const before = { ...view, units: [{ ...unit, id: 7, pos: from }, { ...unit, id: 8, owner: 1, pos: AT }, { ...unit, id: 9, owner: 1, kind: ranged ? 'Archer' : 'Spearman', pos: other }] } as PlayerView, after = { ...before, units: before.units.slice(1) };
+  const events = [hit(9, 7, from, other, 20, ranged ? 0 : 5, 95, ranged), hit(7, 8, AT, from, 10, 80, 0), { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: from }] as unknown as Event[];
+  const plan = buildCombatPlan(events, before, after, { queue: true, pace: SOLID_PACE })!, spaces = fightSpaces({ ...input, view: after }, plan, new Map()), [held, fatal] = [9, 7].map((id) => spaces.find((s) => s.attacker === id)!);
+  expect([held!.t < fatal!.t, fatal!.falls]).toEqual([ranged, [7]]);
+  expect(besideFight(spaces, 7, true).own).toBe(fatal!.boxes);
+  if (ranged) expect(held!.falls).toEqual([]);
+  expect(besideFight(spaces, 7, false).own).toBe(held!.boxes);
+});
+
+const job = process.env.LABELS, part = /^(\d+)of(\d+)$/.exec(basename(job ?? ''));
+interface Row extends Case { fight: boolean; labels: (string | number)[][]; path: string; share: Record<string, { mean: number; peak: number }> }
+it.runIf(part)('measures its part of the 864 cases', () => {
+  const cases: Case[] = [], both = [12, 0], add = (kinds: string[], whats: Case['what'][], scenes: string[]) => { for (const zoom of [1, 1.25]) for (const kind of kinds) for (const what of whats) for (const scene of scenes) for (const loss of scene || PACKS[kind] === 'archer' || PACKS[kind] === 'artillery' ? [12] : both) for (const dir of NAMES) cases.push({ kind, what, scene, loss, dir, zoom }); };
+  add(Object.keys(PACKS), ['kill', 'hurt', 'city'], ['']);
+  add(['Spearman', 'Archer', 'Tank'], ['kill', 'hurt'], ['crowd', 'two', 'three', 'hills', 'panel', 'left', 'right', 'foot']);
+  expect(cases).toHaveLength(864);
+  const rows: Row[] = [], times = Array.from({ length: 64 }, (_, i) => i * 1000 / 30 - 200);
+  for (const c of cases.filter((_, i) => i % Number(part![2]) === Number(part![1]) - 1)) for (const on of [false, true]) {
+    without.fight = !on;
+    const { frames } = fight(c, times), early = frames.filter((f) => f.dt >= 0 && f.dt <= 600), at = frames.reduce((a, f) => Math.abs(f.dt - 300) < Math.abs(a.dt - 300) ? f : a), pct = (n: number) => Math.round(100 * n);
+    const share = Object.fromEntries((['body', 'attacker', 'weapon', 'flag'] as const).map((k) => [k, { mean: pct(early.reduce((n, f) => n + f.shares[k], 0) / early.length), peak: pct(Math.max(...frames.map((f) => f.shares[k]))) }]));
+    rows.push({ ...c, fight: on, labels: at.labels.filter((l) => l.alpha > 0.3).map((l) => [l.text, Math.round(l.x), Math.round(l.y)]), path: frames.map((f) => f.labels.filter((l) => l.alpha > 0.3).map((l) => `${l.text}@${l.x.toFixed(1)},${l.y.toFixed(1)}`).join(' ')).join('|'), share });
+  }
+  without.fight = false;
+  mkdirSync(dirname(job!), { recursive: true });
+  writeFileSync(`${job}.json`, JSON.stringify(rows));
+}, 1_500_000);
+it.runIf(job && basename(job) === 'table')('sums up the 864 cases', () => {
+  const dir = dirname(job!), rows = readdirSync(dir).filter((f) => /^\d+of\d+\.json$/.test(f)).flatMap((f) => JSON.parse(readFileSync(`${dir}/${f}`, 'utf8')) as Row[]), old = rows.filter((r) => !r.fight), at = (r: Row) => rows.find((n) => n.fight && (['kind', 'what', 'scene', 'loss', 'dir', 'zoom'] as const).every((k) => n[k] === r[k]))!;
+  const most = (r: Row, k: 'mean' | 'peak' = 'mean') => Math.max(...Object.values(r.share).map((s) => s[k])), moved = (r: Row) => JSON.stringify(r.labels) !== JSON.stringify(at(r).labels), fine = old.filter((r) => most(r) < 5), out = ['5 % or more covered, mean of the first 600 ms: cases, before, now'];
+  expect(old).toHaveLength(864);
+  for (const name of new Set(old.map((r) => r.scene || r.what))) { const of = old.filter((r) => (r.scene || r.what) === name); out.push([name, of.length, of.filter((r) => most(r) >= 5).length, of.filter((r) => most(at(r)) >= 5).length].join('\t')); }
+  out.push(['all', old.length, old.filter((r) => most(r) >= 5).length, old.filter((r) => most(at(r)) >= 5).length].join('\t'), `labels moved ${old.filter(moved).length}, of them fine before ${fine.filter(moved).length} of ${fine.length} (by peak ${fine.filter((r) => moved(r) && most(r, 'peak') < 5).length})`,
+    `worse by more than 1 point ${old.filter((r) => most(at(r)) >= 5 && most(at(r)) > most(r) + 1).length}`);
+  writeFileSync(`${dir}/table.txt`, `${out.join('\n')}\n`);
 });

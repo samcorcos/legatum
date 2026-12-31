@@ -15,3 +15,6 @@
   of stepping moves the feet by 4 px at most at zoom 1.25.
 - **Test for covering with the words, not with the box that keeps labels apart.** That box has 3 px of empty margin. With it, 62 of 718 labels that
   hid nothing moved anyway; with the words alone, 11. A muzzle counts only while it flashes: a shot has long left it when the result appears.
+- **Keep the resting place apart from the drawn one.** A label drawn at the edge of the screen is clamped, so its place minus the movement is not where
+  it rests. Worked back that way, a number changed sides while its unit charged in from the edge.
+- **Measure again after a change** with the command at the top of `app/src/map/fightSpace.test.ts`: 864 fights, with and without this rule.
