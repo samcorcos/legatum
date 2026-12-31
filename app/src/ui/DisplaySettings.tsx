@@ -1,4 +1,4 @@
-import { chooseMap, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
+import { chooseMap, chooseQuality, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { feel } from '../feel';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
 
@@ -10,7 +10,7 @@ export function DisplaySettings() {
   const fullscreen = useDisplay((s) => s.fullscreen);
   const canInstall = useDisplay((s) => s.installPrompt !== null);
   const canFullscreen = fullscreenSupported();
-  const { enabled, failed } = useMapDisplay();
+  const { enabled, failed, quality } = useMapDisplay();
   if (!previewEnabled && !canFullscreen && !(canInstall && !runningInstalled())) return null;
   const set = (on: boolean) => { feel.select(); void setFullscreen(on); };
   return <>
@@ -25,6 +25,16 @@ export function DisplaySettings() {
       {!gpuSupported ? <p id="map-view-support">This browser cannot show the 3D map.</p>
         : failed && <p role="status">{failed === 'start' ? "The 3D map couldn't start. Choose 3D to try again."
           : 'The 3D map stopped. Choose 3D to try again.'}</p>}
+    </div>}
+    {gpuSupported && enabled && <div className="settings-row map-view-row">
+      <span id="graphics-quality-label" className="lbl">Graphics quality</span>
+      <div className="seg small" role="group" aria-labelledby="graphics-quality-label" aria-describedby="graphics-quality-help">
+        {(['high', 'low'] as const).map(level => <button type="button" key={level} aria-pressed={quality === level}
+          className={quality === level ? 'on' : ''} onClick={() => { feel.select(); chooseQuality(level); }}>
+          {level === 'high' ? 'High' : 'Low'}
+        </button>)}
+      </div>
+      <p id="graphics-quality-help">Choose Low if the map runs slowly. It shows less detail.</p>
     </div>}
     {canFullscreen && <div className="settings-row">
       <span id="full-screen-label" className="lbl">Full screen</span>

@@ -104,8 +104,12 @@ struct Light {
     /// With the sun's picture, and without it, for the pass that makes it.
     lit: BindGroup,
     blind: BindGroup,
+    shadow: wgpu::Texture,
     dark: TextureView,
     casters: light::Casters,
+    lit_layout: wgpu::BindGroupLayout,
+    blind_layout: wgpu::BindGroupLayout,
+    low: bool,
 }
 
 pub struct Board {
@@ -564,8 +568,55 @@ impl Pose {
     }
 }
 
+impl Light {
+    fn new(
+        d: &Device,
+        uniform: wgpu::Buffer,
+        lit: wgpu::BindGroupLayout,
+        blind: wgpu::BindGroupLayout,
+        low: bool,
+    ) -> Self {
+        let side = light::shadow_side(low);
+        let picture = gpu::Picture {
+            label: "sun",
+            size: [side, side, 1],
+            mips: 1,
+            samples: 1,
+            format: gpu::DEPTH,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+        };
+        let shadow = picture.make(d);
+        let dark = shadow.create_view(&Default::default());
+        let casters = light::Casters::new(d, &blind, &dark, side);
+        let whole = uniform.as_entire_binding();
+        let resources = [
+            whole.clone(),
+            BindingResource::TextureView(&dark),
+            BindingResource::Sampler(&gpu::comparing(d)),
+            BindingResource::TextureView(&casters.maps[1]),
+            BindingResource::Sampler(&gpu::sampler(d, wgpu::AddressMode::ClampToEdge, 1)),
+        ];
+        Self {
+            lit: gpu::bind(d, &lit, &resources),
+            blind: gpu::bind(d, &blind, &[whole]),
+            uniform,
+            shadow,
+            dark,
+            casters,
+            lit_layout: lit,
+            blind_layout: blind,
+            low,
+        }
+    }
+}
+
 impl Board {
     pub fn new(d: &Device, format: TextureFormat) -> Self {
+        Self::with_quality(d, format, false)
+    }
+
+    /// Start at the saved quality without first allocating a full-size shadow map on Low.
+    pub fn with_quality(d: &Device, format: TextureFormat, low: bool) -> Self {
         let uniform = d.create_buffer(&wgpu::BufferDescriptor {
             label: Some("board"),
             size: size_of::<Uniform>() as u64,
@@ -580,24 +631,6 @@ impl Board {
             &[board, sun, gpu::COMPARING, gpu::float(flat), gpu::FILTERING],
         );
         let blind = gpu::layout(d, &[board]);
-        let picture = gpu::Picture {
-            label: "sun",
-            size: [light::SIDE, light::SIDE, 1],
-            mips: 1,
-            samples: 1,
-            format: gpu::DEPTH,
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
-        };
-        let dark = picture.make(d).create_view(&Default::default());
-        let casters = light::Casters::new(d, &blind, &dark);
-        let whole = uniform.as_entire_binding();
-        let resources = [
-            whole.clone(),
-            BindingResource::TextureView(&dark),
-            BindingResource::Sampler(&gpu::comparing(d)),
-            BindingResource::TextureView(&casters.maps[1]),
-            BindingResource::Sampler(&gpu::sampler(d, wgpu::AddressMode::ClampToEdge, 1)),
-        ];
         let ground = ground::Ground::new(d, &lit, &blind);
         Self {
             models: Models::new(d, &lit, &blind, &ground.layouts),
@@ -613,13 +646,7 @@ impl Board {
             windows: Default::default(),
             campfires: campfire::Campfires::new(d, &lit),
             fires: vec![],
-            light: Light {
-                lit: gpu::bind(d, &lit, &resources),
-                blind: gpu::bind(d, &blind, &[whole]),
-                uniform,
-                dark,
-                casters,
-            },
+            light: Light::new(d, uniform, lit, blind, low),
             land: Default::default(),
             pages: Default::default(),
             view: None,
@@ -1682,6 +1709,26 @@ impl Board {
 
     // ---- the view
 
+    /// Use the same choice when requesting optional packs and when drawing their detail.
+    pub fn high_quality(&self) -> bool {
+        !self.light.low
+    }
+
+    /// Keep the camera, seat and loaded models. Only the shadow textures need a new size.
+    pub fn set_low_quality(&mut self, d: &Device, low: bool) {
+        let light = &self.light;
+        if light.low != low {
+            light.shadow.destroy();
+            self.light = Light::new(
+                d,
+                light.uniform.clone(),
+                light.lit_layout.clone(),
+                light.blind_layout.clone(),
+                low,
+            );
+        }
+    }
+
     /// Leave contact shade out of the picture from now on, for a test that measures what lies under it.
     pub fn without_contact_shade(&mut self) {
         self.finish.contact = false;
@@ -2374,7 +2421,7 @@ impl Board {
             eye: view.eye_at(),
             seconds,
             sun: light::SUN.into(),
-            shadow_texel: sun.texel(),
+            shadow_texel: sun.texel(light::shadow_side(self.light.low)),
             reach: [
                 1. / sun.reach.x,
                 1. / sun.reach.y,
@@ -2392,6 +2439,8 @@ impl Board {
         let Some(view) = self.view else { return false };
         self.prepare(d, q);
         self.ground.bind(d);
+        let low = !self.high_quality();
+        let size = finish::scene_size(size, view.size, low);
         let density = size[0] as f32 / view.size[0];
         let [w, h] = self.size();
         let bounds = [
@@ -2426,6 +2475,8 @@ impl Board {
         let Some(view) = self.view else { return };
         self.prepare(d, q);
         self.ground.bind(d);
+        let low = !self.high_quality();
+        let size = finish::scene_size(size, view.size, low);
         let density = size[0] as f32 / view.size[0];
         let [w, h] = self.size();
         let bounds = [
@@ -2500,8 +2551,9 @@ impl Board {
         let Some(groups) = &self.ground.groups else {
             return;
         };
+        let low = !self.high_quality();
         self.models.prepare(d, &self.crowds);
-        let targets = self.finish.targets(d, size);
+        let targets = self.finish.targets(d, size, low);
         for sun in [true, false] {
             let color = wgpu::RenderPassColorAttachment {
                 view: &targets.color,
@@ -2524,7 +2576,11 @@ impl Board {
                     },
                     depth_ops: Some(Operations {
                         load: LoadOp::Clear(1.),
-                        store: StoreOp::Store,
+                        store: if low && !sun {
+                            StoreOp::Discard
+                        } else {
+                            StoreOp::Store
+                        },
                     }),
                     stencil_ops: None,
                 }),

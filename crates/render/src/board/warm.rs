@@ -29,7 +29,7 @@ impl Board {
             shown.hexes[0].set(d, q, &[[0f32; 2]]);
             shown.open.set(d, q, &[[0f32; 3]]);
         }
-        self.run_unseen(d, q, Default::default(), shown);
+        self.run_unseen(d, q, Default::default(), shown, true);
         // The map's own textures are still to come.
         self.ground.groups = None;
     }
@@ -55,11 +55,18 @@ impl Board {
             crowd.add(pack, &level, Stand::new([0.; 3], 0., true));
             crowd.send(d, q);
         }
-        self.run_unseen(d, q, crowds, Default::default());
+        self.run_unseen(d, q, crowds, Default::default(), false);
     }
 
     /// Run a frame's passes over these rows alone, into a picture of their own. The board's rows and pictures come back after.
-    fn run_unseen(&mut self, d: &Device, q: &Queue, crowds: [Crowd; 2], shown: [Shown; 2]) {
+    fn run_unseen(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        crowds: [Crowd; 2],
+        shown: [Shown; 2],
+        both_finishes: bool,
+    ) {
         self.ground.bind(d);
         let held = (
             std::mem::replace(&mut self.crowds, crowds),
@@ -77,6 +84,12 @@ impl Board {
         let unseen = unseen.make(d).create_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.run_passes(d, &mut encoder, &unseen, [SIDE; 2]);
+        // Only the final passes differ. Use the other setting's shaders once too,
+        // without redrawing the land or allocating the other shadow map.
+        if both_finishes {
+            self.finish.targets(d, [SIDE; 2], self.high_quality());
+            self.finish.draw(&mut encoder, &self.light.lit, &unseen);
+        }
         q.submit([encoder.finish()]);
         (self.crowds, self.shown, self.finish.targets) = held;
     }

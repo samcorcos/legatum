@@ -10,7 +10,10 @@ use wgpu::{
 };
 
 /// Texels along the sun picture's side.
-pub const SIDE: u32 = 4096;
+pub const fn shadow_side(low: bool) -> u32 {
+    if low { 1536 } else { 4096 }
+}
+
 /// Towards the sun: west-south-west, a third of the way up.
 pub const SUN: Vec3 = vec3(-0.730_5, 0.390_3, 0.560_4);
 
@@ -52,8 +55,8 @@ impl Sun {
     }
 
     /// Map units to a texel of its picture.
-    pub fn texel(&self) -> f32 {
-        self.reach.x.max(self.reach.y) / SIDE as f32
+    pub fn texel(&self, side: u32) -> f32 {
+        self.reach.x.max(self.reach.y) / side as f32
     }
 
     /// Whether a ball can throw a shadow into the view.
@@ -87,7 +90,7 @@ impl Casters {
     const FORMAT: TextureFormat = TextureFormat::Rg16Float;
 
     /// `dark` is the sun's picture.
-    pub fn new(d: &Device, blind: &BindGroupLayout, dark: &TextureView) -> Self {
+    pub fn new(d: &Device, blind: &BindGroupLayout, dark: &TextureView, side: u32) -> Self {
         let flat = TextureViewDimension::D2;
         let layout = gpu::layout(
             d,
@@ -129,7 +132,7 @@ impl Casters {
             picture.make(d).create_view(&Default::default())
         };
         // Texels to a square, as in the shader.
-        let side = SIDE / 8;
+        let side = side / 8;
         let maps = [map("casters", side), map("casters in reach", side)];
         // A step never reads what it draws into, so the first has only a blank to read.
         let blank = map("blank", 1);

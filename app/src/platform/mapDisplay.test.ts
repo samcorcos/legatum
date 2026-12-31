@@ -65,3 +65,29 @@ it('keeps playing with unavailable WebGPU or blocked storage', async () => {
   chooseMap('2d');
   expect(useMapDisplay.getState().enabled).toBe(false);
 });
+
+it('remembers only a deliberate quality choice across failure, 2D and reload', async () => {
+  const values = new Map<string, string>();
+  getItem.mockImplementation(k => values.get(k));
+  setItem.mockImplementation((k, v) => values.set(k, v));
+  const { chooseQuality, useMapDisplay, mapFailed, chooseMap } = await start(true);
+  expect(useMapDisplay.getState().quality).toBe('high');
+  chooseQuality('low');
+  mapFailed('running');
+  chooseMap('2d');
+  const next = await start(true);
+  expect(next.useMapDisplay.getState()).toMatchObject({ enabled: false, quality: 'low' });
+  next.chooseMap('3d');
+  expect(next.useMapDisplay.getState().quality).toBe('low');
+  next.chooseQuality('high');
+  expect((await start(true)).useMapDisplay.getState().quality).toBe('high');
+});
+
+it('ignores unknown quality values and stays usable when saving is blocked', async () => {
+  getItem.mockReturnValue('unknown');
+  setItem.mockImplementation(() => { throw Error('blocked'); });
+  const { chooseQuality, useMapDisplay } = await start(true);
+  expect(useMapDisplay.getState().quality).toBe('high');
+  chooseQuality('low');
+  expect(useMapDisplay.getState().quality).toBe('low');
+});
