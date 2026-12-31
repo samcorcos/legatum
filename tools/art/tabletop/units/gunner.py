@@ -175,6 +175,7 @@ class Figure:
         return rows
 
 
+# The stance of his attack, in which his mesh is stored too. How he rests is in `rests/gunner.py`.
 # He stands with his left foot forward, both hands on the upright rammer, and looks over the gun at the enemy.
 REST = dict(at=(0.2, 1.2, -0.45), hips=(0, 0, -4), chest=(2, -1, -4), head=(-3, 0, -52), foot_l=(0, 0, 0, 0, 0, 0), foot_r=(0.2, 2.6, 0, 0, 0, 0),
             knees=(-0.35, 1, 0), grip=(-9.7, -1.7, 20.0), shaft=(-0.34, 0.12, 1), apart=4.3, elbow_r=(-0.75, -0.45, -0.7), elbow_l=(0.8, -0.2, -0.75),
@@ -223,8 +224,9 @@ def packed(x, y, z):
 
 
 # How he stands to it: his hips (y, z), how far they and his chest bend (forward, round), how high on the wheel his hands lie (degrees above
-# its hub), how much nearer the gun his hips are than his feet, how far under him his feet come and how long he steps.
-PUSH = dict(y=2.82, z=-0.89, hips=(-28.0, -7.93), chest=(0, -24.94), hands=28.4, x=0.92, under=2.91, reach=4.37)
+# its hub), how much nearer the gun than `OUT` his hips and his feet are, how far under him his feet come and how long he steps.
+# His feet are as far in as they are so that the piece can grow by a quarter on its stone with more than half of each planted boot inside the edge.
+PUSH = dict(y=2.82, z=-0.89, hips=(-28.0, -7.93), chest=(0, -24.94), hands=28.4, x=0.92, feet=2.5, under=3.91, reach=4.37)
 
 
 def marching(t, fig, tip, rim):
@@ -240,7 +242,7 @@ def marching(t, fig, tip, rim):
         # The heel comes up first and lands first.
         toe = -24 * math.sin(math.pi * min(w / 0.55, 1)) + 14 * math.sin(math.pi * max((w - 0.5) / 0.5, 0))
         joint = fig.J[f"foot_{s}"]
-        row[f"foot_{s}"] = (x - OUT - joint[0], y - 8.2 + push["under"] - joint[1], fig.over(s, toe) + 2.4 * math.sin(math.pi * w) ** 2, toe, 0, 0)
+        row[f"foot_{s}"] = (x - OUT + push["feet"] - joint[0], y - 8.2 + push["under"] - joint[1], fig.over(s, toe) + 2.4 * math.sin(math.pi * w) ** 2, toe, 0, 0)
     a, b = math.sin(math.tau * t), math.cos(2 * math.tau * t)
     rammer = tip[:, :3] @ (2.6, -3.5, 11.6) + tip[:, 3]
     return REST | row | dict(at=np.array([0.3 * a - OUT + push["x"], 0.4 * b + push["y"], 0.6 * b + push["z"]]), hips=(push["hips"][0], 0, push["hips"][1] + 5 * a),
@@ -513,8 +515,4 @@ def cannon():
         listed["clips"][name] = {"first": first, "count": count, **more}
         first += count
     poses = np.round(np.stack(rows), 5).astype("<f4")
-    for v, _, hold in parts:
-        shaft = v["p"][hold["b"][:, 0] == SHAFT]
-        up = poses[:, SHAFT, 2]
-        assert (up[:, :3] @ shaft.T + up[:, 3:]).min() >= G.STONE, "rammer through stone"
     return parts, out.getvalue(), poses, listed

@@ -3,11 +3,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { researchCatalog } from '../ui/eraResearch';
-import { TECHS, TECH_ERA, unitStatsFor } from '../data';
+import { TECHS, TECH_ERA, treeTechs, unitStatsFor } from '../data';
 import type { BuildingKind, Order, TechId } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
+import { freeStock } from '../stockpile';
+import { pendingSpend } from '../ui/productionPurchases';
 import { idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -159,6 +161,32 @@ describe.skipIf(!available)('eras: core behavior', () => {
     expect(v.research.unlocks.filter((u) => u.city_strength).map((u) => u.item)).toEqual([{ kind: 'Building', building: 'Walls' }]);
     // Standing Walls sync to the owner's current era (Ancient = tier 1).
     expect(mine).toMatchObject({ walls: true, walls_level: 1 });
+  });
+
+  it('Recursive AI again and a weapon share the Microchips, as the turn’s spending shows them', () => {
+    const s = fixture();
+    s.setup.rule_experiments = { ...s.setup.rule_experiments, industry: true };
+    const c = city(s, 0, 5, 5, 8, ['Library', 'ResearchLab', 'Factory'], true);
+    city(s, 1, 22, 22, 3, [], true);
+    s.players[0].techs = treeTechs(true);
+    s.players[0].stock = { Microchips: 15 };
+    const core = load(s);
+    const v = core.view(0);
+    expect(v.research.again).toMatchObject({ percent: 10, cost: 1510, microchips: 10, under_way: false });
+    expect(v.research.again!.gain).toBeGreaterThan(0);
+    const again: Order = { type: 'SetResearch', tech: 'RecursiveAi' };
+    const drone: Order = { type: 'SetProduction', city: c.id, item: { kind: 'Unit', unit: 'CombatDrone' } };
+    const free = (orders: Order[]) => freeStock(pendingSpend(v, orders).stock.find((x) => x.kind === 'Microchips')!);
+    expect(core.validate(0, [again])).toEqual([]);
+    expect(free([again])).toBe(5);
+    for (const orders of [[again, drone], [drone, again]]) {
+      expect(core.validate(0, orders).map((e) => e.index)).toEqual([1]);
+      expect(free(orders)).toBe(5);
+    }
+    core.endTurn({ 0: [again] });
+    const after = core.view(0).research;
+    expect(after.again!.under_way).toBe(true);
+    expect(after.current).toBe('RecursiveAi');
   });
 
   it('a received free-technology grant is limited to the current era', () => {

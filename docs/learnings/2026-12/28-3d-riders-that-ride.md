@@ -2,6 +2,7 @@
 
 From the second pass over the Horseman, Cataphract and Knight (#3745, #3579). Builder: `tools/art/tabletop/units/riders-early.py`; movement: `riding.py` beside it, for any rider pack.
 
+- Read the standing figure by applying row zero to the mesh. Newer packs can have a different stance in that row.
 - **A march clip isn't played as written.** For riders with 32 bones and no `gait`, `march::prepare` blends each leg from its standing pose with `.85 sin²` over half the clip, in windows that begin at .68, 0, .47 and .64. A gait written plainly comes out as shuffling. `riding.stepped` writes the inverse, so what shows is the canter that was meant. Judge gaits through the bench, never by the rows.
 - **Old arms can't be mended with paint or weights.** They had too few rings at the elbow. New sleeves from shoulder to wrist with three or more rings round the joint, and fingers built round the shaft's own line, cost about 700 triangles and hold in every pose.
 - **Set hands and hooves, and work out the joints.** Rows that name where the hand or hoof is can't slide or stretch. Rows that name angles do.

@@ -1,5 +1,7 @@
 # The 3D map is a tabletop (2026-12-24)
 
+**The idea is replaced (2026-12-31)** by `31-the-3d-map-is-a-real-place.md`: the 3D map is a real place, not a board game. What this file says about solid models, the camera, cost and speed still stands, except where the notes below replace it.
+
 **Replaced in part (2026-12-27)** by `27-3d-towns-stand-in-the-land.md`: towns stand in the land, without a disc.
 
 **The table is replaced (2026-12-27):** unexplored land is fog of war, not a wooden table: `27-3d-fog-of-war.md`. The rest stands.

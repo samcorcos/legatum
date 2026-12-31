@@ -19,5 +19,7 @@ pictures before and after, and approved the second version (issue #4521).
 
 **What stays.** The badge over each unit still says what it is, whose, and how hurt. The 2D map does not change.
 
+It follows from `31-the-3d-map-is-a-real-place.md`.
+
 **Replaces in part** `24-3d-units-are-painted-miniatures.md` and `24-3d-map-is-a-tabletop.md` (the stone base with the owner's rim), and
 the lines in `27-3d-towns-stand-in-the-land.md` and `27-3d-fog-of-war.md` that say units keep their stones.

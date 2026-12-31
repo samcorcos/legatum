@@ -36,7 +36,8 @@ How the 3D map's clock and frame requests work is in `plans/tabletop.md` ("Stand
 ## Tried and dropped
 
 Don't try these again without a new idea: chimney smoke (`27-3d-no-chimney-smoke.md`), birds (`28-3d-no-birds.md`), cloud shadows
-(`28-3d-no-cloud-shadows.md`), and snow blowing off peaks (`docs/learnings/2026-12/28-3d-snow-off-a-peak-looks-like-smoke.md`).
+(`28-3d-no-cloud-shadows.md`), snow blowing off peaks (`docs/learnings/2026-12/28-3d-snow-off-a-peak-looks-like-smoke.md`), and
+ridden horses that graze (`31-3d-horses-do-not-graze.md`).
 
 **When to stop.** More movement is not better. Once the things that would really move do, another one competes with the units. Add one
 only when something on the map looks wrong for standing still.
