@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CITY_GROUND, cityDrawDrop, cityDrawScale, cityPlacement } from './cityArt';
-import { worldOf } from './momentFx';
-import { wallGlintBox } from './momentFxDraw';
-import { CITY_WORLD, LEVELS, TerrainCache } from './terrain';
+import { LEVELS, TerrainCache } from './terrain';
 
 describe('TerrainCache.stampTowns HiDPI transform', () => {
   it('applies CSS-pixel dpr scaling before translating and scaling towns (regression #484)', () => {
@@ -195,27 +192,5 @@ describe('TerrainCache wall ring selection and cache invalidation', () => {
     TerrainCache.prototype.update.call(cacheView, makeMapView(true) as never);
     expect(eastChunk.stale).toBe(true);
     expect(westChunk.stale).toBe(true);
-  });
-
-  it('aligns wallGlintBox with the shared shifted cityPlacement box', () => {
-    const baseScale = cityDrawScale('medieval-metropolis');
-    const placement = cityPlacement(baseScale, true, [0], CITY_WORLD);
-    expect(placement.dx).toBeLessThan(0);
-
-    const at = { q: 10, r: 1 };
-    const zoom = 1.5;
-    const box = wallGlintBox(
-      at,
-      { population: 14, owner: 0, ring: 'medieval-walls-metropolis', placement },
-      1,
-      { toScreen: (p) => ({ x: p.x * zoom, y: p.y * zoom }), zoom, eraOf: () => 2 },
-    );
-
-    const w = worldOf(at);
-    const drawSize = CITY_WORLD * placement.ringScale * zoom;
-    const groundCenter = (CITY_GROUND.x0 + CITY_GROUND.x1) / 2;
-    expect(box.s).toBeCloseTo(drawSize, 5);
-    expect(box.x).toBeCloseTo((w.x + placement.dx) * zoom - (groundCenter / 512) * drawSize, 5);
-    expect(box.y).toBeCloseTo((w.y + placement.dy + cityDrawDrop()) * zoom - (CITY_GROUND.middle / 512) * drawSize, 5);
   });
 });

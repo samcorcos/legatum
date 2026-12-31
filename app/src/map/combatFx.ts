@@ -1008,22 +1008,7 @@ export function stepPos(steps: readonly FxStep[], t: number): Pt {
 
 /** A fallen unit as drawn: it topples (`tilt`, radians, about its base), sinks and fades. */
 export interface FxGhost { unit: UnitView; x: number; y: number; alpha: number; sink: number; tilt: number }
-/** Per-unit animation state driven by the combat/movement clock for opt-in animated spritesheets (#1042). */
-export interface FxUnitMotion {
-  /** `stand`: it has walked out of sight, and keeps its heading while it fades. */
-  kind: 'move' | 'attack' | 'stand';
-  facing: 'se' | 'sw';
-  elapsedMs: number;
-  /** Offset from contact/release moment (t - contactT), for attack-frame synchronization. */
-  dtFromContactMs?: number;
-  /** Distinguishes melee clashes from ranged projectile releases (e.g. Keshig bow sheet is ranged-only). */
-  attackKind?: 'melee' | 'ranged';
-}
 
-/** Movement-only sprite state driven by the same rate-adjusted `animT` clock as the glide itself. */
-export function glideMoveMotion(from: Pt, to: Pt, animT: number): FxUnitMotion {
-  return { kind: 'move', facing: to.x - from.x < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, animT) };
-}
 export interface FxUnits {
   /** World positions of every unit the plan moves. */
   pos: Map<number, Pt>;
@@ -1031,8 +1016,6 @@ export interface FxUnits {
   shift: Map<number, Pt>;
   /** Units destroyed this turn, still standing (or falling). */
   ghosts: FxGhost[];
-  /** Active move/attack animation state per unit at `t` ms (only populated when `includeMotion` is true). */
-  motion?: Map<number, FxUnitMotion>;
 }
 
 /** When a lunge sets out before the blow, how long it stays there after it, and how long it takes to come back (ms). */
@@ -1068,21 +1051,10 @@ export function recoil(dt: number, kind: ShotKind): number {
 }
 
 /** Unit positions, lunges, flinches and the fallen at `t` ms into the plan. */
-export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxUnits {
+export function fxUnits(plan: CombatPlan, t: number): FxUnits {
   const pos = new Map<number, Pt>();
-  const motion = includeMotion ? new Map<number, FxUnitMotion>() : undefined;
   for (const [id, steps] of plan.moves) {
     pos.set(id, stepPos(steps, t));
-    if (motion) {
-      for (const s of steps) {
-        const fades = s.leaves && s.t1 > s.t0 && t > s.t1 && t < s.leaves.to;
-        if (t >= s.t0 && t <= s.t1 || fades) {
-          const dx = s.to.x - s.from.x;
-          motion.set(id, { kind: fades ? 'stand' : 'move', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t) });
-          break;
-        }
-      }
-    }
   }
   const shift = new Map<number, Pt>();
   const add = (id: number | null, dx: number, dy: number) => {
@@ -1095,18 +1067,12 @@ export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxU
     const d = Math.hypot(dx, dy) || 1;
     if (c.lunge) { const k = lungeAmount(t - c.t, lungeTimes(c.stepMs ?? plan.stepMs, plan.solid), c.mounted); add(c.attacker, dx * k, dy * k); }
     if (c.hit) { const f = flinch(t - c.t); add(c.defender, dx / d * f, dy / d * f); }
-    if (motion && c.attacker != null && Math.abs(t - c.t) <= 600) {
-      motion.set(c.attacker, { kind: 'attack', attackKind: 'melee', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - c.t + 300), dtFromContactMs: t - c.t });
-    }
   }
   for (const s of plan.shots) {
     const dx = s.to.x - s.from.x, dy = s.to.y - s.from.y, d = Math.hypot(dx, dy) || 1;
     if (s.shooter != null) {
       const k = recoil(t - s.launch, s.kind) * HEX_SIZE;
       add(s.shooter, -dx / d * k, -dy / d * k);
-      if (motion && Math.abs(t - s.launch) <= 600) {
-        motion.set(s.shooter, { kind: 'attack', attackKind: 'ranged', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - s.launch + 300), dtFromContactMs: t - s.launch });
-      }
     }
     if (!s.hit || s.target == null) continue;
     const f = flinch(t - s.launch - s.flight);
@@ -1125,7 +1091,7 @@ export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxU
     const alpha = plan.solid ? (1 - easeInOut(clamp01((t - d.t - 150) / 350)) / 2) * (1 - fallenAway(plan, t - d.t)) : 1 - Math.max(0, fall - 0.35) / 0.65;
     ghosts.push({ unit: d.unit, x: p.x + s.x, y: p.y + s.y, alpha, sink: fall * 5, tilt: side * 1.25 * easeInOut(Math.min(1, fall * 1.6)) });
   }
-  return { pos, shift, ghosts, motion };
+  return { pos, shift, ghosts };
 }
 
 /** The units that play an attack in the plan: every shooter fires, every charger clashes. */

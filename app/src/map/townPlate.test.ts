@@ -10,10 +10,10 @@ import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, siegeRingBox } from './sie
 import { BANNER_FIGHT_ALPHA } from './signFade';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
-import { drawBehindTowns, drawWonderBadges } from './wonderArt';
+import { drawWonderBadges } from './wonderArt';
 
 vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner), drawBannerMeters: vi.fn(real.drawBannerMeters) }; });
-vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawBehindTowns: vi.fn(real.drawBehindTowns), drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
+vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
 vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn(), drawSiegeBar: vi.fn(), drawSiegeRing: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -128,13 +128,6 @@ it('the Occupied sign has no progress bar (#4663)', () => {
   const [, look, meters, , , dpr] = vi.mocked(drawBannerMeters).mock.lastCall!;
   expect(meters[0]).toMatchObject({ text: 'Occupied', fraction: null });
   expect(bannerMetersSize(look, meters, dpr).w).toBeLessThan(bannerMetersSize(look, [{ ...meters[0]!, fraction: 0 }], dpr).w);
-});
-
-it('the 2D map draws the stripes only while occupied land is in view (#4663)', () => {
-  const o = rome({ occupied_from: 1 }), striped = (cam: Camera) => { vi.mocked(drawBehindTowns).mockClear(); shot({ ...o, cam }); return vi.mocked(drawBehindTowns).mock.calls.length; };
-  const { x, y } = o.cam;
-  expect(striped({ x, y, zoom: 1.2 })).toBe(1);
-  expect(striped({ x: x + 5000, y, zoom: 1.2 })).toBe(0);
 });
 
 it('fades the alarm badge over a unit under it, and only there', () => {

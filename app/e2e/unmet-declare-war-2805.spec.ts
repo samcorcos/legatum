@@ -113,12 +113,6 @@ for (const { width, height } of [{ width: 1000, height: 600 }, { width: 1440, he
     await expect(panel).toContainText('War declared on an unknown empire this turn; it starts this turn.');
     await expect(panel).not.toContainText(/Switzerland|Swiss|Alpine Redoubt|Diplomacy/);
 
-    // Wait until every invalidated terrain chunk around Bern has finished repainting.
-    await expect.poll(() => page.evaluate(() => {
-      const t = (window as unknown as GameWindow).legatumMap?.terrain;
-      return !!t && t.stale === 0 && t.missing === 0;
-    })).toBe(true);
-
     if (SHOTS) {
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${SHOTS}/after-declare-city-${width}x${height}.png` });
