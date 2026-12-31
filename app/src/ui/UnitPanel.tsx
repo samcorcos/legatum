@@ -143,7 +143,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         </Tip>
         {unit.military && (
           <>
-            <Tip content={<BreakdownTable b={melee} title="Defensive strength" />} className="up-stat">
+            <Tip content={<BreakdownTable b={melee} title="Defensive strength" />} rich={false} className="up-stat">
               <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
               <b>{melee.total}</b>
             </Tip>
@@ -156,7 +156,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           </Tip>
         )}
         {unit.ranged > 0 && (
-          <Tip content={<><BreakdownTable b={ranged} title="Ranged strength" /><p>Range {unit.range}. Its target can't hit back.</p></>} className="up-stat">
+          <Tip content={<><BreakdownTable b={ranged} title="Ranged strength" /><p>Range {unit.range}. Its target can't hit back.</p></>} rich={false} className="up-stat">
             <span className="lbl"><RingMedallion icon="unit-archer" tone="neutral" size={22} />Ranged</span>
             <b>
               {ranged.total} <span className="muted">r{unit.range}</span>
