@@ -68,8 +68,9 @@ fn level(grown: f32) -> Option<(usize, [i16; 2])> {
 pub struct CloseUnits {
     /// The packs, by the name of the lighter one, that have a finer one.
     offered: BTreeSet<String>,
-    /// The units near enough to show their finer copy, by id: its pack, and how many levels of it have grown.
-    shown: BTreeMap<u32, (String, f32)>,
+    /// The units near enough to show their finer copy, by id: its pack, and how many levels of it have grown. One who goes aboard shows
+    /// beside his boat, and each has its own.
+    shown: BTreeMap<u32, Vec<(String, f32)>>,
     /// The finer packs to fetch now.
     wanted: Vec<String>,
     held: BTreeMap<String, Held>,
@@ -102,9 +103,10 @@ impl CloseUnits {
         &self.wanted
     }
 
-    /// The level of its finer pack that a unit shows, and how far that has grown.
-    pub fn level(&self, unit: u32) -> Option<(usize, [i16; 2])> {
-        let (pack, grown) = self.shown.get(&unit)?;
+    /// The level of its finer pack that a unit shows as this piece, by the name of its lighter one, and how far that has grown.
+    pub fn level(&self, unit: u32, name: &str) -> Option<(usize, [i16; 2])> {
+        let mut own = self.shown.get(&unit)?.iter();
+        let (pack, grown) = own.find(|(pack, _)| light(pack) == Some(name))?;
         level(grown.min(self.held.get(pack)?.most))
     }
 
@@ -112,7 +114,7 @@ impl CloseUnits {
     pub fn rising(&self) -> bool {
         let behind =
             |(pack, grown): &(String, f32)| self.held.get(pack).is_some_and(|h| h.most < *grown);
-        self.shown.values().any(behind)
+        self.shown.values().flatten().any(behind)
     }
 
     /// Forget who was near, as the seat or the moment changes. Nothing is asked for before the next picture finds who is.
@@ -214,7 +216,8 @@ impl Board {
         sees: &impl Fn([f32; 3], f32) -> bool,
     ) {
         let size = scale(view, density);
-        let (mut near, mut shown) = (self.towns_close(density), BTreeMap::new());
+        let mut near = self.towns_close(density);
+        let mut shown: BTreeMap<u32, Vec<_>> = BTreeMap::new();
         let on = self.shows_close();
         let zoomed = on && view.zoom >= ZOOM && !self.close_units.offered.is_empty();
         // One in the air keeps its lighter copy, whose loose parts are told apart (`flight::aloft`).
@@ -236,7 +239,8 @@ impl Board {
             }
             let grown = grown(large);
             if grown > 0. {
-                shown.insert(self.units[p.unit].id, (format!("{name}-close"), grown));
+                let own = shown.entry(self.units[p.unit].id).or_default();
+                own.push((format!("{name}-close"), grown));
             }
         }
         self.close_units.shown = shown;
@@ -322,7 +326,8 @@ impl Board {
         pack: Pack,
         pictures: Pictures,
     ) -> Result<(), String> {
-        if !self.close_units.wanted.iter().any(|n| n == name) {
+        // The player may have gone to Low since.
+        if !self.shows_close() || !self.close_units.wanted.iter().any(|n| n == name) {
             return Ok(());
         }
         let town = close::is(name);
@@ -445,22 +450,48 @@ mod tests {
     #[test]
     fn a_pack_that_comes_late_starts_from_nothing() {
         let mut own = CloseUnits::default();
-        let foot = near(&[("foot", 9.6)]);
-        own.shown.insert(1, ("foot".into(), grown(9.6)));
+        let foot = near(&[("unit-foot-close", 9.6)]);
+        own.shown
+            .insert(1, vec![("unit-foot-close".into(), grown(9.6))]);
         own.step(&foot, 1., true);
-        assert_eq!((own.level(1), own.rising()), (None, false));
-        own.hold("foot", 9).unwrap();
-        assert_eq!((own.level(1), own.rising()), (None, true));
+        assert_eq!((own.level(1, "unit-foot"), own.rising()), (None, false));
+        own.hold("unit-foot-close", 9).unwrap();
+        assert_eq!((own.level(1, "unit-foot"), own.rising()), (None, true));
         let mut before = 0.;
         let mut frames = 0;
         while own.rising() {
             frames += 1;
             own.step(&foot, 1. + frames as f32 / 60., true);
-            let most = own.held["foot"].most;
+            let most = own.held["unit-foot-close"].most;
             assert!(most > before && most - before < 0.05);
             before = most;
         }
         assert!((55..=62).contains(&frames), "{frames}");
-        assert_eq!(own.level(1), Some((0, [GROWN; 2])));
+        assert_eq!(own.level(1, "unit-foot"), Some((0, [GROWN; 2])));
+    }
+
+    #[test]
+    fn one_who_goes_aboard_and_his_boat_each_go_by_their_own_pack() {
+        let mut own = CloseUnits::default();
+        let both = near(&[("unit-foot-close", 9.6), ("unit-boat-close", 9.6)]);
+        let packs = ["unit-foot-close", "unit-boat-close"];
+        let shown = packs.map(|p| (p.into(), grown(9.6)));
+        own.shown.insert(1, shown.to_vec());
+        own.step(&both, 1., true);
+        let whole = Some((0, [GROWN; 2]));
+        let now = |own: &CloseUnits| ["unit-foot", "unit-boat"].map(|p| own.level(1, p));
+        let grow = |own: &mut CloseUnits| {
+            (0..70).for_each(|_| drop(own.step(&both, 0., true)));
+            assert!(!own.rising());
+        };
+        own.hold("unit-foot-close", 9).unwrap();
+        grow(&mut own);
+        assert_eq!(now(&own), [whole, None]);
+        own.hold("unit-boat-close", 9).unwrap();
+        assert_eq!(now(&own), [whole, None]);
+        assert!(own.rising());
+        grow(&mut own);
+        assert_eq!(now(&own), [whole; 2]);
+        assert_eq!(own.level(1, "unit-archer"), None);
     }
 }

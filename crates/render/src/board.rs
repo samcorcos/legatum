@@ -3103,7 +3103,7 @@ impl Board {
                     }
                 }
                 let wide = models::unit_extent(piece, p.clip);
-                let close = (self.close_units.level(unit.id))
+                let close = (self.close_units.level(unit.id, &name))
                     .and_then(|(level, grown)| Some((models.close(&name, piece, level)?, grown)));
                 let visible = put(
                     pack,

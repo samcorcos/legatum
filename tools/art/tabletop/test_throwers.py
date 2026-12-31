@@ -7,6 +7,7 @@ import json
 import sys
 import unittest
 from concurrent.futures import ProcessPoolExecutor
+from unittest import mock
 
 import numpy as np
 
@@ -116,6 +117,19 @@ class Rests(unittest.TestCase):
                 ways = clip['strike'][::2, 19, :, :3] @ way  # A film frame is two rows.
                 turn = np.degrees(np.arccos(np.clip((ways[1:] * ways[:-1]).sum(1), -1, 1)))
                 self.assertLess(turn.max(), 22)  # It was 35.
+
+    def test_only_a_contact_on_the_list_passes(self):
+        self.assertEqual(shafts.rows_of('3-4.5 8'), {3, 3.5, 4, 4.5, 8})
+        folder, found = PACKS / 'unit-infantry', [('fall', row, 'base', 0.) for row in (10, 14, 20)]
+
+        def rows(told):
+            listed = [(19, 'fall', 'base', told, '')] if told else []
+            with mock.patch.dict(shafts.KNOWN, infantry=listed), mock.patch.object(shafts, 'look', return_value=found):
+                return [sorted(r for rows in kind.values() for r in rows) for kind in shafts.check(folder)]
+
+        self.assertEqual(rows('9-20'), [[10, 14, 20], []])
+        self.assertEqual(rows('10 20'), [[10, 20], [14]])  # A contact in a gap between listed rows is new.
+        self.assertEqual(rows(''), [[], [10, 14, 20]])
 
     def test_no_weapon_goes_through_a_man(self):
         shafted = [PACKS / f'unit-{name}' for name in BLOWS if name != 'warakaq']  # A sling is no shaft.
