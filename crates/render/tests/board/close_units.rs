@@ -300,12 +300,17 @@ fn change(a: &image::RgbaImage, b: &image::RgbaImage) -> f64 {
     a.pixels().zip(b.pixels()).map(off).sum::<u64>() as f64 / f64::from(a.width() * a.height())
 }
 
-/// Open land with a Spearman on each of these hexes.
-fn country(gpu: &Gpu, homes: &[i32], live: impl Fn(i32) -> bool) -> Board {
+/// Open land as this seat sees it.
+fn plains(seat: u8, live: impl Fn(i32) -> bool) -> serde_json::Value {
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
         .map(|i| ("Plains", live(i), 0))
         .collect();
-    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    serde_json::json!({"format": FORMAT, "seat": seat, "size": SIZE, "tiles": tiles, "wonders": []})
+}
+
+/// Open land with a Spearman on each of these hexes.
+fn country(gpu: &Gpu, homes: &[i32], live: impl Fn(i32) -> bool) -> Board {
+    let land = plains(0, live);
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
     let units: Vec<_> = (0..homes.len())
@@ -321,27 +326,24 @@ fn country(gpu: &Gpu, homes: &[i32], live: impl Fn(i32) -> bool) -> Board {
 }
 
 fn stand(board: &mut Board, homes: &[i32], clip: f32, share: f32, turn: f32) -> usize {
+    stand_fading(board, homes, clip, share, turn, 0.)
+}
+
+/// Those on one hex stand beside each other.
+fn stand_fading(
+    board: &mut Board,
+    homes: &[i32],
+    clip: f32,
+    share: f32,
+    turn: f32,
+    fade: f32,
+) -> usize {
     let rows = homes.iter().enumerate().flat_map(|(k, &home)| {
+        let before = homes[..k].iter().filter(|&&h| h == home).count();
         let [x, y] = middle(home);
-        let unit = k as f32;
+        let (unit, home, x) = (k as f32, home as f32, x + 9. * before as f32);
         [
-            unit,
-            home as f32,
-            x,
-            y,
-            turn,
-            1.,
-            clip,
-            share,
-            1.,
-            0.,
-            0.,
-            x,
-            y,
-            x,
-            y,
-            0.,
-            0.,
+            unit, home, x, y, turn, 1., clip, share, 1., 0., fade, x, y, x, y, 0., 0.,
         ]
     });
     board.pose_units(&rows.collect::<Vec<_>>()).len()
@@ -361,6 +363,20 @@ fn apart(a: &image::RgbaImage, b: &image::RgbaImage) -> usize {
     let far =
         |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24);
     a.pixels().zip(b.pixels()).filter(far).count()
+}
+
+/// The most of those in one small part of the picture, as large as a face.
+fn crowded(a: &image::RgbaImage, b: &image::RgbaImage) -> usize {
+    let mut cells = BTreeMap::<[u32; 2], usize>::new();
+    for (x, y, p) in a.enumerate_pixels() {
+        if (0..3).any(|k| p[k].abs_diff(b.get_pixel(x, y)[k]) > 24) {
+            // Cells of 24 that lie half over each other.
+            for [i, j] in [[0, 0], [1, 0], [0, 1], [1, 1]] {
+                *cells.entry([x / 12 + i, y / 12 + j]).or_default() += 1;
+            }
+        }
+    }
+    cells.into_values().max().unwrap_or(0)
 }
 
 #[test]
@@ -444,6 +460,7 @@ fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
     };
     // By the test's own copy, or a packed one that `LEGATUM_CLOSE_PACK` names.
     let (folder, fine) = given([20_000, 10_000]);
+    look(&gpu, &mut board, 4.8, 5.);
     come_from(&gpu, &mut board, folder.as_deref(), &fine, true).unwrap();
     settle(&gpu, &mut board);
     let mut boards = [board, country(&gpu, &[HOME], |_| true)];
@@ -453,10 +470,11 @@ fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
     let [mut board, mut other] = boards;
     // The first level against the lighter copy in the very same view.
     let (a, b) = (film(&mut other, first[1]), film(&mut board, first[1]));
-    let mut far = vec![];
+    let (mut far, mut close) = (vec![], vec![]);
     for (k, (a, b)) in a.iter().zip(&b).enumerate() {
         assert!(b.1 > a.1 + 3_000, "{:?}: nothing new is drawn", moments[k]);
         far.push([apart(&a.0, &b.0), 0]);
+        close.push(crowded(&a.0, &b.0));
     }
     // The second against the first, fully grown, in the view next to it. What that step alone changes shows on the lighter copy.
     let [fine, plain] = [&mut board, &mut other].map(|b| second.map(|zoom| film(b, zoom)));
@@ -464,11 +482,14 @@ fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
         let step = |film: &[Vec<(image::RgbaImage, usize)>; 2]| apart(&film[0][k].0, &film[1][k].0);
         assert!(fine[1][k].1 > fine[0][k].1 + 3_000, "{:?}", moments[k]);
         far.push([step(&fine), step(&plain)]);
+        close.push(crowded(&fine[0][k].0, &fine[1][k].0));
     }
+    println!("in one small part of the picture: {close:?}");
     println!("pixels apart as each level begins, and by the step alone: {far:?}");
     // Of 312,000. The first level starts as the lighter copy: a finished Spearman is 23 apart at most, this one 11. Between the two finer
     // levels a finished Spearman is 26 apart and this one, with its rough bumps, about 100. It was over 1,000 while the coarser copy still
     // showed through as it went.
+    let most = if folder.is_some() { 32 } else { 130 };
     let worst = |level: &[[usize; 2]]| {
         level
             .iter()
@@ -477,7 +498,7 @@ fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
     };
     let [first, second] = [0, 1].map(|k| worst(&far[k * moments.len()..(k + 1) * moments.len()]));
     assert!(
-        first <= Some(25) && second <= Some(130),
+        first <= Some(25) && second <= Some(most),
         "{first:?} {second:?} pixels: {far:?}"
     );
     // Grown, it is another.
@@ -563,6 +584,119 @@ fn a_finer_copy_that_comes_late_grows_from_the_lighter_one() {
     assert_eq!(change(&film[68], &film[69]), 0., "it is still growing");
 }
 
+/// The least and the most of each colour within so many pixels.
+fn spread(picture: &image::RgbaImage, far: u32) -> [image::RgbaImage; 2] {
+    let (w, h) = picture.dimensions();
+    let pick = |from: &image::RgbaImage, along: [u32; 2], most: bool| {
+        image::RgbaImage::from_fn(w, h, |x, y| {
+            let (x, y) = (x as i32, y as i32);
+            let mut out = *from.get_pixel(x as u32, y as u32);
+            for n in -(far as i32)..=far as i32 {
+                let [i, j] = [x + n * along[0] as i32, y + n * along[1] as i32];
+                if i < 0 || j < 0 || i >= w as i32 || j >= h as i32 {
+                    continue;
+                }
+                let own = from.get_pixel(i as u32, j as u32);
+                for k in 0..4 {
+                    out[k] = if most {
+                        out[k].max(own[k])
+                    } else {
+                        out[k].min(own[k])
+                    };
+                }
+            }
+            out
+        })
+    };
+    [false, true].map(|most| pick(&pick(picture, [1, 0], most), [0, 1], most))
+}
+
+/// On its way a unit shows nothing that is in none of its copies: no hole, and nothing of its inside.
+#[test]
+fn nothing_strange_shows_while_a_unit_grows() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (folder, fine) = given([20_000, 10_000]);
+    let mut worst = vec![];
+    let one: &[i32] = &[HOME];
+    let cases = [
+        (one, 0., 0., 0.9, 0.),
+        (one, 2., 0.35, 0.4, 0.),
+        (one, 1., 0.3, 2.5, 0.),
+        // One who fades away where he fell, and two on one hex.
+        (one, 4., 1., 0.9, 0.4),
+        (&[HOME; 2], 2., 0.6, 4.6, 0.),
+    ];
+    for (homes, clip, share, turn, fade) in cases {
+        let mut board = country(&gpu, homes, |_| true);
+        let there = stand_fading(&mut board, homes, clip, share, turn, fade);
+        assert_eq!(there, homes.len());
+        let mut film = vec![look(&gpu, &mut board, 4.8, 5.)];
+        come_from(&gpu, &mut board, folder.as_deref(), &fine, true).unwrap();
+        film.extend((0..70).map(|_| look(&gpu, &mut board, 4.8, 5.)));
+        // One that comes late grows each level in half a second, by a clock that counts 60 frames.
+        let ends = [0, 30, 31, 70].map(|k| spread(&film[k], 8));
+        let strange = |p: &image::RgbaImage| {
+            let out = |x: u32, y: u32| {
+                let own = p.get_pixel(x, y);
+                (0..3).any(|k| {
+                    let low = ends.iter().map(|e| e[0].get_pixel(x, y)[k]).min().unwrap();
+                    let high = ends.iter().map(|e| e[1].get_pixel(x, y)[k]).max().unwrap();
+                    i32::from(own[k]) < i32::from(low) - 16
+                        || i32::from(own[k]) > i32::from(high) + 16
+                })
+            };
+            (0..p.width() * p.height())
+                .filter(|i| out(i % p.width(), i / p.width()))
+                .count()
+        };
+        let all: Vec<_> = film[1..64].iter().map(strange).collect();
+        println!("strange pixels, frame by frame: {all:?}");
+        worst.push(all.into_iter().max().unwrap());
+    }
+    assert!(worst.iter().all(|&n| n <= 40), "{worst:?}");
+}
+
+/// The page asks for packs as soon as one is in, and again for one that failed, before the next picture.
+#[test]
+fn nothing_is_asked_for_twice_nor_for_the_seat_before() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let good = finer([12_000, 8_000], [1536, 1024]);
+    let mut board = country(&gpu, &[HOME], |_| true);
+    look(&gpu, &mut board, 4.8, 5.);
+    assert_eq!(board.packs_close(), [CLOSE]);
+    come(&gpu, &mut board, &good, true).unwrap();
+    assert!(board.packs_close().is_empty(), "before the next picture");
+    settle(&gpu, &mut board);
+    let grown = look(&gpu, &mut board, 4.8, 5.);
+    // A second one that was still on its way is not taken in: it would start to grow from nothing again.
+    come(&gpu, &mut board, &good, true).unwrap();
+    assert_eq!(apart(&grown, &look(&gpu, &mut board, 4.8, 5.)), 0);
+
+    let mut board = country(&gpu, &[HOME], |_| true);
+    look(&gpu, &mut board, 4.8, 5.);
+    assert!(come(&gpu, &mut board, &good, false).is_err());
+    assert_eq!(board.packs_close(), [CLOSE], "it may be tried again");
+    let other = plains(1, |tile| tile != HOME).to_string();
+    board.update(&gpu.device, &other).unwrap();
+    assert!(board.packs_close().is_empty(), "the last seat saw him");
+    look(&gpu, &mut board, 4.8, 5.);
+    assert!(board.packs_close().is_empty());
+    // What was on its way for the last seat changes nothing for this one, nor for the first as it comes back.
+    come(&gpu, &mut board, &good, true).unwrap();
+    board
+        .update(&gpu.device, &plains(0, |_| true).to_string())
+        .unwrap();
+    let spearman = serde_json::json!([0, [{"id": 1, "kind": "Spearman", "faction": null, "raider": false, "color": [20, 80, 100, 255]}]]);
+    board.update_units(&spearman.to_string()).unwrap();
+    stand(&mut board, &[HOME], 0., 0., 0.);
+    look(&gpu, &mut board, 4.8, 5.);
+    assert_eq!(board.packs_close(), [CLOSE]);
+}
+
 #[test]
 fn a_finer_copy_that_fails_or_goes_leaves_the_map_as_it_was() {
     let Some(gpu) = gpu() else {
@@ -578,7 +712,48 @@ fn a_finer_copy_that_fails_or_goes_leaves_the_map_as_it_was() {
         files.insert("manifest.json".into(), list.to_string().into_bytes());
         files
     };
+    let level = |k: usize, what: &str, new: serde_json::Value| {
+        relisted(&|l| l["models"]["foot"]["levels"][k][what] = new.clone())
+    };
     let bad = [
+        (
+            "nothing to grow from",
+            relisted(&|l| {
+                l["format"] = 1.into();
+                l.as_object_mut().unwrap().remove("grows_from");
+            }),
+        ),
+        (
+            "grows from another unit",
+            relisted(&|l| l["grows_from"] = "unit-archer".into()),
+        ),
+        (
+            "one level",
+            relisted(&|l| {
+                l["models"]["foot"]["levels"]
+                    .as_array_mut()
+                    .unwrap()
+                    .truncate(1)
+            }),
+        ),
+        ("no coarser copy below", level(1, "under", 0.into())),
+        ("something else below", level(0, "under", 3.into())),
+        ("too many corners", {
+            let mut files = good.clone();
+            for (file, size) in [("mesh.v", 24), ("from.v", 24), ("skin.v", 8), ("from.s", 8)] {
+                let bytes = files.get_mut(file).unwrap();
+                let last = bytes[bytes.len() - size..].to_vec();
+                (0..70_000).for_each(|_| bytes.extend(&last));
+            }
+            let all = files["mesh.v"].len() / 24;
+            let mut list: serde_json::Value =
+                serde_json::from_slice(&files["manifest.json"]).unwrap();
+            let own = &mut list["models"]["foot"]["levels"][1]["corners"];
+            let first = own[0].as_u64().unwrap();
+            own[1] = (all as u64 - first).into();
+            files.insert("manifest.json".into(), list.to_string().into_bytes());
+            files
+        }),
         ("a file missing", {
             let mut files = good.clone();
             files.remove("skin.v");
@@ -604,7 +779,9 @@ fn a_finer_copy_that_fails_or_goes_leaves_the_map_as_it_was() {
         ),
     ];
     for (what, files) in &bad {
-        assert!(come(&gpu, &mut board, files, true).is_err(), "{what}");
+        let refused = come(&gpu, &mut board, files, true);
+        assert!(refused.is_err(), "{what}");
+        println!("{what}: {}", refused.unwrap_err());
     }
     assert!(come(&gpu, &mut board, &good, false).is_err(), "no picture");
     assert_eq!(apart(&before, &look(&gpu, &mut board, 4., 1.)), 0);

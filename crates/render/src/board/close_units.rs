@@ -7,9 +7,10 @@
 //! the view comes nearer, and goes back in as it leaves (`growing` in models.wgsl, tools/art/tabletop/grow.py). How far goes by how large
 //! the unit shows and nothing else, but for a pack that comes late: its detail starts from nothing and catches up.
 use super::models::GROWN;
+use super::pack::{Pack, Pictures};
 use super::{Board, View, scale};
 use std::collections::{BTreeMap, BTreeSet};
-use wgpu::Device;
+use wgpu::{Device, Queue};
 
 /// The pieces that have a finer pack.
 pub const PIECES: [&str; 0] = [];
@@ -27,7 +28,7 @@ const FRAME: f32 = 1. / 15.;
 const LINGER: f32 = 30.;
 /// The most graphics memory for all finer packs together, and for one of them.
 const MOST: u64 = 128 << 20;
-pub const ONE: u64 = 32 << 20;
+const ONE: u64 = 32 << 20;
 
 /// The piece's own pack, for one of the finer ones.
 pub fn light(name: &str) -> Option<&str> {
@@ -49,15 +50,15 @@ fn grown(large: f32) -> f32 {
     step(0).clamp(0., 1.) + step(1).clamp(0., 1.)
 }
 
-/// A level of the finer copy, 0 the finest, and how far that has grown out of the one before (`Stand::grow`).
-fn level(grown: f32) -> Option<(usize, i16)> {
-    let share = |v: f32| (v.min(1.) * f32::from(GROWN)) as i16;
-    if grown <= 0. {
-        None
-    } else if grown <= 1. {
-        Some((1, share(grown)))
-    } else {
-        Some((0, share(grown - 1.)))
+/// A level of the finer copy, 0 the finest, and for that how far it has grown out of the one before, then how much has grown at all
+/// (`Stand::grow`).
+fn level(grown: f32) -> Option<(usize, [i16; 2])> {
+    let share = |v: f32| (v.clamp(0., 1.) * f32::from(GROWN)) as i16;
+    let all = share(grown);
+    match grown {
+        ..=0. => None,
+        ..=1. => Some((1, [all, all])),
+        _ => Some((0, [share(grown - 1.), all])),
     }
 }
 
@@ -90,7 +91,7 @@ impl CloseUnits {
     }
 
     /// The level of its finer pack that a unit shows, and how far that has grown.
-    pub fn level(&self, unit: u32) -> Option<(usize, i16)> {
+    pub fn level(&self, unit: u32) -> Option<(usize, [i16; 2])> {
         let (pack, grown) = self.shown.get(&unit)?;
         level(grown.min(self.held.get(pack)?.most))
     }
@@ -102,28 +103,38 @@ impl CloseUnits {
         self.shown.values().any(behind)
     }
 
-    /// Note a pack that has come. Returns those that must go for it: whichever have been away longest.
-    fn hold(&mut self, name: &str, bytes: u64) -> Vec<String> {
-        self.held.insert(
-            name.into(),
-            Held {
-                bytes,
-                away: 0.,
-                most: 0.,
-            },
-        );
-        let mut gone = vec![];
-        while self.held.values().map(|h| h.bytes).sum::<u64>() > MOST {
-            // One that shows stays: what goes over the limit is what was on its way as the view moved.
-            let others = (self.held.iter()).filter(|(n, h)| *n != name && h.away > 0.);
-            let Some(oldest) = others.max_by(|a, b| a.1.away.total_cmp(&b.1.away)) else {
-                break;
-            };
-            let oldest = oldest.0.clone();
-            self.held.remove(&oldest);
-            gone.push(oldest);
+    /// Forget who was near, as the seat or the moment changes. Nothing is asked for before the next picture finds who is.
+    pub fn look_away(&mut self) {
+        self.shown.clear();
+        self.wanted.clear();
+    }
+
+    /// Set room aside for a pack that has come, before it takes any. Returns those that must go for it: whichever have been away longest.
+    fn hold(&mut self, name: &str, bytes: u64) -> Result<Vec<String>, String> {
+        if bytes > ONE {
+            return Err(format!("{bytes} bytes are too many"));
         }
-        gone
+        let used = |h: &Held| h.bytes;
+        let mut over = (self.held.values().map(used).sum::<u64>() + bytes).saturating_sub(MOST);
+        let mut away: Vec<_> = (self.held.iter()).filter(|(_, h)| h.away > 0.).collect();
+        away.sort_by(|a, b| b.1.away.total_cmp(&a.1.away));
+        let mut gone = vec![];
+        for (oldest, h) in away {
+            if over == 0 {
+                break;
+            }
+            over = over.saturating_sub(h.bytes);
+            gone.push(oldest.clone());
+        }
+        // One that shows stays.
+        if over > 0 {
+            return Err("no room beside those that show".into());
+        }
+        self.held.retain(|n, _| !gone.contains(n));
+        self.wanted.retain(|n| n != name);
+        let (away, most) = (0., 0.);
+        self.held.insert(name.into(), Held { bytes, away, most });
+        Ok(gone)
     }
 
     /// `near` has each finer pack with a unit near, and how large that shows. Returns the packs to let go of.
@@ -177,6 +188,9 @@ impl Board {
         density: f32,
         sees: &impl Fn([f32; 3], f32) -> bool,
     ) {
+        if self.close_units.offered.is_empty() && self.close_units.held.is_empty() {
+            return self.close_units.look_away();
+        }
         let size = scale(view, density);
         let (mut near, mut shown) = (BTreeMap::new(), BTreeMap::new());
         let zoomed = self.close_ups && view.zoom >= ZOOM;
@@ -208,11 +222,29 @@ impl Board {
         }
     }
 
-    /// A finer pack has come, and takes so many bytes of graphics memory.
-    pub(super) fn hold_close(&mut self, d: &Device, name: &str, bytes: u64) {
-        for name in self.close_units.hold(name, bytes) {
+    /// A finer pack has come. One that is no longer asked for, since the view or the seat has changed or it is already here, is dropped.
+    pub(super) fn install_close(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        name: &str,
+        pack: Pack,
+        pictures: Pictures,
+    ) -> Result<(), String> {
+        if !self.close_units.wanted.iter().any(|n| n == name) {
+            return Ok(());
+        }
+        let bytes = self.models.fits_close(name, &pack)?;
+        let gone = (self.close_units.hold(name, bytes)).map_err(|e| format!("{name}: {e}"))?;
+        for name in gone {
             self.models.let_go(d, &name);
         }
+        let done = self.models.install_close(d, q, name, pack, pictures);
+        if done.is_err() {
+            self.close_units.held.remove(name);
+            self.close_units.wanted.push(name.into());
+        }
+        done
     }
 }
 
@@ -242,7 +274,8 @@ mod tests {
         let foot = near(&[("foot", 5.)]);
         assert!(own.step(&foot, 1., true).is_empty());
         assert_eq!(own.wanted(), ["foot"]);
-        own.hold("foot", 9);
+        own.hold("foot", 9).unwrap();
+        assert!(own.wanted().is_empty(), "at once, not in the next picture");
         own.step(&foot, 2., true);
         assert!(own.wanted().is_empty());
         let mut gone = vec![];
@@ -254,9 +287,9 @@ mod tests {
         own.step(&foot, 34., true);
         assert_eq!(own.wanted(), ["foot"]);
         // Off, all go at once. A clock that stands still counts frames.
-        own.hold("foot", 9);
+        own.hold("foot", 9).unwrap();
         assert_eq!(own.step(&near(&[]), 34., false), ["foot"]);
-        own.hold("foot", 9);
+        own.hold("foot", 9).unwrap();
         let frames = (1..).find(|_| !own.step(&near(&[]), 0., true).is_empty());
         assert!((1700..1900).contains(&frames.unwrap()));
     }
@@ -270,22 +303,30 @@ mod tests {
         // The largest on the screen come first, and no more than there is room for.
         assert_eq!(own.wanted(), ["f", "e", "d", "c"]);
         for name in ["f", "e", "d", "c"] {
-            assert!(own.hold(name, ONE).is_empty());
+            assert!(own.hold(name, ONE).unwrap().is_empty());
         }
         own.step(&near(&all), 2., true);
         assert!(own.wanted().is_empty(), "nothing takes turns");
+        // One more that comes all the same finds no room, and nothing goes for it.
+        assert!(own.hold("a", ONE).is_err());
+        assert_eq!(own.held.keys().collect::<Vec<_>>(), ["c", "d", "e", "f"]);
+        assert!(own.hold("a", ONE + 1).is_err());
         // The view moves on to the others: the first ones make room as those come.
         own.step(&near(&all[..3]), 3., true);
         assert_eq!(own.wanted(), ["b", "a"]);
-        let gone = own.hold("b", ONE);
+        let gone = own.hold("b", ONE).unwrap();
         assert!(gone.len() == 1 && gone[0] != "c", "{gone:?}");
+        assert!(own.held.values().map(|h| h.bytes).sum::<u64>() <= MOST);
+        // Another seat, which may not see them, asks for nothing before its own picture.
+        own.look_away();
+        assert!(own.wanted().is_empty() && own.shown.is_empty());
     }
 
     #[test]
     fn something_always_grows_and_never_by_leaps() {
         assert_eq!(level(grown(4.2)), None);
         let count = |large: f32| {
-            level(grown(large)).map_or(0, |(k, share)| {
+            level(grown(large)).map_or(0, |(k, [share, _])| {
                 (1 - k as i32) * i32::from(GROWN) + i32::from(share)
             })
         };
@@ -305,7 +346,7 @@ mod tests {
         own.shown.insert(1, ("foot".into(), grown(9.6)));
         own.step(&foot, 1., true);
         assert_eq!((own.level(1), own.rising()), (None, false));
-        own.hold("foot", 9);
+        own.hold("foot", 9).unwrap();
         assert_eq!((own.level(1), own.rising()), (None, true));
         let mut before = 0.;
         let mut frames = 0;
@@ -317,6 +358,6 @@ mod tests {
             before = most;
         }
         assert!((55..=62).contains(&frames), "{frames}");
-        assert_eq!(own.level(1), Some((0, GROWN)));
+        assert_eq!(own.level(1), Some((0, [GROWN; 2])));
     }
 }

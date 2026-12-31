@@ -145,8 +145,12 @@ impl Pack {
     pub fn named(name: &str, files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
         let pack = Self::read(files)?;
         let of = pack.manifest.get("poses_of").and_then(|v| v.as_str());
-        if of != super::close_units::light(name) {
+        let light = super::close_units::light(name);
+        if of != light {
             return Err("Poses of another pack".into());
+        }
+        if light.is_some() {
+            pack.grows_as_a_unit(light)?;
         }
         match pack.round {
             Some(_) if name != "works" && !name.starts_with("landmark-") => {
@@ -154,6 +158,30 @@ impl Pack {
             }
             _ => Ok(pack),
         }
+    }
+
+    /// Whether each model of a unit's finer copy can grow out of its lighter one: in two levels, each with the coarser copy below it.
+    fn grows_as_a_unit(&self, light: Option<&str>) -> Result<(), String> {
+        if self.grows_from.as_deref() != light {
+            return Err("It does not grow out of its own unit".into());
+        }
+        for (name, model) in &self.models {
+            let sound = |l: &Level| {
+                let from = &self.from[l.corners.start as usize..l.corners.end as usize];
+                let named = &self.indices[l.indices.start as usize..l.indices.end as usize];
+                let (own, below) = named.split_at(named.len() - l.under as usize);
+                // The coarser copy's corners start under an open sky of less than nothing (`grown` in models.wgsl).
+                let coarser = |&i: &u16| from[usize::from(i)].normal[3] < 0;
+                from.len() <= 1 << 16
+                    && !below.is_empty()
+                    && below.iter().all(coarser)
+                    && !own.iter().any(coarser)
+            };
+            if model.levels.len() != 2 || !model.levels.iter().all(sound) {
+                return Err(format!("{name} has no two levels that grow"));
+            }
+        }
+        Ok(())
     }
 
     fn sized(size: [u32; 2]) -> Result<[u32; 2], String> {

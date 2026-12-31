@@ -706,6 +706,8 @@ impl Board {
             self.marks = [0.; 4];
             (self.cities, self.improvements, self.sites) = Default::default();
             (self.units, self.poses, self.growth) = Default::default();
+            // Nor may a finer pack be asked for because of whom the last seat saw.
+            self.close_units.look_away();
             self.lunged.clear();
             self.roads = vec![0; (size[0] * size[1]) as usize];
             self.fields = self.roads.clone();
@@ -1627,9 +1629,7 @@ impl Board {
             None
         };
         if close_units::light(name).is_some() {
-            let bytes = self.models.install_close(d, q, name, pack, pictures)?;
-            self.hold_close(d, name, bytes);
-            return Ok(());
+            return self.install_close(d, q, name, pack, pictures);
         }
         self.models.install(d, q, name, pack, pictures)?;
         if name == towns::WORKS {
@@ -1951,6 +1951,7 @@ impl Board {
     pub fn look_away(&mut self) {
         self.settling.look_away();
         self.lunged.clear();
+        self.close_units.look_away();
     }
 
     /// Whether the last frame left ground to paint, or land that still comes out of the fog, so that another should follow though nothing moves.
@@ -2643,7 +2644,7 @@ impl Board {
                        stand: Stand,
                        fine: [f32; 2],
                        wide: f32,
-                       close: Option<((usize, &pack::Level), i16)>| {
+                       close: Option<((usize, &pack::Level), [i16; 2])>| {
             let middle = [
                 stand.at[0],
                 stand.at[1],
@@ -2655,8 +2656,7 @@ impl Board {
             let level = copy(pixels, fine);
             let visible = sees(middle, radius);
             if visible {
-                if let Some(((pack, level), grown)) = close {
-                    let grow = [grown, 0];
+                if let Some(((pack, level), grow)) = close {
                     eye[0].add(pack, level, Stand { grow, ..stand });
                 } else {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);

@@ -56,6 +56,7 @@ struct Stand {
     // How a boat tips on the swell (`afloat::ride`), an aircraft banks (`flight::Air`) or a piece leans (`leant`). On a town of tall
     // buildings, its windows (`windows::Windows::of`).
     // Then how far it has grown out of its coarser copy, 1 for all the way, and how far a copy below that grows has sunk.
+    // On what bends, how much of all its finer detail shows (`CLEAR`).
     @location(12) tip: vec4f,
 }
 // Where a corner of a finer copy starts, on its coarser one. Both as `Corner` has them, not unpacked, since a device need take no more
@@ -230,7 +231,8 @@ fn growth(late: f32, s: Stand) -> vec2f {
 struct Grown { c: Corner, uv: vec2f, p: vec3f, n: vec3f, share: vec2f, back: f32 }
 // Of the two copies, one hides behind the other: first the finer, at the end the coarser. Neither lies all under the other, with its
 // thin parts, its dips and its bent limbs, so the one that hides goes back from the eye, each place along its own line of sight. That
-// moves nothing on the screen.
+// moves nothing on the screen. At every moment one of the two stays where it is: with both of them behind their places, the back of a
+// shield or the inside of a body would come out in front.
 const HIDES: f32 = 1.5;
 
 fn grown(c: Corner, f: From, s: Stand) -> Grown {
@@ -238,7 +240,7 @@ fn grown(c: Corner, f: From, s: Stand) -> Grown {
     let extra = unpack4x8unorm(f.look.z);
     let share = growth(extra.w,s);
     // The coarser copy's corners start under an open sky of less than nothing.
-    let back = HIDES*select(1.-share.x,share.x,n.w < 0.);
+    let back = HIDES*max(2.*select(1.-share.x,share.x,n.w < 0.)-1.,0.);
     var g = Grown(c,unpack2x16unorm(f.look.y),bitcast<vec3f>(f.p),n.xyz,share,back);
     g.c.n.w = mix(abs(n.w),c.n.w,g.share.y);
     g.c.extra = vec4(mix(extra.xyz,c.extra.xyz,g.share.y),c.extra.w);
@@ -313,8 +315,12 @@ fn leant(p: vec3f, s: Stand) -> vec3f {
 }
 fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+s.at.w*leant(turned(p,s.turn),s); }
 fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid { return ridden_at(vec4(c.p,1.)*m,vec4(c.n.xyz,0.)*m,c,s); }
+// A unit's shadow is its lighter copy's, and much of a finer surface lies a little below the lighter one. So as it grows it takes its light
+// from a little nearer to the sun, or it would lie in its own shadow there.
+const CLEAR: f32 = 1.;
 fn ridden_at(p: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(p,s),n,c,s);
+    v.packed.x |= pack4x8unorm(vec4(0.,0.,0.,s.tip.w));
     v.n = vec4(tipped(v.n.xyz,s.tip.xy),v.n.w);
     // A lost machine is black (`lean::char`): in patches, and its stone and its ring only a little.
     let way = u32(s.tint.z*255.+.5);
@@ -485,7 +491,8 @@ fn coloured(v: Solid) -> vec4f { return coloured_by(v,textureSample(paint,repeat
     return coloured_by(v,mix(textureSample(coarser,repeated,v.uv.zw),textureSample(paint,repeated,v.uv.xy),v.p.w));
 }
 fn coloured_by(v: Solid, own: vec4f) -> vec4f {
-    let owner = unpack4x8unorm(v.packed.x).rgb;
+    let whose = unpack4x8unorm(v.packed.x);
+    let owner = whose.rgb;
     let raw_tint = unpack4x8unorm(v.packed.y);
     let tint = vec4(raw_tint.rgb*v.foot.w,raw_tint.w);
     let fires = v.packed.z;
@@ -521,7 +528,7 @@ fn coloured_by(v: Solid, own: vec4f) -> vec4f {
         c = mix(c,land.rgb*land.rgb,through);
         n = normalize(mix(n,vec3(0.,0.,1.),through));
     }
-    let shade = lit(c,n,v.p.xyz,v.clip.xy,mix(.86,.32,v.extra.y),mix(.03,.05,v.extra.y),max(v.n.w,0.));
+    let shade = lit(c,n,v.p.xyz+board.sun*(CLEAR*whose.w),v.clip.xy,mix(.86,.32,v.extra.y),mix(.03,.05,v.extra.y),max(v.n.w,0.));
     // A wood hides the marks on its ground, so its crowns take them, each where the eye would find it below.
     let mark = marks_at(mix(v.p.xy,board.eye.xy,(v.p.z-foot.z)/(v.p.z-board.eye.z)))*f32(fires == TREE);
     // The fog's edge takes trees and props too, or a wood seen from above would end in the outline of its hexes. Seen from the side

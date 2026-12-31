@@ -45,7 +45,7 @@ pub struct Stand {
     /// instead (`windows::Windows::of`).
     pub tip: [i16; 2],
     /// How far it has grown out of its coarser copy (`growing` in models.wgsl), [`GROWN`] for all the way. Then, for a coarser copy that stands
-    /// below one that grows, how far it has sunk into itself and into the ground.
+    /// below one that grows, how far it has sunk into itself and into the ground. On a unit, how much of its finer copy has grown at all.
     pub grow: [i16; 2],
 }
 
@@ -803,18 +803,11 @@ impl Models {
         Ok((Some(from), Some(out)))
     }
 
-    /// Take in the finer copy of a unit whose own pack is here, and say how many bytes of graphics memory it takes.
-    pub fn install_close(
-        &mut self,
-        d: &Device,
-        q: &Queue,
-        name: &str,
-        mut pack: Pack,
-        pictures: Pictures,
-    ) -> Result<u64, String> {
+    /// Whether this can be the finer copy of a unit whose own pack is here, and how many bytes of graphics memory it will take.
+    pub fn fits_close(&self, name: &str, pack: &Pack) -> Result<u64, String> {
         let (own, bend) = close_units::light(name)
             .and_then(|own| self.find(own))
-            .zip(pack.bend.as_mut())
+            .zip(pack.bend.as_ref())
             .ok_or_else(|| format!("{name}: no unit to bend with"))?;
         let own = own.1;
         let same = |(name, fine): (&String, &Model)| {
@@ -832,11 +825,36 @@ impl Models {
                 "{name}: a finer copy of an enlarged unit has no stone yet"
             ));
         }
+        // The paint of a track runs by a length on its own sheet.
+        if own.gait.as_ref().is_some_and(|g| !g.tracks.is_empty()) {
+            return Err(format!("{name}: a finer track has no way to run yet"));
+        }
+        // As `buffer` and `sheet` make them, the corners and what they hang on twice, for where they start.
+        let [corners, holds, order] = [
+            size_of_val(&pack.corners[..]),
+            size_of_val(&bend.holds[..]),
+            size_of_val(&pack.indices[..]),
+        ]
+        .map(|n| n.next_multiple_of(4).max(4) as u64);
+        let [w, h] = pack.size.map(u64::from);
+        Ok(order + 2 * (corners + holds) + w * h * 16 / 3)
+    }
+
+    /// Take in the finer copy of a unit that `fits_close`.
+    pub fn install_close(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        name: &str,
+        mut pack: Pack,
+        pictures: Pictures,
+    ) -> Result<(), String> {
+        let (own, bend) = close_units::light(name)
+            .and_then(|own| self.find(own))
+            .zip(pack.bend.as_mut())
+            .ok_or_else(|| format!("{name}: no unit to bend with"))?;
+        let own = own.1;
         if let Some(gait) = &own.gait {
-            // The paint of a track runs by a length on its own sheet.
-            if !gait.tracks.is_empty() {
-                return Err(format!("{name}: a finer track has no way to run yet"));
-            }
             for holds in [&mut bend.holds, &mut pack.from_holds] {
                 gait.hang(holds).map_err(|e| format!("{name}: {e}"))?;
             }
@@ -847,11 +865,6 @@ impl Models {
         let corners = make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX);
         let order = make(bytemuck::cast_slice(&pack.indices), BufferUsages::INDEX);
         let holds = make(bytemuck::cast_slice(&bend.holds), BufferUsages::VERTEX);
-        let [w, h] = pack.size.map(u64::from);
-        let bytes = order.size() + 2 * (corners.size() + holds.size()) + w * h * 16 / 3;
-        if bytes > close_units::ONE {
-            return Err(format!("{name}: {bytes} bytes are too many"));
-        }
         let paint = self.sheet(d, q, name, pack.size, pictures)?;
         let sheet = paint.create_view(&Default::default());
         let (from, out) = self.start(d, name, &pack, &sheet, &poses)?;
@@ -896,7 +909,7 @@ impl Models {
         self.ensure_pipe(d, WAYS + loaded.way(), false);
         self.ensure_fading(d, true);
         self.put(name, loaded);
-        Ok(bytes)
+        Ok(())
     }
 
     /// The finer copy of a unit's model at this level, if it is here.

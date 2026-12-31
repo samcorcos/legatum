@@ -644,6 +644,7 @@ it('asks again for the finer models of a unit that the renderer has let go of, a
   drawn();
   expect(asked).toEqual([]);
   boot.map.packs_close.mockReturnValue([close]);
+  // As the renderer does, at once and not in its next picture (`nothing_is_asked_for_twice_nor_for_the_seat_before` in close_units.rs).
   boot.map.install_pack.mockImplementation(() => { boot.map.packs_close.mockReturnValue([]); });
   drawn();
   // It failed, and the map goes on without it.
