@@ -41,10 +41,12 @@ import { clearRetire } from '../goalActions';
 import { isTopRank } from '../rankInsignia';
 import { RankMark } from './RankMark';
 
-/** The Disband tooltip: the Gold a turn the engine says this unit's upkeep frees. */
+/** Disbanding never denies an enemy the kill (core `units::leave_disbanded`). */
+const DISBAND_RULE = 'Disband this unit after this turn’s fighting.';
+/** The Disband tooltip: when it leaves, and the Gold a turn the engine says this unit's upkeep frees. */
 export function disbandTip(saves: number | undefined): string {
-  if (saves === undefined) return 'Remove this unit permanently.';
-  return saves > 0 ? `Remove this unit permanently. Saves ${saves} Gold a turn.` : 'Remove this unit permanently. It costs no upkeep.';
+  if (saves === undefined) return DISBAND_RULE;
+  return saves > 0 ? `${DISBAND_RULE} Saves ${saves} Gold a turn.` : `${DISBAND_RULE} It costs no upkeep.`;
 }
 
 

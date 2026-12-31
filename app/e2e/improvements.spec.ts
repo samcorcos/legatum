@@ -62,9 +62,11 @@ for (const size of SIZES) {
       await expect(group).not.toContainText('Mine, Iron');
       await expect(group).toContainText('6 tiles to improve');
       const wheat = rows.filter({ hasText: /Farm, Wheat\s*1\stile\s/ });
-      await wheat.locator('.production-more > summary').click();
-      await expect(wheat.locator('.production-more-text')).toContainText(/\+2 Food when built · Later: Irrigated Farm with Crop Rotation, \+1 Food/);
-      await wheat.locator('.production-more > summary').click();
+      await wheat.locator('.tip-info').click();
+      const details = page.locator('.tip-bubble:not([hidden])');
+      await expect(details).toContainText(/\+2 Food when built · Later: Irrigated Farm with Crop Rotation, \+1 Food/);
+      await wheat.locator('.tip-info').click();
+      await expect(details).toHaveCount(0);
       await expect(group).not.toContainText(/\(\d+, ?\d+\)/);
       await group.scrollIntoViewIfNeeded();
       await frame(page, 1.0);

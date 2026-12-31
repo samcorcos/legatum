@@ -114,9 +114,8 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await page.waitForTimeout(600);
     await shot(page, size, '10-office-build-card-hover');
     await parkMouse(page);
-    await card.getByText('More', { exact: false }).first().click();
-    await page.waitForTimeout(300);
-    await parkMouse(page);
-    await shot(page, size, '11-office-build-card-more');
+    await card.locator('.tip-info').click();
+    await expect(page.locator('.tip-bubble:not([hidden])')).toBeVisible();
+    await shot(page, size, '11-office-build-card-details');
   });
 });
