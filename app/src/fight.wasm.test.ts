@@ -65,9 +65,9 @@ describe('combat forecasts against the engine', () => {
         // Ranged fire kills one of two people, but never the last one (#4380).
         expect((a.shares ?? []).filter((x) => x.population).map((x) => x.unit)).toEqual(outcome === 'captured' ? [shots[1].unit] : []);
         if (outcome === 'held') {
-          expect(assaultText(model, view, homecoming(target, unit, ranged)).capture).toContain('is not captured this turn');
+          expect(assaultText(model, view, homecoming(target, unit, ranged))?.capture).toContain('is not captured this turn');
         } else if (melee) {
-          expect(assaultText(model, view, homecoming(target, unit, ranged)).capture).toBe(`${city.name} is captured this turn.`);
+          expect(assaultText(model, view, homecoming(target, unit, ranged))?.capture).toBe(`${city.name} is captured this turn.`);
         } else {
           expect(a.can_capture).toBe(false);
           expect(model.headline.title).not.toMatch(/^Destroys/);
