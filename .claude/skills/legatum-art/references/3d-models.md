@@ -1,6 +1,6 @@
 # Building 3D models (user, 2026-12-23)
 
-Four rules for models made for the 3D map (`docs/design/decisions/2026-12/21-optional-3d-map.md`): farms and landscape (#2817), units (#2818), and cities when that work resumes. The painted 2D map is the reference and the floor. Adapted from a public Blender guide (x.com/semichenkko/status/2125607927939551327) and checked against what the study found.
+Four rules for models made for the 3D map (`docs/design/decisions/2026-12/21-optional-3d-map.md`): farms and landscape (#2817), units (#2818), and cities when that work resumes. The painted 2D map is the reference and the floor for likeness, colours and kit; 3D unit size and resting pose come from `SKILL.md`, and facing from `docs/design/decisions/2026-12/31-3d-units-face-their-enemies.md`. Adapted from a public Blender guide (x.com/semichenkko/status/2125607927939551327) and checked against what the study found.
 
 ## 1. Measure the reference before modelling
 
@@ -20,7 +20,7 @@ Set the targets before the first render, then compare each render with the paint
 
 | Check | Pass |
 | --- | --- |
-| Width and height on screen, 1.25x and 2.4x | within 10% of the painting, unless the brief gives another size and why |
+| Width and height on screen, 1.25x and 2.4x | within 10% of the painting, or of the target size the brief sets under the 3D rules in `SKILL.md` |
 | Counts from the parts list | match the list |
 | Light and dark contrast inside the piece's outline | at least 0.8 of the painting's |
 | Gaps between a part and the part it attaches to | none |

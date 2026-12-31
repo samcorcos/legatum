@@ -13,6 +13,7 @@ import type { PlayerView, TeamId, WarCall } from '../types';
 import { Icon } from '../ui/bits';
 import { Terms } from '../ui/DiplomacyPanel';
 import { keepNameTogether } from '../ui/nameWrap';
+import { UnitsInside, unitsInside } from '../ui/UnitsInside';
 import { armyRows, warFacts, warPlateTerms } from '../warPlate';
 import { plannedView, replyAction, ReplyActs, sentence } from './offer';
 import { Act, Answer, ArmyStat } from './parts';
@@ -34,6 +35,7 @@ export function CallTable({ view, call, close }: { view: PlayerView; call: WarCa
   const planned = withLocalDiplomacy(view, humans, orders, errors);
   const join = replyAction(view, call.id, true), decline = replyAction(view, call.id, false);
   const { ended, line } = callOutlook(call, view, planned, false);
+  const inside = unitsInside(view, join).length > 0;
   const ally = withThe(empireTitle(view, call.ally));
   return <Table view={view} team={call.ally} label={callHeadline(call, view)} testId="peace-talks" tone="war" onClose={close}
     title={callHeadline(call, view)} titleId="answer-headline" facts={<span className="nt-fact">Call to arms</span>}
@@ -45,7 +47,8 @@ export function CallTable({ view, call, close }: { view: PlayerView; call: WarCa
       </Happens>
       <section className="nt-foot" aria-label="Your answer">
         <Answer head={line ?? `${upperFirst(ally)} declared this war.`}>Answer by turn {call.respond_by}. If you don’t answer, you decline.</Answer>
-        {join?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">Can’t join now: {sentence(join.blocked_reason)}</p>}
+        {join?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">{inside ? '' : 'Can’t join now: '}{sentence(join.blocked_reason)}</p>}
+        {!ended && <UnitsInside view={view} action={join} />}
         <ReplyActs key={call.id} accept={ended ? undefined : join} decline={decline} acceptLabel={`Join ${possessiveName(ally)} war`} primary={!line}
           onAnswer={(a) => { close(); respondToCall(call, a, plannedView(view)); }} onLater={close} />
       </section>
@@ -74,25 +77,26 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   }, [onClose]);
   const unmet = unmetTeam(view, team), them = tableName(view, team);
   const lead = unmet ? undefined : empireMembers(view, team)[0];
-  const ok = !!action && !action.blocked_reason;
+  const inside = unitsInside(view, action).length > 0;
+  const ok = !!action && (!action.blocked_reason || inside);
   return <Table view={view} team={team} label={`Declare War on ${them}?`} testId="war-takeover" tone="war" onClose={onClose}
     title={<>Declare War on {keepNameTogether(them)}?</>} facts={warFacts(view, team).map((f) => <span key={f} className="nt-fact">{f}</span>)}
     us={<ArmyStat view={view} team={view.team} />} them={<ArmyStat view={view} team={team} />}>
     <div className="nt-deal">
-      <Happens title="What happens">
+      {inside ? <Happens title="Not yet"><p className="nt-blocked">{sentence(action!.blocked_reason!)}</p><UnitsInside view={view} action={action} /></Happens> : <Happens title="What happens">
         {launch && <p className="nt-bad" data-testid="war-coalition-launch"><Icon name="ui-alert" size={14} />{launch}</p>}
         {lines.map((line) => <p key={line}>{line}</p>)}
         {terms.offers.map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <b className="nt-cost">{l.cost}</b>.</> : '.'}</p>)}
         {terms.offersWaiver && <p data-testid="war-alliance-waiver">{terms.offersWaiver}</p>}
         {terms.pledge && <p data-testid="war-coalition-pledge">{terms.pledge}</p>}
         {armyTeams.length > 0 && <Muster view={view} team={team} extras={armyTeams} />}
-      </Happens>
+      </Happens>}
       <section className="nt-foot" aria-label="Your answer">
         {lead && <Answer head={<q>{WAR_REPLY[lead.faction]}</q>} />}
-        {action?.blocked_reason && <p className="nt-blocked">{action.blocked_reason}</p>}
+        {action?.blocked_reason && !inside && <p className="nt-blocked">{action.blocked_reason}</p>}
         {!action && <p className="nt-blocked">War is unavailable now.</p>}
         <div className="nt-acts">
-          {ok && <Act primary onClick={onConfirm}>{confirmLabel}</Act>}
+          {ok && <Act primary={!inside} disabled={inside} onClick={onConfirm}>{confirmLabel}</Act>}
           <Act ref={keep} onClick={onClose}>Keep the Peace</Act>
         </div>
       </section>

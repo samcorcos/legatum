@@ -305,6 +305,7 @@ function war({ view: v }: AskContext): Answer {
   const foes = v.standings.filter((s) => s.team !== v.team && v.players.some((p) => p.team === s.team && atWar(v, p.id))).map((s) => empireTitle(v, s.team));
   return {
     text: ['Open an empire in Diplomacy and choose Declare War. Attacking an empire you are at Peace with also asks you first. For 10 turns after a Peace deal, you can’t.',
+      'You can’t declare War on an empire while you have units in its territory. Move them out first.',
       foes.length ? `You are at War with ${list(foes)}.` : 'You are not at War with any empire.'],
     show: { label: 'Show me Diplomacy', go: (s) => s.set({ diplomacyOpen: true, diplomacyTab: 'inbox', diplomacyTeam: null }) },
     next: ['siege', 'capture', 'defend'],

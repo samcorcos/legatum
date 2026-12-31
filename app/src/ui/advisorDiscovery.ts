@@ -112,7 +112,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length === 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
-        `${pact.conquest != null ? coalitionLine(v, rival) : `${people} are pulling ahead.`} Joining is free; members declare War on them together once their army points near them match theirs.`,
+        `${pact.conquest != null ? coalitionLine(v, rival) : `${people} are pulling ahead.`} Joining is free. Members who can declare War do so together when the coalition’s nearby army points match theirs.`,
         [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
     }
   }

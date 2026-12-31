@@ -1523,7 +1523,28 @@ impl ScriptedBrain {
         self.plan_staged_with_allocation(view, trace).0
     }
 
+    /// Every brain's plan passes here, Hard's search wrapper included, so this is where a War
+    /// waits for our own units to leave the enemy's land (`leave_first`).
     fn plan_staged_with_allocation(
+        &mut self,
+        view: &PlayerView,
+        trace: &mut OrderTrace,
+    ) -> (Vec<Order>, crate::OperationAllocation) {
+        let open = crate::leave_first::as_if_outside(std::borrow::Cow::Borrowed(view));
+        let (mut orders, allocation) = self.plan_wars_open(&open, trace);
+        let before = trace.before(&orders);
+        let plan = self.campaigns.plan.active.as_ref().map(|p| &p.kind);
+        crate::leave_first::leave_first(view, plan, &mut orders);
+        trace.stage(
+            "leave-first",
+            "War waits until our units have left the enemy's land",
+            before,
+            &orders,
+        );
+        (orders, allocation)
+    }
+
+    fn plan_wars_open(
         &mut self,
         view: &PlayerView,
         trace: &mut OrderTrace,
