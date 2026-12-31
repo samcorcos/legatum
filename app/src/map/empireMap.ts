@@ -5,7 +5,8 @@ import { hexToPixel, pixelToHex, tileIndex } from '../hex';
 import { factionName } from '../data';
 import type { CityView, Faction, Hex, PlayerView, UnitView } from '../types';
 import { at as stageAt, STAGES, stage } from './empireStages';
-import { CORNERS, HEX_SIZE, neighborIndex } from './grid';
+import { centerX, centerY, CORNERS, HEX_SIZE, neighborIndex } from './grid';
+import { turned } from './empire';
 import { drawBadgePulse, factionsOnMap, MARK_ICON, type draw, type RenderInput } from './render';
 import { selectionBreath } from './selectionMark';
 import { drawSiegeSealRing } from './siegeMark';
@@ -34,17 +35,17 @@ interface Group { lead: UnitView; x: number; y: number; ids: number[] }
 /** Units of one empire this close to another, across and down, in px, stand under its standard. */
 const NEAR_X = 30, NEAR_Y = 27;
 interface Plan { factions: ReadonlyMap<number, Faction>; groups: Map<number, Group>; towns: Map<string, number>; named: Set<number>; empires: Named[] }
-const plans = new WeakMap<PlayerView, { zoom: number; plan: Plan }>();
+const plans = new WeakMap<PlayerView, { zoom: number; turn: number; plan: Plan }>();
 
-/** What does not change while the view moves, so that no name comes or goes under way: which cities have room for a name at the zoom `far`, and where each empire's own name lies. */
-function planOf(view: PlayerView, far: number): Plan {
+/** What does not change while the view moves, so that no name comes or goes under way: which cities have room for a name at the zoom `far`, and where each empire's own name lies on a map turned by `turn`. */
+function planOf(view: PlayerView, far: number, turn: number): Plan {
   const known = plans.get(view);
-  if (known?.zoom === far) return known.plan;
+  if (known?.zoom === far && known.turn === turn) return known.plan;
   const factions = factionsOnMap(view), groups: Plan['groups'] = new Map(), key = (h: Hex) => `${h.q},${h.r}`, towns = new Map(view.cities.map((c) => [key(c.pos), discRadius(c, c.owner === view.me)]));
   const at = new Map<string, UnitView[]>();
   for (const u of view.units) { const k = key(u.pos); const list = at.get(k); if (list) list.push(u); else at.set(k, [u]); }
   // The same places as at the zoom `far`, looking straight down.
-  const taken: { x: number; y: number; w: number; h: number }[] = [], place = (h: Hex) => { const p = hexToPixel(h, HEX_SIZE); return { x: p.x * far, y: p.y * far }; };
+  const taken: { x: number; y: number; w: number; h: number }[] = [], place = (h: Hex) => { const p = turned(hexToPixel(h, HEX_SIZE), turn); return { x: p.x * far, y: p.y * far }; };
   for (const c of view.cities) { const p = place(c.pos), r = discRadius(c, c.owner === view.me); taken.push({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }); }
   const spread: { u: UnitView; x: number; y: number; dx: number; dy: number; kind: string }[] = [];
   for (const [hex, list] of at) {
@@ -90,36 +91,40 @@ function planOf(view: PlayerView, far: number): Plan {
     const p = view.players.find((x) => x.id === owner), faction = factions.get(owner);
     if (!p || !faction || p.unmet || land.length < 5) continue;
     const text = (owner === view.me ? 'You' : factionName(faction)).toUpperCase();
-    const spots = land.map((i) => ({ x: (i % view.width + 0.5 * (Math.floor(i / view.width) & 1)) * wide, y: Math.floor(i / view.width) * HEX_SIZE * 1.5 * far }));
+    const spots = land.map((i) => { const p = turned({ x: centerX(i, view.width), y: centerY(i, view.width) }, turn); return { x: p.x * far, y: p.y * far }; });
     const mid = { x: spots.reduce((sum, s) => sum + s.x, 0) / spots.length, y: spots.reduce((sum, s) => sum + s.y, 0) / spots.length };
-    const own = (x: number, y: number) => { const i = tileIndex(pixelToHex(x / far, y / far, HEX_SIZE), view.width, view.height); return i >= 0 && owners[i] === owner; };
-    // As large as fits on its own land, clear of the cities, their names and the units. Where nothing does, small, over as little as can be.
-    let found = null as (Point & { px: number; cost: number }) | null;
-    for (const px of [30, 26, 23, 20, 17, 15, 13, 11, 0]) {
-      const last = !px, size = px || 12, w = text.length * size * (WIDE + gap(size)), high = size * 0.8, steps = Math.ceil(w / (wide * 0.5));
-      for (const s of spots) for (const dy of [-0.5, 0, 0.5]) {
-        const y = s.y + dy * HEX_SIZE * far, x = s.x;
-        let out = 0;
-        for (let i = 0; i <= steps; i++) if (!own(x - w / 2 + w * i / steps, y)) out++;
-        if (out > (last ? steps * 0.4 : 0)) continue;
+    const own = (x: number, y: number) => { const p = turned({ x: x / far, y: y / far }, -turn), i = tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height); return i >= 0 && owners[i] === owner; };
+    // As large as fits on its own land, clear of the cities, their names and the units. Where nothing does it is left out: the card of a hex and the side panel name it too.
+    let found = null as (Point & { cost: number }) | null;
+    for (const px of [30, 26, 23, 20, 17, 15, 13, 11]) {
+      const w = text.length * px * (WIDE + gap(px)), high = px * 0.8, steps = Math.ceil(w / (wide * 0.5));
+      for (const s of spots) for (const dy of [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75]) for (const dx of [0, wide / 2]) {
+        const y = s.y + dy * HEX_SIZE * far, x = s.x + dx, cost = Math.hypot(x - mid.x, y - mid.y);
+        if (found && cost >= found.cost) continue;
+        let out = false;
+        for (let i = 0; i <= steps && !out; i++) out = !own(x - w / 2 + w * i / steps, y);
+        if (out) continue;
         const box = { x: x - w / 2 - 3, y: y - high / 2 - 2, w: w + 6, h: high + 4 };
-        const over = taken.filter((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y).length
-          + marks.filter((m) => Math.abs(m.x - x) < w / 2 + 10 && Math.abs(m.y - y) < high / 2 + 12).length;
-        if (over && !last) continue;
-        const cost = Math.hypot(x - mid.x, y - mid.y) + (over + out) * 60;
-        if (!found || cost < found.cost) found = { x, y, px: size, cost };
+        if (taken.some((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y)) continue;
+        if (marks.some((m) => Math.abs(m.x - x) < w / 2 + 10 && Math.abs(m.y - y) < high / 2 + 12)) continue;
+        found = { x, y, cost };
       }
-      if (found) break;
+      if (!found) continue;
+      empires.push({ text, owner, ...turned({ x: found.x / far, y: found.y / far }, -turn), px });
+      break;
     }
-    if (found) empires.push({ text, owner, x: found.x / far, y: found.y / far, px: found.px });
   }
   const plan = { factions, groups, towns, named, empires };
-  plans.set(view, { zoom: far, plan });
+  plans.set(view, { zoom: far, turn, plan });
   return plan;
 }
 
 /** Works that out ahead of the zoom, so that its first frame does not wait for it. */
-export const planAhead = (view: PlayerView, far: number) => { planOf(view, far); };
+export const planAhead = (view: PlayerView, far: number, turn: number) => { planOf(view, far, turn); };
+/** The heading of the last frame. While the map turns, the names and groups stay as they were, and fall into place once it stops. */
+let heading = 0, waits = false;
+/** Whether they still have to, so that one more frame is needed. */
+export const planWaits = () => waits;
 
 /** An empire's name in wide capitals across its land, as an atlas sets a country's. It grows with the land. */
 function drawEmpireName(ctx: CanvasRenderingContext2D, name: Named, p: Point, grown: number, alpha: number) {
@@ -146,7 +151,10 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   if (e <= 0) return [];
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const plan = planOf(view, far), { factions } = plan;
+  const { turn } = cam.table!, known = plans.get(view);
+  waits = !!known && turn !== heading && known.turn !== turn;
+  heading = turn;
+  const plan = waits ? known!.plan : planOf(view, far, turn), { factions } = plan;
   const on = (p: Point) => worldToScreen(cam, w, h, p.x, p.y);
   const spot = (hex: Hex) => on(hexToPixel(hex, HEX_SIZE));
   const off = (p: Point, room: number) => p.x < -room || p.x > w + room || p.y < -room || p.y > h + room;
@@ -169,7 +177,7 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
   }
 
   // Units: the standard the 3D map hung over the piece comes down to the piece's own place.
-  const k = stageAt(e, 'units'), r = badgeRadius(hexPx) * mix(1, 0.88, k), hits: Drawn['unitHits'] = [], edged = inp.edgeUnits;
+  const k = stageAt(e, 'units'), r = Math.round(badgeRadius(hexPx) * mix(1, 0.88, k) * 2) / 2, hits: Drawn['unitHits'] = [], edged = inp.edgeUnits;
   const veil = (id: number) => edged?.get(id)?.veil ?? 0;
   const units = [...view.units.filter((u) => !edged?.has(u.id)), ...[...edged?.values() ?? []].filter((x) => x.veil < 1 && x.lit).map((x) => x.unit)];
   const chosen = (u: UnitView) => u.id === inp.selectedUnit;

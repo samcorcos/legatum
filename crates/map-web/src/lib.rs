@@ -467,6 +467,53 @@ mod wasm {
             self.board.painting()
         }
 
+        /// A page of marks that comes in parts (`tablePage.ts`), while another one shows.
+        pub fn begin_page(&mut self, w: u32, h: u32) -> Result<(), JsValue> {
+            (self.board.begin_page(&self.device, [w, h])).map_err(JsValue::from_str)
+        }
+
+        pub fn page_part(
+            &mut self,
+            canvas: web_sys::HtmlCanvasElement,
+            x: u32,
+            y: u32,
+        ) -> Result<(), JsValue> {
+            let (source, size) = picture(canvas);
+            let copy = |to: wgpu::TexelCopyTextureInfo| {
+                let to = to.to_tagged(wgpu::PredefinedColorSpace::Srgb, true);
+                self.queue.copy_external_image_to_texture(&source, to, size);
+            };
+            self.board
+                .page_part([x, y], [size.width, size.height], copy)
+                .map_err(JsValue::from_str)
+        }
+
+        pub fn finish_page(
+            &mut self,
+            slot: usize,
+            left: f32,
+            top: f32,
+            width: f32,
+            height: f32,
+        ) -> Result<(), JsValue> {
+            self.board
+                .finish_page(
+                    &self.device,
+                    &self.queue,
+                    slot,
+                    [left, top, width, height],
+                )
+                .map_err(JsValue::from_str)
+        }
+
+        pub fn keep_page(&mut self, slot: usize) {
+            self.board.keep_page(slot);
+        }
+
+        pub fn show_page(&mut self, slot: usize) {
+            self.board.show_page(slot);
+        }
+
         /// Whether dust rises round something just built, so that the next frame should follow at once.
         pub fn rising(&self) -> bool {
             self.board.rising()

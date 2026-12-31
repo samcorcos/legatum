@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kept, nearZoom, PANEL_W, risen, shareAt, STAGES } from './empire';
+import { farZoom, kept, knownLand, nearZoom, PANEL_W, risen, shareAt, STAGES, turned } from './empire';
 import { at, boardStages } from './empireStages';
 import { SETTLE_RATE, Zooming } from './tableMotion';
 import type { PlayerView } from '../types';
@@ -35,7 +35,7 @@ describe('the way from the 3D map to the Empire map', () => {
   });
 
   it('brings the land to the open map only on the way out, evenly, and ends where it all shows', () => {
-    const home = { x: 1000, y: 800 }, off = { x: 3000, y: 800 }, from = { e: 0.2, x: 2000, y: 0 };
+    const home = { x: 1000, y: 800 }, off = { x: 3000, y: 800 }, from = 0.2;
     expect(kept(off, home, view, size, 0.2, from)).toBe(off);
     expect(kept(off, home, view, size, 0.1, from)).toBe(off);
     let last = off.x, most = 0;
@@ -70,5 +70,20 @@ describe('the way from the 3D map to the Empire map', () => {
     }
     expect(zoom).toBe(FAR);
     expect(frames).toBeLessThan(120);
+  });
+
+  it('fits the known land however the map is turned', () => {
+    // A long strip: turned a quarter, its length must fit the height of the window.
+    const strip = { ...view, tiles: view.tiles.map((_, i) => ({ explored: Math.floor(i / 40) >= 12 && Math.floor(i / 40) < 18 })), finished: false } as unknown as PlayerView;
+    const north = farZoom(strip, size), east = farZoom(strip, size, 90), land = knownLand(strip), across = knownLand(strip, 90);
+    expect(east).toBeLessThan(north);
+    expect(across.w).toBeCloseTo(land.h);
+    expect(across.h).toBeCloseTo(land.w);
+    for (const turn of [0, 35, 90, 200]) {
+      const l = knownLand(strip, turn), far = farZoom(strip, size, turn);
+      expect([l.w * far <= size.w - PANEL_W, l.h * far <= size.h]).toEqual([true, true]);
+      expect(l.x).toBeCloseTo(land.x, -2);
+      expect(turned(turned({ x: 3, y: 4 }, turn), -turn).x).toBeCloseTo(3);
+    }
   });
 });

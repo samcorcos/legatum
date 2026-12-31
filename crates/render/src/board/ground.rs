@@ -54,6 +54,8 @@ pub struct Ground {
     marks: Texture,
     /// Where the marks have a line, block by block.
     lines: Texture,
+    /// The marks and lines that show are also kept elsewhere.
+    shared: bool,
     clamped: wgpu::Sampler,
     repeated: wgpu::Sampler,
     /// Rebuilt when any texture above is replaced.
@@ -282,6 +284,7 @@ impl Ground {
             sheet: sheet.make(d),
             marks: paint("page marks", [1, 1, 1], 1, plain),
             lines: paint("lines", [1, 1, 1], 1, TextureFormat::R8Unorm),
+            shared: false,
             clamped: gpu::sampler(d, AddressMode::ClampToEdge, 8),
             repeated: gpu::sampler(d, AddressMode::Repeat, 8),
             groups: None,
@@ -497,19 +500,54 @@ impl Ground {
         texel: f32,
         copy: impl FnOnce(TexelCopyTextureInfo),
     ) {
-        if [self.marks.width(), self.marks.height()] != size {
-            let marks = Picture {
-                label: "page marks",
-                size: [size[0], size[1], 1],
-                mips: size[0].max(size[1]).ilog2() + 1,
-                samples: 1,
-                format: TextureFormat::Rgba8Unorm,
-                usage: PAINT,
-            };
-            self.marks = marks.make(d);
+        // A page that is kept stays as it is.
+        if self.shared || [self.marks.width(), self.marks.height()] != size {
+            let old = std::mem::replace(&mut self.marks, Self::blank_marks(d, size));
+            // Or a browser holds on to its memory until it next tidies up.
+            if !self.shared {
+                old.destroy();
+            }
             self.groups = None;
         }
         copy(self.marks.as_image_copy());
+        self.read_marks(d, q, texel);
+    }
+
+    /// An empty page for [`Self::mark`], or for one that comes in parts.
+    pub fn blank_marks(d: &Device, size: [u32; 2]) -> Texture {
+        let marks = Picture {
+            label: "page marks",
+            size: [size[0], size[1], 1],
+            mips: size[0].max(size[1]).ilog2() + 1,
+            samples: 1,
+            format: TextureFormat::Rgba8Unorm,
+            usage: PAINT,
+        };
+        marks.make(d)
+    }
+
+    /// The marks that show and the lines found in them, to keep and to [`Self::lay_marks`] again.
+    pub fn keep_marks(&mut self) -> [Texture; 2] {
+        self.shared = true;
+        [self.marks.clone(), self.lines.clone()]
+    }
+
+    pub fn lay_marks(&mut self, [marks, lines]: [Texture; 2]) {
+        self.shared = true;
+        (self.marks, self.lines) = (marks, lines);
+        self.groups = None;
+    }
+
+    /// Take a page whose parts are all in, in place of the one that shows.
+    pub fn take_marks(&mut self, d: &Device, q: &Queue, marks: Texture, texel: f32) {
+        self.shared = true;
+        self.marks = marks;
+        self.groups = None;
+        self.read_marks(d, q, texel);
+    }
+
+    fn read_marks(&mut self, d: &Device, q: &Queue, texel: f32) {
+        let size = [self.marks.width(), self.marks.height()];
         let mut encoder = d.create_command_encoder(&Default::default());
         self.halver
             .run(d, &mut encoder, &self.halve, &self.marks, 0, None);
@@ -517,7 +555,7 @@ impl Ground {
         let last = self.marks.mip_level_count() - 1;
         let from = ((4. / texel).log2().floor().max(0.) as u32).min(last);
         let blocks = size.map(|s| ((s >> from).max(1) / 8).max(1));
-        if [self.lines.width(), self.lines.height()] != blocks {
+        if self.shared || [self.lines.width(), self.lines.height()] != blocks {
             let lines = Picture {
                 label: "lines",
                 size: [blocks[0], blocks[1], 1],
@@ -537,6 +575,7 @@ impl Ground {
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
         drop(pass);
+        self.shared = false;
         q.submit([encoder.finish()]);
     }
 

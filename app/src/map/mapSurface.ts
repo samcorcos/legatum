@@ -651,7 +651,7 @@ export async function createMapSurface(
   };
   window.addEventListener('online', back);
   document.addEventListener('visibilitychange', back);
-  const board = new Board(map), marks = new TablePage(), poser = unitPoser();
+  const board = new Board(map), marks = new TablePage(redraw), poser = unitPoser();
   let uploaded: RenderInput['view'] | undefined;
   let shores: { seat: string; tiles: RenderInput['view']['tiles']; bends: string; of: ShoreField } | undefined;
   let towns: ReadonlySet<number> = new Set();

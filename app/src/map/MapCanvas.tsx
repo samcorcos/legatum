@@ -85,7 +85,7 @@ import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, wor
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { Drifting, glidePlace, glideShare, type Pull, pulled, CROSS_MS, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
 import { empireZoomOn, farZoom, kept, nearZoom, onGo, openMiddle, risen, shareAt, shareShown, stage, STAGES, useEmpire, knownLand, zoomOnItsWay } from './empire';
-import { drawEmpire, planAhead } from './empireMap';
+import { drawEmpire, planAhead, planWaits } from './empireMap';
 import { setOneTier } from './grid';
 import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
@@ -97,7 +97,7 @@ import { clearTouch, useMapTouch, type TouchInfo } from './mapTouch';
 /** What a frame of the Empire map leaves for the marks of the 3D map. */
 const NOTHING_DRAWN: ReturnType<typeof draw> = { pending: false, labelRects: [], bannerRects: [], bannerHits: [], liftedHits: [], unitHits: [], pinHits: [], idle: false, spriteIdle: false, ring: null, ambient: [], ribbonIds: [] };
 /** How long after the player's last step of zoom the view settles on the nearer of its two maps. */
-const SETTLE_AFTER_MS = 160;
+const SETTLE_AFTER_MS = 160, WHEEL_AFTER_MS = 60;
 
 /** Whether a field the draw loop reads changed between two renders (by identity; the effects flag by value). */
 const NO_PINGS: PingMark[] = [];
@@ -246,7 +246,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // The Empire map (empire.ts): how the player keeps the table, whatever the zoom makes of it.
   const tableBase = useRef<Stance>(NORMAL);
   const lifted = useRef<Table | null>(null);
-  const empireFar = () => { const s = useGame.getState(), v = s.views?.[s.seat]; return v ? farZoom(v, size.current) : MIN_ZOOM; };
+  const empireFar = () => { const s = useGame.getState(), v = s.views?.[s.seat]; return v ? farZoom(v, size.current, tableBase.current.turn) : MIN_ZOOM; };
   /** The table at a zoom: as the player keeps it, risen by how far it has gone over to the Empire map. */
   const tableAt = (zoom: number, board: Table['board']): Table => {
     const empire = empireZoomOn() ? shareAt(zoom, empireFar()) : 0, { lean, turn } = risen(tableBase.current, empire), last = lifted.current;
@@ -267,24 +267,17 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   /** Where the Empire map stands with all the known land in the open: the same at every zoom, so it is asked for once. */
   const homes = useRef<{ view: PlayerView; w: number; h: number; turn: number; at: Point } | null>(null);
   const empireHome = (v: PlayerView, board: Table['board']): Point => {
-    const { w, h } = size.current, far = farZoom(v, size.current), table = tableAt(far, board), known = homes.current;
+    const { w, h } = size.current, far = empireFar(), table = tableAt(far, board), known = homes.current;
     if (known && known.view === v && known.w === w && known.h === h && known.turn === table.turn) return known.at;
-    const land = knownLand(v), at = aimedAt({ x: land.x, y: land.y, zoom: far, table }, size.current, { ...land, z: 0 }, openMiddle(size.current));
+    const land = knownLand(v, table.turn), at = aimedAt({ x: land.x, y: land.y, zoom: far, table }, size.current, { ...land, z: 0 }, openMiddle(size.current));
     homes.current = { view: v, w, h, turn: table.turn, at };
     return at;
-  };
-  /** Where a zoom that begins at `c` stands to that. */
-  const roamsFrom = (c: Camera): Zooming['from'] => {
-    const s = useGame.getState(), v = s.views?.[s.seat];
-    if (!empireZoomOn() || !v || !c.table) return undefined;
-    const home = empireHome(v, c.table.board);
-    return { e: c.table.empire ?? 0, x: Math.abs(c.x - home.x), y: Math.abs(c.y - home.y) };
   };
   const crossNow = useRef<(empire: boolean) => void>(() => {});
   /** When the pointer last moved over the map. */
   const pointerMoved = useRef(-Infinity), pointerAt = useRef<Point>({ x: 0, y: 0 });
   /** When and where the player last zoomed. */
-  const zoomedAt = useRef<{ at: number; point: Point | null }>({ at: -Infinity, point: null });
+  const zoomedAt = useRef<{ at: number; point: Point | null; empire?: boolean }>({ at: -Infinity, point: null });
   /** With animations off, or reduced motion, the 3D table jumps to where it goes. */
   const tableStill = () => motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled);
   // The last frame's own time: what sets off between two frames has moved by the next.
@@ -569,7 +562,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       tableBase.current = stance.current;
       table = tableAt(cam.current.zoom, board);
       const stand = (next: Stance) => {
+        const s = useGame.getState(), v = s.views?.[s.seat], c = cam.current, whole = !!v && c.table?.empire === 1 && !zooming.current;
         tableBase.current = next;
+        // The Empire map still shows all the land as it turns.
+        if (whole && next.turn !== c.table!.turn) {
+          c.zoom = empireFar();
+          Object.assign(c, empireHome(v, board));
+        }
         table = tableAt(cam.current.zoom, board);
         if (cam.current.table) cam.current.table = table;
         dirty.current = true;
@@ -1909,6 +1908,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         if (own && (share > 0 || empireDrawn)) {
           const began = performance.now(), hits = drawEmpire(own, input, share, empireFar(), drawn.bannerHits);
           perf.empireMs = performance.now() - began;
+          if (planWaits()) dirty.current = true;
           if (share > 0) drawn.unitHits = hits;
         }
         empireDrawn = share > 0;
@@ -2218,7 +2218,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     Object.assign(c, aimedAt(c, size.current, on.way.path?.(c.zoom) ?? on.way.ground, on.way.at));
     // On the way out the land comes to the middle of the open map. From the zoom alone, so the way back is the same.
     const s = useGame.getState(), v = s.views?.[s.seat];
-    if (v && on.way.from && !on.way.path && c.table!.empire) Object.assign(c, kept(c, empireHome(v, c.table!.board), v, size.current, c.table!.empire, on.way.from));
+    if (v && on.way.from !== undefined && !on.way.path && c.table!.empire) Object.assign(c, kept(c, empireHome(v, c.table!.board), v, size.current, c.table!.empire, on.way.from, c.table!.turn));
     dirty.current = true;
   };
 
@@ -2229,20 +2229,23 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const way = new Zooming(c.zoom, groundUnder(c, size.current, at), at, frameAt.current, on);
     if (path) way.cross(goal, pace); else way.ease(goal, pace);
     way.path = path;
-    way.from = roamsFrom(c);
+    way.from = c.table!.empire ?? 0;
     const target = { ...c, zoom: goal, table: tableAt(goal, board) };
     zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, path?.(goal) ?? way.ground, at) }, performance.now(), () => {}) };
     dirty.current = true;
   };
 
-  // Let go part way, the map goes softly on to the nearer of its two ends, round the point the player zoomed at.
+  // Let go part way, the map goes softly on to the nearer of its two ends, round the point the player zoomed at. A wheel has nothing
+  // to let go of: it goes on the way it was turned.
   const settleEmpire = (t: number) => {
     const c = cam.current, on = zooming.current?.way, { state } = cameraDriver;
     if (!c.table?.empire || c.table.empire >= 1) return;
-    if (on?.own || on && c.zoom !== on.goal || t - zoomedAt.current.at < SETTLE_AFTER_MS || leaning.current || gesture.current.contacts.length) return;
+    const { at, point, empire = c.table.empire >= 0.5 } = zoomedAt.current;
+    // The wheel goes on without a stop. Fingers may yet go on.
+    if (on?.own || (zoomedAt.current.empire === undefined ? on && c.zoom !== on.goal || t - at < SETTLE_AFTER_MS : t - at < WHEEL_AFTER_MS) || leaning.current || gesture.current.contacts.length) return;
     if (state.kind !== 'idle' && state.kind !== 'zoom') return;
     const { w, h } = size.current;
-    easeZoom(c.table.empire < 0.5 ? nearZoom(empireFar()) : empireFar(), SETTLE_RATE, zoomedAt.current.point ?? { x: w / 2, y: h / 2 });
+    easeZoom(empire ? empireFar() : nearZoom(empireFar()), SETTLE_RATE, point ?? { x: w / 2, y: h / 2 });
   };
 
   // The two buttons. Empire goes to all the land the player knows, Tactical back to where they left.
@@ -2283,7 +2286,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const empireReady = useEmpire((s) => s.ready), seen = useGame((s) => s.views?.[s.seat]);
   useEffect(() => {
     if (!empireReady || !seen || !window.requestIdleCallback) return;
-    const id = window.requestIdleCallback(() => planAhead(seen, empireFar()), { timeout: 2000 });
+    const id = window.requestIdleCallback(() => planAhead(seen, empireFar(), stance.current.turn), { timeout: 2000 });
     return () => window.cancelIdleCallback(id);
   }, [empireReady, seen]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -2296,7 +2299,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.own ? seen.zoom : on?.goal ?? c.zoom) * factor));
       movedByHand(goal);
       const way = on && !on.own && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(seen, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
-      if (way !== on) way.from = roamsFrom(seen);
+      if (way !== on) way.from = seen.table!.empire ?? 0;
       way.toward(goal, pinch, seen.zoom);
       const target = { ...c, zoom: goal, table: empireZoomOn() ? tableAt(goal, c.table!.board) : c.table };
       zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, way.ground, way.at) }, performance.now(), () => {}) };
@@ -2646,6 +2649,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // update synchronously: restarting a 120 ms ease on every tick starves and stutters them (#1322). The 3D table's zoom
     // follows them a frame at a time and keeps its speed from one to the next.
     zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey && e.deltaMode !== 0, e.ctrlKey);
+    if (!e.ctrlKey && e.deltaY) zoomedAt.current.empire = e.deltaY > 0;
   };
 
   // A tap selects on pointerup, which can open a panel under the finger; the browser then sends that

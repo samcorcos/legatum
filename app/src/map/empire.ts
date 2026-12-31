@@ -3,7 +3,7 @@
 // player's fingers, stops where they stop and looks the same both ways. Every stage is a part of that number, and all are here.
 import { create } from 'zustand';
 import { FIT_MIN_ZOOM } from './gestures';
-import { knownBounds } from './knownBounds';
+import { centerX, centerY, HEX_SIZE } from './grid';
 import type { PlayerView } from '../types';
 import { stage } from './empireStages';
 import type { Point, Size } from './view';
@@ -19,38 +19,49 @@ export const PANEL_W = 352;
 /** Room at the top for the resource bar, and round the land. */
 const TOP = 72, ROOM = 28;
 
-const middles = new WeakMap<PlayerView, { x: number; y: number; w: number; h: number }>();
-/** The land the player knows: its middle and its size, in world px. */
-export function knownLand(view: PlayerView) {
-  let land = middles.get(view);
-  if (!land) {
-    const b = knownBounds(view, false), pad = 13 * 36;
-    middles.set(view, land = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2, w: b.maxX - b.minX - 2 * pad, h: b.maxY - b.minY - 2 * pad });
+const edges = new WeakMap<PlayerView, Point[]>();
+/** Along the screen and down it, as a map turned by `turn` degrees shows a place, and back. */
+export function turned({ x, y }: Point, turn: number): Point {
+  const a = turn * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+  return { x: x * cos + y * sin, y: y * cos - x * sin };
+}
+/** The land the player knows, as a map turned so shows it: its middle in world px, and how wide and high it lies on the screen. */
+export function knownLand(view: PlayerView, turn = 0) {
+  let ends = edges.get(view);
+  if (!ends) {
+    // The first and last known hex of every row reach as far as all of them do.
+    ends = [];
+    for (let r = 0; r < view.height; r++) {
+      const row = view.tiles.slice(r * view.width, (r + 1) * view.width), known = (t: PlayerView['tiles'][number]) => t.explored || !!view.finished;
+      const first = row.findIndex(known);
+      if (first >= 0) for (const c of new Set([first, row.findLastIndex(known)])) ends.push({ x: centerX(r * view.width + c, view.width), y: centerY(r * view.width + c, view.width) });
+    }
+    if (!ends.length) ends.push({ x: 0, y: 0 });
+    edges.set(view, ends);
   }
-  return land;
+  const at = ends.map((p) => turned(p, turn)), xs = at.map((p) => p.x), ys = at.map((p) => p.y);
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return { ...turned({ x: (left + right) / 2, y: (top + bottom) / 2 }, -turn), w: right - left + 2 * HEX_SIZE, h: bottom - top + 2 * HEX_SIZE };
 }
 /** The middle of the map that the side panel and the resource bar leave open. */
 export const openMiddle = ({ w, h }: Size) => ({ x: (w - PANEL_W) / 2, y: (h + TOP) / 2 });
 /** The zoom at which the change is complete: all known land fits beside the panel. Never closer than its marks need to be small, and never past the smallest zoom of the map. */
-export function farZoom(view: PlayerView, { w, h }: Size): number {
-  const land = knownLand(view);
+export function farZoom(view: PlayerView, { w, h }: Size, turn = 0): number {
+  const land = knownLand(view, turn);
   return Math.max(FIT_MIN_ZOOM, Math.min(0.45, (w - PANEL_W - 2 * ROOM) / land.w, (h - TOP - 2 * ROOM) / land.h));
 }
 
-/** Where a zoom began: its share, and how far from the Empire map's own place the view stood, across and down, in world px. */
-export interface Began { e: number; x: number; y: number }
-/** `p`, or the nearest place to it from which the way out ends with the known land in the middle of the open map. It comes in
- *  evenly from where the zoom began. */
-export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e: number, from: Began): Point {
-  if (e <= from.e) return p;
-  const land = knownLand(view), far = farZoom(view, { w, h }), left = 1 - stage(e, from.e, 1);
-  // It ends in the middle of the open map, but for land too large for it.
+/** `p`, where a zoom would take the view with the ground held under the pointer, brought evenly to where the known land stands in
+ *  the middle of the open map. All of the way out from the share `began` takes part in it, so that no frame moves far. From the zoom
+ *  alone, so the way back is the same. */
+export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e: number, began: number, turn = 0): Point {
+  if (e <= began) return p;
+  const land = knownLand(view, turn), far = farZoom(view, { w, h }, turn), left = 1 - stage(e, began, 1);
+  // Land too large for the open map may stand off its middle, as long as it fills it.
   const x = Math.max(0, land.w - (w - PANEL_W) / far) / 2, y = Math.max(0, land.h - (h - TOP) / far) / 2;
-  const hold = (at: number, middle: number, end: number, began: number) => {
-    const most = end + Math.max(0, began - end) * left;
-    return Math.max(middle - most, Math.min(middle + most, at));
-  };
-  return { x: hold(p.x, home.x, x, from.x), y: hold(p.y, home.y, y, from.y) };
+  const ease = (off: number, room: number) => { const end = Math.max(-room, Math.min(room, off)); return end + (off - end) * left; };
+  const off = turned({ x: p.x - home.x, y: p.y - home.y }, turn), to = turned({ x: ease(off.x, x), y: ease(off.y, y) }, -turn);
+  return { x: home.x + to.x, y: home.y + to.y };
 }
 
 export { nearZoom, risen, shareAt, stage, STAGES } from './empireStages';

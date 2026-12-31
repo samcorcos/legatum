@@ -62,6 +62,10 @@ export function canvas(w: number, h: number, dpr: number): [HTMLCanvasElement, C
   return [c, g];
 }
 
+let measure: CanvasRenderingContext2D | undefined;
+/** For measuring words. Each use sets its own font. */
+const ruler = () => measure ??= canvas(1, 1, 1)[1];
+
 /** Draw text with manual tracking (canvas letterSpacing is not everywhere). Returns the width. */
 function spaced(g: CanvasRenderingContext2D, text: string, x: number, y: number, track: number, draw = true): number {
   let w = 0;
@@ -812,7 +816,7 @@ export function nameSprite(look: LookId, name: string, dpr: number): Sprite {
   return cached(`sname|${look}|${name}|${dpr}`, () => {
     const F = FONTS.atlas, px = 11;
     const disp = (p: number) => `700 ${p}px ${F.display}`;
-    const [, m] = canvas(1, 1, 1);
+    const m = ruler();
     const w = Math.ceil(smallCaps(m, name, 0, 0, disp, px, px * 0.06, false)) + 8, h = Math.round(px * 1.5) + 4;
     const [c, g] = canvas(w, h, dpr);
     g.fillStyle = INK.atlas.ink;
@@ -936,7 +940,7 @@ function metersSprite(look: LookId, meters: BannerMeter[], dpr: number): Sprite 
   const key = meters.map((m) => `${m.kind}:${m.fraction}:${m.text}:${m.bad ? 1 : 0}:${m.paused ? 1 : 0}:${m.icon ?? ''}:${m.inkIcon ? 1 : 0}:${m.iconColor ?? ''}:${m.auto ? `${m.auto.label}/${m.auto.icon}` : ''}`).join(',');
   return cached(`meters|${look}|${key}|${dpr}`, () => {
     const font = `700 11px ${FONTS[look].sans}`;
-    const [, m] = canvas(1, 1, 1);
+    const m = ruler();
     m.font = font;
     const icon = 11, pad = 5, gap = 9, h = 16;
     const autoW = (mt: BannerMeter) => mt.auto ? 6 + icon + 1 + Math.ceil(m.measureText(mt.auto.label).width) : 0;
@@ -1059,7 +1063,7 @@ function atlasBanner(b: BannerSpec, fs: number, dpr: number): Sprite {
   const cap = 6; // end caps overhang
   const disp = (px: number) => `700 ${px}px ${F.display}`;
   // Measure.
-  const [, m] = canvas(1, 1, 1);
+  const m = ruler();
   const nameW = smallCaps(m, b.name, 0, 0, disp, fs, fs * 0.06, false);
   const popS = b.pop === null ? 0 : Math.round(h * 0.69);
   const glyphW = b.glyph ? fs * 0.95 + 4 : 0;
@@ -1216,7 +1220,7 @@ export function drawLabel(
   const sp = cached(`lab|${look}|${kind}|${text}|${color}|${edge}|${px}|${dpr}`, () => {
     const font = kind === 'sea' ? `italic ${500} ${px}px ${F.display}` : `600 ${px}px ${F.sans}`;
     const track = kind === 'sea' ? px * (0.3) : px * 0.6;
-    const [, m] = canvas(1, 1, 1);
+    const m = ruler();
     m.font = font;
     const w = spaced(m, text, 0, 0, track, false);
     const h = px * 1.6;

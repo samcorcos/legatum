@@ -140,6 +140,9 @@ pub struct Board {
     view: Option<View>,
     /// Left, top, width and height of the page's marks.
     marks: [f32; 4],
+    /// Pages of marks painted ahead of the zoom that shows them, each with its place, and the one whose parts are coming in.
+    kept_pages: [Option<([wgpu::Texture; 2], [f32; 4])>; 2],
+    coming_page: Option<wgpu::Texture>,
     /// How far the map has gone over to the Empire map ([`Self::set_empire`]).
     empire: [f32; 4],
     cities: Vec<City>,
@@ -678,6 +681,8 @@ impl Board {
             pages: Default::default(),
             view: None,
             marks: [0.; 4],
+            kept_pages: [None, None],
+            coming_page: None,
             empire: [0.; 4],
             cities: vec![],
             improvements: vec![],
@@ -1643,6 +1648,83 @@ impl Board {
             .mark(d, q, texels, width / texels[0] as f32, copy);
         self.marks = marks;
         Ok(())
+    }
+
+    /// A page of marks that comes in parts, for [`Self::finish_page`]. The one that shows stays until then.
+    pub fn begin_page(&mut self, d: &Device, texels: [u32; 2]) -> Result<(), &'static str> {
+        let limit = d.limits().max_texture_dimension_2d;
+        if texels.iter().any(|t| !(1..=limit).contains(t)) {
+            return Err("Invalid page");
+        }
+        let page = ground::Ground::blank_marks(d, texels);
+        // Let go at once: a browser holds on to a page's memory until it next tidies up, which then takes long.
+        if let Some(old) = self.coming_page.replace(page) {
+            old.destroy();
+        }
+        Ok(())
+    }
+
+    /// Put one part of it, of `size` texels, with its corner at `at`.
+    pub fn page_part(
+        &mut self,
+        at: [u32; 2],
+        size: [u32; 2],
+        copy: impl FnOnce(wgpu::TexelCopyTextureInfo),
+    ) -> Result<(), &'static str> {
+        let page = self.coming_page.as_ref().ok_or("No page")?;
+        let ends = [0, 1].map(|i| at[i].checked_add(size[i]));
+        if ends[0].is_none_or(|v| v > page.width()) || ends[1].is_none_or(|v| v > page.height()) {
+            return Err("Invalid part");
+        }
+        let mut to = page.as_image_copy();
+        (to.origin.x, to.origin.y) = (at[0], at[1]);
+        copy(to);
+        Ok(())
+    }
+
+    /// All its parts are in: it lies over this rectangle of the board from the next frame on, and is kept as `slot`.
+    pub fn finish_page(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        slot: usize,
+        marks: [f32; 4],
+    ) -> Result<(), &'static str> {
+        let sound = marks.iter().all(|v| v.is_finite()) && marks[2] > 0. && marks[3] > 0.;
+        if !sound || slot >= self.kept_pages.len() {
+            return Err("Invalid page");
+        }
+        let page = self.coming_page.take().ok_or("No page")?;
+        let texel = marks[2] / page.width() as f32;
+        self.ground.take_marks(d, q, page, texel);
+        self.marks = marks;
+        self.keep_page(slot);
+        Ok(())
+    }
+
+    /// Keep the page that shows as `slot`, for [`Self::show_page`].
+    pub fn keep_page(&mut self, slot: usize) {
+        let page = self.ground.keep_marks();
+        let Some(kept) = self.kept_pages.get_mut(slot) else {
+            return;
+        };
+        let old = kept.replace((page.clone(), self.marks));
+        let still = |t: &wgpu::Texture| {
+            let mut all = self.kept_pages.iter().flatten().flat_map(|(kept, _)| kept);
+            all.any(|kept| kept == t)
+        };
+        for t in old.iter().flat_map(|(old, _)| old) {
+            if !still(t) {
+                t.destroy();
+            }
+        }
+    }
+
+    pub fn show_page(&mut self, slot: usize) {
+        if let Some(Some((page, marks))) = self.kept_pages.get(slot) {
+            self.ground.lay_marks(page.clone());
+            self.marks = *marks;
+        }
     }
 
     /// The packs this board needs and has not got, by folder name.
