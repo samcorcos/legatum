@@ -14,7 +14,7 @@ changes.
   nearer in a view that leans shows no more for it.
 - **The detail grows out of today's town.** Today's town stays drawn. Every corner of the finer houses starts hidden just under its
   surface, with its paint and its light. As the view nears, walls, roofs, beams and doors come through that surface one after another and
-  take on their own colours. Up to 2.5x the houses take shape, and what stands on and between them follows up to 3.7x. Today's town
+  take on their own colours. Up to 2.2x the houses take shape, and what stands on and between them follows up to 3.7x. Today's town
   sinks inward meanwhile and is left out once nothing of it shows. Zooming out does the same backwards.
 - **Finer models that arrive late catch up over about half a second**, starting from today's town.
 - **Towns that come near together get their detail one after another**, the nearest first, a small step a frame, so that the first zoom on a
