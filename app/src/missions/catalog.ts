@@ -85,11 +85,11 @@ export function missionText(faction: Faction | undefined, chapter: number, route
 }
 
 /** Why a mission can no longer ask for the city `name` (the words of `report/event.rs::dropped`). */
-export function droppedWords(name: string, why: MissionDrop | 'found'): string {
+export function droppedWords(name: string, why: MissionDrop | 'found', watching = false): string {
   switch (why) {
     case 'changed': return `${name} belongs to another empire now`;
-    case 'yours': return `${name} is yours now`;
-    case 'allied': return `${name} belongs to your ally now`;
+    case 'yours': return `${name} is ${watching ? 'theirs' : 'yours'} now`;
+    case 'allied': return `${name} belongs to ${watching ? 'their' : 'your'} ally now`;
     case 'missed': return `${name} fell before the terms were met`;
     case 'victor': return `the unit that held ${name} was lost`;
     default: return `${name} was destroyed`;

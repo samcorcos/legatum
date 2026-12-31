@@ -1400,7 +1400,15 @@
     },
     {
      "k": "p",
-     "t": "**Named cities.** A mission to take a city names up to three when you begin it: the nearest rival cities to the mission’s city that fit the card. Take any one of them. A mission for two cities names up to four. You must have explored them and met their owners. They are never a teammate’s or an ally’s. If no city fits, it names the nearest of any kind. Each wears the mission’s mark on the map, and its owner is told. If one is destroyed or becomes another empire’s, the mission names the next and tells you. Cities you have already taken for it still count. One capture never counts for two missions, and your own army must take the city."
+     "t": "**Named cities.** The card of a mission to take a city shows which rival cities it would name now: up to three, and you take any one of them. A mission for two cities names up to four. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
+    },
+    {
+     "k": "p",
+     "t": "**Getting there.** A mission names only cities your army can reach over land you have explored. Water counts as a way once your units can cross it. War opens the land of the empire you fight. Another empire’s land counts only if you may cross it now. The card says if the way is by land or across water, and whose land it crosses. It doesn’t promise a safe road."
+    },
+    {
+     "k": "p",
+     "t": "**Fixed once begun.** The names can change each turn until you begin the mission. Then they stay. Each named city wears the mission’s mark on the map, and its owner is told. A city drops off if it is destroyed, changes owner or falls in a way that doesn’t count, or if its owner becomes your ally. If too few are left, the mission is cancelled. Its progress is lost, and you can begin it again with new cities. If a border closes and your army knows no way there, the mission goes on and tells you once. One capture never counts for two missions, and your own army must take the city."
     },
     {
      "k": "p",
@@ -1420,7 +1428,7 @@
     },
     {
      "k": "p",
-     "t": "**Moving and stopping.** You can move a mission to another city or stop it at any time. Its count starts over, but what you built stays."
+     "t": "**Moving and stopping.** You can move a mission to another city or stop it at any time. Its count starts over, but what you built stays. To change the rival cities it names, stop it and begin it again next turn. You can’t move it to another of your cities if it would name different cities now."
     },
     {
      "k": "p",

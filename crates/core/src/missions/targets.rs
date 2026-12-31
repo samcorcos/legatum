@@ -198,8 +198,7 @@ pub(super) fn preview(reach: &Reach, mission: &Mission) -> Result<Vec<Target>, S
     };
     Err(
         if known.iter().filter(|c| reachable(reach, c)).count() >= n {
-            "The rival cities you can reach are named by another mission or have counted in this War"
-            .into()
+            "Every rival city you can reach is already named or counted".into()
         } else if known.len() >= n {
             format!("No known route to {need} it can name")
         } else {

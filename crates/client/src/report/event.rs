@@ -2897,14 +2897,7 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     else {
         return None;
     };
-    let title = ctx
-        .after
-        .players
-        .iter()
-        .find(|p| p.id == *player)
-        .filter(|p| !crate::diplomacy::unmet_team(ctx.after, p.team))
-        .zip(legatum_core::missions::Slot::new(*chapter, *route))
-        .map_or("a mission", |(p, slot)| slot.mission(p.faction).name);
+    let title = mission_title(ctx, *player, *chapter, *route);
     let at = city.and_then(|c| ctx.city_pos(c));
     let players: Vec<_> = std::iter::once(*player).chain(*owner).collect();
     if !ctx.mine(*player) && !ctx.watching {
@@ -2926,7 +2919,10 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         format!("“{title}”")
     };
     let text = if let Some(old) = old {
-        format!("{named} no longer names {old}: {}", dropped("it", *why))
+        format!(
+            "{named} no longer names {old}: {}",
+            dropped(ctx, "it", *why)
+        )
     } else {
         let whose = owner.map_or_else(String::new, |o| format!(", a city of {}", ctx.whom(o)));
         format!("{named} names {name}{whose}")
@@ -2935,13 +2931,24 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     Some(if old.is_some() { out.weight(2) } else { out })
 }
 
+/// A mission's name, unless its empire was never met.
+fn mission_title(ctx: &Ctx, player: PlayerId, chapter: u8, route: u8) -> &'static str {
+    (ctx.after.players.iter())
+        .find(|p| p.id == player)
+        .filter(|p| !crate::diplomacy::unmet_team(ctx.after, p.team))
+        .zip(legatum_core::missions::Slot::new(chapter, route))
+        .map_or("a mission", |(p, slot)| slot.mission(p.faction).name)
+}
+
 /// Why a mission can no longer ask for the city `name`.
-fn dropped(name: &str, why: legatum_core::missions::Retarget) -> String {
+fn dropped(ctx: &Ctx, name: &str, why: legatum_core::missions::Retarget) -> String {
     use legatum_core::missions::Retarget::*;
     match why {
         Gone | Found => format!("{name} was destroyed"),
         Changed => format!("{name} belongs to another empire now"),
+        Yours if ctx.watching => format!("{name} is theirs now"),
         Yours => format!("{name} is yours now"),
+        Allied if ctx.watching => format!("{name} belongs to their ally now"),
         Allied => format!("{name} belongs to your ally now"),
         Missed => format!("{name} fell before the terms were met"),
         Victor => format!("the unit that held {name} was lost"),
@@ -2958,7 +2965,10 @@ fn mission_trouble_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             route,
             lost,
         } => {
-            let why: Vec<String> = lost.iter().map(|(name, why)| dropped(name, *why)).collect();
+            let why: Vec<String> = lost
+                .iter()
+                .map(|(name, why)| dropped(ctx, name, *why))
+                .collect();
             let colon = if why.is_empty() { "" } else { ": " };
             let what = format!("was cancelled{colon}{}", why.join(", "));
             (player, chapter, route, what)
@@ -2973,9 +2983,7 @@ fn mission_trouble_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         }
         _ => return None,
     };
-    let faction = ctx.after.players.iter().find(|p| p.id == *player)?.faction;
-    let slot = legatum_core::missions::Slot::new(*chapter, *route)?;
-    let title = slot.mission(faction).name;
+    let title = mission_title(ctx, *player, *chapter, *route);
     let named = if ctx.watching {
         format!("{} mission “{title}”", cap(&ctx.possessive(*player)))
     } else {

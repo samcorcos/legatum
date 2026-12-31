@@ -1772,13 +1772,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const opts = { at: e.city !== undefined ? ctx.cityPos(e.city) : undefined, players: e.owner === undefined ? [e.player] : [e.player, e.owner], openLedger: true };
       if (!mine(e.player) && !ctx.watching) return line('victory', `A mission of ${who(ctx, e.player)} names your city ${e.name ?? ''}: ${title}`, { ...opts, weight: 2, tone: 'bad' });
       const named = ctx.watching ? `${cap(possessive(ctx, e.player))} mission “${title}”` : `“${title}”`;
-      return line('victory', e.old ? `${named} no longer names ${e.old}: ${droppedWords('it', e.why)}` : `${named} names ${e.name}${e.owner !== undefined ? `, a city of ${whom(ctx, e.owner)}` : ''}`, { ...opts, weight: e.old ? 2 : 0 });
+      return line('victory', e.old ? `${named} no longer names ${e.old}: ${droppedWords('it', e.why, ctx.watching)}` : `${named} names ${e.name}${e.owner !== undefined ? `, a city of ${whom(ctx, e.owner)}` : ''}`, { ...opts, weight: e.old ? 2 : 0 });
     }
     case 'MissionCancelled': case 'MissionCutOff': {
       const title = missionText(ctx.playerFaction?.(e.player), e.chapter, e.route)?.name ?? 'a mission';
       const named = ctx.watching ? `${cap(possessive(ctx, e.player))} mission “${title}”` : `“${title}”`;
       const what = e.type === 'MissionCutOff' ? 'goes on, but your army knows no way to its cities now'
-        : `was cancelled${e.lost.length ? ': ' : ''}${e.lost.map(([name, why]) => droppedWords(name, why)).join(', ')}`;
+        : `was cancelled${e.lost.length ? ': ' : ''}${e.lost.map(([name, why]) => droppedWords(name, why, ctx.watching)).join(', ')}`;
       return line('victory', `${named} ${what}`, { players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'neutral', openLedger: true });
     }
     case 'MissionLost': {
