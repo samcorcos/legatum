@@ -20,6 +20,7 @@
 
 use crate::scripted::Planner;
 use legatum_core::data;
+use legatum_core::industry::SupplyKind;
 use legatum_core::{Faction, Order, ScienceConversion, TechId};
 
 /// Value every technology has for opening the next era, so no technology is worth nothing.
@@ -124,7 +125,15 @@ impl Planner<'_> {
         let r = &self.view().research;
         if r.available.is_empty() {
             if r.known.len() == r.catalog.len() {
-                self.plan_science_conversion();
+                let (choice, converted) = self.planned_conversion();
+                if self.repeat_pays(converted) {
+                    self.orders.push(Order::SetResearch {
+                        tech: TechId::RecursiveAi,
+                    });
+                }
+                if choice != r.science_conversion {
+                    self.orders.push(Order::SetScienceConversion { to: choice });
+                }
             }
             return;
         }
@@ -138,7 +147,33 @@ impl Planner<'_> {
         self.orders.push(Order::SetResearchQueue { techs: order });
     }
 
-    fn plan_science_conversion(&mut self) {
+    /// Whether to research Recursive AI again (`legatum_core::recursive_ai`): safe and at Peace,
+    /// chips for a weapon are left over, and the added Production makes up for the `converted`
+    /// yield a turn it goes without before the game's expected end.
+    fn repeat_pays(&self, converted: i32) -> bool {
+        let v = self.view();
+        let Some(again) = &v.research.again else {
+            return false;
+        };
+        let Some(turns) = again.turns else {
+            return false;
+        };
+        if again.under_way || again.blocker.is_some() || again.gain <= 0 || self.at_war() {
+            return false;
+        }
+        let signals = self.research_signals();
+        if signals.urgent || signals.arms_race || signals.war_plan {
+            return false;
+        }
+        let chips = self.stock_left().uses(SupplyKind::Microchips);
+        let forgone = turns * converted;
+        let payback = turns + (forgone + again.gain - 1) / again.gain;
+        let expected = legatum_core::data::EXPECTED_GAME_TURNS as i32 - v.turn as i32;
+        chips >= 2 && payback <= expected.min(self.turns_remaining())
+    }
+
+    /// What half the Science should become, and how much of it that is a turn.
+    fn planned_conversion(&self) -> (ScienceConversion, i32) {
         let v = self.view();
         let science = v.economy.science_per_turn.total;
         let local: i32 = v
@@ -173,15 +208,12 @@ impl Planner<'_> {
                 })
                 / 100
         };
-        let choice = if production >= food && production >= gold {
-            ScienceConversion::Production
+        if production >= food && production >= gold {
+            (ScienceConversion::Production, local)
         } else if food >= gold {
-            ScienceConversion::Food
+            (ScienceConversion::Food, local)
         } else {
-            ScienceConversion::Gold
-        };
-        if choice != v.research.science_conversion {
-            self.orders.push(Order::SetScienceConversion { to: choice });
+            (ScienceConversion::Gold, science / 2)
         }
     }
 
@@ -1278,6 +1310,97 @@ mod tests {
         let mut p = planner(&queued);
         p.plan_research();
         assert!(p.orders.is_empty(), "{:?}", p.orders);
+    }
+
+    /// Every technology known at Peace, with `chips` Microchips and a step worth `gain` Production.
+    fn finished_view(chips: i32, gain: i32) -> PlayerView {
+        let mut view = ViewBuilder::new(20, 20)
+            .known_techs(&TechId::ALL)
+            .city(1, ME, off(5, 5), 3)
+            .build();
+        view.turn = 200;
+        view.turn_limit = None;
+        view.diplomacy.legacy = false;
+        view.rule_experiments.industry = true;
+        view.economy.science_per_turn.total = 300;
+        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, chips, 0)].into();
+        view.research.again = Some(legatum_core::recursive_ai::AgainView {
+            percent: 10,
+            cost: 1510,
+            microchips: 10,
+            under_way: false,
+            blocker: None,
+            gain,
+            turns: Some(6),
+        });
+        view
+    }
+
+    fn repeats(view: &PlayerView) -> bool {
+        let mut p = planner(view);
+        p.plan_research();
+        p.orders.contains(&Order::SetResearch {
+            tech: TechId::RecursiveAi,
+        })
+    }
+
+    #[test]
+    fn recursive_ai_is_repeated_only_when_it_pays_and_chips_for_a_weapon_are_left() {
+        // Six turns without 150 converted Science, repaid at 30 Production a turn: 36 turns.
+        assert!(repeats(&finished_view(20, 30)));
+        assert!(!repeats(&finished_view(19, 30)));
+        assert!(!repeats(&finished_view(20, 9)));
+        assert!(!repeats(&finished_view(20, 0)));
+        // The older fixtures' empires are all at War.
+        let mut war = finished_view(20, 30);
+        war.diplomacy.legacy = true;
+        assert!(!repeats(&war));
+        let mut late = finished_view(20, 30);
+        late.turn = 265;
+        assert!(!repeats(&late));
+        let mut ending = finished_view(20, 30);
+        ending.turn_limit = Some(220);
+        assert!(!repeats(&ending));
+        let mut under_way = finished_view(20, 30);
+        under_way.research.again.as_mut().unwrap().under_way = true;
+        assert!(!repeats(&under_way));
+        let mut blocked = finished_view(20, 30);
+        blocked.research.again.as_mut().unwrap().blocker = Some("Needs 10 Microchips".into());
+        assert!(!repeats(&blocked));
+        let mut older = finished_view(20, 30);
+        older.research.again = None;
+        assert!(!repeats(&older));
+    }
+
+    /// Food and Production come from each city's own Science, halved and rounded down city by city.
+    #[test]
+    fn a_repeat_counts_the_science_each_city_really_converts() {
+        let mut view = ViewBuilder::new(20, 20)
+            .known_techs(&TechId::ALL)
+            .city(1, ME, off(5, 5), 3)
+            .city(2, ME, off(5, 9), 3)
+            .city(3, ME, off(5, 13), 3)
+            .build();
+        let finished = finished_view(20, 1);
+        view.diplomacy.legacy = false;
+        view.rule_experiments = finished.rule_experiments;
+        view.stockpiles = finished.stockpiles.clone();
+        view.research.again = finished.research.again.clone();
+        view.turn_limit = None;
+        view.economy.gold_per_turn.total = 50;
+        view.economy.science_per_turn.total = 9;
+        view.economy.science_per_turn.parts =
+            view.cities.iter().map(|c| (c.name.clone(), 3)).collect();
+        // Three cities turn 3 Science into 1 each: 3 a turn, not half of 9. Six turns without it
+        // are repaid 18 turns after the step is done.
+        assert_eq!(
+            planner(&view).planned_conversion(),
+            (ScienceConversion::Production, 3)
+        );
+        view.turn = legatum_core::data::EXPECTED_GAME_TURNS - 24;
+        assert!(repeats(&view));
+        view.turn += 1;
+        assert!(!repeats(&view));
     }
 
     #[test]

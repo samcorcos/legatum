@@ -83,7 +83,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
             return Some(building_icon(*building, None));
         }
         E::MegaprojectStarted { .. } => "emblem-greatwork",
-        E::TechResearched { .. } | E::FreeTechsChosen { .. } => "emblem-tech",
+        E::TechResearched { .. } | E::RecursiveAiAgain { .. } | E::FreeTechsChosen { .. } => {
+            "emblem-tech"
+        }
         E::EraEntered { era, .. } | E::AgeBegan { era, .. } => {
             const NUMERALS: [&str; 9] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
             let at = (*era as usize).saturating_sub(1);

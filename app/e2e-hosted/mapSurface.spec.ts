@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { openLateRace } from '../e2e/lateRaceSave';
 import { setMapSeed } from '../e2e/mapSeed';
-import { endPlanning, skipOpeningFilm } from '../e2e/turnActions';
+import { dismissInterstitials, endPlanning, skipOpeningFilm } from '../e2e/turnActions';
 import { E2E_RELAY, flatMap, skipPeopleIntro, testWithFailingRequests } from '../e2e/fixtures';
 import { startOnline } from '../e2e/startOnline';
 import { newestAutosave } from '../e2e/autosave';
@@ -1014,6 +1014,13 @@ test.describe('optional Rust map surface', () => {
         expect(hash).not.toBe(queued.hash);
         expect(errors).toEqual([]);
         await waitForFightEnd(page, false);
+        // The first meeting can appear a frame after the fights. Both meetings must close before Byzantium's offer.
+        await expect(page.locator('[data-testid="moment-film"], [data-testid="meeting-takeover"]').first()).toBeVisible();
+        await dismissInterstitials(page);
+        const talks = page.getByTestId('peace-talks');
+        await expect(talks).toBeVisible();
+        await talks.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(talks).toHaveCount(0);
         await clearOverlays(page);
         await page.keyboard.press('l');
         const panel = page.getByRole('complementary', { name: 'Turn report' });
@@ -1021,14 +1028,28 @@ test.describe('optional Rust map surface', () => {
         await expect(notices.first()).toBeVisible();
         const messages = await notices.allInnerTexts();
         await panel.getByRole('button', { name: 'Close report' }).click();
-        const report = await page.evaluate(at => {
+        const report = await page.evaluate(async at => {
           const store = (window as unknown as Host).legatum, s = store.getState();
-          return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat],
-            replay: s.replayFight(at) && store.getState().anim?.plan?.queue?.replay };
+          const started = s.replayFight(at), anim = store.getState().anim, queue = anim?.plan?.queue;
+          // A short replay can finish before the report makes the round trip to the test runner.
+          // Check the strip before the clock on each frame, even if a long frame spans the end.
+          let visible = false;
+          if (started && anim && queue?.replay) {
+            for (;;) {
+              const strip = document.querySelector('[data-testid="fight-strip"]');
+              if (strip?.checkVisibility({ visibilityProperty: true }) && strip.clientWidth && strip.clientHeight) {
+                visible = true;
+                break;
+              }
+              if (performance.now() - anim.start >= queue.end) break;
+              await new Promise(requestAnimationFrame);
+            }
+          }
+          return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat], replay: started && queue?.replay, visible };
         }, open.pos);
         expect(report.lines.length).toBeGreaterThan(0);
         expect(report.replay).toBe(true);
-        await expect(page.getByTestId('fight-strip')).toBeVisible();
+        expect(report.visible).toBe(true);
         await waitForFightEnd(page, true);
         await mode(page, target);
         expect(errors).toEqual([]);

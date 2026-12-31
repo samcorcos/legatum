@@ -54,7 +54,7 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
         if (e.to === viewer.me || (e.type === 'CityLiberated' && e.by === viewer.me)) calls.add('cityCaptured');
         if (e.from === viewer.me) calls.add('cityLost');
         break;
-      case 'TechResearched': case 'EraEntered': if (e.player === viewer.me) calls.add('techComplete'); break;
+      case 'TechResearched': case 'RecursiveAiAgain': case 'EraEntered': if (e.player === viewer.me) calls.add('techComplete'); break;
       case 'ProductionCompleted':
         if (e.owner === viewer.me && (e.item.kind === 'Building' || e.item.kind === 'Wonder')) {
           calls.add(isGreatWork(e.item.building) ? 'greatWork' : 'buildingComplete');

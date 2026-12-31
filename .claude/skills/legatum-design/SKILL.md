@@ -143,6 +143,7 @@ Enduring philosophy for computer-controlled empires lives in `docs/design/princi
 - Industry is standard in all new games (#3930, 2026-12-29). See [the decision](../../../docs/design/decisions/2026-12/29-industry-default.md).
 
 - Roadworks (#3941, 2026-12-29) get one chance to bypass foreign land when built, bought or awarded. Sam ruled out automatic rerouting after border changes or war. See [the decision](../../../docs/design/decisions/2026-12/29-roadworks-bypass.md).
+- **Recursive AI can be researched again and again** (Sam, 2026-12-28, #3766): each time adds 10% Production to the whole empire. The first costs no chips; every repeat costs 10 Microchips, "so every step competes with a weapon". Converting Science stays the endless option without chips. See `docs/design/decisions/2026-12/31-recursive-ai-again.md`.
 - **Military goods by era** (Sam, 2026-12-29, #3954; Microchips shipped in #4063; 10 of each good once since #4200). Steel equips medieval armies, Munitions supply gunpowder infantry and artillery, Machines equip armour and propeller aircraft, and Microchips supply advanced weapons (jets, stealth aircraft, Combat Drones, Autonomous Armour, and Rocket Artillery — with Rocket Artillery and all bombers also needing Munitions; `crates/core/src/industry.rs`). Accept gaps when resources are missing. Keep Coal and Oil distinct. See `docs/design/decisions/2026-12/29-munitions-era.md` for the exceptions and bomber proposal.
 
 ## How to propose

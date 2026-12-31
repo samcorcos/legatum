@@ -849,7 +849,23 @@ export interface ScheduleSlot {
   turns: number | null;
   arrival_turn: number | null;
 }
+/** Researching Recursive AI again once every technology is known (core `recursive_ai::AgainView`). */
+export interface RecursiveAiAgain {
+  /** The empire's whole bonus now, in percent. */
+  percent: number;
+  cost: number;
+  microchips: number;
+  under_way: boolean;
+  /** Why a step can't start now. */
+  blocker?: string;
+  /** Production a turn one more step adds with today's cities and builds. Egypt: progress a turn. */
+  gain: number;
+  /** Turns until the step is finished; null without Science. */
+  turns: number | null;
+}
+
 export interface ResearchView {
+  again?: RecursiveAiAgain;
   ocean_tech?: TechId;
   ocean_open?: boolean;
   science_conversion?: 'Gold' | 'Food' | 'Production';
@@ -1732,6 +1748,7 @@ export type Event =
   | { type: 'TechResearched'; player: PlayerId; tech: TechId }
   /** An empire entered an era, the turn the previous era's last technology landed (public). `era` is 1-based (2 Classical .. 9 Future); `first`: first empire into it. */
   | { type: 'EraEntered'; player: PlayerId; era: number; first: boolean }
+  | { type: 'RecursiveAiAgain'; player: PlayerId; percent: number }
   | { type: 'ResearchQueueAdvanced'; player: PlayerId; next: TechId | null }
   | { type: 'TileClaimed'; city: CityId; owner: PlayerId; tile: Hex }
   | { type: 'TileReleased'; city: CityId; owner: PlayerId; tile: Hex }

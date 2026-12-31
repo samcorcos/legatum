@@ -1029,7 +1029,7 @@ fn sim_city_yields_with_tile_bonus(
     item: Option<ProductionItem>,
     faction: Faction,
     known_techs: &KindSet<TechId>,
-    science_conversion: ScienceConversion,
+    science_conversion: Option<ScienceConversion>,
     tomb_stopped: bool,
     inca_food_upkeep: i32,
     decadence_percent: i32,
@@ -1092,8 +1092,19 @@ fn sim_city_yields_with_tile_bonus(
         capital_distance,
         silk_road: d.silk_road,
         decadence_percent,
-        all_researched: legatum_core::eras::all_researched(known_techs),
-        science_conversion,
+        converts_science: science_conversion.is_some()
+            && legatum_core::eras::all_researched(known_techs),
+        recursive_ai_percent: view.research.again.as_ref().map_or_else(
+            || {
+                legatum_core::recursive_ai::percent(
+                    view.rule_experiments,
+                    known_techs.contains(&TechId::RecursiveAi),
+                    0,
+                )
+            },
+            |again| again.percent,
+        ),
+        science_conversion: science_conversion.unwrap_or_default(),
         tomb_work: tomb_stopped,
         inca_food_upkeep,
         corridor_export,
@@ -1112,7 +1123,7 @@ fn sim_city_yields(
     item: Option<ProductionItem>,
     faction: Faction,
     known_techs: &KindSet<TechId>,
-    science_conversion: ScienceConversion,
+    science_conversion: Option<ScienceConversion>,
     tomb_stopped: bool,
     inca_food_upkeep: i32,
     decadence_percent: i32,
@@ -2528,7 +2539,10 @@ fn raze_forecast_internal(
         legatum_core::missions::ProjectedMissions::from_view(view, faction);
     let initial_tomb_working = projected_missions.work.tomb_work;
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
-    let original_conversion = view.research.science_conversion;
+    // None while Recursive AI is researched again: it takes all the Science.
+    let again = view.research.again.as_ref();
+    let original_conversion =
+        (!again.is_some_and(|a| a.under_way)).then_some(view.research.science_conversion);
     let mut effective_conversion = original_conversion;
 
     for order in orders {
@@ -2543,8 +2557,17 @@ fn raze_forecast_internal(
                 if legatum_core::eras::all_researched(&known_techs)
                     && !(*to == ScienceConversion::Gold && no_gold)
                 {
-                    effective_conversion = *to;
+                    effective_conversion = effective_conversion.and(Some(*to));
                 }
+            }
+            Order::SetResearch {
+                tech: TechId::RecursiveAi,
+            } if effective_conversion.is_some()
+                && again.is_some()
+                && stock.microchips_blocker().is_none() =>
+            {
+                stock.pay_microchips();
+                effective_conversion = None;
             }
             Order::PursueMission {
                 chapter,
@@ -3380,16 +3403,16 @@ fn raze_forecast_internal(
                 let delta = y.science / 2;
                 if was_all {
                     match original_conversion {
-                        ScienceConversion::Food => y.food -= delta,
-                        ScienceConversion::Production => y.production -= delta,
-                        ScienceConversion::Gold => {}
+                        Some(ScienceConversion::Food) => y.food -= delta,
+                        Some(ScienceConversion::Production) => y.production -= delta,
+                        Some(ScienceConversion::Gold) | None => {}
                     }
                 }
                 if now_all {
                     match effective_conversion {
-                        ScienceConversion::Food => y.food += delta,
-                        ScienceConversion::Production => y.production += delta,
-                        ScienceConversion::Gold => {}
+                        Some(ScienceConversion::Food) => y.food += delta,
+                        Some(ScienceConversion::Production) => y.production += delta,
+                        Some(ScienceConversion::Gold) | None => {}
                     }
                 }
             }

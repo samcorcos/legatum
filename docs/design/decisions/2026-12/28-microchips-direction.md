@@ -24,7 +24,7 @@
 
 ## Still open
 
-- The Science cost of each Recursive AI step, and what a step gives Egypt, which has no Production.
+- ~~The Science cost of each Recursive AI step, and what a step gives Egypt, which has no Production.~~ Settled in [31-recursive-ai-again.md](31-recursive-ai-again.md).
 - Semiconductors' cost and place in Modern.
 
 The wider rethink of the tree, including the Gunpowder and Combustion fixes, is [#3784](https://github.com/samcorcos/legatum/issues/3784).

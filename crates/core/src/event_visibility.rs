@@ -480,6 +480,7 @@ pub fn visible_events(
                     teammates.contains(by) || at(*pos)
                 }
                 Event::TechResearched { player, .. }
+                | Event::RecursiveAiAgain { player, .. }
                 | Event::FreeTechsChosen { player, .. }
                 | Event::VeteranRetired { player, .. }
                 | Event::ResourcesRevealed { player, .. }
