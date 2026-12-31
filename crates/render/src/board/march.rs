@@ -1,5 +1,9 @@
 //! The stone travels with the piece. A foot bearing weight stays on that stone.
-use super::{models::Clip, pack::Bend, relief};
+use super::{
+    models::Clip,
+    pack::{Bend, Hold},
+    relief,
+};
 use std::f32::consts::TAU;
 
 /// How a pack says it walks and rolls: `gait` in its manifest, beside `clips`. Without one its legs are looked for by the
@@ -211,9 +215,29 @@ impl Gait {
         if more == 0 {
             return Ok(bend.bones);
         }
-        for hold in &mut bend.holds {
+        self.hang(&mut bend.holds)?;
+        let mut poses = Vec::with_capacity(bend.poses.len() / old * (old + 12 * more));
+        for (row, pose) in bend.poses.chunks_exact(old).enumerate() {
+            poses.extend_from_slice(pose);
+            for (_, part) in parts.iter().rev() {
+                let mut told = [0.; 12];
+                if row == 0 {
+                    told[..8].copy_from_slice(part);
+                }
+                poses.extend(told);
+            }
+        }
+        bend.poses = poses;
+        Ok(bend.bones + more as u32)
+    }
+
+    /// Hang what goes with a wheel or a track on its number from [`WHEEL`] up.
+    pub fn hang(&self, holds: &mut [Hold]) -> Result<(), String> {
+        let parts = self.wheels.iter().map(|w| w.bone);
+        let parts: Vec<u32> = parts.chain(self.tracks.iter().map(|t| t.bone)).collect();
+        for hold in holds {
             for i in 0..4 {
-                let here = |p: &(u32, [f32; 8])| p.0 == u32::from(hold.bones[i]);
+                let here = |&p: &u32| p == u32::from(hold.bones[i]);
                 let Some(k) = parts.iter().position(here).filter(|_| hold.shares[i] > 0) else {
                     continue;
                 };
@@ -228,19 +252,7 @@ impl Gait {
                 }
             }
         }
-        let mut poses = Vec::with_capacity(bend.poses.len() / old * (old + 12 * more));
-        for (row, pose) in bend.poses.chunks_exact(old).enumerate() {
-            poses.extend_from_slice(pose);
-            for (_, part) in parts.iter().rev() {
-                let mut told = [0.; 12];
-                if row == 0 {
-                    told[..8].copy_from_slice(part);
-                }
-                poses.extend(told);
-            }
-        }
-        bend.poses = poses;
-        Ok(bend.bones + more as u32)
+        Ok(())
     }
 }
 

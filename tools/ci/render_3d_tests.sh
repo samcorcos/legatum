@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-#   tools/ci/render_3d_tests.sh [all | build | hidden-land | rest | nightly]
+#   tools/ci/render_3d_tests.sh [all | build | hidden-land | growing | rest | nightly]
 #
 # The 3D map's own Rust tests: crates/render with its `landscape` feature, which no group in rust_test_groups.py turns
-# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which gives some long-running tests a runner of their
-# own (hidden-land) beside the others (rest). A new library or board test runs here unless it is named below.
+# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which gives the long-running ones two runners of their own:
+# some by name (hidden-land), and the modules that draw many pictures of one thing (growing). The others are `rest`.
+# A new library or board test runs in `rest` unless it is named below or stands in one of those modules.
 #
 # The drawing tests need a graphics chip; on Linux a software one does (apt-get install mesa-vulkan-drivers). Without
 # one they print "skipped: ..." and pass, so any such line fails this script: green means every test really ran.
@@ -34,17 +35,22 @@ hidden_land=(
   water_moves_at_the_wonders_somebody_built
 )
 
+# Whole modules, so that a new test in one of them lands here by itself.
+growing=(close_units:: settling::)
+
 cargo_test=(cargo test --profile ci-test -p legatum-render --features landscape --lib --test board --no-fail-fast)
 part="${1:-all}"
 filter=()
 case "$part" in
   build) exec "${cargo_test[@]}" --no-run ;;
   hidden-land) filter=(--exact "${hidden_land[@]}") ;;
+  growing) filter=("${growing[@]}") ;;
   nightly) filter=(--exact "${nightly[@]}") ;;
   rest|all)
     for name in "${nightly[@]}"; do filter+=(--skip "$name"); done
     if [ "$part" = rest ]; then
       for name in "${hidden_land[@]}"; do filter+=(--skip "$name"); done
+      for module in "${growing[@]}"; do filter+=(--skip "$module"); done
     fi
     ;;
   *) echo "unknown part: $part" >&2; exit 2 ;;
