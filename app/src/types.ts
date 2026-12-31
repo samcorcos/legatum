@@ -1002,13 +1002,13 @@ export interface PeaceProposal {
 export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
 /** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
 export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean; /** What the empire that gets cities back pays for them. */ concession?: Concession | null }
-/** The payment in a Peace that returns cities (core `concessions::Concession`): Gold at once, and one strategic resource at once
- *  or each turn for 30 turns. In an imposed Peace, what is paid at once is the most that can be taken. */
-export interface Concession { payer: PlayerId; recipient: PlayerId; gold?: number; /** A strategic resource, never a good. */ resource?: { resource: Resource; amount: number } | null; at_once?: boolean }
+/** The payment in a Peace that returns cities (core `concessions::Concession`): Gold and one strategic resource, each paid at
+ *  once or each turn for 30 turns. In an imposed Peace, what is paid at once is the most that can be taken. */
+export interface Concession { payer: PlayerId; recipient: PlayerId; /** At once. */ gold?: number; /** Each turn, in place of Gold at once. */ gold_per_turn?: number; /** A strategic resource, never a good. */ resource?: { resource: Resource; amount: number } | null; at_once?: boolean }
 /** The resource part of a payment, as "What else can I get?" reads and fills it (AI `payment::Goods`). */
 export interface Goods { resource: Resource; amount: number; at_once?: boolean }
 /** The parts of a payment the player settled; the rest may be filled in (AI `payment::Locks`). */
-export interface PaymentLocks { gold?: number | null; resource?: 'none' | { term: Goods } | null }
+export interface PaymentLocks { gold?: { amount: number; each_turn?: boolean } | null; resource?: 'none' | { term: Goods } | null }
 export interface SettlementFillRequest { cities: readonly CityId[]; payer: PlayerId; recipient: PlayerId; impose?: boolean; locks?: PaymentLocks }
 /** `cities_refused`: no payment makes the payer sign these cities. `too_much`: what is locked is more than it can or will pay. */
 export type SettlementFill = { kind: 'filled'; concession: Concession | null; /** More would have taken you over the coalition's line. */ below_line?: boolean } | { kind: 'cities_refused' } | { kind: 'too_much' };
@@ -1020,6 +1020,8 @@ export interface ConcessionRecord extends Concession {
   gold_paid?: number;
   /** What arrived at each collection so far. */
   paid?: number[];
+  /** The Gold that arrived at each collection so far. The first is a turn after the Peace. */
+  gold_each?: number[];
   /** The turn it was paid out or cancelled. */
   ended?: number | null;
 }
@@ -1029,6 +1031,8 @@ export interface PaymentView {
   cities?: [CityId, Partial<Record<Resource, number>>][];
   elsewhere?: Partial<Record<Resource, number>>;
   owed?: Partial<Record<Resource, number>>;
+  /** The most Gold a turn you can offer from your income. Told to the payer alone. */
+  gold_free?: number;
 }
 /** What one living empire shows of its strength, and each measure beside the average team (core `position`). */
 export interface Standing { player: PlayerId; team: TeamId; power: number; army: number; cities: number }
@@ -1355,8 +1359,10 @@ export interface MissionDemand {
   payer: PlayerId;
   /** The resource it has to pay each turn. */
   resource?: NonNullable<Concession['resource']>;
-  /** Or the Gold it has to pay at once. */
+  /** Or this much Gold at once. */
   gold?: number;
+  /** Or this much Gold each turn; beside `gold`, either will do. */
+  gold_per_turn?: number;
   /** Before it begins: what you lack of the resource for one use, and what the payer's known deposits bring a turn. */
   lacks?: number;
   output?: number;
@@ -1764,11 +1770,11 @@ export type Event =
   | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; fallen?: PlayerId }
   /** Your team's weariness of its War with `enemy` passed 50, 100 or 150; told to your team alone. */
   | { type: 'WarWearied'; team: TeamId; enemy: TeamId; total: number }
-  /** What a Peace promised: `paid` of `due` at once, or a payment each turn: the first, a short one, the first full one after it, or the last (`total` is all that arrived). `gold` came with the first. */
+  /** What a Peace promised: `paid` of `due` at once, or a payment each turn: the first, a short one, the first full one after it, or the last (`total` is all that arrived). `gold` came with the first. Without a resource, a payment each turn is Gold. */
   | { type: 'ConcessionDelivered'; proposal: number; from: PlayerId; to: PlayerId; gold?: number; /** What an imposed Peace asked for, when there was less. */ gold_due?: number;
       resource?: Resource | null; due?: number; paid?: number; at_once?: boolean; first?: boolean; /** The turn of the last payment. */ through?: number | null; total?: number | null }
   /** `fallen`: the empire whose fall ended the payments. Omitted when War did. */
-  | { type: 'ConcessionCancelled'; proposal: number; from: PlayerId; to: PlayerId; resource: Resource; left: number; fallen?: PlayerId | null }
+  | { type: 'ConcessionCancelled'; proposal: number; from: PlayerId; to: PlayerId; /** Omitted for Gold. */ resource?: Resource | null; left: number; fallen?: PlayerId | null }
   /** The conquest points your team got this turn. */
   | { type: 'ConquestsCounted'; team: TeamId; conquest: Conquest; position: Position; total: number }
   /** An Alliance carried `team` into `ally`'s war: `relation` is `team`'s war with the enemy. */
@@ -1878,7 +1884,7 @@ export type Event =
   /** World Ages: an Age began, so its missions are open to every empire. `era` is 1-based; `first` entered it first. Public. */
   | { type: 'AgeBegan'; era: number; first: PlayerId }
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
-  | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; asks?: [PlayerId, Concession['resource'] | null] }
+  | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; asks?: [PlayerId, Pick<MissionDemand, 'resource' | 'gold' | 'gold_per_turn'>] }
   /** A mission begun names a rival city: told to the mission's team and to the named empire's. Or, without a city, it no longer names `old` and goes on: your own team only. */
   | { type: 'MissionTarget'; player: PlayerId; chapter: number; route: number; city?: CityId; name?: string; owner?: PlayerId; old?: string; why: 'found' | MissionDrop }
   /** A mission ended by itself: too few of the cities it named are left. `lost`: those that went this turn. Your own team only. */

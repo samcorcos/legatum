@@ -1,6 +1,6 @@
 //! What the AI asks and pays for cities handed back (`payment.rs`, issue 4506).
 use crate::fixture::planner;
-use crate::payment::{Goods, LockedResource, Locks, choices};
+use crate::payment::{Gold, Goods, LockedResource, Locks, choices};
 use crate::{Brain, ScriptedBrain};
 use legatum_core::concessions::{Concession, Term};
 use legatum_core::diplomacy::{PeaceProposal, RelationState, ResourceTerm, pair};
@@ -163,6 +163,7 @@ fn iron(amount: i32, at_once: bool) -> Option<Goods> {
 
 fn pays(gold: i32, goods: Option<Goods>) -> Option<Concession> {
     Some(Concession {
+        gold_per_turn: 0,
         payer: B,
         recipient: A,
         gold,
@@ -171,6 +172,14 @@ fn pays(gold: i32, goods: Option<Goods>) -> Option<Concession> {
             amount: g.amount,
         }),
         at_once: goods.is_some_and(|g| g.at_once),
+    })
+}
+
+/// `n` Gold a turn.
+fn each(n: i32) -> Option<Concession> {
+    Some(Concession {
+        gold_per_turn: n,
+        ..pays(0, None).unwrap()
     })
 }
 
@@ -334,7 +343,7 @@ fn gold_with(w: &World, goods: Option<Goods>) -> Option<i32> {
     let view = player_view(&s, B);
     let brain = brain(&s, B, AiDifficulty::Hard);
     let limits = brain.payment_limits(&view, &offer, A, &[goods]).unwrap();
-    limits.first().map(|(_, gold)| *gold)
+    limits.first().map(|(_, most)| most.once)
 }
 
 #[test]
@@ -475,7 +484,7 @@ fn what_is_filled_in_never_crosses_the_line() {
     assert_eq!(ask(1190, &free), (0, true));
     // What the player locked crosses it already, by their own choice.
     let gold = Locks {
-        gold: Some(300),
+        gold: Some(Gold::once(300)),
         resource: None,
     };
     assert_eq!(ask(1190, &gold), (200, false));
@@ -510,18 +519,24 @@ fn what_is_locked_stays_and_the_rest_is_filled_in() {
     assert!(agrees(&town, large), "a city of ten");
     assert!(!signs(&two.s, B, &two.b[..1], pays(0, iron(100, true))));
     // A locked zero stays zero, for either part.
-    let no_gold = filled(&w, &lock(Some(0), None), false).unwrap();
+    let no_gold = filled(&w, &lock(Some(Gold::once(0)), None), false).unwrap();
     assert!(no_gold.is_none_or(|c| c.gold == 0));
     let no_goods = filled(&w, &lock(None, Some(LockedResource::None)), false);
     assert_eq!(no_goods.unwrap().unwrap().resource, None);
-    let nothing = lock(Some(0), Some(LockedResource::None));
+    let nothing = lock(Some(Gold::once(0)), Some(LockedResource::None));
     assert_eq!(filled(&w, &nothing, false), Some(None));
     // More than it has or would pay: nothing fits, and nothing is changed.
-    assert_eq!(filled(&w, &lock(Some(999), None), false), None);
-    // Imposed, only the caps count: 100 for each town, and half of what B has.
+    assert_eq!(filled(&w, &lock(Some(Gold::once(999)), None), false), None);
+    // Imposed, only the caps count: 5 a turn for each town, or 100 at once and half of what B has.
     let forced = filled(&w, &lock(None, Some(LockedResource::None)), true);
-    assert_eq!(forced.unwrap().unwrap().gold, 300);
-    assert_eq!(filled(&w, &lock(Some(301), None), true), None);
+    assert_eq!(forced.unwrap().unwrap().gold_per_turn, 15);
+    assert_eq!(
+        filled(&w, &lock(Some(Gold::each_turn(16)), None), true),
+        None
+    );
+    let once = filled(&w, &lock(Some(Gold::once(300)), None), true);
+    assert_eq!(once.unwrap().unwrap().gold, 300);
+    assert_eq!(filled(&w, &lock(Some(Gold::once(301)), None), true), None);
 }
 
 #[test]
@@ -591,7 +606,11 @@ fn mission(w: &mut World, resource: Option<Term>) {
         targets: Vec::new(),
         demand: Some(Demand {
             payer: B,
-            resource,
+            ask: legatum_core::missions::Ask {
+                resource,
+                gold: if resource.is_some() { 0 } else { 100 },
+                gold_per_turn: if resource.is_some() { 0 } else { 5 },
+            },
             war: Some(1),
             fought: true,
             taken: held.collect(),
@@ -623,7 +642,7 @@ fn a_mission_for_a_payment_is_asked_for_exactly_and_signed() {
             let pay = pay.unwrap_or_else(|| panic!("{level:?} asks nothing"));
             assert!(cities.len() < 3, "{level:?} gives nothing back");
             match resource {
-                None => assert!(pay.gold >= 100, "{level:?}: {pay:?}"),
+                None => assert!(pay.all_gold() >= 100, "{level:?}: {pay:?}"),
                 Some(t) => {
                     assert!(!pay.at_once, "{level:?}: {pay:?}");
                     let got = pay.resource.expect("a resource");
@@ -655,8 +674,11 @@ fn no_plain_peace_is_offered_for_a_mission_that_wants_a_payment() {
     mission(&mut w, None);
     for level in LEVELS {
         let offer = sent(&w.s, A, level);
-        let plain = offer.as_ref().is_some_and(|(_, impose, _)| !impose);
-        assert!(!plain || offer.unwrap().0.len() == 3, "{level:?}");
+        let plain = |(_, impose, pay): &Sent| !impose && pay.is_none();
+        assert!(
+            offer.is_none_or(|o| !plain(&o) || o.0.len() == 3),
+            "{level:?}"
+        );
     }
 }
 
@@ -857,8 +879,10 @@ fn nothing_better_than_what_is_filled_in_can_be_found() {
         let best = p.package_value(&o, &none, best.unwrap().as_ref());
         let mut most = p.package_value(&o, &none, None);
         for (goods, gold) in &limits {
-            for gold in 0..=*gold {
-                let c = pays(gold, *goods).filter(|_| gold > 0 || goods.is_some());
+            let once = (0..=gold.once).map(|n| (n, 0));
+            for (gold, gold_per_turn) in once.chain((1..=gold.each_turn).map(|n| (0, n))) {
+                let c = pays(gold, *goods).filter(|_| gold + gold_per_turn > 0 || goods.is_some());
+                let c = c.map(|c| Concession { gold_per_turn, ..c });
                 most = most.max(p.package_value(&o, &none, c.as_ref()));
             }
         }
@@ -1064,5 +1088,145 @@ fn the_hard_search_keeps_to_the_payment_agreed() {
         assert_eq!(spent, pay.unwrap().gold);
         let left = crate::supply::Stock::after(&view, &one).free(SupplyKind::Iron);
         assert_eq!(left, 40 - pay.unwrap().lump());
+    }
+}
+
+/// Gold each turn is worth less to its recipient than the same sum at once, and costs its payer less.
+#[test]
+fn gold_each_turn_is_worth_less_than_the_same_at_once_to_both() {
+    let w = stage(&WON);
+    for who in [A, B] {
+        let v = player_view(&w.s, who);
+        let p = planner(&v, 7);
+        for n in [1, 5, 15] {
+            let (now, later) = (pays(30 * n, None).unwrap(), each(n).unwrap());
+            assert_eq!(now.points(), later.points());
+            let worth = |team, c| p.payment_worth(team, c);
+            let [a, b] = [TeamId(0), TeamId(1)];
+            assert!(0 < worth(a, &later) && worth(a, &later) < worth(a, &now));
+            assert!(worth(b, &now) < worth(b, &later) && worth(b, &later) < 0);
+            assert!(worth(a, &later) > -worth(b, &later), "both gain by it");
+        }
+    }
+}
+
+/// With nothing in the treasury the winner asks for Gold each turn, and the loser signs it.
+#[test]
+fn a_poor_loser_pays_gold_each_turn() {
+    let mut w = stage(&War {
+        c: 16,
+        points: 1100,
+        ..WON
+    });
+    w.s.player_mut(B).gold = 0;
+    for level in LEVELS {
+        let (cities, impose, pay) = sent(&w.s, A, level).expect("an offer");
+        let pay = pay.unwrap_or_else(|| panic!("{level:?} asks nothing"));
+        assert!(!impose && pay.gold == 0 && pay.gold_per_turn > 0, "{pay:?}");
+        assert!(signs(&w.s, B, &cities, Some(pay)), "{level:?}: {pay:?}");
+    }
+}
+
+/// A rival's answer comes from what the cities are worth, so it says nothing of what it earns.
+#[test]
+fn no_answer_or_limit_depends_on_what_the_payer_earns() {
+    let rich = stage(&WON);
+    // B owes a friend far away 30 Gold a turn, which nobody else is told.
+    let mut poor = rich.s.clone();
+    let d = poor.diplomacy.as_mut().unwrap();
+    d.gpt_deals = vec![legatum_core::diplomacy::ActiveGptDeal {
+        from: B,
+        to: PlayerId(2),
+        gold_per_turn: 30,
+        turns_left: 20,
+    }];
+    let free = |s: &GameState| {
+        let v = player_view(s, B);
+        let wars = &v.diplomacy.limited.as_ref().unwrap().wars;
+        wars[0].payments[0].gold_free.unwrap()
+    };
+    assert!(free(&poor) < free(&rich.s));
+    let limits = |s: &GameState| {
+        let (s, offer) = draft(s, &[], None);
+        let view = player_view(&s, B);
+        let payer = brain(&s, B, AiDifficulty::Hard);
+        payer.payment_limits(&view, &offer, A, &[None]).unwrap()
+    };
+    assert_eq!(limits(&poor), limits(&rich.s));
+    let most = limits(&poor)[0].1.each_turn;
+    assert!(most > 0);
+    for n in 1..=15 {
+        for s in [&poor, &rich.s] {
+            assert_eq!(signs(s, B, &[], each(n)), n <= most, "{n}");
+        }
+    }
+}
+
+/// What the loser offers by itself is within its income, and counts against its other promises.
+#[test]
+fn a_loser_offers_no_more_each_turn_than_it_earns() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    w.s.player_mut(B).gold = 0;
+    let v = player_view(&w.s, B);
+    let mut p = planner(&v, 7);
+    let front = p.war_front(TeamId(0)).unwrap().clone();
+    let free = front.payments[0].gold_free.unwrap();
+    let none = BTreeSet::new();
+    let most = |p: &crate::scripted::Planner| {
+        let o = p.outlook(&front, v.team, v.turn + 1, B);
+        let purse = p.peace_purse(&o, &none, [B, A]).unwrap();
+        p.gold_on_top(&purse, None).unwrap().each_turn
+    };
+    let before = most(&p);
+    assert!(before <= free.min(5), "{before} of {free}");
+    let deals = p.available_gpt();
+    p.commit_payment(each(2));
+    assert_eq!(p.available_gpt(), (deals - 2).max(0));
+    assert!(most(&p) <= (free - 2).max(0));
+}
+
+/// Two AI empires finish a mission for Gold each turn between them, though the loser has none.
+#[test]
+fn two_ai_empires_finish_a_mission_for_gold_each_turn() {
+    for (gold, level) in [0, 400].into_iter().flat_map(|g| LEVELS.map(|l| (g, l))) {
+        let mut w = stage(&War { c: 0, ..WON });
+        mission(&mut w, None);
+        w.s.player_mut(B).gold = gold;
+        for r in w.s.player_mut(A).missions.values_mut() {
+            r.demand.as_mut().unwrap().ask.gold = 0;
+        }
+        let mut s = w.s.clone();
+        let paid = (0..5).any(|_| {
+            let orders = [A, B].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
+            s = resolve_turn(&s, &orders.into()).0;
+            let mut all = s.player(A).missions.values();
+            all.any(|r| r.done.is_some() || r.demand.as_ref().is_some_and(|d| d.done))
+        });
+        let ledger = &s.diplomacy.as_ref().unwrap().concessions;
+        assert!(paid, "{level:?} with {gold}: {ledger:?}");
+        assert!(ledger[0].terms.gold_per_turn >= 5, "{ledger:?}");
+    }
+}
+
+/// Asked for more Gold than it has, a loser offers Gold each turn instead.
+#[test]
+fn a_loser_without_gold_answers_with_gold_each_turn() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    let ask = Order::ProposeSettlement {
+        to: TeamId(1),
+        cities: Vec::new(),
+        impose: false,
+        concession: pays(150, None),
+    };
+    w.s.player_mut(B).gold = 200;
+    let (mut s, _) = resolve_turn(&w.s, &[(A, vec![ask])].into());
+    s.player_mut(B).gold = 0;
+    let v = player_view(&s, B);
+    let free = v.diplomacy.limited.as_ref().unwrap().wars[0].payments[0].gold_free;
+    for level in LEVELS {
+        let (cities, _, pay) = sent(&s, B, level).expect("a counter-offer");
+        let pay = pay.expect("a payment");
+        assert!(cities.is_empty() && pay.gold == 0, "{level:?}: {pay:?}");
+        assert!((1..=5).contains(&pay.gold_per_turn), "{pay:?} of {free:?}");
     }
 }

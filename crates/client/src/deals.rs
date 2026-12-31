@@ -10,8 +10,8 @@
 //! The parity test `app/src/client.wasm.test.ts` checks the forecasts, the chips and the verdicts against the TS.
 
 use crate::diplomacy::{
-    ai_deal_target, diplomacy_slot, empire_name, free_gold, peace_lump, relation_misfit,
-    relation_with, treaty_name,
+    ai_deal_target, diplomacy_slot, empire_name, free_gold, peace_lump, peace_paid,
+    relation_misfit, relation_with, treaty_name,
 };
 use crate::report::with_the;
 use crate::stock::PlannedStock;
@@ -113,6 +113,9 @@ pub fn promised_gpt(view: &PlayerView, orders: &[Order]) -> i32 {
         .iter()
         .map(|o| match o {
             Order::ProposeTreaty { gold_per_turn, .. } => (*gold_per_turn).max(0),
+            Order::ProposeSettlement { concession, .. } => {
+                peace_paid(view, *concession).map_or(0, |c| c.gold_per_turn)
+            }
             Order::RespondToProposal {
                 proposal,
                 accept: true,

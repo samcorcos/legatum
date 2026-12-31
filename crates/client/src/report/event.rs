@@ -1699,7 +1699,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             fallen,
             ..
         } => {
-            let name = resources::name(*resource);
+            let name = resource.map_or("Gold", resources::name);
             let text = match fallen {
                 None if is_me(*from) || is_me(*to) => {
                     let other = if is_me(*from) { *to } else { *from };
@@ -3223,11 +3223,15 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     Some(match e {
         Event::MissionBegun { city, asks, .. } => {
             let begun = format!("{who} began a mission{place}{title}");
-            let asked = |(payer, resource): (PlayerId, Option<legatum_core::concessions::Term>)| {
-                let sum = resource.map_or_else(
-                    || format!("{} Gold", legatum_core::missions::demand::GOLD),
-                    |t| format!("{} {} a turn", t.amount, resources::name(t.resource)),
-                );
+            let asked = |(payer, ask): (PlayerId, legatum_core::missions::Ask)| {
+                let once = (ask.gold > 0).then(|| format!("{} Gold", ask.gold));
+                let each =
+                    (ask.gold_per_turn > 0).then(|| format!("{} Gold a turn", ask.gold_per_turn));
+                let goods = ask.resource;
+                let goods =
+                    goods.map(|t| format!("{} {} a turn", t.amount, resources::name(t.resource)));
+                let sum: Vec<String> = [once, each, goods].into_iter().flatten().collect();
+                let sum = sum.join(", or ");
                 format!(". It asks {} for {sum} in a Peace", ctx.whom(payer))
             };
             let mut players = vec![*player];
@@ -3319,7 +3323,8 @@ fn payment_text(ctx: &Ctx, e: &Event) -> String {
     } else {
         format!(" {}", ctx.who(*to))
     };
-    let name = resource.map_or("", resources::name);
+    // Without a resource, a payment each turn is Gold.
+    let name = resource.map_or("Gold", resources::name);
     if total.is_some() {
         let to = if taker.is_empty() { "" } else { " to" };
         return format!("{giver} made the last {name} payment{to}{taker}");
@@ -3341,7 +3346,7 @@ fn payment_text(ctx: &Ctx, e: &Event) -> String {
     let coins = (*gold > 0 || *gold_due > 0).then(|| amount(*gold, *gold_due, "Gold"));
     let parts: Vec<String> = coins
         .into_iter()
-        .chain(resource.is_some().then_some(goods))
+        .chain((resource.is_some() || *due > 0).then_some(goods))
         .collect();
     let why = if *at_once { " for Peace" } else { "" };
     format!("{giver} paid{taker} {}{why}", parts.join(" and "))

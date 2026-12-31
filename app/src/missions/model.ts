@@ -12,7 +12,7 @@ import { relationWith } from '../diplomacy';
 import { empireIfMet } from '../empires';
 import { RESOURCE_INFO } from '../resources';
 import { andList } from '../rivalWin';
-import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
+import { askWords, CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
 export const HELD_FROM = 4;
@@ -341,9 +341,8 @@ export function targetWords(t: MissionTarget, terms: MissionText['terms'], turn:
   }
 }
 
-/** What a mission asks a rival to pay: "4 Iron a turn", "100 Gold". */
-export const sumWords = (d: Pick<MissionDemand, 'resource' | 'gold'>): string =>
-  d.resource ? `${d.resource.amount} ${RESOURCE_INFO[d.resource.resource].name} a turn` : `${d.gold ?? 0} Gold`;
+/** What a mission asks a rival to pay, on its card: "100 Gold, or 5 Gold a turn", "5 Gold a turn for 30 turns". */
+export const sumWords = (d: MissionDemand): string => `${askWords(d)}${d.gold || d.resource ? '' : ' for 30 turns'}`;
 
 /** What is left to do for a payment, in one or two sentences. */
 export function demandWords(view: PlayerView, d: MissionDemand): string {
@@ -369,8 +368,9 @@ export function demandNotes(view: PlayerView, d: MissionDemand): string[] {
     return [...both, ...(d.lacks ? [`You lack ${d.lacks} ${name} for one use. Their known deposits bring ${d.output ?? 0} a turn.`] : []),
       `The first turn’s ${name} must arrive in full. ${name} paid all at once does not count.`];
   }
+  if (!d.gold) return [...both, 'The mission is done when the Peace is made. Gold paid all at once does not count.'];
   const gold = view.players.find((p) => p.id === d.payer)?.gold ?? 0;
-  return [...both, `Their treasury holds ${gold} Gold, but some may be promised to others. A Peace they sign can take all that is free. One you impose takes at most half of it, so ${2 * (d.gold ?? 0)} must be free.`];
+  return [...both, `Their treasury holds ${gold} Gold, but some may be promised to others. A Peace they sign can take all that is free. One you impose takes at most half of it, so ${2 * d.gold} must be free. Gold a turn needs nothing in their treasury.`];
 }
 
 /** For the peace table: the terms that finish a mission of yours that asks this team for a payment, once your army did its part. */

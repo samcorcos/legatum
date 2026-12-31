@@ -80,6 +80,7 @@ fn iron(amount: i32) -> Option<Term> {
 
 fn pays(gold: i32, resource: Option<Term>) -> Option<Concession> {
     Some(Concession {
+        gold_per_turn: 0,
         payer: B,
         recipient: A,
         gold,
@@ -291,6 +292,7 @@ fn only_deposits_both_know_count_less_what_is_already_promised() {
     // B already owes C three of the eight.
     let mut owing = w.s.clone();
     owing.diplomacy.as_mut().unwrap().concessions.push(Record {
+        gold_each: Vec::new(),
         proposal: crate::diplomacy::ProposalId(900),
         war: None,
         signed_turn: owing.turn,
@@ -313,6 +315,7 @@ fn it_takes_a_city_handed_back_between_the_two_that_deal() {
     let w = beaten();
     let c = |payer, recipient, gold| {
         Some(Concession {
+            gold_per_turn: 0,
             payer,
             recipient,
             gold,
@@ -408,6 +411,7 @@ fn an_imposed_peace_takes_at_most_half_the_gold_and_a_hundred_a_city() {
     assert_eq!(records(&s)[0].gold_paid, 100);
     // B's own terms are not A's to dictate the other way round.
     let own = Some(Concession {
+        gold_per_turn: 0,
         payer: A,
         recipient: B,
         gold: 10,
@@ -825,10 +829,12 @@ fn chain(first: i32) -> GameState {
         });
     w.s.diplomacy.as_mut().unwrap().limited.tolls.clear();
     let record = |id, payer, recipient, amount| Record {
+        gold_each: Vec::new(),
         proposal: crate::diplomacy::ProposalId(id),
         war: None,
         signed_turn: 0,
         terms: Concession {
+            gold_per_turn: 0,
             payer,
             recipient,
             gold: 0,
@@ -1068,6 +1074,7 @@ fn the_same_gold_or_deposits_cannot_be_promised_twice() {
     mines(&mut w.s, w.b[0], 6);
     let to = |s: &GameState, who: PlayerId, gold, rate| {
         let c = Concession {
+            gold_per_turn: 0,
             payer: B,
             recipient: who,
             gold,
@@ -1164,9 +1171,11 @@ fn the_forecast_is_the_result() {
     for (p, power) in [(A, 60), (B, 30), (C, 45)] {
         w.s.player_mut(p).power_history = vec![power; 3];
     }
-    for keep in [vec![], vec![w.b[1]], w.b[1..3].to_vec()] {
-        let pay = pays(100, None);
-        let (s, _) = turn(&w.s, &[(A, offer(&w.s, B, &keep, pay))]);
+    let each = |gold_per_turn| pays(0, None).map(|c| Concession { gold_per_turn, ..c });
+    let pay = [(pays(100, None), 100), (each(5), 100), (each(7), 200)];
+    let keep = [vec![], vec![w.b[1]], w.b[1..3].to_vec()];
+    for (keep, (pay, usual_points)) in keep.iter().flat_map(|k| pay.map(|p| (k, p))) {
+        let (s, _) = turn(&w.s, &[(A, offer(&w.s, B, keep, pay))]);
         let limited = player_view(&s, A).diplomacy.limited.clone().unwrap();
         let named = keep.iter().copied().collect();
         let usual = pay.unwrap().points();
@@ -1176,7 +1185,10 @@ fn the_forecast_is_the_result() {
         let (s, events) = turn(&s, &[(B, answer(&s, true))]);
         let got = &earned(&s, A)[0];
         assert_eq!((got.points, got.weight), (f.points, f.position.weight));
-        assert_eq!((got.cities, got.payments), (400 * keep.len() as i32, 100));
+        assert_eq!(
+            (got.cities, got.payments),
+            (400 * keep.len() as i32, usual_points)
+        );
         assert_eq!(limited_wars::conquest_points(&s, ta), f.after);
         let told = events.iter().any(|e| {
             matches!(e, Event::ConquestsCounted { team, position, total, .. }
@@ -1458,6 +1470,7 @@ fn a_friends_army_on_a_deposit_keeps_nothing_back() {
     let at = w.s.map.tiles.iter().position(|t| t.resource.is_some());
     let at = w.s.map.hex_at(at.unwrap());
     let owed = Record {
+        gold_each: Vec::new(),
         proposal: crate::diplomacy::ProposalId(900),
         war: None,
         signed_turn: 0,

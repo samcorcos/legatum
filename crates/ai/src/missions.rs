@@ -634,8 +634,9 @@ impl Planner<'_> {
         payer: PlayerId,
         resource: legatum_core::resources::Resource,
     ) -> bool {
-        self.demands()
-            .any(|(_, d)| d.payer == payer && d.resource.is_some_and(|t| t.resource == resource))
+        self.demands().any(|(_, d)| {
+            d.payer == payer && d.ask.resource.is_some_and(|t| t.resource == resource)
+        })
     }
 
     /// Whether a Peace that keeps `cities` and brings `pay` counts for a mission that asks for a

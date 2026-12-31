@@ -1392,8 +1392,11 @@ fn asking(change: impl Fn(&mut DemandView)) -> PlayerView {
     (m.chapter, m.route) = (s.chapter, s.route);
     let mut d = DemandView {
         payer: ENEMY,
-        resource: None,
-        gold: 100,
+        ask: legatum_core::missions::Ask {
+            gold: 100,
+            gold_per_turn: 5,
+            ..Default::default()
+        },
         lacks: 0,
         output: 0,
         city: Some(CityId(2)),

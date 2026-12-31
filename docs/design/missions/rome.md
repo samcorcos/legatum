@@ -78,7 +78,7 @@ The fund, set up just after Caporetto to raise morale and help soldiers return t
 
 The towns stormed in Africa and their people sold into slavery: [Polybius, Histories 15.4](https://penelope.uchicago.edu/Thayer/e/roman/texts/polybius/15%2A.html). The terms of 201 BC, with the African cities Carthage kept, what it owed Masinissa and 200 silver talents a year for fifty years: [Polybius 15.18](https://penelope.uchicago.edu/Thayer/e/roman/texts/polybius/15%2A.html) and [Livy 30.37](https://beta.perseus.tufts.edu/urn%3Acts%3AlatinLit%3Aphi0914.phi001.perseus-eng2%3A30.37/).
 
-**Not the same as the deed** Neither author names a town that Scipio took and handed back. The silver came each year, not all at once. Rome kept Spain, and it destroyed Carthage in 146 BC.
+**Not the same as the deed** Neither author names a town that Scipio took and handed back. Rome kept Spain, and it destroyed Carthage in 146 BC.
 
 **An exception to the rule on Ages** This episode is far older than the World War Age. “Free the bay yourselves”, the other mission of the pair, tells the wartime story of Italy.
 

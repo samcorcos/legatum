@@ -452,7 +452,9 @@ fn check_references(state: &GameState) -> Result<(), String> {
                 || !player(c.recipient)
                 || c.payer == c.recipient
                 || !(0..=crate::diplomacy::MAX_DEAL_GOLD).contains(&c.gold)
-                || (c.resource.is_none() && (c.gold == 0 || c.at_once))
+                || !(0..=crate::diplomacy::MAX_DEAL_GPT).contains(&c.gold_per_turn)
+                || (c.gold > 0 && c.gold_per_turn > 0)
+                || (c.resource.is_none() && (c.all_gold() == 0 || c.at_once))
                 || c.resource.is_some_and(|t| {
                     !crate::resources::is_strategic(t.resource)
                         || !(1..=crate::diplomacy::MAX_DEAL_RESOURCE).contains(&t.amount)
@@ -472,6 +474,8 @@ fn check_references(state: &GameState) -> Result<(), String> {
                     || r.paid.len() > crate::concessions::TURNS as usize
                     || (r.paid.iter())
                         .any(|n| !(0..=r.terms.resource.map_or(0, |t| t.amount)).contains(n))
+                    || r.gold_each.len() > crate::concessions::TURNS as usize
+                    || (r.gold_each.iter()).any(|n| !(0..=r.terms.gold_per_turn).contains(n))
                     || (r.ended.is_none() && r.left() == 0)
             })
         {

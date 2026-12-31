@@ -1727,22 +1727,29 @@ pub(crate) fn process_cities_recorded(
             (*p, i64::from(income.gold.total) - new_upkeep)
         })
         .collect();
-    let transfers = economy::effective_gpt_transfers(state, |payer| {
+    let transfers = economy::gold_transfers(state, None, |payer| {
         i64::from(state.player(payer).gold) + pre_gpt_nets.get(&payer).copied().unwrap_or(0)
     });
     let mut gpt_net: BTreeMap<PlayerId, i64> = BTreeMap::new();
     let mut gpt_received: BTreeMap<PlayerId, i64> = BTreeMap::new();
     if let Some(d) = state.diplomacy.as_mut() {
-        for (deal, paid) in d.gpt_deals.iter_mut().zip(transfers) {
+        let mut pay = |from: PlayerId, to: PlayerId, paid: i32| {
             if paid > 0 {
-                *gpt_net.entry(deal.from).or_default() -= i64::from(paid);
-                *gpt_net.entry(deal.to).or_default() += i64::from(paid);
-                *gpt_received.entry(deal.to).or_default() += i64::from(paid);
+                *gpt_net.entry(from).or_default() -= i64::from(paid);
+                *gpt_net.entry(to).or_default() += i64::from(paid);
+                *gpt_received.entry(to).or_default() += i64::from(paid);
             }
+        };
+        for (r, paid) in d.concessions.iter().zip(&transfers.peace) {
+            pay(r.terms.payer, r.terms.recipient, *paid);
+        }
+        for (deal, paid) in d.gpt_deals.iter_mut().zip(&transfers.deals) {
+            pay(deal.from, deal.to, *paid);
             deal.turns_left = deal.turns_left.saturating_sub(1);
         }
         d.gpt_deals.retain(|deal| deal.turns_left > 0);
     }
+    crate::concessions::record_gold(state, &transfers.peace, events);
     for (p, income) in incomes {
         let base_net = pre_gpt_nets.get(&p).copied().unwrap_or(0);
         let deal_net = gpt_net.get(&p).copied().unwrap_or(0);

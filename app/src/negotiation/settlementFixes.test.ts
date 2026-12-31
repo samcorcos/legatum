@@ -7,7 +7,7 @@ import { quickTreaties, settlementFix } from './settlementFixes';
 
 const city = (id: CityId, legal: number, holder: number, points = 1): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points });
 const held = [city(1, 2, 1, 2), city(2, 2, 1)], lost = [city(3, 1, 2)], others = [city(4, 2, 2)];
-const limits = { returned: 3, gold: 340, noGold: null, goods: { Coal: { rate: 6, once: 55, makes: 6, known: true } } };
+const limits = { returned: 3, gold: 340, goldRate: 15, noGold: null, goods: { Coal: { rate: 6, once: 55, makes: 6, known: true } } };
 const draft = (cities: CityId[], payment: Payment = NO_PAYMENT, side: 'get' | 'pay' = 'get') => ({ held, lost, others, cities, payment, side, limits, pair: { payer: 2, recipient: 1 } });
 /** They sign whatever `yes` accepts. */
 const they = (yes: (c: readonly CityId[], pay: Concession | null) => boolean) => (c: readonly CityId[], pay: Concession | null = null): SettlementAnswer => (yes(c, pay) ? 'yes' : 'no');
@@ -51,6 +51,12 @@ it('changes the payment before any city, by as little as it takes', () => {
   expect(settlementFix(draft([1], payment({ gold: 20, goldLock: true })), they((_, pay) => !pay))!.label).toBe('Ask for no Gold');
   // The cities are the trouble.
   expect(settlementFix(draft([1, 2], locked), they((c) => c.length < 2))!.label).toBe('Give back City 2');
+});
+
+it('changes Gold each turn one at a time, and says so', () => {
+  const each = (pay: Concession | null) => pay?.gold_per_turn ?? 0;
+  expect(settlementFix(draft([1], payment({ gold: 9, goldEach: true, goldLock: true })), they((_, pay) => each(pay) <= 7))!.label).toBe('Change locked Gold to 7 a turn');
+  expect(settlementFix(draft([3], payment({ gold: 2, goldEach: true }), 'pay'), they((_, pay) => each(pay) >= 6))!.label).toBe('Change Gold to 6 a turn');
 });
 
 it('the loser is told what more would do', () => {

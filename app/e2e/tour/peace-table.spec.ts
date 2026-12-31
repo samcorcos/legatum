@@ -77,20 +77,21 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await whole(page);
     await shot(page, size, '03-gold-added');
     // What the table shows is what is sent.
-    const gold = Number(await t.id('pay-gold').locator('input').inputValue());
+    const amount = Number(await t.id('pay-gold').locator('input').inputValue());
+    const gold = (await t.id('gold-turn').getAttribute('aria-pressed')) === 'true' ? { gold_per_turn: amount } : { gold: amount };
     await t.id('settlement-propose').click();
-    expect(await t.orders()).toEqual([{ type: 'ProposeSettlement', to: loser, cities: [t.held[0]], concession: { payer: loser, recipient: winner, ...(gold && { gold }), resource: { resource: 'Coal', amount: 4 } } }]);
+    expect(await t.orders()).toEqual([{ type: 'ProposeSettlement', to: loser, cities: [t.held[0]], concession: { payer: loser, recipient: winner, ...(amount && gold), resource: { resource: 'Coal', amount: 4 } } }]);
   });
 
   test('a mission of yours that this Peace can pay', async ({ page }) => {
-    // The Swiss mission 3-1 asks for 100 Gold for a city its army took; here it took two.
+    // The Swiss mission 3-1 asks for 100 Gold, or 5 Gold a turn, for a city its army took; here it took two.
     const t = await table(page, { edit: (s, held) => {
       const people = (p: unknown) => Object.assign(p as object, { faction: 'Switzerland' });
       people(s.setup.players[winner]);
       const war = (s.diplomacy.relations.find((r) => r.a === winner && r.b === loser) as unknown as { war_id: number }).war_id;
-      Object.assign(people(s.players[winner]), { missions: { [key(3, 1)]: { ...active(2, 'Delhi', 3, []), started: turn - 9, demand: { payer: loser, war, fought: true, taken: held.slice(0, 2).sort((a, b) => a - b) } } } });
+      Object.assign(people(s.players[winner]), { missions: { [key(3, 1)]: { ...active(2, 'Delhi', 3, []), started: turn - 9, demand: { payer: loser, gold: 100, gold_per_turn: 5, war, fought: true, taken: held.slice(0, 2).sort((a, b) => a - b) } } } });
     } });
-    await expect(t.id('settle-mission')).toHaveText(/^Mission “.+”: give back (Dresden or Munich|Munich or Dresden) for 100 Gold\.$/);
+    await expect(t.id('settle-mission')).toHaveText(/^Mission “.+”: give back (Dresden or Munich|Munich or Dresden) for 100 Gold, or 5 Gold a turn\.$/);
     await whole(page);
     await shot(page, size, '01b-a-mission-to-pay');
     await coal(t);
@@ -99,6 +100,23 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await expect(t.id('settle-mission')).toBeInViewport({ ratio: 1 });
     await whole(page);
     await shot(page, size, '03b-a-mission-with-a-payment');
+  });
+
+  test('Gold each turn from an empire with an empty treasury', async ({ page }) => {
+    const t = await table(page, { gold: 0 });
+    await t.id('gold-turn').click();
+    await t.id('pay-gold').locator('input').fill('5');
+    await t.id('pay-gold').locator('input').blur();
+    await expect(t.id('pay-terms')).toContainText('5 Gold a turn for 30 turns, up to 150 Gold.');
+    await t.ready();
+    await whole(page);
+    await shot(page, size, '03c-gold-each-turn');
+    await coal(t);
+    await t.ready();
+    await whole(page);
+    await shot(page, size, '03d-gold-and-coal-each-turn');
+    await t.id('settlement-propose').click();
+    expect(await t.orders()).toEqual([{ type: 'ProposeSettlement', to: loser, cities: [], concession: { payer: loser, recipient: winner, gold_per_turn: 5, resource: { resource: 'Coal', amount: 4 } } }]);
   });
 
   test('locked terms they refuse', async ({ page }) => {

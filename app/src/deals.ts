@@ -156,9 +156,10 @@ export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Part
 }
 
 /** Gold/turn already promised by queued orders (outgoing GPT offers or accepting incoming GPT demands). */
-export function promisedGpt(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: Order[]): number {
+export function promisedGpt(view: Pick<PlayerView, 'me' | 'team' | 'diplomacy'>, orders: Order[]): number {
   return orders.reduce((n, o) => {
     if (o.type === 'ProposeTreaty') return n + Math.max(0, o.gold_per_turn ?? 0);
+    if (o.type === 'ProposeSettlement') return n + (o.concession?.payer === view.me ? o.concession.gold_per_turn ?? 0 : 0);
     if (o.type === 'RespondToProposal' && o.accept) {
       const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
       return n + (p ? Math.max(0, -gptForViewer(view, p)) : 0);
