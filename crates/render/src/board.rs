@@ -261,11 +261,11 @@ impl Garrison {
         let [x, y] = PAIR;
         let mut all = match (self.units, self.air) {
             (0, _) => vec![],
-            (1, None) => vec![plan::Taken([0.; 2], self.base)],
-            (1, Some(_)) => vec![plan::Taken([-x, -y], self.base)],
+            (1, None) => vec![plan::Taken::ground([0.; 2], self.base)],
+            (1, Some(_)) => vec![plan::Taken::ground([-x, -y], self.base)],
             _ => vec![
-                plan::Taken(PAIR, self.base),
-                plan::Taken([-x, -y], self.base),
+                plan::Taken::ground(PAIR, self.base),
+                plan::Taken::ground([-x, -y], self.base),
             ],
         };
         if let Some(air) = self.air {
@@ -274,15 +274,15 @@ impl Garrison {
                 1 => AIR_BESIDE,
                 _ => AIR_BEHIND,
             };
-            all.push(plan::Taken(at, air));
+            all.push(plan::Taken::aircraft(at, air));
         }
         if !all.is_empty() {
-            all.push(plan::Taken([0.; 2], plan::PARADE));
+            all.push(plan::Taken::ground([0.; 2], plan::PARADE));
         }
         if self.gear {
             let alone = self.units < 2 && self.air.is_none();
             let at = if alone { GEAR_ALONE } else { GEAR_PAIRED };
-            all.push(plan::Taken(at, GEAR_WIDE));
+            all.push(plan::Taken::ground(at, GEAR_WIDE));
         }
         all
     }
@@ -329,7 +329,10 @@ impl Garrison {
     fn takes_beside(&self, from: [f32; 2]) -> Vec<plan::Taken> {
         let mut all = vec![];
         let mut take = |[x, y]: [f32; 2], wide| {
-            all.push(plan::Taken([from[0] + x, from[1] + y], wide + BERTH));
+            all.push(plan::Taken::ground(
+                [from[0] + x, from[1] + y],
+                wide + BERTH,
+            ));
         };
         let two = self.units > 1;
         if two {
@@ -1155,7 +1158,10 @@ impl Board {
             let ([x, y], width) = (self.feet(p), self.land.width());
             let [a, b] = geom::center(p.home as i32 % width, p.home as i32 / width);
             let at = [x - a, y - b];
-            all.insert(p.home, vec![plan::Taken(at, base.map_or(0., |b| b.radius))]);
+            all.insert(
+                p.home,
+                vec![plan::Taken::aircraft(at, base.map_or(0., |b| b.radius))],
+            );
         }
         all
     }
@@ -4332,11 +4338,11 @@ mod tests {
                     if wide {
                         assert!(far(plane, over) < 0.01, "{named}: {plane:?}");
                         let taken = &board.takes()[&40];
-                        assert!(taken.iter().any(|t| t.0 == over), "{named}: {taken:?}");
+                        assert!(taken.iter().any(|t| t.at == over), "{named}: {taken:?}");
                     } else {
                         // The houses under its stone have made way.
                         board.make_way();
-                        let stone = plan::Taken(plane, 13.);
+                        let stone = plan::Taken::aircraft(plane, AIR_WIDE);
                         let places = board.towns[&40].plan.places.iter().enumerate();
                         let mut under = places.filter(|(_, p)| p.under(&stone));
                         assert!(

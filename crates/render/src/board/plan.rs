@@ -272,7 +272,29 @@ impl Room<'_> {
 
 /// Ground in a town that a piece takes: its place, counted from the middle of the hex, and how far round it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Taken(pub [f32; 2], pub f32);
+pub struct Taken {
+    pub at: [f32; 2],
+    wide: f32,
+    wings: bool,
+}
+
+impl Taken {
+    pub fn ground(at: [f32; 2], wide: f32) -> Self {
+        Self {
+            at,
+            wide,
+            wings: false,
+        }
+    }
+
+    pub fn aircraft(at: [f32; 2], wide: f32) -> Self {
+        Self {
+            at,
+            wide,
+            wings: true,
+        }
+    }
+}
 
 /// Whether a town of this reach goes so far past the sides of its hex that a garrison outside it would stand in the next. The
 /// corners of a small town's Walls go past them too, but their sides don't.
@@ -379,15 +401,13 @@ impl Place {
     }
 
     /// Whether it stands on ground that something takes.
-    pub fn under(&self, &Taken(at, wide): &Taken) -> bool {
-        self.distance(at) < wide
+    pub fn under(&self, t: &Taken) -> bool {
+        self.distance(t.at) < t.wide
     }
 
-    /// Aircraft and drones share a stone. Low houses can stand under the wings,
-    /// but a tower on the city grid must leave room for their tips.
+    /// Low houses fit under the wings. Towers on the city grid must clear the tips.
     pub fn under_piece(&self, t: &Taken, lots: &[Lot]) -> bool {
-        self.under(t)
-            || (t.1 == super::AIR_WIDE && lots[self.lot].high >= 20. && self.distance(t.0) < 30.)
+        self.under(t) || (t.wings && lots[self.lot].high >= 20. && self.distance(t.at) < 30.)
     }
 
     /// How far a place lies from its walls, 0 inside them.
@@ -535,11 +555,22 @@ impl<'a> Mason<'a> {
             return 0.;
         }
         let [own, beside] = super::Garrison::ever_takes().each_ref().map(|all| {
-            let need = all.iter().filter(|(t, _)| p.under_piece(t, self.lots));
+            let need = all.iter().filter(|(t, _)| p.under(t));
             need.map(|(_, times)| times).sum::<f32>()
         });
         let alone = p.distance([0.; 2]) < super::WIDEST;
-        own + 0.01 * beside + if alone { 40. } else { 0. }
+        // Keep the landmark off every stone first. Between such places prefer one clear of wings.
+        let wings = super::Garrison::ever_takes()[0]
+            .iter()
+            .any(|(t, _)| t.wings && p.under_piece(t, self.lots));
+        own + 0.01 * beside
+            + if alone {
+                40.
+            } else if wings {
+                0.2
+            } else {
+                0.
+            }
     }
 
     /// Places for the landmark of a large town: behind the garrison's, seen from the south, so that it hides nobody there. The
@@ -1604,12 +1635,12 @@ mod tests {
     fn only_tall_buildings_make_way_beyond_the_aircraft_stone() {
         let mut lots = town(towns::look(7, 13));
         let building = Place::new(0, [25., 0.], 0., [2.; 2]);
-        let plane = Taken([0.; 2], crate::board::AIR_WIDE);
+        let plane = Taken::aircraft([0.; 2], crate::board::AIR_WIDE);
         lots[0].high = 10.;
         assert!(!building.under_piece(&plane, &lots));
         lots[0].high = 35.;
         assert!(building.under_piece(&plane, &lots));
-        assert!(!building.under_piece(&Taken([0.; 2], crate::board::WIDEST), &lots));
+        assert!(!building.under_piece(&Taken::ground([0.; 2], crate::board::AIR_WIDE), &lots));
     }
 
     /// A skyline keeps its landmark whoever comes and goes, and the houses under a piece make way.
