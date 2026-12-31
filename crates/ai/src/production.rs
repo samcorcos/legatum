@@ -4575,7 +4575,8 @@ impl Planner<'_> {
         let k = self.knobs;
         let ctx = &self.ctx;
         let d = c.detail.as_ref().expect("own city detail");
-        // Barbarians never assault cities: a raid doesn't change what a city builds.
+        // `plan_emergency_production` answers a raid. Counting it here too made almost no
+        // difference (#4548).
         let threat = ctx.threat[ci] - ctx.barbarian_threat[ci];
         let threatened = threat > 0;
         let undefended = threat > self.local_defense(c);
@@ -7092,7 +7093,11 @@ impl Planner<'_> {
             .own_cities
             .iter()
             .enumerate()
-            .map(|(i, c)| (self.ctx.threat[i] - self.ctx.barbarian_threat[i], *c))
+            .map(|(i, c)| {
+                let ctx = &self.ctx;
+                let threat = ctx.threat[i] - ctx.barbarian_threat[i] + ctx.raid_threat(c);
+                (threat, *c)
+            })
             .collect();
         cities
             .sort_by_key(|(threat, c)| (std::cmp::Reverse(*threat - self.local_defense(c)), c.id));
