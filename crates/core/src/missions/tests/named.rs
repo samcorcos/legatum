@@ -706,7 +706,9 @@ fn the_fall_of_constantinople_settles_the_cities_a_mission_names() {
     assert!(!names(&r).contains(&f.far));
 
     let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Keep)]);
+    let (mut both, two) = began(&f, &[take(Aim::Nearest, 2, Terms::Keep)]);
     assert_eq!(names(&r), [f.near, f.far]);
+    assert_eq!(names(&both), [f.near, f.far]);
     f.s.cities.get_mut(&f.far).unwrap().hp = 0;
     let gate = f.s.cities[&f.far].pos;
     let unit = crate::game::spawn_unit(&mut f.s, P0, UnitKind::Spearman, gate.neighbor(3));
@@ -718,6 +720,13 @@ fn the_fall_of_constantinople_settles_the_cities_a_mission_names() {
     let news = tend(&next, &mut r, &m, &events);
     assert_eq!(names(&r), [f.far]);
     assert!(r.targets[0].done);
+    assert!(
+        news.is_empty(),
+        "it is done, so the spare no longer matters"
+    );
+    // One that needs both has lost the town.
+    let news = tend(&next, &mut both, &two, &events);
+    assert_eq!(names(&both), [f.far]);
     assert_eq!(news.len(), 1);
-    assert_eq!(news[0].1, Retarget::Gone);
+    assert_eq!((news[0].0.city, news[0].1), (f.near, Retarget::Gone));
 }
