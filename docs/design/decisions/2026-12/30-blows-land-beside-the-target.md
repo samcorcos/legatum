@@ -31,7 +31,7 @@ that side's own fights). Every view was given all events of the turn, so a real 
 In the four that remain a neighbour strikes at once, and his target then leaves or another attacker is still on his way.
 
 Each fight keeps the slot in the queue that the older timing gave it. Time saved in one fight is not handed to another, which could make a full queue longer.
-The 2D timeline in Rust (`crates/client/src/combat_fx`) follows the same rules.
+The Rust copy of the 2D timeline followed the same rules until it was deleted (#4832).
 
 **After a skip** the fights not yet begun start their marches at that moment, so a blow can land up to 0.4 s later after the skip than before.
 A replay from the turn report can be up to 0.4 s longer for the same reason. The 3D units lead accepted that: a blow at the right moment
