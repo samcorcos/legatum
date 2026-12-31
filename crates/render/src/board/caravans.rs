@@ -254,8 +254,11 @@ impl Way {
     fn on(&self, gone: f32) -> ([f32; 2], [f32; 2]) {
         let [a, b] = [gone - 4., gone + 4.].map(|s| self.at(s.clamp(0., self.long)));
         let far = apart(a, b).max(0.01);
+        // As far to either side, or those near an end of the road would close up.
+        let side = gone.min(self.long - gone).clamp(0., 4.);
+        let [c, d] = [gone - side, gone + side].map(|s| self.at(s.clamp(0., self.long)));
         (
-            [0, 1].map(|n| (a[n] + b[n]) / 2.),
+            [0, 1].map(|n| (c[n] + d[n]) / 2.),
             [0, 1].map(|n| (b[n] - a[n]) / far),
         )
     }
@@ -1019,9 +1022,7 @@ mod tests {
                     for (i, a) in c.out.iter().enumerate() {
                         for b in &c.out[i + 1..] {
                             // On the road they share, past the join.
-                            let left = |w: &Walker| c.ways[w.route].long - w.gone;
-                            if k > 1200 && a.gone.min(b.gone) > 160. && left(a).min(left(b)) > SHUT
-                            {
+                            if k > 1200 && a.gone.min(b.gone) > 160. {
                                 let far = apart(a.at, b.at);
                                 let long = c.routes[a.route].kind().2 + c.routes[b.route].kind().2;
                                 assert!(far > long * 0.9, "{far} of {long}, era {era}, {loads:?}");

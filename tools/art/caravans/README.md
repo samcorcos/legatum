@@ -27,7 +27,7 @@ blender -b --factory-startup --python-exit-code 1 -P tools/art/caravans/tabletop
 ```
 
 `gates.py` makes the four covered gateways that caravans drive out of and into (`assets/tabletop/caravan-gates`, #4440), with their paint, from
-numbers alone. It needs only NumPy and Pillow. The opening is 6.2 wide and 6.1 high. A caravan that grows, or a new one, has to fit it
+numbers alone. It needs only NumPy and Pillow. The opening is 3.1 wide and 3.05 high. A caravan that grows, or a new one, has to fit it
 (`caravans::size`).
 
 ```sh

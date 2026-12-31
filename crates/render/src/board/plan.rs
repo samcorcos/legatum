@@ -357,7 +357,7 @@ pub fn under_gateway([x, y]: [f32; 2], turn: f32) -> [Taken; 4] {
         [-1.7, -1.13],
         [-1.7, 1.13],
     ]
-    .map(|[a, b]| Taken([x + a * cos - b * sin, y + a * sin + b * cos], 1.3))
+    .map(|[a, b]| Taken::ground([x + a * cos - b * sin, y + a * sin + b * cos], 1.3))
 }
 
 /// Whether a town of this reach goes so far past the sides of its hex that a garrison outside it would stand in the next. The
