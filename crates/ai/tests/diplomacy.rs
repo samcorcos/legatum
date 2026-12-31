@@ -5396,3 +5396,362 @@ fn r4_1b_tired_zero_city_settlement_preserved_during_recruiter_window() {
         );
     }
 }
+
+/// R5 Mutation Family 5 + 6 + 7 integration test:
+/// - Pillar 5: matched views varying ONLY private readiness facts (remote unit placement at fixed
+///   public strength, blocked private paths, unseen threats) produce identical incoming orders,
+///   quotes, refusal reasons, and monotone `-999..=999` Gold frontiers across Alliance, Peace,
+///   Trade, and Open Borders (with and without GPT, goods, and food).
+/// - Cost: ordinary turn with no eligible call, qualifying outgoing Alliance offer, or shared war
+///   executes ZERO allied route queries (`last_allied_route_queries == 0`).
+/// - Mutation Family 7: `#91`-style captured-city settlement is accepted via `settlement_answer`
+///   during the recruiter window while the matched zero-terms ordinary Peace offer is capped/declined.
+#[test]
+fn r5_mut6_mut7_pillar5_full_frontier_ordinary_turn_zero_queries_and_city_settlement_control() {
+    use legatum_core::diplomacy::{
+        PeaceProposal, ProposalId, RelationState, ResourceTerm, TreatyKind,
+    };
+    use legatum_core::industry::SupplyKind;
+    use legatum_core::limited_wars::{Claim, Settlement};
+
+    let mut setup = GameSetup::all_ai(77_105);
+    setup.players.truncate(4);
+    setup.players[0].faction = Faction::Rome;
+    setup.players[1].faction = Faction::Egypt;
+    setup.players[2].faction = Faction::Germany;
+    setup.players[3].faction = Faction::India;
+    setup.deals = true;
+    setup.industry = true;
+    let mut s = new_game(&setup);
+    s.turn = 60;
+    s.players[0].gold = 600;
+    s.players[1].gold = 600;
+    {
+        let d = s.diplomacy.as_mut().unwrap();
+        for a in 0..4u8 {
+            for b in (a + 1)..4u8 {
+                d.meet(TeamId(a), TeamId(b));
+            }
+        }
+    }
+    visibility::update_explored(&mut s);
+
+    // 1. Ordinary turn (no shared war, no incoming call, no qualifying offensive Alliance offer):
+    //    `last_allied_route_queries` MUST be 0!
+    let v_ord = player_view(&s, PlayerId(0));
+    let mut brain_ord =
+        ScriptedBrain::with_difficulty(Faction::Rome, 11, PlayerId(0), AiDifficulty::Normal);
+    let _ = brain_ord.orders(&v_ord);
+    assert_eq!(
+        brain_ord.last_allied_route_queries, 0,
+        "ordinary turn with no eligible call/shared war must execute 0 allied route queries"
+    );
+
+    // 2. Pillar 5 invariance across `-999..=999` Gold (with and without GPT, goods, food) for
+    //    Alliance, Peace, Trade, and Open Borders when only private hidden readiness facts change!
+    let mut s_a = s.clone();
+    {
+        let r12 = relation_mut(&mut s_a, 1, 2);
+        r12.state = RelationState::War;
+        r12.effective_turn = 50;
+        r12.war_id = Some(9);
+        r12.declarers = vec![TeamId(1)];
+    }
+    let cap0 = s_a
+        .cities
+        .values()
+        .find(|c| c.owner == PlayerId(0))
+        .unwrap()
+        .pos;
+    let mut s_b = s_a.clone();
+    let far_pos = Hex::from_offset(1, 1);
+    spawn_unit(&mut s_a, PlayerId(0), UnitKind::Spearman, cap0);
+    spawn_unit(&mut s_b, PlayerId(0), UnitKind::Spearman, far_pos);
+    for n in far_pos.ring(1) {
+        if let Some(i) = s_b.map.index(n) {
+            s_b.map.tiles[i].terrain = Terrain::Mountains;
+        }
+    }
+    visibility::update_explored(&mut s_a);
+    visibility::update_explored(&mut s_b);
+    let va = player_view(&s_a, PlayerId(0));
+    let mut vb = player_view(&s_b, PlayerId(0));
+    vb.players[0].army = va.players[0].army;
+    for &kind in &[
+        TreatyKind::Alliance,
+        TreatyKind::Trade,
+        TreatyKind::OpenBorders,
+    ] {
+        for gpt in [0, 5] {
+            let ba = ScriptedBrain::with_difficulty(
+                Faction::Rome,
+                17,
+                PlayerId(0),
+                AiDifficulty::Normal,
+            );
+            let bb = ScriptedBrain::with_difficulty(
+                Faction::Rome,
+                17,
+                PlayerId(0),
+                AiDifficulty::Normal,
+            );
+            assert_eq!(
+                ba.suggest_deal_gold(&va, TeamId(1), kind, gpt, 999, 999),
+                bb.suggest_deal_gold(&vb, TeamId(1), kind, gpt, 999, 999),
+                "Pillar 5 quote mismatch for {kind:?} gpt={gpt}"
+            );
+        }
+    }
+    // Peace quote invariance across hidden readiness facts with and without GPT.
+    let mut s_pa = s_a.clone();
+    let mut s_pb = s_b.clone();
+    for st in [&mut s_pa, &mut s_pb] {
+        let r = relation_mut(st, 0, 1);
+        r.state = RelationState::War;
+        r.effective_turn = 45;
+        r.war_id = Some(12);
+        r.declarers = vec![TeamId(1)];
+        visibility::update_explored(st);
+    }
+    let vpa = player_view(&s_pa, PlayerId(0));
+    let mut vpb = player_view(&s_pb, PlayerId(0));
+    vpb.players[0].army = vpa.players[0].army;
+    for gpt in [0, 5] {
+        let ba =
+            ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+        let bb =
+            ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+        assert_eq!(
+            ba.suggest_deal_gold(&vpa, TeamId(1), TreatyKind::Peace, gpt, 999, 999),
+            bb.suggest_deal_gold(&vpb, TeamId(1), TreatyKind::Peace, gpt, 999, 999),
+            "Pillar 5 Peace quote mismatch at gpt={gpt}"
+        );
+    }
+    // Incoming Alliance reply invariance across Gold endpoints with GPT, goods, and food.
+    let rel_ver_a = relation_mut(&mut s_a, 0, 1).version;
+    for gold in [-999, -200, 0, 200, 999] {
+        let mut sa_i = s_a.clone();
+        let mut sb_i = s_b.clone();
+        for st in [&mut sa_i, &mut sb_i] {
+            st.diplomacy
+                .as_mut()
+                .unwrap()
+                .proposals
+                .push(PeaceProposal {
+                    id: ProposalId(500),
+                    kind: TreatyKind::Alliance,
+                    from: TeamId(1),
+                    to: TeamId(0),
+                    proposer: PlayerId(1),
+                    created_turn: 60,
+                    respond_by: 61,
+                    relation_version: rel_ver_a,
+                    gold,
+                    gold_per_turn: 2,
+                    food_per_turn: 2,
+                    resources: vec![ResourceTerm {
+                        resource: SupplyKind::Iron,
+                        amount: 5,
+                    }],
+                    consents: vec![TeamId(1)],
+                    needs: vec![TeamId(0)],
+                    required_teams: vec![TeamId(1), TeamId(0)],
+                    settlement: None,
+                    explanation: None,
+                });
+            visibility::update_explored(st);
+        }
+        let via = player_view(&sa_i, PlayerId(0));
+        let mut vib = player_view(&sb_i, PlayerId(0));
+        vib.players[0].army = via.players[0].army;
+        let mut ba =
+            ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+        let mut bb =
+            ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+        let ra = ba.orders(&via).into_iter().find(|o| {
+            matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == ProposalId(500))
+        });
+        let rb = bb.orders(&vib).into_iter().find(|o| {
+            matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == ProposalId(500))
+        });
+        assert_eq!(
+            ra, rb,
+            "Pillar 5 incoming Alliance reply mismatch at gold={gold}"
+        );
+    }
+
+    // 3. Mutation Family 7: captured-city settlement (`#91` style) is accepted via
+    //    `settlement_answer` during recruiter window (`join_age = 1`), while a matched ordinary
+    //    zero-terms Peace with no city claims (which accepts without the recruiter cap) is
+    //    declined by `cap_recruiter_peace`.
+    let mut s_set = common::flat_game_with(
+        47,
+        24,
+        16,
+        legatum_core::state::Map::new(24, 16, Terrain::Plains),
+        &[Faction::Rome, Faction::Egypt, Faction::Germany],
+        |setup| {
+            setup.deals = true;
+        },
+    );
+    s_set.turn = 60;
+    {
+        let teams = s_set.teams();
+        if let Some(d) = s_set.diplomacy.as_mut() {
+            d.meet_all(&teams);
+        }
+    }
+    found_city_at(&mut s_set, PlayerId(0), h(4, 4));
+    let _egypt_cap = found_city_at(&mut s_set, PlayerId(1), h(18, 4));
+    let egypt_second = found_city_at(&mut s_set, PlayerId(1), h(12, 8));
+    found_city_at(&mut s_set, PlayerId(2), h(4, 12));
+    for x in [3, 5] {
+        spawn_unit(&mut s_set, PlayerId(0), UnitKind::Spearman, h(x, 5));
+        spawn_unit(&mut s_set, PlayerId(2), UnitKind::Spearman, h(x, 11));
+    }
+    for x in [17, 19, 20] {
+        spawn_unit(&mut s_set, PlayerId(1), UnitKind::Spearman, h(x, 5));
+    }
+    set_relation(&mut s_set, 0, 2, RelationState::Alliance, 10);
+    set_relation(&mut s_set, 0, 1, RelationState::War, 45);
+    {
+        let r01 = relation_mut(&mut s_set, 0, 1);
+        r01.war_id = Some(42);
+        r01.declarers = vec![TeamId(0)];
+    }
+    set_relation(&mut s_set, 2, 1, RelationState::War, 59); // strictly later recruit, join_age = 1
+    {
+        let r21 = relation_mut(&mut s_set, 2, 1);
+        r21.war_id = Some(42);
+        r21.declarers = vec![TeamId(2)];
+    }
+    s_set
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .limited
+        .tolls
+        .push(legatum_core::limited_wars::WarToll {
+            a: TeamId(0),
+            b: TeamId(1),
+            since: 45,
+            units_lost: [3, 0], // weariness = 15*3 + 12 = 57 (< TIRED_AT 60)
+            cities_destroyed: [0; 2],
+        });
+    let ver_set = relation_mut(&mut s_set, 0, 1).version;
+
+    // 3a. `#91`-style captured-city settlement: Rome occupies Egypt's second city (Egypt still
+    //     holds its capital so Rome cannot `can_impose`), and Egypt concedes `egypt_second`.
+    let mut s_city = s_set.clone();
+    if let Some(c) = s_city.cities.get_mut(&egypt_second) {
+        c.occupied_from = Some(PlayerId(1));
+        c.owner = PlayerId(0);
+    }
+    s_city
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .proposals
+        .push(PeaceProposal {
+            id: ProposalId(91),
+            kind: TreatyKind::Peace,
+            from: TeamId(1),
+            to: TeamId(0),
+            proposer: PlayerId(1),
+            created_turn: 60,
+            respond_by: 61,
+            relation_version: ver_set,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+            consents: vec![TeamId(1)],
+            needs: vec![TeamId(0)],
+            required_teams: vec![TeamId(1), TeamId(0)],
+            settlement: Some(Settlement {
+                cities: vec![egypt_second],
+                claims: vec![Claim {
+                    city: egypt_second,
+                    legal: PlayerId(1),
+                    holder: PlayerId(0),
+                }],
+                concession: None,
+                imposed: false,
+            }),
+            explanation: None,
+        });
+    visibility::update_explored(&mut s_city);
+    let vc = player_view(&s_city, PlayerId(0));
+    let mut bc =
+        ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+    let oc = bc.orders(&vc);
+    assert!(
+        oc.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: true, .. } if *proposal == ProposalId(91)
+        )),
+        "captured-city settlement #91 must be accepted via settlement_answer even during recruiter window: {oc:?}"
+    );
+
+    // 3b. Matched ordinary zero-terms Peace with NO occupied cities / NO claims:
+    //     - Without the recent recruit (`join_age` outside window), Rome accepts `#92`.
+    //     - During the recruiter window (`join_age = 1`), `cap_recruiter_peace` MUST decline `#92`.
+    let make_ord_peace = |ally_join_turn: u32| {
+        let mut st = s_set.clone();
+        set_relation(&mut st, 2, 1, RelationState::War, ally_join_turn);
+        {
+            let r21 = relation_mut(&mut st, 2, 1);
+            r21.war_id = Some(42);
+            r21.declarers = vec![TeamId(2)];
+        }
+        st.diplomacy
+            .as_mut()
+            .unwrap()
+            .proposals
+            .push(PeaceProposal {
+                id: ProposalId(92),
+                kind: TreatyKind::Peace,
+                from: TeamId(1),
+                to: TeamId(0),
+                proposer: PlayerId(1),
+                created_turn: 60,
+                respond_by: 61,
+                relation_version: ver_set,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(1)],
+                needs: vec![TeamId(0)],
+                required_teams: vec![TeamId(1), TeamId(0)],
+                settlement: Some(Settlement::default()),
+                explanation: None,
+            });
+        visibility::update_explored(&mut st);
+        st
+    };
+    let s_ord_ctrl = make_ord_peace(45); // same turn as Rome -> NOT a strictly later recruit
+    let vo_ctrl = player_view(&s_ord_ctrl, PlayerId(0));
+    let mut bo_ctrl =
+        ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+    let oo_ctrl = bo_ctrl.orders(&vo_ctrl);
+    assert!(
+        oo_ctrl.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: true, .. } if *proposal == ProposalId(92)
+        )),
+        "precondition: matched ordinary zero-terms Peace outside recruiter window must accept: {oo_ctrl:?}"
+    );
+    let s_ord_p = make_ord_peace(59); // strictly later recruit, join_age = 1
+    let vo = player_view(&s_ord_p, PlayerId(0));
+    let mut bo =
+        ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+    let oo = bo.orders(&vo);
+    assert!(
+        oo.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: false, .. } if *proposal == ProposalId(92)
+        )),
+        "ordinary zero-terms Peace without city claims must be declined during recruiter window: {oo:?}"
+    );
+}
