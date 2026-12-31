@@ -74,7 +74,15 @@ uses a neutral 1-population, full-HP estimate until sighted. Units remain sight-
 banners and cards omit population, HP and production (the Walls ring still shows) (`app/src/map/render.ts::cityBanners`,
 `app/src/ui/CityPanel.tsx`, `app/src/ui/TileCard.tsx`).
 `visibility.rs::contact_pairs` still uses native sight only: public changes under fog never create
-contact. The AI reads this same `PlayerView`. The map draws the land and cities of an empire you haven't met in grey, with a
+contact. The AI reads this same `PlayerView`, except that for an empire it has not met it is given only the seat, whether it is alive
+and its VP, as the screens show (`view/unmet.rs::hide_unmet`, #4157). The other numbers are the average of the
+empires it knows and `PlayerPublic::unmet` is set. It is assumed to hold its original capital, except
+in an old save that records none. A treaty forecast or coalition member it has not met is replaced by one of the
+living unmet empires, whichever it really is (`Unnamed`); so is a city's founder or former owner and the first empire into an era.
+Owners on the map are stand-in seats too, handed out by what is in sight (`Seats`), so a city is not tied to a VP total.
+Its fogged cities have the strength and Walls bar of an ordinary empire of the guessed era.
+Byzantium gets no `city_buys` quote for an unmet empire's city. An AI may declare War on an unmet empire only when it is the coalition's
+target. The map draws the land and cities of an empire you haven't met in grey, with a
 dashed border and a "?" for its emblem (`app/src/empires.ts::unmetSeats`, `crates/client/src/diplomacy.rs::people_hidden`).
 
 **Shared sight API:**
