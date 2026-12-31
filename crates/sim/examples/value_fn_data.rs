@@ -1,6 +1,6 @@
 //! Offline self-play feature extractor for Layer 3 Calibrated Position Value Function (`#765`).
 //!
-//! Plays 6-player all-Hard games in parallel on disjoint training seeds (e.g. `2001..2500`),
+//! Plays 6-player all-Normal games in parallel on disjoint training seeds (e.g. `2001..2500`),
 //! sampling every alive seat's `PlayerView` at turns `[20, 40, 60, 80, 100, 120, 150, 180]`,
 //! extracting `PositionFeatures::extract(&view)`, and writing CSV rows:
 //!     seed,turn,seat,won,f0,f1,...,f17
@@ -43,12 +43,12 @@ fn play_one(seed: u64, players: usize, cap: u32) -> (bool, Vec<(SampleRow, bool)
     }
     for (player, faction) in setup.players.iter_mut().zip(factions) {
         player.faction = faction;
-        player.difficulty = AiDifficulty::Hard;
+        player.difficulty = AiDifficulty::Normal;
     }
-    let mut s = Session::new_with_hard_search(
+    let mut s = Session::new_with_normal_search(
         &setup,
         |_| BrainKind::Scripted,
-        legatum_ai::search::SearchConfig::fast_hard(),
+        legatum_ai::search::SearchConfig::fast_normal(),
     );
     let mut samples = Vec::new();
     while !s.state.finished && s.state.turn <= cap {

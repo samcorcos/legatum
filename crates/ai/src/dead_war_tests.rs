@@ -70,7 +70,7 @@ fn dead_view() -> PlayerView {
 
 fn planner(v: &PlayerView, gene: i32, plan: PlanKind) -> Planner<'_> {
     let mut p = crate::fixture::planner(v, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.plan_routing = true;
     p.decisions.dead_war_peace = gene;
     // These tests read `dead_war_peace` alone; the settle tests below set their own gene.
@@ -104,7 +104,7 @@ fn a_war_the_plan_does_not_fight_scores_peace() {
         off.score.is_some_and(|s| s < 0),
         "gene off: twice the enemy's army refuses its Peace: {off:?}"
     );
-    // Gene `peace_follows_plan` 2: plain Hard's own Peace plan floors the score at zero.
+    // Gene `peace_follows_plan` 2: plain Normal's own Peace plan floors the score at zero.
     let mut follows = planner(&v, 0, peace_plan(&v));
     follows.decisions.peace_follows_plan = 2;
     assert_eq!(follows.peace_diagnosis(enemy).score, Some(0));

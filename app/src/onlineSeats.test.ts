@@ -15,7 +15,7 @@ const net = (over: Partial<NetState> = {}): NetState => ({
 });
 
 describe('online seats as the seat list shows them', () => {
-  it('you, an away player a Hard AI plays, and a fallen empire', () => {
+  it('you, an away player an AI plays, and a fallen empire', () => {
     const rows = seatRows(net(), view, true, 3);
     expect(rows.map((r) => [r.name, r.status, r.conn, r.orders])).toEqual([
       ['You', 'Ready', 'Ada', 3],

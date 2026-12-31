@@ -135,9 +135,7 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
                 p.id.0
             ));
         }
-        if !(0..=MAX_STORED).contains(&p.settlers_trained)
-            || !(0..=100).contains(&p.decadence_percent)
-        {
+        if !(0..=MAX_STORED).contains(&p.settlers_trained) {
             return Err(format!("Player {} counters are out of range", p.id.0));
         }
         if !p.arriving.is_empty() {

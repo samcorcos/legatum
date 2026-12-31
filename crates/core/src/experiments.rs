@@ -358,10 +358,6 @@ pub struct RuleExperiments {
     /// exploring (a team's first contact is otherwise recorded as units and cities see each other).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub start_met: bool,
-    /// Decadence is proportional to the lead (user, 2026-10-17): the rate is `L * c / 100` percent
-    /// for a lead `L`, and this is `c` in percent of the lead (default zero).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub decadence_slope: Option<u16>,
     /// Overrides the solo VP target (`solo_vp_target`); a team's target is this times its members.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vp_target: Option<u8>,
@@ -401,17 +397,12 @@ fn is_zero(n: &u8) -> bool {
 }
 
 /// Turns in the trailing window behind an empire's Power (user, 2026-10-18: 50, so a conquest raises
-/// the rate gradually instead of at once; it was 30). Standard is the only pace, so it is not scaled.
-/// The app reads it from `rules.generated.json` (`decadence.powerWindowTurns`).
+/// it gradually instead of at once; it was 30). Standard is the only pace, so it is not scaled.
 pub const POWER_WINDOW_TURNS: u8 = 50;
-/// Decadence, in percent of the lead: an empire `L` percent ahead of the mean empire pays `L * c / 100`
-/// percent of every income (user, 2026-10-17: proportional to how far ahead each empire is; the mean
-/// since 2026-10-18). Zero disables the rule; positive values have no maximum.
-pub const DEFAULT_DECADENCE_SLOPE: u16 = 0;
 /// The Nile adds 50% Food (maintainer, 2026-11-28); no Production and surplus-Food construction remain.
 pub const EGYPT_NILE_FOOD_PERCENT: u16 = 150;
 /// Build progress per 100 surplus Food: one per Food (designer, 2026-11-21, after the view fix:
-/// 17.5% of eight-seat Hard games against an even 12.5%; 85 gave 10.5%;
+/// 17.5% of eight-seat Normal games against an even 12.5%; 85 gave 10.5%;
 /// `docs/sim-results/egypt-nile-2026-11-21.md`).
 pub const EGYPT_NILE_BUILD_PERCENT: u16 = 100;
 
@@ -544,24 +535,6 @@ impl RuleExperiments {
         crate::data::available_to_player_for(self, faction, era, item)
     }
 
-    /// The proportional rate of decadence.
-    pub fn decadence_slope(self) -> i32 {
-        i32::from(self.decadence_slope.unwrap_or(DEFAULT_DECADENCE_SLOPE))
-    }
-
-    /// Decadence, in percent of every income, for a lead over the average empire in percent: zero
-    /// at or below the average, then in proportion to the lead, `L * c / 100` rounded to the nearest
-    /// percent (`c` is `decadence_slope`). A leader twice as far ahead as the runner-up pays twice
-    /// the rate. No maximum. Integer maths.
-    pub fn decadence_percent(self, lead_percent: i32) -> i32 {
-        let l = i64::from(lead_percent);
-        if l <= 0 {
-            return 0;
-        }
-        let c = i64::from(self.decadence_slope());
-        ((l * c + 50) / 100).min(i64::from(i32::MAX)) as i32
-    }
-
     /// The solo VP target is the number of eras plus four, capped at 10 (with nine eras the cap
     /// binds). The `vp-target` knob overrides it.
     pub fn solo_vp_target(self) -> u32 {
@@ -594,9 +567,6 @@ impl RuleExperiments {
                 match (name, value) {
                     ("start-settlers", 0..=8) => self.start_settlers = value as u8,
                     ("tech-cost-percent", 1..=100) => self.tech_cost_percent = Some(value as u8),
-                    ("decadence-slope", 0..=1000) => {
-                        self.decadence_slope = (value != DEFAULT_DECADENCE_SLOPE).then_some(value)
-                    }
                     ("vp-target", 1..=60) => self.vp_target = Some(value as u8),
                     ("walls-cost", 1..=1000) => self.walls_cost = (value != 100).then_some(value),
                     ("egypt-nile-food", 100..=400) => {
@@ -619,7 +589,7 @@ impl RuleExperiments {
                     }
                     _ => {
                         return Err(format!(
-                            "unknown or out-of-range experiment: {flag} (tech costs 1..100, settlers 0..8, commerce 2..8, decadence 0..1000, VP 1..60, walls 1..1000, Egypt Nile Food 100..400, build 25..400, projects 1..100)"
+                            "unknown or out-of-range experiment: {flag} (tech costs 1..100, settlers 0..8, commerce 2..8, VP 1..60, walls 1..1000, Egypt Nile Food 100..400, build 25..400, projects 1..100)"
                         ));
                     }
                 }

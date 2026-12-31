@@ -18,7 +18,7 @@
 //! Design invariants:
 //! - Strictly `PlayerView`-only (zero fog cheating).
 //! - 100% deterministic integer math (no floats, no hash-map iteration order).
-//! - Both Fast and Live Hard enable `SearchConfig::win_plan`.
+//! - Both Fast and Live Normal enable `SearchConfig::win_plan`.
 
 use crate::allocation::{OperationAllocation, ProductionConstraint};
 use crate::search::value_fn::PositionFeatures;
@@ -243,8 +243,8 @@ fn score_posture(
     }
 }
 
-/// Top-level Layer 1 strategic win-plan refinement for `Hard (experimental)`.
-/// Runs after Hard's scripted planner (and Layer 3 idle-city scoring) and before Layer 2 tactics.
+/// Top-level Layer 1 strategic win-plan refinement for `Normal (experimental)`.
+/// Runs after Normal's scripted planner (and Layer 3 idle-city scoring) and before Layer 2 tactics.
 pub fn refine_turn(
     memory: &mut WinPlanMemory,
     view: &PlayerView,
@@ -415,11 +415,11 @@ fn refine_research(
         }
     }
 
-    // Compare against Hard's chosen top tech (either in emitted SetResearchQueue or existing queue).
-    let hard_queue_idx = orders
+    // Compare against Normal's chosen top tech (either in emitted SetResearchQueue or existing queue).
+    let normal_queue_idx = orders
         .iter()
         .position(|o| matches!(o, Order::SetResearchQueue { .. }));
-    let hard_top = hard_queue_idx
+    let normal_top = normal_queue_idx
         .and_then(|idx| match &orders[idx] {
             Order::SetResearchQueue { techs } => techs.first().copied(),
             _ => None,
@@ -427,25 +427,25 @@ fn refine_research(
         .or_else(|| view.research.queue.first().copied());
 
     let our_top = scored[0].0;
-    if hard_top == Some(our_top) {
+    if normal_top == Some(our_top) {
         return;
     }
 
-    // Preserve Hard Mongols' Keshig tech rush, Hard Rome's Legionary/Siege tech push,
-    // and Hard's air-line picks (`air_tech` / `air_offense`, #1999) so cost-divided Era 4/5
+    // Preserve Normal Mongols' Keshig tech rush, Normal Rome's Legionary/Siege tech push,
+    // and Normal's air-line picks (`air_tech` / `air_offense`, #1999) so cost-divided Era 4/5
     // techs do not bury AirPower / JetEngines / GuidedMissiles.
     if (faction == Faction::Mongols
         && matches!(
-            hard_top,
+            normal_top,
             Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship)
         ))
         || (faction == Faction::Rome
             && matches!(
-                hard_top,
+                normal_top,
                 Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Mathematics)
             ))
         || matches!(
-            hard_top,
+            normal_top,
             Some(
                 TechId::Combustion
                     | TechId::Flight
@@ -459,19 +459,19 @@ fn refine_research(
         return;
     }
 
-    // If threatened and Hard already picked a military tech, respect Hard's defense pick.
+    // If threatened and Normal already picked a military tech, respect Normal's defense pick.
     if ctx.threatened_cities > 0
-        && let Some(ht) = hard_top
+        && let Some(ht) = normal_top
         && crate::research::is_military_tech(ht)
     {
         return;
     }
 
-    // Require a clear margin (+25%) over Hard's top tech before replacing the queue
+    // Require a clear margin (+25%) over Normal's top tech before replacing the queue
     // so faction-specific tech preferences stay intact on close calls.
-    if let Some(ht) = hard_top
-        && let Some(&(_, hard_score, _)) = scored.iter().find(|(t, _, _)| *t == ht)
-        && scored[0].1 * 100 < hard_score * 125
+    if let Some(ht) = normal_top
+        && let Some(&(_, normal_score, _)) = scored.iter().find(|(t, _, _)| *t == ht)
+        && scored[0].1 * 100 < normal_score * 125
     {
         return;
     }
@@ -480,12 +480,12 @@ fn refine_research(
     if new_queue == view.research.queue {
         // The live queue already matches our preferred order; drop any conflicting
         // scripted SetResearchQueue so research.rs does not flip it back next turn.
-        if let Some(idx) = hard_queue_idx {
+        if let Some(idx) = normal_queue_idx {
             orders.remove(idx);
         }
         return;
     }
-    if let Some(idx) = hard_queue_idx {
+    if let Some(idx) = normal_queue_idx {
         orders[idx] = Order::SetResearchQueue { techs: new_queue };
     } else {
         orders.push(Order::SetResearchQueue { techs: new_queue });
@@ -1039,22 +1039,11 @@ fn refine_gold_spending(
         && net_gpt > 0
         && view.economy.gold >= 1_200
         && view.economy.gold + net_gpt * 40 >= hoard;
-    let swiss_dec = view
-        .players
-        .iter()
-        .find(|p| p.id == me)
-        .map_or(0, |p| p.decadence_percent);
     let swiss_interest_at = |gold: i32| -> i32 {
         if !is_swiss || view.rule_experiments.rule_off(FactionRule::SwissInterest) {
             return 0;
         }
-        let gross = gold.max(0) / data::SWISS_INTEREST_THRESHOLD;
-        gross
-            - legatum_core::economy::decadence_cut(
-                legatum_core::Yields::new(0, 0, gross, 0),
-                swiss_dec,
-            )
-            .gold
+        gold.max(0) / data::SWISS_INTEREST_THRESHOLD
     };
     let base_interest = swiss_interest_at(view.economy.gold);
     let swiss_keeps_reserve = |orders: &[Order], after_spend: i32, extra_units: i32| -> bool {
@@ -1589,7 +1578,7 @@ mod tests {
     }
 
     #[test]
-    fn win_plan_is_deterministic_and_shipped_hard_is_invariant() {
+    fn win_plan_is_deterministic_and_shipped_normal_is_invariant() {
         use crate::{Brain, ScriptedBrain};
         use legatum_core::{AiDifficulty, Faction};
 
@@ -1605,19 +1594,20 @@ mod tests {
         assert!(parsed.label().ends_with("-jt-vf-wp"));
 
         // 2. Determinism: two fresh full-experimental brains produce identical orders and posture.
-        let mut b1 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard)
+        let mut b1 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal)
             .with_search(parsed);
-        let mut b2 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard)
+        let mut b2 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal)
             .with_search(parsed);
         let o1 = b1.orders(&view);
         let o2 = b2.orders(&view);
         assert_eq!(o1, o2);
         assert_eq!(b1.win_plan, b2.win_plan);
 
-        // 3. Shipped Hard (search == None) never invokes win_plan and leaves memory untouched.
-        let mut hard = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
-        let _ = hard.orders(&view);
-        assert_eq!(hard.win_plan, WinPlanMemory::default());
+        // 3. Shipped Normal (search == None) never invokes win_plan and leaves memory untouched.
+        let mut normal =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
+        let _ = normal.orders(&view);
+        assert_eq!(normal.win_plan, WinPlanMemory::default());
     }
 
     /// A queued Buy a city keeps its price: the engine pays purchases first and refuses the city
@@ -1908,7 +1898,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_mongols_win_plan_research_and_multi_front_peace_controls() {
+    fn normal_mongols_win_plan_research_and_multi_front_peace_controls() {
         use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
         use legatum_core::{Faction, PlayerId};
 
@@ -2079,7 +2069,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_rome_win_plan_research_and_dogpile_peace_controls() {
+    fn normal_rome_win_plan_research_and_dogpile_peace_controls() {
         use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
         use legatum_core::{Faction, PlayerId};
 
@@ -2585,7 +2575,7 @@ mod tests {
         assert_eq!(
             top,
             Some(TechId::AirPower),
-            "win_plan must preserve Hard's AirPower pick over cheaper earlier-era tech: {out:?}"
+            "win_plan must preserve Normal's AirPower pick over cheaper earlier-era tech: {out:?}"
         );
     }
 

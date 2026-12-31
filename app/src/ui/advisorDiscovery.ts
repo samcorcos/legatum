@@ -1,4 +1,4 @@
-/** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
+/** One-time lessons for useful optional controls, independent of the AI's chosen orders. */
 import { canTrade, handOrder, howToGet, sellable } from '../market';
 import { cityAutomationFocus, isExploring } from '../automation';
 import { missionAt } from '../missions/model';

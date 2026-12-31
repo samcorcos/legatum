@@ -7,19 +7,35 @@ const STRAW = .1;
 // The same plot keeps its stage and its response to wind across hexes and page scales.
 // Width is the fraction of a row covered by plants or by the turned ridge of soil.
 struct Crop { tint: vec3f, pitch: f32, width: f32, sway: f32 }
-const CROPS = array<Crop,11>(
-    Crop(vec3(134.,169.,94.),2.4,.46,.25),  // seedlings
-    Crop(vec3(203.,181.,116.),1.9,.84,1.),  // ripe barley
-    Crop(vec3(152.,171.,101.),2.7,.76,.45),
-    Crop(vec3(193.,168.,106.),2.2,.76,1.),
-    Crop(vec3(135.,155.,97.),2.1,.81,.45),  // green grain
-    Crop(vec3(208.,190.,130.),1.8,.88,1.),
-    Crop(vec3(152.,166.,105.),2.3,.7,.45),
-    Crop(vec3(166.,134.,95.),2.4,.52,0.),   // turned earth
-    Crop(vec3(199.,179.,116.),2.1,.8,1.),
-    Crop(vec3(138.,159.,99.),2.5,.57,.45),
-    Crop(vec3(210.,188.,125.),2.25,.59,0.)  // short stubble
+// Two plain tables: a table of Crop makes Apple's compiler refuse the whole shader (issue 4745).
+// Tint and pitch, then width and sway.
+const TINTS = array<vec4f,11>(
+    vec4(134.,169.,94.,2.4),  // seedlings
+    vec4(203.,181.,116.,1.9),  // ripe barley
+    vec4(152.,171.,101.,2.7),
+    vec4(193.,168.,106.,2.2),
+    vec4(135.,155.,97.,2.1),  // green grain
+    vec4(208.,190.,130.,1.8),
+    vec4(152.,166.,105.,2.3),
+    vec4(166.,134.,95.,2.4),  // turned earth
+    vec4(199.,179.,116.,2.1),
+    vec4(138.,159.,99.,2.5),
+    vec4(210.,188.,125.,2.25)  // short stubble
 );
+const ROWS = array<vec4f,11>(
+    vec4(.46,.25,0.,0.),
+    vec4(.84,1.,0.,0.),
+    vec4(.76,.45,0.,0.),
+    vec4(.76,1.,0.,0.),
+    vec4(.81,.45,0.,0.),
+    vec4(.88,1.,0.,0.),
+    vec4(.7,.45,0.,0.),
+    vec4(.52,0.,0.,0.),
+    vec4(.8,1.,0.,0.),
+    vec4(.57,.45,0.,0.),
+    vec4(.59,0.,0.,0.)
+);
+fn crop_at(i: u32) -> Crop { return Crop(TINTS[i].xyz,TINTS[i].w,ROWS[i].x,ROWS[i].y); }
 
 // Paint into the ground pages once. A row has a broken crown, a lit shoulder and a narrow shadow
 // on the soil below. Where the texels cannot resolve that profile, show its average cover.

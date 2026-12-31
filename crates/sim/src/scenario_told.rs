@@ -1,16 +1,16 @@
-//! `legatum-sim scenario --tell-objective` (measurement only): the scenario seat's Hard brain is
+//! `legatum-sim scenario --tell-objective` (measurement only): the scenario seat's Normal brain is
 //! told the card's win condition as its goal, to split "does not know the goal" from "cannot
 //! execute it". Nothing in the app or a normal game builds this brain.
 //!
 //! The goal is handed over the way the offline operation search commits a plan: a pinned
 //! operation (`legatum_ai::operation`, `OperationKind::Pin`) that the plan layer must route
-//! until the card's last turn. Every executor is Hard's own; only the plan choice is told.
+//! until the card's last turn. Every executor is Normal's own; only the plan choice is told.
 //! - **Take a city** (`OwnCity`): a Campaign on the first card target the seat does not own yet,
 //!   against its owner's team.
 //! - **Hold the starting cities** (no city to take): the quiet plan (`PlanKind::Economy`), so no
 //!   offensive campaign, Contain war or siege stance on another war's city pulls the army away.
 //!   With `--tell-hold-city`, `PlanKind::Hold` on the own city with the most visible enemy
-//!   military within 3 tiles instead (the Hard+Search hold plan; the quiet plan while none is
+//!   military within 3 tiles instead (the Normal+Search hold plan; the quiet plan while none is
 //!   threatened). Before `plan.rs::execute_hold` could swap a stronger defender in, this took
 //!   Hold Biel from 34/50 to 6/50.
 //!

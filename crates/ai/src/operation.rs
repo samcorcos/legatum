@@ -25,7 +25,7 @@
 //! faction rules (`plan.rs::choose_plan`), its campaign is not ended by the campaign reconciler,
 //! and its strike refuses Peace with the target's team. Only its own abort conditions end it.
 //!
-//! Gene `operations` (default 0) turns the executor on directly for offline tests. In live Hard
+//! Gene `operations` (default 0) turns the executor on directly for offline tests. In live Normal
 //! play, `runaway_coalition` (bits 2/16, `runaway.rs`) creates and honours second-front strike
 //! operations.
 
@@ -179,7 +179,7 @@ pub struct Operation {
     pub blocked_turns: u32,
     /// War with the target's team was seen after the strike began.
     pub at_war_seen: bool,
-    /// Auto-started by live Hard defense (`defend_op.rs::start_defend_operation`), so it releases
+    /// Auto-started by live Normal defense (`defend_op.rs::start_defend_operation`), so it releases
     /// cleanly as soon as the rush clears.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto: bool,
@@ -253,7 +253,7 @@ impl Operation {
 }
 
 impl Planner<'_> {
-    /// The running operation, when gene `operations`, Hard's live coalition / defend hooks,
+    /// The running operation, when gene `operations`, Normal's live coalition / defend hooks,
     /// or an active opt-in `op_ranker` honours it.
     pub(crate) fn operation(&self) -> Option<&Operation> {
         self.campaigns.operation.as_ref().filter(|op| {
@@ -261,7 +261,7 @@ impl Planner<'_> {
             let honoured = match op.kind {
                 OperationKind::Defend { .. } => {
                     self.decisions.operations > 0
-                        || (self.hard_defense()
+                        || (self.normal_defense()
                             && self.decisions.door_defense > 0
                             && self.decisions.defend_operation > 0)
                         || ranker_active
@@ -286,7 +286,7 @@ impl Planner<'_> {
         let Some(cfg) = self.op_ranker else {
             return;
         };
-        if self.difficulty != legatum_core::AiDifficulty::Hard || cfg.weights.is_zero() {
+        if self.difficulty != legatum_core::AiDifficulty::Normal || cfg.weights.is_zero() {
             return;
         }
         let home_endangered = self.endangered();
@@ -521,7 +521,7 @@ impl Planner<'_> {
             PlanKind::Campaign { .. } | PlanKind::Economy => true,
             PlanKind::Peace { with } => v.teams_at_war(v.team, *with),
             // A pinned Hold (a told scenario hold or the short-horizon objective) stands while
-            // the city is ours; the plan layer lists one only for Hard+Search.
+            // the city is ours; the plan layer lists one only for Normal+Search.
             PlanKind::Hold { city } => self.ctx.own_cities.iter().any(|c| c.id == *city),
             _ => false,
         };
@@ -1476,7 +1476,7 @@ mod tests {
 
     fn planner(v: &PlayerView, operations: i32, op: Operation) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.operations = operations;
         // Bit 2 of `runaway_coalition` also honours operations; test the gene alone.
@@ -1552,7 +1552,7 @@ mod tests {
         let v = sparta_view();
         let pin = |v: &PlayerView, operations| {
             let mut p = Planner::new(v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.plan_routing = true;
             p.decisions.sparta_force_campaign = 1;
             p.decisions.sparta_valued_expedition = 0;
@@ -1733,7 +1733,7 @@ mod tests {
             20,
         );
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.operations = 1;
         p.decisions.runaway_coalition = 0;
@@ -1781,7 +1781,7 @@ mod tests {
         let mut op2 = p.campaigns.operation.clone().unwrap();
         op2.phase = Phase::Strike;
         let mut p2 = Planner::new(&v2, Knobs::for_faction(Faction::Athens), Faction::Athens, 1);
-        p2.difficulty = AiDifficulty::Hard;
+        p2.difficulty = AiDifficulty::Normal;
         p2.plan_routing = true;
         p2.decisions.operations = 1;
         p2.decisions.runaway_coalition = 0;
@@ -2348,7 +2348,7 @@ mod tests {
             Faction::Mongols,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.operations = 1;
         p.decisions.runaway_coalition = 0;
@@ -2418,7 +2418,7 @@ mod tests {
         );
         op.phase = Phase::Strike;
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Russia), Faction::Russia, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.operations = 1;
         p.decisions.runaway_coalition = 0;
@@ -2486,7 +2486,7 @@ mod tests {
             Faction::Mongols,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.operations = 1;
         p.decisions.runaway_coalition = 0;
@@ -2596,7 +2596,7 @@ mod tests {
         );
         op.phase = Phase::Strike;
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Russia), Faction::Russia, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.operations = 1;
         p.decisions.runaway_coalition = 0;
@@ -2733,7 +2733,7 @@ mod tests {
             Faction::Russia,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.operations = 1;
         p.decisions.runaway_coalition = 0;
@@ -2832,7 +2832,7 @@ mod tests {
             Faction::Russia,
             1,
         );
-        p_attack.difficulty = AiDifficulty::Hard;
+        p_attack.difficulty = AiDifficulty::Normal;
         p_attack.plan_routing = true;
         p_attack.decisions.operations = 1;
         p_attack.decisions.runaway_coalition = 0;
@@ -2942,7 +2942,7 @@ mod tests {
             declarers: vec![],
         });
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         let u = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         p.operation_approach(u, target, false);
         assert!(
@@ -2979,7 +2979,7 @@ mod tests {
             declarers: vec![],
         });
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Russia), Faction::Russia, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         let u = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         assert!(
             !p.operation_clear_blocker(u, target, against),

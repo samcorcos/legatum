@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cross-target determinism check for Hard+Search games. The sim tapes (wasm-tape-check.mjs) replay
+// Cross-target determinism check for Normal+Search games. The sim tapes (wasm-tape-check.mjs) replay
 // recorded orders, so they never run an AI; this plays whole games through the app's own entry
 // point on both targets and compares the state hash after every turn: native `Game` against the
 // WASM build (Node), the second one also saved and reloaded halfway.
@@ -33,8 +33,8 @@ const seat = (i, human, search) => ({
 });
 // A duel (full budget) and an eight-player game with an idle human (the reduced, staggered budget).
 const games = [
-  { name: "duel, seat 1 Hard+Search", turns: 150, reloadAt: 130, setup: { seed: "7100003", width: 40, height: 26, speed: "Standard", turn_limit: null, barbarians: true, players: [seat(0, false, false), seat(1, false, true)] } },
-  { name: "8 players, 7 Hard+Search", turns: 70, reloadAt: 45, setup: { seed: "12345", width: 48, height: 32, speed: "Standard", turn_limit: null, barbarians: true, players: [seat(0, true, false), ...[1, 2, 3, 4, 5, 6, 7].map((i) => seat(i, false, true))] } },
+  { name: "duel, seat 1 Normal+Search", turns: 150, reloadAt: 130, setup: { seed: "7100003", width: 40, height: 26, speed: "Standard", turn_limit: null, barbarians: true, players: [seat(0, false, false), seat(1, false, true)] } },
+  { name: "8 players, 7 Normal+Search", turns: 70, reloadAt: 45, setup: { seed: "12345", width: 48, height: 32, speed: "Standard", turn_limit: null, barbarians: true, players: [seat(0, true, false), ...[1, 2, 3, 4, 5, 6, 7].map((i) => seat(i, false, true))] } },
 ];
 
 const dir = mkdtempSync(join(tmpdir(), "wasm-search-"));
@@ -73,7 +73,7 @@ for (const g of games) {
     console.log(`FAIL  ${g.name}: first divergence after turn ${diverged}: native ${native[diverged]} vs wasm ${wasm[diverged]}`);
   }
 }
-if (failed === 0) console.log(`PASS: ${games.length} Hard+Search games, native and WASM hashes match every turn`);
+if (failed === 0) console.log(`PASS: ${games.length} Normal+Search games, native and WASM hashes match every turn`);
 else {
   console.log(`FAIL: ${failed} of ${games.length} games diverged`);
   process.exit(1);

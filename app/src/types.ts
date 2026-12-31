@@ -759,7 +759,7 @@ export interface PlayerPublic {
   unmet?: boolean;
   /** Sent only to a guest who has not met everyone: whose colour a met empire wears (`colorsOf`). */
   wears?: Faction;
-  /** Public game setup; an omitted difficulty means Normal in older views. */
+  /** Public game setup; an omitted difficulty means the stored 'Normal' (Easy on screen) in older views. */
   difficulty?: AiDifficulty;
   search?: boolean;
   team: TeamId;
@@ -793,8 +793,6 @@ export interface PlayerPublic {
   power?: number;
   /** Its Power over the mean living empire's, in percent (negative below it). */
   lead_percent?: number;
-  /** Optional decadence: the percent cut from every yield of this empire's cities. */
-  decadence_percent?: number;
 }
 
 interface EconomyView {
@@ -958,7 +956,7 @@ export interface DealSuggestion {
   gold: number;
   /** True when the proposer's treasury covers `gold` (always true for `gold <= 0`). */
   affordable: boolean;
-  /** True when Easy's seeded inattention would drop the AI's response order this turn. */
+  /** True when the seeded inattention of the stored 'Easy' level (Very Easy on screen) would drop the AI's response order this turn. */
   no_answer?: boolean;
   /** True when this AI policy does not support live deal quoting. */
   unavailable?: boolean;
@@ -2033,6 +2031,11 @@ export interface CityStrikeForecast {
 
 // ---- state.rs (setup) ----
 
+/**
+ * The AI level as the engine, saves, online rooms and uploaded games store it. These are the old names, one step
+ * off the screen: 'Hard' is Normal, 'Normal' is Easy and 'Easy' is Very Easy. They never change, so old games still
+ * load. Show a level only through `LEVEL_LABEL` (`lobby.ts`).
+ */
 export type AiDifficulty = 'Easy' | 'Normal' | 'Hard';
 
 export interface PlayerSetup {
@@ -2040,9 +2043,9 @@ export interface PlayerSetup {
   faction: Faction;
   team: TeamId;
   is_human: boolean;
-  /** AI players only; omitted means Normal. */
+  /** AI players only; omitted means the stored 'Normal' (Easy on screen). */
   difficulty?: AiDifficulty;
-  /** Training (AI at Hard only): its battles are searched. Omitted when false. */
+  /** Training (AI at the stored 'Hard' only): its battles are searched. Omitted when false. */
   search?: boolean;
 }
 
@@ -2074,7 +2077,7 @@ export interface RuleSwitches {
   start_settlers?: number;
   tech_cost_percent?: number;
   walls_cost?: number;
-  decadence_slope?: number; vp_target?: number;
+  vp_target?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */
   no_purchase_under_threat?: boolean;
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */

@@ -1,4 +1,4 @@
-//! Gene `celts_playbook`: Hard Celts play Raise the Warbands (`WILD`, bit 2) as a valued,
+//! Gene `celts_playbook`: Normal Celts play Raise the Warbands (`WILD`, bit 2) as a valued,
 //! repeatable call, sparing own camp guards while the Wild window is open or the goal is held
 //! (parts 1 and 4 measured neutral on 2026-11-05 and were retired per #961/#1160).
 use crate::scripted::Planner;
@@ -23,7 +23,7 @@ impl Planner<'_> {
             return;
         }
         let goal_held = self.view().faction_goal.as_ref().is_some_and(|g| g.done);
-        if self.hard_defense() && !self.wild_wanted() && !goal_held {
+        if self.normal_defense() && !self.wild_wanted() && !goal_held {
             return;
         }
         let v = self.view();

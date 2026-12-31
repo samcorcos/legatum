@@ -8,7 +8,7 @@ impl Planner<'_> {
     /// Give a reachable, high-value stale conquest nominee a current sighting. This uses only
     /// the remembered city position and explored, legal ground in this player's view.
     pub(crate) fn refresh_stale_nominee(&mut self) {
-        if !self.hard_defense() {
+        if !self.normal_defense() {
             return;
         }
         let Some(id) = self.choose_conquest_city(false) else {
@@ -99,7 +99,7 @@ mod athens_8947_tests {
         let memory: crate::OpponentMemory =
             load(include_bytes!("fixtures/athens-8947/T61-p4.memory.json.gz"));
         let mut new =
-            ScriptedBrain::with_difficulty(Faction::Celts, 7, view.me, AiDifficulty::Hard);
+            ScriptedBrain::with_difficulty(Faction::Celts, 7, view.me, AiDifficulty::Normal);
         // Supported defence also moves these idle units; off so the re-scout is what is tested.
         new.decisions.supported_defence = 0;
         // Rules 140: Metallurgy now needs Gunpowder, so the best technology Eleusis's captive

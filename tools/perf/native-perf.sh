@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# perf profile of the app-path turn loop (turn_profile, one thread, 8 Hard empires; Linux perf):
+# perf profile of the app-path turn loop (turn_profile, one thread, 8 Normal empires; Linux perf):
 #   bash tools/perf/native-perf.sh [seed]
 set -e
 seed=${1:-7000001}

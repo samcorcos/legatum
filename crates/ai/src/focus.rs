@@ -76,7 +76,7 @@ fn full_damage(f: &BattleForecast) -> i32 {
 impl Planner<'_> {
     /// Gene `focus_fire` (percent weight on a kill's prize; 0: off). See the module doc.
     pub(crate) fn focus_fire(&mut self, army: &[&UnitView]) {
-        if self.decisions.focus_fire <= 0 || !self.hard_defense() {
+        if self.decisions.focus_fire <= 0 || !self.normal_defense() {
             return;
         }
         let costs: Vec<i32> = army
@@ -360,7 +360,7 @@ impl Planner<'_> {
 
     /// Gene `gather_hold` (module doc): hold stragglers short of the enemy's reach.
     pub(crate) fn hold_stragglers(&mut self, army: &[&UnitView]) {
-        if self.decisions.gather_hold <= 0 || !self.hard_defense() || !self.at_war() {
+        if self.decisions.gather_hold <= 0 || !self.normal_defense() || !self.at_war() {
             return;
         }
         let mine: BTreeMap<legatum_core::UnitId, &UnitView> = army

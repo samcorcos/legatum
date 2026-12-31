@@ -1,6 +1,6 @@
 //! Play a game through the app's own entry point (`Game`, the same code the WASM build runs) and
 //! print the state hash after every turn, one per line. `scripts/wasm-search-check.mjs` plays the
-//! same setup in the WASM build and compares the lists, so a Hard+Search game (setup
+//! same setup in the WASM build and compares the lists, so a Normal+Search game (setup
 //! `search: true`) is checked to play identically native and WASM.
 //!   search_hashes <setup.json> <turns>
 use legatum_wasm::Game;

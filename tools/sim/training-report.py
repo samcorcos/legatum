@@ -3,10 +3,10 @@
 
     tools/sim/training-report.py LOG.jsonl [LOG2.jsonl ...] [--top 12] [--json]
 
-Reports the deviation rate (battles where the search changed Hard's orders), the mean paired
+Reports the deviation rate (battles where the search changed Normal's orders), the mean paired
 gain with its spread, the gain split by defender policy, the restart that won, how often the
 deviation relied on units the seat could not see, realised outcomes joined to their decisions,
-and the top deviation patterns (Hard's order kind -> the searched one, per unit kind).
+and the top deviation patterns (Normal's order kind -> the searched one, per unit kind).
 """
 import argparse
 import collections
@@ -136,15 +136,15 @@ def main():
     if not n:
         return
     print(f"Deviation rate: {summary['deviation_rate']:.1%} ({len(changed)} of {n}); by battle kind {summary['changed_by_kind']} of {summary['battles_by_kind']}")
-    print(f"Mean paired gain over Hard: {summary['mean_gain']} (when changed {summary['mean_gain_when_changed']}); "
+    print(f"Mean paired gain over Normal: {summary['mean_gain']} (when changed {summary['mean_gain_when_changed']}); "
           f"changes clear of their 95% interval: {summary['significant_changes']} of {len(changed)}")
-    print(f"Gain by defender when changed: vs Hard {summary['defender_split_when_changed']['hard_gain']}, vs sortie {summary['defender_split_when_changed']['sortie_gain']}")
+    print(f"Gain by defender when changed: vs Normal {summary['defender_split_when_changed']['hard_gain']}, vs sortie {summary['defender_split_when_changed']['sortie_gain']}")
     print(f"Converged: {summary['complete']} of {n}; mean {summary['mean_rollouts']} rollouts, {summary['mean_ms']} ms; "
           f"battles decided in {summary['horizon_reached_mean']} turns on average")
     print(f"Restart won: {summary['restart_won']}; hidden-dependent deviations: {summary['hidden_dependent']}")
     if joined:
         print(f"Outcomes joined: {len(joined)}; city won when changed {summary['city_won_changed']}, unchanged {summary['city_won_unchanged']}")
-    print("Top deviation patterns (battle, unit: Hard -> searched):")
+    print("Top deviation patterns (battle, unit: Normal -> searched):")
     for p in summary["top_patterns"]:
         print(f"  {p['count']:5d}  {p['battle']:7s} {p['unit']:16s} {p['hard']} -> {p['searched']}")
 

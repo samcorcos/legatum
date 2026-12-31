@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline PyTorch neural challenger & readable distillation for Hard AI op ranking (RFC #3236).
+"""Offline PyTorch neural challenger & readable distillation for Normal AI op ranking (RFC #3236).
 
 Consumes counterfactual CSVs produced by `crates/sim/examples/op_opportunity_bench.rs` and
 compares on identical leak-free connected-component splits:

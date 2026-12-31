@@ -1,5 +1,5 @@
 //! A rules-49 saved state upgrades to the current rules (50, then 51, which changes no field) for simulation (`legatum_wasm::json::upgrade_from_49`)
-//! and plays on with Hard in every seat. The fixture is the T148 state of the "India: strike the
+//! and plays on with Normal in every seat. The fixture is the T148 state of the "India: strike the
 //! leader" Lab scenario as it stood at rules 49 (the owner's recorded game): the Celts had sacked
 //! Dyrrachium, an original capital, and the Mongols held Lugdunum.
 use std::io::Read;
@@ -41,7 +41,7 @@ fn a_rules_49_state_upgrades_and_plays_ten_turns() {
                     p.faction,
                     legatum_wasm::session::brain_seed(state.setup.seed, p.id),
                     p.id,
-                    AiDifficulty::Hard,
+                    AiDifficulty::Normal,
                 ),
             )
         })
