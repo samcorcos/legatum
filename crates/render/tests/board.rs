@@ -1074,10 +1074,15 @@ fn an_old_gun_sets_off_and_arrives_in_pose_zero() {
     list.remove("gait");
     let clips = list["clips"].as_object_mut().unwrap();
     clips.remove("idle");
-    // On this march nobody moves, so whatever differs comes from how they stand.
+    // Its crew rested as the mesh is stored, which is also how a march without a gait plants their legs. The pack has another
+    // resting pose now (`rests/gunner.py`), so put the old one back. On this march nobody moves, so whatever differs comes from
+    // how they stand.
     let march = ["first", "count"].map(|k| clips["march"][k].as_u64().unwrap() as usize);
     let bend = pack.bend.as_mut().unwrap();
     let width = bend.bones as usize * 12;
+    for bone in bend.poses[..width].as_chunks_mut::<12>().0 {
+        *bone = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+    }
     for row in march[0]..march[0] + march[1] {
         bend.poses.copy_within(..width, row * width);
     }
