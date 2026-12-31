@@ -405,7 +405,7 @@ def ladder(m, a, b, w=0.34):
 
 def stairs(m, x, y, d, high, w=0.5, z=0.0):
     """A stair up a wall, from north to south, in steps."""
-    many = max(4, round(high / 0.24))
+    many = max(4, round(high / 0.34))
     run = d / many
     for k in range(many):
         top = z + high * (many - k) / many
@@ -753,11 +753,12 @@ def stage(m, w, d, z0, z1, coat, band=None, niches=0.62, lip=True):
 
 
 def flight(m, x, y0, y1, z0, z1, w, many):
-    """A great stair up the front, from `y0` in to `y1`, between two walls."""
+    """A great stair up the front, from `y0` in to `y1`, between two walls. Its steps are large, and their fronts take some of the
+    light of their tops: small steep ones run together into a grid from further off."""
     run, rise = (y1 - y0) / many, (z1 - z0) / many
     for k in range(many):
         y, z = y0 + run * k, z0 + rise * (k + 1)
-        m.face([(x - w / 2, y, z - rise), (x + w / 2, y, z - rise), (x + w / 2, y, z), (x - w / 2, y, z)], (0, 1, 0), 'stone', shade=0.8)
+        m.face([(x - w / 2, y, z - rise), (x + w / 2, y, z - rise), (x + w / 2, y, z), (x - w / 2, y, z)], (0, 0.5, 0.85), 'stone', shade=0.9)
         m.face([(x - w / 2, y, z), (x + w / 2, y, z), (x + w / 2, y + run, z), (x - w / 2, y + run, z)], (0, 0, 1), 'stone')
     for s in (-1, 1):
         a, b = x + s * w / 2, x + s * (w / 2 + 0.3)
@@ -775,7 +776,7 @@ def temple():
         for (high, inset), coat, band in zip([(2.0, 3.6), (3.9, 3.3), (5.3, 0)], ('brick', 'warm', 'mud'), (None, 'cones', 'teeth')):
             stage(m, w, d, z, high, coat, band)
             z, w, d = high, w - inset, d - inset
-        flight(m, 0, 6.3, 1.85, 0, 5.42, 1.7, 20)
+        flight(m, 0, 6.3, 1.85, 0, 5.42, 1.7, 13)
         # The gate through which the stair passes, at the second stage.
         for s in (-1, 1):
             m.block(s * 1.35, 3.6, 0.6, 0.9, 1.9, 4.5, 'pale', taper=0.94)
