@@ -3,10 +3,12 @@
 On 2026-12-31 Sam wrote “right now they definitely feel to small. please fix and fix this for other similar units as well”.
 
 Sam found the Early Tank too small beside Cavalry and Pikemen during play
-([#4439](https://github.com/samcorcos/legatum/issues/4439)). At play zoom a
-horse should look bigger than a man, a gun bigger than a horse, and a tank
-heavier than a gun. Bombers should look larger than fighters. True scale
-would put parts of a large tank about two hexes from its centre.
+([#4439](https://github.com/samcorcos/legatum/issues/4439)).
+
+We aim for a horse that looks bigger than a man at play zoom, a gun bigger
+than a horse, and a tank heavier than a gun. Bombers should look larger
+than fighters. True scale would put parts of a large tank about two hexes
+from its centre.
 
 Keep the proportions of each model and the radius of its stone. The Early
 Tank grows from about 38 to 52 map units long on a hex 62 units across.
