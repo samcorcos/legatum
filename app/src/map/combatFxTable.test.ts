@@ -670,3 +670,21 @@ it('matches ground and spray to the terrain with or without a visible defender',
     expect(marks).not.toContain('air-sunlit');
   }
 });
+
+it('fires one small ball from the arquebus and raises only the shield puff at the planned hit', () => {
+  const view = { muzzle: { x: 130, y: 132 }, defender: { x: 271, y: 200 } };
+  const draws = (dt: number, kind: ShotKind = 'shot') => calls(plan({ shots: [shot(kind, { flight: 175, atCity: kind === 'ball' })] }), 1000 + dt, view)
+    .filter(c => c.name === 'drawImage').map(c => ({ key: keys.get(c.args[0])!, x: c.args[1]! + c.args[3]! / 2, y: c.args[2]! + c.args[4]! / 2, width: c.args[3]! }));
+  const balls = (dt: number) => draws(dt).filter(c => c.key === 'table-ball');
+  expect(balls(0)).toEqual([{ key: 'table-ball', ...view.muzzle, width: expect.closeTo(3.888) }]);
+  for (const dt of [50, 120, 174]) expect(balls(dt)).toHaveLength(1);
+  expect(balls(174)[0]).toMatchObject({ x: expect.closeTo(262.7, 0), y: expect.closeTo(141.2, 0) });
+  expect(balls(175)).toEqual([]);
+  const after = draws(185).filter(c => !c.key.includes('smoke'));
+  expect(after).toHaveLength(3);
+  for (const puff of after) {
+    expect(puff.key).toMatch(/^table-air-earth/);
+    expect(Math.hypot(puff.x - 263.5, puff.y - 141.2)).toBeLessThan(2);
+  }
+  expect(draws(100, 'ball').find(c => c.key === 'table-ball')!.width).toBeGreaterThan(10);
+});

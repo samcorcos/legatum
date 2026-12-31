@@ -357,7 +357,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     air('fire', seed + 4, t0, 260, flash?.x ?? x, flash?.y ?? y - mark * 0.12, 5, 0.1 * size, 0.22 * size, 0.17 * size, 0.26 * size, 1);
     glow(t0, flash?.x ?? x, flash?.y ?? y - hp * 0.12, hp * 0.52 * Math.min(1, size), 120);
   };
-  /** Bodies or small shot meet at (x, y), `rise` over the ground: a jolt of dust, and earth from under their feet. */
+  /** Bodies meet at (x, y), `rise` over the ground: a jolt of dust, and earth from under their feet. */
   const jolt = (seed: number, t0: number, on: Ground, x: number, y: number, rise: number, size: number, thick: number, along: Pt, away?: number, flash = false) => {
     air(on, seed + 5, t0, 620, x, y, 5, 0.06 * size, 0.2 * size, 0.4 * size, 0.08, 0.7 * thick, along, away);
     air(on === 'water' ? 'water' : 'earth', seed + 6, t0, 380, x, y - rise, 3, 0.04 * size, 0.13 * size, 0.12 * size, 0.06, 0.75 * thick, along, away, flash);
@@ -395,12 +395,15 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
 
   const droneBob = (k: number) => Math.sin(k * 18) * hp * 0.03;
   function shot(s: FxShot) {
-    const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
+    const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
     const plane = s.kind === 'bombs' ? v.plane?.(s, 'striker', t) : undefined, solid = !!plane?.solid;
     // Bombs let go out of this seat's sight fall unseen, and the others all the way, wherever the aircraft goes meanwhile.
     const release = plane && v.plane?.(s, 'striker', s.launch), dropped = solid && release?.at, unseen = !!release && release.share <= 0;
     const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1, sx = (b.x - a.x) / dist, sy = (b.y - a.y) / dist;
-    const target = s.fieldCannon && s.hit && !s.atCity ? v.defender?.(s) : null;
+    // One ball from the arquebus. A siege bombard remains a heavy 'ball'.
+    const single = s.kind === 'shot';
+    const n = single ? 1 : volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind];
+    const target = (s.fieldCannon || single) && s.hit && !s.atCity ? v.defender?.(s) : null;
     const height = on === 'water' ? 9 : target?.kind && MACHINES.has(target.kind) ? 13
       : target?.kind && unitClass(target.kind) === 'Mounted' ? 23 : 20;
     const struck = target && v.up(target, height);
@@ -444,7 +447,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const length = !volley ? 0 : shaft * (rear ? volley.ink * 96 / (93 * 60.5) : volley.long);
     const scale = rear ? dist / (Math.hypot(mouth.x - rear.x, mouth.y - rear.y) || 1) : 0;
     const droneHit = s.kind === 'drone' && s.hit && !s.atCity && t >= s.launch + s.flight;
-    if (rear || droneHit) underLabels(a, b);
+    if (single || rear || droneHit) underLabels(a, b);
     // In water they are gone at once, and among the roofs of a town nearly so.
     const stands = on === 'water' ? 320 : s.atCity ? 220 : STANDS;
     for (let j = 0; j < n; j++) {
@@ -488,6 +491,12 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         return { x: p.x + slip.x * (1 - q) - sy * out, y: p.y + slip.y * (1 - q) + sx * out };
       };
       const end = ground(1, 0, upA, upB);
+      if (single && k >= 1) {
+        // Keep only the upper puff of the old hit, at the end of the flight.
+        const at = path(1);
+        air(on === 'water' ? on : 'earth', s.seed + 6, lj + fj, 380, at.x, at.y, 3, 0.032, 0.104, 0.096, 0.06, 0.75 * thick, { x: sx * 0.12, y: 0 });
+        continue;
+      }
       if (s.kind === 'rocket') trail(path, lj, fj);
       if (s.kind === 'drone' && t >= lj + fj) {
         // Only the flash meets the drone at shield height. Earth and fragments still rise at the feet.
@@ -541,7 +550,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         streak(back, { x: mid.x - d.x * len * 0.05, y: mid.y - d.y * len * 0.05 }, len * 0.13, show);
         turned(shaftSprite(s.kind, false), mid.x, mid.y, len / 2, ang, d.x < 0, show, shaft * volley!.long / 2);
       } else if (s.kind === 'shot') {
-        const back = path(Math.max(0, k - 0.12));
+        const back = path(Math.max(0, k - 0.095));
         const r = Math.max(1.4, mark * 0.032);
         streak(back, p, r * 1.5);
         stamp(round(false), p.x, p.y, r, r, 1);
@@ -566,14 +575,14 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         }
       }
     }
-    if (rear || droneHit) ctx.restore();
+    if (single || rear || droneHit) ctx.restore();
     if (s.kind === 'bombs' && !solid) drawAircraft(ctx, s, t, b, hp, airShade, plane?.share);
     if (volley) {
       // Nothing burns where an arrow strikes: a jolt of dust off the piece itself, or chips off a wall.
       const t0 = s.launch + s.flight;
       if (s.hit) air(s.atCity ? 'stone' : 'earth', s.seed + 3, t0, 420, b.x - sx * hp * 0.05, b.y - hp * (s.atCity ? 0.2 : 0.36), 4, 0.03, 0.12, 0.12, 0.08, 0.8 * thick, { x: sx * 0.12, y: 0 });
       if (s.atCity) thrown('stone', s.seed, t0, b.x, b.y, 0.34, 8);
-    } else if (s.kind === 'shot') jolt(s.seed, s.launch + s.flight, on, b.x, b.y, hp * 0.36, 0.8, thick, { x: sx * 0.12, y: 0 });
+    }
   }
 
   /** A long thing pointing along `angle`, its lit side kept up. */
