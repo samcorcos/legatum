@@ -3,7 +3,7 @@
 // mapLook.json, shared with the Empire view. The 3D map draws none of this.
 import look from './mapLook.json' with { type: 'json' };
 import type { Faction, PlayerView, Terrain, UnitKind } from '../types';
-import { buildingIconName, isWaterTerrain, unitIconName } from '../data';
+import { buildingIconName, isWaterTerrain, unitIconName, wallTierOf } from '../data';
 import { tintedIcon } from '../icons';
 import { tileIndex } from '../hex';
 import { rgba } from '../theme';
@@ -308,15 +308,16 @@ export class PlainGround {
     const R = HEX_SIZE, r = (C.small + (C.radius - C.small) * Math.min(1, c.population / 12)) * R, color = mapPlayerColor(owner);
     g.save();
     g.globalAlpha = c.visible || c.owner === view.me ? 1 : 0.8;
-    if (c.walls_level) {
+    const tier = wallTierOf(c);
+    if (tier) {
       // Walls: a ring of stone with its towers, thicker as they grow.
-      g.strokeStyle = C.walls; g.lineWidth = Math.max((0.06 + 0.012 * c.walls_level) * R, 1.5 * px);
+      g.strokeStyle = C.walls; g.lineWidth = Math.max((0.06 + 0.012 * tier) * R, 1.5 * px);
       const out = r + g.lineWidth / 2 + 1.5 * px;
       g.beginPath(); hexPath(g, x, y, out * 1.08); g.stroke();
       g.fillStyle = C.walls;
       for (const [a, b] of CORNERS) { g.beginPath(); g.arc(x + a * out * 1.08, y + b * out * 1.08, g.lineWidth * 0.95, 0, Math.PI * 2); g.fill(); }
     }
-    if (rising && !c.walls_level) {
+    if (rising && !tier) {
       // Walls being built: the ring they will stand on, dashed.
       g.strokeStyle = C.walls; g.lineWidth = Math.max(0.06 * R, 1.5 * px); g.setLineDash([0.16 * R, 0.12 * R]);
       g.beginPath(); hexPath(g, x, y, (r + 2 * g.lineWidth) * 1.08); g.stroke(); g.setLineDash([]);

@@ -92,7 +92,7 @@ it('a city hides the improvement under it and has walls only when it was built w
   const view = await arenaView('Rome'), city = addCity(view, 0, 'Rome', at, false);
   const walls = () => drawn(view).filter((l) => l.stroke === MAP_LOOK.city.walls && l.op === 'stroke').length;
   expect([walls(), badges()]).toEqual([0, ['city']]);
-  city.walls_level = 1;
+  city.walls = true;
   expect(walls()).toBe(1);
 });
 
