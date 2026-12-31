@@ -984,8 +984,9 @@ impl Board {
                     // Off the water and off a town beside it, and with room for that as large as it may ever grow.
                     let taken = |[a, b]: [f32; 2]| {
                         let [x, y] = [x + a, y + b];
+                        // The sea is shallow for a little way out, and boulders lie in it.
                         let water = match afloat {
-                            true => self.land.river_from(x, y),
+                            true => self.land.river_from(x, y).min(-self.land.inland(x, y) - 1.),
                             false => self.land.dry(x, y),
                         };
                         towns.iter().fold([water, f32::MAX], |[now, later], t| {
@@ -1361,6 +1362,12 @@ impl Board {
     /// The tiles whose land work, camp or ruin stands as a solid piece.
     pub fn works(&self) -> Vec<u32> {
         self.standing().into_keys().collect()
+    }
+
+    /// Where the bushes of the hedges between farms' plots stand.
+    pub fn hedges(&self) -> Vec<[f32; 2]> {
+        let bushes = self.growth.iter().flat_map(|g| &g.bushes);
+        bushes.map(|b| b.2.at).collect()
     }
 
     /// The tiles whose natural wonder has ground of its own.
@@ -2426,15 +2433,18 @@ impl Board {
             let tilled = farm(i);
             let burnt = self.burnt.contains(&(i as u32));
             if tilled {
-                // A hedge stops at a road, at the water and at a border's line.
+                // A hedge stops at a road, at the sand of a beach, at a river and at a border's line.
                 let strays = self.strays(i);
+                let sandy = |i: usize| sight.tile(i as u32).is_some_and(|t| t.0 == Terrain::Desert);
+                let next = |e| noise::neighbor_index(i, e, sight.size[0], sight.size[1]);
+                let desert = sandy(i) || (0..6).filter_map(next).any(sandy);
                 let open = |at: [f32; 2]| {
                     let own = [at[0] - mx, at[1] - my];
                     from_work(i, own) > 1.
                         && scatter::from_road(own, self.roads[i], strays) > scatter::ROAD + 1.5
                         && scatter::from_border(own, self.borders[i]) > 1.
                         && self.land.river_from(at[0], at[1]) > 2.5
-                        && self.land.inland(at[0], at[1]) > 4.
+                        && self.land.off_sand(at[0], at[1], desert) > 1.5
                 };
                 let beside = |e: &usize| {
                     noise::neighbor_index(i, *e, sight.size[0], sight.size[1]).is_some_and(farm)
@@ -5769,6 +5779,64 @@ mod tests {
         tell(&mut old, "Coast");
         old.prepare(d, q);
         assert_eq!(turn(&old), turn(&fresh));
+    }
+
+    /// The shore runs on over the hexes, in shallows and boulders, and leaves open water only round the middle of a sea hex. The boats
+    /// and nets of a fishing place and the pens of a fish farm turn to where none of them lies in it.
+    #[test]
+    fn no_net_lies_in_the_shallows() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let size = shoreline::tests::HEXES;
+        let [w, h] = size;
+        let mut sides = BTreeSet::new();
+        for (round, dry) in [0.3, 0.5, 0.7, 0.85].into_iter().enumerate() {
+            let land = |c: i32, r: i32| crate::noise::rnd(c as i64, r as i64, round as i64) < dry;
+            let is_land = |i: i32| land(i % w, i / w);
+            let (page, texels) = shoreline::tests::told(land);
+            let texels = texels.map(|n| n as u32);
+            let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+            board
+                .install_pack(d, q, "works", &pack::files("works"), &|_, _, _| Ok(()))
+                .unwrap();
+            let tile = |i| (if is_land(i) { "Plains" } else { "Coast" }, true, 0);
+            let tiles: Vec<_> = (0..w * h).map(tile).collect();
+            let sight = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": size, "tiles": tiles, "wonders": []});
+            board.update(d, &sight.to_string()).unwrap();
+            let place = [0, 0, texels[0], texels[1]];
+            board
+                .update_shores(d, q, texels, place, &page.concat())
+                .unwrap();
+            for upgraded in [false, true] {
+                let nets = (0..w * h).filter(|&i| !is_land(i));
+                let nets: Vec<_> = nets
+                    .map(|t| serde_json::json!({"tile": t, "kind": "FishingBoats", "upgraded": upgraded, "pillaged": false}))
+                    .collect();
+                board
+                    .update_improvements(&serde_json::json!([0, nets]).to_string())
+                    .unwrap();
+                board.prepare(d, q);
+                assert_eq!(board.works.len(), nets.len());
+                let feet = board.feet.as_ref().unwrap();
+                for (&t, work) in &board.works {
+                    let [x, y] = geom::center(t as i32 % w, t as i32 / w);
+                    let off = (feet.turned(work.model, work.turn))
+                        .map(|[a, b]| -board.land.inland(x + a, y + b))
+                        .fold(f32::MAX, f32::min);
+                    println!("{} at {t} of {round}: {off:.1}", work.model);
+                    assert!(off > 2.5, "{} at {t} of {round}: {off}", work.model);
+                    sides.insert((0..6).fold(0u8, |sum, e| {
+                        let next = crate::noise::neighbor_index(t as usize, e, w, h);
+                        sum | u8::from(next.is_some_and(|n| is_land(n as i32))) << e
+                    }));
+                }
+            }
+        }
+        // Land on nearly every choice of its six sides.
+        assert!(sides.len() > 50, "{}", sides.len());
     }
 
     /// No tree hides a ruin in the normal view, and its hex still shows that it is a wood, also with open land all round.
