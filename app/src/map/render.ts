@@ -1025,7 +1025,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     screenT();
     // A gap beside each panel, so a label never reads as part of a chip above it.
     const panels = (inp.lensAvoid ?? []).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
-    labelRects.push(...drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers], steady('air')));
+    // Use resting tiles so the text stays put as a unit crosses the ring.
+    const units = table ? [] : view.units.map((u) => {
+      const { x, y } = S2(u.pos);
+      return far ? { x: x - PIP_HALF, y: y - PIP_HALF, w: 2 * PIP_HALF, h: 2 * PIP_HALF }
+        : unitOverlapRect(x, y, tokenHalf(hexPx), true, u.military, u.hp < 100);
+    });
+    labelRects.push(...drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers], steady('air'), units));
     worldT();
   };
   if (table) {
