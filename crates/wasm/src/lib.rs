@@ -2182,8 +2182,8 @@ mod tests {
         assert!(joins.starts_with(r#"{"NewProvince":{"name":""#), "{joins}");
     }
 
-    /// The human (Rome) holds a town of an AI's in a War it has won. The AI has two Iron deposits at
-    /// home, and a hundred Iron.
+    /// The human (Rome) holds a town of an AI's in a War it has won. The AI has four Iron Mines at
+    /// home, which both have seen, and a hundred Iron.
     pub(crate) fn won_war(difficulty: legatum_core::AiDifficulty) -> (Game, u64) {
         use legatum_core::diplomacy::{RelationState, pair};
         use legatum_core::game::{blank_game, spawn_unit};
@@ -2213,8 +2213,22 @@ mod tests {
             p.gold = 400;
             p.techs.insert(legatum_core::TechId::IronWorking);
         }
-        for h in Hex::from_offset(24, 6).ring(1).into_iter().take(2) {
-            state.map.get_mut(h).unwrap().resource = Some(legatum_core::Resource::Iron);
+        for h in Hex::from_offset(24, 6).ring(1).into_iter().take(4) {
+            let tile = state.map.get_mut(h).unwrap();
+            tile.resource = Some(legatum_core::Resource::Iron);
+            tile.improved = true;
+            let (i, len) = (state.map.index(h).unwrap(), state.map.tiles.len());
+            for p in &mut state.players {
+                p.tile_memory.resize(len, None);
+                p.tile_memory[i] = Some(legatum_core::state::TileMemory {
+                    owner: Some(foe),
+                    ruin: false,
+                    improved: true,
+                    terrain_improvement: None,
+                    pillaged: false,
+                    city: None,
+                });
+            }
         }
         let iron = legatum_core::industry::SupplyKind::Iron;
         state.player_mut(foe).stock = [(iron, 100)].into_iter().collect();
