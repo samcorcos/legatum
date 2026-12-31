@@ -1684,6 +1684,21 @@ mod tests {
     }
 
     #[test]
+    fn a_town_reserves_the_heading_where_the_plane_will_rest() {
+        let wings = bomber();
+        for (units, heading) in [(0, wings.heading), (1, 1.52), (2, wings.heading)] {
+            let garrison = crate::board::Garrison {
+                units,
+                air: Some(crate::board::AIR_WIDE),
+                wings: Some(wings),
+                ..Default::default()
+            };
+            let plane = garrison.takes().into_iter().find_map(|p| p.wings).unwrap();
+            assert_eq!(plane.heading, heading);
+        }
+    }
+
+    #[test]
     fn only_tall_buildings_make_way_beyond_the_aircraft_stone() {
         let mut lots = town(towns::look(7, 13));
         let building = Place::new(0, [26., -8.], 0., [1.; 2]);
@@ -1729,10 +1744,7 @@ mod tests {
         let bomber = bomber();
         for (units, air) in [(0, true), (1, false), (1, true), (2, false), (2, true)] {
             for (base, gear) in [(10.9, false), (10.9, true), (WIDEST, false), (WIDEST, true)] {
-                let wings = air.then_some(Wings {
-                    heading: if units == 1 { 1.52 } else { bomber.heading },
-                    ..bomber
-                });
+                let wings = air.then_some(bomber);
                 let air = air.then_some(AIR_WIDE);
                 all.push(Garrison {
                     units,

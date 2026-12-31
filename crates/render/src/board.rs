@@ -215,6 +215,7 @@ const PAIR: [f32; 2] = [13.6, -7.85];
 /// Where it puts the aircraft shown over a town in which one unit stands, who has the second of those two places then, and where
 /// if two stand there (`townStack`).
 const AIR_BESIDE: [f32; 2] = [20.59, -11.89];
+const AIR_BESIDE_HEADING: f32 = 1.52; // AIR_BESIDE_HEADING in grid.ts.
 const AIR_BEHIND: [f32; 2] = [-27.6, -24.5];
 const APART: f32 = 15.7;
 /// Where it rests siege gear in a town, for one alone and for the first of two (`gearSpot` in unitPoses.ts).
@@ -277,7 +278,14 @@ impl Garrison {
                 1 => AIR_BESIDE,
                 _ => AIR_BEHIND,
             };
-            all.push(plan::Taken::aircraft(at, air, self.wings));
+            // Reserve the final outline throughout the turn so towers stay put.
+            let mut wings = self.wings;
+            if self.units == 1
+                && let Some(w) = &mut wings
+            {
+                w.heading = AIR_BESIDE_HEADING;
+            }
+            all.push(plan::Taken::aircraft(at, air, wings));
         }
         if !all.is_empty() {
             all.push(plan::Taken::ground([0.; 2], plan::PARADE));
@@ -1132,10 +1140,7 @@ impl Board {
                 let base = loaded.and_then(|m| m.1.base).map_or(0., |b| b.radius);
                 if self.flies(p) {
                     own.air = Some(base);
-                    own.wings = loaded.and_then(|(_, m)| m.wings).map(|mut w| {
-                        w.heading = p.turn(w.heading);
-                        w
-                    });
+                    own.wings = loaded.and_then(|(_, m)| m.wings);
                     continue;
                 }
                 own.units += 1;
