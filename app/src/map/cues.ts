@@ -12,6 +12,8 @@ export interface MapCue {
   unit: number | null;
   /** The piece that falls on the 3D board. A city or camp can also say "Destroyed". */
   fallen?: Extract<Event, { type: 'UnitDestroyed' }>;
+  /** On the 3D map, what this unit lost to a blow of its own: that blow. */
+  blow?: Event;
   text: string;
   /** good: the player's side came out ahead here; bad: the player lost something. */
   tone: 'good' | 'bad' | 'neutral';
@@ -65,7 +67,10 @@ export function battleCues(events: Event[], view: PlayerView, map: '2d' | '3d' =
       if (e.damage_to_defender > 0) put(e.at, `−${e.damage_to_defender}`, team.has(defenderOwner), false, e.defender.kind === 'Unit' ? e.defender.unit : null);
       // A city's shot (cities fire back) takes no damage, so only a unit attacker gets a cue.
       const attacker = view.units.find((u) => u.id === attackerUnit(e.attacker));
-      if (attacker && e.damage_to_attacker > 0) put(map === '3d' ? e.attacker_at ?? attacker.pos : attacker.pos, `−${e.damage_to_attacker}`, team.has(e.attacker_owner), false, attacker.id);
+      if (attacker && e.damage_to_attacker > 0) {
+        const cue = put(map === '3d' ? e.attacker_at ?? attacker.pos : attacker.pos, `−${e.damage_to_attacker}`, team.has(e.attacker_owner), false, attacker.id);
+        if (map === '3d' && !e.ranged) cue.blow = e;
+      }
     } else if (e.type === 'UnitDestroyed') {
       if (map === '3d') put(e.at, 'Destroyed', team.has(e.owner), true, e.unit).fallen = e;
       else put(e.at, 'Destroyed', team.has(e.owner), true);
@@ -93,12 +98,18 @@ interface TableCueLayout {
   loss?: boolean;
   travel?: Point;
   now?: Point;
+  /** What a fight shows (`fightSpace.ts`): all of it nearby, this unit's own, and the front of its base as it strikes. */
+  fight?: readonly (Box & { most?: number })[];
+  own?: readonly Box[];
+  from?: Point | null;
 }
+/** The most of the space of a figure or a muzzle that a result may take. Their corners are empty: the figure itself loses about half as much. */
+const FIGHT_SHOWS = 0.1;
 /** A 3D loss stays beside the base, with the fallen unit's symbol, even when the winner enters.
  * Keep each result nearer to its own unit than to a bystander. Try below the base, then just above
  * the banner. In a crowd the result may cross a body but must leave the banners clear. */
 export function tableCueSpot(front: Point, piece: Box, width: number, size: number, w: number, h: number,
-  banners: readonly Box[], { bodies = [], markers = [], loss, travel = { x: 0, y: 0 }, now = front }: TableCueLayout = {}) {
+  banners: readonly Box[], { bodies = [], markers = [], loss, travel = { x: 0, y: 0 }, now = front, fight = [], own = fight, from }: TableCueLayout = {}) {
   if (now.x < 0 || now.x > w || now.y < 0 || now.y - piece.h > h) return;
   const half = width / 2 + 3, high = size / 2 + 3;
   const fitX = (x: number) => Math.max(half, Math.min(w - half, x));
@@ -117,6 +128,7 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     const own = Math.hypot(x - front.x, Math.max(0, piece.y - y, y - front.y));
     return neighbours.some((b) => distance(x, y, b) <= own || distance(x + travel.x, y + travel.y, b) <= own);
   };
+  // `best` rests by the base. Only the drawing below moves it with its unit: near an edge a moved place, once clamped, no longer tells where it rests.
   let best: { x: number; y: number; box: Box } | undefined, blocked = Infinity, detached = true, least = Infinity;
   const tryAt = (cx: number, cy: number) => {
     const x = fitX(cx), y = fitY(cy);
@@ -125,7 +137,7 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
       w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y) };
     const ink = overlap(box, banners), away = nearerOther(x, y), score = overlap(box, bodies) + overlap(box, markers);
     if (ink < blocked || ink === blocked && (away !== detached ? !away : score < least)) {
-      best = { x: fitX(x + now.x - front.x), y: fitY(y + now.y - front.y), box };
+      best = { x, y, box };
       blocked = ink;
       detached = away;
       least = score;
@@ -154,7 +166,29 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     tryAt(x, y - high);
     tryAt(x, y - high * 2);
   }
-  return best;
+  // Most results keep that place. One that would hide the fight takes the nearest spot that shows it, or the one that hides the least.
+  const step = from ? { x: from.x - front.x, y: from.y - front.y } : { x: 0, y: 0 };
+  const hides = (x: number, y: number) => {
+    // The words themselves, without the room round them.
+    const words = { x: fitX(x + step.x) - width / 2, y: fitY(y + step.y) - size * 0.42, w: width, h: size * 0.84 };
+    return Math.max(0, ...fight.map((b) => { const share = overlap(words, [b]) / (b.w * b.h); return share < (b.most ?? FIGHT_SHOWS) ? 0 : share; }));
+  };
+  if (!best) return;
+  const drawn = (at: { x: number; y: number; box: Box }) => ({ x: fitX(at.x + now.x - front.x), y: fitY(at.y + now.y - front.y), box: at.box });
+  let hidden = hides(best.x, best.y), nearest = Infinity;
+  if (!hidden) return drawn(best);
+  const all = own.map((b) => ({ ...b, x: b.x - step.x, y: b.y - step.y }));
+  const left = Math.min(piece.x, ...all.map((b) => b.x)) - half - 2, right = Math.max(piece.x + piece.w, ...all.map((b) => b.x + b.w)) + half + 2;
+  const under = Math.max(front.y, ...all.map((b) => b.y + b.h)) + high + 2;
+  for (const [cx, cy] of [[x, y], [x + half - high, y], [x - half + high, y], [x, under], ...[piece.x + piece.w + half + 2, piece.x - half - 2, right, left].flatMap((x) => [[x, beside], [x, beside - high * 2]]), [x, piece.y - high - 2]] as [number, number][]) {
+    const x = fitX(cx), y = fitY(cy), box = { x: x - half + Math.min(0, travel.x), y: y - high + Math.min(0, travel.y), w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y) };
+    if (overlap(box, banners) || nearerOther(x, y)) continue;
+    const hide = hides(x, y), far = Math.hypot(Math.max(0, Math.abs(x - front.x) - half), Math.max(0, piece.y - y, y - front.y)) + (overlap(box, neighbours) + overlap(box, markers)) / 20;
+    if (hide > hidden || hide === hidden && far >= nearest) continue;
+    best = { x, y, box };
+    hidden = hide; nearest = far;
+  }
+  return drawn(best);
 }
 
 /** Start at this unit's fatal blow, even if another blow landed on the same hex first. */
@@ -244,9 +278,9 @@ export const CUE_LEAVE_FADE_MS = 300;
  * not showing yet, or any more, is there at alpha 0: it keeps its place among the others (`spreadCues`).
  * In the engagement queue a figure goes with its fight: `leave` gives when the next one takes the stage (`combatFx.ts::cueLeave`).
  */
-export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, delay?: (hex: Hex) => number, leave?: (hex: Hex) => number | undefined): MapCue[] {
+export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, delay?: (hex: Hex, blow?: Event) => number, leave?: (hex: Hex) => number | undefined): MapCue[] {
   return cues.map((c) => {
-    const d = delay?.(c.hex) ?? 0, e = elapsed - d, next = leave?.(c.hex);
+    const d = delay?.(c.hex, c.blow) ?? 0, e = elapsed - d, next = leave?.(c.hex);
     const out = next == null ? CUE_HOLD_MS : Math.max(next - d, CUE_MIN_MS);
     const [hold, fade] = out < CUE_HOLD_MS ? [out, CUE_LEAVE_FADE_MS] : [CUE_HOLD_MS, CUE_FADE_MS];
     if (e < 0 || e > hold + fade) return { ...c, alpha: 0, rise: 0 };

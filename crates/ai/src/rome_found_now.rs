@@ -247,7 +247,7 @@ impl Planner<'_> {
         let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
         let min_score = if own_cities >= 3 { 15 } else { 0 };
         // Every tile the rules, as far as we know them, let us found on, away from active
-        // enemy war fronts and strong enough to be worth city upkeep.
+        // enemy war fronts and strong enough to be worth a city.
         let open: Vec<bool> = (0..v.tiles.len())
             .map(|i| {
                 let h = self.ctx.hex_at(i);

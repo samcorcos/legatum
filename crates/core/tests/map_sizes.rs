@@ -23,7 +23,7 @@ fn setup(seed: u64, w: i32, h: i32, players: usize) -> GameSetup {
                 faction: Faction::ALL[i % Faction::ALL.len()],
                 team: TeamId(i as u8),
                 is_human: i == 0,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Hard,
                 search: false,
                 experimental: false,
             })

@@ -194,7 +194,7 @@ describe('Eliminated spectator experience (Stage 2 of #955)', () => {
       }
       sock.push(view(12));
       sock.push({ type: 'turn', turn: 13, hash: '1', finished: false, winner: null, events: [
-        { type: 'CityCaptured', city: 5, from: 0, to: 2, decisive: true }, { type: 'PlayerEliminated', player: 0 },
+        { type: 'CityCaptured', city: 5, from: 0, to: 2, decisive: [0] }, { type: 'PlayerEliminated', player: 0 },
       ] });
       sock.push(view(13));
     });

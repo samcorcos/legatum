@@ -1257,7 +1257,7 @@ fn refine_gold_spending(
                     continue;
                 }
                 let mut power = if use_fresh_mil {
-                    i64::from(legatum_core::army::fresh_value(faction, unit))
+                    i64::from(legatum_core::army::fresh_value(faction, unit, 0))
                 } else {
                     let s = data::unit_stats_for(faction, unit);
                     i64::from(s.strength.max(s.ranged))

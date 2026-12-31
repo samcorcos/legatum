@@ -12,7 +12,7 @@
 **Chosen by the agent, under "use your judgment and go ahead and implement all of this":**
 
 - **A tenth charter,** [Principles of Online Play](../../principles-of-online-play.md). About 33 decisions on hosting, joining, pausing and removing players had no charter. It states what those decisions already settled (2026-11-21, 2026-11-22, 2026-12-27).
-- **Size may cost more; being ahead never does.** City upkeep stays. A leader tax stays rejected. Technology that gets cheaper once others know it stays, because the same rule applies to every empire.
+- **Size may cost more; being ahead never does.** City upkeep stays (reversed by the maintainer on 2026-12-31: [no city upkeep](31-no-city-upkeep.md)). A leader tax stays rejected. Technology that gets cheaper once others know it stays, because the same rule applies to every empire.
 - **What fog leaves public:** roads, wonders, Walls under construction and army totals join the list. The game already shows them.
 - **The AI knows about an unmet empire only what a player would see,** and every AI plan must be one the AI can drop for a better one. Hard Rome's and Hard Sparta's fixed opening conquest breaks the second rule and stays until a replacement plays as well.
 - **Limits on when or where an attack may begin** do not count as forbidding treachery.

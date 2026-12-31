@@ -5,6 +5,7 @@
 import { isUnseated } from './capitalMark';
 import { RULES } from './data';
 import { freeGold } from './deals';
+import { barbariansSpareMe } from './diplomacy';
 import { empireOfPlayer, unmetPlayer } from './empires';
 import { withThe } from './resources';
 import { thousands } from './score';
@@ -61,18 +62,46 @@ export function priceLines(b: Breakdown): [string, number][] {
   return b.parts.filter(([, v], i) => i === 0 || v !== 0).map(([label, v]) => [label.replace(/ x (\d)/, ' × $1').replace(/: x(\d)/, ': ×$1'), v]);
 }
 
-/** The fall of Constantinople, for a city that is a Byzantine capital. */
-export function capitalFallOf(view: Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: number): CapitalFallView | undefined {
-  return (view.byzantine_capitals ?? []).find((fall) => fall.capital === city);
+/** The fall of Constantinople, for a city that is a Byzantine capital. None until the viewer has met Byzantium: only its fall works like this, so any word of it says who holds the city (#4553). `unseated` has already applied the watched empire's contacts. */
+export function capitalFallOf(view: Contacts & Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: number): CapitalFallView | undefined {
+  return (view.byzantine_capitals ?? []).find((fall) => fall.capital === city && (isUnseated(view) || !unmetPlayer(view, fall.player)));
 }
+
+/** "3 other cities become barbarian camps and raid you, and 2 you have not seen may too": what the fall does besides the capital. Empty when it does nothing more. */
+export function townsTurn({ towns = 0, unseen = 0, camps }: Pick<CapitalFallView, 'towns' | 'unseen' | 'camps'>, spared: boolean): string {
+  const raid = (one: boolean) => (spared ? '' : ` and raid${one ? 's' : ''} you`);
+  const known = towns === 1 ? `1 other city ${camps ? `becomes a barbarian camp${raid(true)}` : 'is destroyed'}`
+    : `${towns} other cities ${camps ? `become barbarian camps${raid(false)}` : 'are destroyed'}`;
+  if (!unseen) return towns ? known : '';
+  if (towns) return `${known}, and ${unseen} you have not seen may ${camps ? '' : 'be '}too`;
+  return `${unseen} ${unseen === 1 ? 'city' : 'cities'} you have not seen may ${!camps ? 'be destroyed' : `become ${unseen === 1 ? 'a barbarian camp' : 'barbarian camps'}${raid(false)}`}`;
+}
+
+/** `townsTurn` for a card with little room: "4 other cities raid you as camps, maybe 2 more". After a line on the cities armies keep (`kept`), "4 others". */
+export function townsTurnBrief(fall: Pick<CapitalFallView, 'towns' | 'unseen' | 'camps'>, spared: boolean, kept: boolean): string {
+  const { towns = 0, unseen = 0, camps } = fall, one = towns === 1;
+  if (!towns) return townsTurn(fall, spared);
+  const lost = kept ? (one ? 'other' : 'others') : one ? 'other city' : 'other cities';
+  const fate = !camps ? (one ? 'is destroyed' : 'are destroyed')
+    : spared ? (one ? 'becomes a barbarian camp' : 'become barbarian camps')
+    : one ? 'raids you as a camp' : 'raid you as camps';
+  return `${towns} ${lost} ${fate}${unseen ? `, maybe ${unseen} more` : ''}`;
+}
+
+/** "3 other cities became barbarian camps": what a fall did besides the capital, for the report and the big moments. */
+export const othersLost = (n: number, camps?: boolean): string => n === 1
+  ? `1 other city ${camps ? 'became a barbarian camp' : 'was destroyed'}`
+  : `${n} other cities ${camps ? 'became barbarian camps' : 'were destroyed'}`;
 
 /** The public line on a Byzantine capital, from the viewer's side: none until it has met Byzantium, which the line names. */
 export function capitalFallLine(view: Contacts & Pick<PlayerView, 'cities'> & Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: CityView | number): string | null {
   const fall = capitalFallOf(view, typeof city === 'number' ? city : city.id);
   if (!fall) return null;
-  if (isUnseated(view)) return 'Whoever takes it takes every Byzantine city.';
-  if (unmetPlayer(view, fall.player)) return null;
-  return fall.player === view.me ? 'Lose this city and you lose every city.' : 'Take it and you take every Byzantine city.';
+  if (isUnseated(view)) return `Whoever takes it ends Byzantium. Armies keep the cities they hold. The rest ${fall.camps ? 'become barbarian camps' : 'are destroyed'}.`;
+  if (fall.player === view.me) return 'Lose this city and your empire falls.';
+  if (view.players.find((p) => p.id === fall.player)?.team === view.team) return 'Lose this city and Byzantium falls.';
+  const rest = townsTurn(fall, barbariansSpareMe(view));
+  return `Take it and Byzantium falls${rest && `: ${rest}`}.`;
 }
 
 /**

@@ -7,15 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { treeTechs } from '../data';
 import { formatEvents, contextFromViews, groupLines } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
-import { buyForecasts, goldFor, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, shrunkPurchase, suggestedLimit } from '../market';
+import { buyForecasts, goldFor, goldLedger, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, shrunkPurchase, suggestedLimit } from '../market';
 import { answerDecision } from '../notice';
 import { requestReady } from '../turnReady';
 import { useGame } from '../store';
+import { fromOffset } from '../hex';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import type { MState } from '../test/fixtureState';
 import { marketState } from '../test/marketState';
 import type { Order, PlayerView } from '../types';
+import { CityPanel } from './CityPanel';
 import { DecisionNotice } from './DecisionNotice';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
@@ -378,6 +380,29 @@ describe('selling', () => {
     expect(report(before, { 0: orders() }).lines.map((l) => l.text)).toContain(`You sold 30 Iron for ${gold} Gold`);
   });
 
+  it('the Gold breakdown counts what the rule sells, as the turn then pays it', () => {
+    const before = open(), income = before.economy.gold_per_turn;
+    const rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 100 };
+    expect(goldLedger(before, [], [])).toEqual({ ...income, sales: 0 });
+    const planned = goldLedger(before, [rule], []);
+    expect(planned.sales).toBeGreaterThan(0);
+    expect(planned.total).toBe(income.total + planned.sales);
+    expect(planned.parts.at(-1)).toEqual(['Iron sales', planned.sales]);
+    const { after } = report(before, { 0: [rule] });
+    expect(after.economy.gold - before.economy.gold).toBe(planned.total);
+    // In force: it counts with no order, and stops with the order that ends it, a purchase or a refused rule.
+    const steady = goldLedger(after, [], []);
+    expect(steady.sales).toBe(after.market!.find((m) => m.kind === 'Iron')!.standing!.gold);
+    expect(steady.sales).toBeGreaterThan(0);
+    expect(goldLedger(after, [{ ...rule, above: null }], []).sales).toBe(0);
+    expect(goldLedger(after, [{ type: 'MarketBuy', kind: 'Iron', amount: 5, max_gold: 100 }], []).sales).toBe(0);
+    expect(goldLedger(before, [rule], [{ index: 0, message: 'No.' }]).sales).toBe(0);
+    // A sale by hand comes first and is not income a turn.
+    const byHand = goldLedger(before, [{ type: 'MarketSell', kind: 'Iron', amount: 50 }, rule], []);
+    expect(byHand.sales).toBeGreaterThan(0);
+    expect(byHand.sales).toBeLessThan(planned.sales);
+  });
+
   it('the standing rule says what it sells this turn, does it, and pauses while you buy', () => {
     const before = open();
     pick('Iron');
@@ -409,6 +434,23 @@ describe('selling', () => {
     expect(sellable(view, [], [], row)).toBe(row.can_sell);
     const offer: Order = { type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 25 }] };
     expect(sellable(view, [offer], [], row)).toBe(row.can_sell - 25);
+    // A refused offer promises nothing.
+    const refused = [{ index: 0, message: 'No.' }], rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 100 };
+    expect(sellable(view, [offer], refused, row)).toBe(row.can_sell);
+    expect(goldLedger(view, [offer, rule], []).sales).toBeLessThan(goldLedger(view, [rule], []).sales);
+    expect(goldLedger(view, [offer, rule], refused).sales).toBe(goldLedger(view, [rule], []).sales);
+  });
+
+  it('a unit’s upkeep forecast leaves out a sale that may not repeat', () => {
+    const view = open({ change: (s) => { for (const c of [3, 4, 6, 7, 8]) spawnUnit(s, 0, 'Spearman', fromOffset(c, 8), false); } });
+    const rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 50 };
+    expect(view.economy.gold_per_turn.total).toBeLessThan(0);
+    expect(goldLedger(view, [rule], []).total).toBeGreaterThan(0);
+    act(() => useGame.setState({ orders: [[rule]] }));
+    act(() => root.render(<CityPanel city={view.cities.find((c) => c.owner === 0)!} view={view} />));
+    const after = [...host.querySelectorAll('[title="Your total Gold/turn once this unit exists"]')].map((e) => e.textContent!.replace(/\u00a0/g, ' '));
+    expect(after.length).toBeGreaterThan(0);
+    for (const t of after) expect(t).toMatch(/→ −\d+ Gold\/turn before market sales/);
   });
 });
 

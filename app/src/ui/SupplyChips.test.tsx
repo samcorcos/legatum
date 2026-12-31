@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { eraResource } from '../resources';
 import { stockRow } from '../test/stockFixture';
 import type { CityView, Order, OrderError, PlayerView, ProductionOption, StockpileView } from '../types';
-import { StockpileTip, SupplyChips, SupplyIcon, chipStockpiles, stockpileChips } from './SupplyChips';
+import { StockpileTip, heldLines, SupplyChips, SupplyIcon, chipStockpiles, stockpileChips } from './SupplyChips';
 
 const pikeman = { kind: 'Unit', unit: 'Pikeman' } as const;
 
@@ -79,6 +79,12 @@ it('the tooltip says what you have, what is set aside and one line per source', 
   const s = stockRow('Iron', 26, { aside: 10, income: [['Iron near Lugano, with a Mine', 3], ['Made into Steel', -1]], hint: 'Bring an Iron deposit inside your borders.' });
   const lines = [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).querySelectorAll('.bd-title, .bd-row, .bd-note')].map((e) => e.textContent);
   expect(lines).toEqual(['Iron', 'You have26', 'Set aside for builds−10', 'Free to spend16', '+2 a turn', 'Iron near Lugano, with a Mine+3', 'Made into Steel−1']);
+});
+
+it('the tooltip says what a Peace payment keeps back, with or without builds', () => {
+  const lines = (aside: number) => heldLines({ ...stockRow('Iron', 26, { aside }), peace_reserve: 4 });
+  expect(lines(0)).toEqual([['You have', 26], ['Kept for Peace terms', -4], ['Free to spend', 22]]);
+  expect(lines(10)).toEqual([['You have', 26], ['Set aside for builds', -10], ['Kept for Peace terms', -4], ['Free to spend', 12]]);
 });
 
 it('the tooltip lists the builds that hold the material', () => {

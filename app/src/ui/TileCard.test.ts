@@ -481,6 +481,11 @@ it('names a watched plural people with its "the" on a city worth a free technolo
   const root = createRoot(host);
   await act(async () => root.render(createElement(TileCard, { view: seat, hex: { q: 1, r: 1 } })));
   expect(host.textContent).toContain('The Celts get 1 free technology for taking it');
+  // Watching through the eyes of an empire that hasn't met the Athenians, the reward would give them away (#4553).
+  const apart = { ...seat, diplomacy: { ...seat.diplomacy, met: [], relations: [] } } as unknown as PlayerView;
+  await act(async () => root.render(createElement(TileCard, { view: apart, hex: { q: 1, r: 1 } })));
+  expect(host.textContent).toContain('Sparta');
+  expect(host.textContent).not.toContain('free technology');
   await act(async () => root.unmount());
   useGame.setState({ observer });
 });
@@ -521,4 +526,12 @@ it('shows the wonder selected on the same turn as its mission instead of the sta
   } finally {
     useGame.setState({ seat: before.seat, orders: before.orders });
   }
+});
+
+it("shows an easier AI's unit at the strength it fights with", async () => {
+  const v = view('India');
+  const unit = { id: 1, owner: 0, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level: 0 };
+  expect(await card({ ...v, units: [unit] } as unknown as PlayerView)).toContain('strength 20');
+  expect(await card({ ...v, units: [{ ...unit, handicap: 20 }] } as unknown as PlayerView)).toContain('strength 16 (easier AI)');
+  expect(await card({ ...v, units: [{ ...unit, owner: 255, handicap: 20 }] } as unknown as PlayerView)).toContain('strength 16 (easier game)');
 });

@@ -8,7 +8,8 @@ export type CityRow = [tile: number, id: number, tier: number, era: number, fact
 
 /**
  * One town as the renderer reads it (legatum_render::board::packets), in sight or remembered. The view holds the size last seen; the rules
- * make the owner and the Walls public through the fog. An empire not met yet has no people, nor Walls that would name it.
+ * make the owner and the Walls public through the fog. An empire not met yet has no people, nor a bastion that would name it.
+ * The Walls of Constantinople are drawn when the view has them: `hideUnmetLandmarks` takes them out, except once you queue War.
  *
  * Walls: 0 none, 1 to 4 standing, 5 being built with none standing. The Walls of Constantinople: 6 to 8 the stage they are
  * built to with no others standing, 9 standing, 10 to 12 the stage with ordinary Walls standing.
@@ -26,9 +27,9 @@ export function cityRow(view: PlayerView, c: CityView, i: number): CityRow | und
       !FACTIONS.includes(owner.faction)) return;
   const met = !unmetSeats(view).has(c.owner), stage = c.constantinople_walls_stage ?? 0;
   // Swiss bastions use the Renaissance ring. Later levels share its geometry.
-  const walls = met && stage ? 5 + stage + (c.walls ? 4 : 0)
-    : !c.walls ? (c.walls_building || stage ? 5 : 0)
-    : met && c.constantinople_walls ? 9
+  const walls = stage ? 5 + stage + (c.walls ? 4 : 0)
+    : !c.walls ? (c.walls_building ? 5 : 0)
+    : c.constantinople_walls ? 9
     : met && owner.faction === 'Switzerland' ? 4 : Math.min(4, ringEraOf(c.walls_level ?? 1) + 1);
   // Bit six marks a road node, not an entrance through the walls.
   const approaches = walls ? (tile.road ?? 0) & 63 : 0;

@@ -60,6 +60,15 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot(page, 'sell-and-rule');
     await page.keyboard.press('Escape');
 
+    // The Gold breakdown counts what the rule sells, but not the sale by hand.
+    await page.locator('.gold-stat').click();
+    await expect(page.locator('.bd-row', { hasText: 'Iron sales' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('sales-note')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('desert-note')).toBeInViewport({ ratio: 1 });
+    await shot(page, 'gold-breakdown');
+    await page.locator('.gold-stat').click();
+    await expect(page.getByTestId('sales-note')).toHaveCount(0);
+
     // This Turn names the short order; See why opens the report, and its button leads back with the rest filled in.
     await page.evaluate(() => (window as unknown as { legatum: { getState(): { toggleReady(): Promise<void> } } }).legatum.getState().toggleReady());
     await expect(page.getByTestId('urgent-news')).toContainText(/Bought\s+\d+\s+of\s+100\s+Machines/, { timeout: 60_000 });
@@ -170,8 +179,8 @@ test('the lesson on selling rings the chip, then the button in its open tip', as
   await expect(page.getByRole('spinbutton', { name: 'Iron to sell' })).toBeVisible();
 });
 
-for (const [name, two, trade] of [['every alert and more news', true, true], ['every alert and one piece of news', false, true], ['one alert and one piece of news', false, false]] as const) test(`the console keeps its words apart with ${name}`, async ({ page }) => {
-  const shot = async (state: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-${trade ? 'every' : 'one'}-alert-${two ? '' : 'one-news-'}${state}1000x600.png`, animations: 'disabled' }); };
+for (const [name, two, trade, unpaid] of [['three alerts and more news', true, true, true], ['two alerts and more news', true, true, false], ['two alerts and one piece of news', false, true, false], ['one alert and one piece of news', false, false, false]] as const) test(`the console keeps its words apart with ${name}`, async ({ page }) => {
+  const shot = async (state: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-${unpaid ? 'three' : trade ? 'two' : 'one'}-alert-${two ? '' : 'one-news-'}${state}1000x600.png`, animations: 'disabled' }); };
   await page.setViewportSize({ width: 1000, height: 600 });
   await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false, url: '/?client=wasm&desk=1' });
   const buy = (kind: string, amount: number, max_gold: number) => ({ type: 'MarketBuy', kind, amount, max_gold });
@@ -182,19 +191,21 @@ for (const [name, two, trade] of [['every alert and more news', true, true], ['e
   }, [buy('Machines', 100, 1_500), ...(two ? [buy('Steel', 90, 50)] : [])]);
   await expect(page.getByTestId('desk-urgent-news')).toBeVisible({ timeout: 60_000 });
   await dismissInterstitials(page);
-  // Render only: a running deal whose road is blocked.
-  await page.evaluate(([order, trade]) => {
-    const s = (window as unknown as { legatum: { getState(): { views: { diplomacy: object }[]; set(s: object): void; editOrders(f: (o: object[]) => object[]): void } } }).legatum.getState();
+  // Render only: a running deal whose road is blocked, and a Peace payment that has just come up short.
+  await page.evaluate(([order, trade, unpaid]) => {
+    const s = (window as unknown as { legatum: { getState(): { views: { me: number; turn: number; diplomacy: object }[]; set(s: object): void; editOrders(f: (o: object[]) => object[]): void } } }).legatum.getState();
     const views = structuredClone(s.views);
     if (trade) Object.assign(views[0]!.diplomacy, { blocked_partners: [1], gpt_deals: [{ from: 1, to: 0, gold_per_turn: 6, turns_left: 9 }] });
+    if (unpaid) Object.assign(views[0]!.diplomacy, { concessions: [{ proposal: 0, payer: 1, recipient: views[0]!.me, signed_turn: views[0]!.turn - 2, gold: 0, resource: { resource: 'Iron', amount: 6 }, returned: [], paid: [6, 2] }] });
     s.set({ views });
     s.editOrders((os) => [...os, order]);
-  }, [buy('Machines', 100, 1_500), trade] as const);
+  }, [buy('Machines', 100, 1_500), trade, unpaid] as const);
   for (const id of ['desk-market-alert', 'desk-urgent-news']) await expect(page.getByTestId(id)).toBeVisible();
   await expect(page.getByTestId('desk-market-alert')).toHaveText(/≈\d+\sof\s100 Machines$/);
   await expect(page.getByRole('button', { name: /^Cut short: about \d+ of 100 Machines$/ })).toBeVisible();
   await expect(page.getByTestId('desk-trade-alert')).toHaveCount(trade ? 1 : 0);
-  await expect(page.getByTestId('desk-urgent-more')).toHaveCount(two ? 1 : 0);
+  await expect(page.getByTestId('desk-payment-alert')).toHaveCount(unpaid ? 1 : 0);
+  await expect(page.getByTestId('desk-urgent-more')).toHaveCount(two && !unpaid ? 1 : 0);
   await expect(page.locator('.d-chips > .d-more')).toBeVisible();
   /** Chips and buttons of the console that lie over each other, or out of the console. */
   const clashes = () => page.evaluate(() => {

@@ -103,7 +103,7 @@ impl Planner<'_> {
     /// Settler production scoring (`production.rs`) and Settler destination selection
     /// (`civilians.rs`). Core's `settlement.rs` applies linear corruption once; Hard India
     /// applies an extra `(100 - loss) / 100` factor to price the compounded delay on
-    /// Revenue Offices, Walls, and empire upkeep without imposing a hard distance cutoff.
+    /// Revenue Offices and Walls without imposing a hard distance cutoff.
     pub(crate) fn india_site_value(&self, pos: Hex, raw_score: i32) -> i32 {
         if self.faction != legatum_core::Faction::India
             || self.difficulty != AiDifficulty::Hard

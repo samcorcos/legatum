@@ -344,7 +344,7 @@ describe('split counterattack reports', () => {
       { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at } as Event];
     const lines = formatEvents(events, context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites; the attackers shared its counterattack: −7 each",
+      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites. The attackers shared its counterattack: −7 each",
     ]);
     expect(lines[0].tone).toBe('good');
     expect(lines[0].details).toHaveLength(3);
@@ -353,7 +353,7 @@ describe('split counterattack reports', () => {
   it('shows the remainder going to one attacker and a defender that held', () => {
     const lines = formatEvents(assault([7, 11], [11, 10], 12, spearman), context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman; the attackers shared its counterattack: −11, −10",
+      "Hollow Crown's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman. The attackers shared its counterattack: −11, −10",
     ]);
   });
 
@@ -1064,7 +1064,7 @@ describe('razed cities in the report', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 10, ordered: true, occupied: true };
     const mine = formatEvent(event, ctx);
     expect(mine.text).toBe("You razed Hollow Crown's city at this tile and gained 10 Gold");
-    expect(mine.details[0]).toContain('counts as 1 conquest');
+    expect(mine.details[0]).toContain('count it as a conquest');
     const lost = formatEvent({ ...event, from: 0, by: 2 }, ctx);
     expect(lost).toMatchObject({ category: 'losses', tone: 'bad', weight: 2 });
     expect(lost.text).toContain('razed your city at this tile');

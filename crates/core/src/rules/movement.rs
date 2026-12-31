@@ -2402,6 +2402,32 @@ fn reserves(
     out
 }
 
+/// Supporters cut off this round: units `reserves` would take for a garrisoned city, but that an
+/// enemy attacks where they stand. They give no support, so they don't stop an enemy from taking
+/// the city either (#4604). Into an empty city such a unit is still an ordinary claimant.
+fn cut_supporters(
+    state: &GameState,
+    intents: &FlatMap<UnitId, Intent>,
+    occ: &Occupancy,
+) -> BTreeSet<UnitId> {
+    intents
+        .values()
+        .filter_map(|j| match j.step {
+            Step::Attack(Target::Unit(u)) => intents.get(&u),
+            _ => None,
+        })
+        .filter(|i| {
+            let o = occ.at(i.to);
+            i.step == Step::Move
+                && i.military
+                && data::attacks_in_melee(state.units[&i.unit].kind)
+                && o.military.is_some_and(|g| state.units[&g].owner == i.owner)
+                && o.city.is_some_and(|c| state.cities[&c].owner == i.owner)
+        })
+        .map(|i| i.unit)
+        .collect()
+}
+
 /// A relief unit steps into its own city and becomes its garrison: it pays its step and emits
 /// `UnitMoved` then `CityReinforced`.
 fn enter_own_city(state: &mut GameState, i: Intent, city: CityId, events: &mut Vec<Event>) {
@@ -2438,6 +2464,10 @@ fn enter_own_city(state: &mut GameState, i: Intent, city: CityId, events: &mut V
 
 /// MoveBlocked reason for an enemy claimant of a city whose relief survived the assault.
 const CITY_REINFORCED: &str = "the city was reinforced";
+/// MoveBlocked reason for a step onto a tile an enemy also claims.
+const CONTESTED: &str = "contested by an enemy";
+/// MoveBlocked reason for a supporter that was attacked on its own tile while its city fell.
+const SUPPORT_CUT: &str = "an enemy attack kept it out of the city";
 /// MoveBlocked reason for a relief unit behind the one that holds its city.
 pub const CITY_HELD: &str = "another of your units holds the city";
 
@@ -2570,15 +2600,18 @@ fn contest_strength(state: &GameState, u: &Unit) -> i32 {
     }
     let off = state.setup.rule_experiments.faction_rules_off;
     let faction = state.player(u.owner).faction;
+    let made_by = state.made_by(u);
+    let base = data::unit_stats_made_by_rules(off, faction, made_by, u.kind).strength;
     combat::unit_meeting_strength_for_rules(
         off,
         faction,
-        state.made_by(u),
+        made_by,
         u.kind,
         u.hp,
         super::promotion::level_for_rules(off, faction, u.xp),
     )
     .total
+        + crate::handicap::strength_change(crate::handicap::of(state, u.owner).strength, base)
 }
 
 /// Units of empires that are not at war stepping onto the same tile in the same round (Sam,
@@ -3280,6 +3313,11 @@ fn movement_round_cached(
         }
     }
     let at = |h: Hex| occ.at(h);
+    let cut = if has_attack_intent {
+        cut_supporters(state, intents, occ)
+    } else {
+        BTreeSet::new()
+    };
 
     // Capture pins: civilians a hostile military unit steps onto stay and are captured. An
     // attacked unit is never pinned: it takes the hit and completes its step (G21).
@@ -3489,7 +3527,11 @@ fn movement_round_cached(
             {
                 gend += 1;
             }
-            let group = &claimants[gi..gend];
+            let group: Vec<_> = claimants[gi..gend]
+                .iter()
+                .filter(|(_, _, u)| !cut.contains(u))
+                .copied()
+                .collect();
             gi = gend;
             if !military || group.len() < 2 {
                 continue;
@@ -3662,13 +3704,17 @@ fn movement_round_cached(
             let mut rivals: Vec<UnitId> = group
                 .iter()
                 .map(|&(_, _, u)| u)
-                .filter(|&u| alive(state, u))
+                .filter(|&u| alive(state, u) && !cut.contains(&u))
                 .collect();
             if rivals.is_empty()
                 || !hostile(state, state.units[&rivals[0]].owner, state.cities[&c].owner)
             {
                 continue;
             }
+            // A garrison that stands its ground keeps the city: nobody takes it this round.
+            let held_by_garrison = at(tile).military.is_some_and(|g| {
+                alive(state, g) && intents.get(&g).is_none_or(|j| j.step != Step::Move)
+            });
             if rivals
                 .iter()
                 .any(|r| !state.same_team(state.units[&rivals[0]].owner, state.units[r].owner))
@@ -3680,7 +3726,9 @@ fn movement_round_cached(
                     continue;
                 };
                 let (winners, reasons) = settle_by_force(state, tile, force, &rivals, &pinned);
-                decided.extend(reasons);
+                if !held_by_garrison {
+                    decided.extend(reasons);
+                }
                 if winners.is_empty() {
                     continue;
                 }
@@ -3723,6 +3771,22 @@ fn movement_round_cached(
             if let Some(chosen) = chosen {
                 team_captors.insert(tile, chosen);
             }
+        }
+    }
+    // A cut-off supporter never keeps the captor out.
+    for u in cut.iter().filter(|u| alive(state, **u)) {
+        let to = intents[u].to;
+        let garrison_stays = at(to).military.is_some_and(|g| {
+            alive(state, g) && intents.get(&g).is_none_or(|j| j.step != Step::Move)
+        });
+        if team_captors.contains_key(&to) {
+            // Never a "blocked by" reason: the report reads that as a quiet turn beside the city.
+            let why = if garrison_stays {
+                CONTESTED
+            } else {
+                SUPPORT_CUT
+            };
+            decided.insert(*u, why.into());
         }
     }
     // Units of teams not at war contesting one tile: the strongest side moves in, the others
@@ -3857,6 +3921,14 @@ fn movement_round_cached(
                     reasons.insert(i.unit, CITY_REINFORCED.into());
                     continue;
                 }
+                // Anyone else on the owner's side stays out too: the holder has the tile.
+                let why = if cut.contains(&i.unit) {
+                    SUPPORT_CUT
+                } else {
+                    "tile occupied"
+                };
+                reasons.insert(i.unit, why.into());
+                continue;
             } else if !relief_units.is_empty() && relief_units.contains(&i.unit) {
                 reasons.insert(i.unit, CITY_HELD.into());
                 continue;
@@ -3885,7 +3957,7 @@ fn movement_round_cached(
                             if friendly {
                                 "bounced: friendly units contested the tile"
                             } else {
-                                "contested by an enemy"
+                                CONTESTED
                             }
                             .into(),
                         );
@@ -3978,6 +4050,17 @@ fn movement_round_cached(
                     .filter(|u| intents[u].to == *tile)
                     .collect();
                 if eligible.is_empty() {
+                    // The garrison could not step out after all, so the city never fell.
+                    if at(*tile)
+                        .military
+                        .is_some_and(|g| alive(state, g) && !ok.contains_key(&g))
+                    {
+                        for u in cut.iter().filter(|u| {
+                            alive(state, **u) && intents.get(u).is_some_and(|i| i.to == *tile)
+                        }) {
+                            reasons.insert(*u, CONTESTED.into());
+                        }
+                    }
                     continue;
                 }
                 eligible.sort_by_key(|u| (std::cmp::Reverse(state.units[u].hp), intents[u].from));
@@ -4071,13 +4154,12 @@ fn movement_round_cached(
         }
     }
     for (unit, city) in &captures_city {
-        // An earlier capture this step can destroy this unit: a collapsing Byzantium hands the
-        // city it just entered to another captor, which kills hostile military on the tile.
+        // An earlier capture this step can destroy this unit.
         let Some(owner) = state.units.get(unit).map(|u| u.owner) else {
             continue;
         };
-        // An earlier capture this step may already have taken the city (the fall of
-        // Constantinople takes every Byzantine city at once): only a hostile city is taken.
+        // An earlier capture this step may already have taken the city: only a hostile city is
+        // taken.
         if !state
             .cities
             .get(city)
@@ -5053,41 +5135,6 @@ mod tests {
             events
                 .iter()
                 .any(|e| matches!(e, Event::CityCaptured { .. }))
-        );
-    }
-
-    #[test]
-    fn a_collapsing_empire_takes_the_city_a_third_empire_entered_the_same_step() {
-        let mut s = game(&[0, 1, 2]);
-        s.players[1].faction = Faction::Byzantium;
-        let capital = city(&mut s, 1, hex(5, 4), 3);
-        let second = city(&mut s, 1, hex(5, 8), 3);
-        for c in [capital, second] {
-            s.cities.get_mut(&c).unwrap().hp = 0;
-        }
-        s.cities.get_mut(&capital).unwrap().is_capital = true;
-        let settler = unit(&mut s, 1, UnitKind::Settler, hex(5, 8));
-        // The lower unit ID takes the capital first, so the collapse reaches `second` while
-        // the third empire's unit already stands in it.
-        let captor = unit(&mut s, 2, UnitKind::Spearman, hex(4, 4));
-        let rival = unit(&mut s, 0, UnitKind::Spearman, hex(4, 8));
-        goto(&mut s, captor, hex(5, 4));
-        goto(&mut s, rival, hex(5, 8));
-        let (next, events) = resolve_units(&s, &no_orders());
-        assert_eq!(next.cities[&capital].owner, PlayerId(2));
-        assert_eq!(next.cities[&second].owner, PlayerId(2));
-        assert!(!next.units.contains_key(&rival));
-        assert!(events.iter().any(|e| matches!(
-            e, Event::UnitDestroyed { unit, owner: PlayerId(0), .. } if *unit == rival
-        )));
-        // The dead unit captures nothing: the Settler stays with the collapsed empire.
-        assert_eq!(next.units[&settler].owner, PlayerId(1));
-        assert_eq!(
-            events
-                .iter()
-                .filter(|e| matches!(e, Event::CityCaptured { .. }))
-                .count(),
-            2
         );
     }
 

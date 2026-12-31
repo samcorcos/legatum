@@ -1,5 +1,15 @@
 {
   "aiAllianceAfterTurn": 15,
+  "aiHandicap": {
+    "Easy": {
+      "strength": 20,
+      "yields": 25
+    },
+    "Normal": {
+      "strength": 5,
+      "yields": 10
+    }
+  },
   "airBaseCap": 2,
   "aircraftSight": 4,
   "armyStrengthReference": 20,
@@ -11,7 +21,8 @@
     "killGoldPercent": 50,
     "lootGoldPerPop": 20,
     "lootRespite": 20,
-    "restedHp": 80
+    "restedHp": 80,
+    "scatterRaidTurns": 36
   },
   "biplaneCityDamagePercent": 50,
   "biplaneStrikeRange": 3,
@@ -1496,8 +1507,6 @@
   },
   "cityHeal": 20,
   "cityHp": 200,
-  "cityUpkeepFree": 5,
-  "cityUpkeepRateCap": 5,
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
   "coloniaLevel": 2,
@@ -25001,8 +25010,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -25177,8 +25185,7 @@
       ],
       "Chivalry": [],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Oil Wells +1 Gold"
@@ -25351,8 +25358,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -25529,8 +25535,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -25705,8 +25710,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -25875,8 +25879,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26224,8 +26227,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26402,8 +26404,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26580,8 +26581,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26758,8 +26758,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26936,8 +26935,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -27114,8 +27112,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",

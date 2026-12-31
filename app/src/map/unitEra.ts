@@ -9,6 +9,7 @@
 import type { Faction, PlayerView, UnitKind, UnitView } from '../types';
 import { isWaterTerrain, attacksInMelee, itemName, unitEraTier, unitStatsFor } from '../data';
 import { addFightClassBonus, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from '../combat';
+import { isBarbarian } from '../barbarians';
 import { atWar } from '../diplomacy';
 import { distance, tileIndex } from '../hex';
 import { reachTiles } from './reach';
@@ -26,6 +27,11 @@ export const plaqueEra = (era: number) => Math.max(0, Math.min(ROMAN.length - 1,
 
 export const unitEra = (kind: UnitKind): number => unitEraTier(kind);
 
+/** Who that loss is put down to: barbarians have no AI level of their own. */
+export const easierNote = (u: UnitView): string => (isBarbarian(u.owner) ? 'easier game' : 'easier AI');
+/** What a unit on an easier level loses off `base` strength (core `handicap::strength_change`). */
+export const handicapLoss = (u: UnitView, base: number): number => Math.floor((base * (u.handicap ?? 0) + 50) / 100);
+
 const MATCHUP_CACHE_LIMIT = 2048;
 const matchupCache = new Map<string, number>();
 
@@ -34,12 +40,13 @@ export function matchupStrength(u: UnitView, faction: Faction | undefined, other
   const f = faction ?? 'India';
   const kind = u.kind as UnitKind;
   const shot = shoots(attacking ? u : other, attacking ? other : u);
-  const key = `${f}|${kind}|${u.hp}|${u.level ?? 0}|${other.kind}|${attacking ? 1 : 0}|${shot ? 1 : 0}`;
+  const key = `${f}|${kind}|${u.hp}|${u.level ?? 0}|${u.handicap ?? 0}|${other.kind}|${attacking ? 1 : 0}|${shot ? 1 : 0}`;
   const hit = matchupCache.get(key);
   if (hit !== undefined) return hit;
   const b = attacking
     ? (shot ? unitRangedStrength(kind, u.hp, f, u.level ?? 0) : unitAttackStrength(kind, u.hp, f, u.level ?? 0))
     : unitDefenseStrength(kind, u.hp, 'Grassland', 0, f, u.level ?? 0);
+  b.total -= handicapLoss(u, attacking && shot ? u.ranged : u.strength);
   addFightClassBonus(b, kind, other.kind as UnitKind, attacking, shot, f);
   if (matchupCache.size >= MATCHUP_CACHE_LIMIT) {
     const oldest = matchupCache.keys().next().value;

@@ -1,5 +1,5 @@
 // Browser-only event fixture. Production models and UI render the events; no media is mocked.
-import { FixtureClient } from '../src/test/fixtureEngine';
+import { BARBARIAN, FixtureClient } from '../src/test/fixtureEngine';
 import { useGame } from '../src/store';
 import { FACTIONS, UNIT_KINDS } from '../src/data';
 import { isAircraft } from '../src/airText';
@@ -14,7 +14,7 @@ export const identities = [...new Map(FACTIONS.flatMap(faction => UNIT_KINDS.fla
   const id = unitIntroId(kind, faction); return id ? [[id, { id, kind, faction }] as const] : [];
 }))).values()];
 let serial = 0;
-export async function inject(options: { kind?: UnitKind; faction?: Faction; mode?: 'build'|'buy'|'upgrade'|'failed'|'repeat'|'load'; era?: number; opening?: boolean; outcome?: 'victory'|'rival-victory'; meeting?: Faction; eliminated?: Faction; /** Constantinople's cascade to the Celts: every line the card can have. */ cascade?: boolean; wonder?: BuildingKind; queue?: boolean; animations?: boolean; muted?: boolean } = {}) {
+export async function inject(options: { kind?: UnitKind; faction?: Faction; mode?: 'build'|'buy'|'upgrade'|'failed'|'repeat'|'load'; era?: number; opening?: boolean; outcome?: 'victory'|'rival-victory'; meeting?: Faction; eliminated?: Faction; /** Constantinople falls and its other cities become barbarian camps. */ cascade?: boolean; wonder?: BuildingKind; queue?: boolean; animations?: boolean; muted?: boolean } = {}) {
   const client = new FixtureClient();
   const setup = await client.standardSetup('42', options.faction ?? 'India', 'Rome', 'Player', 'Rival');
   setup.players[1].is_human = false;
@@ -59,13 +59,13 @@ export async function inject(options: { kind?: UnitKind; faction?: Faction; mode
     after.winner = null;
     for (const v of [before, after]) if (v.diplomacy) v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), rival.team])];
     if (options.cascade) events.push(
-      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me },
-      { type: 'CapitalFell', player: rival.id, captor: after.me, capital: city.id, cities: [7001, 7002] },
-      { type: 'CityRazed', city: 7002, from: rival.id, by: after.me, at: city.pos, sack_gold: 45, camp: city.pos, decisive: true },
+      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me, decisive: [rival.id] },
+      { type: 'CapitalFell', player: rival.id, captor: after.me, capital: city.id, cities: [7001, 7002], camps: true },
+      ...[7001, 7002].map((id): Event => ({ type: 'CityRazed', city: id, from: rival.id, by: BARBARIAN, at: city.pos })),
       { type: 'PlayerEliminated', player: rival.id, rebels: 3 },
     );
     else events.push(
-      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me, decisive: true },
+      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me, decisive: [rival.id] },
       { type: 'PlayerEliminated', player: rival.id, rebels: 3 },
     );
   }
