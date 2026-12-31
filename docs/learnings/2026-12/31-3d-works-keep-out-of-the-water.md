@@ -13,6 +13,7 @@
   every case was turned down: about a third of a work then lay under the houses of the largest cities.
 - A growing town can turn a neighbouring work when that would overlap the town where it stands. If no work turns, growth leaves
   the ground's height and the bridges unchanged.
-- Limit: beside a large city no turn may be clear. On the ticket's tile with 14 people next door, every turn leaves the well in the
-  water or on the bridge, or among the houses. The rule then keeps the least overlap, and the pit still touches the bridge. A work can
-  only turn: to move it off its hex's middle, `ground.wgsl` would have to move its worn ground too.
+- Beside a large city no turn of the whole work may be clear. On the ticket's tile with 14 people next door, the well at its old size
+  touched the bridge whichever way it turned. The smaller well stands clear there in its compact layout. Where that has no room either,
+  the rule keeps the least overlap. A work can only turn: to move it off its hex's middle, `ground.wgsl` would have to move its worn
+  ground too.
