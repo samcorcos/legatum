@@ -14,6 +14,7 @@ import { marketState } from '../test/marketState';
 import type { Order, PlayerView } from '../types';
 import { CityPanel } from './CityPanel';
 import { DiplomacyPanel } from './DiplomacyPanel';
+import { pendingSpend } from './productionPurchases';
 import { WorldMarket } from './WorldMarket';
 
 let host: HTMLDivElement, root: Root, client: FixtureClient;
@@ -196,6 +197,35 @@ describe('selling', () => {
     expect(orders()).toEqual([{ type: 'SetSellAbove', kind: 'Iron', above: null }]);
     click(box());
     expect(orders()).toEqual([]);
+  });
+
+  const iron = (amount: number): Parameters<typeof marketState>[0] => ({ change: (s) => { s.players[0]!.stock = { Iron: amount, Steel: 14 }; } });
+  // Works use up nothing, so no order changes what a material brings in a turn.
+  it.each<[string, Parameters<typeof marketState>[0], Order[]]>([
+    ['nothing ordered', iron(10), []],
+    ['a sale that empties the stock', iron(10), [{ type: 'MarketSell', kind: 'Iron', amount: 10 }]],
+    ['a rule that empties the stock', iron(10), [{ type: 'SetSellAbove', kind: 'Iron', above: 0 }]],
+    ['a purchase', iron(0), [{ type: 'MarketBuy', kind: 'Iron', amount: 20 }]],
+    ['an offer that promises the stock', iron(10), [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 10 }] }]],
+    ['a build that sets the Steel aside', iron(10), [{ type: 'SetProduction', city: 0, item: { kind: 'Unit', unit: 'Knight' } }]],
+  ])('the forecast of each material is what the turn then does: %s', (_, options, queued) => {
+    const before = open(options);
+    expect(client.validate(0, queued)).toEqual([]);
+    const forecast = pendingSpend(before, queued).stock;
+    const income = (kind: string) => forecast.find((s) => s.kind === kind)!.income;
+    expect([income('Iron').total, income('Steel').total]).toEqual([4, 1]);
+    const { after, events } = report(before, { 0: queued });
+    for (const s of forecast) {
+      const traded = events.reduce((n, e) => ((e.type !== 'MarketSold' && e.type !== 'MarketBought') || e.player !== 0 || e.kind !== s.kind ? n
+        : e.type === 'MarketSold' ? n - e.amount : n + e.amount), 0);
+      expect(after.stockpiles!.find((x) => x.kind === s.kind)!.held - s.held - traded, s.kind).toBe(s.income.total);
+      expect(s.income.parts.reduce((n, [, v]) => n + v, 0), s.kind).toBe(s.income.total);
+    }
+  });
+
+  it('a refused sale changes no forecast', () => {
+    const before = open(iron(10)), sale: Order = { type: 'MarketSell', kind: 'Iron', amount: 10 };
+    expect(pendingSpend(before, [sale], [{ index: 0, message: 'No.' }]).stock).toEqual(before.stockpiles);
   });
 
   it('queued orders leave less to sell', () => {
