@@ -169,12 +169,13 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     await centred(page, rival.first);
     const card = page.getByTestId('advisor'), forecast = page.locator('.forecast');
     await expect(card).toBeVisible();
-    await expect(card).toHaveClass(/beside/);
+    // At 1000x600 his bubble has no room, so his words are an ordinary card, standing where he would (#4780).
+    if (size.width > 1000) await expect(card).toHaveClass(/beside/);
     await aim(page, rival.pos, forecast);
     await expect(card).toBeHidden();
     await expect(page.locator('.advisor-tail')).toBeHidden();
     await expect(page.getByTestId('advisor-ring')).toBeHidden();
-    // At 1000x600 his words are an ordinary card, standing where he would, so nothing of him is behind the forecast (#4780).
+    // In that ordinary card's place, nothing of him is behind the forecast.
     if (size.width > 1000) await expect(page.getByTestId('advisor-figure')).toBeVisible();
     await shot(page, size, '04-forecast');
     await parkMouse(page);

@@ -103,7 +103,9 @@ for (const size of SIZES) test.describe(`city pins ${size.name}`, () => {
     await shot(page, size, '05-kept');
     await page.reload();
     await page.getByRole('button', { name: /^Continue/ }).click();
-    await expect(page.getByTestId('pins-button')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('.city-panel, .unit-panel').first()).toBeVisible({ timeout: 60_000 });
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null)); // An open city hides the button.
+    await expect(page.getByTestId('pins-button')).toBeVisible();
     expect(await stored(page)).toEqual([hex]);
 
     // A pin on land that can't take a city turns red.

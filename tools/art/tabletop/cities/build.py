@@ -3,6 +3,9 @@
 
     python3 tools/art/tabletop/cities/build.py [age ...]
 
+`ancient_close` is not an age of its own: it is the Ancient town from close by (`close_kit.py`). `LIGHT` names the pack that such a
+finer one grows out of (`out_of_light.py`), which has to be built first.
+
 Each age is a module here with its paint (`WALLS`, `COLOURS`) and its `LOTS`: what stands on one plot, which the planner lays
 along the streets (`crates/render/src/board/plan.rs`). A lot is (name, kind, half, make):
   kind  `block`   a building the planner picks by its height: tall in the centre, low at the edge
@@ -16,7 +19,10 @@ Where one pack serves two ages, its `EARLY` lots stand only in the first and its
 (`chosen` in `towns.rs`). Its `LESS` lots stand only at the smaller of each two sizes, and its `MORE` ones only at the larger.
 The city's Walls come from the packs these replaced: `rings/`."""
 import importlib
+import json
+import os
 import sys
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
@@ -25,9 +31,13 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 from kit import FULL, HALF, QUARTER, Mesh, Sheet  # noqa: E402
-from pack import pack  # noqa: E402
+from out_of_light import Colours, from_feet, from_surface  # noqa: E402
+from pack import level_of, pack  # noqa: E402
 
-AGES = ['ancient', 'machine', 'world_war', 'modern', 'future']
+PACKS = HERE.parents[3] / 'assets/tabletop'
+# What each finer pack grows out of.
+LIGHT = {'ancient_close': PACKS / 'town-ancient'}
+AGES = ['ancient', 'ancient_close', 'machine', 'world_war', 'modern', 'future']
 RINGS = {'ancient': 'ancient', 'machine': 'machine', 'world_war': 'modern', 'modern': 'contemporary', 'future': 'contemporary'}
 # The most triangles a lot may have, near and far. A large city has some 25 halves of towers and 100 quarters.
 MOST = {'peak': (900, 260), FULL: (420, 130), HALF: (190, 60), QUARTER: (62, 30), 'house': (600, 110), 'green': (110, 40)}
@@ -47,7 +57,62 @@ def ring(age, sheet, crop):
     return out
 
 
+def close_model(job):
+    """One model of a town from close by, by its name."""
+    age, name = job
+    art = importlib.import_module(age)
+    from close_kit import Mesh as Fine
+    make, kind = art.MODELS[name], art.Ring if name in ('wall', 'gate') else Fine
+    # What is made alike comes out alike, and `pack` keeps it once: one tree of many names, or the same dressing of two houses.
+    dice = ord(name[-1]) if '+' in name else list(art.MODELS.values()).index(make)
+    mesh = kind(art.PAINT, np.random.default_rng([dice, 11]))
+    make(mesh)
+    level = mesh.level()
+    # What stands for a lot, or for a piece of the Walls, grows out of its lighter copy, and everything else out of its own foot.
+    light, dice = lighter(age, name.split('~')[0]) if '+' not in name else None, np.random.default_rng([dice, 12])
+    colours = Colours(art.PAINT.image, Image.open(LIGHT[age] / 'paint.webp'))
+    if light is None:
+        level['start'] = from_feet(level, colours, dice)
+    else:
+        level['start'], points = from_surface(level, light, colours, dice)
+        assert points < 0.8, f'{age} {name}: {points:.0%} of it would start as a point'
+    return name, level
+
+
+def lighter(age, name):
+    """The nearest level of a model of the lighter pack, if it has one of this name."""
+    models = json.loads((LIGHT[age] / 'manifest.json').read_text())['models']
+    if name not in models:
+        return None
+    return level_of(LIGHT[age], name, 0)
+
+
+def build_close(age, out):
+    """The finer models, each with the outline of the lighter one of its name, so that a town can change one for the other."""
+    art = importlib.import_module(age)
+    with Pool(int(os.environ.get('WORKERS', 4))) as pool:
+        models = {name: [level] for name, level in pool.map(close_model, [(age, name) for name in art.MODELS], 1)}
+    light = json.loads((LIGHT[age] / 'manifest.json').read_text())
+    halves = {lot['model']: lot['half'] for lot in light['lots']}
+    assert set(halves) <= set(models), set(halves) - set(models)
+    # Where a lot stands many times in one town, all but the first take another shape of the same outline: `lot~b` and on.
+    halves |= {name: halves[name.split('~')[0]] for name in models if '~' in name and '+' not in name}
+    for name, half in [*halves.items(), *((name, half) for name, half, *_ in art.FILL)]:
+        pos = models[name][0]['pos']
+        # The ends of beams stand out a little, and a tree between the houses spreads over its neighbours.
+        low = pos if name in halves else pos[pos[:, 2] < 0.6]
+        out_by = (np.abs(low[:, :2]).max(0) - half).max()
+        assert out_by < 0.25, f'{age} {name} stands out past its plot by {out_by:.2f}'
+        if name in halves:
+            high = pos[:, 2].max() - light['models'][name.split('~')[0]]['high']
+            assert abs(high) < 0.35, f'{age} {name} is {high:.2f} higher than its lighter copy'
+    pack(out, models, art.PAINT.image, lossy=88, grows_from=LIGHT[age].name, fill=[dict(model=name, half=list(half), share=share, joins=name in art.JOINS) for name, half, share, _ in art.FILL if share] +
+         [dict(model=name, half=list(half), share=share, street=True) for name, half, share in art.STREET])
+
+
 def build(age, out):
+    if age.endswith('_close'):
+        return build_close(age, out)
     art = importlib.import_module(age)
     crop = Image.open(HERE / 'rings' / f'{RINGS[age]}.webp').convert('RGB')
     sheet = Sheet(art.WALLS, art.COLOURS, crop)
@@ -75,6 +140,5 @@ def build(age, out):
 
 
 if __name__ == '__main__':
-    root = HERE.parents[3] / 'assets/tabletop'
     for age in sys.argv[1:] or AGES:
-        build(age, root / f'town-{age.replace("_", "-")}')
+        build(age, PACKS / f'town-{age.replace("_", "-")}')

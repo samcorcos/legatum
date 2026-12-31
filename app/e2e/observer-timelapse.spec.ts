@@ -129,7 +129,11 @@ for (const touch of [false, true]) test(`${touch ? 'touch' : 'mouse'}: a long re
     if (kind === 'unit') {
       if (!touch) await page.setViewportSize({ width: 1000, height: 600 });
       await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: false }));
+      // The bar and a unit together hide the lens buttons: turn Settle on first, then select the unit again.
+      const scout = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
       await page.getByRole('radio', { name: 'Settle', exact: true }).click();
+      await page.evaluate((was) => (window as unknown as GameWindow).legatum.getState().select(was), scout);
       await expect(page.locator('.lens-legend')).toBeVisible();
       await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: true }));
       await expect(page.locator('.report')).toBeVisible();
@@ -140,7 +144,7 @@ for (const touch of [false, true]) test(`${touch ? 'touch' : 'mouse'}: a long re
     // With the report closed the minimap is back under a Scout's card. The bar and an open city hide it.
     const { width, height } = page.viewportSize()!;
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: false }));
-    await expect(page.locator('.minimap')).toBeVisible({ visible: kind === 'unit' && (!spectating || height > 860 || width < 961) });
+    await expect(page.locator('.minimap')).toBeVisible({ visible: kind === 'unit' && (!spectating || height > 1120 || width < 961) });
     await expect.poll(clash, { message: `${kind} open, report closed` }).toEqual([]);
   }
   await context.close();

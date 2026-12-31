@@ -3,10 +3,10 @@ import { wallsFixture } from '../../src/test/wallsFixture';
 import { coreFixture } from '../../src/test/coreFixture';
 import { loadFixture, type GameWindow } from './helpers';
 
-for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
-  test.describe(`map options ${viewport.width}`, () => {
+for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 1440, height: 1200 }]) {
+  test.describe(`map options ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
-    test('the lens strip works beside the minimap, and a selected unit in a short window keeps only the lens that is on', async ({ page }, info) => {
+    test('the lens strip works beside the minimap, and a selected unit short of a very tall window keeps only the lens that is on', async ({ page }, info) => {
       const { fixture } = wallsFixture();
       await loadFixture(page, coreFixture(fixture), fixture.turn);
       const select = (open: boolean) => page.evaluate((open) => {
@@ -35,8 +35,8 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
       await page.mouse.move(2, 2);
       await page.screenshot({ path: info.outputPath('settle-yields.png'), animations: 'disabled' });
-      // The card is too tall to stand above the minimap in a short window. The legend stays, clear of it.
-      const tall = viewport.height > 860, canvas = page.getByTestId('minimap-canvas'), card = page.locator('.unit-panel');
+      // The card is too tall to stand above the minimap unless the window is very tall. The legend stays, clear of it.
+      const tall = viewport.height > 1120, canvas = page.getByTestId('minimap-canvas'), card = page.locator('.unit-panel');
       await select(true);
       await expect(card).toBeVisible();
       await expect(legend).toBeVisible();

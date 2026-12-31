@@ -351,6 +351,7 @@ impl ViewBuilder {
             let def = legatum_core::eras::tech_def(rules, t);
             TechOption {
                 known_by: 0,
+                cheaper_from: Vec::new(),
                 effects: Default::default(),
                 income_change: Vec::new(),
                 tech: t,
@@ -685,6 +686,7 @@ impl ViewBuilder {
             asks_forge: false,
 
             idle_yields: None,
+            corruption: None,
             growth_breakdown: Default::default(),
             yields: CityYields {
                 total: Yields::new(5, production, 2, 2),
@@ -758,6 +760,7 @@ impl ViewBuilder {
                             focus: CityFocus::Balanced,
                             focus_reason: "test fixture".into(),
                         },
+                        gain: None,
                         supply_need: None,
                         supply_needs: Vec::new(),
                         resource_blocker: None,
@@ -1227,6 +1230,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::SetProvinceFocus { province, .. } => {
                 assert!((view.provinces.provinces.iter()).any(|p| p.id == *province));
             }
+            Order::JoinProvince { .. } => panic!("the AI keeps the cities it runs"),
             Order::RunByHand { city: None } | Order::DeclineForge { .. } => {
                 panic!("the AI turns down no province offer")
             }

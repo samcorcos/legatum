@@ -692,6 +692,13 @@ it('shows starvation in red with the turns until a population is lost, from the 
   expect(growth.textContent).toContain('−1 population in 4');
   act(() => growth.closest<HTMLElement>('.tip-trigger')!.click());
   expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Build a Farm or a Granary to add Food.');
+  // Where corruption takes a share, it names what the advisor names: the building that really adds Food (#4755).
+  const none = { food: 0, production: 0, gold: 0, science: 0 };
+  const office = { ...city.detail!.options[0], item: { kind: 'Building' as const, building: 'Market' as const }, resource_blocker: null, gain: { total: { ...none, food: 8 }, won_back: none, after: city.detail!.yields } };
+  const corruption = { distance: 15, lost: { ...none, food: 12 }, at_minimum: false, at_limit: true, shares_food: false };
+  const corrupt = { ...city, detail: { ...city.detail!, corruption, options: [office] } };
+  act(() => root.render(<CityPanel city={corrupt} view={view} />));
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Build a Revenue Office to add Food.');
 });
 
 it('shows a damaged city healing 20 a turn, and says why when an enemy is adjacent', async () => {
@@ -2068,6 +2075,34 @@ describe('a province city', () => {
     expect(text).toContain('The governor chose this: +10% Production.');
     expect(text).toContain('Library');
     expect(container.querySelector('[data-advisor-target="automate"]')).toBeNull();
+  });
+
+  it('joins a province or comes back from your Industrial era, and either can be undone', async () => {
+    const { city, view } = await governed();
+    const show = (own: object) => {
+      const next = { ...view, provinces: { ...view.provinces, ...own } };
+      useGame.setState({ views: [next], orders: [[]] });
+      act(() => root.render(<CityPanel city={city} view={next} />));
+    };
+    const press = (text: string) => act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === text)!.click());
+    expect(container.textContent).not.toContain('Run this city yourself');
+    show({ free_choice: true });
+    press('Run this city yourself');
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'RunByHand', city: city.id }]);
+    press('Undo');
+    expect(useGame.getState().orders[0]).toEqual([]);
+    show({ free_choice: true, provinces: [], hand_run: [city.id] });
+    press('Join a province');
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'JoinProvince', city: city.id }]);
+    expect(container.textContent).toContain('A governor runs this city from next turn.');
+    // A project ordered first stays ahead of the move, which ends it; a city coming back this turn changes nothing.
+    show({ free_choice: true, provinces: [], hand_run: [city.id] });
+    const before = [{ type: 'RunByHand' as const, city: 99 }, { type: 'SetProductionQueue' as const, city: city.id, queue: [{ kind: 'Project' as const, project: 'Gold' as const }] }];
+    act(() => useGame.setState({ orders: [before] }));
+    press('Join a province');
+    expect(useGame.getState().orders[0]).toEqual([...before, { type: 'JoinProvince', city: city.id }]);
+    show({ free_choice: false, provinces: [], hand_run: [city.id] });
+    expect(container.textContent).not.toContain('Join a province');
   });
 
   it('orders a focus, and takes the order back when the old one is chosen again', async () => {

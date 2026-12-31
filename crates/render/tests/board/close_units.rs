@@ -912,6 +912,73 @@ fn a_finer_copy_that_fails_or_goes_leaves_the_map_as_it_was() {
     assert!(board.work()[0][1] > 10_000);
 }
 
+/// A unit beside a town: one view asks for both finer packs, both grow in it without a leap, and both are let go of together.
+#[test]
+fn a_unit_and_a_town_grow_in_one_view() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    const TOWN: &str = "town-ancient-close";
+    let good = finer([12_000, 8_000], [1536, 1024]);
+    let mut board = country(&gpu, &[HOME], |_| true);
+    let city = serde_json::json!([0, [(HOME + 1, 10, 1, 1, "Rome", 1, 1, 0)]]);
+    board.update_cities(&city.to_string()).unwrap();
+    gpu.packs(&mut board);
+    look(&gpu, &mut board, 1.25, 5.);
+    // The shaders of both get ready, though no finer pack is here yet, and then the map rests.
+    let ready = (0..9).find(|_| {
+        look(&gpu, &mut board, 1.25, 5.);
+        board.warmed_close()
+    });
+    assert!(ready.is_some());
+    // By now the dust of the new town is gone. The clock goes on by the frame, as on the page.
+    let mut now = 9.;
+    let mut next = |board: &mut Board| {
+        now += 1. / 60.;
+        look(&gpu, board, 4., now)
+    };
+    let light = next(&mut board);
+    let asks: BTreeSet<_> = board.packs_close().into_iter().collect();
+    assert_eq!(asks, [TOWN, CLOSE].map(String::from).into());
+    gpu.install(&mut board, &[TOWN.into()]);
+    assert_eq!(
+        board.packs_close(),
+        [CLOSE],
+        "the other one is still to come"
+    );
+    come(&gpu, &mut board, &good, true).unwrap();
+    assert!(board.packs_close().is_empty());
+    let mut film = vec![light];
+    while film.len() < 2 || board.rising() {
+        film.push(next(&mut board));
+        assert!(film.len() < 99, "it never comes to rest");
+    }
+    let whole = change(&film[0], &film[film.len() - 1]);
+    let steps: Vec<_> = film.windows(2).map(|w| change(&w[0], &w[1])).collect();
+    let most = steps.iter().copied().fold(0., f64::max);
+    assert!(
+        most * 5. < whole,
+        "{most} of {whole} in one frame: {steps:?}"
+    );
+    // Each of them has changed by itself: the unit in the middle of the view, and the town beside it.
+    let both = &film[film.len() - 1];
+    board.offer_close("foot", false);
+    let town_alone = next(&mut board);
+    board.offer_close("foot", true);
+    let unit = apart(both, &town_alone);
+    assert!(unit > 200, "{unit} pixels of the unit");
+    let town = apart(&film[0], &town_alone);
+    assert!(town > 5_000, "{town} pixels of the town");
+    // Far off nothing of either shows, and after a while both packs have gone.
+    let far = look(&gpu, &mut board, 1.25, 12.);
+    (13..47).for_each(|n| drop(look(&gpu, &mut board, 1.25, n as f32)));
+    look(&gpu, &mut board, 4., 47.);
+    assert_eq!(board.packs_close().len(), 2, "both are asked for again");
+    // A map that never had them looks the same from there.
+    board.close_ups = false;
+    assert_eq!(apart(&far, &look(&gpu, &mut board, 1.25, 12.)), 0);
+}
+
 /// The Low setting for slower computers has no finer copies. The page asks what to fetch before the next picture.
 #[test]
 fn on_low_no_finer_copy_is_fetched_or_drawn() {
@@ -942,6 +1009,62 @@ fn on_low_no_finer_copy_is_fetched_or_drawn() {
     board.set_low_quality(&gpu.device, true);
     look(&gpu, &mut board, 4., 1.);
     assert!(board.work()[0][1] <= light && board.packs_close().is_empty());
+}
+
+/// The player switches between High and Low with a unit and a town that both show their finer copies. No picture on the way is a broken one.
+#[test]
+fn the_quality_may_change_from_close_by() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    const TOWN: &str = "town-ancient-close";
+    let good = finer([12_000, 8_000], [1536, 1024]);
+    let open = |low| {
+        let mut board = country(&gpu, &[HOME], |_| true);
+        board.set_low_quality(&gpu.device, low);
+        let city = serde_json::json!([0, [(HOME + 1, 10, 1, 1, "Rome", 1, 1, 0)]]);
+        board.update_cities(&city.to_string()).unwrap();
+        gpu.packs(&mut board);
+        look(&gpu, &mut board, 4., 5.);
+        let light = look(&gpu, &mut board, 4., 9.);
+        (board, light)
+    };
+    let come_both = |board: &mut Board| {
+        let asks: BTreeSet<_> = board.packs_close().into_iter().collect();
+        assert_eq!(asks, [TOWN, CLOSE].map(String::from).into());
+        gpu.install(board, &[TOWN.into()]);
+        come(&gpu, board, &good, true).unwrap();
+    };
+    let rest = |board: &mut Board| {
+        for _ in 0..200 {
+            let picture = look(&gpu, board, 4., 9.);
+            if !board.rising() {
+                return picture;
+            }
+        }
+        panic!("it never comes to rest");
+    };
+    let ((mut board, high), (mut other, low)) = (open(false), open(true));
+    come_both(&mut board);
+    let fine = rest(&mut board);
+    assert!(apart(&high, &fine) > 5_000);
+    // To Low, and back before the packs are here again.
+    board.set_low_quality(&gpu.device, true);
+    assert_eq!(apart(&low, &look(&gpu, &mut board, 4., 9.)), 0, "to Low");
+    assert!(board.packs_close().is_empty());
+    board.set_low_quality(&gpu.device, false);
+    assert_eq!(apart(&high, &look(&gpu, &mut board, 4., 9.)), 0, "to High");
+    come_both(&mut board);
+    assert_eq!(apart(&fine, &rest(&mut board)), 0, "with its packs again");
+    // A map that opened on Low has none of the shaders yet: both keep their lighter copies until those are there.
+    other.set_low_quality(&gpu.device, false);
+    assert!(!other.warmed_close());
+    assert_eq!(apart(&high, &look(&gpu, &mut other, 4., 9.)), 0);
+    come_both(&mut other);
+    // This frame makes the first of them, and each copy comes once its own is there.
+    assert_eq!(apart(&high, &look(&gpu, &mut other, 4., 9.)), 0, "too soon");
+    assert!(!other.warmed_close());
+    assert_eq!(apart(&fine, &rest(&mut other)), 0, "opened on Low");
 }
 
 /// Times a close view with 1, 7 and 20 Spearmen, all of them with the budget of a finished pack, against their lighter copies.

@@ -3,7 +3,8 @@
 // non-ground shaders do not compile the procedural terrain-painting code.
 
 // A hex: 0 unknown, 1 remembered or 2 in sight, with `BURNT` where its work was pillaged, `EDGE` beside land the seat does
-// not know or the end of the map, and `BARE_SEA` on water where nothing stands. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
+// not know or the end of the map, `BARE_SEA` on water where nothing stands, and `LONE` on a
+// mountain with no other beside it that the seat knows. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
 // field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1, and 512 times
 // how much of it has yet to come out of the fog (`LATE` in unveil.rs). Its roads, a bit for each edge
 // from the east clockwise, with `TOWN` and `WALLED`, and 256 times its yard: which way its land work is turned, from 1, and
@@ -26,6 +27,7 @@ const LEVELS = 5;
 const NONE = 255u;
 const EDGE = 8u;
 const BARE_SEA = 16u;
+const LONE = 32u;
 
 // ---- where things are
 fn middle(t: vec2i) -> vec2f { return vec2((f32(t.x)+.5*f32(t.y&1))*ACROSS,f32(t.y)*DOWN); }

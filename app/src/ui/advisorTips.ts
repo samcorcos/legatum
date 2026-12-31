@@ -28,6 +28,8 @@ import { goldForCity, queuedBuy } from '../buyCity';
 import { freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
+import { razeStep } from '../razeOrders';
+import { foodComing, foodHelp, foodHelpFull } from './foodHelp';
 import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
 import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
@@ -423,6 +425,9 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   for (const city of buildCities(v)) {
     const detail = city.detail;
     if (!detail || city.occupation_lock != null) continue;
+    // A city being razed can't starve: razing itself takes its population (core `rules/cities.rs`).
+    const raze = razeStep(city, orders);
+    if (raze === 'starting' || raze === 'on') continue;
     const pending = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
     const producing = effectiveProduction([...orders], city.id, detail.producing);
     const changed = pending && !(sameItem(producing, detail.producing) || (!producing && !detail.producing));
@@ -430,16 +435,21 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     const yields = changed ? producing ? selected?.yields ?? detail.yields : detail.idle_yields ?? detail.yields : detail.yields;
     if (yields.total.food - foodEaten(city) >= 0) continue;
     const faction = v.players.find((p) => p.id === v.me)?.faction;
-    const option = detail.options.find((o) => o.item.kind === 'Building' && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0)
+    const why = city.population > 1
+      ? `${city.name} loses ${2 * city.population - yields.total.food} Food a turn${!changed && detail.turns_to_starve ? ` and shrinks in ${detail.turns_to_starve} turn${detail.turns_to_starve === 1 ? '' : 's'}` : ''}.`
+      : `${city.name} uses more Food than it makes.`;
+    // Far from India's capital the listed Food is wrong, so what helps goes by the real gain (#4755).
+    const help = foodHelp(v, city, orders, [], yields.total.food);
+    if (help && foodComing(help)) continue;
+    if (help?.status === 'running' || help?.status === 'nothing') return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`, why,
+      steps: [{ instruction: foodHelpFull(help), target: null }] };
+    const option = help?.option ?? detail.options.find((o) => o.item.kind === 'Building' && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0)
       // A project never finishes, so a mission here would wait behind it.
       ?? detail.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Food' && !missionAt(v, city.id, orders) && o.yields.total.food > yields.total.food)
       ?? detail.options.find((o) => o.item.kind === 'Improvement' && (o.improvement?.gain.food ?? 0) > 0);
     if (!option) continue;
     const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
-    return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`,
-      why: city.population > 1
-        ? `${city.name} loses ${2 * city.population - yields.total.food} Food a turn${!changed && detail.turns_to_starve ? ` and shrinks in ${detail.turns_to_starve} turn${detail.turns_to_starve === 1 ? '' : 's'}` : ''}.`
-        : `${city.name} uses more Food than it makes.`,
+    return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`, why,
       ...cityBuildSteps(selection, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
         { instruction: `${option.item.kind === 'Project' ? 'Choose' : 'Build'} ${name}.`, target: { kind: 'control', name: 'build', value: itemKey(option.item) } }) };
   }
