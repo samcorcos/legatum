@@ -31,7 +31,7 @@ import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
 import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
-import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
+import { allDone, cityOf, deedsLeft, demandWords, missionAt, missionSummary, orList, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
 
 /** A build a tip may name: one short of a material, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -681,9 +681,11 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[])
   if (!left || !city) return null;
   // A city already taken comes first: its Peace or its hold is the next thing to do.
   const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.taken !== undefined) ?? open.find((t) => t.way) ?? open[0];
+  const demand = node.view?.demand?.done ? undefined : node.view?.demand, noWay = open.length > 0 && open.every((t) => t.taken === undefined && !t.way);
   return { key: `missionRest:${node.chapter}-${node.route}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,
     why: `${city} has nothing to build for it now. Still to do: ${left}.`,
-    detail: named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.` : 'You can move or stop the mission from its card.',
+    detail: noWay ? `Your army knows no way to ${orList(open.map((t) => t.name))} now. Wait for one to open, or stop the mission from its card.`
+      : named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.` : demand ? `${demandWords(v, demand)}.` : 'You can move or stop the mission from its card.',
     steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 

@@ -390,19 +390,20 @@ fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> S
 /// What a `Concession` asks for. The rival and the amount stand in the view (`demand`).
 fn concession(whose: Whose, want: Want) -> String {
     let (you, gold) = (whose.pick("you", "them"), demand::GOLD);
-    match want {
-        Want::Resource => format!(
-            "Take a city from a rival with supplies {} lack, then give it back in a Peace that pays {you} in them, or {gold} Gold if nobody has any",
-            whose.subject()
+    let they = whose.subject();
+    let (rival, pays) = match want {
+        Want::Resource => (
+            format!("a rival with supplies {they} lack"),
+            format!("in them, or {gold} Gold if nobody has any"),
         ),
-        Want::Gold => format!(
-            "Take a city from the nearest rival, then give it back in a Peace that pays {you} {gold} Gold"
+        Want::Gold => ("the nearest rival".into(), format!("{gold} Gold")),
+        Want::Richest => (
+            format!("the richest rival {they} can reach"),
+            format!("{gold} Gold"),
         ),
-        Want::Richest => format!(
-            "Take a city from the richest rival {} can reach, then give it back in a Peace that pays {you} {gold} Gold",
-            whose.subject()
-        ),
-    }
+    };
+    let back = format!("then give it back in a Peace that pays {you}");
+    format!("Take a city from {rival}, {back} {pays}")
 }
 
 /// "one of the nearest rival cities on the coast (up to 3 named)". Fewer may be known, and a mission

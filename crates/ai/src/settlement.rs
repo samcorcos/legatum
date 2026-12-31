@@ -50,7 +50,7 @@ const TOO_LATE_AT: i32 = 100 - 10 * WEARY_PER_TURN;
 const POINT_COST: i32 = 25;
 /// And from that strength on: more than any city is worth.
 const WAR_COST: i32 = 100;
-/// What keeping a city is worth on top, when a mission asks for exactly that.
+/// What keeping a city, or a payment, is worth on top when a mission asks for exactly that.
 const MISSION_CITY: i32 = 30;
 
 /// One side's reading of a War's possible ends.
@@ -353,7 +353,14 @@ impl Planner<'_> {
         pay: Option<&Concession>,
     ) -> i32 {
         let points = pay.map_or(0, |c| self.payment_points(o.team, c));
-        self.value_with(o, cities, o.points, points) * GOLD_PER_VALUE
+        // A payment that finishes a mission is worth more than what arrives.
+        let ours = o.team == self.view().team;
+        let mission = if ours && pay.is_some_and(|c| self.finishes_mission(cities, c)) {
+            MISSION_CITY
+        } else {
+            0
+        };
+        (self.value_with(o, cities, o.points, points) + mission) * GOLD_PER_VALUE
             + pay.map_or(0, |c| self.payment_worth(o.team, c))
     }
 
@@ -954,7 +961,9 @@ impl Planner<'_> {
         } else {
             front.mine.total >= TIRED_AT
         };
-        if !wanted {
+        // A mission waits for the payment this Peace could bring, and for no other Peace.
+        let collects = self.mission_collects(enemy);
+        if !wanted && !collects {
             return None;
         }
         let (cities, concession) = if any {
@@ -962,6 +971,10 @@ impl Planner<'_> {
         } else {
             (Vec::new(), None)
         };
+        let kept: BTreeSet<CityId> = cities.iter().copied().collect();
+        if !wanted && !concession.is_some_and(|c| self.finishes_mission(&kept, &c)) {
+            return None;
+        }
         Some(Order::ProposeSettlement {
             to: enemy,
             cities,

@@ -183,6 +183,137 @@ fn an_allied_city_is_a_gate() {
     assert_eq!(way(&s, f.near).unwrap().through, [P2]);
 }
 
+/// The army crosses it in one turn and never stops inside, nor attacks from inside.
+#[test]
+fn an_allied_city_is_crossed_in_one_move_or_not_at_all() {
+    let f = field();
+    let mut s = f.s.clone();
+    // The gate stands beside the rival city, in a row of mountains.
+    let (gate, goal) = (at(12, 9), s.cities[&f.near].pos);
+    assert_eq!(gate.distance(goal), 1);
+    for x in 0..s.map.width {
+        s.map.get_mut(at(x, 9)).unwrap().terrain = Terrain::Mountains;
+    }
+    s.map.get_mut(gate).unwrap().terrain = Terrain::Grassland;
+    let id = found(&mut s, P2, at(4, 7));
+    s.cities.get_mut(&id).unwrap().pos = gate;
+    let (a, b) = (s.team_of(P0), s.team_of(P2));
+    s.diplomacy.as_mut().unwrap().start_alliance(a, b);
+    let beyond = |s: &mut GameState, terrain| {
+        for h in gate.neighbors().into_iter().filter(|h| *h != goal) {
+            if h.to_offset().1 > 9 {
+                s.map.get_mut(h).unwrap().terrain = terrain;
+            }
+        }
+    };
+    assert!(way(&s, f.near).is_some(), "out onto flat land");
+    // Out onto hills takes more than an ordinary infantry unit's two moves.
+    beyond(&mut s, Terrain::Hills);
+    assert_eq!(way(&s, f.near), None);
+    beyond(&mut s, Terrain::Mountains);
+    assert_eq!(way(&s, f.near), None, "straight into an attack");
+}
+
+/// Rough ground does not slow the Inca, so another city can be the nearest to them.
+#[test]
+fn the_nearest_city_follows_the_peoples_own_movement() {
+    let f = field();
+    let mut s = f.s.clone();
+    for y in 5..=9 {
+        for x in 8..s.map.width {
+            s.map.get_mut(at(x, y)).unwrap().terrain = Terrain::Hills;
+        }
+    }
+    assert_eq!(preview(&s, &f), Ok(vec![f.far, f.near]));
+    s.player_mut(P0).faction = Faction::Inca;
+    assert_eq!(preview(&s, &f), Ok(vec![f.near, f.far]));
+    let off = &mut s.setup.rule_experiments.faction_rules_off;
+    off.insert(crate::experiments::FactionRule::IncaTerrainMobility);
+    assert_eq!(preview(&s, &f), Ok(vec![f.far, f.near]));
+}
+
+/// Everything a player is told about its missions, the cities each could go to included.
+fn told(s: &GameState) -> String {
+    let v = views(s, P0, &s.player(P0).explored);
+    let v: Vec<_> = v
+        .iter()
+        .map(|m| (&m.blocker, &m.targets, &m.demand, &m.cities))
+        .collect();
+    serde_json::to_string(&v).unwrap()
+}
+
+/// What each order to begin a mission is answered.
+fn answers(s: &GameState) -> Vec<Result<(), String>> {
+    let cities: Vec<_> = s.cities_of(P0).map(|c| c.id).collect();
+    Slot::all()
+        .flat_map(|x| cities.iter().map(move |c| (x, *c)))
+        .map(|(x, c)| check_order(s, s, P0, x.chapter, x.route, Some(c)))
+        .collect()
+}
+
+/// A Yam Relay Station opens its holder's land to everybody. Of an empire never met, it says nothing.
+#[test]
+fn a_strangers_station_changes_nothing_a_player_is_told() {
+    let mut f = field();
+    open_age(&mut f.s, 9);
+    row(&mut f.s, |t| t.owner = Some(P2));
+    let town = found(&mut f.s, P2, at(17, 16));
+    let i = f.s.map.index(at(17, 16)).unwrap();
+    let mut seen = f.s.player(P0).explored.clone();
+    seen = {
+        let mut left = BitSet::new(f.s.map.len());
+        (0..f.s.map.len())
+            .filter(|n| *n != i && seen.get(*n))
+            .for_each(|n| left.set(n));
+        left
+    };
+    f.s.player_mut(P0).explored = seen;
+    let (a, b) = (f.s.team_of(P0), f.s.team_of(P2));
+    let build = |s: &mut GameState| {
+        let c = s.cities.get_mut(&town).unwrap();
+        c.buildings.insert(BuildingKind::YamRelayStation);
+        s.player_mut(P2).hall_city = Some(town);
+    };
+    let mut met = f.s.clone();
+    let contacts = f.s.diplomacy.as_mut().unwrap().contacts.as_mut().unwrap();
+    contacts.remove(&(a.min(b), a.max(b)));
+    let mut with = f.s.clone();
+    build(&mut with);
+    assert_eq!(told(&f.s), told(&with));
+    assert_eq!(answers(&f.s), answers(&with));
+    assert_eq!(way(&with, f.near), None);
+    // Of an empire it has met, the station is known and opens the way.
+    assert_eq!(way(&met, f.near), None);
+    build(&mut met);
+    assert_eq!(way(&met, f.near).unwrap().through, [P2]);
+}
+
+/// A game saved and loaded each turn goes on as the one never saved: the names stay, the way is cut
+/// off and opens again.
+#[test]
+fn a_reloaded_game_keeps_the_names_and_the_warning() {
+    let mut f = field();
+    let slot = super::named::take_slot(&mut f.s, f.town);
+    begin(&mut f.s, slot, f.town);
+    f.s.player_mut(P0).is_human = true;
+    let named = names(record(&f.s, P0, slot).unwrap());
+    let (mut played, mut loaded) = (f.s.clone(), f.s);
+    for (turn, owner) in [None, Some(P2), Some(P2), None, None]
+        .into_iter()
+        .enumerate()
+    {
+        loaded = serde_json::from_str(&serde_json::to_string(&loaded).unwrap()).unwrap();
+        for s in [&mut played, &mut loaded] {
+            row(s, |t| t.owner = owner);
+            *s = resolve_turn(s, &BTreeMap::new()).0;
+            let r = record(s, P0, slot).unwrap();
+            assert_eq!(names(r), named);
+            assert_eq!(r.cut_off, owner.is_some(), "turn {turn}");
+        }
+        assert_eq!(played.hash(), loaded.hash(), "turn {turn}");
+    }
+}
+
 /// What lies in the fog changes nothing a player is shown.
 #[test]
 fn unseen_ground_is_no_way_and_gives_nothing_away() {
@@ -195,21 +326,12 @@ fn unseen_ground_is_no_way_and_gives_nothing_away() {
         }
     }
     s.player_mut(P0).explored = left;
-    let shown = |s: &GameState| {
-        let v = views(s, P0, &s.player(P0).explored);
-        serde_json::to_string(
-            &v.iter()
-                .map(|m| (&m.blocker, &m.targets))
-                .collect::<Vec<_>>(),
-        )
-        .unwrap()
-    };
     open_age(&mut s, 9);
-    let open = shown(&s);
+    let (open, answered) = (told(&s), answers(&s));
     assert_eq!(way(&s, f.near), None);
     wall(&mut s, Terrain::Mountains);
     row(&mut s, |t| t.owner = Some(P2));
-    assert_eq!(shown(&s), open);
+    assert_eq!((told(&s), answers(&s)), (open, answered));
 }
 
 /// A border that closes after the mission began is told once, and cancels nothing.

@@ -307,3 +307,34 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await shot('cancelled');
   });
 });
+
+// A mission that asks a rival for a payment names whom and how much, before and after it begins (#4507).
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`a payment a mission asks for ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, reducedMotion: 'reduce' });
+  for (const faction of ['Germany', 'Byzantium']) test(`${faction}: the card names the rival, and the names stay`, async ({ page }) => {
+    const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/payment-${name}-${faction}-${size.width}.png` }); };
+    initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    const text = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === faction)!.missions.find((m) => m.concession !== undefined)!;
+    const at = `${text.chapter}-${text.route}`;
+    await openMissionGame(page, { faction, deals: true });
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId(`mission-${at}`).click();
+    const row = page.getByTestId('mission-demand'), who = row.locator('b');
+    await expect(who).toHaveText(/^(The )?\w+: (100 Gold|[1-4] \w+ a turn)$/);
+    const asked = await who.textContent();
+    await expect(page.getByTestId('mission-provisional')).toBeVisible();
+    await page.getByTestId('mission-provisional').scrollIntoViewIfNeeded();
+    expect(await row.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    await shot('before');
+    await page.getByTestId('mission-choose').click();
+    await expect(page.getByTestId('mission-picker')).toBeVisible();
+    await shot('picker');
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+    await page.getByTestId(`side-mission-${at}`).click();
+    await expect(page.getByTestId('mission-provisional')).toHaveCount(0);
+    await expect(who).toHaveText(asked!);
+    await row.scrollIntoViewIfNeeded();
+    await shot('after');
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+  });
+});

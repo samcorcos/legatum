@@ -34,7 +34,7 @@ import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
 import { offerAct, type PeaceAct } from './limitedWars';
-import { droppedWords, missionText, prizeGiven } from './missions/catalog';
+import { DEMAND_GOLD, droppedWords, missionText, payerWords, prizeGiven } from './missions/catalog';
 import { COST } from './stockpile';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
@@ -1785,7 +1785,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'MissionBegun': {
       const m = missionParts(e, ctx);
-      return line('victory', `${who(ctx, e.player)} began a mission${m.place}${m.title}`, { at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], openLedger: true });
+      const [payer, term] = e.asks ?? [];
+      const asks = payer === undefined ? '' : `. It asks ${whom(ctx, payer)} for ${term ? `${term.amount} ${RESOURCE_INFO[term.resource].name} a turn` : `${DEMAND_GOLD} Gold`} in a Peace`;
+      return line('victory', `${who(ctx, e.player)} began a mission${m.place}${m.title}${asks}`, { at: m.met ? ctx.cityPos(e.city) : undefined, players: payer === undefined ? [e.player] : [e.player, payer], openLedger: true,
+        // The empire that is to pay is told too.
+        ...(payer !== undefined && mine(payer) ? { weight: 2, tone: 'bad' as const } : {}) });
     }
     case 'MissionCompleted': {
       const m = missionParts(e, ctx);
@@ -1804,7 +1808,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const title = missionText(ctx.playerFaction?.(e.player), e.chapter, e.route)?.name ?? 'a mission';
       const named = ctx.watching ? `${cap(possessive(ctx, e.player))} mission “${title}”` : `“${title}”`;
       const what = e.type === 'MissionCutOff' ? 'goes on, but your army knows no way to its cities now'
-        : `was cancelled${e.lost.length ? ': ' : ''}${e.lost.map(([name, why]) => droppedWords(name, why, ctx.watching)).join(', ')}`;
+        : (() => {
+          const why = [...(e.lost ?? []).map(([name, drop]) => droppedWords(name, drop, ctx.watching)), ...(e.payer ? [payerWords(whom(ctx, e.payer[0]), e.payer[1], ctx.watching)] : [])];
+          return `was cancelled${why.length ? ': ' : ''}${why.join(', ')}`;
+        })();
       return line('victory', `${named} ${what}`, { players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'neutral', openLedger: true });
     }
     case 'MissionLost': {

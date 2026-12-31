@@ -35,6 +35,8 @@ export interface MissionText {
   grow?: number;
   /** Which of `deeds` names rival cities to take; absent when none does. */
   take?: number;
+  /** Which of `deeds` asks a rival for a payment in a Peace; absent when none does. */
+  concession?: number;
   /** What must happen to them once taken. */
   terms?: { kind: 'taken' | 'keep' | 'return' | 'triumph' } | { kind: 'hold'; turns: number };
   /** It cannot be done without fighting a rival empire. */
@@ -92,9 +94,18 @@ export function droppedWords(name: string, why: MissionDrop | 'found', watching 
     case 'allied': return `${name} belongs to ${watching ? 'their' : 'your'} ally now`;
     case 'missed': return `${name} fell before the terms were met`;
     case 'victor': return `the unit that held ${name} was lost`;
+    case 'fallen': return `${name} has fallen`;
+    case 'barren': return `${name} has lost the deposits it was to pay from`;
     default: return `${name} was destroyed`;
   }
 }
+
+/** Why the empire `name` can never pay for a mission any more (the words of `report/event.rs::mission_trouble_line`). */
+export const payerWords = (name: string, why: MissionDrop, watching = false): string =>
+  why === 'allied' ? `${name} is ${watching ? 'their' : 'your'} ally now` : droppedWords(name, why, watching);
+
+/** What a mission asks for at once when it asks for no resource (core `missions::demand::GOLD`). */
+export const DEMAND_GOLD = 100;
 
 /** What a completed mission really gave: its prize, or the Gold (for the Inca, Food) paid when that could not be handed over. */
 export function prizeGiven(text: MissionText | null, prize: MissionPrize | undefined): string | null {

@@ -2,7 +2,8 @@
 use crate::investment::{Commission, commissioned_plan};
 use crate::scripted::Planner;
 use legatum_core::missions::{
-    self, Deed, DeedProgress, HOME_RANGE, MissionView, Place, Site, Slot, Status, TargetView, Terms,
+    self, Deed, DeedProgress, DemandView, HOME_RANGE, MissionView, Place, Site, Slot, Status,
+    TargetView, Terms,
 };
 use legatum_core::roads;
 use legatum_core::view::{CityView, PlayerView, UnitView};
@@ -470,7 +471,6 @@ impl Planner<'_> {
 
     /// Turns until our army can have done what `terms` ask with the cities still to take.
     fn take_turns(&self, targets: &[TargetView], cities: u8, terms: Terms) -> Option<i32> {
-        let v = self.view();
         // Nothing is ever named in place of a name that drops off.
         if targets.len() < usize::from(cities) {
             return None;
@@ -483,23 +483,11 @@ impl Planner<'_> {
         let siege = self.campaigns.active.as_ref().map(|c| c.target);
         for t in targets.iter().filter(|t| !t.done && t.taken.is_none()) {
             // The army is on its way already, and a capture counts only once the mission runs.
-            if siege == Some(t.city) {
+            if siege == Some(t.city) && self.mission_way(t.way.as_ref(), t.city) {
                 each.push(SIEGE_TURNS);
                 continue;
             }
-            // With no way there now the mission waits for one: a treaty, or somebody else's War.
-            let march = t.way.as_ref().map_or(CUT_OFF_TURNS, |w| w.cost as i32);
-            let team = v.team_of(t.owner);
-            let start = if v.teams_at_war(v.team, team) { 5 } else { 25 };
-            let ours = self.war_side_strength(v.team, team, true);
-            let ratio = ours * 100 / self.war_side_strength(team, v.team, false).max(1);
-            let odds = match ratio {
-                150.. => 0,
-                100.. => 10,
-                60.. => 30,
-                _ => 70,
-            };
-            each.push(8 + march + start + odds);
+            each.push(self.assault_turns(t.owner, t.way.as_ref()));
         }
         // The easiest of those it names.
         each.sort_unstable();
@@ -512,9 +500,128 @@ impl Planner<'_> {
                 + match terms {
                     Terms::Taken => 0,
                     Terms::Hold(n) => n as i32,
-                    Terms::Keep | Terms::Return | Terms::Triumph => 12,
+                    Terms::Keep | Terms::Return | Terms::Triumph => PEACE_TURNS,
                 },
         )
+    }
+
+    /// Turns until our army can have taken a city of `owner`'s that lies at the end of `way`.
+    fn assault_turns(&self, owner: PlayerId, way: Option<&missions::Way>) -> i32 {
+        let v = self.view();
+        let moves = data::unit_stats_for(self.faction, UnitKind::Spearman)
+            .moves
+            .max(1);
+        // With no way there now the mission waits for one: a treaty, or somebody else's War.
+        let march = way.map_or(CUT_OFF_TURNS, |w| (w.cost as i32 + moves - 1) / moves);
+        let team = v.team_of(owner);
+        let start = if v.teams_at_war(v.team, team) { 5 } else { 25 };
+        let ours = self.war_side_strength(v.team, team, true);
+        let ratio = ours * 100 / self.war_side_strength(team, v.team, false).max(1);
+        let odds = match ratio {
+            150.. => 0,
+            100.. => 10,
+            60.. => 30,
+            _ => 70,
+        };
+        8 + march + start + odds
+    }
+
+    /// Whether our army can get to `city` for a mission: there is a way, or it stands before it.
+    fn mission_way(&self, way: Option<&missions::Way>, city: CityId) -> bool {
+        let v = self.view();
+        way.is_some()
+            || (v.cities.iter().find(|c| c.id == city)).is_some_and(|c| {
+                let near = |u: &&&UnitView| u.military && u.pos.distance(c.pos) <= 2;
+                self.ctx.own_units.iter().filter(near).count() > 1
+            })
+    }
+
+    /// The payments our missions under way still ask for.
+    fn demands(&self) -> impl Iterator<Item = (&MissionView, &DemandView)> {
+        let v = self.view();
+        v.missions
+            .iter()
+            .filter(|m| m.player == v.me && m.status == Status::Active)
+            .filter_map(|m| Some((m, m.demand.as_ref().filter(|d| !d.done)?)))
+    }
+
+    /// Turns until the payer has signed, or None if the army can take nothing from it.
+    fn payment_turns(&self, demand: Option<&DemandView>) -> Option<i32> {
+        let d = demand?;
+        if d.done {
+            return Some(0);
+        }
+        if self.wins_payment(d) {
+            return Some(PEACE_TURNS);
+        }
+        let siege = self.campaigns.active.as_ref().map(|c| c.target);
+        let owned = |id: CityId| {
+            let v = self.view();
+            v.cities.iter().any(|c| c.id == id && c.owner == d.payer)
+        };
+        let near = siege.is_some_and(|c| owned(c) && self.mission_way(d.way.as_ref(), c));
+        let take = if near {
+            SIEGE_TURNS
+        } else {
+            self.assault_turns(d.payer, d.way.as_ref())
+        };
+        Some(take + PEACE_TURNS)
+    }
+
+    /// Whether the army has done its part for this payment: it fought, and what it took is worth
+    /// enough to the payer.
+    pub(crate) fn wins_payment(&self, d: &DemandView) -> bool {
+        let v = self.view();
+        d.fought
+            && !d.taken.is_empty()
+            && (self.can_impose(v.team_of(d.payer)) || self.worth_the_payment(d))
+    }
+
+    /// Whether Peace with `enemy` could finish a mission that asks it for a payment.
+    pub(crate) fn mission_collects(&self, enemy: legatum_core::TeamId) -> bool {
+        let v = self.view();
+        self.demands()
+            .any(|(_, d)| v.team_of(d.payer) == enemy && self.wins_payment(d))
+    }
+
+    /// Whether a Peace that keeps `cities` and brings `pay` finishes one of our missions.
+    pub(crate) fn finishes_mission(
+        &self,
+        cities: &BTreeSet<CityId>,
+        pay: &legatum_core::concessions::Concession,
+    ) -> bool {
+        let v = self.view();
+        pay.recipient == v.me
+            && self.demands().any(|(_, d)| {
+                d.payer == pay.payer
+                    && d.fought
+                    && d.taken.iter().any(|c| !cities.contains(c))
+                    && match d.resource {
+                        None => pay.gold >= d.gold,
+                        Some(want) => {
+                            pay.rate() >= want.amount
+                                && pay.resource.is_some_and(|t| t.resource == want.resource)
+                        }
+                    }
+            })
+    }
+
+    /// The teams a rival's mission asks for a payment from us, and those ours asks.
+    pub(crate) fn mission_payers(&self) -> BTreeSet<legatum_core::TeamId> {
+        let v = self.view();
+        let open = |m: &&MissionView| m.status == Status::Active;
+        v.missions
+            .iter()
+            .filter(open)
+            .filter_map(|m| Some((m.player, m.demand.as_ref().filter(|d| !d.done)?.payer)))
+            .filter_map(
+                |(by, payer)| match (v.same_team(v.me, by), v.same_team(v.me, payer)) {
+                    (true, false) => Some(v.team_of(payer)),
+                    (false, true) => Some(v.team_of(by)),
+                    _ => None,
+                },
+            )
+            .collect()
     }
 
     /// Our cities that a rival's mission names, with that rival's team. Such a name is public, so
@@ -548,7 +655,7 @@ impl Planner<'_> {
             }
             any = true;
         }
-        any
+        any && !self.demands().any(|(_, d)| v.team_of(d.payer) == other)
     }
 
     /// Whether Peace with `other` now would cost a mission a city it is holding.
@@ -559,7 +666,8 @@ impl Planner<'_> {
         })
     }
 
-    /// Whether a mission asks us to give `city` back.
+    /// Whether a mission asks us to give `city` back. One that asks for a payment needs only one city
+    /// back, so `finishes_mission` counts there.
     pub(crate) fn mission_returns(&self, city: CityId) -> bool {
         named(self.view())
             .any(|(_, t, terms)| t.city == city && t.taken.is_some() && terms == Terms::Return)
@@ -605,6 +713,7 @@ impl Planner<'_> {
         s: Slot,
         progress: &[DeedProgress],
         targets: &[TargetView],
+        demand: Option<&DemandView>,
     ) -> Option<i32> {
         let v = self.view();
         let detail = c.detail.as_ref()?;
@@ -706,6 +815,7 @@ impl Planner<'_> {
                     plan.turns
                 }
                 Deed::Take { cities, terms, .. } => self.take_turns(targets, cities, terms)?,
+                Deed::Concession(_) => self.payment_turns(demand)?,
                 // It closes round the city the army marches to anyway.
                 Deed::Ring(_) => 4,
                 Deed::Rout { place, .. } => {
@@ -1158,7 +1268,8 @@ impl Planner<'_> {
             let s = slot(m);
             if m.status == Status::Active {
                 let city = self.ctx.own_cities.iter().find(|c| Some(c.id) == m.city);
-                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds, &m.targets));
+                let left = city
+                    .and_then(|c| self.mission_cost(c, s, &m.deeds, &m.targets, m.demand.as_ref()));
                 // Briefly losing sight of a raider is not a reason to reset a kill
                 // counter. Hold a quiet site through a normal chapter's fighting window.
                 let defend = city.is_some_and(|c| c.hp * 2 >= c.max_hp)
@@ -1197,7 +1308,7 @@ impl Planner<'_> {
                 if host.deeds.is_empty() {
                     continue;
                 }
-                let cost = self.mission_cost(c, s, &host.deeds, &host.targets);
+                let cost = self.mission_cost(c, s, &host.deeds, &host.targets, m.demand.as_ref());
                 let Some(cost) = cost else { continue };
                 let offer = Offer {
                     slot: s,
@@ -1251,7 +1362,10 @@ impl Planner<'_> {
                     .filter(|h| h.blocker.is_none())
                     .filter_map(|h| {
                         let c = self.ctx.own_cities.iter().find(|c| c.id == h.city)?;
-                        Some((self.mission_cost(c, s, &h.deeds, &h.targets)?, h.city))
+                        Some((
+                            self.mission_cost(c, s, &h.deeds, &h.targets, m.demand.as_ref())?,
+                            h.city,
+                        ))
                     })
                     .min()
             });
@@ -1944,6 +2058,8 @@ const SOLDIER_ABROAD_WALK: i32 = 12;
 const SIEGE_TURNS: i32 = 6;
 /// What waiting for a way to a city its army can't get to now is worth.
 const CUT_OFF_TURNS: i32 = 40;
+/// Turns to agree on a Peace once the army has what it needs.
+const PEACE_TURNS: i32 = 12;
 
 /// What taking a city that one of our missions names is worth to a campaign, before the odds.
 /// The forecast of the race gives one VP almost no weight before the last Ages.
@@ -2041,12 +2157,22 @@ impl Planner<'_> {
     }
 
     pub(crate) fn mission_conquest(&self, c: &CityView) -> i32 {
-        named(self.view())
+        // Any city of the payer's will do, until those taken are worth the payment to it.
+        let pays: i32 = self
+            .demands()
+            .filter(|(_, d)| d.payer == c.owner && !self.wins_payment(d))
+            .filter(|(_, d)| self.mission_way(d.way.as_ref(), c.id))
+            .map(|(m, _)| slot(m).vp() as i32)
+            .sum();
+        let names: i32 = named(self.view())
             .filter(|(_, t, _)| t.city == c.id && t.taken.is_none())
+            // An army that can't get there wins nothing by a War for it.
+            .filter(|(_, t, _)| self.mission_way(t.way.as_ref(), c.id))
             // Once a ring closed around one city, only that one counts.
             .filter(|(m, t, _)| t.ringed || !m.targets.iter().any(|o| o.ringed))
             .map(|(m, _, _)| slot(m).vp() as i32)
-            .sum()
+            .sum();
+        pays + names
     }
 
     /// Whether a mission asks for a city bought from a rival.

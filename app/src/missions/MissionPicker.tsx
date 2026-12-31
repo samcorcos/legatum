@@ -9,7 +9,7 @@ import type { PlayerView } from '../types';
 import { Icon } from '../ui/bits';
 import { beginMission } from './actions';
 import { missionText } from './catalog';
-import { allDone, cityChoices, missionNode, nameTargets, previewTargets, TARGET_ICON, type CityChoice } from './model';
+import { allDone, cityChoices, missionNode, nameDemand, nameTargets, previewTargets, TARGET_ICON, type CityChoice } from './model';
 import { openMissions, stopPicking, useMissionsUi } from './state';
 
 export function MissionPicker({ view }: { view: PlayerView }) {
@@ -63,6 +63,7 @@ export function MissionPicker({ view }: { view: PlayerView }) {
       <h3>{text.name}</h3>
       <p>{fits ? moving ? 'Choose its new city. The mission starts over there.' : 'Choose a city. It starts on the mission at once.' : 'No city of yours can take it now.'}</p>
       {!moving && names.length > 0 && <p className="ms-has" data-testid="mission-names"><Icon name={TARGET_ICON} size={12} /> {nameTargets(view, names)}</p>}
+      {!moving && node.view?.demand && <p className="ms-has" data-testid="mission-asks"><Icon name="ui-tally-city" size={12} /> {nameDemand(view, node.view.demand)}</p>}
     </header>
     <ul ref={list} className="ms-cities">
       {cities.map((c) => {

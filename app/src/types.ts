@@ -1329,7 +1329,27 @@ export interface DeedProgress {
 /** A way for your army to a city: moves it costs, how many steps of it are on water, and whose land it crosses (core `missions::reach::Way`). */
 export interface MissionWay { cost: number; water?: number; through?: PlayerId[] }
 /** Why a mission no longer names a city (core `Retarget`). */
-export type MissionDrop = 'gone' | 'changed' | 'yours' | 'allied' | 'missed' | 'victor';
+export type MissionDrop = 'gone' | 'changed' | 'yours' | 'allied' | 'missed' | 'victor' | 'fallen' | 'barren';
+
+/** The payment a mission asks a rival for in a Peace (core `missions::demand::DemandView`). */
+export interface MissionDemand {
+  payer: PlayerId;
+  /** The resource it has to pay each turn. */
+  resource?: ResourceTerm;
+  /** Or the Gold it has to pay at once. */
+  gold?: number;
+  /** Before it begins: what you lack of the resource for one use, and what the payer's known deposits bring a turn. */
+  lacks?: number;
+  output?: number;
+  /** The payer's nearest city your army can get to, and the way. Your own missions only. */
+  city?: CityId;
+  way?: MissionWay;
+  /** Your army has fought the payer in this War. */
+  fought?: boolean;
+  /** Its cities your army took in this War and still holds. */
+  taken?: CityId[];
+  done?: boolean;
+}
 
 /** A rival city a mission names (core `missions::TargetView`). Its name is public; how far it is, only your team's. */
 export interface MissionTarget {
@@ -1390,6 +1410,8 @@ export interface MissionView {
   prize_use?: string;
   /** The rival cities it names, while under way. A rival's only where you know the city and its owner. */
   targets?: MissionTarget[];
+  /** The payment it asks for: what it would ask for now, until it begins. */
+  demand?: MissionDemand;
   /** Your units on its journey, with the cities each has been to. */
   travellers?: [UnitId, CityId[]][];
   /** Your team's missions under way. */
@@ -1809,11 +1831,11 @@ export type Event =
   /** World Ages: an Age began, so its missions are open to every empire. `era` is 1-based; `first` entered it first. Public. */
   | { type: 'AgeBegan'; era: number; first: PlayerId }
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
-  | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
+  | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; asks?: [PlayerId, ResourceTerm | null] }
   /** A mission begun names a rival city: told to the mission's team and to the named empire's. Or, without a city, it no longer names `old` and goes on: your own team only. */
   | { type: 'MissionTarget'; player: PlayerId; chapter: number; route: number; city?: CityId; name?: string; owner?: PlayerId; old?: string; why: 'found' | MissionDrop }
   /** A mission ended by itself: too few of the cities it named are left. `lost`: those that went this turn. Your own team only. */
-  | { type: 'MissionCancelled'; player: PlayerId; chapter: number; route: number; lost: [string, MissionDrop][] }
+  | { type: 'MissionCancelled'; player: PlayerId; chapter: number; route: number; lost?: [string, MissionDrop][]; payer?: [PlayerId, MissionDrop] }
   /** No known way leads your army to a mission's cities any more. It goes on. Your own team only. */
   | { type: 'MissionCutOff'; player: PlayerId; chapter: number; route: number }
   /** A mission scored. `again`: it was done before and its city is held again. Public. */

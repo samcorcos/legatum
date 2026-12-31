@@ -1,5 +1,6 @@
 use super::*;
 use crate::fixture::{ENEMY, ME, ViewBuilder, off, planner};
+use crate::plan::PlanKind;
 use legatum_core::missions::MissionCity;
 use legatum_core::{AiDifficulty, CityId, Faction, TeamId, TechId, UnitClass, UnitId};
 
@@ -980,6 +981,7 @@ fn the_same_assignment_costs_more_without_permission_to_enter() {
                 slot(&v.missions[0]),
                 &v.missions[0].deeds,
                 &[],
+                None,
             )
             .unwrap()
     };
@@ -1277,7 +1279,7 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
 }
 
 /// The names are fixed: with too few left there is nothing to plan, and a city no way leads to
-/// now costs a long wait.
+/// now costs a long wait. A Spearman makes two moves a turn.
 #[test]
 fn a_city_without_a_way_is_a_long_wait() {
     let mut v = naming(|t| t == Terms::Taken, None);
@@ -1285,9 +1287,113 @@ fn a_city_without_a_way_is_a_long_wait() {
     let open = price(&v, 1).unwrap();
     assert_eq!(price(&v, 2), None);
     v.missions[0].targets[0].way.as_mut().unwrap().cost = 12;
-    assert_eq!(price(&v, 1), Some(open + 4));
+    assert_eq!(price(&v, 1), Some(open + 2));
     v.missions[0].targets[0].way = None;
-    assert_eq!(price(&v, 1), Some(open - 8 + CUT_OFF_TURNS));
+    assert_eq!(price(&v, 1), Some(open - 4 + CUT_OFF_TURNS));
+}
+
+/// Without a way there is no reason to march, unless the army stands before the city already.
+#[test]
+fn a_city_no_way_leads_to_is_no_reason_for_a_war() {
+    let mut v = naming(|t| t == Terms::Taken, None);
+    let kiev = v.cities.iter().position(|c| c.id == CityId(2)).unwrap();
+    let worth = |v: &PlayerView| hard(v).mission_conquest(&v.cities[kiev]);
+    assert!(worth(&v) > 0);
+    v.missions[0].targets[0].way = None;
+    v.units.retain(|u| u.owner != ME);
+    assert_eq!(worth(&v), 0);
+    let at = v.cities[kiev].pos;
+    let camp = ViewBuilder::new(18, 10)
+        .unit(900, ME, UnitKind::Spearman, at.neighbors()[0])
+        .unit(901, ME, UnitKind::Spearman, at.neighbors()[1])
+        .build();
+    v.units.extend(camp.units);
+    assert!(worth(&v) > 0);
+}
+
+/// The orders follow: when the only way closes, the campaign for the city is off the list, and the
+/// mission makes room for one that can be done.
+#[test]
+fn a_closed_way_ends_the_campaign_and_then_the_mission() {
+    let mut v = naming(|t| t == Terms::Taken, None);
+    v.turn = 40;
+    v.missions[0].since = Some(20);
+    let other = Slot::all()
+        .find(|s| s.chapter != v.missions[0].chapter)
+        .unwrap();
+    offer(&mut v, other.chapter, other.route, 9);
+    let orders = |v: &PlayerView| {
+        let mut p = hard(v);
+        let target = |k: &PlanKind| {
+            matches!(
+                k,
+                PlanKind::Campaign {
+                    target: CityId(2),
+                    ..
+                }
+            )
+        };
+        let marches = p.plan_candidates().iter().any(|c| target(&c.kind));
+        p.choose_missions();
+        let stops = |o: &Order| matches!(o, Order::PursueMission { city: None, .. });
+        (marches, p.orders.iter().any(stops))
+    };
+    assert_eq!(orders(&v), (true, false));
+    v.missions[0].targets[0].way = None;
+    v.units
+        .retain(|u| u.owner != ME || u.pos.distance(off(15, 3)) > 2);
+    assert_eq!(orders(&v), (false, true));
+}
+
+/// Our mission asks the enemy for 100 Gold.
+fn asking(change: impl Fn(&mut DemandView)) -> PlayerView {
+    let mut v = naming(|t| t == Terms::Taken, None);
+    let s = Slot::all()
+        .find(|s| {
+            let deeds = s.mission(Faction::Switzerland).deeds;
+            deeds.iter().any(|d| matches!(d, Deed::Concession(_)))
+        })
+        .unwrap();
+    v.players[0].faction = Faction::Switzerland;
+    let m = &mut v.missions[0];
+    (m.chapter, m.route) = (s.chapter, s.route);
+    let mut d = DemandView {
+        payer: ENEMY,
+        resource: None,
+        gold: 100,
+        lacks: 0,
+        output: 0,
+        city: Some(CityId(2)),
+        way: m.targets[0].way.clone(),
+        fought: false,
+        taken: Vec::new(),
+        done: false,
+    };
+    change(&mut d);
+    m.targets.clear();
+    m.demand = Some(d);
+    v
+}
+
+/// It marches for the payment, then stops at a town worth enough to the payer.
+#[test]
+fn a_payment_is_a_reason_for_a_war_until_a_town_is_taken() {
+    let v = asking(|_| ());
+    let kiev = |v: &PlayerView| v.cities.iter().find(|c| c.id == CityId(2)).unwrap().clone();
+    assert!(hard(&v).mission_conquest(&kiev(&v)) > 0);
+    let turns = |v: &PlayerView| hard(v).payment_turns(v.missions[0].demand.as_ref());
+    let far = turns(&v).unwrap();
+    let won = asking(|d| (d.fought, d.taken) = (true, vec![CityId(2)]));
+    assert_eq!(hard(&won).mission_conquest(&kiev(&won)), 0);
+    assert!(hard(&won).mission_collects(TeamId(2)));
+    assert!(!hard(&won).mission_settles(TeamId(2)), "not for any Peace");
+    assert_eq!(turns(&won), Some(PEACE_TURNS));
+    assert!(far > PEACE_TURNS);
+    let shut = asking(|d| (d.city, d.way) = (None, None));
+    assert_eq!(hard(&shut).mission_conquest(&kiev(&shut)), 0);
+    assert!(turns(&shut).unwrap() > far);
+    // Neither side is looked at as an ally meanwhile.
+    assert!(hard(&v).mission_payers().contains(&TeamId(2)));
 }
 
 /// The order for the second of two missions that name one city would be refused.

@@ -162,7 +162,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Win from the richest",
                 why: "Open borders can help your army reach the richest rival and demand Gold for a city.",
-                history: "Scipio stormed towns in Africa and sold their inhabitants into slavery. With Masinissa’s help he defeated Carthage. The peace of 201 BC let Carthage retain African cities but required restitution to Masinissa and annual payments of 200 silver talents for fifty years.",
+                history: "Scipio stormed towns in Africa and sold their inhabitants into slavery. With Masinissa’s help he defeated Carthage. The peace of 201 BC let Carthage keep African cities but required restitution to Masinissa and annual payments of 200 silver talents for fifty years.",
                 site: &[Provincial],
                 deeds: &[Concession(Want::Richest), Friends(1)],
                 prize: Prize::Units {

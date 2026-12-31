@@ -18,6 +18,7 @@ use legatum_core::concessions::{
 use legatum_core::diplomacy::{
     MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, PEACE_TRUCE_TURNS, PeaceProposal, ResourceTerm,
 };
+use legatum_core::missions::DemandView;
 use legatum_core::resources::Resource;
 use legatum_core::stockpile::COST;
 use legatum_core::{CityId, Order, PlayerId, TeamId};
@@ -326,6 +327,19 @@ impl Planner<'_> {
         saved
             .min(home * GOLD_PER_VALUE * BUDGET_PERCENT / 100)
             .max(0)
+    }
+
+    /// Whether the cities a mission of ours took are worth what it asks for them: a payer gives at
+    /// most `BUDGET_PERCENT` of their worth.
+    pub(crate) fn worth_the_payment(&self, d: &DemandView) -> bool {
+        let home: i32 = d.taken.iter().map(|c| self.settled_value(*c)).sum();
+        let goods = d.resource.map(|t| Goods {
+            resource: t.resource,
+            amount: t.amount,
+            at_once: false,
+        });
+        let asked = d.gold + goods.map_or(0, |g| self.giving_cost(d.payer, self.view().me, g));
+        home * GOLD_PER_VALUE * BUDGET_PERCENT / 100 >= asked
     }
 
     /// The Gold `payer` has for a deal: our own less what we keep, a rival's whole treasury.

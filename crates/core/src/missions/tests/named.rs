@@ -381,6 +381,34 @@ fn a_city_that_falls_as_it_is_named_does_not_count() {
     assert_eq!(names(&r), [f.far]);
 }
 
+/// Nor does a city the Celts sack that turn. One turn later it does.
+#[test]
+fn a_city_sacked_as_it_is_named_does_not_count() {
+    for (later, done) in [(0, false), (1, true)] {
+        let mut f = field();
+        f.s.player_mut(P0).faction = Faction::Celts;
+        let (mut r, m) = began(&f, &[NEAREST]);
+        r.started = f.s.turn - later;
+        let city = f.s.cities.remove(&f.near).unwrap();
+        let sacked = Event::CityRazed {
+            food: None,
+            city: f.near,
+            from: P1,
+            by: P0,
+            at: city.pos,
+            original_capital: false,
+            sack_gold: None,
+            camp: None,
+            ordered: false,
+            occupied: false,
+            bombed: false,
+        };
+        tend(&f.s, &mut r, &m, &[sacked]);
+        assert_eq!(r.targets.iter().any(|t| t.done), done);
+        assert_eq!(names(&r).contains(&f.near), done);
+    }
+}
+
 #[test]
 fn a_purchase_or_a_teammates_capture_does_not_count() {
     let mut f = field();

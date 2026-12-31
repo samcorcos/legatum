@@ -493,3 +493,115 @@ fn a_brain_neither_spends_nor_promises_what_it_pays() {
     p.commit_payment(pays(200, None).map(|c| Concession { payer: A, ..c }));
     assert_eq!(p.gold_left, before - 200, "what another pays is not ours");
 }
+
+/// Give A a mission for a payment, with its army's part done: it fought B and took every town A
+/// holds of B's.
+fn mission(w: &mut World, resource: Option<ResourceTerm>) {
+    use legatum_core::missions::{Deed, Demand, MissionRecord, Slot};
+    let faction = if resource.is_some() {
+        Faction::Byzantium
+    } else {
+        Faction::Switzerland
+    };
+    w.s.player_mut(A).faction = faction;
+    let asks = |s: &Slot| {
+        let deeds = s.mission(faction).deeds;
+        deeds.iter().any(|d| matches!(d, Deed::Concession(_)))
+    };
+    let slot = Slot::all().find(asks).unwrap();
+    w.s.world_age = 9;
+    let d = w.s.diplomacy.as_mut().unwrap();
+    let war = d
+        .relations
+        .iter_mut()
+        .find(|r| r.state == RelationState::War);
+    war.unwrap().war_id = Some(1);
+    d.next_war_id = 1;
+    let city = w.s.cities_of(A).next().unwrap().clone();
+    let held = w.b.iter().copied().filter(|c| w.s.cities[c].owner == A);
+    let record = MissionRecord {
+        city: city.id,
+        city_name: city.name.clone(),
+        started: 50,
+        base_population: city.population,
+        base_gold: 0,
+        active: true,
+        done: None,
+        scoring: false,
+        counts: Vec::new(),
+        ran: None,
+        auto: false,
+        cut_off: false,
+        targets: Vec::new(),
+        demand: Some(Demand {
+            payer: B,
+            resource,
+            war: Some(1),
+            fought: true,
+            taken: held.collect(),
+            done: false,
+        }),
+        travellers: Default::default(),
+        gifts: Default::default(),
+        done_in: None,
+    };
+    w.s.player_mut(A).missions.insert(slot.key(), record);
+}
+
+/// What a mission asks for is what the AI asks for, and what the other AI signs.
+#[test]
+fn a_mission_for_a_payment_is_asked_for_exactly_and_signed() {
+    let iron = ResourceTerm {
+        resource: Resource::Iron,
+        amount: 4,
+    };
+    for resource in [None, Some(iron)] {
+        // With nobody to fear it would keep every town, unless a mission pays more. Iron it has no use
+        // for pays less, so there a neighbour watches.
+        let c = if resource.is_some() { WON.c } else { 0 };
+        let mut w = stage(&War { c, ..WON });
+        iron_at_home(&mut w);
+        mission(&mut w, resource);
+        for level in LEVELS {
+            let (cities, impose, pay) = sent(&w.s, A, level).expect("an offer");
+            let pay = pay.unwrap_or_else(|| panic!("{level:?} asks nothing"));
+            assert!(cities.len() < 3, "{level:?} gives nothing back");
+            match resource {
+                None => assert!(pay.gold >= 100, "{level:?}: {pay:?}"),
+                Some(t) => {
+                    assert!(!pay.at_once, "{level:?}: {pay:?}");
+                    let got = pay.resource.expect("a resource");
+                    assert_eq!(got.resource, t.resource);
+                    assert!(got.amount >= t.amount, "{level:?}: {pay:?}");
+                }
+            }
+            assert!(!impose);
+            // B signs, or offers what it can pay, and A takes that. The mission is done.
+            let mut s = w.s.clone();
+            let paid = (0..5).any(|_| {
+                let orders = [A, B].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
+                let shown = format!("{:?}", orders.iter().map(|(p, o)| (*p, o.iter().filter(|o| matches!(o, Order::PursueMission { .. } | Order::ProposeSettlement { .. } | Order::RespondToProposal { .. })).cloned().collect::<Vec<_>>())).collect::<Vec<_>>());
+                let (n, events) = resolve_turn(&s, &orders.into());
+                s = n;
+                if s.player(A).missions.is_empty() { eprintln!("DBG {shown} {:?}", events.iter().filter(|e| matches!(e, Event::MissionCancelled { .. } | Event::MissionBegun { .. })).collect::<Vec<_>>()); }
+                let r = s.player(A).missions.values().next().unwrap();
+                r.demand.as_ref().unwrap().done
+            });
+            let ledger = &s.diplomacy.as_ref().unwrap().concessions;
+            assert!(paid, "{level:?} asked {pay:?}, got {ledger:?}");
+        }
+    }
+}
+
+/// A Peace that brings no payment throws the War away, so A doesn't offer one just for its mission.
+#[test]
+fn no_plain_peace_is_offered_for_a_mission_that_wants_a_payment() {
+    let mut w = stage(&War { c: 0, ..WON });
+    w.s.player_mut(B).gold = 0;
+    mission(&mut w, None);
+    for level in LEVELS {
+        let offer = sent(&w.s, A, level);
+        let plain = offer.as_ref().is_some_and(|(_, impose, _)| !impose);
+        assert!(!plain || offer.unwrap().0.len() == 3, "{level:?}");
+    }
+}

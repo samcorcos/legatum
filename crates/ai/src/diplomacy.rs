@@ -3143,6 +3143,12 @@ impl Planner<'_> {
                                 && self.named_by_rivals().iter().any(|(_, t)| *t == other),
                         ),
                     ),
+                    (
+                        "A mission asks one of us to pay the other",
+                        -40 * i32::from(
+                            shared_leader.is_none() && self.mission_payers().contains(&other),
+                        ),
+                    ),
                     ("Shared enemy", 25 * i32::from(shared_enemy)),
                     ("Wars joined by either side", war_value),
                     (

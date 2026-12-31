@@ -428,6 +428,24 @@ fn battle_with(foe: PlayerId, damage: i32) -> Event {
     }
 }
 
+/// What is paid counts first, whatever else that turn would have ended the mission.
+#[test]
+fn a_payment_counts_on_the_turn_the_two_become_allies() {
+    for (gold, goes_on) in [(100, true), (99, false)] {
+        let mut a = attempt(Faction::Switzerland);
+        a.storm();
+        let r = record_of(&a.s, None, gold, vec![a.taken]);
+        a.s.diplomacy.as_mut().unwrap().concessions.push(r);
+        let city = a.s.cities.get_mut(&a.taken).unwrap();
+        (city.owner, city.occupied_from) = (P1, None);
+        ally(&mut a.s, P1);
+        update(&mut a.s, &mut Vec::new());
+        let r = record(&a.s, P0, a.slot);
+        assert_eq!(r.is_some(), goes_on, "{gold}");
+        assert!(r.is_none_or(|r| r.demand.as_ref().unwrap().done));
+    }
+}
+
 /// The whole of it, through real turns: a town taken, given back, and 100 Gold signed for it.
 #[test]
 fn a_signed_hundred_for_a_town_given_back_finishes_it() {
@@ -608,6 +626,10 @@ fn a_real_delivery_finishes_or_fails_it() {
         if !deposits_left {
             // Raiders on both tiles this turn: nothing arrives.
             stock(&mut a.s, P1, &[]);
+            let (rome, raiders) = (a.s.team_of(P1), a.s.team_of(P2));
+            let d = a.s.diplomacy.as_mut().unwrap();
+            let r = d.relations.iter_mut().find(|r| r.between(rome, raiders));
+            r.unwrap().state = crate::diplomacy::RelationState::War;
             for h in &ring {
                 spawn_unit(&mut a.s, P2, UnitKind::Spearman, *h);
             }
@@ -821,12 +843,12 @@ fn do_deeds(s: &mut GameState, x: Slot, town: CityId, others: &[CityId]) {
                 }
             }
             Deed::Garrison { units, turns } => {
-                counted = turns as u32;
+                counted = turns;
                 for _ in 0..units {
                     spawn_unit(s, P0, UnitKind::Spearman, hub);
                 }
             }
-            Deed::Work(_, n) => counted = n as u32,
+            Deed::Work(_, n) => counted = n,
             Deed::Voyage(_) => counted = 2,
             Deed::Tour(n) => counted = n as u32 + 1,
             Deed::Wonder(_) => {

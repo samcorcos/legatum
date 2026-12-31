@@ -8,14 +8,14 @@ import { isIndustryMode } from '../industry';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
-import { empireLocation, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
+import { empireIfMet, empireLocation, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
 import { isBarbarian } from '../barbarians';
 import { distance, fromOffset, hexAt, hexEq } from '../hex';
 import { turnsWord } from '../victoryHold';
 import { allianceTerms } from '../treaties';
 import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
-import { droppedWords, missionText, missionTree, prizeGiven, type MissionText } from '../missions/catalog';
+import { droppedWords, missionText, missionTree, payerWords, prizeGiven, type MissionText } from '../missions/catalog';
 import { viewOf, winRule } from '../missions/model';
 import { eraName } from '../ui/eraResearch';
 import { KEPT, ownHeldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
@@ -595,8 +595,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const own = faction(e.player), text = missionText(own, e.chapter, e.route);
         if (!own || !text) break;
         push(i, e.player, { tier: 'notable', at: null, kicker: 'A mission was cancelled', title: text.name,
-          effect: e.lost.length ? upperFirst(e.lost.map(([name, why]) => droppedWords(name, why)).join(', ')) : 'It can’t be done any more', lore: '',
-          details: ['The mission’s progress is lost. What you built stays.', 'You can begin it again once it has a city to name.'],
+          effect: e.payer ? upperFirst(payerWords(withThe(empireIfMet(after, e.payer[0])), e.payer[1])) : e.lost?.length ? upperFirst(e.lost.map(([name, why]) => droppedWords(name, why)).join(', ')) : 'It can’t be done any more', lore: '',
+          details: ['The mission’s progress is lost. What you built stays.', e.payer ? 'You can begin it again once another empire can pay.' : 'You can begin it again once it has a city to name.'],
           deltas: [], loss: true, keepDetails: true, emblem: 'milestone' });
         break;
       }
