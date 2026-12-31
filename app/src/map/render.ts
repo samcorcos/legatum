@@ -1533,7 +1533,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (!focusRibbon(r) && ribbonCoversUnit(layout.rect, r.id, drawnUnits)) continue;
     ribbonIds.push(r.id);
     const open = inp.ribbonUnfurl?.get(r.id) ?? 1;
-    if (open > 0) drawVeteranName(ctx, layout, open);
+    if (open > 0) faded(r.id, () => drawVeteranName(ctx, layout, open));
   }
 
   const pinHits = drawCityPins(ctx, inp.cityPins ?? [], (h) => vc.byTile.has(`${h.q},${h.r}`), S2, hexPx);
@@ -2878,10 +2878,11 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
   if (m?.kind === 'move') {
     return unitAnimFrame(kind, faction, { cycle: 'move', facing: m.facing, elapsedMs: m.elapsedMs }, mode, barb);
   }
-  if (inp.spriteIdle && inp.idle) {
+  const facing = m?.kind === 'stand' ? m.facing : 'se';
+  if (inp.spriteIdle && inp.idle || facing === 'sw') {
     const clock = inp.idleT ?? inp.time;
     const phase = (u.id * 373) % 4000;
-    return unitAnimFrame(kind, faction, { cycle: 'idle', facing: 'se', elapsedMs: clock + phase }, mode, barb);
+    return unitAnimFrame(kind, faction, { cycle: 'idle', facing, elapsedMs: clock + phase }, mode, barb);
   }
   return null;
 }

@@ -7,6 +7,7 @@
 - A rival that goes out of sight walks the tiles it was seen on, and fades out on the last one.
 - A rival that comes into sight fades in on the first tile it was seen on, and then walks on.
 - One that does both fades out and in again.
+- Until it is gone, one that leaves keeps the heading of its last step, or the way it already faced if it did not move. It turns neither back to rest nor toward an enemy.
 - Each fade takes 0.3 seconds. A turn can last that much longer for each fade a unit needs.
 
 **On a turn with a fight.**

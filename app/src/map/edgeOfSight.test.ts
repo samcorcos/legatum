@@ -19,10 +19,11 @@ const ours = unit(1, 0, 60);
 const mid = (tile: number) => hexToPixel(hex(tile), HEX_SIZE);
 
 /** What the 3D map is given at each time of a turn without a fight, as MapCanvas works it out. */
-function quiet(events: Event[], before: PlayerView, after: PlayerView) {
+function quiet(events: Event[], before: PlayerView, after: PlayerView, first?: PlayerView) {
   const edge = edgeWalks(crossingsOf(events, before, after), n => n * STEP, after), poser = unitPoser();
+  const stood = first && standing(poser, first);
   let clock = 0, ids: number[] = [];
-  return { edge, at: (t: number) => show(poser, after, edge, t, clock += 10, () => {
+  return { edge, stood, at: (t: number) => show(poser, after, edge, t, clock += 10, () => {
     const unitPos = new Map<number, { x: number; y: number }>(), walks = new Map();
     for (const [id, { steps }] of edge.units) {
       const s = stepNow(steps, t), path = s.hexes!, k = Math.min(1, Math.max(0, (t - s.t0) / (s.t1 - s.t0)));
@@ -35,11 +36,14 @@ function quiet(events: Event[], before: PlayerView, after: PlayerView) {
   }, x => ids = x ?? ids) };
 }
 /** The same in a fight. */
-function fought(plan: CombatPlan, after: PlayerView) {
+function fought(plan: CombatPlan, after: PlayerView, first?: PlayerView) {
   const edge = edgeOfPlan(plan)!, poser = unitPoser();
+  const stood = first && standing(poser, first);
   let clock = 0, ids: number[] = [];
-  return { edge, at: (t: number) => show(poser, after, edge, t, clock += 10, () => { const u = fxUnits(plan, t); return { fx: { plan, t }, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts }; }, x => ids = x ?? ids) };
+  return { edge, stood, at: (t: number) => show(poser, after, edge, t, clock += 10, () => { const u = fxUnits(plan, t); return { fx: { plan, t }, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts }; }, x => ids = x ?? ids) };
 }
+/** The turn before, at rest: the poser remembers which way everyone faces. */
+const standing = (poser: ReturnType<typeof unitPoser>, view: PlayerView) => show(poser, view, { units: new Map(), end: 0 }, 0, 0, () => ({ unitPos: new Map() }), x => x!);
 function show(poser: ReturnType<typeof unitPoser>, after: PlayerView, edge: EdgeTimes, t: number, now: number, more: () => object, cast: (ids?: number[]) => number[]) {
   const input = { view: after, cam: { zoom: 2 }, edge, edgeUnits: edgeNow(edge, after, t), ...more() } as unknown as RenderInput;
   const ids = cast(poser.cast(input)?.map(m => m.id)), { rows } = poser.pose(input, now);
@@ -129,6 +133,29 @@ it('shows nothing of a hidden tile: nobody comes near one, turns to one, or take
     const one = quiet([...events], was, is);
     expect(one.edge.end).toBe(EDGE_MS);
     for (let t = 10; t < EDGE_MS; t += 10) expect(one.at(t).get(9), `${t}`).toMatchObject({ clip: REST, turn: 0, x: expect.closeTo(mid(34).x), y: expect.closeTo(mid(34).y) });
+  }
+});
+
+it.each(['Spearman', 'Howitzer', 'Tank'])('keeps the way a %s last walked, or stood, until it is gone', (kind) => {
+  // It rests facing the player, and has enemies to look at. With `back` it comes into sight again elsewhere.
+  const east = Math.atan2(mid(34).x - mid(35).x, mid(35).y - mid(34).y), near = [ours, unit(2, 0, 19)], first = view([...near, unit(9, 1, 34, kind)]);
+  for (const back of [false, true]) for (const busy of [false, true]) for (const walked of [true, false]) {
+    const end = back ? [unit(9, 1, 50, kind)] : [], after = view([...near, ...end]);
+    const events = [...walked ? way(9, 34, 35, 36, null) : way(9, 34, null), ...back ? way(9, null, 50) : [], ...busy ? [fight(1, 20, 61, 60)] : []];
+    const { at, edge, stood } = busy ? fought(planOf(events, first, after), after, first) : quiet(events, first, after, first);
+    const { leaves } = edge.units.get(9)!.steps[0]!, way9 = walked ? east : stood!.get(9)!.facing;
+    expect(stood!.get(9)!.turn).toBe(1);
+    let seen = 0;
+    for (let t = 0; t < leaves!.to; t += 10) {
+      const u = at(t).get(9)!;
+      if (walked && t < leaves!.from - 100) continue;
+      seen++;
+      expect(u.turn, `${back} ${busy} ${walked} ${t}`).toBeCloseTo(1, 5);
+      expect(Math.cos(u.facing - way9), `${back} ${busy} ${walked} ${t}`).toBeGreaterThan(0.9999);
+    }
+    expect(seen).toBeGreaterThan(20);
+    // One that comes back has stood the way it does all along.
+    if (back) { const [a, b] = [10, 250].map((ms) => at(leaves!.to + ms).get(9)!); expect([a!.facing, a!.turn]).toEqual([b!.facing, b!.turn]); }
   }
 });
 

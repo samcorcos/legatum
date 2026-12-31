@@ -1600,10 +1600,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       } else if (!plan && f.anim && animating) {
         const { stepMs } = f.anim, duration = f.anim.pathsMs ?? f.anim.duration;
         // Each unit's way, when it began it, and how long it has for it.
-        const ways = [...[...f.anim.paths].map(([id, path]) => ({ id, path, t0: 0, ms: duration })), ...[...edge?.units ?? []].map(([id, { steps }]) => { const s = stepNow(steps, animT); return { id, path: s.hexes!, t0: s.t0, ms: s.t1 - s.t0 }; })];
+        const ways = [...[...f.anim.paths].map(([id, path]) => ({ id, path, t0: 0, ms: duration, leaves: false })), ...[...edge?.units ?? []].map(([id, { steps }]) => { const s = stepNow(steps, animT); return { id, path: s.hexes!, t0: s.t0, ms: s.t1 - s.t0, leaves: !!s.leaves }; })];
         if (surface.current) walks = new Map();
         if (spriteEnabled) unitMotion = new Map();
-        for (const { id, path, t0, ms } of ways) {
+        for (const { id, path, t0, ms, leaves } of ways) {
           if (path.length < 2) {
             // Where the turn leaves it, it has its own place beside others.
             if (path !== edge?.units.get(id)?.steps.at(-1)?.hexes) unitPos.set(id, hexToPixel(path[0], HEX_SIZE));
@@ -1615,8 +1615,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           const b = hexToPixel(path[i + 1], HEX_SIZE);
           unitPos.set(id, { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr });
           walks?.set(id, { path, share: e, elapsed: k });
-          if (unitMotion && k > 0 && k < 1) {
-            unitMotion.set(id, glideMoveMotion(a, b, animT));
+          if (unitMotion && k > 0 && (k < 1 || leaves)) {
+            unitMotion.set(id, { ...glideMoveMotion(a, b, animT), ...(k >= 1 && { kind: 'stand' }) });
           }
         }
         if (marching && animT > 0 && animT < f.anim.duration) {

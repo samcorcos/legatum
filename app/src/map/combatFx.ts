@@ -1004,7 +1004,8 @@ export function stepPos(steps: readonly FxStep[], t: number): Pt {
 export interface FxGhost { unit: UnitView; x: number; y: number; alpha: number; sink: number; tilt: number }
 /** Per-unit animation state driven by the combat/movement clock for opt-in animated spritesheets (#1042). */
 export interface FxUnitMotion {
-  kind: 'move' | 'attack';
+  /** `stand`: it has walked out of sight, and keeps its heading while it fades. */
+  kind: 'move' | 'attack' | 'stand';
   facing: 'se' | 'sw';
   elapsedMs: number;
   /** Offset from contact/release moment (t - contactT), for attack-frame synchronization. */
@@ -1068,9 +1069,10 @@ export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxU
     pos.set(id, stepPos(steps, t));
     if (motion) {
       for (const s of steps) {
-        if (t >= s.t0 && t <= s.t1) {
+        const fades = s.leaves && s.t1 > s.t0 && t > s.t1 && t < s.leaves.to;
+        if (t >= s.t0 && t <= s.t1 || fades) {
           const dx = s.to.x - s.from.x;
-          motion.set(id, { kind: 'move', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t) });
+          motion.set(id, { kind: fades ? 'stand' : 'move', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t) });
           break;
         }
       }

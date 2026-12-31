@@ -5,14 +5,16 @@ import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan, fxUnits } from './combatFx';
 import { edgeNow, edgeOfPlan } from './edgeOfSight';
 import { draw, type RenderInput } from './render';
-import { drawToken, drawTokenHealth } from './sprites';
+import { drawToken, drawTokenHealth, drawVeteranName } from './sprites';
+import { unitAnimFrame } from '../unitAnim';
 import { tableStandIn } from './tableStandIn';
 import { drawUnitStandard } from './unitStandard';
 import { Board } from './view';
 
 // A wounded unit that walks out of sight keeps all its marks while it fades, on both maps.
 vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
-vi.mock('./sprites', async (original) => ({ ...await original<object>(), drawToken: vi.fn(), drawTokenHealth: vi.fn() }));
+vi.mock('./sprites', async (original) => ({ ...await original<object>(), drawToken: vi.fn(), drawTokenHealth: vi.fn(), drawVeteranName: vi.fn() }));
+vi.mock('../unitAnim', async (original) => ({ ...await original<object>(), unitAnimFrame: vi.fn(() => null) }));
 const getContext = HTMLCanvasElement.prototype.getContext;
 const paper = () => {
   const own: Record<PropertyKey, unknown> = {
@@ -31,8 +33,8 @@ beforeAll(() => {
 beforeEach(() => { vi.clearAllMocks(); });
 afterAll(() => { vi.unstubAllGlobals(); HTMLCanvasElement.prototype.getContext = getContext; });
 
-const A = hexAt(14, 6), B = hexAt(15, 6), MINE = hexAt(20, 6);
-function turn(dark: number[]) {
+const A = hexAt(14, 6), B = hexAt(15, 6), MINE = hexAt(32, 6);
+function turn(dark: number[], to = B) {
   const unit = (id: number, owner: number, pos: typeof A) => ({ id, owner, kind: 'Spearman', military: true, pos, hp: 100, moves_left: 2, max_moves: 2, strength: 10, level: 0, xp: 0 }) as unknown as UnitView;
   const view = (units: UnitView[], dark: number[] = []) => ({
     me: 0, team: 0, turn: 5, width: 6, height: 6, finished: false, diplomacy: { met: [0, 1], strangers: [], relations: [] },
@@ -41,25 +43,28 @@ function turn(dark: number[]) {
     units, cities: [], barbarian_camps: [], research: { known: [] },
   }) as unknown as PlayerView;
   const shot = { type: 'Battle', ranged: true, attacker: 1, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 1, unit_kind: 'Spearman' }, at: A, attacker_at: MINE, damage_to_attacker: 0, damage_to_defender: 60, attacker_hp_after: 100, defender_hp_after: 40, meeting: false } as unknown as Event;
-  const events = [shot, { type: 'UnitMoved', unit: 9, owner: 1, from: A, to: B }, { type: 'UnitMoved', unit: 9, owner: 1, from: B, to: null }] as Event[];
-  const after = view([unit(1, 0, MINE)], dark), plan = buildCombatPlan(events, view([unit(1, 0, MINE), unit(9, 1, A)]), after, { queue: true })!;
+  const events = [shot, { type: 'UnitMoved', unit: 9, owner: 1, from: A, to }, { type: 'UnitMoved', unit: 9, owner: 1, from: to, to: null }] as Event[];
+  const after = view([unit(1, 0, MINE)], dark), plan = buildCombatPlan(events, view([unit(1, 0, MINE), { ...unit(9, 1, A), name: 'Shield of Athens' }]), after, { queue: true })!;
   const edge = edgeOfPlan(plan)!, { leaves } = edge.units.get(9)!.steps[0]!;
   return (table: boolean, share: number) => {
-    const t = leaves!.from + (leaves!.to - leaves!.from) * share, u = fxUnits(plan, t), board = new Board(tableStandIn(6, 6, 0, undefined, true));
+    const t = leaves!.from + (leaves!.to - leaves!.from) * share, u = fxUnits(plan, t, true), board = new Board(tableStandIn(6, 6, 0, undefined, true));
     const cam = { x: u.pos.get(9)!.x, y: u.pos.get(9)!.y, zoom: 1.25, ...(table && { table: { board, lean: 50, turn: 0 } }) };
     if (table) board.look(cam as Parameters<Board['look']>[0], 1000, 600);
     const input = { view: after, cam, width: 1000, height: 600, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(),
-      rangedTiles: null, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, seatColor: '#8c3a32', reducedMotion: false, fx: { plan, t }, edge, edgeUnits: edgeNow(edge, after, t) } as unknown as RenderInput;
+      rangedTiles: null, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, unitMotion: u.motion, spriteMode: 'painterly', seatColor: '#8c3a32', reducedMotion: false, fx: { plan, t }, edge, edgeUnits: edgeNow(edge, after, t) } as unknown as RenderInput;
     const alphas: number[] = [], rec = (ctx: CanvasRenderingContext2D) => { alphas.push(ctx.globalAlpha); };
     vi.mocked(drawTokenHealth).mockImplementation(rec);
     return { ...draw(paper(), input), alphas };
   };
 }
 
-it('keeps its health bar on the 2D map, as faded as its token', () => {
+it('keeps its health bar and its name on the 2D map, as faded as its token', () => {
   const at = turn([]), token: number[] = [];
   vi.mocked(drawToken).mockImplementation((ctx, _look, _kind, _color, _military, _x, _y, _w, _dpr, owner) => { if (owner === 1) token.push(ctx.globalAlpha); });
+  const name: number[] = [];
+  vi.mocked(drawVeteranName).mockImplementation((ctx) => { name.push(ctx.globalAlpha); });
   const { alphas } = at(false, 0.5);
+  expect(name).toEqual([0.5]);
   expect(token).toEqual([0.5]);
   expect(alphas).toEqual([0.5]);
   expect(vi.mocked(drawTokenHealth).mock.calls[0]![2]).toBe(40);
@@ -76,4 +81,11 @@ it('has the health of now on its badge on the 3D map, takes no click, and has no
   vi.mocked(drawUnitStandard).mockClear();
   turn([14, 15])(true, 0.5);
   expect(rival()).toHaveLength(0);
+});
+
+it('keeps the way it walked on the 2D map while it fades', () => {
+  const facing = (to: typeof A) => { vi.mocked(unitAnimFrame).mockClear(); turn([], to)(false, 0.5); return vi.mocked(unitAnimFrame).mock.calls.map(([, , s]) => [s.cycle, s.facing]); };
+  expect(facing(hexAt(13, 6))).toEqual([['idle', 'sw']]);
+  // Its painting faces this way already.
+  expect(facing(B)).toEqual([]);
 });

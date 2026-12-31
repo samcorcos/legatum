@@ -2148,6 +2148,8 @@ export const useGame = create<State>((set, get) => {
               healing: [...new Set([...localRests, ...healing])],
             } } } : {}),
             spectator: nextSpectator,
+            // What one seat saw of the turn does not play on in another's view.
+            ...((nextSpectator.perspective !== prevSpec.perspective || nextSpectator.watching !== prevSpec.watching) && { anim: null }),
             views: next,
             orders,
             errors: [rc.validate(seatPlayer, submitted)],

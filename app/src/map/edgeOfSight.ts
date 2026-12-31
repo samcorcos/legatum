@@ -153,13 +153,13 @@ export function veilAt(steps: readonly FxStep[], t: number): number {
 }
 
 /** Such a unit at one moment. `unit` is on the last tile of the stretch that it is on. */
-export interface Shown { unit: UnitView; veil: number; gone: boolean; /** It fades out right after this step. */ leaves: boolean; /** Whether the 3D map has a tile in sight to stand it on. */ lit: boolean }
+export interface Shown { unit: UnitView; veil: number; gone: boolean; /** The step it is on, with its fades. */ step: FxStep; /** Whether the 3D map has a tile in sight to stand it on. */ lit: boolean }
 export function edgeNow(edge: EdgeTimes, view: PlayerView, t: number): Map<number, Shown> {
   return new Map([...edge.units].map(([id, { steps, unit, gone, tiles }]) => {
     const now = stepNow(steps, t);
     let k = steps.indexOf(now);
     while (steps[k + 1] && !steps[k + 1]!.enters) k++;
     const { hexes, to } = steps[k]!, pos = hexes?.at(-1) ?? pixelToHex(to.x, to.y, HEX_SIZE);
-    return [id, { unit: { ...unit, pos }, veil: veilAt(steps, t), gone, leaves: !!now.leaves, lit: !gone || tiles.some((h) => view.tiles[tileIndex(h, view.width, view.height)]?.visible) }];
+    return [id, { unit: { ...unit, pos }, veil: veilAt(steps, t), gone, step: now, lit: !gone || tiles.some((h) => view.tiles[tileIndex(h, view.width, view.height)]?.visible) }];
   }));
 }
