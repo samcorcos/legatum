@@ -7,7 +7,7 @@ import { pointsText, positionParts, weightReason } from './position';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { COUNTERED } from './offerStatus';
-import { ALLIANCE_SHARES, allianceTerms } from './treaties';
+import { ALLIANCE_SHARES, allianceTerms, allianceUpkeep } from './treaties';
 import { ruinText, TILE_BUY_LOST_NEXT, tileBuyLostReason } from './celebrate/moments';
 import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
@@ -20,7 +20,7 @@ import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR
 import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
 import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
-import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam, upkeepWaiver } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -159,6 +159,10 @@ export interface ReportContext {
   techUnlocks?(tech: TechId): string[];
   teamName?(team: number): string;
   teamId?: number;
+  /** Gold a turn an Alliance with this team costs the viewer, as the engine quotes it (`treaties.allianceUpkeep`). */
+  allianceUpkeep?(team: number): number | undefined;
+  /** Whether that Alliance costs nothing now (`empires.upkeepWaiver`). */
+  allianceWaived?(team: number): boolean;
   teamPlayers?(team: number): PlayerId[];
   /** The empire's name as everywhere else in the UI (`empireTitle`). */
   empireName?(team: number): string;
@@ -248,6 +252,8 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
+    allianceUpkeep: (team) => allianceUpkeep(after, team),
+    allianceWaived: (team) => upkeepWaiver(after, team) !== null,
     techUnlocks: (tech) => techCardUnlocks(after.research, tech, players.get(after.me)?.faction ?? 'India').filter((u) => u.kind !== 'Effect').map(techUnlockSummary),
     team,
     teamId: after.team,
@@ -1099,10 +1105,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'TreatyActivated': {
       const r = e.relation;
       const until = r.security?.protected_until;
-      const upkeep = terms ? `${terms.upkeep} Gold a turn for every city it owns, and never less than ${terms.upkeep} Gold` : 'Gold for each owned city every turn';
+      const partner = r.a === ctx.teamId ? r.b : r.b === ctx.teamId ? r.a : null;
+      const upkeep = partner === null || ctx.noGold ? undefined : ctx.allianceUpkeep?.(partner);
+      const early = partner === null ? 'leaving before then is a betrayal' : ctx.noGold ? 'leaving is unavailable until then, and declaring War is a betrayal'
+        : `leaving before then costs ${terms.breachCost} Gold and is a betrayal`;
       return diplomacyLine(`Alliance ${between(r.a, r.b)} signed · begins turn ${r.effective_turn}`, { weight: 2,
-        details: [ALLIANCE_SHARES, `Each empire pays ${upkeep}.`, 'Neither pays while either ally is at War with an empire close to winning.',
-          ...(until ? [`Protected until turn ${until}: leaving before then costs ${terms ? `${terms.breachCost} Gold` : 'Gold'} and is a betrayal.`] : [])] });
+        details: [ALLIANCE_SHARES,
+          ...(partner !== null && ctx.noGold ? ['You pay no upkeep.'] : upkeep ? [partner !== null && ctx.allianceWaived?.(partner) ? `No upkeep for now. Later, you pay ${upkeep} Gold a turn.` : `You pay ${upkeep} Gold a turn.`, 'Neither pays while either ally is at War with an empire close to winning.'] : []),
+          ...(until ? [`Protected until turn ${until}: ${early}.`] : [])] });
     }
     // Deals: Open Borders let each side's units enter the other's land at Peace.
     case 'BordersOpened': return diplomacyLine(`Open Borders ${between(e.a, e.b)} begin.`, { weight: 2, treaty: 'OpenBorders',

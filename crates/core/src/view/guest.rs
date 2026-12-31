@@ -535,6 +535,7 @@ fn stranger(p: &PlayerPublic) -> PlayerPublic {
         search: false,
         capital_stands: p.alive,
         cities: 0,
+        occupied_cities: 0,
         faction_goal_done: false,
         tomb_work: false,
         tomb_turns: 0,

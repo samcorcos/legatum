@@ -143,6 +143,8 @@ export async function treatyCelebrationFixture(kind: 'Peace' | 'Alliance' | 'Ope
       : kind === 'Alliance' ? { type: 'TreatyActivated', relation } : { type: 'PeaceEstablished', relation },
   ];
   after.economy.gold += gold;
+  // The engine quotes no price for an empire not met, which this early game has not.
+  if (kind === 'Alliance') after.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === 1)!.upkeep = 4;
   const moments = momentsForTurn(events, 0, before, after);
   useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
     orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal',

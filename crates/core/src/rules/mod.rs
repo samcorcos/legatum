@@ -402,16 +402,26 @@ pub fn resolve_turn(
     state: &GameState,
     orders: &BTreeMap<PlayerId, Vec<Order>>,
 ) -> (GameState, Vec<Event>) {
+    let (next, events, _) = resolve_turn_with_upkeep(state, orders);
+    (next, events)
+}
+
+/// [`resolve_turn`], also returning the Gold each empire was charged for its Alliances this turn
+/// (only those charged), for the simulator's telemetry.
+pub fn resolve_turn_with_upkeep(
+    state: &GameState,
+    orders: &BTreeMap<PlayerId, Vec<Order>>,
+) -> (GameState, Vec<Event>, BTreeMap<PlayerId, i32>) {
     if state.turn >= u32::MAX - crate::validation::COUNTER_HEADROOM
         || state.next_unit_id >= u32::MAX - crate::validation::COUNTER_HEADROOM
         || state.next_city_id >= u32::MAX - crate::validation::COUNTER_HEADROOM
     {
-        return (state.clone(), Vec::new());
+        return (state.clone(), Vec::new(), BTreeMap::new());
     }
     let mut s = state.clone();
     let mut events = Vec::new();
     if s.finished {
-        return (s, events);
+        return (s, events, BTreeMap::new());
     }
     let capitals = scoring::capital_holders(state);
     let turn_start: crate::flat_map::FlatMap<UnitId, Hex> =
@@ -568,7 +578,10 @@ pub fn resolve_turn(
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     // 6-10. Cities (including city healing), gold and upkeep, research, borders.
-    let production = cities::process_cities_recorded(&mut s, &mut events);
+    let cities::CityPhase {
+        production,
+        alliance_upkeep,
+    } = cities::process_cities_recorded(&mut s, &mut events);
     cities::process_research(&mut s, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
@@ -726,7 +739,7 @@ pub fn resolve_turn(
     }
     crate::history::record(state, &mut s, &events, &production);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
-    (s, events)
+    (s, events, alliance_upkeep)
 }
 
 /// Resolve a tactical arena turn using the game's unit phases, without economy, research,

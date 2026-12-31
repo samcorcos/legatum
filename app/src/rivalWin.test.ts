@@ -6,6 +6,7 @@ import { upperFirst } from './plural';
 import { withThe } from './resources';
 import type { DiplomaticAction, PlayerView } from './types';
 import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBetrayal, pactBreakdown, pactLaunchLine, pactLine, pactRule, PACT_AGAINST_YOU_RULE, PACT_UNKNOWN_LEADER, PACT_UNKNOWN_MEMBER, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
+import { allianceOfferLines } from './warPlate';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -117,6 +118,16 @@ describe('rivalWin', () => {
     // One waived offer gets the note too, so its line never reads "Costs 3 Gold a turn (none for now: ...)".
     expect(waiverNote(waived(2), [{ team: 2, action: free }])).toBe(`No upkeep for now: one of you is at War with ${headNameIfMet(view, 1)}. Later, the Alliance costs 3 Gold a turn.`);
     expect(allianceCost(free, waived(2), false)).toBe('');
+    // One War waives both, but their prices differ: no shared note in either order, and each offer states its own.
+    const [four, two] = [4, 2].map((upkeep, i) => ({ team: 2 + i, action: { ...free, order: { type: 'ProposeTreaty' as const, to: 2 + i, kind: 'Alliance' as const }, upkeep } }));
+    const both: PlayerView = { ...view, diplomacy: { ...view.diplomacy, upkeep_waivers: [[2, 1], [3, 1]] } };
+    for (const offers of [[four!, two!], [two!, four!]]) {
+      expect(waiverNote(both, offers)).toBeNull();
+      expect(offers.map((o) => /costs (\d+) Gold/.exec(waiverNote(both, [o])!)![1])).toEqual(offers.map((o) => String(o.action.upkeep)));
+      const plate = allianceOfferLines({ ...both, diplomacy: { ...both.diplomacy, actions: offers.map((o) => o.action) } }, offers.map((o) => o.team));
+      expect(plate.waiver).toBeNull();
+      expect(plate.offers.map((o) => o.cost.split(' (')[0])).toEqual(offers.map((o) => `${o.action.upkeep} Gold a turn`));
+    }
     // No waiver, or only some offers waived: no note, and each offer keeps its own price.
     expect(waiverNote(view, [{ team: 2, action: free }])).toBeNull();
     expect(waiverNote(waived(2), [{ team: 2, action: free }, { team: 3, action: free }])).toBeNull();
