@@ -6,11 +6,11 @@
 //! No copy is ever swapped for another that looks different. The finer mesh starts as the lighter one and its detail grows out of that as
 //! the view comes nearer, and goes back in as it leaves (`growing` in models.wgsl, tools/art/tabletop/grow.py). How far goes by how large
 //! the unit shows and nothing else, but for a pack that comes late: its detail starts from nothing and catches up.
-use super::models::GROWN;
+use super::models::{GROWN, nobody};
 use super::pack::{Pack, Pictures};
 use super::{Board, View, scale};
 use std::collections::{BTreeMap, BTreeSet};
-use wgpu::{Device, Queue};
+use wgpu::{Buffer, Device, Queue};
 
 /// The pieces that have a finer pack.
 pub const PIECES: [&str; 0] = [];
@@ -72,6 +72,8 @@ pub struct CloseUnits {
     held: BTreeMap<String, Held>,
     clock: f32,
     warm: Warm,
+    /// While their shaders are used for the first time: the unit by whose lighter copy, and one row of nothing.
+    pub warms: Option<(String, Buffer)>,
 }
 
 /// How far the shaders of the finer copies are.
@@ -93,6 +95,7 @@ impl Default for CloseUnits {
             held: BTreeMap::new(),
             clock: 0.,
             warm: Warm::Waits,
+            warms: None,
         }
     }
 }
@@ -240,18 +243,21 @@ impl Board {
     }
 
     /// Get the shaders of the finer copies ready, one a frame, once the map is all there: they may not hold up its first picture, nor the
-    /// first zoom. Gives back the unit by whose lighter copy they are to be drawn with, in the last of these frames.
-    pub(super) fn warm_close(&mut self, d: &Device) -> Option<String> {
+    /// first zoom. The last of these frames also uses them, in a picture nobody sees (`warm.rs`).
+    pub(super) fn warm_close(&mut self, d: &Device, q: &Queue) {
         if self.close_units.warm != Warm::Begins || !self.close_ups {
-            return None;
+            return;
         }
-        let unit = self.offered_here()?.clone();
+        let Some(unit) = self.offered_here().cloned() else {
+            return;
+        };
         self.rising = true;
-        if !self.models.ready_to_grow(d, &unit) {
-            return None;
+        if self.models.ready_to_grow(d, &unit) {
+            self.close_units.warm = Warm::Done;
+            self.close_units.warms = Some((unit, nobody(d)));
+            self.run_unseen(d, q, Default::default(), Default::default());
+            self.close_units.warms = None;
         }
-        self.close_units.warm = Warm::Done;
-        Some(unit)
     }
 
     /// A unit with a finer copy whose own pack is here.
@@ -263,7 +269,12 @@ impl Board {
     /// A picture is done. While no unit has a finer copy there is nothing to get ready, and the map stays at rest.
     pub(super) fn pictured(&mut self) {
         let waits = self.close_units.warm == Warm::Waits && self.offered_here().is_some();
-        if waits && self.close_ups && !self.painting() && self.packs_wanted().is_empty() {
+        if waits
+            && self.ground.groups.is_some()
+            && self.close_ups
+            && !self.painting()
+            && self.packs_wanted().is_empty()
+        {
             self.close_units.warm = Warm::Begins;
             self.rising = true;
         }

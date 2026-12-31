@@ -204,12 +204,12 @@ function ruleSale(row: MarketView, orders: readonly Order[], free: () => number)
   return above === null || hand?.type === 'MarketBuy' ? null : standingQuote(row, free(), hand?.amount ?? 0, above);
 }
 
-/** How much of a material the market takes this turn, by hand and by rule, if nobody else trades. `orders` are the accepted ones, and `after` the stockpile they leave. */
-export function soldAtMarket(view: PlayerView, orders: readonly Order[], after: StockpileView): number {
+/** What the market takes of a material this turn, by hand and by rule, if nobody else trades. `orders` are the accepted ones, and `after` the stockpile they leave. The works forecast and the chip's tip both read it. */
+export function soldAtMarket(view: PlayerView, orders: readonly Order[], after: StockpileView): { byHand: number; byRule: number } {
   const row = hasMarket(view) && !view.finished ? view.market!.find((m) => m.kind === after.kind) : undefined;
-  if (!row) return 0;
+  if (!row) return { byHand: 0, byRule: 0 };
   const hand = handOrder(orders, row.kind);
-  return (hand?.type === 'MarketSell' ? hand.amount : 0) + (ruleSale(row, orders, () => sellable(view, orders, [], row, after))?.sold ?? 0);
+  return { byHand: hand?.type === 'MarketSell' ? hand.amount : 0, byRule: ruleSale(row, orders, () => sellable(view, orders, [], row, after))?.sold ?? 0 };
 }
 
 /**

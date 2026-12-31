@@ -39,6 +39,16 @@ class Guns(unittest.TestCase):
                 with self.subTest(unit=name, clip=key):
                     self.assertLessEqual(degrees.max(), limit)
 
+    def test_the_caliver_turns_evenly(self):
+        """The Arquebusier brings it up and takes it back at 21 degrees a film frame (two rows) or less. It was 28."""
+        folder = guns.PACKS / 'unit-arquebusier'
+        manifest = json.loads((folder / 'manifest.json').read_text())
+        poses = np.fromfile(folder / 'poses.f32', '<f4').reshape(-1, manifest['bones'], 3, 4)
+        clip = manifest['clips']['strike']
+        gun = poses[clip['first']:][:clip['count'], 19, :, :3].astype(float)
+        cosine = ((gun[2:] * gun[:-2]).sum((1, 2)) - 1) / 2
+        self.assertLessEqual(np.degrees(np.arccos(np.clip(cosine, -1, 1))).max(), 21)
+
     def test_carried_weapons_clear_the_stride(self):
         # The Musketman's fork and the Scout's staff have their own bones.
         for name in guns.UNITS:
