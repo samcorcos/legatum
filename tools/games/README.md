@@ -24,7 +24,7 @@ Every 15 minutes (launchd, `io.legatum.game-analysis`), `analyse_games.py poll`:
      stripped before the engine reads a record. The replay uses the engine the game was played on: `game_dump` and
      `legatum-analyze` are built at the game's `engine_commit` and cached in `engine/bin/<commit>`.
    - `review.md`: a short coach-style triage written by Haiku (Claude Code) from `review_prompt.md` with
-     `facts.md` pasted in, headed as untrusted model output.
+     `facts.md` and what the player said pasted in, headed as untrusted model output.
    - `events.jsonl`, `coach-answers.json`, `live-feedback.json`, `perf.json` (when present), `record.json.gz` (the upload, for replays).
 5. Rewrites `reports/INDEX.md` (newest first) and shows a macOS notification.
 
@@ -120,13 +120,13 @@ Anyone can upload a game, so everything in an upload is treated as hostile:
   player typed cannot make it read files, run commands or reach the network. Player text is cut to one line
   of 500 characters in that prompt (with runs of `=` thinned, so nobody can fake the prompt's end-of-data
   marker), and `review.md` starts with an "untrusted" line for whoever reads it next.
-  Codex cannot turn its shell off, so it is opt-in (`LEGATUM_REVIEWER=codex,claude`), runs `-s read-only` and is not given the words.
+  Never use a reviewer whose tools cannot be turned off.
 - An agent that has tools (the nightly perf supervisor, the coach) never reads a raw record. The perf supervisor runs
   `analyse_games.py telemetry [--hours N] [--limit N] [--min-turns N]`, which prints one JSON line per recently
   uploaded game, newest first, holding only whole numbers that passed a range check (`telemetry_numbers`; rows
   with any bad field are dropped, and no string from a record is copied), beside the game's key, its engine
-  commit and its website build, which are printed only when they match a fixed digits-and-hex pattern. The Worker checks a record's metadata and coach answers
-  only, so the tape and telemetry of an upload can hold any text. The `perf-report` command (the weekly player performance report, `docs/ops/loops/player-perf-report.md`) prints p50/p90 of load, turn, frame and memory numbers by kind of device; it reads only whole numbers in range and device words from its own fixed lists (`perf_numbers`), so no text from a record reaches it. The `meta-report` command aggregates submitted military unit orders by class (plus unique-unit orders) and first tech picked per era across finished human games, split by AI difficulty and engine build prefix, showing `human_win`, `human_loss`, and `ai` side by side (`meta_numbers`); it reads only whole numbers in range and enum words from its own fixed lists (skipping `training` mode, unfinished, AI-only, short, and `stand_ins` turns), and prints counts only with no flags below 15 games. The coach reads `facts.md`.
+  commit and its website build, which are printed only when they match a fixed digits-and-hex pattern. The Worker checks a record's metadata,
+  coach answers, spoken notes and rewinds only, so the tape and telemetry of an upload can hold any text. The `perf-report` command (the weekly player performance report, `docs/ops/loops/player-perf-report.md`) prints p50/p90 of load, turn, frame and memory numbers by kind of device; it reads only whole numbers in range and device words from its own fixed lists (`perf_numbers`), so no text from a record reaches it. The `meta-report` command aggregates submitted military unit orders by class (plus unique-unit orders) and first tech picked per era across finished human games, split by AI difficulty and engine build prefix, showing `human_win`, `human_loss`, and `ai` side by side (`meta_numbers`); it reads only whole numbers in range and enum words from its own fixed lists (skipping `training` mode, unfinished, AI-only, short, and `stand_ins` turns), and prints counts only with no flags below 15 games. The coach reads `facts.md`.
 - `install-mac.sh --token` hands the token to `wrangler` and `security` on stdin, never as an argument, so it
   never shows in the process list.
 - Every command has a timeout, so a crafted tape or a stuck model cannot hold the job's lock.
@@ -157,7 +157,7 @@ of `reports/INDEX.md`, so AI work does not learn from it. Use it for games the p
 misclicks rather than decisions. It refuses to run while an analysis run holds the ledger.
 
 Settings: `LEGATUM_GAMES_URL` (the Worker), `LEGATUM_REPO` (where to fetch engine commits),
-`LEGATUM_REVIEWER` (default `claude`; `codex,claude` tries Codex first), `LEGATUM_GAMES_READ_TOKEN` (instead of the keychain).
+`LEGATUM_GAMES_READ_TOKEN` (instead of the keychain).
 
 Reports are a first pass. The full post-game review is the `legatum-game-coach` agent; the hill-climb work
 replays the player's orders against changed AIs.

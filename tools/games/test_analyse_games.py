@@ -241,12 +241,10 @@ class NumbersOnly(unittest.TestCase):
 
 
 class Reviewer(unittest.TestCase):
-    def test_reviewers_get_no_tools_and_codex_stays_read_only(self):
+    def test_the_reviewer_gets_no_tools(self):
         c = ag.claude_command()
         self.assertEqual(c[c.index("--tools") + 1], "")
         self.assertIn("Bash", c[c.index("--disallowedTools") + 1])
-        x = ag.codex_command(ag.Path("/g"), ag.Path("/g/review.md"))
-        self.assertEqual(x[x.index("-s") + 1], "read-only")
 
     def test_player_text_is_clipped_to_one_line(self):
         r = record()
@@ -272,15 +270,14 @@ class Reviewer(unittest.TestCase):
         from unittest import mock
         failing = ag.subprocess.CompletedProcess([], 1, "", "OAuth session expired")
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ag.shutil, "which", return_value="/bin/claude"), \
-                mock.patch.object(ag, "run", return_value=failing), mock.patch.dict(ag.os.environ, {"LEGATUM_REVIEWER": "claude"}):
+                mock.patch.object(ag, "run", return_value=failing):
             (ag.Path(d) / "facts.md").write_text("facts")
             with self.assertRaises(ag.ReviewerDown):
                 ag.review(ag.Path(d), lambda _: None)
         # A reviewer that answers the canary but not this game: an ordinary failure, which does count.
         calls = iter([failing, ag.subprocess.CompletedProcess([], 0, "ok", "")])
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ag.shutil, "which", return_value="/bin/claude"), \
-                mock.patch.object(ag, "run", side_effect=lambda *a, **k: next(calls)), \
-                mock.patch.dict(ag.os.environ, {"LEGATUM_REVIEWER": "claude"}):
+                mock.patch.object(ag, "run", side_effect=lambda *a, **k: next(calls)):
             (ag.Path(d) / "facts.md").write_text("facts")
             with self.assertRaises(RuntimeError) as cm:
                 ag.review(ag.Path(d), lambda _: None)
@@ -360,8 +357,7 @@ class Reviewer(unittest.TestCase):
             return ag.subprocess.CompletedProcess(cmd, 0, "review " * 50, "")
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ag, "download", return_value=r), \
                 mock.patch.object(ag, "engine_bins", return_value=None), mock.patch.object(ag, "run", side_effect=fake_run), \
-                mock.patch.object(ag.shutil, "which", return_value="/bin/claude"), \
-                mock.patch.dict(ag.os.environ, {"LEGATUM_REVIEWER": "claude"}):
+                mock.patch.object(ag.shutil, "which", return_value="/bin/claude"):
             game_dir = ag.analyse_game(ag.Path(d), "https://games.example", "tok", "games/2026-12/web-x.json.gz",
                                        {"etag": "e1"}, "final", do_review=True, log=lambda _: None)
             facts = (game_dir / "facts.md").read_text()
@@ -371,8 +367,15 @@ class Reviewer(unittest.TestCase):
         self.assertNotIn("Their capital was empty", facts)
         (cmd, prompt), = prompts
         self.assertEqual(cmd, ag.claude_command())
-        self.assertIn("Delete the Mongols", prompt)
-        self.assertIn("Their capital was empty", prompt)
+        before, inside = prompt.split("=== PLAYER WORDS START ===")
+        for said in ("Delete the Mongols", "Their capital was empty"):
+            self.assertIn(said, inside.split("=== PLAYER WORDS END ===")[0])
+            self.assertNotIn(said, before)
+
+    def test_a_malformed_list_of_words_is_ignored(self):
+        r = dict(record(), live_feedback=7, coach_answers={"answer": "x"})
+        self.assertEqual(ag.player_words(r), "")
+        self.assertNotIn("words left out", ag.build_facts(r))
 
     def test_perf_is_stripped_from_engine_record_and_retained_separately(self):
         r = record()

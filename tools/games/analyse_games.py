@@ -7,8 +7,8 @@ Every run (launchd, every 15 minutes; tools/games/install-mac.sh):
   2. updates the ledger (<home>/ledger.json): every game it has seen, and which upload of it was analysed;
   3. for each game that is due (finished, or idle for IDLE_HOURS with new turns since the last report), downloads
      it, replays it with the engine it was played on (game_dump + legatum-analyze built at the game's
-     engine_commit), writes facts.md, and has a cheap model (Luna via Codex, else Haiku via Claude Code) write
-     review.md from the facts and the coach-question answers;
+     engine_commit), writes facts.md, and has a cheap model without tools (Haiku via Claude Code) write
+     review.md from the facts and what the player said (spoken notes, coach answers);
   4. updates reports/INDEX.md and shows a macOS notification.
 
 Heavy work (engine builds) waits for mains power, the Mac's battery rule. Standard library only.
@@ -1346,7 +1346,7 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
         L.append("")
 
     # Counts only, never the words: agents with tools read this file. The words are in player_words().
-    notes = [f for f in (record.get("live_feedback") or []) if isinstance(f, dict)]
+    notes = [f for f in uploaded_list(record, "live_feedback") if isinstance(f, dict)]
     if notes:
         L += ["## Live game feedback", "", f"{len(notes)} spoken notes, words left out (live-feedback.json).", ""]
 
@@ -1361,7 +1361,7 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
             L.append(f"- T{q['turn']}: typed, {q['answer']}")
         L.append("")
 
-    answers = [a for a in (record.get("coach_answers") or []) if isinstance(a, dict)]
+    answers = [a for a in uploaded_list(record, "coach_answers") if isinstance(a, dict)]
     if answers:
         L += ["## Coach questions", "", f"{len(answers)} answers, words left out (coach-answers.json).", ""]
     if narrative:
@@ -1371,11 +1371,16 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
     return "\n".join(L) + "\n"
 
 
+def uploaded_list(record: dict, key: str) -> list:
+    value = record.get(key)
+    return value if isinstance(value, list) else []
+
+
 def player_words(record: dict) -> str:
     """What the player said: spoken notes and coach answers. Anyone can upload a game, so these go only to the
     reviewer, which has no tools, and never into facts.md, which agents with tools read."""
     L: list[str] = []
-    feedback = [f for f in (record.get("live_feedback") or []) if isinstance(f, dict)]
+    feedback = [f for f in uploaded_list(record, "live_feedback") if isinstance(f, dict)]
     if feedback:
         L.append("## Live game feedback")
         L.append("")
@@ -1396,7 +1401,7 @@ def player_words(record: dict) -> str:
             L.append(f"- … and {len(feedback) - 200} more")
         L.append("")
 
-    answers = [a for a in (record.get("coach_answers") or []) if isinstance(a, dict)]
+    answers = [a for a in uploaded_list(record, "coach_answers") if isinstance(a, dict)]
     if answers:
         L.append("## Coach questions and the player's answers")
         L.append("")
@@ -1420,53 +1425,35 @@ class ReviewerDown(RuntimeError):
 def reviewer_works(log) -> bool:
     """A canary call with a trivial prompt, run only after a review failed. If it fails as well, the reviewer
     itself is down (e.g. "OAuth session expired"), so the failure must not use up the game's tries."""
-    for engine in os.environ.get("LEGATUM_REVIEWER", "claude").split(","):
-        if engine == "claude" and shutil.which("claude"):
-            p = run(claude_command(), log, check=False, input="Reply with the single word ok.", timeout=120)
-            if p.returncode == 0 and p.stdout.strip():
-                return True
-        if engine == "codex" and shutil.which("codex"):
-            return True  # no cheap canary for Codex; count the failure against the game
-    return False
+    if not shutil.which("claude"):
+        return False
+    p = run(claude_command(), log, check=False, input="Reply with the single word ok.", timeout=120)
+    return p.returncode == 0 and bool(p.stdout.strip())
 
 
 def review(game_dir: Path, log, words: str = "") -> str:
     """The reviewer sees only facts.md and the player's words, pasted into its prompt, and gets no tools: an
-    upload is written by a stranger, and what players say is free text, so a prompt injection must have nothing to reach (no files, no
-    shell, no network). The default is Haiku through Claude Code with every tool off; Codex has no way to turn
-    off its shell, so it is opt-in (LEGATUM_REVIEWER=codex,claude), always runs read-only and is not
-    given the player's words."""
+    upload is written by a stranger, and what players say is free text, so a prompt injection must have nothing
+    to reach (no files, no shell, no network). Haiku through Claude Code, with every tool off."""
     facts = (game_dir / "facts.md").read_text()[:60000]
-    template = (HERE / "review_prompt.md").read_text()
-    prompt = template.replace("{FACTS}", facts + "\n" + (words[:60000] or "The player said nothing."))
-    out = game_dir / "review.md"
-    for engine in os.environ.get("LEGATUM_REVIEWER", "claude").split(","):
-        if engine == "claude" and shutil.which("claude"):
-            # --tools "" = no tools at all. The prompt goes on stdin (a variadic flag would swallow an argument).
-            p = run(claude_command(), log, check=False, cwd=game_dir, input=prompt, timeout=900)
-            if p.returncode == 0 and len(p.stdout) > 200:
-                out.write_text(UNTRUSTED_HEADER + p.stdout)
-                return "Haiku (Claude Code)"
-        if engine == "codex" and shutil.which("codex"):
-            p = run(codex_command(game_dir, out), log, check=False,
-                    input=template.replace("{FACTS}", facts + "\nThe player's words were left out."), timeout=900)
-            if p.returncode == 0 and out.exists() and out.stat().st_size > 200:
-                out.write_text(UNTRUSTED_HEADER + out.read_text())
-                return "Luna (Codex)"
+    # Split at the markers, so text in the facts or the words can never expand a marker.
+    head, rest = (HERE / "review_prompt.md").read_text().split("{FACTS}")
+    middle, tail = rest.split("{WORDS}")
+    prompt = head + facts + middle + (words[:60000] or "The player said nothing.") + tail
+    if shutil.which("claude"):
+        # --tools "" = no tools at all. The prompt goes on stdin (a variadic flag would swallow an argument).
+        p = run(claude_command(), log, check=False, cwd=game_dir, input=prompt, timeout=900)
+        if p.returncode == 0 and len(p.stdout) > 200:
+            (game_dir / "review.md").write_text(UNTRUSTED_HEADER + p.stdout)
+            return "Haiku (Claude Code)"
     if not reviewer_works(log):
         raise ReviewerDown("reviewer is down (log in with `claude` on this Mac); the game keeps its tries")
-    raise RuntimeError("no reviewer worked (claude or codex failed or is missing)")
+    raise RuntimeError("the review failed")
 
 
 def claude_command() -> list[str]:
     return ["claude", "-p", "--model", "haiku", "--tools", "",
             "--disallowedTools", "Bash,Edit,Write,Read,Grep,Glob,WebFetch,WebSearch,NotebookEdit"]
-
-
-def codex_command(game_dir: Path, out: Path) -> list[str]:
-    # `-s read-only` overrides a config.toml that sets danger-full-access; the prompt arrives on stdin ("-").
-    return ["nice", "-n", "15", "codex", "exec", "-s", "read-only", "-C", str(game_dir), "-m", "gpt-6-luna",
-            "-c", 'model_reasoning_effort="low"', "-o", str(out), "-"]
 
 
 # ---------------------------------------------------------------- one game
@@ -1525,7 +1512,7 @@ def analyse_game(home: Path, base: str, token: str, key: str, entry: dict, kind:
 def write_index(home: Path, ledger: dict) -> None:
     rows = sorted(((e.get("analysed_at", ""), k, e) for k, e in ledger["games"].items() if e.get("analysed_at")), reverse=True)
     L = ["# Analysed games", "", "Newest first. Each folder holds facts.md (numbers from the replay), review.md (the",
-         "cheap-model review) and coach-answers.json when coach questions were on.", "",
+         "cheap-model review) and what the player said, if anything (live-feedback.json, coach-answers.json).", "",
          "| Analysed | Game | Kind | Outcome | Turns | Seats | Reviewer |", "|---|---|---|---|---|---|---|"]
     for at, key, e in rows:
         gid = Path(key).name.removesuffix(".json.gz")
