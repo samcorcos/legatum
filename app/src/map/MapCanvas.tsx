@@ -2274,7 +2274,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
     // Straight across and out together, so that the land leaves the middle at the pace it shrinks.
     const done = (zoom: number) => Math.abs(goal / from.zoom - 1) < 0.01 ? 1 : (1 / zoom - 1 / from.zoom) / (1 / goal - 1 / from.zoom);
-    const change = Math.log(nearZoom(far) / far), took = Math.max(1000, Math.min(1900, CROSS_MS * Math.abs(Math.log(goal / from.zoom)) / change));
+    const change = Math.log(nearZoom(far) / far), took = Math.max(1000, Math.min(2200, CROSS_MS * Math.abs(Math.log(goal / from.zoom)) / change));
     easeZoom(goal, took, mid, (zoom) => { const k = done(zoom); return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }; });
   };
   const underEmpire = useEmpire((s) => s.under);

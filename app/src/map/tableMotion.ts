@@ -77,7 +77,7 @@ export class Turning {
 /** A pinch is held closely. A wheel's steps, and two fingers that slide, run together. */
 const PINCH_RATE = 50, WHEEL_RATE = 32;
 /** Between the 3D map and the Empire map: let go part way, and how long the change alone takes at the press of a button. */
-export const SETTLE_RATE = 7, CROSS_MS = 850;
+export const SETTLE_RATE = 7, CROSS_MS = 1050;
 
 /** The view on its way to another zoom, with one place of the ground held under one point of the screen. */
 export class Zooming {

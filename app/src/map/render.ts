@@ -1404,7 +1404,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (!far) for (const { u, faction, spot: { foot } } of placed) {
       if (!inp.modeledUnits?.has(u.id)) faded(u.id, () => drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction));
     }
-    if (!inp.empire) for (const { u, faction, spot } of placed) {
+    for (const { u, faction, spot } of placed) {
       const mine = u.owner === view.me, target = !!strengthCue?.targets.has(u.id);
       const focused = chosen(u) || inp.hover != null && hexEq(u.pos, inp.hover);
       const { foot, front, badge } = spot;
@@ -1417,6 +1417,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       }
       const tile = tileIndex(u.pos, W, H);
       unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, front.y - S2(u.pos).y + 4));
+      // On the way to the Empire map a sign keeps its fade over a unit, but that map draws the badges.
+      if (inp.empire) continue;
       const paint = () => {
         const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), top = badge.y - r * 0.5, box = standardBox(r, pieceRank(u, faction));
         // The era, under the base of the one unit the player looks at, clear of its rim.
