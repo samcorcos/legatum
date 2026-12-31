@@ -43,6 +43,17 @@ export function guestSave(name: string, guest: number, strangers: boolean, betra
     `"contacts":${JSON.stringify((JSON.parse(list) as number[][]).filter((pair) => !pair.includes(guest)))}`);
 }
 
+/** `game` with five missions done by empire `leader`, so it leads the race, and `members` in a coalition against it that has not gone to War yet. */
+export function formingCoalition(game: string, leader: number, members: number[]): string {
+  const turn = (JSON.parse(game) as { turn: number }).turn;
+  const done = { city: 0, city_name: '', started: 9, base_population: 1, counts: [], done: 30 };
+  const missions = Object.fromEntries([1, 2, 3, 4, 5].map((slot) => [slot, done]));
+  const pact = { target: leader, members: Object.fromEntries(members.map((m) => [m, turn - 1])), formed_turn: turn - 1 };
+  let player = 0;
+  return game.replaceAll('"faction_goal_done":', (goal) => (player++ === leader ? `"missions":${JSON.stringify(missions)},${goal}` : goal))
+    .replace('"contacts":', `"pact":${JSON.stringify(pact)},"contacts":`);
+}
+
 /** `game` with the list or map called `name` empty: nobody writes to an empire that has not met them. */
 function emptied(game: string, name: string): string {
   const from = game.indexOf(`"${name}":`) + name.length + 3;
