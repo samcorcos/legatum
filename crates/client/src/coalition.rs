@@ -249,20 +249,35 @@ pub fn coalition_target(view: &PlayerView) -> Option<RivalWin> {
     Some(rival)
 }
 
-/// "The Swiss are 2 VP from winning." (TS `rivalLine`).
+/// "The Swiss are 2 VP from winning." (TS `rivalLine`). A team that has not fought a rival can neither win nor hold.
 pub fn rival_line(view: &PlayerView, r: &RivalWin) -> String {
-    if unmet_team(view, r.team) {
-        return if r.left > 0 {
-            format!("An unknown empire is {} VP from winning.", r.left)
-        } else {
-            format!("An unknown empire has {} VP and is holding it.", r.vp)
-        };
-    }
-    let name = capitalised(&head_name(view, r.team));
-    if r.left > 0 {
-        format!("{name} are {} VP from winning.", r.left)
+    let unmet = unmet_team(view, r.team);
+    let name = if unmet {
+        "An unknown empire".to_string()
     } else {
-        format!("{name} have {} VP and are holding it.", r.vp)
+        capitalised(&head_name(view, r.team))
+    };
+    let (have, are) = if unmet {
+        ("has", "is")
+    } else {
+        ("have", "are")
+    };
+    let fought = view
+        .standings
+        .iter()
+        .find(|s| s.team == r.team)
+        .is_none_or(|s| s.fought);
+    if !fought {
+        let why = if unmet {
+            "It can’t win yet: it has"
+        } else {
+            "They can’t win yet: they have"
+        };
+        format!("{name} {have} {} VP. {why} not fought a rival.", r.vp)
+    } else if r.left > 0 {
+        format!("{name} {are} {} VP from winning.", r.left)
+    } else {
+        format!("{name} {have} {} VP and {are} holding it.", r.vp)
     }
 }
 

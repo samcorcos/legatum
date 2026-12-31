@@ -245,6 +245,7 @@ describe('rivalWin', () => {
     const warning = { ...pact, members: [], betrayal_through: 35 };
     expect(pactBetrayal(v, warning)).toMatch(/^If you join, War on .+ by turn 35 is a betrayal\.$/);
     expect(pactBetrayal(v, { ...warning, members: [v.team] })).toMatch(/^War on .+ by turn 35 is a betrayal\.$/);
+    expect(pactBetrayal(v, warning, true)).toMatch(/^War on /);
     expect(pactRule(pact)).toMatch(/^Joining is free\. Members/);
     expect(pactRule(warning)).toMatch(/^Members who can/);
     // A tooltip line is at most 25 words, whatever the target's name.

@@ -297,9 +297,10 @@ export function pactLaunchTeams(view: PlayerView, team: TeamId): TeamId[] {
 /** When the coalition against you declares War, for the tooltip on its figure. */
 export const PACT_AGAINST_YOU_RULE = 'Members who can declare War do so together when the coalition’s nearby army points match yours or you start holding your victory target.';
 
-export function pactBetrayal(view: PlayerView, pact: PactView): string | null {
+/** `joining`: you have already given the order to join. */
+export function pactBetrayal(view: PlayerView, pact: PactView, joining = false): string | null {
   return pact.betrayal_through === undefined ? null
-    : `${pact.members.includes(view.team) ? '' : 'If you join, '}War on ${headNameIfMet(view, pact.target)} by turn ${pact.betrayal_through} is a betrayal.`;
+    : `${joining || pact.members.includes(view.team) ? '' : 'If you join, '}War on ${headNameIfMet(view, pact.target)} by turn ${pact.betrayal_through} is a betrayal.`;
 }
 
 /** What joining promises, for the Join button's tooltip. */

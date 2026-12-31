@@ -74,7 +74,7 @@ function SiegeRow({ a }: { a: CityAlarm }) {
     <Tip content={<RowStory a={a} />} className="siege-row-tip" placement="top">
       <button className={`siege-row ${a.kind}`} data-city={a.cityId} data-kind={a.kind} onClick={go} aria-label={`${alarmTitle(a)}. ${fact}. Go to ${a.name}`}>
         <span className="siege-mark" aria-hidden="true"><Icon name={a.kind === 'attack' ? 'ui-siege' : 'ui-alert'} size={14} /></span>
-        <span className="siege-row-text"><b>{a.name}</b> · {fact}</span>
+        <span className="siege-row-text"><b>{a.name}</b><span className="siege-row-fact"> · {fact}</span></span>
         <span className="siege-row-chev" aria-hidden="true">›</span>
       </button>
     </Tip>

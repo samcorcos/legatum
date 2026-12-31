@@ -329,7 +329,7 @@
 .right-sidebar :is(.rv-coalition-details, .rv-coalition-given) { display: none; }
 .right-sidebar .rv-coalition-given { font-size: 13px; }
 .right-sidebar .rv-coalition:focus { outline: none; }
-@media (max-height: 1180px) {
+@media (max-height: 1400px) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rv-coalition-details, .rv-coalition-given) { display: inline; }
   /* Join or Declare War stays here. Alliance offers, with their costs, and two or more orders to cancel are in the race table. */
   .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rival-offer, .rival-waiver, .rv-coalition-folds > .diplomacy-queued) { display: none; }
@@ -355,11 +355,27 @@
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) .sidebar-turn-more { padding-bottom: 0; }
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) .sidebar-turn-more summary { padding-block: 3px; }
 }
+/* The short window: who is at War is in the race table, the End turn button leaves the forecast to the alert above it, and
+   two or more other cities in danger share a line, each with its forecast on hover. */
+@media (max-height: 700px) {
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition > .rv-coalition-pact { display: none; }
+  .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) {
+    & .cta-forecast { display: none; }
+    & .turn-details > .ph { padding-block: 2px; min-height: 0; }
+    & .siege-rest:has(> :nth-child(2)) {
+      display: flex; border-top: 1px solid var(--rule-2);
+      & > .siege-row-tip { flex: 0 1 auto; min-width: 0; }
+      & .siege-row { border-top: 0; gap: 4px; padding-inline: 8px 4px; }
+      & .siege-row-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      & :is(.siege-row-fact, .siege-row-chev) { display: none; }
+    }
+  }
+}
 @media (max-height: 880px) and (pointer: fine) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-actions .btn { min-height: 28px; padding-block: 3px; }
 }
-/* Two missions, a great deed, four queued orders and your own warnings at their full height fit beside two countdowns from about 1175px. */
-@media (max-height: 1180px) {
+/* Two missions, a great deed, four queued orders and your own warnings at their full height fit beside two countdowns only in a very tall window. */
+@media (max-height: 1400px) {
   .right-sidebar:has(.siege-alerts) .sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against) ~ .ms-side {
     display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding-block: 2px;
     & > * { grid-column: 1 / -1; margin: 0; }

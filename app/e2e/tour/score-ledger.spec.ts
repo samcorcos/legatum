@@ -176,7 +176,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   // Every height is tried before and after the orders, so these cases need longer than the default.
   const wholeBesideAlert = async (page: Page, who: string) => {
     test.setTimeout(120_000);
-    for (const height of size.height === 600 ? [600] : [701, 720, 800, 801, 880, 881, 900, 1080, 1081, 1180, 1181]) {
+    for (const height of size.height === 600 ? [600] : [701, 720, 800, 801, 880, 881, 900, 1080, 1081, 1180, 1200, 1400, 1401]) {
       await page.setViewportSize({ width: size.width, height });
       await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
         const box = (sel: string) => bar.querySelector(sel)!.getBoundingClientRect();

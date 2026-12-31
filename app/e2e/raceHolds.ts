@@ -1,7 +1,7 @@
 // The end of one real game: eight Hard empires, `legatum-sim --players 8 --seed 9233 --difficulty hard`, replayed to a
 // turn. Rivals hold, or nearly hold, their VP target while other empires' cities are under attack. A save has every
 // empire's view, so sitting in another seat gives another relation to the holders. The saves are the engine's own text.
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { openSave, readSaveFile } from './autosave';
 import { objectAt, type MissionRecord } from './missionSave';
 
@@ -49,6 +49,13 @@ export function raceSave(turn: RaceTurn, seat: number, own?: Own): string {
 
 export async function openRace(page: Page, turn: RaceTurn, seat: number, own?: Own) {
   await openSave(page, raceSave(turn, seat, own), { waitTurn: turn, timeout: 90_000 });
+  // On turn 283 Sparta demands cities of India, over the whole screen: decide later.
+  if (turn === 283 && seat === SEAT.india) {
+    const talks = page.getByTestId('peace-talks');
+    await expect(talks).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(talks).toHaveCount(0);
+  }
   await page.mouse.move(4, 300);
   await page.waitForTimeout(600);
 }

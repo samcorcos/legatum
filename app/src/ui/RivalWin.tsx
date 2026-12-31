@@ -127,7 +127,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
       {!view.finished && member && !pledge && pact?.launched === undefined && <> <button className="link" data-testid="leave-coalition" onClick={() => setPledge(false)}>Leave</button></>}
     </p>}
     {!view.finished && pact && (pledgeOffered || pledged || member) && pact.betrayal_through !== undefined &&
-      <p className="rv-coalition-line rv-coalition-betrayal"><Icon name="ui-alert" size={13} />{pactBetrayal(view, pact)}</p>}
+      <p className="rv-coalition-line rv-coalition-betrayal"><Icon name="ui-alert" size={13} />{pactBetrayal(view, pact, pledged)}</p>}
     {!view.finished && joinBlocked && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
     {blocked && !view.finished && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="rival-declare-blocked"><Amounts text={declareBlockedLine(people, blocked)} /></p>}
     {!view.finished && declared && <>
@@ -150,7 +150,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
       </button>}
       {offers && <AllianceOffers view={view} offers={rival.offers} />}
       {folds && <span className="rv-coalition-given">{counted(given, 'order')} given.</span>}
-      {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? 'See or cancel' : offers ? 'Details and Alliance offers' : 'Full details'}</button>}
+      {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? 'See or cancel' : offers ? 'Details and offers' : 'Full details'}</button>}
     </div>}
   </div>;
 }
