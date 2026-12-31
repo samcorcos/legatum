@@ -58,6 +58,15 @@ it('opens a pending Peace offer once, lets the seat defer, and queues either ans
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 7, accept: false });
 });
 
+it('waits behind a Turn report the player has open, then opens when it closes (#4132)', () => {
+  const report = { turn: 1, hash: '1', events: [[]], lines: [[]] };
+  useGame.setState({ report, reportOpen: true });
+  render();
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+  act(() => useGame.setState({ reportOpen: false }));
+  expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
+});
+
 it('focuses Decide later so Return defers an incoming offer without answering it', async () => {
   const user = userEvent.setup();
   render();

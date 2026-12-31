@@ -1396,7 +1396,7 @@ fn promotions_disbands_and_move_blocked_variants() {
         },
     );
     assert_eq!(stopped.category, Category::Orders);
-    assert_eq!(stopped.tone, Tone::Bad);
+    assert_eq!(stopped.tone, Tone::Neutral);
     assert_eq!(
         stopped.text,
         "Your Spartan Hoplite stopped and needs orders: blocked by Rome's Scout 1 tile E of Bern"
@@ -1476,6 +1476,60 @@ fn promotions_disbands_and_move_blocked_variants() {
     );
     assert_eq!(rival_blocked.weight, 0);
 
+    // A confirmed route that is blocked asks for orders at once; a unit that tries again next turn does not (#4132).
+    let mut waits = v.clone();
+    waits
+        .units
+        .iter_mut()
+        .find(|u| u.id == u_me)
+        .unwrap()
+        .needs_orders = true;
+    let route_blocked = || Event::MoveBlocked {
+        unit: u_me,
+        owner: PlayerId(0),
+        at: hex(1, 1),
+        toward: hex(2, 1),
+        reason: "confirmed route is blocked".into(),
+    };
+    let asks = format_one(&waits, route_blocked());
+    assert_eq!(
+        (asks.category, asks.tone, asks.weight),
+        (Category::Orders, Tone::Neutral, 2)
+    );
+    assert!(
+        asks.text
+            .ends_with(" and needs orders: the route you gave it is blocked"),
+        "{}",
+        asks.text
+    );
+    assert_eq!(format_one(&v, route_blocked()).category, Category::Movement);
+
+    // Only a unit that attacks in melee supports a city: an Archer's stop is an ordinary one (#4132).
+    let mut shooter = v.clone();
+    shooter
+        .units
+        .iter_mut()
+        .find(|u| u.id == u_me)
+        .unwrap()
+        .kind = UnitKind::Archer;
+    let archer_stopped = format_one(
+        &shooter,
+        Event::MoveBlocked {
+            unit: u_me,
+            owner: PlayerId(0),
+            at: hex(1, 1),
+            toward: hex(2, 2),
+            reason: format!("{MOVE_STOPPED_PREFIX}blocked by P3's Scout at 2,2"),
+        },
+    );
+    assert!(
+        archer_stopped
+            .text
+            .contains(" stopped and needs orders: blocked by Rome's Scout"),
+        "{}",
+        archer_stopped.text
+    );
+
     // Outrider escape and civilian shelter.
     for reason in [
         "The Swiss Horseman rode away before your Spearman reached it.",
@@ -1493,7 +1547,7 @@ fn promotions_disbands_and_move_blocked_variants() {
         );
         assert_eq!(
             (line.category, line.tone, line.weight),
-            (Category::Orders, Tone::Bad, 2)
+            (Category::Orders, Tone::Neutral, 2)
         );
         assert_eq!(line.text, reason);
     }
