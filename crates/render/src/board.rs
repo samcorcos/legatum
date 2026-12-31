@@ -25,6 +25,7 @@ mod land;
 mod landmarks;
 mod lean;
 mod light;
+pub mod lone;
 mod march;
 mod models;
 pub mod pack;
@@ -821,8 +822,16 @@ impl Board {
                 self.replant(tile, forest::REACH);
             }
         }
+        self.repaint();
         self.unsettled = true;
         Ok(())
+    }
+
+    /// Paint again wherever hills and mountains were made anew.
+    fn repaint(&mut self) {
+        for part in reshaped(&mut self.land) {
+            self.pages.change(part);
+        }
     }
 
     /// Plant this hex again, and those so many hexes about it.
@@ -1715,6 +1724,7 @@ impl Board {
                     .change(seen_from(land::around(tile, self.size()[0], 44.)));
                 self.replant(tile, 1);
             }
+            self.repaint();
             (self.hexes_changed, self.unsettled) = (true, true);
         }
         // Read before the models go in: a pack without its place is no pack, and stays wanted.
@@ -2215,7 +2225,9 @@ impl Board {
                     // `BARE_SEA` there.
                     let sea = matches!(terrain, Terrain::Coast | Terrain::Ocean);
                     let bare = 16 * u16::from(sea && wonder == 0 && !worked.contains(&(i as u32)));
-                    let seen = 1 + u16::from(live) + burnt + edge + bare;
+                    // `LONE` there.
+                    let lone = 32 * u16::from(self.land.lone(i as u32));
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + lone;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {
@@ -3760,6 +3772,17 @@ impl Board {
 /// as far as a stroke strays (`raised` in ground.wgsl).
 fn seen_from([x0, y0, x1, y1]: land::Rect) -> land::Rect {
     [x0 - 24., y0 - 24., x1 + 24., y1 + 24.]
+}
+
+/// The ground to paint again because hills or mountains on it were made anew, whether one was found or lost, or a natural wonder
+/// took its place. A mountain that stands alone no more, or does so now, changes on every hex it reaches, up to two from there.
+fn reshaped(land: &mut land::Land) -> Vec<land::Rect> {
+    let wide = land.width();
+    let hex = |tile| seen_from(land::around(tile, wide, geom::HEX_SIZE));
+    std::mem::take(&mut land.reshaped)
+        .into_iter()
+        .map(hex)
+        .collect()
 }
 
 /// Whether a unit stand covers `[x, y]` within `s.base + pad`, using an exact bounding-box reject before `hypot`.
@@ -5436,6 +5459,128 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// What the paint reads of each sample of the land: its height, its lie with the stone on it, and whether it takes that for
+    /// a lone mountain's (`alone_at` in lone.wgsl).
+    fn painted(land: &land::Land, peaks: &[u32]) -> Vec<(f32, [u8; 4], bool)> {
+        let [w, h] = land.grid;
+        let lies = land.lay([0, 0, w, h]);
+        let look = |k: usize| {
+            let at = [k % w, k / w].map(|v| v as f32 + 0.5 - land::MARGIN);
+            let far = |&t: &u32| {
+                let [x, y, ..] = land::around(t, land.width(), 0.);
+                (x - at[0]).hypot(y - at[1])
+            };
+            let near = peaks.iter().filter(|t| far(t) < lone::REACH);
+            let near = near.min_by(|a, b| far(a).total_cmp(&far(b)));
+            let lone = lies[k][3] > 0 && near.is_some_and(|&t| land.lone(t));
+            (land.sample(k % w, k / w), lies[k], lone)
+        };
+        (0..w * h).map(look).collect()
+    }
+
+    #[test]
+    fn a_mountain_found_or_lost_or_turned_wonder_leaves_no_stale_paint() {
+        use Terrain::*;
+        assert!(include_str!("board/lone.wgsl").contains(&format!("= {:.0}.;", lone::REACH)));
+        const HERE: usize = 4 * 9 + 4;
+        let files = pack::files("wonders");
+        let wonders = pack::Pack::named("wonders", &files).unwrap();
+        let shapes = || wonders::Shapes::read(&wonders, &files).unwrap();
+        let mut most = 0f32;
+        for game in 0..12usize {
+            let toss = |i: usize| crate::noise::rnd(i as i64, game as i64, 11);
+            // Few mountains, so that many stand alone but for this one, or enough for some ranges.
+            let share = [0.12, 0.3][game % 2];
+            let tiles = |here: Option<Terrain>| -> Vec<_> {
+                let land = |i| match toss(i) {
+                    _ if i == HERE => here,
+                    t if t < share => Some(Mountains),
+                    t if t < 0.5 => Some(Hills),
+                    _ => Some(Plains),
+                };
+                (0..81).map(|i| land(i).map(|t| (t, true, 0))).collect()
+            };
+            let sight = |here, wonders| Sight {
+                format: 1,
+                seat: legatum_core::types::PlayerId(0),
+                size: [9, 9],
+                tiles: tiles(here),
+                wonders,
+                resources: vec![],
+            };
+            let fuji = || vec![(HERE as u32, legatum_core::wonders::Wonder::MountFuji)];
+            // Found, lost, and a wonder whose shape comes after the land.
+            for change in 0..3 {
+                let (before, after) = match change {
+                    0 => (sight(None, vec![]), sight(Some(Mountains), vec![])),
+                    1 => (sight(Some(Mountains), vec![]), sight(Some(Plains), vec![])),
+                    _ => (
+                        sight(Some(Mountains), fuji()),
+                        sight(Some(Mountains), fuji()),
+                    ),
+                };
+                let raised = |sight, shaped: bool| {
+                    let mut land = land::Land::default();
+                    if shaped {
+                        land.shape(shapes());
+                    }
+                    land.see(sight);
+                    land.raise(usize::MAX);
+                    land
+                };
+                let (mut land, fresh) = (raised(before, false), raised(after.clone(), change == 2));
+                let peaks = |here: bool| -> Vec<u32> {
+                    let all = (0..81).filter(|&i| toss(i) < share && i != HERE);
+                    all.chain(here.then_some(HERE)).map(|i| i as u32).collect()
+                };
+                let old = painted(&land, &peaks(change > 0));
+                // Every page round the place is painted, and then those that the change reaches.
+                let view = View::new(geom::center(4, 4), 4., 50., 0., [1440., 900.]);
+                let view = view.unwrap();
+                let mut pages = pages::Pages::default();
+                let mut paint = |changed: Vec<land::Rect>| {
+                    changed.into_iter().for_each(|part| pages.change(part));
+                    let mut keys = BTreeSet::new();
+                    loop {
+                        let bounds = [-60., -60., 620., 500.];
+                        let next = pages.next(&view, 1., bounds, std::iter::empty(), |_| false);
+                        keys.extend(next.iter().map(|n| n.0));
+                        if next.is_empty() {
+                            return keys;
+                        }
+                    }
+                };
+                reshaped(&mut land);
+                let all = paint(vec![]);
+                match change {
+                    2 => drop(land.shape(shapes())),
+                    _ => drop(land.see(after)),
+                }
+                let again = paint(reshaped(&mut land));
+                land.raise(usize::MAX);
+                let new = painted(&land, &peaks(change == 0));
+                assert!(new == painted(&fresh, &peaks(change == 0)));
+                let [x, y] = geom::center(4, 4);
+                for k in (0..old.len()).filter(|&k| old[k] != new[k]) {
+                    let at = [k % land.grid[0], k / land.grid[0]];
+                    let [px, py] = at.map(|v| v as f32 + 0.5 - land::MARGIN);
+                    most = most.max((px - x).abs()).max((py - y).abs());
+                    for level in 0..pages::LEVELS {
+                        let cell = |v: f32| ((v + pages::LEAD) / pages::side(level)).floor() as i32;
+                        // Paint also reads the heights 17 off (`raised` in ground.wgsl).
+                        for [a, b] in [[0., 0.], [17., 0.], [-17., 0.], [0., 17.], [0., -17.]] {
+                            let page = (level, cell(px + a), cell(py + b));
+                            let stale = all.contains(&page) && !again.contains(&page);
+                            assert!(!stale, "{game} {change}: {page:?} at {px} {py}");
+                        }
+                    }
+                }
+            }
+        }
+        // Further than a hex and its foot, or this tested nothing.
+        assert!(most > 100., "{most}");
     }
 
     #[test]

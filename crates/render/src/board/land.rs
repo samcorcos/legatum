@@ -1,7 +1,7 @@
 //! The lie of the land: a height, and a share of bare rock, for every map unit the seat knows. Everything that stands,
 //! rolls or is picked reads it. Nothing in it comes from a hex the seat has not explored.
 use super::packets::{Known, Sight};
-use super::peaks::Mountain;
+use super::peaks::{Mountain, Mountains, Rise};
 use super::relief::{Hill, smooth, swell};
 use super::shoreline;
 use super::wonders::{self, Shapes};
@@ -300,9 +300,11 @@ pub struct Land {
     shores: Shores,
     hills: BTreeMap<u32, Hill>,
     /// Of every hex that has one, or lies beside one and takes its foot.
-    mountains: BTreeMap<u32, Mountain>,
+    mountains: BTreeMap<u32, Mountains>,
     /// A byte a hex, a bit for each side a road leaves by.
     roads: Vec<u8>,
+    /// Every hex whose hills and mountains were made anew, for the board to paint again.
+    pub reshaped: BTreeSet<u32>,
     /// The bays opened into the shores, by their hex.
     bays: BTreeMap<u32, Bay>,
     /// The hexes with level ground, and how high it lies. Not a number until it is worked out.
@@ -422,6 +424,9 @@ impl Land {
         let hill = |i: usize| {
             matches!(sight.tile(i as u32), Some((Terrain::Hills, ..))) && plain(i as u32)
         };
+        let peak = |i: usize| {
+            matches!(sight.tile(i as u32), Some((Terrain::Mountains, ..))) && plain(i as u32)
+        };
         // Hills and mountains answer to their neighbours.
         let near = |i: u32| {
             let next = (0..6).filter_map(move |e| noise::neighbor_index(i as usize, e, w, h));
@@ -430,25 +435,29 @@ impl Land {
         for &(i, mountain) in tiles {
             if self.hills.remove(&i).is_some() || hill(i as usize) {
                 rolling.extend(near(i).filter(|&n| hill(n)));
+                // Mountains reach down into the hills beside them.
+                ranges.extend(near(i));
             }
             if mountain {
                 ranges.extend(near(i));
+                // One beside it may stand alone no more, and that changes its whole foot.
+                let beside = near(i).filter(|&n| peak(n));
+                ranges.extend(beside.flat_map(|n| near(n as u32)));
             }
         }
         for &i in &rolling {
             self.hills.insert(i as u32, Hill::new(i, sight.size, hill));
         }
-        let mountain = |i: usize| {
-            matches!(sight.tile(i as u32), Some((Terrain::Mountains, ..))) && plain(i as u32)
-        };
         let river = |i: usize| sight.tile(i as u32).map_or(0, |t| t.2);
         for &i in &ranges {
             let tile = i as u32;
-            match Mountain::new(i, sight.size, &mountain, &river) {
-                Some(m) => drop(self.mountains.insert(tile, m)),
-                None => drop(self.mountains.remove(&tile)),
+            match Mountain::new(i, sight.size, &peak, &hill, &river) {
+                [None, None] => drop(self.mountains.remove(&tile)),
+                some => drop(self.mountains.insert(tile, some)),
             }
         }
+        self.reshaped
+            .extend(ranges.union(&rolling).map(|&i| i as u32));
         for tile in tiles
             .iter()
             .map(|t| t.0)
@@ -1013,6 +1022,12 @@ impl Land {
         self.mountains.contains_key(&tile)
     }
 
+    /// Whether a mountain stands on this hex with no other beside it that the seat knows of.
+    pub fn lone(&self, tile: u32) -> bool {
+        let here = self.mountains.get(&tile).and_then(|m| m[1].as_ref());
+        here.is_some_and(|m| m.own)
+    }
+
     pub fn known(&self, col: i32, row: i32) -> Option<super::packets::Known> {
         let sight = self.sight.as_ref()?;
         let [w, h] = sight.size;
@@ -1026,7 +1041,7 @@ impl Land {
 struct Near<'a> {
     known: bool,
     hills: Vec<((i32, i32), &'a Hill)>,
-    mountains: Vec<((i32, i32), &'a Mountain)>,
+    mountains: Vec<((i32, i32), &'a Mountains)>,
     /// Each with its middle and its roads.
     wonders: Vec<([f32; 2], usize, u8, &'a Shapes)>,
 }
@@ -1074,20 +1089,35 @@ fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
     }
     let mut z = flat;
     let here = geom::tile_at(x, y);
-    if let Some((_, hill)) = near.hills.iter().find(|(at, _)| *at == here) {
+    let hill = near.hills.iter().find(|(at, _)| *at == here);
+    if let Some((_, hill)) = hill {
         let high = hill.at(x, y);
         if high > 0. {
             z = z.max(high + 2.8);
         }
     }
-    let Some((_, peak)) = near.mountains.iter().find(|(at, _)| *at == here) else {
+    let Some((_, [range, lone])) = near.mountains.iter().find(|(at, _)| *at == here) else {
         return [z, 0.];
     };
-    let rise = peak.at([x, y]);
-    // A hill beside a mountain keeps its own ground.
-    let hill = near.hills.iter().any(|(at, _)| *at == here);
-    let rock = if hill { 0. } else { rise.rock + rise.snow };
-    [z.max(flat + rise.high), rock / 2.]
+    let at = [x, y];
+    let rise = range.as_ref().map_or(Rise::default(), |m| m.at(at));
+    let foot = flat + rise.high;
+    // A hill leans into the mountain beside it: its slope stays up on that side. On the edge they share it is at nothing.
+    z += 6. * rise.near * smooth(0., 4., z - flat);
+    let soft = 7. * smooth(1., 9., z - flat) * smooth(0., 4., rise.high);
+    let share = (0.5 + 0.5 * (foot - z) / soft.max(1e-3)).clamp(0., 1.);
+    z += (foot - z) * share + soft * share * (1. - share);
+    let lone = lone.as_ref().map_or(Rise::default(), |m| m.lone_at(at));
+    let Some((_, hill)) = hill else {
+        let rock = (rise.rock + rise.snow).max(lone.rock + lone.snow);
+        return [z.max(flat + lone.high), rock / 2.];
+    };
+    // A ridge runs down from the mountain to the top of the hill, with stone on the mountain's side.
+    let top = hill.level() + 2.8 - flat;
+    let ridge = range.as_ref().map(|m| m.shoulder(at, z - flat, top));
+    let [more, stone] = ridge.unwrap_or_default();
+    // A Hill beside a lone mountain keeps its own ground.
+    [(z + more).max(flat + lone.high), stone / 2.]
 }
 
 /// The painted ground a wood, a hill or a mountain stands on: what most of its explored neighbours lie on.
@@ -1265,6 +1295,49 @@ mod tests {
         assert!(land.see(sight([7, 6], after)).0.is_empty());
     }
 
+    /// Every height and stone of a map, and which mountains the paint treats as standing alone.
+    fn look(land: &Land) -> (Vec<f32>, Vec<u8>, Vec<bool>) {
+        let tiles = land.sight.as_ref().unwrap().tiles.len() as u32;
+        let lone = (0..tiles).map(|t| land.lone(t)).collect();
+        (land.z.clone(), land.rock.clone(), lone)
+    }
+
+    #[test]
+    fn a_mountain_becomes_part_of_a_range_only_when_the_other_is_found() {
+        use Terrain::*;
+        // Two mountains side by side, another two hexes off, and a Hill beside each. The seat first knows only one of the two.
+        let real = |c: i32, r: i32| match (c, r) {
+            (3, 3) | (4, 3) | (6, 3) => Mountains,
+            (3, 4) | (5, 2) => Hills,
+            _ => Plains,
+        };
+        let hidden = |c, r| (c, r) == (4, 3) || c > 6;
+        let seen = |all: bool, other: Terrain| {
+            sight([10, 7], move |c, r| {
+                let truth = if (c, r) == (4, 3) { other } else { real(c, r) };
+                (all || !hidden(c, r)).then_some(truth)
+            })
+        };
+        let mut land = raised(seen(false, Mountains));
+        let tile = |c: u32, r: u32| r * 10 + c;
+        assert!(land.lone(tile(3, 3)) && land.lone(tile(6, 3)));
+        assert!(!land.lone(tile(4, 3)));
+        // Whatever lies there, the map before it is found is the same.
+        assert!(look(&land) == look(&raised(seen(false, Plains))));
+        let known_flat = raised(seen(true, Plains));
+        assert!(known_flat.lone(tile(3, 3)));
+        // Found, it and the first are a range, and the third still stands alone.
+        land.see(seen(true, Mountains));
+        land.raise(usize::MAX);
+        assert!(!land.lone(tile(3, 3)) && !land.lone(tile(4, 3)) && land.lone(tile(6, 3)));
+        assert!(look(&land) == look(&raised(seen(true, Mountains))));
+        assert!(look(&land).0 != look(&known_flat).0);
+        // And the other way round.
+        land.see(seen(true, Plains));
+        land.raise(usize::MAX);
+        assert!(look(&land) == look(&known_flat));
+    }
+
     /// What the graphics card holds once the land is raised, or after a few steps of so many squares: every height, and every
     /// lie of the land.
     fn sent(land: &mut Land, held: &mut Vec<(f32, [u8; 4])>, [most, steps]: [usize; 2]) {
@@ -1380,7 +1453,7 @@ mod tests {
             assert_eq!(land.grid, fresh.grid);
             let wrong = held.iter().zip(&other).filter(|(a, b)| a != b).count();
             assert_eq!(wrong, 0, "game {game}: {wrong} samples differ");
-            assert!(land.z == fresh.z && land.rock == fresh.rock);
+            assert!(look(&land) == look(&fresh));
             assert!(land.raise(usize::MAX).is_empty());
         }
     }
