@@ -1766,8 +1766,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           posed = contactPlace(inp, s) ?? undefined;
         } else {
           // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
-          // Engines and drones are not in the unit's own hands.
-          if (s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
+          if (s.kind === 'stone' || s.kind === 'bombs') return null;
           posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter);
           u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
         }
