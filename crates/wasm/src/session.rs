@@ -101,6 +101,13 @@ pub fn make_brain_with_hard_search(
     }
 }
 
+/// The AI's judgement for a human's own seat, to suggest terms worth most to it.
+pub(crate) fn advising_brain(state: &GameState, player: PlayerId) -> ScriptedBrain {
+    let seed = brain_seed(state.setup.seed, player);
+    let faction = player_faction(state, player);
+    ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Normal)
+}
+
 /// Scripted seats play the scripted brain at their difficulty; Hard adds the live Hard search
 /// (`SearchConfig::live_hard()`). Headless simulators (`legatum-sim`) pass
 /// `SearchConfig::fast_hard()` explicitly via `make_brain_with_hard_search`.

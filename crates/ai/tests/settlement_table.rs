@@ -24,7 +24,7 @@ struct War {
     b: usize,
     /// C's, next door to both.
     c: usize,
-    /// Conquests A already made elsewhere.
+    /// Cities A already conquered elsewhere.
     points: i32,
 }
 
@@ -80,7 +80,7 @@ fn stage(w: War) -> World {
         d.limited.conquests.push(Conquest {
             team: teams.0,
             turn: 58,
-            points: w.points,
+            points: 4 * w.points,
         });
     }
     for c in &b[..w.lost] {
@@ -102,7 +102,8 @@ fn stage(w: War) -> World {
 
 fn signs(w: &World, who: PlayerId, from: PlayerId, cities: &[CityId]) -> bool {
     let answers = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard].map(|level| {
-        let (s, offer) = limited_wars::draft_offer(&w.s, from, w.s.team_of(who), cities).unwrap();
+        let (s, offer) =
+            limited_wars::draft_offer(&w.s, from, w.s.team_of(who), cities, None).unwrap();
         brain(&s, who, level)
             .would_settle(&player_view(&s, who), &offer)
             .unwrap()
@@ -283,8 +284,8 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
     // Turn 41's are gone for a signature now, 42's for one next turn, 43's for neither.
     for (turn, then, sent) in [
         (41, (0, 0), "offers 2"),
-        (42, (2, 0), "offers 2"),
-        (43, (2, 2), "offers 0"),
+        (42, (8, 0), "offers 2"),
+        (43, (8, 8), "offers 0"),
     ] {
         let mut w = stage(war(2, FRESH, 2, 16, 2));
         w.s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
@@ -295,7 +296,11 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
         assert_eq!(sends(&w, A), sent, "turn {turn}");
     }
     // A Peace that comes unsigned has its own turn: 43's are gone by then, 44's are not.
-    for (turn, sent, left) in [(42, "offers 2", 2), (43, "nothing", 2), (44, "offers 0", 4)] {
+    for (turn, sent, left) in [
+        (42, "offers 2", 8),
+        (43, "nothing", 8),
+        (44, "offers 0", 16),
+    ] {
         let mut w = stage(war(2, 23, 2, 16, 2));
         w.s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
         for c in &w.b[..2] {
@@ -306,7 +311,7 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
         let limited = view.diplomacy.limited.as_ref().unwrap();
         let front = &limited.wars[0];
         assert_eq!((front.ends_turn, front.due_turn), (None, Some(62)));
-        assert_eq!(front.at_deadline, Some([left - 2, 0]), "turn {turn}");
+        assert_eq!(front.at_deadline, Some([left - 8, 0]), "turn {turn}");
         assert_eq!(sends(&w, A), sent, "turn {turn}");
         // Nobody signs: A keeps both.
         let mut s = w.s;
@@ -325,7 +330,7 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
         w.s.diplomacy.as_mut().unwrap().limited.conquests = vec![Conquest {
             team: TeamId(1),
             turn,
-            points: 2,
+            points: 8,
         }];
         let town = (w.s.cities.values()).find(|c| c.owner == A && !c.original_capital);
         let town = town.unwrap().id;

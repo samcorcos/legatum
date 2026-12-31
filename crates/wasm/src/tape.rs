@@ -691,6 +691,7 @@ mod tests {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
                 impose: false,
+                concession: None,
             },
         ]
     }

@@ -8,15 +8,20 @@
 //! neighbours returns cities, one beside weak ones keeps more, and a loser signs when that brings
 //! cities home or it can't win them back.
 //!
+//! A payment for a city handed back (`payment.rs`) is weighed on the same scale: this is all the
+//! war score there is, and no player sees it.
+//!
 //! Nothing here is reached unless `DiplomacyView::limited` is set.
 use crate::analysis::{attack_power, defense_power};
 use crate::diplomacy::strength;
+use crate::payment::GOLD_PER_VALUE;
 use crate::scripted::Planner;
+use legatum_core::concessions::Concession;
 use legatum_core::diplomacy::pact::{LAUNCH_PERCENT, reach_at};
 use legatum_core::diplomacy::{PeaceProposal, TreatyKind};
 use legatum_core::experiments::FactionRule;
 use legatum_core::limited_wars::{
-    CONQUEST_TARGET, ClaimView, ConquestView, WEARY_PER_TURN, WarFront,
+    CITY_POINTS, CONQUEST_TARGET, ClaimView, ConquestView, WEARY_PER_TURN, WarFront,
 };
 use legatum_core::view::{CityView, PlayerPublic};
 use legatum_core::{CityId, Faction, Order, PlayerId, TeamId, UnitKind};
@@ -37,8 +42,8 @@ const TIRED_AT: i32 = 60;
 const CAN_RETAKE: i32 = 100;
 /// Weariness of either side from which the War ends too soon to retake one: ten turns are left.
 const TOO_LATE_AT: i32 = 100 - 10 * WEARY_PER_TURN;
-/// What a conquest point at or past the coalition's line costs, in city value: this much times the
-/// `danger`, below the strength at which a pact attacks.
+/// What a city's conquest points at or past the coalition's line cost, in city value: this much times
+/// the `danger`, below the strength at which a pact attacks.
 const POINT_COST: i32 = 25;
 /// And from that strength on: more than any city is worth.
 const WAR_COST: i32 = 100;
@@ -46,10 +51,10 @@ const WAR_COST: i32 = 100;
 const MISSION_CITY: i32 = 30;
 
 /// One side's reading of a War's possible ends.
-struct Outlook<'a> {
-    front: &'a WarFront,
+pub(crate) struct Outlook<'a> {
+    pub front: &'a WarFront,
     /// The side reading it.
-    team: TeamId,
+    pub team: TeamId,
     /// Its conquests still remembered when these terms take effect, and when the deadline comes.
     points: i32,
     waited_points: i32,
@@ -57,7 +62,7 @@ struct Outlook<'a> {
     danger: i32,
     weariness: i32,
     /// The occupied cities that change owner if nobody signs, as this side expects.
-    default_cities: BTreeSet<CityId>,
+    pub default_cities: BTreeSet<CityId>,
     /// The turn at whose end these terms would take effect.
     at: u32,
     /// Who gets a listed city nobody took.
@@ -83,12 +88,25 @@ pub(crate) struct PeacePlan {
 impl PeacePlan {
     /// What destroying the city costs in city value, with `burning` others destroyed before it.
     pub(crate) fn conquest_cost(&self, burning: i32) -> i32 {
-        let crosses = self.points + burning + 1 >= CONQUEST_TARGET;
-        i32::from(crosses) * point_cost(self.danger) / 100
+        let before = self.points + burning * CITY_POINTS;
+        backlash(self.danger, before, before + CITY_POINTS)
     }
 }
 
-/// A conquest point at or past the coalition's line, in hundredths of city value.
+/// What going from `before` conquest points to `after` costs in city value. The first point over the
+/// coalition's line costs as much as a whole city past it.
+fn backlash(danger: i32, before: i32, after: i32) -> i32 {
+    let over = |p: i32| {
+        if p < CONQUEST_TARGET {
+            0
+        } else {
+            p - (CONQUEST_TARGET - CITY_POINTS)
+        }
+    };
+    point_cost(danger) * (over(after) - over(before)) / (100 * CITY_POINTS)
+}
+
+/// A whole city's points past the coalition's line, in hundredths of city value.
 fn point_cost(danger: i32) -> i32 {
     if danger >= LAUNCH_PERCENT {
         WAR_COST * 100
@@ -115,7 +133,7 @@ impl Planner<'_> {
         if self.signed.contains(&enemy) || (open && destroyed == v.turn + 1) {
             return None;
         }
-        let planned = offered.or_else(|| self.best_settlement(front));
+        let planned = offered.or_else(|| Some(self.best_settlement(front)?.0));
         let gained: Vec<&ClaimView> = front
             .cities
             .iter()
@@ -164,7 +182,7 @@ impl Planner<'_> {
             && (front.impose || self.open_peace(front.enemy, v.team).is_some())
     }
 
-    fn war_front(&self, enemy: TeamId) -> Option<&WarFront> {
+    pub(crate) fn war_front(&self, enemy: TeamId) -> Option<&WarFront> {
         self.view()
             .diplomacy
             .limited
@@ -184,7 +202,7 @@ impl Planner<'_> {
             })
     }
 
-    fn outlook<'a>(
+    pub(crate) fn outlook<'a>(
         &self,
         front: &'a WarFront,
         team: TeamId,
@@ -285,14 +303,26 @@ impl Planner<'_> {
 
     /// What `cities` changing owner is worth to the outlook's side.
     fn terms_value(&self, o: &Outlook, cities: &BTreeSet<CityId>) -> i32 {
-        self.value_with(o, cities, o.points)
+        self.value_with(o, cities, o.points, 0)
     }
 
-    /// The same for a side that has `before` conquests by then.
-    fn value_with(&self, o: &Outlook, cities: &BTreeSet<CityId>, before: i32) -> i32 {
+    /// `terms_value` in Gold, with what `pay` brings or costs that side.
+    pub(crate) fn package_value(
+        &self,
+        o: &Outlook,
+        cities: &BTreeSet<CityId>,
+        pay: Option<&Concession>,
+    ) -> i32 {
+        let points = pay.map_or(0, |c| self.payment_points(o.team, c));
+        self.value_with(o, cities, o.points, points) * GOLD_PER_VALUE
+            + pay.map_or(0, |c| self.payment_worth(o.team, c))
+    }
+
+    /// The same for a side that has `before` conquest points by then, and gets `extra` with them.
+    fn value_with(&self, o: &Outlook, cities: &BTreeSet<CityId>, before: i32, extra: i32) -> i32 {
         let v = self.view();
         let mut value = 0;
-        let mut points = before;
+        let mut points = before + extra;
         for c in o.front.cities.iter().filter(|c| cities.contains(&c.city)) {
             let worth = self.settled_value(c.city);
             if v.team_of(c.legal) == o.team {
@@ -307,11 +337,44 @@ impl Planner<'_> {
                 points += c.points;
             }
         }
-        let over = |p: i32| (p - (CONQUEST_TARGET - 1)).max(0);
-        value - point_cost(o.danger) * (over(points) - over(before)) / 100
+        value - backlash(o.danger, before, points)
     }
 
-    fn accepts(&self, o: &Outlook, cities: &BTreeSet<CityId>) -> bool {
+    /// Whether the outlook's side should agree to these terms: nothing it can't afford to lose, and
+    /// at least as good for it as waiting.
+    pub(crate) fn accepts(
+        &self,
+        o: &Outlook,
+        cities: &BTreeSet<CityId>,
+        pay: Option<&Concession>,
+    ) -> bool {
+        match pay {
+            // A payer first asks whether it would sign for nothing.
+            Some(c) if self.view().team_of(c.payer) == o.team => {
+                self.accepts(o, cities, None) && self.can_pay(o, cities, c)
+            }
+            _ => self
+                .sound(o, cities)
+                .unwrap_or_else(|| self.package_value(o, cities, pay) >= self.waiting(o, cities)),
+        }
+    }
+
+    /// What signing must be worth to the outlook's side, in Gold: the War's end if nobody signs, less
+    /// what weariness adds to signing.
+    pub(crate) fn waiting(&self, o: &Outlook, cities: &BTreeSet<CityId>) -> i32 {
+        // Weariness buys peace with what is already lost, never with what its own army holds.
+        let returns = o.front.cities.iter().any(|c| {
+            self.view().team_of(c.holder) == o.team
+                && o.default_cities.contains(&c.city)
+                && !cities.contains(&c.city)
+        });
+        let give = if returns { 0 } else { o.weariness / 5 };
+        (self.value_with(o, &o.default_cities, o.waited_points, 0) - give) * GOLD_PER_VALUE
+    }
+
+    /// Whether these terms must be refused, or signed, whatever they are worth. `None` leaves it to
+    /// their worth.
+    fn sound(&self, o: &Outlook, cities: &BTreeSet<CityId>) -> Option<bool> {
         let v = self.view();
         let asked: i32 = o
             .front
@@ -334,7 +397,7 @@ impl Planner<'_> {
                 .map(|c| self.settled_value(c.city))
                 .sum();
             if asked > home {
-                return false;
+                return Some(false);
             }
         }
         // Never sign away survival or the game, however our other Wars settle, unless waiting out
@@ -350,7 +413,7 @@ impl Planner<'_> {
             .iter()
             .all(|path| self.fate(o, path, &signed).1.len() == alive)
         {
-            return false;
+            return Some(false);
         }
         if o.paths.iter().any(|path| {
             let (lost, doomed) = self.fate(o, path, &waited);
@@ -360,19 +423,9 @@ impl Planner<'_> {
             let (loses, dooms) = self.fate(o, path, &signed);
             loses || !dooms.is_subset(&doomed)
         }) {
-            return false;
+            return Some(false);
         }
-        if self.wins(o, cities) {
-            return true;
-        }
-        // Weariness buys peace with what is already lost, never with what its own army holds.
-        let returns = o.front.cities.iter().any(|c| {
-            v.team_of(c.holder) == o.team
-                && o.default_cities.contains(&c.city)
-                && !cities.contains(&c.city)
-        });
-        let give = if returns { 0 } else { o.weariness / 5 };
-        self.terms_value(o, cities) + give >= self.value_with(o, &o.default_cities, o.waited_points)
+        self.wins(o, cities).then_some(true)
     }
 
     /// Whether these terms win the outlook's side the game as they take effect, however our other
@@ -393,7 +446,12 @@ impl Planner<'_> {
 
     /// Whose the cities of a treaty over `front` become if `cities` change owner: a city nobody
     /// took goes to `asker`.
-    fn ceded(&self, front: &WarFront, cities: &BTreeSet<CityId>, asker: PlayerId) -> Titles {
+    pub(crate) fn ceded(
+        &self,
+        front: &WarFront,
+        cities: &BTreeSet<CityId>,
+        asker: PlayerId,
+    ) -> Titles {
         let listed = front.cities.iter().filter(|c| cities.contains(&c.city));
         listed
             .map(|c| (c.city, if occupied(c) { c.holder } else { asker }))
@@ -488,7 +546,8 @@ impl Planner<'_> {
         self.other_wars(enemy)
             .map(|w| {
                 let endings = self.endings(w, v.turn);
-                endings.iter().map(|e| gain(w, e)).max().unwrap_or(0)
+                let cities = endings.iter().map(|e| gain(w, e)).max().unwrap_or(0);
+                cities + self.paid_points(w.enemy)
             })
             .sum()
     }
@@ -532,7 +591,7 @@ impl Planner<'_> {
                     name: String::new(),
                     legal: c.legal,
                     holder: c.holder,
-                    points: 2,
+                    points: 2 * CITY_POINTS,
                     kept: false,
                     waived: false,
                 });
@@ -548,11 +607,19 @@ impl Planner<'_> {
             let titles = self.ceded(&front, &cities.collect(), p.proposer);
             self.settled.insert(other, titles);
             self.signed.insert(other);
+            self.note_payment(other, p.settlement.as_ref().and_then(|s| s.concession));
         }
     }
 
     /// Remember a settlement offered this turn, or imposed, which nobody has to sign.
-    pub(crate) fn note_offered(&mut self, enemy: TeamId, cities: &[CityId], imposed: bool) {
+    pub(crate) fn note_offered(
+        &mut self,
+        enemy: TeamId,
+        cities: &[CityId],
+        pay: Option<Concession>,
+        imposed: bool,
+    ) {
+        self.note_payment(enemy, pay);
         if let Some(front) = self.war_front(enemy) {
             let cities = cities.iter().copied().collect();
             let titles = self.ceded(front, &cities, self.view().me);
@@ -572,7 +639,7 @@ impl Planner<'_> {
     }
 
     /// The empires left with no city: each falls alone, whatever its teammates still own.
-    fn cityless(&self, titles: &Titles) -> BTreeSet<PlayerId> {
+    pub(crate) fn cityless(&self, titles: &Titles) -> BTreeSet<PlayerId> {
         let cities = &self.view().cities;
         let legal = |c: &CityView| c.occupied_from.unwrap_or(c.owner);
         let after = |c: &CityView| titles.get(&c.id).copied().unwrap_or(legal(c));
@@ -615,8 +682,8 @@ impl Planner<'_> {
     }
 
     /// The best settlement for us that the enemy should sign too, or any we can impose: for each
-    /// side, its most valuable occupations first.
-    fn best_settlement(&self, front: &WarFront) -> Option<Vec<CityId>> {
+    /// side, its most valuable occupations first, with the best payment that goes with them.
+    fn best_settlement(&self, front: &WarFront) -> Option<(Vec<CityId>, Option<Concession>)> {
         let v = self.view();
         // The earliest they can sign; an imposed Peace comes this turn.
         let at = v.turn + u32::from(!front.impose);
@@ -656,28 +723,32 @@ impl Planner<'_> {
                 }
                 let cities: BTreeSet<CityId> = keep.iter().chain(&theirs[..j]).copied().collect();
                 let wins = self.wins(&us, &cities);
-                // An imposed win ends the game before anything else can happen.
-                let ours = (front.impose && wins) || self.accepts(&us, &cities);
-                if !ours || !(front.impose || self.accepts(&them, &cities)) {
-                    continue;
-                }
-                let key = (wins, self.terms_value(&us, &cities), Reverse(cities.len()));
-                if best
-                    .as_ref()
-                    .is_none_or(|(old, _): &((bool, i32, Reverse<usize>), _)| key > *old)
-                {
-                    best = Some((key, cities));
+                for pay in self.payments(&us, &them, &cities) {
+                    let pay = pay.as_ref();
+                    // An imposed win ends the game before anything else can happen.
+                    let ours = (front.impose && wins) || self.accepts(&us, &cities, pay);
+                    if !ours || !(front.impose || self.accepts(&them, &cities, pay)) {
+                        continue;
+                    }
+                    let worth = self.package_value(&us, &cities, pay);
+                    // Of two as good, the one that moves fewer cities, then the one that asks nothing.
+                    let key = (wins, worth, Reverse(cities.len()), pay.is_none());
+                    if best.as_ref().is_none_or(
+                        |(old, ..): &((bool, i32, Reverse<usize>, bool), _, _)| key > *old,
+                    ) {
+                        best = Some((key, cities.clone(), pay.copied()));
+                    }
                 }
             }
         }
-        best.map(|(_, cities)| cities.into_iter().collect())
+        best.map(|(_, cities, pay)| (cities.into_iter().collect(), pay))
     }
 
     /// Peace would hand the War to a team about to win (`rival_hold_of`, never lifted by
     /// collapse), a launched coalition pact target (< 8t war), or the runaway the others fight
     /// (`coalition_pact_or_hold_active` / `runaway_leads`, both lifted when any city of the team
     /// is about to fall under `team_collapsing()`).
-    fn settlement_vetoed(&self, enemy: TeamId) -> bool {
+    pub(crate) fn settlement_vetoed(&self, enemy: TeamId) -> bool {
         crate::hold::rival_hold_of(self.view(), enemy).is_some()
             || ((self.coalition_pact_or_hold_active(enemy) || self.runaway_leads(enemy))
                 && !self.team_collapsing())
@@ -743,7 +814,13 @@ impl Planner<'_> {
             let tired = o.weariness + wait as i32 * WEARY_PER_TURN >= TIRED_AT;
             return (asks_nothing && tired && !self.settlement_vetoed(other)).then_some(true);
         }
-        Some(known && !self.settlement_vetoed(other) && self.accepts(&o, &cities))
+        let ours_to_say = s.concession.is_none() || self.answers(p);
+        Some(
+            known
+                && ours_to_say
+                && !self.settlement_vetoed(other)
+                && self.accepts(&o, &cities, s.concession.as_ref()),
+        )
     }
 
     /// Whether an offer we won't sign is better left open than declined: while it stands, `other`
@@ -776,7 +853,7 @@ impl Planner<'_> {
             return None;
         }
         if front.impose {
-            let cities = self.best_settlement(front)?;
+            let (cities, concession) = self.best_settlement(front)?;
             // A Peace that wins us the game helps no runaway.
             let us = self.outlook(front, v.team, v.turn, v.me);
             if vetoed && !self.wins(&us, &cities.iter().copied().collect()) {
@@ -786,6 +863,7 @@ impl Planner<'_> {
                 to: enemy,
                 cities,
                 impose: true,
+                concession,
             });
         }
         if v.diplomacy
@@ -816,19 +894,20 @@ impl Planner<'_> {
         if !wanted {
             return None;
         }
-        let cities = if any {
+        let (cities, concession) = if any {
             self.best_settlement(front)?
         } else {
-            Vec::new()
+            (Vec::new(), None)
         };
         Some(Order::ProposeSettlement {
             to: enemy,
             cities,
             impose: false,
+            concession,
         })
     }
 }
 
-fn occupied(c: &ClaimView) -> bool {
+pub(crate) fn occupied(c: &ClaimView) -> bool {
     c.legal != c.holder
 }

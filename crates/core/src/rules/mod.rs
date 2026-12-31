@@ -613,7 +613,7 @@ pub fn resolve_turn(
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
     // After the deals, so an empire can sell all it saw in stock before its works use any, and after
     // the settlements, so a city that changes hands pays its new owner.
-    crate::stockpile::collect(&mut s);
+    crate::stockpile::collect(&mut s, &mut events);
     scoring::update(&mut s, &mut events, &capitals);
     crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers

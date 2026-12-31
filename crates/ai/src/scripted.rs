@@ -1242,6 +1242,51 @@ impl ScriptedBrain {
         view: &PlayerView,
         offer: &legatum_core::diplomacy::PeaceProposal,
     ) -> Option<bool> {
+        self.settling(view, |p| p.settlement_answer(offer, offer.from))?
+    }
+
+    /// `Brain::payment_limits`.
+    pub fn payment_limits(
+        &self,
+        view: &PlayerView,
+        offer: &legatum_core::diplomacy::PeaceProposal,
+        recipient: PlayerId,
+        terms: &[Option<legatum_core::diplomacy::ResourceTerm>],
+    ) -> Option<Vec<crate::payment::GoldLimit>> {
+        self.settling(view, |p| p.payment_limits(offer, recipient, terms))
+    }
+
+    /// The payment from `payer` worth most to `recipient`, on this brain's team, as it would choose
+    /// it for its own offer to `enemy`. `limits` are what the payer agrees to, `None` for a Peace that
+    /// is imposed. The outer `None`: nothing fits `locks`.
+    pub fn suggest_payment(
+        &self,
+        view: &PlayerView,
+        enemy: legatum_core::TeamId,
+        cities: &BTreeSet<legatum_core::CityId>,
+        pair: [PlayerId; 2],
+        terms: Vec<Option<legatum_core::diplomacy::ResourceTerm>>,
+        limits: Option<Vec<crate::payment::GoldLimit>>,
+        locks: &crate::payment::Locks,
+    ) -> Option<Option<legatum_core::concessions::Concession>> {
+        self.settling(view, |p| {
+            let front = p.war_front(enemy)?;
+            let at = view.turn + u32::from(limits.is_some());
+            let o = p.outlook(front, view.team, at, view.me);
+            let limits = limits.unwrap_or_else(|| {
+                let row = front
+                    .payments
+                    .iter()
+                    .find(|r| [r.payer, r.recipient] == pair);
+                let returned = row.map_or(0, |r| r.returned(&front.cities, cities));
+                p.imposed_limits(pair, returned, terms)
+            });
+            p.best_payment(&o, cities, pair, &limits, locks)
+        })?
+    }
+
+    /// Ask `f` of the planner that answers this turn's offers, once it has answered those waiting.
+    fn settling<R>(&self, view: &PlayerView, f: impl FnOnce(&Planner) -> R) -> Option<R> {
         if view.finished {
             return None;
         }
@@ -1258,7 +1303,7 @@ impl ScriptedBrain {
         let mut p = copy.planner_through_plan(&affordable, false);
         // Offers already waiting are answered first.
         p.prepare_and_answer_incoming(None, None);
-        p.settlement_answer(offer, offer.from)
+        Some(f(&p))
     }
 
     /// Keep this turn's strike orders, to learn next turn which were intercepted.
@@ -1783,6 +1828,16 @@ impl Brain for ScriptedBrain {
         ScriptedBrain::would_settle(self, view, offer)
     }
 
+    fn payment_limits(
+        &self,
+        view: &PlayerView,
+        offer: &legatum_core::diplomacy::PeaceProposal,
+        recipient: PlayerId,
+        terms: &[Option<legatum_core::diplomacy::ResourceTerm>],
+    ) -> Option<Vec<crate::payment::GoldLimit>> {
+        ScriptedBrain::payment_limits(self, view, offer, recipient, terms)
+    }
+
     /// Quote a deal including Food per turn, signed like Gold per turn.
     #[allow(clippy::too_many_arguments)]
     fn suggest_deal_gold_with_food(
@@ -2050,6 +2105,9 @@ pub(crate) struct Planner<'a> {
     pub(crate) settled: BTreeMap<legatum_core::TeamId, crate::settlement::Titles>,
     /// The enemies we signed Peace with this turn.
     pub(crate) signed: BTreeSet<legatum_core::TeamId>,
+    /// The payment in each of those Peaces, if it has one.
+    pub(crate) payments:
+        BTreeMap<legatum_core::TeamId, Option<legatum_core::concessions::Concession>>,
     /// Per-turn grain commitments from proposals answered in this pass.
     pub(crate) food_sold: i32,
     pub(crate) food_bought: i32,
@@ -2394,6 +2452,7 @@ impl<'a> Planner<'a> {
             gpt_committed: 0,
             settled: BTreeMap::new(),
             signed: BTreeSet::new(),
+            payments: BTreeMap::new(),
             resource_committed: BTreeMap::new(),
             food_sold: 0,
             food_bought: 0,

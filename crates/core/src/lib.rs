@@ -13,6 +13,7 @@ pub mod campaigns;
 pub mod caravans;
 pub mod colonies;
 pub mod combat;
+pub mod concessions;
 pub mod data;
 pub(crate) mod deal_start;
 pub mod diplomacy;

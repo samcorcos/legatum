@@ -599,6 +599,25 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         forced: bool,
     },
+    /// One turn's payment of a resource promised in a Peace (`concessions`): `paid` of the `due`
+    /// amount arrived, and `left` turns remain. Seen by the two teams.
+    ConcessionDelivered {
+        proposal: crate::diplomacy::ProposalId,
+        from: PlayerId,
+        to: PlayerId,
+        resource: crate::resources::Resource,
+        due: i32,
+        paid: i32,
+        left: u32,
+    },
+    /// War or the fall of an empire ended such payments with `left` turns to go.
+    ConcessionCancelled {
+        proposal: crate::diplomacy::ProposalId,
+        from: PlayerId,
+        to: PlayerId,
+        resource: crate::resources::Resource,
+        left: u32,
+    },
     /// `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
     WarWearied {
         a: TeamId,

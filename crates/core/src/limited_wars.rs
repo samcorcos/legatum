@@ -12,9 +12,10 @@
 //! War weariness ends the wars nobody settles: at `WEARY` on either side, Peace is announced for
 //! the end of the second turn after, and each side then keeps what it occupied both times.
 //!
-//! Every city annexed or destroyed is a conquest point for `CONQUEST_TURNS` turns. At
+//! Every city annexed or destroyed is `CITY_POINTS` conquest points for `CONQUEST_TURNS` turns. At
 //! `CONQUEST_TARGET` points a team is the coalition pact's target (`diplomacy::pact::pact_target`).
 
+use crate::concessions::{self, Books, Concession};
 use crate::diplomacy::{DiplomacyState, PeaceProposal, TreatyKind, pair};
 use crate::events::Event;
 use crate::hex::Hex;
@@ -34,8 +35,11 @@ pub const WEARY_GOLD_DIVISOR: i32 = 200;
 pub const COUNTDOWN_TURNS: u32 = 2;
 /// How long a conquest is remembered.
 pub const CONQUEST_TURNS: u32 = 20;
-/// Conquest points that unite the neighbours.
-pub const CONQUEST_TARGET: i32 = 3;
+/// Conquest points for an ordinary city. A payment is worth less (`concessions::points`), so points
+/// count in quarters of a city.
+pub const CITY_POINTS: i32 = 4;
+/// Conquest points that unite the neighbours: three cities.
+pub const CONQUEST_TARGET: i32 = 3 * CITY_POINTS;
 
 /// Why a settlement lapses or can't be sent.
 pub const WAR_MOVED_ON: &str = "The war moved on: cities changed hands";
@@ -138,6 +142,9 @@ pub struct Settlement {
     /// The proposer dictated these terms: the other side had no free city and couldn't refuse.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub imposed: bool,
+    /// What the empire that gets cities back pays for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concession: Option<Concession>,
 }
 
 /// One city a settlement moved or returned (`Event::WarSettled`).
@@ -306,6 +313,25 @@ pub fn terms(
         cities: listed.into_iter().collect(),
         claims,
         imposed: false,
+        concession: None,
+    })
+}
+
+/// [`terms`] with a payment.
+pub(crate) fn terms_with(
+    state: &GameState,
+    proposer: PlayerId,
+    to: TeamId,
+    cities: &[CityId],
+    concession: Option<Concession>,
+) -> Result<Settlement, String> {
+    let settlement = terms(state, proposer, to, cities)?;
+    if let Some(c) = &concession {
+        concessions::check(state, proposer, to, &settlement, c, Books::of(state))?;
+    }
+    Ok(Settlement {
+        concession,
+        ..settlement
     })
 }
 
@@ -381,6 +407,7 @@ pub fn check_settlement(
     player: PlayerId,
     to: TeamId,
     cities: &[CityId],
+    concession: Option<Concession>,
 ) -> Result<(), String> {
     // Refuse an unknown city exactly as a missing one, so a guessed id tells nothing.
     if cities.iter().any(|id| {
@@ -391,17 +418,18 @@ pub fn check_settlement(
     }) {
         return Err("No such city".into());
     }
-    terms(state, player, to, cities).map(|_| ())
+    terms_with(state, player, to, cities, concession).map(|_| ())
 }
 
-/// Next turn with an offer naming `cities` open before `to`, in place of any other between the
-/// two, and that offer: what `to` would judge, to ask an AI before it is sent. If time alone
-/// announces the War's Peace by then, that countdown has begun.
+/// Next turn with an offer naming `cities` and a payment open before `to`, in place of any other
+/// between the two, and that offer: what `to` would judge, to ask an AI before it is sent. If time
+/// alone announces the War's Peace by then, that countdown has begun.
 pub fn draft_offer(
     state: &GameState,
     proposer: PlayerId,
     to: TeamId,
     cities: &[CityId],
+    concession: Option<Concession>,
 ) -> Option<(GameState, PeaceProposal)> {
     let from = state.team_of(proposer);
     let id = crate::diplomacy::ProposalId(u32::MAX);
@@ -420,7 +448,7 @@ pub fn draft_offer(
         food_per_turn: 0,
         resources: Vec::new(),
         consents: vec![from],
-        settlement: Some(terms(state, proposer, to, cities).ok()?),
+        settlement: Some(terms_with(state, proposer, to, cities, concession).ok()?),
         needs: vec![to],
         required_teams: Vec::new(),
     };
@@ -439,9 +467,10 @@ pub fn draft_offer(
 }
 
 /// Whether an offer's terms still describe the map; `promised` are the cities other settlements
-/// took this turn.
+/// took this turn, and `d` the treaties in force (taken out of `state` while a turn resolves).
 pub(crate) fn stale(
     state: &GameState,
+    d: Option<&DiplomacyState>,
     p: &PeaceProposal,
     promised: &BTreeSet<CityId>,
 ) -> Option<String> {
@@ -450,8 +479,18 @@ pub(crate) fn stale(
         return Some("The empire that offered it has fallen".into());
     }
     let same = !s.cities.iter().any(|c| promised.contains(c))
-        && terms(state, p.proposer, p.to, &s.cities).is_ok_and(|now| now == *s);
-    (!same).then(|| WAR_MOVED_ON.to_string())
+        && terms(state, p.proposer, p.to, &s.cities)
+            .is_ok_and(|now| (&now.cities, &now.claims) == (&s.cities, &s.claims));
+    if !same {
+        return Some(WAR_MOVED_ON.to_string());
+    }
+    let c = s.concession.as_ref()?;
+    let books = Books {
+        diplomacy: d,
+        promised,
+        ..Books::of(state)
+    };
+    concessions::check(state, p.proposer, p.to, s, c, books).err()
 }
 
 /// One side's weariness of one War, by cause. The total is capped at `WEARY`.
@@ -538,7 +577,7 @@ fn points_in(limited: &LimitedWars, team: TeamId, turn: u32) -> i32 {
 
 /// The conquest points `city` costs whoever annexes it by a settlement.
 pub fn city_points(city: &City) -> i32 {
-    1 + i32::from(city.original_capital) + i32::from(city.occupied_from.is_none())
+    CITY_POINTS * (1 + i32::from(city.original_capital) + i32::from(city.occupied_from.is_none()))
 }
 
 /// The team the neighbours unite against for its conquests: the most points, ties to the lowest id.
@@ -646,7 +685,7 @@ pub(crate) fn release_occupations(state: &mut GameState, p: PlayerId, events: &m
     }
 }
 
-fn add_points(d: &mut DiplomacyState, team: TeamId, turn: u32, points: i32) {
+pub(crate) fn add_points(d: &mut DiplomacyState, team: TeamId, turn: u32, points: i32) {
     d.limited.conquests.push(Conquest { team, turn, points });
 }
 
@@ -681,7 +720,8 @@ pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
 /// by an enemy, is no conquest.
 pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
     let c = &state.cities[&city];
-    let (legal, points) = (legal_owner(state, c), 1 + i32::from(c.original_capital));
+    let points = CITY_POINTS * (1 + i32::from(c.original_capital));
+    let legal = legal_owner(state, c);
     if legal.is_barbarian() || by.is_barbarian() {
         return;
     }
@@ -776,7 +816,7 @@ fn tired_side(state: &GameState, t: &WarToll, turn: u32) -> Option<TeamId> {
 }
 
 /// The cities each side keeps when a countdown runs out: `held_since_announcement`, less those the
-/// holder's own offer gives back if it is still open at the announcement.
+/// holder's own offer gives back for nothing if it is still open at the announcement.
 fn kept_at_expiry(state: &GameState, d: &DiplomacyState, toll: &WarToll) -> Vec<CityId> {
     let announced = toll
         .countdown
@@ -789,8 +829,11 @@ fn kept_at_expiry(state: &GameState, d: &DiplomacyState, toll: &WarToll) -> Vec<
         .filter(|p| p.kind == TreatyKind::Peace && pair(p.from, p.to) == (toll.a, toll.b))
         .filter(|p| p.respond_by >= announced)
     {
-        let Some(s) = &p.settlement else { continue };
-        if stale(state, p, &BTreeSet::new()).is_some() {
+        // Cities offered for payment are given back only if it is agreed.
+        let Some(s) = p.settlement.as_ref().filter(|s| s.concession.is_none()) else {
+            continue;
+        };
+        if stale(state, Some(d), p, &BTreeSet::new()).is_some() {
             continue;
         }
         // An open offer can only shorten what its side keeps.
@@ -1094,6 +1137,10 @@ pub struct WarFront {
     /// viewer hasn't seen who holds the rest.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub last_cities: Vec<PlayerId>,
+    /// What limits a payment for a city handed back (`concessions`): one row for each pair of
+    /// empires that could agree one. Empty with deals off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub payments: Vec<concessions::PaymentView>,
     /// Third teams that could pledge against the viewer if it reached the target, and against the
     /// enemy. The two sides of a Peace are bound by its truce, so neither is named.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1212,6 +1259,7 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
             WarFront {
                 enemy,
                 last_cities,
+                payments: concessions::payment_views(state, &occupied, &on_table),
                 mine: weariness_of(state, t, team, enemy, state.turn),
                 theirs: weariness_of(state, t, enemy, team, state.turn),
                 // Overdue once a victory hold that stopped the clock breaks: then it is this turn.

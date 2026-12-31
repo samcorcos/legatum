@@ -1219,6 +1219,16 @@ impl Brain for SearchBrain {
         self.inner.would_settle(view, offer)
     }
 
+    fn payment_limits(
+        &self,
+        view: &PlayerView,
+        offer: &legatum_core::diplomacy::PeaceProposal,
+        recipient: PlayerId,
+        terms: &[Option<legatum_core::diplomacy::ResourceTerm>],
+    ) -> Option<Vec<crate::payment::GoldLimit>> {
+        self.inner.payment_limits(view, offer, recipient, terms)
+    }
+
     /// Quote a deal including Food per turn, signed like Gold per turn.
     #[allow(clippy::too_many_arguments)]
     fn suggest_deal_gold_with_food(

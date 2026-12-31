@@ -287,15 +287,15 @@ fn a_brain_reads_only_the_announced_conquests_of_an_unmet_empire() {
         s
     };
     // Near victory it is the target whatever it conquered, and nothing announces the point.
-    let (none, one) = (with(4, &[]), with(4, &[(39, 1)]));
+    let (none, one) = (with(4, &[]), with(4, &[(39, 4)]));
     assert_ne!(player_view(&none, ME), player_view(&one, ME));
     assert_eq!(brain_views(&none), brain_views(&one));
     // An announced conqueror shows its points, not when they are forgotten.
-    let (old, new) = (with(0, &[(21, 3)]), with(0, &[(39, 3)]));
+    let (old, new) = (with(0, &[(21, 12)]), with(0, &[(39, 12)]));
     assert_ne!(player_view(&old, ME), player_view(&new, ME));
     assert_eq!(brain_views(&old), brain_views(&new));
     let pact = brain_views(&new)[0].diplomacy.pact.clone().unwrap();
-    assert_eq!((pact.target, pact.conquest), (TeamId(2), Some(3)));
+    assert_eq!((pact.target, pact.conquest), (TeamId(2), Some(12)));
 }
 
 /// Seat 1 is in a coalition against seat 2, whose first city is `x` columns along.

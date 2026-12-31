@@ -16,6 +16,7 @@ pub mod scenario;
 pub mod session;
 pub mod tape;
 
+use legatum_core::concessions::Concession;
 use legatum_core::{
     AlongsideAttack, AttackMode, CityId, CombinedAttackInput, Faction, GameSetup, Hex, Order,
     PendingPromotion, PlayerId, PlayerView, TeamId, UnitId, forecast_attack_mode,
@@ -1099,20 +1100,38 @@ impl Game {
         self.suggest_trade_gold_json(from, to, kind_str, gold_per_turn, "[]", 0)
     }
 
-    /// `settlement_answer` as JSON: `true`, `false` or `null`.
+    /// `settlement_answer` as JSON: `true`, `false` or `null`. `concession_json` is the payment, or
+    /// `null`.
     pub fn settlement_answer_json(
         &self,
         from: u8,
         to: u8,
         cities_json: &str,
+        concession_json: &str,
     ) -> Result<String, String> {
         let cities: Vec<legatum_core::CityId> =
             serde_json::from_str(cities_json).map_err(|e| format!("invalid cities JSON: {e}"))?;
+        let concession: Option<Concession> = serde_json::from_str(concession_json)
+            .map_err(|e| format!("invalid payment JSON: {e}"))?;
         to_json(&settlement_answer(
             &self.session,
             self.check_player(from)?,
             self.check_player(to)?,
             &cities,
+            concession,
+        ))
+    }
+
+    /// `settlement_fill` as JSON, for the `FillRequest` in `request_json`.
+    pub fn settlement_fill_json(&self, from: u8, request_json: &str) -> Result<String, String> {
+        let request: FillRequest = serde_json::from_str(request_json)
+            .map_err(|e| format!("invalid payment request JSON: {e}"))?;
+        self.check_player(request.payer.0)?;
+        self.check_player(request.recipient.0)?;
+        to_json(&settlement_fill(
+            &self.session,
+            self.check_player(from)?,
+            &request,
         ))
     }
 
@@ -1156,13 +1175,79 @@ fn settlement_answer(
     from: PlayerId,
     to: PlayerId,
     cities: &[legatum_core::CityId],
+    concession: Option<Concession>,
 ) -> Option<bool> {
     let brain = session.brain(to)?;
     let to_team = session.state.team_of(to);
-    legatum_core::limited_wars::check_settlement(&session.state, from, to_team, cities).ok()?;
+    legatum_core::limited_wars::check_settlement(&session.state, from, to_team, cities, concession)
+        .ok()?;
     let (state, offer) =
-        legatum_core::limited_wars::draft_offer(&session.state, from, to_team, cities)?;
+        legatum_core::limited_wars::draft_offer(&session.state, from, to_team, cities, concession)?;
     brain.would_settle(&legatum_core::ai_view(&state, to), &offer)
+}
+
+/// "What else can I get in payment?": the terms on the table, and what the player locked.
+#[derive(serde::Deserialize)]
+struct FillRequest {
+    cities: Vec<legatum_core::CityId>,
+    payer: PlayerId,
+    recipient: PlayerId,
+    /// Nobody has to agree: only the limits of an imposed Peace count.
+    #[serde(default)]
+    impose: bool,
+    #[serde(default)]
+    locks: legatum_ai::payment::Locks,
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Fill {
+    /// The payment to put on the table; none is the best there is.
+    Filled { concession: Option<Concession> },
+    /// The payer refuses these cities whatever it pays.
+    CitiesRefused,
+    /// What is locked is too much on its own.
+    TooMuch,
+}
+
+/// The payment worth most to `from`'s side that keeps what is locked and that the AI paying would
+/// sign, by the judgement that answers a real offer (`settlement_answer`). It moves no city. `None`
+/// for a human payer, or cities that can't be offered.
+fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option<Fill> {
+    let state = &session.state;
+    let enemy = state.team_of(r.payer);
+    if state.team_of(r.recipient) != state.team_of(from) {
+        return None;
+    }
+    let (after, offer) =
+        legatum_core::limited_wars::draft_offer(state, from, enemy, &r.cities, None)?;
+    let view = player_view(state, from);
+    let limited = view.diplomacy.limited.as_ref()?;
+    let front = limited.wars.iter().find(|w| w.enemy == enemy)?;
+    let pair = [r.payer, r.recipient];
+    let cities = r.cities.iter().copied().collect();
+    let row = (front.payments.iter()).find(|p| [p.payer, p.recipient] == pair)?;
+    let terms = legatum_ai::payment::choices(row, &front.cities, &cities, from, &r.locks);
+    let limits = if r.impose {
+        None
+    } else {
+        let ai_view = legatum_core::ai_view(&after, r.payer);
+        let brain = session.brain(r.payer)?;
+        let limits = brain.payment_limits(&ai_view, &offer, r.recipient, &terms)?;
+        if limits.is_empty() && settlement_answer(session, from, r.payer, &r.cities, None)? {
+            return Some(Fill::TooMuch);
+        }
+        if limits.is_empty() {
+            return Some(Fill::CitiesRefused);
+        }
+        Some(limits)
+    };
+    let own = session::advising_brain(state, from);
+    let best = own.suggest_payment(&view, enemy, &cities, pair, terms, limits, &r.locks);
+    Some(match best {
+        Some(concession) => Fill::Filled { concession },
+        None => Fill::TooMuch,
+    })
 }
 
 /// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable,
@@ -1875,8 +1960,18 @@ impl Game {
         from: u8,
         to: u8,
         cities_json: &str,
+        concession_json: Option<String>,
     ) -> Result<String, BindErr> {
-        js(guard(|| self.settlement_answer_json(from, to, cities_json)))
+        let concession = concession_json.unwrap_or_else(|| "null".into());
+        js(guard(|| {
+            self.settlement_answer_json(from, to, cities_json, &concession)
+        }))
+    }
+
+    /// What else the payer in `request_json` would give for the cities it gets back: `{ kind:
+    /// "filled", concession }`, `cities_refused`, `too_much` or `null` as JSON.
+    pub fn settlement_fill(&self, from: u8, request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| self.settlement_fill_json(from, request_json)))
     }
 
     /// Read-only valuation query with optional Food and strategic resource terms (JSON array of

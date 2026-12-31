@@ -290,7 +290,9 @@ pub fn visible_events(
                 Event::WarSettled { .. } => unreachable!("told above"),
                 Event::TreatyPayment { player, .. } => teammates.contains(player),
                 // Gold between two empires (a gift or a deal) is private to their teams.
-                Event::GoldGiven { from, to, .. } => {
+                Event::GoldGiven { from, to, .. }
+                | Event::ConcessionDelivered { from, to, .. }
+                | Event::ConcessionCancelled { from, to, .. } => {
                     teammates.contains(from) || teammates.contains(to)
                 }
                 // A city purchase is public to everyone who knows the city; both empires always see it.

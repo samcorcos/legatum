@@ -385,7 +385,7 @@ impl Planner<'_> {
 
     /// Gold we have free for deals this turn (`gold_left` already holds back what our open
     /// offers may still have to pay). On Hard, never dips into a live held Swiss VP hoard.
-    fn deal_gold(&self) -> i32 {
+    pub(crate) fn deal_gold(&self) -> i32 {
         let free = self.gold_left.max(0);
         if self.difficulty == legatum_core::AiDifficulty::Hard && self.hoard_held() {
             let floor = legatum_core::goals::SWISS_HOARD_GOLD + (-self.planned_net_gold(0)).max(0);
@@ -1012,7 +1012,7 @@ impl Planner<'_> {
     }
 
     /// Whether a living member of `other` knows `resource` and has too little for one use to sell.
-    fn runs_short_of(&self, other: TeamId, resource: Resource) -> bool {
+    pub(crate) fn runs_short_of(&self, other: TeamId, resource: Resource) -> bool {
         let v = self.view();
         v.players.iter().any(|p| {
             p.team == other
@@ -2118,8 +2118,11 @@ impl Planner<'_> {
             .diplomacy
             .proposals
             .iter()
-            .filter(|p| p.proposer == v.me && p.gold > 0)
-            .map(|p| p.gold)
+            .filter(|p| p.proposer == v.me)
+            .map(|p| {
+                let pay = p.settlement.as_ref().and_then(|s| s.concession);
+                p.gold.max(0) + pay.filter(|c| c.payer == v.me).map_or(0, |c| c.gold)
+            })
             .sum();
         self.gold_left -= owed;
     }
