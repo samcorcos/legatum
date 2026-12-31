@@ -722,7 +722,7 @@ mod tests {
         // In the end all is there, the same as if it had come at once.
         let (whole, at_once) = whole;
         assert_eq!((at_once.len(), at_once[0].0.towns), (1, towns.len()));
-        for (tile, _) in towns {
+        for (tile, walls) in towns {
             let [a, b] = [&board, &whole].map(|b| &b.closeups[&(tile as u32)]);
             let all = |own: &Closeup| -> Vec<(String, [f32; 3], f32, [u8; 3])> {
                 let pieces = own.pieces.iter();
@@ -732,10 +732,11 @@ mod tests {
             };
             assert_eq!(all(a), all(b));
             let ring = [&board, &whole].map(|b| {
-                let own = b.models.find(&built_ring(tile as u32)).unwrap().1;
-                own.pack.models.get(TOWN).map(|m| (m.radius, m.high))
+                let own = b.models.find(&built_ring(tile as u32));
+                own.and_then(|own| own.1.pack.models.get(TOWN).map(|m| (m.radius, m.high)))
             });
             assert_eq!(ring[0], ring[1]);
+            assert_eq!(ring[0].is_some(), walls > 0, "{tile}");
         }
     }
 
