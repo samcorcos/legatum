@@ -1,5 +1,6 @@
 """Egypt's Chariot Archer (assets/tabletop/unit-chariot): its size, its shot and how it stands and walks, blended between its poses as the
 renderer blends them."""
+import hashlib
 import json
 import math
 import struct
@@ -95,6 +96,17 @@ class Chariot(unittest.TestCase):
         last = clip["count"] - 1 if last is None else last
         return [clip["first"] + first + i / PARTS for i in range((last - first) * PARTS + 1)]
 
+    def test_rest_and_release(self):
+        clip = self.listed["clips"]["strike"]
+        for row in (clip["first"], clip["first"] + clip["count"] - 1, self.fall):
+            self.assertEqual(self.poses[0], self.poses[row])
+        # Preserve the release and the positions used by the projectile trials.
+        raw = (PACK / "poses.f32").read_bytes()
+        width = self.listed["bones"] * 48
+        a, b = (clip["first"] + i for i in (11, 19))
+        self.assertEqual(hashlib.sha256(raw[a*width:b*width]).hexdigest(),
+                         "975ac9721963b2d5361216b8694f0fd5d284d2c42114d89a4620fa5b18ff878c")
+
     def test_it_has_the_sizes_of_surviving_chariots(self):
         metres, given = SIZES["metres"], SIZES["published_metres"]
         for name in ("wheel diameter", "track", "nave length", "body width", "body depth", "pole"):
@@ -145,6 +157,33 @@ class Chariot(unittest.TestCase):
         long = max(math.dist(*e) for e in edges)
         return [(self.at(a, row), self.at(b, row)) for e, (a, b) in edges.items() if math.dist(*e) > 0.98 * long]
 
+    def test_the_bow_clears_the_rail_and_driver_on_the_return(self):
+        def bounds(points):
+            return [(min(axis), max(axis)) for axis in zip(*points)]
+
+        def overlaps(a, b):
+            return all(lo <= high and low <= hi for (lo, hi), (low, high) in zip(a, b))
+
+        for n, level in enumerate(self.levels):
+            bow = self.corners(n, BOWS)
+            obstacles = self.corners(n, {CAR, *range(55, 64)})
+            obstacle_set, bow_set = set(obstacles), set(bow)
+            bow_faces = [t for t in level if all(c in bow_set for c in t)]
+            car_faces = [t for t in level if all(c in obstacle_set for c in t)]
+            for row in self.shot(28, 36):
+                points = {i: self.at(i, row) for i in bow + obstacles}
+                box = bounds(points[c] for c in bow)
+                # A rail can cross the bow even when both of its ends are outside the box.
+                faces = [[points[c] for c in t] for t in car_faces]
+                faces = [(f, bounds(f)) for f in faces if overlaps(box, bounds(f))]
+                for t in bow_faces:
+                    triangle = [points[c] for c in t]
+                    span = bounds(triangle)
+                    for face, limits in faces:
+                        if overlaps(span, limits):
+                            self.assertFalse(any(meets(a[i-1], a[i], b) for a,b in ((face,triangle),(triangle,face))
+                                                 for i in range(3)), f"copy {n}, row {row}: bow hits car or driver")
+
     def test_the_arrow_goes_through_nobody(self):
         """It went through his bow forearm, at rest and as it left (#3759)."""
         first = self.listed["clips"]["strike"]["first"]
@@ -184,8 +223,10 @@ class Chariot(unittest.TestCase):
     def test_the_nock_stays_on_the_string_while_it_is_drawn(self):
         for n in range(3):
             string = [c for c in self.corners(n, STRINGS) if STRINGS <= set(self.holds[c])] or self.corners(n, STRINGS)
-            nock, end = min(((a, b) for a in string for b in self.corners(n, {ARROW})), key=lambda e: math.dist(self.at(e[0], 0), self.at(e[1], 0)))
-            for row in [0, *self.shot(0, LOOSES), *self.shot(NOCKED)]:
+            held = self.shot(LOOSES, LOOSES)[0]
+            nock, end = min(((a, b) for a in string for b in self.corners(n, {ARROW})), key=lambda e: math.dist(self.at(e[0], held), self.at(e[1], held)))
+            self.assertGreater(math.dist(self.at(nock, 0), self.at(end, 0)), 1)
+            for row in [*self.shot(3, LOOSES), *self.shot(NOCKED, NOCKED)]:
                 self.assertLess(math.dist(self.at(nock, row), self.at(end, row)), 0.45, f"copy {n}, row {row}")
 
     def test_nothing_that_lives_snaps_round(self):
@@ -254,11 +295,19 @@ class Chariot(unittest.TestCase):
             hoof = foot["bones"][-1]
             soles = [c for c in self.corners(0, {hoof}) if self.at(c, 0)[2] < STONE + 0.6]
             self.assertGreater(len(soles), 3, f"bone {hoof} doesn't stand on the stone")
-            for name in ("strike", "idle"):
-                clip = self.listed["clips"][name]
-                for i in range(clip["count"]):
-                    off = max(math.dist(self.at(c, clip["first"] + i), self.at(c, 0)) for c in soles)
-                    self.assertLess(off, 0.05, f"{name} row {i}: hoof {hoof}")
+            clip = self.listed["clips"]["strike"]
+            # They widen their stance for the shot. Each foot must lift before it moves.
+            rows = range(clip["first"], clip["first"] + clip["count"])
+            low = min(soles, key=lambda c: self.at(c, 0)[2])
+            self.assertAlmostEqual(self.at(low, 0)[2], STONE, delta=0.1)
+            places = [self.at(low, r) for r in rows]
+            for a, b in zip(places, places[1:]):
+                if abs(a[1]-b[1]) > 0.05:
+                    self.assertGreater(max(a[2], b[2]), STONE + 0.05)
+            clip = self.listed["clips"]["idle"]
+            for i in range(clip["count"]):
+                off = max(math.dist(self.at(c, clip["first"] + i), self.at(c, 0)) for c in soles)
+                self.assertLess(off, 0.05, f"idle row {i}: hoof {hoof}")
             # Begin at lift-off so that the supporting part is continuous even across the loop boundary.
             count = march["count"]
             start, swing = round(foot["lift"] * count), round(foot["swing"] * count)

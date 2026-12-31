@@ -10,7 +10,7 @@ import { useLossesShown } from '../celebrate/LossesCard';
 import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { inspectionFrame } from './inspectionFrame';
-import { nearestWithRoom, visibleTilePoint } from '../celebrate/visibleTile';
+import { coverRails, firstWithRoom, visibleTilePoint } from '../celebrate/visibleTile';
 import { pieceRise } from './tableMarks';
 import { visibleTimeout } from './visibleTimeout';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -918,14 +918,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   frame.current = nextFrame;
 
   // The panels that can cover a tile: a tile the player is sent to must be left clear of them.
-  const hudObstacles = (canvas: HTMLCanvasElement, game: Element, inspecting = false) => {
+  const hudObstacles = (canvas: HTMLCanvasElement, game: Element) => {
     const r = canvas.getBoundingClientRect();
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // The seat bar is measured by its two groups: its own box is a tall column down the right, open map and all.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
-    // The transparent VP and turn dock wrappers span much more than their controls.
-    const rails = inspecting ? '.leader-ribbon, .sidebar-scroll, .hud-bottom-right' : '.vp, .seatbar > *';
-    return [...game.querySelectorAll(`.moment-lane, .report, ${rails}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
+    return [...game.querySelectorAll(`.moment-lane, .report, ${coverRails(!!cam.current.table)}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -935,7 +933,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const bannerRoom = (hex: Hex, zoom: number, room: number, slack = 10) => {
     const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, hex));
     if (!shown || !city) return null;
-    const banner = bannerReach(city, { ...frame.current, view: shown }, zoom);
+    const banner = bannerReach(city, { ...frame.current, view: shown, modeledCities: standing.current?.modeledCities }, zoom, { cam: cam.current, ...size.current });
     // The report slides in 10 px as it opens, and is measured before it settles.
     const reach = (px: number) => Math.max(room, px + slack);
     return { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
@@ -1056,7 +1054,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const index = tileIndex(at, view.width, view.height);
       const inspecting = selection.kind === 'city' && camera.zoom > MAX_ZOOM &&
         canvas.hasAttribute('data-inspection') && placed?.view === frame.current.view && !!placed?.modeledCities?.has(index);
-      const obstacles = hudObstacles(canvas, game, inspecting);
+      const obstacles = hudObstacles(canvas, game);
       const tile = visibleTilePoint(origin, HEX_SIZE * camera.zoom + 12, bounds, obstacles);
       const roomy = Math.max(100, HEX_SIZE * camera.zoom * 2.5);
       // A city: its banner and the tiles around it, or else its banner and its own tile.
@@ -1066,8 +1064,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       };
       // Once for the whole search: it asks the renderer for the ground many times.
       const rise = camera.table ? pieceRise(camera, r.width, r.height) : 0;
-      const visible = inspecting ? inspectionFrame(origin, HEX_SIZE * camera.zoom, bounds, obstacles) ?? tile
-        : camera.table ? nearestWithRoom(origin, roomy, HEX_SIZE * camera.zoom + 12, (room) => banner(room) ?? visibleTilePoint(origin, { left: room, right: room, bottom: room, top: Math.max(room, rise) }, bounds, obstacles)) ?? tile
+      const visible = inspecting ? inspectionFrame(origin, HEX_SIZE * camera.zoom, bounds, obstacles, bannerRoom(at, camera.zoom, 0, 0)) ?? tile
+        // On the table too, a place with less room round the tile beats one that leaves the city's banner under a panel.
+        : camera.table ? firstWithRoom(origin, roomy, HEX_SIZE * camera.zoom + 12, [banner, (room) => visibleTilePoint(origin, { left: room, right: room, bottom: room, top: Math.max(room, rise) }, bounds, obstacles)]) ?? tile
         : banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
       if (!visible) return;
       // An inspected town is framed anew on each look: less than half a pixel is no reason to move.
