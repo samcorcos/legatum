@@ -2351,8 +2351,7 @@ pub(crate) enum RazeForecast {
 
 /// TS `projectedPopulationForRaze` (`app/src/razeLosses.ts`) with fog-safe hidden-resource
 /// uncertainty detection: projects whether `city` survives this turn's raze tick, accounting for
-/// pre-city disbands/upgrades (freed spawn tiles, stockpiles with upgrade-target fallback,
-/// treasury, and lower live Settler count), queued city orders (`SetProduction`,
+/// pre-city upgrades (stockpiles with upgrade-target fallback, treasury), disbands (after combat), queued city orders (`SetProduction`,
 /// `SetProductionQueue`, `BuyItem`, `BuyTile`, `SetScienceConversion`), Phase 1 validated actions
 /// (`Tomb`, `RetireVeteran`, `ChooseFreeTechs` including `CodeOfLaws` claims and
 /// `FusionPower` waivers, `CallTheWild`), Phase 2 air rebases and aircraft upgrades (plus an
@@ -2412,7 +2411,6 @@ fn raze_forecast_internal(
     let mut units: Vec<(Option<UnitId>, PlayerId, Hex, bool)> = view
         .units
         .iter()
-        .filter(|u| !disbanded_units.contains(&u.id))
         .map(|u| (Some(u.id), u.owner, u.pos, u.military))
         .collect();
     let mut own_units: BTreeMap<UnitId, (Hex, UnitKind)> = view
@@ -2442,13 +2440,7 @@ fn raze_forecast_internal(
         .iter()
         .filter(|u| u.owner == view.me && u.kind == UnitKind::Settler)
         .count() as i32;
-    let mut live_settlers = view
-        .units
-        .iter()
-        .filter(|u| {
-            u.owner == view.me && u.kind == UnitKind::Settler && !disbanded_units.contains(&u.id)
-        })
-        .count() as i32;
+    let mut live_settlers = initial_live_settlers;
 
     let mut own_cities: Vec<&CityView> =
         view.cities.iter().filter(|c| c.owner == view.me).collect();
@@ -3265,6 +3257,14 @@ fn raze_forecast_internal(
             }
         }
     }
+
+    // A disbanding unit keeps its tile until combat is over (`units::leave_disbanded`).
+    units.retain(|&(id, ..)| id.is_none_or(|id| !disbanded_units.contains(&id)));
+    live_settlers -= view
+        .units
+        .iter()
+        .filter(|u| u.kind == UnitKind::Settler && disbanded_units.contains(&u.id))
+        .count() as i32;
 
     // Phase 6 production in CityId order up to `city.id` (mirrors `process_cities_recorded`,
     // `process_city_step`, and `produce` in `crates/core/src/rules/cities.rs`).

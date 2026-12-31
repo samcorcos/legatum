@@ -19,6 +19,8 @@ Active optimization stops when all of the following budgets pass on `origin/mast
 - **Dropped frames:** `p50 < 10%`.
 - **Native lobby AI turn:** `p95 <= 1 s`.
 
+**Better graphics may use this room.** A slower frame or a larger download that comes with a visual improvement is not a regression while every limit in Loop 5's [speed limits](3d-units.md#speed-limits) and every budget above, including title screen load and dropped frames, still holds. Record it. Raise an alarm when a limit is broken, or when cost rises with nothing to show for it.
+
 **Measurement and guardrail rules:**
 - Use interleaved before/after runs on identical idle-GPU hardware (never run concurrent Loop 5 renders or Loop 7 headless Chromium suites on the same host during timing windows).
 - Require gains exceeding ~5% measurement noise, and confirm player-facing wins in `analyse_games.py perf-report --by-build` (`>= 20` games per device group).

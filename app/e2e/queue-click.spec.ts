@@ -47,7 +47,7 @@ const same = (a: { x: number; y: number; width: number; height: number } | null,
   for (const k of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(a![k] - b![k]), `${what}: ${k}`).toBeLessThan(0.75);
 };
 
-/** The order badge sits in the icon column: it must not touch any text line of its card (it once overprinted "No upkeep"). */
+/** The order badge sits on the picture: it must not touch any text line of its card (it once overprinted "No upkeep"). */
 async function expectBadgeClear(card: Locator) {
   const badge = (await card.locator('.queue-badge').first().boundingBox())!;
   for (const text of await card.locator('.prod-effect, .prod-cost, .prod-turns, .prod-upkeep').all()) {
@@ -67,7 +67,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     expect(await cards.count()).toBeGreaterThanOrEqual(3);
     const [first, second, third] = [cards.nth(0), cards.nth(1), cards.nth(2)];
     const firstItem = (await first.getAttribute('data-item'))!, secondItem = (await second.getAttribute('data-item'))!;
-    await expect(panel.getByTestId('production-queue')).toContainText('add from the list below');
+    // An idle city draws no empty queue; the first click adds the build and the queue above the cards.
+    await expect(panel.getByTestId('production-queue')).toHaveCount(0);
     // Measure a settled panel: a picture or font that finishes loading after the first measurement shifts the cards on a
     // slower machine (the CI runner), which read as the click moving them.
     await panel.evaluate((el) => Promise.all([document.fonts.ready, ...[...el.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined))]).then(() => undefined));
