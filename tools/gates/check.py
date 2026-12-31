@@ -39,7 +39,8 @@ By changed path:
                                                combat, economy, diplomacy, fog, eras: DESIGN_IMPACT)
   art, or art-related code  legatum-art-reviewer  (art files, or the names/kinds/wiring that art depends on:
                                                ART_IMPACT)
-  how the map is drawn    legatum-art-reviewer  (crates/render/src/, except tests and the files in MAP_PLUMBING)
+  how the map is drawn    legatum-art-reviewer  (crates/render/src/, except tests and the files in MAP_PLUMBING; and
+                                               the 3D models in assets/tabletop/)
   public front door       legatum-docs-reviewer (README.md, docs/media/, the link-preview card: FRONT);
                           legatum-art-reviewer also when docs/media/, app/public/og.jpg, or README.md media refs change
 Exit 1 when a check fails, or (with --pr-comments) a required review is missing or failed.
@@ -107,8 +108,8 @@ ART_IMPACT = re.compile(r"^crates/core/src/(data|eras|units|buildings|factions?)
                         r"|^tools/release/app-dist\.sh$")
 # How the map looks and moves (#4533: caravans that shrank at town gates merged with no required look). Every file of
 # the renderer counts except those that only read files, queue work or draw off screen for tests. If in doubt, leave a
-# file out of MAP_PLUMBING.
-MAP_DRAWING = re.compile(r"^crates/render/src/")
+# file out of MAP_PLUMBING. The 3D models count too: their meshes, paint and poses are how units look and move (#4831).
+MAP_DRAWING = re.compile(r"^crates/render/src/|^assets/tabletop/(?!.*\.md$)")
 MAP_PLUMBING = re.compile(r"^crates/render/src/(files|headless|work|board/pack)\.rs$")
 
 

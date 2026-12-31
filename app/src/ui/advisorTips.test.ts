@@ -278,6 +278,35 @@ describe('situational tips', () => {
     expect(strategyTip(v, {})?.id).not.toBe(`tip:food:${city.id}`);
   });
 
+  it('goes by the real Food gain in a city that loses yields to corruption (#4755)', async () => {
+    const v = await game();
+    v.players.find((p) => p.id === v.me)!.faction = 'India';
+    const city = mine(v), detail = city.detail!;
+    const none = { food: 0, production: 0, gold: 0, science: 0 };
+    const gain = (food: number) => ({ total: { ...none, food }, won_back: none, after: detail.yields });
+    const granary = { ...detail.options.find((o) => itemKey(o.item) === 'b:Granary')!, gain: gain(0) };
+    const office = { ...granary, item: { kind: 'Building' as const, building: 'Market' as const }, gain: gain(8) };
+    const farm = { ...granary, gain: undefined, item: { kind: 'Improvement' as const, improvement: 'Farm' as const, tile: city.pos }, improvement: { gain: { ...none, food: 2 } } as never };
+    city.population = 2;
+    detail.producing = null;
+    detail.corruption = { distance: 15, lost: { ...none, food: 12 }, at_minimum: true, at_limit: true, shares_food: false };
+    detail.yields = { ...detail.yields, total: { ...detail.yields.total, food: 0 } };
+    detail.options = [granary, farm, office];
+    expect(strategyTip(v, {})).toMatchObject({ id: `tip:food:${city.id}`, steps: [{ instruction: `Click ${city.name}.` },
+      { instruction: 'Build Revenue Office.', target: { kind: 'control', name: 'build', value: 'b:Market' } }] });
+    // Once it is chosen there is nothing more to do.
+    expect(strategyTip(v, {}, false, null, [{ type: 'SetProduction', city: city.id, item: office.item }])?.id).not.toBe(`tip:food:${city.id}`);
+    // With nothing that helps, it names neither the Granary nor the Farm.
+    const advice = () => strategyTip(v, {})?.steps?.map((s) => s.instruction);
+    detail.options = [granary, farm];
+    v.research.known = v.research.known.filter((t) => t !== 'Currency');
+    expect(advice()).toEqual(['No building it can make now adds Food. Research Currency for a Revenue Office, which halves the corruption rate here.']);
+    v.research.known = [...v.research.known, 'Currency'];
+    expect(advice()).toEqual(['No building it can make now adds Food. If a road links it to your other cities, they can share Food with it.']);
+    detail.corruption.shares_food = true;
+    expect(advice()).toEqual(['No building it can make now adds Food.']);
+  });
+
   it('uses a pending build choice to detect both a new Food deficit and its recovery', async () => {
     const v = await game();
     const city = mine(v), detail = city.detail!;

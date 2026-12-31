@@ -411,7 +411,7 @@ fn a_city_taken_in_war_keeps_its_place_until_peace() {
     assert_eq!(v.replacements, [rest[0]]);
 
     // A no ends the prompt, not the choice.
-    apply_order(&mut s, ME, &Order::RunByHand { city: None });
+    apply_order(&mut s, ME, &Order::RunByHand { city: None }, &mut vec![]);
     let v = player_view(&s, ME).provinces;
     assert!(!v.offer && v.replacements == [rest[0]]);
     apply_order(
@@ -420,6 +420,7 @@ fn a_city_taken_in_war_keeps_its_place_until_peace() {
         &Order::RunByHand {
             city: Some(rest[0]),
         },
+        &mut vec![],
     );
     let own = &s.player(ME).provinces;
     assert!(own.hand_run.contains(&rest[0]) && own.of(rest[0]).is_none());
@@ -621,5 +622,91 @@ fn a_governor_counts_an_upgrades_own_gain_only() {
         let from_nothing = crate::governor::building_gain(&s, &plain, total(&plain), upper);
         let first = total(&city) - total(&plain);
         assert_eq!(first + gain, from_nothing, "{upper:?}");
+    }
+}
+
+fn industrial(s: &mut GameState) {
+    s.player_mut(ME).techs = TechId::ALL
+        .into_iter()
+        .filter(|t| crate::eras::era_of_tech(*t) < FREE_CHOICE_ERA)
+        .collect();
+}
+
+#[test]
+fn from_the_industrial_era_the_first_five_may_join_provinces_and_return() {
+    let (mut s, hand, rest) = empire(&[(5, 9), (40, 20)]);
+    let give = |c: CityId| Order::JoinProvince { city: c };
+    let take = |c: CityId| Order::RunByHand { city: Some(c) };
+    assert!(!player_view(&s, ME).provinces.free_choice);
+    assert_eq!(validate_orders(&s, ME, &[give(hand[0])]).len(), 1);
+
+    industrial(&mut s);
+    let v = player_view(&s, ME);
+    assert!(v.provinces.free_choice);
+    let near = s.cities[&hand[0]].pos;
+    assert!(matches!(joins(&v, near), Some(Joins::Province { .. })));
+    // The empire is full, and a province city is not the player's to give.
+    assert_eq!(validate_orders(&s, ME, &[take(rest[1])]).len(), 1);
+    assert_eq!(validate_orders(&s, ME, &[give(rest[0])]).len(), 1);
+
+    // A project would never end, so it stops for the governor. Other work goes on.
+    let gold = ProductionItem::Project {
+        project: IndustryProject::Gold,
+    };
+    s.cities.get_mut(&hand[0]).unwrap().producing = Some(gold);
+    s.cities.get_mut(&hand[1]).unwrap().producing = Some(LIBRARY);
+    let (s, _) = play(&s, vec![give(hand[0]), give(hand[1])]);
+    let own = &s.player(ME).provinces;
+    assert_eq!(own.hand_run, hand[2..]);
+    assert_eq!(own.of(hand[0]).map(|p| p.id), own.of(rest[0]).map(|p| p.id));
+    assert!(s.cities[&hand[0]].governor_pick.is_some());
+    let kept = &s.cities[&hand[1]];
+    assert!(kept.producing == Some(LIBRARY) || kept.buildings.contains(&BuildingKind::Library));
+    // Nothing is offered and nothing drifts back.
+    assert!(!own.offer);
+    let (s, _) = play(&s, vec![]);
+    assert_eq!(s.player(ME).provinces.hand_run, hand[2..]);
+
+    // Any province city may take a free place, bordering or not.
+    let (s, _) = play(&s, vec![take(rest[1]), take(hand[0])]);
+    assert_eq!(s.player(ME).provinces.hand_run.len(), HAND_RUN_CITIES);
+    assert_eq!(validate_orders(&s, ME, &[take(hand[1])]).len(), 1);
+}
+
+#[test]
+fn every_city_may_be_given_away_and_one_taken_back() {
+    let mut s = world(Faction::Rome);
+    let hand: Vec<CityId> = (0..3)
+        .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3), 4))
+        .collect();
+    reconcile(&mut s, &mut vec![]);
+    industrial(&mut s);
+    // With no province yet, the preview still names the one it would start.
+    let v = player_view(&s, ME);
+    let at = s.cities[&hand[0]].pos;
+    assert!(matches!(joins(&v, at), Some(Joins::NewProvince { .. })));
+    let give = hand.iter().map(|c| Order::JoinProvince { city: *c });
+    let (s, _) = play(&s, give.collect());
+    let own = &s.player(ME).provinces;
+    assert!(own.hand_run.is_empty() && own.provinces.len() == 1);
+    let back = Order::RunByHand {
+        city: Some(hand[1]),
+    };
+    let (s, _) = play(&s, vec![back]);
+    assert_eq!(s.player(ME).provinces.hand_run, [hand[1]]);
+}
+
+#[test]
+fn a_loss_is_offered_a_replacement_only_while_the_player_runs_all_five() {
+    for given in [false, true] {
+        let (mut s, hand, _) = empire(&[(3, 6)]);
+        industrial(&mut s);
+        if given {
+            let city = hand[4];
+            apply_order(&mut s, ME, &Order::JoinProvince { city }, &mut vec![]);
+        }
+        s.cities.remove(&hand[3]);
+        reconcile(&mut s, &mut vec![]);
+        assert_eq!(s.player(ME).provinces.offer, !given);
     }
 }

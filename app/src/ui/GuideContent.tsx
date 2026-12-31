@@ -4,9 +4,10 @@ import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
 import { HistoryArticle, WonderHistory } from './WonderHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
+import { TECHNOLOGY_HISTORY, techInGame } from '../technologyHistory';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
 import { COALITION_LEAD } from '../rivalWin';
-import { ageName, uniquePieceBare, artilleryRule, siegeRule, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, RULES, techName, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_EDUCATION, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, RECURSIVE_AI_PERCENT, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES, resourceRevealedBy } from '../data';
+import { treeTechs, ageName, uniquePieceBare, artilleryRule, siegeRule, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, RULES, techName, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_EDUCATION, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, RECURSIVE_AI_PERCENT, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES, resourceRevealedBy } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { OUTCOME_TURNS } from '../offerStatus';
 import { comparedItems, comparisonSentence, pieceComparison } from '../pieceCompare';
@@ -118,6 +119,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
   });
   const faction = useGame((s) => { const view = s.views?.[s.seat]; return view?.players?.find((p) => p.id === view.me)?.faction; });
   const known = useGame((s) => s.views?.[s.seat]?.research?.known);
+  const unlocks = useGame((s) => s.views?.[s.seat]?.research?.unlocks);
   const alliance = allianceTerms();
   // A touch screen reads Tap, and a key in brackets after an action is left out (it has no keyboard).
   const touch = useCoarsePointer();
@@ -302,6 +304,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p><b>Imposed Peace.</b> Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can&rsquo;t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Nobody can impose Peace while either side is holding its victory target.</p>
       <p id="guide-provinces"><b>Provinces (Beta).</b> You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge.</p>
       <p>You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you lose a city you run, you may choose a neighbouring province city to run in its place.</p>
+      <p>From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five.</p>
       <h3>Improvements: resources and terrain</h3>
       <GuideArtRow label="The improvements and their upgrades" pieces={IMPROVEMENT_PIECES} />
       <p>There are no Builders. A city builds an <b>improvement</b> as a production item, aimed at one tile it owns and works (within {WORK_RADIUS} tiles), such as “Mine, Iron · 2 tiles NE”. Wheat takes a {IMPROVEMENT_INFO.Farm.name}, Cattle a {IMPROVEMENT_INFO.Pasture.name}, Stone a {IMPROVEMENT_INFO.Quarry.name}, and Fish takes {IMPROVEMENT_INFO.FishingBoats.name}. Copper, Iron and Coal take a {IMPROVEMENT_INFO.Mine.name}, Niter a {IMPROVEMENT_INFO.SaltpetreWorks.name}, Oil an {IMPROVEMENT_INFO.OilWell.name} and Silicon a {IMPROVEMENT_INFO.QuartzMine.name}. Silicon deposits are scarce. Your unimproved resources show faded, with a dashed ring (dormant). Improvements cost {IMPROVEMENT_INFO.Farm.cost} to {IMPROVEMENT_INFO.Mine.cost} Production and can be bought like any item. Egypt pays in Food, and has no Production, so it is not offered Quarries or Lumber Mills, or Mines on bare Hills. Mines on Copper, Iron and Coal are still offered.</p>
@@ -517,9 +520,12 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </div>
     </>;
     case 'history': return <>
-      <p>What the resources and goods in the game were in real history, and what each one does here.</p>
+      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, earliest eras first.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
         <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
+      </HistoryArticle>)}
+      {treeTechs(industry).filter((tech) => TECHNOLOGY_HISTORY[tech]).map((tech) => <HistoryArticle key={tech} article={TECHNOLOGY_HISTORY[tech]!}>
+        <p><b>In the game.</b> {techInGame(tech, faction, industry, unlocks)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>

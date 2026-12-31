@@ -819,6 +819,10 @@ pub struct ProductionOption {
     pub buy_quote: Option<economy::BuyQuote>,
     /// Income with this item's automatic tile priorities, at the current population.
     pub yields: CityYields,
+    /// What this building changes in a city that loses yields to corruption. Full views only; None
+    /// for other items and everywhere else, where the listed yields stand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain: Option<economy::BuildingGain>,
     /// Turns at this item's production rate, including transferable stored progress and purchases of
     /// this item. Assumes sufficient population and space to spawn a completed unit.
     /// -1 during resistance or when more production is needed and none accumulates.
@@ -951,6 +955,10 @@ pub struct CityDetail {
     pub yields: CityYields,
     #[serde(default)]
     pub idle_yields: Option<CityYields>,
+    /// What corruption takes from this Indian city. Full views only; None close to the
+    /// capital, where it takes nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corruption: Option<economy::CityCorruption>,
     pub food_stored: i32,
     pub growth_threshold: i32,
     #[serde(default)]
@@ -3149,6 +3157,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         raze_blocker: None,
         yields: economy::CityYields::empty(),
         idle_yields: None,
+        corruption: None,
         food_stored: c.food_stored,
         growth_threshold: data::growth_threshold(c.population),
         growth_breakdown: Breakdown::default(),
@@ -4622,7 +4631,6 @@ fn city_detail(
     let full = detail == ViewDetail::Full;
     let mut cached = cache.take(state, c);
     let base = cached.base(state, c, full);
-    cache.put(c.id, cached);
     // In decision views (`!full`), `city_yields_for_item` has no per-item label strings and
     // depends on `item` only through: None, Project variant (4), or non-Project auto_focus (3).
     // Only `CityDetail::yields.worked` is read by AI; cached preview slots omit `worked` when
@@ -4645,6 +4653,15 @@ fn city_detail(
     };
     let mut yields =
         economy::city_yields_for_item_with_export(state, c, c.producing, &base, full, corridor_out);
+    let pays = c.resistance == 0 && !crate::limited_wars::is_occupied(state, c);
+    let corrupt = (full && pays)
+        .then(|| {
+            let inputs = || (cached.wonders(state), cached.squatted().to_vec());
+            let shares = road_food.shares;
+            economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, shares)
+        })
+        .flatten();
+    cache.put(c.id, cached);
     let apply_food = |y: &mut economy::CityYields, item: Option<ProductionItem>| {
         // A switch away from Grow must not turn imports into build progress.
         if item.is_some_and(|i| {
@@ -4883,6 +4900,12 @@ fn city_detail(
                 turns_needed(cost - stored, rate).unwrap_or(-1)
             },
             yields: preview,
+            gain: match item {
+                ProductionItem::Building { building } => {
+                    corrupt.as_ref().map(|city| city.building(building))
+                }
+                _ => None,
+            },
             supply_need,
             supply_needs,
             no_room: !buy_cache.has_spawn_room(state, c, item),
@@ -5060,6 +5083,7 @@ fn city_detail(
             .then(|| crate::rules::cities::raze_blocker(state, c.owner, c.id))
             .flatten(),
         idle_yields,
+        corruption: corrupt.map(|city| city.corruption),
         food_stored: c.food_stored,
         growth_threshold,
         growth_breakdown,
