@@ -41,14 +41,13 @@ export interface FactionSheet {
   /** An early design, tagged on the tile and sheet: not yet through a playtest, or with no faction goal yet (none now). */
   early?: true;
   /**
-   * Who may play it as a human seat once paid factions are switched on (`purchases.ts`): `starter` is free to
-   * everyone; `paid` is sold separately or in a bundle. AI seats may always use every faction. Required, so a new
-   * faction has to choose (issue #1589).
+   * Who may play it as a human seat (`access.ts`): `starter` is open to everyone; `account` needs a free account.
+   * AI seats may always use every faction. Required, so a new faction has to choose.
    */
-  tier: 'starter' | 'paid';
+  tier: 'starter' | 'account';
   /**
    * Marked Beta on the picker tile and sheet. Random skips beta factions for every seat.
-   * Manual picks require host ownership for human seats. AI seats can always use them.
+   * Manual picks follow `tier` for human seats. AI seats can always use them.
    */
   beta?: true;
   /** 2-3 sentence lore paragraph in the existing voice. */
@@ -109,7 +108,7 @@ export function sheetCards(faction: Faction): SheetCard[] {
 
 export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Egypt: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'The river builds everything',
     lore: 'The Nile flood fed the builders of Egypt. In play, each city chooses between building with its Food and growing with it.',
     ratings: { aggression: 2, economy: 5, complexity: 5 },
@@ -122,7 +121,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Strike while it grows or builds the Royal Tomb, take its Food-rich sites, and fight its Chariot Archers in Forest or Hills.',
   },
   Rome: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Veterans found cities',
     lore: 'Roman veterans received land after military service. In play, each new city costs a seasoned soldier, leaving fewer defenders in the field.',
     ratings: { aggression: 5, economy: 2, complexity: 5 },
@@ -136,7 +135,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Wound a founder before the city appears, claim the site first, or attack the army left behind.',
   },
   Inca: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Moneyless labour economy',
     beta: true,
     lore: 'Tawantinsuyu ran without coinage: subjects paid mit\'a labour tax, stone roads linked the Andes, and state granaries fed the empire.',
@@ -189,7 +188,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Capture the city with the Imperial Diwan to deny India the point for its mission.',
   },
   Byzantium: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Buys its empire',
     lore: 'The eastern Roman Empire held Constantinople for a thousand years. It took the Armenian kingdoms of Vaspurakan in 1021 and Ani in 1045 when their kings ceded them for estates and titles.',
     ratings: { aggression: 2, economy: 3, complexity: 4 },
@@ -215,7 +214,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Attack early, before their Production builds up.',
   },
   Celts: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Communities of the land',
     lore: 'Celtic-speaking peoples formed many communities across Europe, not one state. In play, warbands raid and burn rather than hold what they take.',
     ratings: { aggression: 4, economy: 3, complexity: 5 },
@@ -227,7 +226,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Garrison your cities and build Walls: a sacked city is gone, but a held one costs the Celts their army.',
   },
   Mongols: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Riders of the steppe',
     lore: 'Mongol horse archers shot at full gallop; the yam relay network linked an empire.',
     ratings: { aggression: 4, economy: 2, complexity: 3 },
@@ -267,7 +266,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Capture an Athenian city for a free technology Athens knows.',
   },
   Russia: {
-    tier: 'paid',
+    tier: 'account',
     beta: true,
     identity: 'Endless land, endless levies',
     lore: 'Across vast steppe and forest, Russia raised massive conscript armies from its populous heartland and burned the countryside before invaders.',

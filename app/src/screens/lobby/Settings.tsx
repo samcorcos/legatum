@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { offeredLevels, PROVINCES_DESCRIPTION, setColonies, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
+import { useAccess } from '../../access';
+import { AccountDialog } from '../../ui/AccountDialog';
+import { Icon } from '../../ui/bits';
 
 const campaignCopy = <span className="lobby-mode-copy">
   <span className="seg-label"><b>Campaigns</b><span className="seg-tag">Beta</span></span>
@@ -18,7 +21,7 @@ function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string; tag?: string; sub?: string; tip?: string; description?: string; disabled?: boolean }[];
+  options: { id: T; label: string; tag?: string; sub?: string; tip?: string; description?: string; disabled?: boolean; locked?: boolean }[];
   onChange?: (v: T) => void;
 }) {
   return (
@@ -39,7 +42,7 @@ function Segmented<T extends string>({
               {o.label}
               {o.tag && <span className="seg-tag" data-testid={`seg-tag-${o.id.toLowerCase()}`}>{o.tag}</span>}
             </span>
-            {o.sub && <span className="seg-sub">{o.sub}</span>}
+            {o.sub && <span className="seg-sub">{o.locked && <Icon name="mark-lock" size={10} className="ui-mark" />}{o.sub}</span>}
             {o.description && <span className="seg-description">{o.description}</span>}
             {o.tip && <span className="touch-only seg-description">{o.tip}</span>}
           </button>
@@ -51,6 +54,9 @@ function Segmented<T extends string>({
 
 /** Game settings. Without `onChange` it's read-only. */
 export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lobby) => void }) {
+  const access = useAccess();
+  const [signingUp, setSigningUp] = useState(false);
+  const largeLocked = !!onChange && !access.bigGames;
   const speechSupported = speechRecognitionSupported();
   const seedOk = /^\d{1,20}$/.test(lobby.seed);
   // Advanced opens itself when a seed the player typed needs fixing, and never closes itself:
@@ -58,8 +64,9 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const seedNeedsFix = !!onChange && !seedOk;
   useEffect(() => { if (seedNeedsFix) setAdvancedOpen(true); }, [seedNeedsFix]);
-  const sizes: { id: MapSizeId | 'Custom'; label: string; sub?: string }[] = (Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => {
+  const sizes: { id: MapSizeId | 'Custom'; label: string; sub?: string; locked?: boolean }[] = (Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => {
     const s = MAP_SIZES[id];
+    if (id === 'Large' && largeLocked) return { id, label: id, sub: 'Free account', locked: true };
     return { id, label: id, sub: `${s.width}×${s.height} · ${s.min === s.max ? s.min : `${s.min}-${s.max}`} empires` };
   });
   if (typeof lobby.mapSize !== 'string') sizes.push({ id: 'Custom', label: mapSizeLabel(lobby.mapSize) });
@@ -80,7 +87,11 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <h3>Game settings</h3>
       </div>
       <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
-        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />
+        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => {
+          if (mapSize === 'Large' && largeLocked) setSigningUp(true);
+          else if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize));
+        })} />
+      {signingUp && <AccountDialog onClose={() => setSigningUp(false)} onSignedIn={() => { setSigningUp(false); onChange?.(setMapSize(lobby, 'Large')); }} />}
       {lobby.mode === 'host' && <div className="lobby-field">
         <label className="lbl" htmlFor="turn-timer">Turn timer</label>
         <select className="lobby-select" id="turn-timer" value={lobby.turnTimerSeconds ?? 0} disabled={!onChange}

@@ -1,5 +1,6 @@
 // The online staging room, as specified in plans/game-protocol.md.
 import { FACTIONS } from './data';
+import { currentAccess, humanFactions, type Access } from './access';
 import type { AiDifficulty, Faction } from './types';
 import { MAP_SIZES, levelFields, levelOf, mapDimensions, type AiLevel, type Lobby, type MapSizeId, type Slot } from './lobby';
 import { apiFetch, joinCodeToSend, rememberSeat, rememberedSeatFor, socketRoom, defaultWsUrl, defaultSocketFactory, serverBase, type ServerStatus, type SocketFactory, type SocketLike } from './remote';
@@ -47,6 +48,8 @@ export interface StagingConfig {
   provinces?: boolean;
   campaigns?: boolean;
   colonies?: boolean;
+  /** The factions human seats are limited to while the host has no account; omitted when every faction is open. */
+  human_factions?: Faction[];
   seats: StagingSeat[];
 }
 
@@ -107,6 +110,7 @@ export function isValidStagingSnapshot(st: unknown): st is StagingState {
   if (typeof cfg.width !== 'number' || !Number.isFinite(cfg.width) || cfg.width <= 0) return false;
   if (typeof cfg.height !== 'number' || !Number.isFinite(cfg.height) || cfg.height <= 0) return false;
   if (cfg.turn_timer_seconds !== undefined && (typeof cfg.turn_timer_seconds !== 'number' || !Number.isFinite(cfg.turn_timer_seconds))) return false;
+  if (cfg.human_factions !== undefined && !(Array.isArray(cfg.human_factions) && cfg.human_factions.every((f) => typeof f === 'string' && VALID_FACTIONS.has(f)))) return false;
   if (!Array.isArray(cfg.seats) || cfg.seats.length < 2 || (cfg.seats[0] as Record<string, unknown> | undefined)?.kind !== 'host') return false;
   if (!cfg.seats.every(isValidSeat)) return false;
   if (!Array.isArray(snap.occupants) || !snap.occupants.every(isValidOccupant)) return false;
@@ -136,7 +140,8 @@ export type StagingServerMsg =
 
 const KIND: Record<string, StagingSeatKind> = { you: 'host', human: 'open', ai: 'ai', closed: 'closed' };
 
-export function configFromLobby(l: Lobby): StagingConfig {
+export function configFromLobby(l: Lobby, access: Access = currentAccess()): StagingConfig {
+  const human_factions = humanFactions(access);
   const size = mapDimensions(l.mapSize);
   return {
     seed: l.seed,
@@ -150,6 +155,7 @@ export function configFromLobby(l: Lobby): StagingConfig {
     ...(l.provinces ? { provinces: true } : {}),
     ...(l.campaigns ? { campaigns: true } : {}),
     ...(l.colonies ? { colonies: true } : {}),
+    ...(human_factions ? { human_factions } : {}),
     seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}) })),
   };
 }
@@ -229,7 +235,7 @@ export function settingsAcknowledged(config: StagingConfig, acknowledged: Stagin
   // turn keeps it until the host's next edit rather than blocking Start.
   const canon = (c: Omit<StagingConfig, 'seed'> | undefined) => c && JSON.stringify({
     ...(c.campaigns ? { campaigns: true } : {}),
-    width: c.width, height: c.height, turn_timer_seconds: c.turn_timer_seconds ?? 0, barbarians: c.barbarians !== false, ai_alliances: c.ai_alliances === true, provinces: c.provinces === true, colonies: c.colonies === true, seats: c.seats,
+    width: c.width, height: c.height, turn_timer_seconds: c.turn_timer_seconds ?? 0, barbarians: c.barbarians !== false, ai_alliances: c.ai_alliances === true, provinces: c.provinces === true, colonies: c.colonies === true, human_factions: c.human_factions ?? [], seats: c.seats,
   });
   const { seed, ...settings } = config;
   return config === acknowledged && !!host?.connected &&

@@ -1,6 +1,8 @@
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useGame } from '../../store';
 import { factionColor } from '../../theme';
+import { STARTER_EMPIRES, empireCap, useAccess, type Access } from '../../access';
+import { AccountDialog } from '../../ui/AccountDialog';
 import { FactionPicker } from '../../ui/FactionPicker';
 import { OpenSeatButton, RemoveSeatButton } from '../../ui/HostSeatButtons';
 import { Icon } from '../../ui/bits';
@@ -37,7 +39,10 @@ export function SeatsTable({
   onChange?: (l: Lobby) => void;
   room?: RoomView;
 }) {
-  const colored = slotColorFactions(lobby);
+  const access = useAccess();
+  const [signingUp, setSigningUp] = useState(false);
+  const full = activeCount(lobby) >= empireCap(access);
+  const colored = slotColorFactions(lobby, access);
   // Single Player: only your own seat has a name, so it sits beside "You" and the faction gets the width.
   const compact = lobby.mode === 'solo';
   return (
@@ -63,6 +68,7 @@ export function SeatsTable({
             index={i}
             slot={shown.slots[i] ?? s}
             mode={lobby.mode}
+            access={access}
             color={colored[i] == null ? '#3a3f47' : factionColor(colored[i]!)}
             canRemove={!!onChange && i > 0 && lobby.slots.length > 2}
             onChange={onChange ? (patch) => onChange(setSlot(lobby, i, patch)) : undefined}
@@ -73,10 +79,17 @@ export function SeatsTable({
         ))}
       </div>
       {onChange && lobby.slots.length < MAX_PLAYERS && (
-        <button className="btn add-seat" onClick={() => onChange(addSlot(lobby))}>
-          + Add an AI empire
-        </button>
+        full ? (
+          <button className="btn add-seat" onClick={() => setSigningUp(true)}>
+            <Icon name="mark-lock" size={12} className="ui-mark" /> Add empire {STARTER_EMPIRES + 1} with a free account
+          </button>
+        ) : (
+          <button className="btn add-seat" onClick={() => onChange(addSlot(lobby))}>
+            + Add an AI empire
+          </button>
+        )
       )}
+      {signingUp && <AccountDialog onClose={() => setSigningUp(false)} onSignedIn={() => { setSigningUp(false); onChange?.(addSlot(lobby)); }} />}
     </section>
   );
 }
@@ -111,6 +124,7 @@ function SeatRow({
   index,
   slot,
   mode,
+  access,
   color,
   canRemove,
   onChange,
@@ -121,6 +135,7 @@ function SeatRow({
   index: number;
   slot: Slot;
   mode: LobbyMode;
+  access: Access;
   color: string;
   canRemove: boolean;
   onChange?: (patch: Partial<Slot>) => void;
@@ -195,7 +210,9 @@ function SeatRow({
       <span>
         {/* Every player picks their faction in their own seat's row; everyone else sees it there. */}
         {!closed && (mine && room?.onMyFaction ? (
-          <FactionPicker value={slot.faction} label="Your faction" own onChange={room.onMyFaction} locked={lockedFor(slot)} />
+          <FactionPicker value={slot.faction} label="Your faction" own onChange={room.onMyFaction}
+            // The host's account covers the room: only a room that lists its factions limits its guests.
+            locked={room.state.config.human_factions ? lockedFor(slot, access) : undefined} />
         ) : (
           // Online players pick their own faction; the greyed-out picker says so on hover or tap.
           <Tip content={!readOnly && networkSeat && slot.kind === 'human' ? 'Each online player picks their own faction.' : null}>
@@ -203,7 +220,8 @@ function SeatRow({
               value={slot.faction}
               label={`Seat ${index + 1} faction`}
               own={slot.kind === 'you'}
-              locked={lockedFor(slot)}
+              // Only your own seat: another player's faction is theirs to choose.
+              locked={!readOnly && slot.kind === 'you' ? lockedFor(slot, access) : undefined}
               disabled={readOnly || (networkSeat && slot.kind === 'human')}
               onChange={(faction) => onChange?.({ faction })}
             />

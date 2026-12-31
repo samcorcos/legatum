@@ -39,12 +39,17 @@ function SyncedGames({ children }: { children: React.ReactNode }) {
 export function AccountDialog({
   onClose,
   onHostSave,
+  onSignedIn,
 }: {
   onClose: () => void;
+  /** Opened to sign up for something: runs once signed in, in place of the account page. The opener puts this away. */
+  onSignedIn?: () => void;
   onHostSave?: (save: SaveFile) => void;
 }) {
   const flow = useAccountFlow({ onClose, onHostSave });
   const { session, cloudSaves, loadingSaves, phase, canClose, email, setEmail, code, setCode, importable } = flow;
+  const signedIn = session !== null;
+  useEffect(() => { if (signedIn) onSignedIn?.(); }, [signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const titleId = useId();
   const deleteButton = useRef<HTMLButtonElement>(null);
   const back = () => { if (canClose) onClose(); };
@@ -102,10 +107,11 @@ export function AccountDialog({
     >
       {isSignedOutPhase || !session ? (
         <>
-          <h2 id={titleId}>Sign in</h2>
+          <h2 id={titleId}>{onSignedIn ? 'Create a free account' : 'Sign in or create an account'}</h2>
           {phase.kind === 'signedOutEmail' || phase.kind === 'sendingCode' ? (
             <form onSubmit={(e) => void sendCode(e)}>
-              <p>Continue your games on another device. We&apos;ll email you a 6&#8209;digit code, so you don&apos;t need a password.</p>
+              <p>A free account lets you play every faction, use Large maps, start games with up to 8 empires, and continue your games on another device.</p>
+              <p>We&apos;ll email you a 6&#8209;digit code, so you don&apos;t need a password.{onSignedIn && ' If you already have an account, the code signs you in.'}</p>
               <div className="account-field">
                 <label htmlFor="account-email-input">Email address</label>
                 <input
@@ -131,7 +137,7 @@ export function AccountDialog({
                 </button>
               </div>
               <p className="account-save-sub" style={{ marginTop: 10 }}>
-                Your email is only used for sign-in and synced games.{' '}
+                We use your email to sign you in, and may email you about Legatum.{' '}
                 <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy</a>
               </p>
             </form>

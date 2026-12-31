@@ -8,6 +8,7 @@ import { hostNextGameWithFeedback } from './net/hosting';
 import { rememberedSeat, rememberSeat, type ServerStatus } from './remote';
 import { buildSetup, newLobby, problems, rememberDifficulty, levelOf, setSlot, trimSeatName, type Lobby, type LobbyMode } from './lobby';
 import { closeStaging, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, stagingEnabled, startStaging, settingsAcknowledged, StagingSettingsWriter, type StagingConfig, type StagingState } from './staging';
+import { useAccess, type Access } from './access';
 import { randomSeed } from './screens/lobby/randomSeed';
 
 export { isValidStagingSnapshot };
@@ -161,6 +162,7 @@ export function useLobbyFlow() {
   const set = useGame((s) => s.set);
   const busy = useGame((s) => s.busy);
   const error = useGame((s) => s.error);
+  const access = useAccess();
   const [replacing, setReplacing] = useState<Replacing | null>(null);
   const checking = useRef(false);
   const [draft, setDraft] = useState<LobbyDraftState>(() => {
@@ -185,7 +187,11 @@ export function useLobbyFlow() {
       : undefined;
   const room = mode === 'host' && (draft.kind === 'restoring' || draft.kind === 'holding' || draft.kind === 'closing' || !!restoringRoomId || stagingEnabled(status));
   const lobby = draft.kind === 'restoring' || draft.kind === 'holding' ? null : draft.lobby;
-  const writeSettings = draft.kind === 'editing' || draft.kind === 'starting' ? draft.writeSettings : false;
+  // Signing in or out changes which factions the room opens to guests, so a restored room is saved again for it too.
+  const accessMoved = draft.kind === 'editing' && isValidStagingSnapshot(rawStaging) &&
+    rawStaging.room_id === draft.restoredRoomId &&
+    JSON.stringify(rawStaging.config.human_factions) !== JSON.stringify(configFromLobby(draft.lobby, access).human_factions);
+  const writeSettings = draft.kind === 'editing' || draft.kind === 'starting' ? draft.writeSettings || accessMoved : false;
 
   const setLobby = (next: Lobby) => {
     if (draft.kind !== 'editing') return;
@@ -200,7 +206,7 @@ export function useLobbyFlow() {
       restoredRoomId: draft.restoredRoomId,
     });
   };
-  const { staging, synced, stop } = useStagingHost(room, lobby, writeSettings);
+  const { staging, synced, stop } = useStagingHost(room, lobby, access, writeSettings);
   const reclaimedRoom = useRef<string | null>(null);
   useEffect(() => {
     if (draft.kind !== 'restoring' && draft.kind !== 'holding') return;
@@ -298,14 +304,14 @@ export function useLobbyFlow() {
 
   // What everyone sees: network players' own names and factions in their seats.
   const shown = lobby && staging ? withOccupants(lobby, staging) : lobby;
-  const blockers = lobby ? problems(lobby) : [];
+  const blockers = lobby ? problems(lobby, access) : [];
   if (phase.kind === 'opening') blockers.push('Opening the game room…');
   else if (phase.kind === 'syncing') blockers.push('Saving the latest settings…');
   else if (phase.kind === 'ready' && staging && !everyoneReady(staging)) blockers.push('Waiting for every online seat to be taken and Ready.');
 
   const buildOrReport = (l: Lobby) => {
     try {
-      return buildSetup(l);
+      return buildSetup(l, access);
     } catch (e) {
       console.error('Failed to build game setup:', e);
       set({ busy: null, error: 'The game could not start. Try again.' });
@@ -361,10 +367,10 @@ export function useLobbyFlow() {
 }
 
 /** Host side of the staging room: open it, keep its settings in sync, and sit in the host seat. */
-function useStagingHost(room: boolean, lobby: Lobby | null, writeSettings: boolean) {
+function useStagingHost(room: boolean, lobby: Lobby | null, access: Access, writeSettings: boolean) {
   const staging = useGame((s) => s.staging);
   const mySeat = useGame((s) => s.stagingSeat);
-  const config = useMemo(() => lobby ? configFromLobby(lobby) : null, [lobby]);
+  const config = useMemo(() => lobby ? configFromLobby(lobby, access) : null, [lobby, access]);
   const [acknowledged, setAcknowledged] = useState<StagingConfig | null>(null);
   const writer = useRef<StagingSettingsWriter | null>(null);
   useEffect(() => {

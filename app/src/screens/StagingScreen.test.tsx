@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newLobby, setSlot } from '../lobby';
+import { EVERYTHING, STARTERS_ONLY } from '../access';
+import { setAccountsUrlForTest } from '../platform/accounts';
 import { rememberedSeat } from '../remote';
 import { configFromLobby, type StagingState } from '../staging';
 import { useGame } from '../store';
@@ -374,4 +376,28 @@ it('Back while disconnected preserves the saved seat so the player can rejoin', 
   expect(sock.sent.some((m) => m.type === 'staging_leave')).toBe(false);
   expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'seat-secret' });
   expect(useGame.getState().screen).toBe('title');
+});
+
+it('limits a guest without an account to the starters only when the host has none either', () => {
+  setAccountsUrlForTest('https://accounts.example');
+  try {
+    const show = (hostSignedIn: boolean) => {
+      const room = makeRoom(true);
+      const { human_factions } = configFromLobby(newLobby('host', '7'), hostSignedIn ? EVERYTHING : STARTERS_ONLY);
+      room.config = { ...room.config, human_factions };
+      room.config.seats[1]!.kind = 'open';
+      useGame.setState({
+        screen: 'staging', staging: room, stagingSeat: 1, stagingConnected: true, stagingLeaving: false,
+        net: { status: { mode: 'server', has_game: false, turn: 0, seats: [], is_local: false, staging: room }, mySeat: null, seats: [], conn: 'closed' },
+      });
+      act(() => root.render(<StagingScreen />));
+    };
+    const locks = () => host.querySelectorAll('.seat-row.mine .fs-tile-lock').length;
+    show(false);
+    expect(locks()).toBe(7);
+    show(true);
+    expect(locks()).toBe(0);
+  } finally {
+    setAccountsUrlForTest(null);
+  }
 });

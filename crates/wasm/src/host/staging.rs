@@ -100,6 +100,10 @@ pub struct StagingConfig {
     pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
+    /// The factions a human seat's Random draws from: the starters while the host plays without an
+    /// account. Empty (and omitted) means every faction. Guests' browsers read it to lock their picker.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub human_factions: Vec<Faction>,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -155,6 +159,10 @@ pub struct StagingSettings {
     pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
+    /// The factions a human seat's Random draws from: the starters while the host plays without an
+    /// account. Empty (and omitted) means every faction. Guests' browsers read it to lock their picker.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub human_factions: Vec<Faction>,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -326,6 +334,7 @@ impl Room {
                 provinces: self.config.provinces,
                 campaigns: self.config.campaigns,
                 colonies: self.config.colonies,
+                human_factions: self.config.human_factions.clone(),
                 seats: self.config.seats.clone(),
             },
             seed: host.then(|| self.config.seed.clone()),
@@ -592,12 +601,22 @@ impl Room {
         };
         let used: Vec<Faction> = self.player_slots().into_iter().filter_map(chosen).collect();
         // The lobby's own draw (`lobby::resolve_factions`), so the seat colours the host saw hold
-        // (the paid lock, off by default, is not applied here).
-        // A room has at most eight seats, so the pool never runs out.
+        // (`human_factions` is its `owned`). A room has at most eight seats, so the pool never runs out. A room limited to
+        // the six starters has at most six; one with more falls back to every faction.
         let mut pool: Vec<Faction> = Faction::ALL
             .into_iter()
             .filter(|f| !BETA.contains(f) && !used.contains(f))
             .collect();
+        let limit = &self.config.human_factions;
+        let mut draw = |i: usize, human: bool| {
+            let mut open: Vec<usize> = (0..pool.len())
+                .filter(|&at| !human || limit.is_empty() || limit.contains(&pool[at]))
+                .collect();
+            if open.is_empty() {
+                open = (0..pool.len()).collect();
+            }
+            pool.remove(open[faction_choice_index(seed, i, open.len())])
+        };
         let players = self
             .player_slots()
             .into_iter()
@@ -613,8 +632,7 @@ impl Room {
                 };
                 PlayerSetup {
                     name: o.map_or_else(|| name(&s.name), |o| o.name.clone()),
-                    faction: chosen(i)
-                        .unwrap_or_else(|| pool.remove(faction_choice_index(seed, i, pool.len()))),
+                    faction: chosen(i).unwrap_or_else(|| draw(i, s.kind.human())),
                     team: TeamId(team as u8),
                     is_human: s.kind.human(),
                     difficulty: s.difficulty,
@@ -689,6 +707,7 @@ mod faction_tests {
                 provinces: false,
                 campaigns: false,
                 colonies: false,
+                human_factions: vec![],
                 seats,
             },
         );
@@ -744,6 +763,66 @@ mod faction_tests {
         }
         assert_eq!(seen.len(), Faction::ALL.len() - 2, "{seen:?}");
         assert!(!seen.contains(&Faction::Russia) && !seen.contains(&Faction::Inca));
+    }
+
+    #[test]
+    fn a_limited_room_draws_human_seats_from_its_list_as_the_lobby_does() {
+        use legatum_client::lobby::{self, LobbyMode, SlotKind};
+        let starters = [
+            Faction::Athens,
+            Faction::Germany,
+            Faction::India,
+            Faction::Switzerland,
+            Faction::Sparta,
+            Faction::Aztecs,
+        ];
+        let mut ai_seen = std::collections::BTreeSet::new();
+        for seed in 0..60u64 {
+            let mut lobby = lobby::new_lobby(LobbyMode::Host, seed.to_string(), Default::default());
+            for (i, slot) in lobby.slots.iter_mut().enumerate() {
+                slot.faction = lobby::FactionChoice::Random;
+                if (1..=(seed % 6) as usize).contains(&i) {
+                    slot.kind = SlotKind::Human;
+                    slot.name = format!("Guest {i}");
+                }
+            }
+            assert!(lobby.slots.len() <= starters.len());
+            let seats: Vec<_> = lobby
+                .slots
+                .iter()
+                .map(|s| {
+                    serde_json::json!({
+                        "kind": match s.kind {
+                            SlotKind::You => "host",
+                            SlotKind::Human => "open",
+                            SlotKind::Ai => "ai",
+                            SlotKind::Closed => "closed",
+                        },
+                        "name": s.name, "faction": s.faction, "team": s.team,
+                    })
+                })
+                .collect();
+            let config: StagingConfig = serde_json::from_value(serde_json::json!({
+                "seed": lobby.seed, "width": 48, "height": 32, "human_factions": starters, "seats": seats,
+            }))
+            .unwrap();
+            let room = Room::new("t".into(), config);
+            assert_eq!(room.state(false).config.human_factions, starters);
+            let setup = room.setup();
+            let shown = lobby::build_setup_with(&lobby, Some(&starters), false).unwrap();
+            assert_eq!(
+                setup.players.iter().map(|p| p.faction).collect::<Vec<_>>(),
+                shown.players.iter().map(|p| p.faction).collect::<Vec<_>>()
+            );
+            for p in &setup.players {
+                if p.is_human {
+                    assert!(starters.contains(&p.faction));
+                } else {
+                    ai_seen.insert(p.faction);
+                }
+            }
+        }
+        assert!(ai_seen.iter().any(|f| !starters.contains(f)));
     }
 
     #[test]
@@ -805,6 +884,7 @@ mod faction_tests {
             provinces: false,
             campaigns: false,
             colonies: false,
+            human_factions: vec![],
             seats: vec![
                 StagingSeat {
                     kind: SeatKind::Host,

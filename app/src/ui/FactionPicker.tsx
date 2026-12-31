@@ -15,6 +15,7 @@ import { Amounts } from './Amounts';
 import { MedallionRow, PieceCard, PortraitFrame, PortraitRoundel, StarDivider } from './premium';
 import { RANDOM_PORTRAIT_URL } from '../brand/ornaments';
 import { useCoarsePointer } from './useCoarsePointer';
+import { AccountDialog } from './AccountDialog';
 import { useModalDialog } from './useModalDialog';
 import './FactionPicker.css';
 
@@ -45,22 +46,24 @@ export function FactionPicker({
   /** The seat is the player's own: the button says "Play as …", else "Choose …". */
   own?: boolean;
   disabled?: boolean;
-  /** A human seat when paid factions are switched on (`purchases.ts`): factions this seat may not start with are dimmed,
-   *  say "Paid" in place of their tagline, and open their sheet to read without becoming the seat's choice. */
+  /** A human seat without an account (`access.ts`): factions that need one stand in their own group with a lock. A click
+   *  opens the sheet to read, with a button to sign up, and does not become the seat's choice until the player has. */
   locked?: (f: Faction) => boolean;
 }) {
   const [open, setOpen] = useState(false);
-  /** A paid faction this seat can't start with, opened to read its sheet: shown, never chosen. */
+  /** A faction that needs an account, opened to read its sheet: shown, never chosen. */
   const [preview, setPreview] = useState<Faction | null>(null);
   const touch = useCoarsePointer();
-  const choices: FactionChoice[] = ['Random', ...FACTIONS];
+  const isLocked = (f: FactionChoice | undefined) => f !== undefined && f !== 'Random' && locked?.(f) === true;
+  const everyone: FactionChoice[] = ['Random', ...FACTIONS];
+  const openTo = everyone.filter((f) => !isLocked(f));
+  const withAccount = everyone.filter(isLocked);
+  const choices = [...openTo, ...withAccount];
+  const [signingUp, setSigningUp] = useState(false);
   const titleId = useId();
   const sheetId = useId();
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const current = choices.indexOf(value);
-  const isLocked = (f: FactionChoice | undefined) => f !== undefined && f !== 'Random' && locked?.(f) === true;
-  /** A locked tile's tagline: it says the faction is paid, on every layout, in place of its identity. */
-  const paidLine = <span className="fs-paid" data-testid="fs-paid"><Icon name="mark-lock" size={10} className="ui-mark" /> Paid</span>;
 
   const close = () => {
     setOpen(false);
@@ -71,7 +74,7 @@ export function FactionPicker({
   const move = (to: number, step: 1 | -1) => {
     setPreview(null);
     let next = (to + choices.length) % choices.length;
-    // A paid faction a human seat does not own can't be chosen: skip over it.
+    // A faction that needs an account can't be chosen without one: skip over it.
     for (let tries = 0; isLocked(choices[next]) && tries < choices.length; tries++) next = (next + step + choices.length) % choices.length;
     const choice = choices[next];
     if (!choice) return;
@@ -93,18 +96,64 @@ export function FactionPicker({
           else { const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1; move(current + step, step); }
           return true;
         }
-        if (e.key === 'Enter') { e.preventDefault(); close(); return true; }
+        // Return on a sign-up button presses that button.
+        if (e.key === 'Enter' && !(e.target as HTMLElement).closest('[data-sign-up]')) { e.preventDefault(); close(); return true; }
       },
     },
   });
 
   const shown: FactionChoice = preview ?? value;
   const shownLocked = isLocked(shown);
-  // Always the seat's real choice, never a paid faction opened only to read; a seat left on a paid faction it can't
-  // start with gets no "Play as".
+  // Always the seat's real choice, never a faction opened only to read; a seat left on one it can't start with
+  // gets no "Play as".
   const confirm = isLocked(value) ? 'Close' : value === 'Random'
     ? `${own ? 'Play' : 'Choose'} a random empire`
     : `${own ? 'Play as' : 'Choose'} ${FACTION_INFO[value].name}`;
+
+  /** The faction being read becomes the seat's choice: it is what the player signed up for. */
+  const signedUp = () => {
+    setSigningUp(false);
+    if (preview) onChange(preview);
+    setPreview(null);
+  };
+
+  const tile = (f: FactionChoice) => {
+    const i = choices.indexOf(f);
+    return (
+      <button
+        key={f}
+        ref={(el) => { tiles.current[i] = el; }}
+        role="option"
+        data-faction={f}
+        tabIndex={current === i ? 0 : -1}
+        aria-selected={current === i}
+        aria-disabled={isLocked(f) || undefined}
+        aria-describedby={current === i ? sheetId : undefined}
+        className={`fs-tile ${current === i ? 'on' : ''} ${isLocked(f) ? 'locked' : ''} ${preview === f ? 'previewing' : ''}`}
+        // The click is the selection. Focus is set by hand because Safari does not focus a
+        // button on click, and the arrow keys need to start from the clicked tile.
+        onClick={(e) => {
+          if (isLocked(f)) {
+            // Read it, don't choose it: the seat keeps its faction.
+            setPreview(f as Faction);
+            e.currentTarget.focus({ preventScroll: true });
+            return;
+          }
+          setPreview(null);
+          onChange(f);
+          e.currentTarget.focus({ preventScroll: true });
+        }}
+      >
+        <PortraitRoundel faction={f} size={36} className="fs-thumb" />
+        <span className="fs-tile-text">
+          <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta factions are excluded from Random.">Beta</span>}</span>
+          <span className="fs-tile-identity">{f === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[f].identity}</span>
+        </span>
+        {current === i && <Icon name="ui-check" size={14} className="ui-mark fs-tile-check" />}
+        {isLocked(f) && <Icon name="mark-lock" size={12} className="ui-mark fs-tile-lock" />}
+      </button>
+    );
+  };
 
   return (
     <div className="faction-picker">
@@ -119,7 +168,7 @@ export function FactionPicker({
         <PortraitRoundel faction={value} size={48} eager />
         <span className="faction-current-text">
           <span className="faction-current-name">{value === 'Random' ? value : FACTION_INFO[value].name}</span>
-          <span className="faction-current-identity">{value === 'Random' ? 'Decided by the map seed' : isLocked(value) ? paidLine : FACTION_SHEETS[value].identity}</span>
+          <span className="faction-current-identity">{value === 'Random' ? 'Decided by the map seed' : isLocked(value) ? <span className="fs-locked-line"><Icon name="mark-lock" size={10} className="ui-mark" /> Needs a free account</span> : FACTION_SHEETS[value].identity}</span>
         </span>
       </button>
       <dialog
@@ -130,45 +179,20 @@ export function FactionPicker({
       >
         <header className="fs-head">
           <h1 id={titleId}>{own ? 'Choose your empire' : 'Choose an empire'}</h1>
-          <button className="btn primary fs-confirm" onClick={close} data-testid="faction-confirm">
+          <button className={`btn fs-confirm${shownLocked ? '' : ' primary'}`} onClick={close} data-testid="faction-confirm">
             {confirm} {!touch && <Kbd>Return</Kbd>}
           </button>
         </header>
         <div className="fs-body">
-          <div className="fs-gallery" role="listbox" aria-label={label}>
-            {choices.map((f, i) => (
-              <button
-                key={f}
-                ref={(el) => { tiles.current[i] = el; }}
-                role="option"
-                data-faction={f}
-                tabIndex={current === i ? 0 : -1}
-                aria-selected={current === i}
-                aria-disabled={isLocked(f) || undefined}
-                aria-describedby={current === i ? sheetId : undefined}
-                className={`fs-tile ${current === i ? 'on' : ''} ${isLocked(f) ? 'locked' : ''} ${preview === f ? 'previewing' : ''}`}
-                // The click is the selection. Focus is set by hand because Safari does not focus a
-                // button on click, and the arrow keys need to start from the clicked tile.
-                onClick={(e) => {
-                  if (isLocked(f)) {
-                    // Read it, don't choose it: the seat keeps its faction.
-                    setPreview(f as Faction);
-                    e.currentTarget.focus({ preventScroll: true });
-                    return;
-                  }
-                  setPreview(null);
-                  onChange(f);
-                  e.currentTarget.focus({ preventScroll: true });
-                }}
-              >
-                <PortraitRoundel faction={f} size={36} className="fs-thumb" />
-                <span className="fs-tile-text">
-                  <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta factions are excluded from Random.">Beta</span>}</span>
-                  <span className="fs-tile-identity">{f === 'Random' ? 'Decided by the map seed' : isLocked(f) ? paidLine : FACTION_SHEETS[f].identity}</span>
-                </span>
-                {current === i && <Icon name="ui-check" size={14} className="ui-mark fs-tile-check" />}
+          <div className="fs-gallery">
+            <div className="fs-group" role="listbox" aria-label={label}>{openTo.map(tile)}</div>
+            {withAccount.length > 0 && <>
+              <button className="fs-group-head" data-sign-up data-testid="fs-sign-up" onClick={() => setSigningUp(true)}>
+                <b>{withAccount.length} more factions</b>
+                <span>Create a free account</span>
               </button>
-            ))}
+              <div className="fs-group" role="listbox" aria-label="Factions that need a free account">{withAccount.map(tile)}</div>
+            </>}
           </div>
           {shown === 'Random' ? (
             <div className="fs-sheet paper-grain" id={sheetId} data-testid="faction-sheet">
@@ -198,10 +222,12 @@ export function FactionPicker({
               </section>
             </div>
           ) : (
-            <FactionSheetView faction={shown} sheetId={sheetId} paid={shownLocked} />
+            <FactionSheetView faction={shown} sheetId={sheetId} onSignUp={shownLocked ? () => setSigningUp(true) : undefined} />
           )}
         </div>
       </dialog>
+      {/* Outside the picker's dialog, so keys typed in the sign-up form are not the picker's shortcuts. */}
+      {signingUp && <AccountDialog onClose={() => setSigningUp(false)} onSignedIn={signedUp} />}
     </div>
   );
 }
@@ -212,12 +238,12 @@ const FACT_ICONS = { lose: 'ui-trend-down', counter: 'unit-spearman' } as const;
 export function FactionSheetView({
   faction,
   sheetId,
-  paid = false,
+  onSignUp,
 }: {
   faction: Exclude<FactionChoice, 'Random'>;
   sheetId: string;
-  /** A paid faction this seat can't start with: one line under the name says so. */
-  paid?: boolean;
+  /** A faction that needs an account: a line under the name says so, with the button that opens the sign-up form. */
+  onSignUp?: () => void;
 }) {
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
@@ -230,7 +256,12 @@ export function FactionSheetView({
         <div className="fs-hero-text">
           <div className="fs-sheet-name">{info.name}{sheet.early && <span className="fs-early-tag" data-testid="fs-early">Early design</span>}{sheet.beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta factions are excluded from Random.">Beta</span>}</div>
           <div className="fs-sheet-motto">{sheet.identity}</div>
-          {paid && <p className="fs-paid fs-paid-note" data-testid="fs-paid-note"><Icon name="mark-lock" size={12} className="ui-mark" /> A paid faction. AI empires can play it.</p>}
+          {onSignUp && (
+            <div className="fs-unlock" data-testid="fs-unlock">
+              <span><Icon name="mark-lock" size={12} className="ui-mark" /> Create a free account to play as {info.name}.</span>
+              <button className="btn primary" data-sign-up onClick={onSignUp}>Create a free account</button>
+            </div>
+          )}
           <p className="fs-lore">{sheet.lore}</p>
           <div className="fs-ratings">
             <Pips label="Aggression" value={sheet.ratings.aggression} />
