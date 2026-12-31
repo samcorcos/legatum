@@ -7,10 +7,12 @@ import { refreshVision } from './fixtureEngine';
 import type { Faction, TechId } from '../types';
 import type { MState } from './fixtureState';
 
-/** Lay a road between two cities, so trade and technologies pass between their empires. */
+/** Two empires meet and a road joins their cities, so trade and technologies pass between them. */
 export function joinByRoad(s: MState, a: number, b: number): void {
   const road = (s.road ??= Array(s.terrain.length).fill(0));
   s.roaded = true;
+  const met = [s.cities[a].owner, s.cities[b].owner].map((p) => s.players[p].team).sort((x, y) => x - y) as [number, number];
+  s.diplomacy!.contacts = [...(s.diplomacy!.contacts ?? []), met];
   let at = s.cities[a].pos;
   const end = s.cities[b].pos;
   while (distance(at, end)) {

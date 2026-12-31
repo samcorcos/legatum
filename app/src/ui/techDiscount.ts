@@ -18,8 +18,9 @@ export function techDiscountText(view: PlayerView, option: TechOption): string |
   if (from.length) {
     const names = from.map((p) => empireOfPlayer(view, p));
     const percent = base + (view.research.known.includes('Education') ? TECH_DIFFUSION_EDUCATION : 0);
-    const know = names.length > 1 || pluralName(names[0]) ? 'know' : 'knows';
-    lines.push(`${upperFirst(listEmpires(names))} ${know} it: ${percent}% cheaper.`);
+    const who = listEmpires(names);
+    const know = names.length > 1 || pluralName(who) ? 'know' : 'knows';
+    lines.push(`${upperFirst(who)} ${know} it: ${percent}% cheaper.`);
   }
   if (rest > 0 && base < TECH_DIFFUSION_MAX) {
     const who = `${rest} ${from.length ? 'more' : 'other'} ${rest === 1 ? 'empire knows' : 'empires know'} it`;
