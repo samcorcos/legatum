@@ -228,6 +228,54 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await expect(page.locator('.production-choice[data-item="b:Market"] [data-testid="where-to-build"]')).toHaveCount(0);
   });
 
+  test('two queued wonders never take the same tile: the second is not offered the first one\'s', async ({ page }) => {
+    await load(page, (f) => {
+      beginWonder(f, 0, f.cities.find((c) => c.name === 'Bern')!.id);
+      f.players[0].techs.push('Guilds');
+    });
+    const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
+    const card = (building: string) => page.locator(`.cp-great-works .production-choice[data-item^="w:${building}:"]`).first().locator('button.prod');
+    const lit = () => page.evaluate(() => (window as unknown as { legatumMap: { place: { candidates: { q: number; r: number }[] } | null } }).legatumMap.place!.candidates.map(({ q, r }) => ({ q, r })));
+    /** A real click on a tile of the map. */
+    const click = async (h: { q: number; r: number }) => {
+      const at = await page.evaluate((h) => {
+        const p = (window as unknown as { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number } } }).legatumMap.toScreen(h);
+        const box = document.querySelector('[data-game-map]')!.getBoundingClientRect(), x = box.x + p.x, y = box.y + p.y;
+        return { x, y, clear: !!document.elementFromPoint(x, y)?.matches('[data-game-map]') };
+      }, h);
+      if (at.clear) await page.mouse.click(at.x, at.y);
+      return at.clear;
+    };
+    const wonders = async () => (await orders(page)).flatMap((o) => (o.type === 'SetProductionQueue' && o.city === bern.id ? o.queue : [])).flatMap((i) => (i.kind === 'Wonder' ? [{ building: i.building, tile: i.tile }] : []));
+
+    await select(page, bern.id);
+    await card('MaribDam').click({ modifiers: ['Shift'] });
+    await expect(page.getByTestId('city-placement')).toBeVisible();
+    await page.waitForTimeout(500); // the camera settles on the city
+    const before = await lit();
+    let taken: { q: number; r: number } | undefined;
+    for (const h of before) if (await click(h)) { taken = h; break; }
+    expect(taken).toBeDefined();
+    await expect.poll(wonders).toEqual([{ building: 'MaribDam', tile: taken }]);
+
+    await select(page, bern.id);
+    await card('GrandCanal').click({ modifiers: ['Shift'] });
+    await expect(page.getByTestId('city-placement')).toBeVisible();
+    await page.waitForTimeout(500);
+    const after = await lit();
+    expect(after).toEqual(before.filter((h) => h.q !== taken!.q || h.r !== taken!.r));
+    await shot(page, size, '08-second-wonder-tile-picker');
+    // A click on the first wonder's tile chooses nothing.
+    expect(await click(taken!)).toBe(true);
+    expect((await wonders()).map((w) => w.building)).toEqual(['MaribDam']);
+    // Any lit tile still works, and the engine accepts the queue.
+    if (!await page.getByTestId('city-placement').isVisible()) { await select(page, bern.id); await card('GrandCanal').click({ modifiers: ['Shift'] }); await page.waitForTimeout(500); }
+    let second: { q: number; r: number } | undefined;
+    for (const h of after) if (await click(h)) { second = h; break; }
+    await expect.poll(wonders).toEqual([{ building: 'MaribDam', tile: taken }, { building: 'GrandCanal', tile: second }]);
+    expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return Object.values(s.errors[s.seat] ?? {}).filter(Boolean); })).toEqual([]);
+  });
+
   test('while the Royal Tomb is ordered, where to build and the technology detail say what the cities wait for', async ({ page }) => {
     await load(page, (f) => {
       f.players[0].faction = 'Egypt'; bankCities(f);

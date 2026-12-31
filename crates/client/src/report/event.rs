@@ -113,15 +113,15 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
     }
     let stopped = b.reason.strip_prefix(MOVE_STOPPED_PREFIX);
     let friend = b.reason.strip_prefix(FRIEND_BLOCK_PREFIX);
-    // Supported defence: a melee or mounted unit's move into your own held city supports it when it is attacked, and
-    // stands by otherwise. A ranged unit's or a civilian's is an ordinary blocked move.
+    // Supported defence: a military unit's move into your own held city supports it when it is attacked, and
+    // stands by otherwise. A civilian's is an ordinary blocked move.
     if let Some(city) = b
         .toward
         .filter(|_| {
             ctx.is_me(b.owner)
-                && ctx.unit_kind(b.unit).is_none_or(|k| {
-                    legatum_core::rules::is_military(k) && data::attacks_in_melee(k)
-                })
+                && ctx
+                    .unit_kind(b.unit)
+                    .is_none_or(legatum_core::rules::is_military)
         })
         .and_then(|h| ctx.own_city_at(h))
     {
@@ -333,7 +333,7 @@ impl Ctx<'_> {
             .filter(|u| u.tech == tech)
             .map(|u| match u.item {
                 ProductionItem::Building { building } => {
-                    let wonder = is_great_work(building) && u.locked_note.is_none();
+                    let wonder = is_great_work(building);
                     (u8::from(!wonder), u.name.clone())
                 }
                 ProductionItem::Unit { unit } => match upgrade_from(unit) {

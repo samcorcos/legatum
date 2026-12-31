@@ -97,4 +97,3 @@
 /* The research ledger's rows open the same full detail card. */
 .era-unlock { cursor: pointer; }
 .era-unlock:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.uc-locked { color: var(--ink); }

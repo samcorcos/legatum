@@ -56,8 +56,6 @@ export function coreFixture(s: MState): string {
         ...(p.veteransRetired ? { veterans_retired: p.veteransRetired } : {}),
         ...(p.freeTechsFrom !== undefined && p.freeTechsFrom !== null ? { free_techs_from: p.freeTechsFrom } : {}),
         ...(p.missions && Object.keys(p.missions).length ? { missions: p.missions } : {}),
-        great_work_completed: p.greatWorkCompleted ?? null,
-        ...(p.greatWorkHolder !== undefined ? { great_work_holder: p.greatWorkHolder } : {}),
         // Core leaves out a kind with none.
         ...(p.stock ? { stock: Object.fromEntries(Object.entries(p.stock).filter(([, n]) => n)) } : {}),
       };

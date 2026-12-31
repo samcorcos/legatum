@@ -497,6 +497,7 @@ fn a_supported_assault_ends_as_the_turn_does() {
         (Faction::Sparta, Spearman),
         (Faction::India, Horseman),
         (Faction::Russia, Cavalry),
+        (Faction::India, Archer),
     ] {
         let mut s = test_state(24, 16);
         s.player_mut(P0).faction = Faction::India;

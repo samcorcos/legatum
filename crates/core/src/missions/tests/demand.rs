@@ -1236,9 +1236,8 @@ fn do_deeds(s: &mut GameState, x: Slot, town: CityId, others: &[CityId]) {
             Deed::Work(_, n) => counted = n,
             Deed::Voyage(_) => counted = 2,
             Deed::Tour(n) => counted = n as u32 + 1,
-            Deed::Wonder(_) => {
-                let building = BuildingKind::GreatLibrary;
-                s.player_mut(P0).great_work_completed = Some(building);
+            Deed::Wonder(which) => {
+                let building = which.unwrap_or(BuildingKind::GreatLibrary);
                 let near = hub.neighbors().into_iter().next().unwrap();
                 s.map.get_mut(near).unwrap().landmark = Some(crate::landmarks::Landmark {
                     of: P0,

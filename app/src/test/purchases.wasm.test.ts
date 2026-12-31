@@ -675,7 +675,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       { type: 'GreatWorkCompleted', player: 0, of: 0, building, again: false },
     ]);
     expect(failures(reports[1])).toHaveLength(1);
-    expect(state.players[0].greatWorkCompleted).toBe(building);
+    expect(state.cities.flatMap((c) => c.buildings).filter((b) => b === building)).toHaveLength(1);
   });
 
   it('buy then switch then buy still spends only once and banks the earned progress', () => {

@@ -42,19 +42,19 @@ pub enum TreatyKind {
     Trade,
 }
 impl TreatyKind {
-    /// Gold each empire pays per turn. An Alliance adds one per owned city;
-    /// `upkeep_for_cities` is the actual price shown in forecasts and income.
+    /// Gold each empire pays per turn for each city of the smallest empire in the treaty.
+    /// `upkeep_for` is the actual price shown in forecasts and income.
     pub fn upkeep(self) -> i32 {
         match self {
             Self::Alliance => 1,
             Self::Peace | Self::OpenBorders | Self::Trade => 0,
         }
     }
-    pub fn upkeep_for_cities(self, cities: usize) -> i32 {
-        match self {
-            Self::Alliance => self.upkeep() * cities.max(1) as i32,
-            Self::Peace | Self::OpenBorders | Self::Trade => 0,
-        }
+    /// The price each empire on both sides pays, from how many cities each living one owns. It
+    /// follows the smallest, so a large empire can afford a small ally; an empire with no city
+    /// of its own counts as one.
+    pub fn upkeep_for(self, cities: impl Iterator<Item = u32>) -> i32 {
+        self.upkeep() * cities.min().unwrap_or(0).max(1) as i32
     }
     /// Gold the leaving empire pays to break the treaty inside its protected window (0 for
     /// Peace).
@@ -802,6 +802,16 @@ impl DiplomacyState {
             .rev()
             .find(|b| b.by == by && b.against == against && turn < b.until)
     }
+}
+
+/// Gold per turn each empire on teams `a` and `b` pays for a treaty between them, before any waiver
+/// (`upkeep_waived_by`). `PlayerView::treaty_upkeep` gives the same number from public facts.
+pub fn upkeep_between(state: &GameState, kind: TreatyKind, a: TeamId, b: TeamId) -> i32 {
+    kind.upkeep_for(
+        (state.players.iter())
+            .filter(|p| p.alive && (p.team == a || p.team == b))
+            .map(|p| crate::limited_wars::owned_cities(state, p.id).count() as u32),
+    )
 }
 
 /// The team that waives the Alliance between `a` and `b` its upkeep this turn, if any: a team
@@ -2237,8 +2247,10 @@ pub(crate) fn view_detail_with_public(
             };
             let cost = order_cost(state, d, team, &order, effective);
             let (new_wars, calls, also_agree) = action_effects(state, d, team, &order);
-            let upkeep = signed_kind(d, &order)
-                .upkeep_for_cities(crate::limited_wars::owned_cities(state, me).count());
+            // No price for an empire not met: it could tell how many cities it has.
+            let upkeep = signed_treaty(d, team, &order)
+                .filter(|(_, other)| d.met(team, *other))
+                .map_or(0, |(kind, other)| upkeep_between(state, kind, team, other));
             let betrayed_teams =
                 betrayal_targets(state, d, team, &order, effective_turn, &new_wars);
             let betrayal = !betrayed_teams.is_empty();
@@ -4975,10 +4987,10 @@ fn refusal_reason(state: &GameState, d: &DiplomacyState, reader: TeamId, b: &Bet
         b.turn
     )
 }
-/// The treaty an order would sign (Peace when it signs none), for its per-turn upkeep.
-fn signed_kind(d: &DiplomacyState, o: &Order) -> TreatyKind {
+/// The treaty `team` would sign with an order, and with whom, for its per-turn upkeep.
+fn signed_treaty(d: &DiplomacyState, team: TeamId, o: &Order) -> Option<(TreatyKind, TeamId)> {
     match o {
-        Order::ProposeTreaty { kind, .. } => *kind,
+        Order::ProposeTreaty { to, kind, .. } => Some((*kind, *to)),
         Order::RespondToProposal {
             proposal,
             accept: true,
@@ -4987,8 +4999,8 @@ fn signed_kind(d: &DiplomacyState, o: &Order) -> TreatyKind {
             .proposals
             .iter()
             .find(|p| p.id == *proposal)
-            .map_or(TreatyKind::Peace, |p| p.kind),
-        _ => TreatyKind::Peace,
+            .map(|p| (p.kind, if p.from == team { p.to } else { p.from })),
+        _ => None,
     }
 }
 fn check_guarantee(

@@ -1220,12 +1220,6 @@ pub struct Player {
     /// (`missions::targets`): one city counts once in each War.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mission_cities: BTreeMap<CityId, u32>,
-    /// Permanently chosen on completion; captured buildings never populate this field.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub great_work_completed: Option<BuildingKind>,
-    /// Who held this empire's world wonder at the last turn end.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub great_work_holder: Option<PlayerId>,
     /// The empire's great deed is done, for a deed that is an action done once
     /// (`goals::GoalRule::Broadcast`, `goals::GoalRule::Retire`).
     pub faction_goal_done: bool,
@@ -1554,8 +1548,6 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     },
     missions: Default::default(),
     mission_cities: BTreeMap::new(),
-    great_work_completed: None,
-    great_work_holder: None,
     faction_goal_done: false,
     hall_city: None,
     diwan_city: None,

@@ -731,7 +731,7 @@ pub fn treaty_cost(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> TreatyC
 }
 
 /// The Gold per turn an Alliance with `partner` would cost `v.me` now: nothing while the waiver
-/// applies or for a moneyless empire, otherwise the ordinary upkeep for its cities.
+/// applies or for a moneyless empire, otherwise the ordinary upkeep.
 pub fn treaty_upkeep(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> i32 {
     if v.players.iter().any(|p| {
         p.id == v.me
@@ -742,8 +742,7 @@ pub fn treaty_upkeep(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> i32 {
     if kind == TreatyKind::Alliance && v.alliance_upkeep_waived_by(v.team, partner).is_some() {
         return 0;
     }
-    let owned = |c: &&legatum_core::view::CityView| c.owner == v.me && c.occupied_from.is_none();
-    kind.upkeep_for_cities(v.cities.iter().filter(owned).count())
+    v.treaty_upkeep(kind, partner)
 }
 
 /// Hexes from our nearest city (or unit, before we have a city) to their nearest known city or

@@ -81,7 +81,7 @@ export function allianceCost(action: DiplomaticAction, view: PlayerView, upkeep 
   return [action.cost > 0 ? `${thousands(action.cost)} Gold now` : '', upkeep && !isNoGoldPlayer(view) && (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, upkeepWaiver(view, otherTeam(view, action.order))) : ''].filter(Boolean).join(' and ');
 }
 
-/** Why these Alliance offers cost no upkeep now, and what each costs later, when one War covers them all; else null.
+/** Why these Alliance offers cost no upkeep now, and what each costs later, when one War covers them all and they cost the same; else null.
  * The caller then leaves the upkeep out of each offer's cost (`allianceCost`), so no line states a price and then denies it. */
 export function waiverNote(view: PlayerView, offers: readonly { team: TeamId; action: DiplomaticAction }[]): string | null {
   if (isNoGoldPlayer(view)) return null;
@@ -89,6 +89,7 @@ export function waiverNote(view: PlayerView, offers: readonly { team: TeamId; ac
   const enemy = enemies[0];
   if (enemy === undefined || enemies.some((e) => e !== enemy)) return null;
   const upkeep = offers[0]!.action.upkeep;
+  if (offers.some(({ action }) => action.upkeep !== upkeep)) return null;
   return enemies.length > 1
     ? `No upkeep for now: you or those empires are at War with ${headNameIfMet(view, enemy)}. Later, each Alliance costs ${upkeep} Gold a turn.`
     : `No upkeep for now: one of you is at War with ${headNameIfMet(view, enemy)}. Later, the Alliance costs ${upkeep} Gold a turn.`;
