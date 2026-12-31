@@ -123,7 +123,7 @@ fn from_line([a, b]: [[f32; 2]; 2], at: [f32; 2]) -> (f32, [f32; 2], f32) {
     (length(x, y), [x, y], t)
 }
 
-/// The same, with the way there 1 long.
+/// The same, with the way there 1 long, or shorter within 0.001 of the line.
 fn off(line: [[f32; 2]; 2], at: [f32; 2]) -> (f32, [f32; 2], f32) {
     let (far, [x, y], t) = from_line(line, at);
     (far, [x / far.max(0.001), y / far.max(0.001)], t)
