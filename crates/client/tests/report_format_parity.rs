@@ -3661,3 +3661,135 @@ fn interception_report_lines_and_helper_formatters() {
     assert_eq!(with_the("Celts"), "the Celts");
     assert_eq!(with_the("Mongols & Rome"), "the Mongols and Rome");
 }
+
+#[test]
+fn a_short_market_order_says_why() {
+    let (mut v, ..) = base_view(
+        [
+            Faction::Switzerland,
+            Faction::India,
+            Faction::Mongols,
+            Faction::Rome,
+        ],
+        [0, 0, 1, 2],
+    );
+    let bought = |player, short, rivals: &[u8], unmet_rivals| Event::MarketBought {
+        player: PlayerId(player),
+        kind: legatum_core::industry::SupplyKind::Machines,
+        asked: 100,
+        filled: 80,
+        gold: 3_000,
+        max_gold: 3_200,
+        short: Some(short),
+        rivals: rivals.iter().map(|&p| PlayerId(p)).collect(),
+        unmet_rivals,
+    };
+    use legatum_core::events::BuyShort::{Limit, Shared, Treasury};
+    let mine = format_one(&v, bought(0, Limit, &[2], false));
+    assert_eq!(
+        mine.text,
+        "You got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, so all 100 cost more than your limit of 3200 Gold."
+    );
+    assert_eq!((mine.weight, mine.tone), (2, Tone::Bad));
+    assert_eq!(
+        format_one(&v, bought(0, Treasury, &[], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: you ran out of Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(1, Limit, &[2], true)).text,
+        "India got only 80 of 100 Machines for 3000 Gold: the Mongols and others bought too, so all 100 cost more than the limit of 3200 Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(1, Treasury, &[2], false)).text,
+        "India got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, and India ran out of Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(0, Shared, &[2], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, and the last ones went to them."
+    );
+    assert_eq!(
+        format_one(&v, bought(0, Shared, &[], true)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: other empires bought too, and the last ones went to them."
+    );
+    for (rivals, unmet) in [(&[1, 2, 3][..], false), (&[1, 2][..], true)] {
+        assert_eq!(
+            format_one(&v, bought(0, Limit, rivals, unmet)).text,
+            "You got only 80 of 100 Machines for 3000 Gold: India and others bought too, so all 100 cost more than your limit of 3200 Gold."
+        );
+    }
+    assert_eq!(
+        format_one(&v, bought(0, Limit, &[1, 2], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: India and the Mongols bought too, so all 100 cost more than your limit of 3200 Gold."
+    );
+    let none = |asked| Event::MarketBought {
+        player: PlayerId(0),
+        kind: legatum_core::industry::SupplyKind::Machines,
+        asked,
+        filled: 0,
+        gold: 0,
+        max_gold: 5,
+        short: Some(Limit),
+        rivals: Vec::new(),
+        unmet_rivals: false,
+    };
+    assert_eq!(
+        format_one(&v, none(100)).text,
+        "You got none of the 100 Machines: all 100 cost more than your limit of 5 Gold."
+    );
+    assert_eq!(
+        format_one(&v, none(1)).text,
+        "You got no Machines: 1 cost more than your limit of 5 Gold."
+    );
+    let sold = |player, filled, standing, short| Event::MarketSold {
+        player: PlayerId(player),
+        kind: legatum_core::industry::SupplyKind::Iron,
+        asked: 40,
+        filled,
+        standing,
+        gold: filled * 3,
+        short,
+    };
+    use legatum_core::events::SellShort::{Price, Stock};
+    for (event, text) in [
+        (
+            sold(0, 30, 0, Some(Stock)),
+            "You sold 30 of 40 Iron for 90 Gold. You had only 30 free to sell.",
+        ),
+        (
+            sold(1, 0, 0, Some(Stock)),
+            "India sold none of the 40 Iron. India had none free to sell.",
+        ),
+        (
+            sold(0, 40, 40, None),
+            "Your every-turn sale sold 40 Iron for 120 Gold",
+        ),
+        (
+            sold(0, 40, 30, None),
+            "You sold 40 Iron for 120 Gold. Your every-turn sale made up 30 of them.",
+        ),
+        (
+            sold(0, 30, 10, Some(Price)),
+            "You sold 30 of 40 Iron for 90 Gold. You kept 10, which would have sold for less than 1 Gold each.",
+        ),
+        (
+            sold(0, 39, 39, Some(Price)),
+            "Your every-turn sale sold 39 of 40 Iron for 117 Gold. You kept 1, which would have sold for less than 1 Gold.",
+        ),
+        (
+            sold(0, 0, 0, Some(Price)),
+            "You sold none of the 40 Iron, because they would have sold for less than 1 Gold each.",
+        ),
+        (
+            sold(1, 30, 0, Some(Price)),
+            "India sold 30 of 40 Iron for 90 Gold. India kept 10, which would have sold for less than 1 Gold each.",
+        ),
+    ] {
+        assert_eq!(format_one(&v, event).text, text);
+    }
+    // An empire you have not met is never named, even if an event does.
+    v.diplomacy.met.clear();
+    v.diplomacy.relations.clear();
+    let hidden = format_one(&v, bought(0, Limit, &[2], false)).text;
+    assert!(!hidden.contains("Mongol"), "{hidden}");
+    assert!(hidden.contains("other empires bought too"), "{hidden}");
+}

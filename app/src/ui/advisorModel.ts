@@ -37,9 +37,9 @@ import type { TurnReport } from '../store';
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 /** The share of city Gold lost to war weariness that is worth a first explanation. */
 const WEARY_GOLD_PERCENT = 15;
-/** What a province puts first, which city you run by hand and a Forge are your choices: the advisor never makes them for you. */
-export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'RunByHand', 'DeclineForge']);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'provinceFocus' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'stockpileKeep' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
+/** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
+export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove']);
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'provinceFocus' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'stockpileKeep' | 'marketOpen' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -71,6 +71,8 @@ export interface AdvisorContext {
   /** Optional lessons pause for the rest of a turn after one is learned. */
   discoveryTurn?: number;
   yieldsVisible?: boolean;
+  /** The resource or good whose chip in the top bar is open, showing its way to the world market. */
+  openChip?: string | null;
   /** The 3D map is on screen: in its normal view, or leaned or turned by the player. */
   tableView?: 'normal' | 'moved';
   touch: boolean;
@@ -521,7 +523,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen) return howToWin(v);
   const rawPlan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
-  const plan = rawPlan ? rawPlan.filter((o) => !PROVINCE_ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
+  const plan = rawPlan ? rawPlan.filter((o) => !ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
   const orders = validOrders(ctx);
   const decisions = pendingDecisions(v, orders, ctx.errors ?? [], ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');

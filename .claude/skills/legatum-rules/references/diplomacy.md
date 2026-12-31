@@ -253,19 +253,21 @@ says whether it is on.
   The AI (`crates/ai/src/deals.rs`) values GPT at an **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`), tracks cumulative same-turn
   commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
   visible `gpt_deals` during search determinization.
-- **Strategic resources & standalone Trade (rules 107, #1008; lumps since stockpiles, #4200).** `TreatyKind::Trade` allows standalone
+- **Strategic resources, goods & standalone Trade (rules 107, #1008; lumps since stockpiles, #4200; goods since the world market, #4202).** `TreatyKind::Trade` allows standalone
   deals between met living teams not at War (at least one non-zero Gold, GPT, Food or resource term; no diplomatic-state
   change; 5-turn `DEAL_OFFER_COOLDOWN_TURNS` on rejection). `Order::ProposeTreaty::resources` and `PeaceProposal::resources`
-  (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE` = 999 either way) move a lump of a raw strategic
-  resource from one stockpile to the other **once, when the deal is signed** (`diplomacy::move_deal_resources`), standalone or
+  (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE` = 999 either way) move a lump of any of
+  the nine materials (`SupplyKind`: raw strategic resources, Steel, Munitions, Machines, Microchips) from one stockpile to the other **once, when the deal is signed** (`diplomacy::move_deal_resources`), standalone or
   bundled into a treaty, over a commercial connection (`requires_route`). Nothing keeps running afterwards, so a later War or
-  blocked road takes nothing back, and the buyer may sell it on. Steel, Munitions, Machines and Microchips can't be traded.
-  Both empires must have revealed the resource. A seller can offer what no build has set aside and none of its open offers
+  blocked road takes nothing back, and the buyer may sell it on.
+  Both empires must know the material (`stockpile::knows`): the technology that reveals a raw resource, or that opens the building
+  that makes a good (`stockpile::needs`). Goods exist only with Industry. Direct deals never move the world market's price
+  (`economy-and-purchases.md` "World market"), and they are the only way the Inca can trade materials. A seller can offer what no build has set aside and none of its open offers
   promises (`available_resource_for_new_deal`). It is checked again at signing: a seller that has since spent it gives "<Faction>
   could not supply N Iron", and nothing in the deal is signed (`deal_resources_short`). Asked of a team, one living member must
   know and hold everything the offer asks. Works can use a delivery that turn. You can spend
   what remains on orders next turn. `DiplomacyView::spare_supply` shows what
-  each met living empire could sell of the resources both have revealed (`stockpile::public_for_sale`).
+  each met living empire could sell of the materials both know (`stockpile::public_for_sale`).
 - **Open Borders** (`TreatyKind::OpenBorders`, no upkeep, no breach cost). Offered and accepted only between two teams
   that have met, are at Peace (not War, not Alliance) and don't already have them. State:
   `DiplomacyState::open_borders` (team pairs, lower id first; omitted when empty); public in
@@ -369,13 +371,23 @@ says whether it is on.
     so Inca can acquire Oil and other materials. For coalition gifts
     (`plan_coalition_gift`), `Order::GiveGold` targets a specific player, so a moneyless proposer skips gifting and Gold-using
     proposers filter out living moneyless players when picking a recipient.
+  - **World market AI** (`crates/ai/src/market.rs`, #4202, every level). Once every other order of the turn is known, the AI buys
+    what completes its next uses of a material while they are worth more than the price, and sets `max_gold` to that worth or to the
+    Gold it has free above the larger of its usual reserve and four turns of its army's upkeep. It sells stock with less worth than the price, in lots of 10, and never for under half the material's first price. It keeps back what its works leave
+    alone (`SetReserve`) and its unused imports. It trades at most 30 of a material a turn and holds at most 30 unused imports. It uses
+    hand orders, never the standing sale. It sells to the market whoever is buying.
   - **Food and commercial roads (rules 176, 185).** The AI looks for connected partners. It can offer 2 Gold per turn per Food needed by cities on roads facing starvation. It avoids another purchase during an active import deal and values incoming Food at the starvation premium up to `food_need()`, plus (only when the actual proposer or AI itself is a moneyless Inca empire via `no_gold_for_food_barter`, never granting growth-Food GPT to a Gold teammate on a mixed team) a modest growth value for connected cities (`TRADE_INCOMING_GPT_PERCENT` = `21` lump Gold per Food/turn, strictly below outgoing Food's `30` cost, capped after existing incoming Food imports so zero arbitrage exists while enabling Inca Food-for-Oil barter; incoming Food can credit outgoing strategic resources as well as outgoing GPT, never lump cash). Sales use the connected export limit and strategic-resource seller checks (`crates/ai/src/deals.rs::food_need`, `food_terms_value`, `plan_trade_offers`).
   - **Strategic resources & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037, #3937, #4200, gated behind
-    `DiplomacyView::deals`): prices a lump by the uses of 10 it pays for over the next 30 turns, best use first
-    (`supply_value::lump_milli_cached`), so material no plan needs is worth nothing. It bids 40 Gold for each Production a turn a use
-    is worth, at most 240 a use (`resource_buy_gold`), and asks 50, at least 50 a use, with 85% of that to allies
-    (`resource_ask_gold`), so its bid is always below its ask. It sells only what its own plans leave over (`surplus`), at most three
-    uses to a deal (`MAX_LOTS`). It never sells (`resource_sell_refused`) to threats, runaway leaders, betrayers, enemies of
+    `DiplomacyView::deals`): prices a lump of any raw resource or good by the uses of 10 it pays for over the next 30 turns, best use first
+    (`supply_value::lump_milli_cached`), so material no plan needs is worth nothing. A unit's strength counts `supply_war_percent` percent at war, and
+    a Fighter missing from the guard counts its whole Production (`guard_uses`). It bids 40 Gold for each Production a turn a use
+    is worth (`resource_buy_gold`) and asks 50, with 85% of that to allies (`resource_ask_gold`), both more in proportion once its
+    treasury is over ten turns of income (`gold_worth_percent`), so its bid is always below its ask. It never bids above the world
+    market's price for the same amount or asks below what the market pays. It counts the market as moved by its own unused
+    purchases and by its sales it has not made again (`market.rs::most_to_pay`, `least_to_take`, `Trades`), and asks at least half of the material's
+    first price. It sells only what its own plans leave over (`surplus`), never what it bought and has not used, at most three
+    uses to a deal (`MAX_LOTS`). It buys from anyone it is not at War with or planning to attack. From a threat it buys last, and for at most 80% of the market's
+    price (`bid_to`, #4202, #4278). It never sells (`resource_sell_refused`) to threats, runaway leaders, betrayers, enemies of
     its living allies, or, even if currently allied, any team that is `pact.target`, `diplomatic_target()` or
     `containment_target()`. Standalone `TreatyKind::Trade` uses an
     asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and

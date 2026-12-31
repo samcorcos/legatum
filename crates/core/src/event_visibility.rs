@@ -197,6 +197,12 @@ pub fn visible_events(
         .chain(&after.cities)
         .map(|c| c.name.as_str())
         .collect();
+    let met: BTreeSet<_> = after
+        .players
+        .iter()
+        .filter(|p| after.diplomacy.met.contains(&p.team))
+        .map(|p| p.id)
+        .collect();
     let decisive = decisive_losses(events, &teammates, before.diplomacy.legacy);
     events
         .iter()
@@ -292,6 +298,22 @@ pub fn visible_events(
                         why: crate::missions::Retarget::Found,
                     }));
                 }
+                Event::MarketBought { player, rivals, .. }
+                    if teammates.contains(player) && !rivals.is_empty() =>
+                {
+                    let mut told = event.clone();
+                    if let Event::MarketBought {
+                        rivals,
+                        unmet_rivals,
+                        ..
+                    } = &mut told
+                    {
+                        let all = rivals.len();
+                        rivals.retain(|&p| teammates.contains(&p) || met.contains(&p));
+                        *unmet_rivals = rivals.len() < all;
+                    }
+                    return Some(VisibleEvent::Complete(told));
+                }
                 // A settlement names each city only to its parties and to whoever knows the city.
                 Event::WarSettled {
                     ceded,
@@ -336,7 +358,9 @@ pub fn visible_events(
                 | Event::Coalition { .. }
                 | Event::WarWearied { .. } => true,
                 Event::WarSettled { .. } => unreachable!("told above"),
-                Event::TreatyPayment { player, .. } => teammates.contains(player),
+                Event::TreatyPayment { player, .. }
+                | Event::MarketBought { player, .. }
+                | Event::MarketSold { player, .. } => teammates.contains(player),
                 // Gold between two empires (a gift or a deal) is private to their teams.
                 Event::GoldGiven { from, to, .. } => {
                     teammates.contains(from) || teammates.contains(to)

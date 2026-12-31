@@ -106,6 +106,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::RuinExplored { .. } => "emblem-ruin",
         E::WonderDiscovered { wonder, .. } => return Some(format!("wonder:{wonder:?}")),
         E::BarbarianCampCleared { .. } => "emblem-camp",
+        E::MarketBought { kind, .. } | E::MarketSold { kind, .. } => {
+            return Some(format!("resource-{}", kind.name()).to_lowercase());
+        }
         E::ResourcesRevealed { resource, .. } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }
