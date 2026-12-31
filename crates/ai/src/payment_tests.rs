@@ -4,11 +4,12 @@ use crate::payment::{Goods, LockedResource, Locks, choices};
 use crate::{Brain, ScriptedBrain};
 use legatum_core::concessions::Concession;
 use legatum_core::diplomacy::{PeaceProposal, RelationState, ResourceTerm, pair};
-use legatum_core::game::{blank_game, found_city, spawn_unit};
+use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::industry::SupplyKind;
 use legatum_core::limited_wars::{Conquest, WarToll, draft_offer};
 use legatum_core::resources::Resource;
 use legatum_core::rules::battle::capture_city;
+use legatum_core::rules::cities::found_city;
 use legatum_core::state::{GameSetup, GameState, Map};
 use legatum_core::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -209,7 +210,7 @@ fn a_winner_takes_goods_for_cities_its_neighbours_would_unite_over() {
         assert!(s.player(B).gold <= had + 60 - pay.gold);
     }
     // With nobody to fear it keeps every town.
-    let w = stage(&WON);
+    let w = stage(&War { c: 0, ..WON });
     let (cities, ..) = sent(&w.s, A, AiDifficulty::Hard).unwrap();
     assert_eq!(cities.len(), 3);
 }
@@ -236,7 +237,8 @@ fn a_loser_pays_a_fair_price_and_never_for_what_it_can_win_back() {
 fn a_loser_never_pays_a_rival_about_to_win() {
     let mut w = stage(&War { lost: 1, ..WON });
     assert!(signs(&w.s, B, &[], pays(50, None)));
-    missions::fixture::score(&mut w.s, A, 9);
+    missions::fixture::score(&mut w.s, A, 6);
+    w.s.setup.rule_experiments.vp_target = Some(8);
     let view = player_view(&w.s, B);
     let near = |s: &legatum_core::view::TeamStanding| s.team == TeamId(0) && s.vp + 2 >= s.target;
     assert!(view.standings.iter().any(near));

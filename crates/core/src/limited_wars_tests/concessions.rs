@@ -556,6 +556,37 @@ fn a_payment_comes_before_new_builds_and_after_those_under_way() {
     assert!(iron_of(&next, B) == cost || next.cities[&capital].producing != Some(item));
 }
 
+/// Four Iron a turn, two wanted by B's own Forges: the payment is taken first.
+#[test]
+fn the_works_get_what_a_payment_leaves() {
+    let mut w = beaten();
+    deposits(&mut w.s, w.b[0], 2);
+    w.s.setup.rule_experiments.industry = true;
+    let steel = SupplyKind::Steel;
+    let made = |owed: bool, held: i32| {
+        let mut s = w.s.clone();
+        for c in &w.b[..2] {
+            s.cities
+                .get_mut(c)
+                .unwrap()
+                .buildings
+                .insert(BuildingKind::Forge);
+        }
+        let (mut s, _) = agree(&s, &[], pays(1, iron(4).filter(|_| owed)));
+        let had = crate::stockpile::held(s.player(B), steel);
+        stock(&mut s, B, &[(IRON, held), (steel, had)]);
+        let got = iron_of(&s, A);
+        let (next, _) = turn(&s, &[]);
+        let paid = iron_of(&next, A) - got;
+        let steel = crate::stockpile::held(next.player(B), steel) - had;
+        (paid, steel, iron_of(&next, B))
+    };
+    // The works leave ten in stock.
+    assert_eq!(made(false, 10), (0, 2, 12));
+    assert_eq!(made(true, 10), (4, 0, 10), "nothing is left for them");
+    assert_eq!(made(true, 12), (4, 2, 10), "the stock is still theirs");
+}
+
 #[test]
 fn a_resource_at_once_comes_from_stock_whatever_becomes_of_the_deposits() {
     let mut w = beaten();

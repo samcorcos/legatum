@@ -982,7 +982,7 @@ mod tests {
     /// The first step over the line costs as much as a whole city past it, however small.
     #[test]
     fn crossing_the_line_costs_a_whole_city() {
-        let danger = LAUNCH_PERCENT - 1;
+        let danger = 80;
         let one = point_cost(danger) / 100;
         let cost = |before: i32, after: i32| backlash(danger, 100 * before, 100 * after);
         assert_eq!(cost(8, 10), 0);

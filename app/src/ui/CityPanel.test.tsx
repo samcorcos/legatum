@@ -2184,7 +2184,7 @@ it('says what razing an occupied city costs before the click, and lets it be sto
   render();
   const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
   expect(container.querySelector('[data-testid="occupied-city-card"]')!.textContent).toContain('If the garrison dies, replace it with your own military unit by the end of movement or lose the city.');
-  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('counts as 1 conquest');
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('counts as a conquest');
   expect(container.textContent).not.toContain('Food, Gold and Science continue');
   act(() => { button('Raze city').click(); });
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!.textContent!;

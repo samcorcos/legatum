@@ -1242,7 +1242,9 @@ impl ScriptedBrain {
         view: &PlayerView,
         offer: &legatum_core::diplomacy::PeaceProposal,
     ) -> Option<bool> {
-        self.settling(view, |p| p.settlement_answer(offer, offer.from))?
+        self.settling(view, Some(offer), |p| {
+            p.settlement_answer(offer, offer.from)
+        })?
     }
 
     /// `Brain::payment_limits`.
@@ -1253,7 +1255,9 @@ impl ScriptedBrain {
         recipient: PlayerId,
         terms: &[Option<crate::payment::Goods>],
     ) -> Option<Vec<crate::payment::GoldLimit>> {
-        self.settling(view, |p| p.payment_limits(offer, recipient, terms))
+        self.settling(view, Some(offer), |p| {
+            p.payment_limits(offer, recipient, terms)
+        })
     }
 
     /// The payment from `payer` worth most to `recipient`, on this brain's team, as it would choose
@@ -1269,7 +1273,7 @@ impl ScriptedBrain {
         limits: Option<Vec<crate::payment::GoldLimit>>,
         locks: &crate::payment::Locks,
     ) -> Option<Option<legatum_core::concessions::Concession>> {
-        self.settling(view, |p| {
+        self.settling(view, None, |p| {
             let front = p.war_front(enemy)?;
             let at = view.turn + u32::from(limits.is_some());
             let o = p.outlook(front, view.team, at, view.me);
@@ -1285,8 +1289,14 @@ impl ScriptedBrain {
         })?
     }
 
-    /// Ask `f` of the planner that answers this turn's offers, once it has answered those waiting.
-    fn settling<R>(&self, view: &PlayerView, f: impl FnOnce(&Planner) -> R) -> Option<R> {
+    /// Ask `f` of the planner that answers this turn's offers, once it has answered those waiting:
+    /// all of them, or those it answers before `offer`.
+    fn settling<R>(
+        &self,
+        view: &PlayerView,
+        offer: Option<&legatum_core::diplomacy::PeaceProposal>,
+        f: impl FnOnce(&Planner) -> R,
+    ) -> Option<R> {
         if view.finished {
             return None;
         }
@@ -1301,8 +1311,12 @@ impl ScriptedBrain {
         copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
         copy.campaigns = starting_campaigns;
         let mut p = copy.planner_through_plan(&affordable, false);
-        // Offers already waiting are answered first.
-        p.prepare_and_answer_incoming(None, None);
+        match offer {
+            Some(offer) => p.answer_incoming_before(offer),
+            None => {
+                p.prepare_and_answer_incoming(None, None);
+            }
+        }
         Some(f(&p))
     }
 
