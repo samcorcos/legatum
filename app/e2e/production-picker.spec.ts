@@ -12,6 +12,7 @@ import { researchFixture } from '../src/test/researchFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { neighbors, tileIndex } from '../src/hex';
 import { TECHS } from '../src/data';
+import { buildingIndustryCosts } from '../src/industry';
 import { loadFixture, selectThing } from './tour/helpers';
 
 type GameWindow = Window & { legatum: typeof useGame };
@@ -278,6 +279,7 @@ test.describe('build card summaries and unit class labels', () => {
 });
 
 test('Strategic Industry shows all five Farms and the cost of ammonia in the city picker', async ({ page }) => {
+  const price = buildingIndustryCosts('FertilizerWorks');
   const panel = await openCity(page, c => {
     c.buildings = ['Mill', 'Factory'];
     c.producing = null;
@@ -285,7 +287,7 @@ test('Strategic Industry shows all five Farms and the cost of ammonia in the cit
   }, 150, f => {
     Object.assign(f.setup, { industry: true, rule_experiments: { industry: true } });
     f.players[0].techs = TECHS.slice(0, TECHS.indexOf('MassMobilisation') + 1);
-    f.players[0].stock = { Niter: 10 };
+    f.players[0].stock = Object.fromEntries(price.map(c => [c.kind, c.amount]));
     const city = f.cities.find(c => c.owner === 0)!;
     f.resource ??= f.terrain.map(() => null);
     f.improved ??= f.terrain.map(() => 0);
@@ -307,6 +309,7 @@ test('Strategic Industry shows all five Farms and the cost of ammonia in the cit
     for (const kind of ['FertilizerWorks', 'HaberBoschPlant']) {
       const card = panel.locator(`.production-choice[data-item="b:${kind}"]`);
       await expect(card).toContainText(kind === 'FertilizerWorks' ? /10.*Food/ : /2 Niter a turn.*−1 Steel a turn/);
+      if (kind === 'FertilizerWorks') await expect(card.locator('.prod-material')).toHaveText(price.map(c => `${c.amount} ${c.kind}`));
       await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
       await expect(card.locator('button.prod')).toBeEnabled();
       if (process.env.NITER_SHOTS) await page.screenshot({ path: `/tmp/niter-${kind}-${width}.png`, animations: 'disabled' });
