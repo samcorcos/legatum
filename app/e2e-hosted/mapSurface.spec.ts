@@ -548,7 +548,7 @@ test.describe('optional Rust map surface', () => {
             const p = m.toScreen(h), box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
             return { x: box.left + p.x, y: box.top + p.y };
           }, { q: unit.pos.q + q * t, r: unit.pos.r + r * t });
-          const { x, y } = await point.jsonValue();
+          const { x, y } = (await point.jsonValue())!;
           await page.mouse.click(x, y);
           const got = await selection();
           row.push(got?.kind === 'unit' && got.id === unit.id);
