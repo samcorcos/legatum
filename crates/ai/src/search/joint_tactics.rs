@@ -3467,7 +3467,7 @@ impl Rollouts<'_> {
 
 /// Threat score for prioritizing enemy targets (Siege/ranged/high-strength/adjacent-to-our-city).
 fn threat_score(e: &UnitView, theater: &Theater) -> i32 {
-    let mut s = e.strength.max(e.ranged) * 3;
+    let mut s = legatum_core::handicap::cut_strength(e.handicap, e.strength.max(e.ranged)) * 3;
     if e.ranged > 0 {
         s += 40;
     }

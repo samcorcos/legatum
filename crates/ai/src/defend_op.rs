@@ -1337,7 +1337,7 @@ impl<'a> Planner<'a> {
             };
         }
         if e.ranged > 0 && dist <= e.range + 1 {
-            score += 200 + e.ranged * 2;
+            score += 200 + legatum_core::handicap::cut_strength(e.handicap, e.ranged) * 2;
         }
         score + (100 - remaining_hp).clamp(0, 100) * 3
     }
