@@ -2464,7 +2464,7 @@
     },
     {
      "k": "dd",
-     "t": "Open the command bar. Ask a question about your game, such as “How do I heal my units?”, or type what you want to do, such as end turn, save or fortify. Or type any name: a screen, a city, a setting, a technology, a unit, a resource or a rule. What it is shows under the list. Use the arrow keys to move, Enter to go there or do it, or Escape to close."
+     "t": "⌘K or Ctrl+K opens the command bar. Ask opens a conversation beside the advisor, or the command bar when the advisor is off or has no room. Both answer questions about your game (“How do I heal my units?”). In the command bar you can also type what you want to do, such as end turn, save or fortify. Or type any name: a screen, a city, a setting, a technology, a unit, a resource or a rule. What it is shows under the list. Use the arrow keys to move, Enter to go there or do it, or Escape to close."
     },
     {
      "k": "dt",
@@ -2700,7 +2700,7 @@
     },
     {
      "k": "p",
-     "t": "Open How to Play from the main menu, Menu in a game, or ?. The advisor is on by default. It explains one recommended action at a time and shows where to click. It never gives orders for you: you make each move yourself. Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map."
+     "t": "Open How to Play from the main menu, Menu in a game, or ?. The advisor is on by default. It explains one recommended action at a time and shows where to click. It never gives orders for you: you make each move yourself. Many of its cards have a button that asks about that suggestion, such as “Why settle here?” You can also click the advisor’s face to ask a question. The answer opens beside the advisor, and you can ask more there. When it has nothing to suggest, it waits behind the turn button if there is room. It speaks up when an empire declares War on you, when one of your cities is about to fall, or when you or a rival are close to winning. The same warning comes at most once in 30 turns. Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map."
     },
     {
      "k": "p",

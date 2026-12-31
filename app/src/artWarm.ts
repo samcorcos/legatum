@@ -10,6 +10,7 @@ import { DEFAULT_PEOPLE } from './data';
 import { eraArt, worldEra } from './celebrate/eraArt';
 import { isIndustryMode } from './industry';
 import { techTreeArtUrls } from './ui/techTreeArt';
+import { advisorArtUrls } from './ui/advisorArt';
 import type { PlayerView } from './types';
 
 const AT_ONCE = 4;
@@ -70,6 +71,16 @@ export function warmSmallArt(): void {
   if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   started = true;
   queueWarm(smallArtUrls());
+}
+
+let advisorWarmed = '';
+/** The advisor stands on the map from the first turn, so his pictures come before everything else. */
+export function warmAdvisorArt(view: PlayerView): void {
+  if (typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  if (!faction || advisorWarmed === faction) return;
+  advisorWarmed = faction;
+  queueWarm(advisorArtUrls(faction), AT_ONCE, (cb) => setTimeout(cb, 0));
 }
 
 const treeWarmed = new Set<string>();
