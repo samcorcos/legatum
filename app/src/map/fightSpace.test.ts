@@ -194,6 +194,13 @@ it.each([['iron', 'iron slips'], ['iron raid', 'iron raids']])('keeps the same p
     expect(is, name).toEqual(was);
     const { frames } = now, shown = (f: (typeof frames)[number]) => f.labels.filter((l) => l.alpha > 0), lit = frames.filter((f) => shown(f).length);
     expect(lit.at(-1)!.dt, name).toBeGreaterThan(900);
+    if (goes === 'iron slips') {
+      const has = lit.map((f) => shown(f).some((l) => l.text === '−38'));
+      expect(has.slice(has.indexOf(true), has.lastIndexOf(true) + 1).every(Boolean), `${name}: −38 without a gap`).toBe(true);
+      const own = lit.filter((_, i) => has[i]), faded = now.plan.moves.get(8)!.at(-1)!.leaves!.to - now.plan.clashes[0]!.t;
+      expect(own[0]!.dt, name).toBeLessThan(200);
+      expect(own.at(-1)!.dt, `${name}: −38 outlasts the unit`).toBeGreaterThan(faded);
+    }
     for (const [i, f] of lit.entries()) for (const l of shown(f)) {
       const was = i ? shown(lit[i - 1]!).find((p) => p.text === l.text) : undefined;
       // A number walks along with its unit. The word stays, and so does the number of a unit that will be gone.
