@@ -65,20 +65,46 @@ const models = readdirSync(join(ROOT, 'assets/tabletop'), { recursive: true, wit
   .filter((entry) => entry.isFile())
   .map((entry) => relative(join(ROOT, 'assets/tabletop'), join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
 
-/** The map the game is on once 3D has started or given up. A computer with a graphics chip must get 3D; one without (a test
- * machine) must get 2D, and play on. `LEGATUM_EXPECT_3D=1` fails the test on a machine that should have a chip and shows none. */
+/** GitHub's Mac has a graphics chip, so 3D that doesn't start there is a fault. `LEGATUM_EXPECT_3D=1` says so of another computer, 0 of none. */
+const expect3d = process.env.LEGATUM_EXPECT_3D ? process.env.LEGATUM_EXPECT_3D === '1' : process.platform === 'darwin';
+
+/** The map the game is on once 3D has started or given up. A computer with a graphics chip must get 3D; one without (GitHub's
+ * Windows and Linux) must try it, get 2D and play on. */
 async function settledMap(page: Page): Promise<string> {
-  const chip = await page.evaluate(async () => {
-    type Gpu = { requestAdapter(): Promise<{ info: { vendor: string; architecture: string; description: string; isFallbackAdapter?: boolean } } | null> };
-    const info = (await (navigator as unknown as { gpu?: Gpu }).gpu?.requestAdapter())?.info;
-    return info && { name: [info.vendor, info.architecture, info.description].join(' ').trim(), real: !info.isFallbackAdapter };
+  const { api, chip } = await page.evaluate(async () => {
+    type Gpu = { requestAdapter(options: { powerPreference: string }): Promise<{ info: { vendor: string; architecture: string; isFallbackAdapter?: boolean } } | null> };
+    const gpu = (navigator as unknown as { gpu?: Gpu }).gpu;
+    const info = (await gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.info;
+    return { api: !!gpu, chip: info && { name: `${info.vendor} ${info.architecture}`.trim(), software: !!info.isFallbackAdapter } };
   });
   const map = page.locator('canvas.map-canvas');
-  await expect(map).toHaveAttribute('data-map-status', chip?.real ? 'active' : /^(active|failed|off)$/, { timeout: 90_000 });
+  const solid = expect3d || (!!chip && !chip.software);
+  await expect(map).toHaveAttribute('data-map-status', solid ? 'active' : chip ? /^(active|failed)$/ : api ? 'failed' : 'off', { timeout: 90_000 });
   const mode = (await map.getAttribute('data-map-mode'))!;
-  if (process.env.LEGATUM_EXPECT_3D === '1') expect(mode).toBe('3d');
-  stage(`${mode} map on ${chip ? `${chip.name}${chip.real ? '' : ' (software)'}` : 'no graphics chip'}`);
+  if (solid) {
+    expect(mode).toBe('3d');
+    await expect(page.locator('canvas[data-map-surface="3d"]')).toBeVisible();
+    // The sign goes once a picture holds every model.
+    await expect(page.getByText('Starting the 3D map', { exact: true })).toHaveCount(0, { timeout: 60_000 });
+  }
+  stage(`${mode} map on ${chip ? `${chip.name}${chip.software ? ' (software)' : ''}` : 'no graphics chip'}`);
   return mode;
+}
+
+/** Settings offers the website's choices, and says why the map is 2D when 3D couldn't start. */
+async function checkSettings(page: Page, mode: string) {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await expect(dialog.getByRole('group', { name: 'Map view' }).getByRole('button', { name: mode.toUpperCase(), exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const quality = dialog.getByRole('group', { name: 'Graphics quality' });
+  if (mode === '3d') await expect(quality.getByRole('button', { name: 'High', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  else {
+    await expect(quality).toHaveCount(0);
+    await expect(dialog.getByText(/^(The 3D map (couldn't start|stopped)\. Choose 3D to try again\.|This computer cannot show the 3D map\.)$/)).toBeVisible();
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 }
 
 const turn = (page: Page) => page.evaluate(() => (window as unknown as { legatum: Game }).legatum.getState().views?.[0]?.turn ?? 0);
@@ -136,6 +162,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   expect(models.length).toBeGreaterThan(0);
   expect(absent).toEqual([]);
   const mode = await settledMap(page);
+  await checkSettings(page, mode);
 
   // Three turns, the AI empires playing theirs.
   type Ready = { getState(): { toggleReady(): Promise<void> } };

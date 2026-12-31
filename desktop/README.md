@@ -24,7 +24,7 @@ not published anywhere yet: Steam, signing and store uploads are later steps (`d
 Needs Node (the version in `.nvmrc`) and an app build:
 
 ```sh
-tools/release/app-dist.sh            # from the repository root: app/dist with the films packed in
+tools/release/app-dist.sh            # from the repository root: app/dist with the 3D map and the films packed in
 cd desktop && npm ci
 npm start                            # the app, on app/dist
 npm test                             # serve.cjs unit tests
@@ -33,7 +33,7 @@ npx electron-builder --dir           # an unpacked app in release/; LEGATUM_DESK
 ```
 
 The play test checks that every model of the 3D map is in the app, and that the game opens in 3D on a computer with a graphics chip
-and in 2D on one without. `LEGATUM_EXPECT_3D=1` makes it fail unless 3D starts. On Linux, 3D needs a Wayland desktop for now;
+and in 2D on one without. On a Mac it fails unless 3D starts. `LEGATUM_EXPECT_3D=1` asks the same of another computer, and 0 of none. On Linux, 3D needs a Wayland desktop for now;
 on X11 the app shows the 2D map (issue 4876), and so it does under `xvfb-run`.
 
 `LEGATUM_WEB_ROOT` points the app at another build, and `LEGATUM_USER_DATA` keeps its saves in another folder.
