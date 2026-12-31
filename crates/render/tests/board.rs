@@ -222,6 +222,74 @@ impl Gpu {
     }
 }
 
+/// ROUGH EXAMPLE: the border lines the page would draw, each in the colour of the town nearest to its hex.
+fn lines(gpu: &Gpu, board: &mut Board, folder: &Path) {
+    let read = |name: &str| std::fs::read(folder.join(name)).unwrap();
+    let land: serde_json::Value = serde_json::from_slice(&read("land.json")).unwrap();
+    let cities: serde_json::Value = serde_json::from_slice(&read("cities.json")).unwrap();
+    let sides = read("borders.bin");
+    let [w, h] = [0, 1].map(|k| land["size"][k].as_i64().unwrap() as i32);
+    let middle = |i: usize| {
+        let (c, r) = (i as i32 % w, i as i32 / w);
+        [62.35383 * (c as f32 + 0.5 * (r & 1) as f32), 54. * r as f32]
+    };
+    let size = [
+        (w as f32 * 62.35383 + 32.) as u32 * 2,
+        (h as f32 * 54.) as u32 * 2,
+    ];
+    let mut page = vec![[0u8; 4]; (size[0] * size[1]) as usize];
+    for (i, &bits) in sides.iter().enumerate().filter(|s| *s.1 > 0) {
+        let [x, y] = middle(i);
+        let far = |c: &serde_json::Value| {
+            let [a, b] = middle(c[0].as_u64().unwrap() as usize);
+            (a - x).hypot(b - y)
+        };
+        let towns = cities[1].as_array().unwrap();
+        let Some(town) = towns.iter().min_by(|a, b| far(a).total_cmp(&far(b))) else {
+            continue;
+        };
+        let ink = town.as_array().unwrap().last().unwrap();
+        let ink = [0, 1, 2].map(|k| ink[k].as_u64().unwrap() as f32);
+        for e in (0..6).filter(|e| bits >> e & 1 == 1) {
+            let (s, c) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+            for py in (2. * y - 76.) as i32..(2. * y + 76.) as i32 {
+                for px in (2. * x - 76.) as i32..(2. * x + 76.) as i32 {
+                    if px < 0 || py < 0 || px >= size[0] as i32 || py >= size[1] as i32 {
+                        continue;
+                    }
+                    let (dx, dy) = (px as f32 / 2. + 0.25 - x, py as f32 / 2. + 0.25 - y);
+                    let (out, along) = (dx * c + dy * s, (dy * c - dx * s).abs());
+                    let off = (out - 29.4).abs().hypot((along - 17.).max(0.));
+                    let ink = if off < 1.1 { ink } else { [34., 28., 22.] };
+                    if off < 1.6 {
+                        let to = &mut page[(py as u32 * size[0] + px as u32) as usize];
+                        *to = [ink[0] as u8, ink[1] as u8, ink[2] as u8, 255];
+                    }
+                }
+            }
+        }
+    }
+    let full = size.map(|v| v as f32 / 2.);
+    board
+        .install_page(&gpu.device, &gpu.queue, size, [0., 0.], full, |to| {
+            gpu.queue.write_texture(
+                to,
+                bytemuck::cast_slice(&page),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(4 * size[0]),
+                    rows_per_image: None,
+                },
+                wgpu::Extent3d {
+                    width: size[0],
+                    height: size[1],
+                    depth_or_array_layers: 1,
+                },
+            );
+        })
+        .unwrap();
+}
+
 /// One seat's packets as a browser sent them: `land`, `cities`, `works` and `units` in JSON, then `shore` (its width and
 /// height, then its texels), `roads` and `poses` in bytes.
 fn packets(gpu: &Gpu, folder: &Path) -> Board {
@@ -252,6 +320,7 @@ fn packets(gpu: &Gpu, folder: &Path) -> Board {
     if folder.join("borders.bin").exists() {
         board.update_borders(&bytes("borders.bin")).unwrap();
     }
+    lines(gpu, &mut board, folder);
     board.update_units(&text("units.json")).unwrap();
     gpu.packs(&mut board);
     let poses: Vec<f32> = bytemuck::pod_collect_to_vec(&bytes("poses.bin"));
