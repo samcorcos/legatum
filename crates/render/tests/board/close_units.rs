@@ -924,11 +924,17 @@ fn on_low_no_finer_copy_is_fetched_or_drawn() {
     assert_eq!(board.packs_close(), [CLOSE]);
     board.set_low_quality(&gpu.device, true);
     assert!(board.packs_close().is_empty(), "at once");
+    // One that was on its way is dropped, also before the first picture on Low.
+    come(&gpu, &mut board, &good, true).unwrap();
+    board.set_low_quality(&gpu.device, false);
+    assert_eq!(board.packs_close(), [CLOSE], "it was not taken in");
+    board.set_low_quality(&gpu.device, true);
     let light = board.work()[0][1];
     look(&gpu, &mut board, 4., 1.);
     assert!(board.packs_close().is_empty());
     board.set_low_quality(&gpu.device, false);
     look(&gpu, &mut board, 4., 1.);
+    assert_eq!(board.packs_close(), [CLOSE]);
     come(&gpu, &mut board, &good, true).unwrap();
     settle(&gpu, &mut board);
     assert!(board.work()[0][1] > light + 5_000);
