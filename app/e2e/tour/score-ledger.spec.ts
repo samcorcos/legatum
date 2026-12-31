@@ -28,7 +28,7 @@ async function fitLedger(page: Page, height: number) {
   });
   expect(metrics.sideways, 'no horizontal scroll').toBeLessThanOrEqual(1);
   if (height === 600) {
-    expect(metrics.scroll, `closed ledger fits vertically: ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(1);
+    expect(metrics.scroll, `ledger fits vertically: ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(1);
     expect(metrics.lastBottom, 'last row above fold').toBeLessThanOrEqual(metrics.bodyBottom + 1);
   }
 }
@@ -62,6 +62,11 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await fitLedger(page, size.height);
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, '80b-score-ledger-8-empires');
+    for (const index of [1, 2]) {
+      await sheet.locator('.sl-row-btn').nth(index).click();
+      await expect(sheet.locator('.sl-row-detail')).toBeVisible();
+      await fitLedger(page, size.height);
+    }
   });
 
   test('team: 20 VP shown for both partners, and a hold whose turns are not cut off', async ({ page }) => {
