@@ -2,13 +2,14 @@
 // one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME; its top
 // edge is measured over the map below the fight strip) or a panel covers its tile or the 40 px around it (looked at again when the turn report opens), and never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
 // or a unit picked). A jump the game makes on its own (the advisor stands down while the queue plays) does not end
-// it. Esc or a map click or drag skips what is left; Space never does, it skips a unit.
+// it. After the last fight it glides back to the selected unit when that is off the map or under a panel (#4452). Esc or a map click or drag skips what is left; Space never does, it skips a unit.
 import { useGame } from '../store';
 import { visibleTilePoint } from '../celebrate/visibleTile';
 import { fightsLeft, observerAnimElapsedMs } from '../observer';
 import { tipOpen } from '../ui/Tip';
 import { beatAt, QUEUE_SAFE_FRAME } from './combatFx';
 import type { Pt } from './combatFx';
+import { hexToPixel } from '../hex';
 import { HEX_SIZE } from './grid';
 import type { Box } from './placeCard';
 import { glideShare } from './tableMotion';
@@ -26,12 +27,19 @@ export interface QueueCameraHost {
   redraw(): void;
   /** The panels over the map, in its own px: a fight under one of them is not seen. */
   covers(): Box[];
+  /** How many times the player has moved the map by hand (a key, the minimap, a zoom, a drag). */
+  moves(): number;
+  /** Whether a card shows its own tile after the fights (a legendary moment, the Losses card): the map is its. */
+  story(): boolean;
   /** Closes the hover card: the player is watching the fight, and only a mouse move brings a card back. */
   clearHover(): void;
 }
 
 /** How long a glide to the next fight takes (ms): within the beat's quiet opening (`BEAT_LEAD_MS`), so no blow lands on the way. */
 export const GLIDE_MS = 380;
+
+/** How long after the last fight the map goes back to the selected unit (ms): a card that shows its own tile is up by then. */
+const BACK_MS = 100;
 
 /** The least a fight keeps clear on every side (px): half the width of "Destroyed" at its smallest, and a little air. */
 const LABEL_ROOM = 40;
@@ -55,6 +63,7 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   const q = anim.plan?.queue;
   if (!q || q.skipped) return () => {};
   const { canvas, cam } = host;
+  const { focus } = useGame.getState(), moves = host.moves();
   let taken = !!q.replay, shown = -1, frameId = 0;
   let cancelGlide = () => {};
   const releaseGlide = () => {
@@ -123,8 +132,23 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
       setRaf(requestAnimationFrame(step));
     });
   };
+  /** The fights are over: back to the selected unit, unless it can be seen or the player asked for another place meanwhile. */
+  const goBack = () => {
+    const s = useGame.getState(), sel = s.selection;
+    const at = sel?.kind === 'unit' ? s.views?.[s.seat]?.units.find((u) => u.id === sel.id)?.pos : undefined;
+    const r = canvas.getBoundingClientRect();
+    if (taken || s.focus !== focus || host.story() || !at || !r.width) return;
+    const p = hexToPixel(at, HEX_SIZE), { x, y } = worldToScreen(cam, r.width, r.height, p.x, p.y);
+    const covers = host.covers(), room = HEX_SIZE * cam.zoom, area = { left: 0, top: 0, right: r.width, bottom: r.height };
+    // Seen: its whole tile is on the screen, and no panel is over its middle.
+    if (x >= room && x <= r.width - room && y >= room && y <= r.height - room && !covers.some((b) => x > b.left && x < b.right && y > b.top && y < b.bottom)) return;
+    const mid = { x: r.width / 2, y: r.height / 2 };
+    const to = visibleTilePoint(mid, room * 2.5, area, covers) ?? visibleTilePoint(mid, room, area, covers) ?? mid;
+    glideTo(panned({ ...cam, ...p }, { w: r.width, h: r.height }, mid, to));
+  };
   const tick = () => {
     if (useGame.getState().anim !== anim) return;
+    if (host.moves() !== moves) take();
     const t = observerAnimElapsedMs(anim, performance.now());
     const k = beatAt(q, t);
     if (!taken && k >= 0 && k !== shown && performance.now() >= landed) {
@@ -151,7 +175,8 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
         if (to) glideTo(panned({ ...cam, ...p }, { w: r.width, h: r.height }, mid, to));
       }
     }
-    if (t < q.end) frameId = requestAnimationFrame(tick);
+    if (t < q.end + BACK_MS) frameId = requestAnimationFrame(tick);
+    else goBack();
   };
   frameId = requestAnimationFrame(tick);
   canvas.addEventListener('pointerdown', press);

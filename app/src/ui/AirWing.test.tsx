@@ -418,7 +418,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(container.querySelector('.improve-row')?.textContent).toContain('300');
     expect(row.disabled).toBe(true);
     expect(container.querySelector('.improve-reason')?.textContent).toContain('Not enough Gold: the upgrade costs 300 and you have 100.');
-    expect(row.getAttribute('aria-describedby')).toBe(container.querySelector('.improve-reason')?.id);
+    expect(row.getAttribute('aria-describedby')?.split(' ')[0]).toBe(container.querySelector('.improve-reason')?.id);
     act(() => root.unmount());
     root = createRoot(container);
     render((view) => { view.aircraft![0].upgrade_cost = 300; view.aircraft![0].upgrade_options = [{ via: 'StealthBomber', to: 'StealthBomber', cost: 300 }]; view.economy.gold = 1000; view.stockpiles = [stockRow('Silicon', 10)]; });
@@ -433,7 +433,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     const row = container.querySelector('.improve-row')!;
     expect(row.querySelector('button')!.disabled).toBe(true);
     expect(row.querySelector('.improve-cost')!.getAttribute('aria-label')).toBe('Costs 300 Gold and 10 Silicon');
-    expect(container.querySelector('.improve-reason')?.textContent).toContain('eeds 10 Silicon: you have 4. +3 a turn, ready in 2 turns.');
+    expect(container.querySelector('.improve-reason')?.textContent).toContain('eeds 10 Silicon: you have 4. +3\u00a0a\u00a0turn, ready in 2 turns.');
   });
 
   it('disables an aircraft upgrade when a queued city purchase leaves too little Gold', () => {

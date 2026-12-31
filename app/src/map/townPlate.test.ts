@@ -4,13 +4,15 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { HEX_SIZE } from './grid';
 import { drawBanner } from './sprites';
-import { BANNER_FOCUS_ALPHA, BANNER_OVERLAP_ALPHA, draw, type RenderInput } from './render';
+import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, type RenderInput } from './render';
+import { drawSiegeBadge, siegeRingBox } from './siegeMark';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
 import { drawWonderBadges } from './wonderArt';
 
 vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner) }; });
 vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
+vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const some = { addColorStop() {}, setTransform() {} }, pixels = () => ({ data: new Uint8ClampedArray(16) });
@@ -67,4 +69,46 @@ it('the plate, and the wonder label beside, make room for the towers of a late c
   expect(late.towns).toHaveLength(2);
   // A painted town is as high in every age.
   expect(shown(9, false).top).toBe(shown(1, false).top);
+});
+
+const shot = (o: ReturnType<typeof rome>, more: object = {}) => draw(o.ctx, { view: o.view, cam: o.cam, width: 1000, height: 600, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
+  pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), seatColor: '#8c3a32', reducedMotion: true, ...more } as unknown as RenderInput);
+
+it.each([false, true])('the room kept for a city\'s sign is where the 3D map draws it (under attack: %s)', (attacked) => {
+  for (const [era, population, lean] of [[1, 3, 45], [9, 13, 25], [9, 13, 60]]) {
+    const o = rome({ population }, era, lean), siege = new Map(attacked ? [[1, 'now' as const]] : []), modeledCities = new Set([14]);
+    const { bannerRects } = shot(o, { siege, modeledCities }), plate = bannerRects[0]!, drawn = attacked ? siegeRingBox(plate) : plate;
+    const room = bannerReach(o.view.cities[0]!, { view: o.view, siege, modeledCities }, o.cam.zoom, { cam: { ...o.cam, x: o.cam.x + 90 }, w: 1000, h: 600 });
+    const p = o.cam.table!.board.place(o.cam, 1000, 600, o.cam.x, o.cam.y);
+    expect(Math.abs(p.y - room.top - drawn.y)).toBeLessThan(1.5);
+    expect(Math.abs(p.x - room.left - drawn.x)).toBeLessThan(1.5);
+  }
+});
+
+it('fades the alarm badge over a unit under it, and only there', () => {
+  const o = rome(), siege = new Map([[1, 'now']]), at = o.view.cities[0]!.pos;
+  let alpha = 1;
+  const ctx = new Proxy(o.ctx, { set: (_, k, v) => { if (k === 'globalAlpha') alpha = v as number; return true; } });
+  const badge = (x: number, y: number) => {
+    const p = hexToPixel(at, HEX_SIZE), seen: number[] = [];
+    vi.mocked(drawSiegeBadge).mockImplementation(() => { seen.push(alpha); });
+    shot({ ...o, ctx, view: { ...o.view, units: [{ id: 8, owner: 0, pos: { q: 3, r: 1 }, kind: 'Archer', military: true, hp: 100, level: 1 }] as unknown as PlayerView['units'] } }, { siege, modeledUnits: new Map([[8, { x: p.x + x, y: p.y + y }]]) });
+    return seen[0];
+  };
+  const { bannerRects } = shot(o, { siege }), plate = bannerRects[0]!, w = plate.w / 2 / o.cam.zoom;
+  expect(badge(w + 90, 0)).toBe(1);
+  // Under the banner but not under its badge, then under the badge but not the banner.
+  expect(badge(-w, 0)).toBe(BANNER_HEALTH_MIN_ALPHA);
+  expect(badge(w + 18, -30)).toBe(BANNER_OVERLAP_ALPHA);
+  expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(1);
+});
+
+it('measuring a zoomed-out city leaves the names on the 3D map as they are', () => {
+  const o = rome(), city = o.view.cities[0]!, at = [[2, 2], [1, 2], [3, 2], [2, 1], [3, 1], [1, 3], [2, 3]];
+  const view = { ...o.view, cities: at.map(([q, r], id) => ({ ...city, id, pos: { q, r }, name: 'Lucerne' })) } as PlayerView, cam = { ...o.cam, zoom: 0.3 };
+  const nameless = (moves: boolean) => cityBanners(view, cam, 1000, 600, 1, 'atlas', null, new Map(), () => null, undefined, undefined, undefined, null, [], moves).filter((i) => !i.far!.name).map((i) => i.c.id);
+  const before = nameless(false);
+  expect(before.length).toBeGreaterThan(0);
+  for (const id of before) bannerReach(view.cities[id]!, { view }, cam.zoom, { cam, w: 1000, h: 600 });
+  expect(nameless(true)).toEqual(before);
 });

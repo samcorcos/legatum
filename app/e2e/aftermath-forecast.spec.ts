@@ -168,7 +168,7 @@ test.describe('forecast clears unit card', () => {
 
   async function openNoFilm(page: Page, game: string) {
     await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-    await openGame(page, game, { turn: 18, waitTurn: false });
+    await openGame(page, game, { turn: JSON.parse(game).turn });
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
   }
 
