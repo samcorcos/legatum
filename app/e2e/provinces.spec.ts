@@ -7,7 +7,7 @@ import { type Page, type TestInfo } from '@playwright/test';
 import { fromOffset, tileIndex, within } from '../src/hex';
 import { TECHS, TECH_ERA } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
-import { createState, FixtureClient, makeStandardSetup, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
+import { createState, FixtureClient, makeStandardSetup, refreshVision, spawnUnit, blankMap } from '../src/test/fixtureEngine';
 import { openGame } from './autosave';
 import { expect, test } from './fixtures';
 import { dismissInterstitials, endPlanning } from './turnActions';
@@ -27,7 +27,7 @@ function provincesSave(era = 2) {
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: (['Rome', 'Byzantium'] as const)[i]! }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 1; row <= 18; row++) for (let col = 1; col <= 38; col++) s.terrain[row * s.width + col] = 'Plains';
   s.resource = s.terrain.map(() => null);
   for (const p of s.players) { p.explored.fill(1); p.gold = 2000; p.techs = TECHS.filter((t) => TECH_ERA[t] <= era); }
@@ -60,10 +60,10 @@ function provincesSave(era = 2) {
   const near = spawnUnit(f, 0, 'Settler', fromOffset(19, 8), false), far = spawnUnit(f, 0, 'Settler', fromOffset(22, 16), false);
   for (const r of f.diplomacy!.relations) r.state = 'War';
   refreshVision(f);
-  const save = (own: object) => coreFixture(f)
-    .replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1')
-    // The game's own player list follows the map; the setup has one too.
-    .replace(/("map":\{.*?"players":\[\{)/s, `$1"provinces":${JSON.stringify(own)},`);
+  const save = (own: object) => {
+    Object.assign(f.players[0]!, { provinces: own });
+    return coreFixture(f).replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1');
+  };
   const province = (cities: number[]) => ({ provinces: [{ id: 0, name: 'Gallia Narbonensis', focus: 'Balanced', cities }], next_id: 1 });
   return {
     game: save({ hand_run: hand, ...province(governed) }),

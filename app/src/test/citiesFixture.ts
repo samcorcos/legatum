@@ -7,7 +7,7 @@
 // Philosophy and Electricity are known, so the Library of Alexandria and Research Lab are on offer.
 // Injected visual fixture only; not imported by the app.
 import { fromOffset, neighbors } from '../hex';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import type { BuildingKind, Faction, ProductionItem, TechId } from '../types';
@@ -18,7 +18,7 @@ export function citiesFixture(faction: Faction = 'Switzerland') {
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: ([faction, 'Mongols'] as const)[i], name: ['Ada', 'Epoch'][i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   s.resource?.fill(null);
   for (let row = 2; row <= 11; row++) for (let col = 1; col <= 26; col++) s.terrain[row * s.width + col] = (col + row) % 5 === 0 ? 'Hills' : (col * row) % 7 === 0 ? 'Forest' : (col + 2 * row) % 3 === 0 ? 'Grassland' : 'Plains';
   for (const p of s.players) p.explored.fill(1);

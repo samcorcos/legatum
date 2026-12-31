@@ -5,7 +5,7 @@ import { test, expect } from '../fixtures';
 import { endPlanning } from '../turnActions';
 import { fromOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
-import { beginWonder, FixtureClient, createState, makeStandardSetup, newBarbarians, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
+import { beginWonder, FixtureClient, createState, makeStandardSetup, newBarbarians, refreshVision, spawnUnit, blankMap } from '../../src/test/fixtureEngine';
 import { SIZES, dismissCelebrations, loadFixture, openReport, parkMouse, scrollWithinReport, selectThing, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
@@ -17,7 +17,7 @@ function incaCity() {
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: (['Inca', 'Byzantium'] as const)[i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 1; row <= 10; row++) for (let col = 1; col <= 22; col++) s.terrain[row * s.width + col] = 'Plains';
   for (const p of s.players) p.explored.fill(1);
   for (const [owner, col, row] of [[0, 5, 5], [1, 19, 5]] as const) spawnUnit(s, owner, 'Settler', fromOffset(col, row), false);
