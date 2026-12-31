@@ -23,9 +23,10 @@ function Screen() {
   const s = useGame();
   return <WorldMarket view={s.views![0]!} orders={s.orders[0]!} errors={s.errors[0]!} />;
 }
+/** The rivals are human here, so they trade only when a test gives them orders: an AI empire would move the price. */
 function open(options: Parameters<typeof marketState>[0] = {}): PlayerView {
   client = new FixtureClient();
-  client.load(coreFixture(marketState(options)));
+  client.load(coreFixture(marketState({ rivalHuman: true, ...options })));
   const view = client.view(0);
   useGame.setState({ ...useGame.getInitialState(), client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0 });
   act(() => root.render(<Screen />));
@@ -143,13 +144,13 @@ describe('buying', () => {
   });
 
   it('"Get all 100", then a building: the order stays, a notice says what it now gets, and the turn does that', () => {
-    const before = open({ change: (s) => { s.players[0]!.gold = 4_000; } });
+    const before = open({ change: (s) => { s.players[0]!.gold = 3_700; } });
     pick('Machines');
     type('Machines to buy', '100');
     click(button('Get all 100'));
     submit();
     expect(useGame.getState().notice).toBeNull();
-    const option = before.cities.find((c) => c.owner === 0)!.detail!.options.filter((o) => o.item.kind === 'Building' && !o.buy_blocker && (o.buy_cost?.total ?? 0) > 390).sort((a, b) => a.buy_cost!.total - b.buy_cost!.total)[0]!;
+    const option = before.cities.find((c) => c.owner === 0)!.detail!.options.filter((o) => o.item.kind === 'Building' && !o.buy_blocker && (o.buy_cost ?? 0) > 100).sort((a, b) => a.buy_cost! - b.buy_cost!)[0]!;
     act(() => useGame.getState().editOrders((os) => [...os, { type: 'BuyItem', city: 0, item: option.item }]));
     expect(orders()).toHaveLength(2);
     expect(useGame.getState().errors[0]).toEqual([]);
@@ -172,7 +173,7 @@ describe('buying', () => {
   it('names a rival that bought too only once you have met it', () => {
     const rival: Order[] = [{ type: 'MarketBuy', kind: 'Machines', amount: 60, max_gold: 6_000 }];
     for (const meet of [true, false]) {
-      const before = open({ rivalHuman: true, meet });
+      const before = open({ meet });
       pick('Machines');
       type('Machines to buy', '40');
       submit();

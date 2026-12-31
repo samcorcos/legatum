@@ -444,7 +444,10 @@ describe('situational tips', () => {
     expect(buy).toMatchObject({ id: 'tip:resource:Iron', title: `Buy the Iron tile near ${city.name}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'buyTile' } }, { target: { kind: 'tile', hex: spot.pos } }] });
     // With Buy a tile open in that city, the last step rings the tile itself.
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id }, [], city.id)?.current).toBe(2);
-    expect(buy!.why).toBe(`Some units and buildings cost 10 Iron, and you don’t have enough. ${city.name} can buy it for 75 Gold; then improve it.`);
+    expect(buy!.why).toBe(`Some units and buildings cost 10 Iron, and you don’t have enough. ${city.name} can buy the tile for 75 Gold; then improve it.`);
+    v.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 }];
+    expect(strategyTip(v, {})?.why).toContain('and you don’t have enough. You can buy it at the world market. ');
+    delete v.market;
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id })?.current).toBe(1);
     // Not when the treasury is short, the city can't buy, or the tile is already ordered: then settle instead.
     v.economy.gold = 74;

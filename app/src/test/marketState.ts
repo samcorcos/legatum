@@ -12,7 +12,7 @@ export function marketState({ faction = 'Germany', rivalHuman = false, meet = tr
   setup.width = 28;
   setup.height = 18;
   setup.players = setup.players.slice(0, 3).map((p, id) => ({
-    ...p, team: id, is_human: id === 0 || (rivalHuman && id === 1), ...(id === 2 ? { faction: 'Sparta' as const, name: 'Leonidas' } : {}),
+    ...p, team: id, is_human: id === 0 || rivalHuman, ...(id === 2 ? { faction: 'Sparta' as const, name: 'Leonidas' } : {}),
   }));
   const s = createState(setup);
   s.terrain.fill('Grassland');
