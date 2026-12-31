@@ -280,8 +280,8 @@ function decides what an attack on a hostile city's tile damages:
     Still once per turn per defender; ranged attacks still draw no reply; the wall strike is
     unchanged. Supporters fight no Battle of their own: their replies show in the attackers'
     `damage_to_attacker`.
-  - **Capture.** The city is captured that round only when the garrison and every supporter are
-    dead and a melee attacker took part (the usual captor choice). A supporter killed this way
+  - **Capture.** The city is captured that round only when every supporter is dead, the garrison is
+    dead or has left, and a melee attacker took part (the usual captor choice). A supporter killed this way
     counts as a kill for Flower Wars by everyone who hit its city's tile that round.
   - **Historical worked example, before the flat 20% era curve** (`rules/reinforcement_tests.rs::rifleman_worked_example_prints_turn_by_turn`,
     average rolls; these turn counts are not current-curve predictions): a walled size-5 Industrial city with a Rifleman garrison, three enemy
@@ -340,7 +340,8 @@ function decides what an attack on a hostile city's tile damages:
   Either way, if the city is at 0 HP after the round's fights, a living supporter takes over, and without one an
   enemy melee unit ordered in captures the city that round. If the garrison's step or attack
   fails, it still holds the city. If the garrison and the enemy coming in attack each other and the
-  garrison dies, the same applies. That one fight's damage is not shared with supporters.
+  garrison dies, the same applies. They fight that fight alone: its
+  damage is never shared with supporters. Barbarians loot a fallen capital only when no garrison is left in it.
 - **Civilians in the city** are never targets; on capture they are captured as before.
 - **Visibility:** at 0 HP a shot hits
   the empty-looking city instead (`rules/battle.rs::ranged_target`). Melee in movement uses the

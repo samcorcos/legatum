@@ -282,7 +282,8 @@ struct Member {
 /// `floor(direct × share / B)` (`combat::carried_share`; its defence on the city's terrain,
 /// class bonuses, no fortification for a supporter). Overkill on a defender is wasted; later
 /// hits are shared among those still alive. With no supporters this is the city-to-garrison
-/// overflow of 2026-10-04 unchanged. Planned from the stage snapshot.
+/// overflow of 2026-10-04 unchanged. A garrison meeting the enemy coming in (they attack each other)
+/// fights alone: nobody shares that fight's damage. Planned from the stage snapshot.
 pub fn carried_damage(
     state: &GameState,
     fights: &[Fight],
@@ -362,6 +363,10 @@ pub fn carried_damage(
             }
         }
         for (index, f) in fights.iter().enumerate() {
+            // A garrison and the enemy coming in that attack each other fight alone.
+            if f.kind == FightKind::Meeting {
+                continue;
+            }
             let at_front = match f.target {
                 Target::City(c) if c == id => !front_is_garrison,
                 Target::Unit(u) if garrison == Some(u) => front_is_garrison,

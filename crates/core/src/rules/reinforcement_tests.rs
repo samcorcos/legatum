@@ -782,10 +782,8 @@ fn a_unit_attacked_on_its_way_into_an_emptied_city_does_not_keep_the_captor_out(
     }
 }
 
-/// Every order of five units round a fallen city, for each class of supporter and attacker: when
-/// the garrison doesn't attack out of the city, the city never ends the turn empty while an enemy
-/// that can take it was ordered in and lives. (Whether an attacker enters when the garrison
-/// attacks out and leaves the tile empty is not settled, so those turns are skipped.)
+/// Every order of five units round a fallen city, for each class of supporter and attacker: the
+/// city never ends the turn empty while an enemy that can take it was ordered in and lives.
 #[test]
 fn a_fallen_city_is_never_left_empty_beside_an_enemy_ordered_in() {
     use UnitKind::{Archer, Horseman, Spearman};
@@ -924,6 +922,92 @@ fn a_supporter_takes_over_when_the_garrison_dies_meeting_the_enemy_coming_in() {
     // With nobody left to take over, the enemy walks in.
     let (next, events) = resolve_units(&alone, &no_orders());
     assert_eq!(next.cities[&c].owner, PlayerId(0), "{events:#?}");
+}
+
+/// The garrison and the enemy coming in fight their own fight: supporters take none of its damage,
+/// whichever of the two units has the lower id.
+#[test]
+fn a_garrison_meeting_the_enemy_coming_in_fights_alone_whatever_the_unit_ids() {
+    let at = hex(5, 4);
+    for garrison_hp in [1, 30, 100] {
+        let end = [false, true].map(|enemy_first| {
+            let mut s = game(&[0, 1]);
+            let c = city(&mut s, 1, at, 3);
+            s.cities.get_mut(&c).unwrap().hp = 0;
+            let add_enemy = |s: &mut GameState| unit(s, 0, UnitKind::Spearman, at.neighbor(3));
+            let early = enemy_first.then(|| add_enemy(&mut s));
+            let garrison = unit(&mut s, 1, UnitKind::Spearman, at);
+            let enemy = early.unwrap_or_else(|| add_enemy(&mut s));
+            let supporter = unit(&mut s, 1, UnitKind::Spearman, at.neighbor(0));
+            s.units.get_mut(&garrison).unwrap().hp = garrison_hp;
+            s.units.get_mut(&supporter).unwrap().hp = 1;
+            goto(&mut s, garrison, at.neighbor(3));
+            goto(&mut s, enemy, at);
+            goto(&mut s, supporter, at);
+            let (next, events) = resolve_units(&s, &no_orders());
+            assert_eq!(next.cities[&c].owner, PlayerId(1), "{events:#?}");
+            [garrison, enemy, supporter].map(|u| next.units.get(&u).map(|u| (u.pos, u.hp)))
+        });
+        assert_eq!(end[0], end[1], "garrison at {garrison_hp} HP");
+        assert!(end[0][2].is_some(), "a 1-HP supporter takes no share of it");
+    }
+}
+
+/// A garrison attacks an enemy that tries to retreat onto a tile its own friend holds, so nobody
+/// leaves and the garrison stays in its city.
+fn blocked_sortie() -> (GameState, CityId, [UnitId; 2]) {
+    let (mut s, c, [garrison, prey, captor]) = sortie();
+    let behind = hex(5, 4).neighbor(3).neighbor(3);
+    s.units.get_mut(&prey).unwrap().hp = 100;
+    unit(&mut s, 0, UnitKind::Spearman, behind);
+    goto(&mut s, prey, behind);
+    (s, c, [garrison, captor])
+}
+
+#[test]
+fn a_garrison_that_cannot_advance_is_not_reported_as_relieved() {
+    let (mut s, c, [garrison, captor]) = blocked_sortie();
+    let supporter = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4).neighbor(0));
+    goto(&mut s, supporter, hex(5, 4));
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert_eq!(next.units[&garrison].pos, hex(5, 4), "{events:#?}");
+    assert_eq!(next.cities[&c].owner, PlayerId(1));
+    assert_eq!(reinforced(&events), vec![]);
+    assert!(
+        !blocked_reasons(&events, captor).contains(&CITY_REINFORCED.to_string()),
+        "{events:#?}"
+    );
+}
+
+#[test]
+fn barbarians_do_not_loot_a_capital_whose_garrison_could_not_leave() {
+    for stays in [true, false] {
+        let (mut s, c, [garrison, captor]) = if stays {
+            blocked_sortie()
+        } else {
+            let (s, c, [garrison, _, captor]) = sortie();
+            (s, c, [garrison, captor])
+        };
+        s.units.remove(&captor);
+        s.cities.get_mut(&c).unwrap().is_capital = true;
+        s.cities.get_mut(&c).unwrap().original_capital = true;
+        let raider = crate::game::spawn_unit(
+            &mut s,
+            PlayerId::BARBARIAN,
+            UnitKind::Spearman,
+            hex(5, 4).neighbor(2),
+        );
+        goto(&mut s, raider, hex(5, 4));
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert_eq!(next.units[&garrison].pos == hex(5, 4), stays, "{events:#?}");
+        assert_eq!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::CityLooted { city, .. } if *city == c)),
+            !stays,
+            "{events:#?}"
+        );
+    }
 }
 
 /// Munich T58 (#4604): a fallen city's garrison dies while its supporter is attacked where it

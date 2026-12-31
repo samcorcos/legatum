@@ -4240,6 +4240,12 @@ fn movement_round_cached(
     if !captures_city.is_empty() {
         captures_city.retain(|c, _| has_succeeded(*c));
     }
+    // A garrison that could not leave after all was not relieved.
+    for (tile, (holder, garrison)) in &holders {
+        if garrison.is_some() && !has_succeeded(*holder) {
+            reasons.retain(|u, r| r != CITY_REINFORCED || intents[u].to != *tile);
+        }
+    }
 
     // 7. Apply: moves, captures, ruins, stops.
     let mut any_mil_succeeded = false;
@@ -4312,7 +4318,9 @@ fn movement_round_cached(
         let mut looted = BTreeSet::new();
         for (unit, city) in &loots {
             if state.units.contains_key(unit)
-                && state.cities.get(city).is_some_and(|c| c.hp == 0)
+                && state.cities.get(city).is_some_and(|c| {
+                    c.hp == 0 && !state.units_at(c.pos).any(|u| is_military(u.kind))
+                })
                 && looted.insert(*city)
             {
                 super::barbarians::loot_city(state, *city, *unit, events);
