@@ -160,7 +160,12 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await expect(t).toBeVisible();
     for (const id of ['answer-accept', 'answer-decline', 'answer-later']) await expectUncovered(t.getByTestId(id));
     await shot(page, size, `e2-${kase}-offer`);
-    // Changing any term makes it a counter-offer.
+    // Their offer is read-only until you ask to change it; then changing any term makes it a counter-offer.
+    await expect(t.locator('.nt-halves :is(button, input)')).toHaveCount(0);
+    await expectUncovered(t.getByTestId('answer-change'));
+    await t.getByTestId('answer-change').click();
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, `e3-${kase}-change-terms`);
     const you = t.getByTestId('deal-you-give');
     if (kase === 'borders') await t.getByTestId('deal-they-give-add-gold').click();
     else if (kase === 'alliance') await t.getByTestId('deal-kind-OpenBorders').click();

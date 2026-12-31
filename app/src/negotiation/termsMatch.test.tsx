@@ -51,11 +51,14 @@ async function start({ offer, war, edit, answer = () => true }: { offer?: Partia
   now += 1000;
 }
 const $ = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+/** Their offer is read-only until you ask to change it. */
+const openTerms = () => { now += 1000; act(() => $('answer-change')?.click()); };
 /** A click made on purpose: well after the last change. */
-const click = (id: string) => { now += 1000; act(() => $(id)!.click()); };
+const click = (id: string) => { if (id.startsWith('settle-')) openTerms(); now += 1000; act(() => $(id)!.click()); };
 const half = (title: string) => host.querySelector<HTMLElement>(`[aria-label="${title}"]`)!;
-const press = (title: string, label: string) => { now += 1000; act(() => half(title).querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!.click()); };
+const press = (title: string, label: string) => { openTerms(); now += 1000; act(() => half(title).querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!.click()); };
 const type = (title: string, label: string, text: string) => {
+  openTerms();
   const box = half(title).querySelector<HTMLInputElement>(`input[aria-label*="${label}"]`)!;
   act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, text); box.dispatchEvent(new Event('input', { bubbles: true })); });
   return box;
@@ -66,7 +69,7 @@ const orders = () => useGame.getState().orders[0]!;
 function shown() {
   const goods: Record<string, number> = {}, cities: number[] = [];
   for (const [title, sign] of [['You give', 1], ['You get', -1]] as const) {
-    for (const li of half(title).querySelectorAll<HTMLElement>('.nt-rows [data-testid="deal-term"]')) goods[li.dataset.term!.split(':')[1]!] = sign * Number(li.querySelector('input')!.value);
+    for (const li of half(title).querySelectorAll<HTMLElement>('.nt-rows [data-testid="deal-term"]')) goods[li.dataset.term!.split(':')[1]!] = sign * Number(li.querySelector('input')?.value ?? li.querySelector('.nt-amount')!.textContent);
     for (const el of half(title).querySelectorAll<HTMLElement>('.nt-rows [data-testid^="settle-"]')) cities.push(Number(el.dataset.testid!.slice(7)));
   }
   return { goods, cities: cities.sort((a, b) => a - b) };
@@ -263,12 +266,13 @@ const press1 = (b: Element) => { mouse(b, 'pointerdown', 0); mouse(b, 'mousedown
 
 it.each(['a', 'd'])('%s waits for the answers whatever has the focus, which keeps its own keys', async (name) => {
   await start(gold40);
+  openTerms();
   const plus = () => [...host.querySelectorAll<HTMLButtonElement>('.nt-term button')].find((b) => b.textContent === '+' || /more/.test(b.getAttribute('aria-label') ?? ''))!;
   const key = (k: string) => { const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }); act(() => { plus().dispatchEvent(e); }); return e.defaultPrevented; };
   now += 1000;
   press1(plus());
-  now += 1000;
-  click('answer-back');
+  // The amount set back to theirs: their offer is there to answer again, with its fields still open.
+  press('You give', '10 Gold less');
   now += 95;
   key(name);
   expect(orders()).toEqual([]);
@@ -376,18 +380,40 @@ it('says a counter-offer is possible only when something can change', async () =
   const says = () => host.querySelector('.nt-foot')!.textContent;
   await start({ offer: { kind: 'Peace' }, war: { cities: [] }, edit: (v) => { v.diplomacy.deals = false; } });
   expect(says()).not.toMatch(/Move a city|Change anything/);
+  expect($('answer-change')).toBeNull();
   // Their offer can be signed, but no other Peace can be offered now.
   const shut = (v: PlayerView) => { v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 1)!.blocked_reason = 'The War ends this turn'; };
   for (const offer of [{ kind: 'Peace' as const, gold: -40 }, demand]) {
     again();
     await start({ offer, war: offer === demand ? front : { cities: [city(13, 2, 2)] }, edit: shut });
     expect(says()).not.toMatch(/Move a city|Change anything/);
+    expect($('answer-change')).toBeNull();
     expect(host.querySelectorAll('.nt-halves :is(button, input)')).toHaveLength(0);
     expect(half('You give').textContent).toContain(offer === demand ? 'A city' : '40');
     // (The deal's empty trays hide their headings.)
     if (offer === demand) expect(host.querySelector('.nt-halves')!.textContent).not.toContain('You could');
     expect($('answer-accept')!.disabled).toBe(false);
   }
+});
+
+it.each([
+  ['a plain Peace', { offer: { kind: 'Peace' as const } }],
+  ['a Peace while they hold cities you could ask for', { offer: { kind: 'Peace' as const }, war: { cities: [city(13, 2, 2)] } }],
+  ['a settlement', { offer: demand, war: front }],
+  ['Open Borders', { offer: { kind: 'OpenBorders' as const } }],
+  ['a Trade', { offer: { kind: 'Trade' as const, gold: 60 } }],
+])('%s shows only their terms until you change them', async (_, game) => {
+  await start(game);
+  const theirs = shown(), text = () => host.querySelector('.nt-deal')!.textContent;
+  expect(host.querySelectorAll('.nt-halves :is(button, input), .nt-pact')).toHaveLength(0);
+  expect(text()).not.toMatch(/You could|Change anything|Move a city/);
+  openTerms();
+  expect(text()).toMatch(/You could/);
+  expect($('answer-change')).toBeNull();
+  expect(host.querySelector('.nt-deal')!.contains(document.activeElement)).toBe(true);
+  // Nothing has changed yet, so their offer can still be accepted.
+  expect($('answer-accept')).not.toBeNull();
+  expect(shown()).toEqual(theirs);
 });
 
 it('an Alliance you can only accept or decline has no agreement button', async () => {

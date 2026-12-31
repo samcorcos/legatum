@@ -487,7 +487,8 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
       return { buttons: buttons.map((b) => ({ height: b.getBoundingClientRect().height, line: parseFloat(getComputedStyle(b).lineHeight) })),
         lastRowBottom: buttons.at(-1)?.getBoundingClientRect().bottom ?? 0, viewport: innerHeight };
     });
-    expect(layout.buttons).toHaveLength(3);
+    // Accept, Decline, Decide later and Change terms.
+    expect(layout.buttons).toHaveLength(4);
     for (const button of layout.buttons) expect(button.height).toBeLessThan(button.line * 2 + 20);
     expect(layout.lastRowBottom).toBeLessThanOrEqual(layout.viewport);
     await shot(page, size, 'peace-card');

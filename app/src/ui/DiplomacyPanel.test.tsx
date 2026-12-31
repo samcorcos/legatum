@@ -160,6 +160,7 @@ it('A accepts and D declines while the offer is open; Z undoes while the notice 
   expect(press('d', {}, input).defaultPrevented).toBe(false);
   expect(useGame.getState().orders[0]).toEqual([]);
   // While the terms are being changed, a stray letter answers nothing.
+  act(() => tid('answer-change').click());
   act(() => tid('deal-kind-OpenBorders').click());
   expect(tid('answer-table').getAttribute('data-editing')).toBe('true');
   press('a'); press('d');
