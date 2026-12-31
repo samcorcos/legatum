@@ -347,6 +347,39 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await shot(page, size, `80k-race-${name}-orders-given`);
   });
 
+  // The longest pact line (#4683): the leader is known, one member is not.
+  for (const [who, seat] of [['an empire at Peace', SEAT.india], ['an empire you can declare War on', SEAT.athens]] as const) test(`a city under attack and a coalition with an unmet member: the race column is whole with ${who} holding`, async ({ page }) => {
+    await openRace(page, 283, seat);
+    const strip = page.locator('.lr-coalition-card').getByTestId('coalition-strip');
+    await expect(strip).toBeVisible();
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]), d = v.diplomacy!;
+      const leader = v.standings.find((r) => r.team !== v.team && r.victory_hold)!.team;
+      const [known, hidden] = v.standings.map((r) => r.team).filter((t) => t !== v.team && t !== leader);
+      d.met = v.standings.map((r) => r.team).filter((t) => t !== v.team && t !== hidden);
+      d.relations = d.relations.filter((r) => r.a !== hidden && r.b !== hidden);
+      const parts = [known!, hidden!].map((team) => ({ team, army: 7776, reach: 50, counted: true, points: 3888, distance: 12 }));
+      d.pact = { target: leader, members: parts.map((x) => x.team), strength: 7776, target_strength: 8888, launch_percent: 100, parts };
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+    });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(strip.getByTestId('coalition-pact')).toContainText("at least 3,888\u00a0of\u00a08,888. You haven't met every member.");
+    await wholeBesideAlert(page, `${who}, a coalition with an unmet member,`);
+    await setWarnings(page, true);
+    await wholeBesideAlert(page, `${who}, a coalition with an unmet member, with both warnings,`);
+    await shot(page, size, `80p-race-unmet-member-${seat === SEAT.india ? 'peace' : 'declare'}`);
+    if (seat !== SEAT.athens) return;
+    // Join the coalition stays on the card. A short window leaves declaring War alone to the race table.
+    await expect(strip.getByTestId('pledge-coalition')).toBeVisible();
+    await expect(strip.getByTestId('join-coalition')).toBeVisible({ visible: size.height !== 600 });
+    await strip.getByTestId('coalition-details').click();
+    await page.getByTestId('leader-ribbon-popover').getByTestId('coalition-strip').getByTestId('join-coalition').click({ trial: true });
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('leader-ribbon-popover')).toHaveCount(0);
+    expect(await actOnCoalition(page)).toBe(1);
+    await wholeBesideAlert(page, `${who}, a coalition with an unmet member just joined,`);
+  });
+
   // A Byzantine capital in danger adds a line to the alert (#4129). The second hold is staged: none holds beside Byzantium that early.
   for (const danger of ['under attack', 'with an army closing on it'] as const) test(`a Byzantine capital ${danger}: its warning, two countdowns and the missions are whole`, async ({ page }) => {
     const missions = { [key(2, 1)]: { ...active(...ATHENS, 2, [0, 0, 0]), started: 270 }, [key(2, 2)]: { ...active(...ELEUSIS, 2, [0, 0, 0]), started: 270 },

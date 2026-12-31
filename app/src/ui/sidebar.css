@@ -363,6 +363,8 @@
    two other cities in danger share a line, each with its forecast on hover. Any more are behind a button that lists all. */
 @media (max-height: 700px) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition > .rv-coalition-pact { display: none; }
+  /* Beside Join the coalition, declaring War alone is in the race table, so the button and the link share a line. */
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-actions:has(.btn) > .link:not(.rv-coalition-details) { display: none; }
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) {
     & .cta-forecast { display: none; }
     & .turn-details > .ph { padding-block: 2px; min-height: 0; }
