@@ -1080,6 +1080,29 @@ pub(crate) mod test_support {
         id
     }
 
+    /// The shots and the movement of one turn, stopping before anyone heals: what a forecast of
+    /// the turn's fights is about.
+    pub fn resolve_fights(state: &GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) -> GameState {
+        let mut s = state.clone();
+        let mut events = Vec::new();
+        let turn_start: BTreeMap<UnitId, Hex> =
+            state.units.values().map(|u| (u.id, u.pos)).collect();
+        let orders = live_orders(&s, orders);
+        let plan = unit_phases_before_cities(&mut s, &orders, &mut events);
+        let mut sleeping_threats = units::sleeping_threats(&s);
+        let held = air::resolve_ranged_phase(&mut s, &orders, plan.ranged.clone(), &mut events);
+        movement::resolve_movement_with_paths(
+            &mut s,
+            &plan.automation_paths,
+            &plan.awaiting_war,
+            &mut sleeping_threats,
+            Some(&turn_start),
+            held,
+            &mut events,
+        );
+        s
+    }
+
     /// Every unit phase of `resolve_turn`, skipping the city/research/border/scoring calls
     /// (owned by rules-cities) and founding (only conflict filtering runs). Elimination is
     /// skipped too, so test empires need no cities; it is tested directly.
