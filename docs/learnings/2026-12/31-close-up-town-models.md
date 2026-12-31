@@ -16,3 +16,8 @@
 - **A pack file may have at most 2 MB (`hygiene` gate), and most of the first one was repeats.** The same awnings, yards and palms
   were stored under many names. `pack.py` now keeps models that are the same to the last byte once. With corners shared on round shapes,
   the file went from 3.2 MB to 2.0 MB and looks the same.
+- **To swap a coarse model for a fine one without a visible moment, keep the coarse one drawn and start the fine one inside it.** Two
+  meshes made apart never have quite the same silhouette, so changing one for the other always shows. A fine corner that starts just
+  under the coarse surface shows nothing, whatever its shape (`out_of_light.py`). Its paint and light must follow later than its place, or
+  a wall in the same plane as the old one changes shade in the one frame in which it comes through.
+- **The owner's colour lies over the ground of a town too.** Close up it turned trodden earth back into something like grass.

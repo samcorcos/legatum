@@ -882,6 +882,74 @@ fn a_town_shows_more_only_from_close_by() {
     assert_eq!(apart(&fine, &see(&mut board, 4.).0), 0);
 }
 
+/// The finer copy of a town starts out of sight behind the lighter one, and comes through it bit by bit as the view nears. A pack
+/// that comes late starts there as well, however near the view is.
+#[test]
+fn a_town_never_changes_all_at_once() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (packet, known) = land(|_| true);
+    let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
+    let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
+    let city = serde_json::json!([0, [(tile, 10, 1, 1, "Rome", 1, 1, 0)]]);
+    board.update_cities(&city.to_string()).unwrap();
+    gpu.packs(&mut board);
+    let size = [960, 600];
+    let look = |board: &mut Board, zoom: f32, turn: f32| {
+        (board.set_view(middle(tile), zoom, 50., turn, [480., 300.])).unwrap();
+    };
+    // The share of all pixels that differ, and by how much on the whole.
+    let apart = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far = a.pixels().zip(b.pixels());
+        let far = far.map(|(a, b)| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap());
+        far.fold((0, 0), |(n, sum), v| {
+            (n + usize::from(v > 12), sum + usize::from(v))
+        })
+    };
+    // Late: the view is near before the pack is here.
+    look(&mut board, 4., 0.);
+    let light = gpu.picture_at(&mut board, size, 1.);
+    let asks = board.packs_close();
+    assert_eq!(asks, ["town-ancient-close"]);
+    gpu.install(&mut board, &asks);
+    let mut last = light.clone();
+    let mut steps = vec![];
+    for k in 1..=48 {
+        let now = gpu.picture_at(&mut board, size, 1. + k as f32 / 60.);
+        steps.push(apart(&last, &now).1);
+        last = now;
+    }
+    let whole = apart(&light, &last).1;
+    let most = *steps.iter().max().unwrap();
+    assert!(
+        most * 6 < whole,
+        "{most} of {whole} in one frame: {steps:?}"
+    );
+    // Only its flags still move.
+    assert!(steps[47] * 4 < most, "it goes on: {steps:?}");
+    // Zoomed in on: nothing shows at the first step, from any side, and no step after it is large.
+    let mut pair = |board: &mut Board, zoom, turn| {
+        look(board, zoom, turn);
+        let fine = gpu.picture(board, size);
+        board.close_ups = false;
+        let light = gpu.picture(board, size);
+        board.close_ups = true;
+        apart(&fine, &light)
+    };
+    for turn in [0., 70., 200.] {
+        let (seen, _) = pair(&mut board, 1.601, turn);
+        assert!(seen < 60, "{seen} pixels at the start, turned by {turn}");
+    }
+    let grown: Vec<_> = (0..=20)
+        .map(|k| pair(&mut board, 1.6 + 0.1 * k as f32, 0.).1)
+        .collect();
+    let whole = *grown.iter().max().unwrap();
+    for (k, w) in grown.windows(2).enumerate() {
+        assert!(w[1].abs_diff(w[0]) * 4 < whole, "step {k}: {grown:?}");
+    }
+}
+
 /// Nor do the last player's Walls stand round a town whose own models have yet to come.
 #[test]
 fn another_player_never_sees_the_walls_of_the_last() {

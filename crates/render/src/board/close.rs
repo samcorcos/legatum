@@ -1,11 +1,15 @@
-//! A town seen from close by. Its houses are drawn from a second, much finer pack, each as one of many standing in its place,
-//! and small things grow into view round them: yards, awnings, stalls and planting (`plan/fill.rs`). Away from there the
-//! town is the one mesh that `Models::build` makes, and the finer pack is not even fetched.
+//! A town seen from close by. From a second, much finer pack each house takes on its beams, tiles and doors, and small things come
+//! up round it: yards, awnings, stalls and planting (`plan/fill.rs`). Away from there the town is the one mesh that
+//! `Models::build` makes, and the finer pack is not even fetched.
+//!
+//! There is no moment at which one changes for the other. The lighter town stays, and everything finer starts out hidden just under
+//! its surface (`out_of_light.py`). From there it grows with the zoom, one thing after another, each over a range of its own.
+//! The lighter town sinks into the finer one, and is left out once nothing of it shows.
 //!
 //! The finer pack has a model of the same name and outline for each lot, one or more dressings for it (`name+a`, `name+b`) and
 //! the pieces of its Walls. A lot that a town repeats has other shapes too (`name~b`), and its list `fill` has what stands in the
 //! gaps.
-use super::models::Models;
+use super::models::{GROWN, Models};
 use super::pack::Model;
 use super::plan::{self, fill};
 use super::relief::smooth;
@@ -14,13 +18,22 @@ use super::{Board, Stand, View, built_town, geom, reach, scale, town, towns};
 use crate::noise::rnd;
 use wgpu::Device;
 
-/// Page pixels to a map unit from which a town shows its finer models, and at which all of its small things have grown up.
-const FROM: f32 = 1.7;
-const GROWN: f32 = 2.3;
-/// Device pixels to a map unit below which nobody could tell. A picture drawn at a lower density stays with the lighter models.
+/// Page pixels to a map unit from which a town grows finer, and device pixels below which nobody could tell: on a screen with
+/// fewer to a page pixel it all comes later.
+const FROM: f32 = 1.6;
 const SHARP: f32 = 2.2;
-/// Seconds the small things of a town take to come up if the view is near before their pack is here.
+/// Where the houses and Walls have their whole shape.
+const HOUSES: f32 = 2.5;
+/// What stands on and beside the houses: the first of it starts to come up here, the last there, and each takes so long.
+const DRESSING: [f32; 3] = [1.7, 2.3, 0.9];
+/// What stands in the gaps between them.
+const GAPS: [f32; 3] = [1.8, 2.8, 0.9];
+/// Seconds that something takes to catch up if the view is near before it is there.
 const RISE: f32 = 0.6;
+/// How far growth has come when the lighter town starts to go down into the ground. Up to then it hides what is unfinished.
+const DOWN: f32 = 0.7;
+/// Over so many map units a small thing makes way for whoever comes to stand there.
+const YIELD: f32 = 3.;
 
 /// The finer pack of a look, if it has one.
 pub fn pack(town: &str) -> Option<&'static str> {
@@ -32,9 +45,16 @@ pub fn is(name: &str) -> bool {
     name.ends_with("-close")
 }
 
-/// How much of its small things a town shows, or none if it is too far off for its finer models.
-pub fn shown(page: f32, device: f32) -> Option<f32> {
-    (page > FROM && device > SHARP).then(|| smooth(FROM, GROWN, page))
+/// How near a town is, in pixels to a map unit, or none if it is too far off to show more.
+pub fn nearness(page: f32, device: f32) -> Option<f32> {
+    let near = page.min(device * FROM / SHARP);
+    (near > FROM).then_some(near)
+}
+
+/// How far the lighter town has sunk (`sunk` in models.wgsl) once the finer one has grown so far, or none if it is not needed.
+fn sunk(grown: f32) -> Option<f32> {
+    let [into, down] = [smooth(0., 0.5, grown), smooth(DOWN, 1., grown)];
+    (grown < 1.).then_some(0.5 * (into + down))
 }
 
 /// One model as it stands in a town, counted from its middle.
@@ -43,9 +63,21 @@ struct Piece {
     at: [f32; 3],
     turn: f32,
     tint: [u8; 3],
-    /// Whether it comes up out of the ground as the view nears, and whether it makes way for whoever stands there.
-    grows: bool,
+    /// Between which two of [`nearness`] it grows, and how far it has caught up with that since it came, from 0 to 1.
+    over: [f32; 2],
+    up: f32,
+    /// Whether it is a house, and whether it makes way for whoever stands there.
+    house: bool,
     yields: bool,
+    /// Whether it came to a town that stood here already.
+    fresh: bool,
+}
+
+impl Piece {
+    fn grown(&self, near: f32) -> f32 {
+        let [from, to] = self.over;
+        ((near - from) / (to - from)).clamp(0., 1.) * self.up
+    }
 }
 
 /// A town laid out for a near view.
@@ -53,8 +85,10 @@ pub struct Closeup {
     pack: &'static str,
     scale: f32,
     pieces: Vec<Piece>,
-    /// How far its small things have come up since their pack came, from 0 to 1, and the board's clock then.
-    pub up: f32,
+    /// How far its Walls have caught up, and what they were made for: their level and the roads through them.
+    ring: f32,
+    walls: (u8, u8),
+    /// The board's clock when it last grew.
     clock: f32,
     /// Whether the town has changed since it was laid out.
     pub stale: bool,
@@ -96,7 +130,7 @@ impl Board {
         let near: Vec<_> = self.near_towns().collect();
         for (tile, _) in &near {
             if let Some(own) = self.closeups.get_mut(tile) {
-                own.rise(self.drawn);
+                own.rise(self.drawn, self.settling.moves(*tile));
             }
         }
         let new: Vec<_> = (near.into_iter())
@@ -107,7 +141,7 @@ impl Board {
             let made = self.set_out(tile, &look, fine);
             let Some(mut made) = made else { continue };
             if self.drawn <= 0. {
-                made.up = 1.;
+                made.finish();
             }
             self.closeups.insert(tile, made);
             // The Walls bend to the town, so they are put together for it.
@@ -159,13 +193,25 @@ impl Board {
             let warm = 9. * (dice(k, 1) - 0.5);
             [pale + warm, pale, pale - warm].map(|v| v as u8)
         };
-        let stand = |k: usize, model: String, p: &plan::Place, grows, yields| Piece {
-            model,
-            at: [p.at[0], p.at[1], p.foot(&ground)],
-            turn: p.turn,
-            tint: tint(k),
-            grows,
-            yields,
+        let old = self.closeups.get(&tile);
+        let stand = |k: usize, model: String, p: &plan::Place, stage: Option<[f32; 3]>, yields| {
+            let at = [p.at[0], p.at[1], p.foot(&ground)];
+            let was = old.and_then(|old| old.pieces.iter().find(|o| o.is(&model, at, p.turn)));
+            let over = stage.map_or([FROM, HOUSES], |[first, last, long]| {
+                let from = first + (last - first) * dice(k, 4);
+                [from, from + long]
+            });
+            Piece {
+                model,
+                at,
+                turn: p.turn,
+                tint: tint(k),
+                over,
+                up: was.map_or(0., |was| was.up),
+                house: stage.is_none(),
+                yields,
+                fresh: old.is_some() && was.is_none_or(|was| was.fresh && was.up < 1.),
+            }
         };
         let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
         let mut pieces = vec![];
@@ -187,22 +233,24 @@ impl Board {
             let model = (again.then(|| pick(named(&format!("{lot}~")), 3)).flatten())
                 .unwrap_or(lot.clone());
             let more = named(&format!("{model}+"));
-            pieces.push(stand(k, model, p, false, false));
+            pieces.push(stand(k, model, p, None, false));
             if let Some(own) = pick(more, 2) {
-                pieces.push(stand(k, own, p, true, false));
+                pieces.push(stand(k, own, p, Some(DRESSING), false));
             }
         }
         for (k, p) in fill::fill(&town.plan, &small, &site).iter().enumerate() {
             let model = small[p.lot].model.clone();
-            pieces.push(stand(k + 1000, model, p, true, true));
+            pieces.push(stand(k + 1000, model, p, Some(GAPS), true));
         }
         let scale = site.scale;
-        let old = self.closeups.get(&tile);
+        let walls = (city.walls, self.roads[tile as usize]);
+        let same = old.filter(|old| old.walls == walls);
         Some(Closeup {
             pack: fine,
             scale,
             pieces,
-            up: old.map_or(0., |old| old.up),
+            ring: same.map_or(0., |old| old.ring),
+            walls,
             clock: old.map_or(self.drawn, |old| old.clock),
             stale: false,
         })
@@ -214,8 +262,8 @@ pub struct Here<'a> {
     pub at: [f32; 3],
     /// Whether it is in sight now, or only remembered.
     pub live: bool,
-    /// How much of its small things shows ([`shown`]).
-    pub grown: f32,
+    /// [`nearness`].
+    pub near: f32,
     /// Its burning roofs and how far the fire has gone (`towns::fires`).
     pub roofs: &'a [[f32; 3]],
     pub burnt: u8,
@@ -223,16 +271,60 @@ pub struct Here<'a> {
     pub others: &'a [windows::Piece],
 }
 
+impl Piece {
+    fn is(&self, model: &str, at: [f32; 3], turn: f32) -> bool {
+        let near = |a: f32, b: f32| (a - b).abs() < 0.05;
+        let same = near(self.at[0], at[0]) && near(self.at[1], at[1]) && near(self.turn, turn);
+        same && self.model == model
+    }
+}
+
 impl Closeup {
-    /// Go on coming up. Without a clock they stand there at once, and on one that stands still each frame is a small step.
-    fn rise(&mut self, now: f32) {
-        let step = ((now - self.clock) / RISE).max(1. / 40.);
-        self.up = if now <= 0. {
-            1.
-        } else {
-            (self.up + step).min(1.)
-        };
+    /// Go on catching up. Without a clock all is there at once, and on one that stands still each frame is a small step.
+    /// While something new still `settles`, only its lighter copy comes.
+    fn rise(&mut self, now: f32, settles: bool) {
+        let step = ((now - self.clock) / RISE).clamp(1. / 40., 1. / 4.);
         self.clock = now;
+        if now <= 0. {
+            return self.finish();
+        }
+        for p in &mut self.pieces {
+            if !(settles && p.fresh) {
+                p.up = (p.up + step).min(1.);
+            }
+        }
+        self.ring = (self.ring + step).min(1.);
+    }
+
+    fn finish(&mut self) {
+        self.pieces.iter_mut().for_each(|p| p.up = 1.);
+        self.ring = 1.;
+    }
+
+    /// Whether something in it has yet to catch up.
+    pub fn rises(&self) -> bool {
+        self.ring < 1. || self.pieces.iter().any(|p| p.up < 1.)
+    }
+
+    /// Whether a new house in it has yet to do so, over its lighter copy.
+    pub fn builds(&self) -> bool {
+        self.pieces.iter().any(|p| p.house && p.fresh && p.up < 1.)
+    }
+
+    /// How far its Walls have grown.
+    pub fn ring(&self, near: f32) -> f32 {
+        ((near - FROM) / (HOUSES - FROM)).clamp(0., 1.) * self.ring
+    }
+
+    /// How far the lighter copy of its new houses, or that of all the others, has sunk, or none once it is hidden.
+    pub fn sunk(&self, near: f32, fresh: bool) -> Option<f32> {
+        let own = self.pieces.iter().filter(|p| p.house && p.fresh == fresh);
+        let least = own.map(|p| p.grown(near)).fold(1., f32::min);
+        sunk(if fresh {
+            least
+        } else {
+            least.min(self.ring(near))
+        })
     }
 
     /// Hand every piece to `stand`, with its model.
@@ -245,27 +337,31 @@ impl Closeup {
             .filter(|o| (o.at[0] - x).hypot(o.at[1] - y) < towns::MOST + o.base)
             .collect();
         for p in &self.pieces {
-            let share = if p.grows { here.grown } else { 1. };
-            let Some(model) = own.pack.models.get(&p.model).filter(|_| share > 0.02) else {
+            let Some(model) = own.pack.models.get(&p.model) else {
                 continue;
             };
             let at = [x + p.at[0], y + p.at[1], z + p.at[2]];
-            let under = |o: &&&windows::Piece| {
-                (o.at[0] - at[0]).hypot(o.at[1] - at[1]) < o.base + model.radius * self.scale
-            };
-            if p.yields && beside.iter().any(|o| under(&o)) {
+            let mut grown = p.grown(here.near);
+            if p.yields {
+                let room = |o: &&windows::Piece| {
+                    let far = (o.at[0] - at[0]).hypot(o.at[1] - at[1]);
+                    smooth(0., YIELD, far - o.base - model.radius * self.scale)
+                };
+                grown *= beside.iter().map(room).fold(1., f32::min);
+            }
+            let grow = (grown * f32::from(GROWN)) as i16;
+            if grow == 0 {
                 continue;
             }
             // The shader counts fires from the foot of what burns.
             let roofs: Vec<_> = (here.roofs.iter())
                 .map(|&[a, b, c]| [a - p.at[0], b - p.at[1], c])
                 .collect();
-            // Every wall has its own shade of plaster. It comes with the small things, so that nothing changes at once.
-            let tint = p
-                .tint
-                .map(|v| (128. + here.grown * (f32::from(v) - 128.)) as u8);
+            // Every wall has its own shade of plaster, which comes as it grows.
+            let tint = (p.tint).map(|v| (128. + grown * (f32::from(v) - 128.)).round() as u8);
             let mut body = Stand::new(at, p.turn, here.live);
-            body.scale = self.scale * share;
+            body.scale = self.scale;
+            body.grow = [grow, 0];
             body.rows = towns::fires(&roofs, here.burnt);
             body.tint[..3].copy_from_slice(&tint);
             stand(pack, model, body);
@@ -311,13 +407,22 @@ mod tests {
     }
 
     #[test]
-    fn small_things_grow_up_as_the_view_nears_and_never_show_at_play_zoom() {
-        assert_eq!(shown(1.25, 2.5), None);
-        assert_eq!(shown(1.6, 3.2), None);
-        // A picture too coarse to show them.
-        assert_eq!(shown(2., 2.), None);
-        let [near, nearer] = [1.75, 2.].map(|z| shown(z, 2. * z).unwrap());
-        assert!(near < 0.1 && near < nearer && nearer < 1.);
-        assert_eq!(shown(2.4, 4.8), Some(1.));
+    fn a_town_grows_bit_by_bit_and_not_at_all_at_play_zoom() {
+        assert_eq!(nearness(1.25, 2.5), None);
+        assert_eq!(nearness(1.6, 3.2), None);
+        // A screen too coarse to show it, and later one that shows it from where the pixels are as small.
+        assert_eq!(nearness(2., 2.), None);
+        assert!(nearness(2.3, 2.3).unwrap() < 1.7);
+        // The lighter town starts as it is and goes in before it goes down. Nothing jumps on the way.
+        assert_eq!(sunk(0.), Some(0.));
+        assert_eq!(sunk(0.6), Some(0.5));
+        assert_eq!(sunk(1.), None);
+        let steps: Vec<_> = (0..100).map(|k| sunk(k as f32 / 100.).unwrap()).collect();
+        assert!(
+            steps
+                .windows(2)
+                .all(|w| (0. ..0.04).contains(&(w[1] - w[0])))
+        );
+        assert!(steps[99] > 0.99);
     }
 }

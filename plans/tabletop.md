@@ -104,8 +104,9 @@ clock, and only where the seat sees the hex now. Far off neither can be seen to 
 
 From close by a town is drawn from a second, finer pack (`close.rs`, #4454): `town-ancient-close` so far. It has a model of the same name,
 outline and height for every lot, dressings that stick out of it (`lot+a` to `lot+d`), the pieces of the Walls, and a list `fill` of what stands
-in the gaps (`plan/fill.rs`). The page fetches it when a view first comes near such a town (`packs_close`), after a picture is up. It shows
-above 1.7 page pixels to a unit, and the dressings and the fill grow up by 2.3. `tools/art/tabletop/cities/ancient_close.py` makes it. **For another
+in the gaps (`plan/fill.rs`). The page fetches it when a view first comes near such a town (`packs_close`), after a picture is up. Above
+1.6 page pixels to a unit it grows out of the lighter town, which stays drawn until nothing of it shows: `out_of_light.py` works out where each
+corner starts, and `close.rs` over which zoom each piece grows. `tools/art/tabletop/cities/ancient_close.py` makes it. **For another
 age**, write such a module, add it to `AGES` in `build.py` and to `close::pack`. The build refuses a house with another outline or height
 than its lighter copy.
 

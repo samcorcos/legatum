@@ -2932,34 +2932,50 @@ impl Board {
             }
             let windows = self.windows.of(city.tile).map(|n| n as i16);
             let mut whole = built_town(city.tile);
-            let grown = close::shown(
+            let close = close::nearness(
                 view.depth() / glam::Vec3::from(view.eye_at()).distance(at.into()),
                 near(at),
             );
             let close = (self.closeups.get(&city.tile))
-                .filter(|own| self.close_ups && !own.stale && !settling.moves(city.tile));
-            if let Some((own, grown)) = close.zip(grown) {
-                let up = relief::smooth(0., 1., own.up);
+                .filter(|own| self.close_ups && !own.stale)
+                .zip(close);
+            if let Some((own, near)) = close {
                 let here = close::Here {
                     at,
                     live: live(city.tile),
-                    grown: grown * up,
+                    near,
                     roofs,
                     burnt: city.burnt,
                     others: &shown,
                 };
+                let mut visible = false;
                 own.each(models, &here, |pack, model, body| {
-                    self.rising |= stand(pack, model, body, ONE_COPY, 1.) && up < 1.;
+                    visible |= stand(pack, model, body, ONE_COPY, 1.);
                 });
-                whole = close::built_ring(city.tile);
+                self.rising |= visible && own.rises();
             }
-            for name in [whole, built_walls(city.tile)] {
+            let sinks = |fresh| match close {
+                Some((own, near)) => own.sunk(near, fresh),
+                None => Some(0.),
+            };
+            let ring = close.map(|(own, near)| own.ring(near));
+            let whole = built_town(city.tile);
+            for name in [whole, built_walls(city.tile), close::built_ring(city.tile)] {
                 let Some((pack, own)) = models.find(&name) else {
                     continue;
                 };
+                let grown = match ring.filter(|&r| r > 0.) {
+                    _ if name != close::built_ring(city.tile) => 1.,
+                    Some(grown) => grown,
+                    None => continue,
+                };
+                let town = name == built_town(city.tile);
                 let high = own.pack.models.get(models::TOWN).map_or(0., |m| m.high);
                 let down = below(Kind::Town, city.tile, high);
-                let parts = match down.filter(|_| own.pack.models.contains_key(models::FRESH)) {
+                let two = own.pack.models.contains_key(models::FRESH);
+                // New houses keep apart until they have grown as fine as the others.
+                let builds = town && close.is_some_and(|(own, _)| own.builds());
+                let parts = match down.or(builds.then_some(0.)).filter(|_| two) {
                     Some(down) => [(models::KEPT, 0.), (models::FRESH, down)],
                     None => [(models::TOWN, 0.), ("", 0.)],
                 };
@@ -2967,15 +2983,23 @@ impl Board {
                     let Some(model) = own.pack.models.get(part) else {
                         continue;
                     };
+                    let sunk = match (town, builds && part == models::TOWN) {
+                        (false, _) => Some(0.),
+                        // It stays to hide them, just inside the houses that are done.
+                        (_, true) => Some(sinks(false).map_or(0.5, |v| v.min(0.5))),
+                        _ => sinks(part == models::FRESH),
+                    };
+                    let Some(sunk) = sunk else { continue };
                     let at = [x, y, at[2] - down];
                     // Low roofs and walls spread wide: they turn finer by how large the map shows, not by their height.
                     let body = Stand {
                         rows,
                         tip: windows,
+                        grow: [grown, sunk].map(|v| (v * f32::from(models::GROWN)) as i16),
                         ..Stand::new(at, 0., live(city.tile))
                     };
                     let visible = stand(pack, model, body, [1.8 * model.high, 0.], 1.);
-                    self.rising |= visible && part == models::FRESH;
+                    self.rising |= visible && part == models::FRESH && down > 0.;
                 }
             }
         }
