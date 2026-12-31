@@ -1,28 +1,10 @@
-//! Which units can found a city (`app/src/settlement.ts::isFounderCandidate`, `isReadyFounder`), and an empire's name
-//! as the viewer may know it.
-
-use legatum_core::view::{PlayerPublic, PlayerView, UnitView};
-use legatum_core::{Faction, UnitClass, UnitKind};
-
-/// TS `isFounderCandidate`: a Settler, or any Roman melee unit.
-pub fn is_founder_candidate(view: &PlayerView, unit: &UnitView) -> bool {
-    unit.kind == UnitKind::Settler
-        || (view.faction_of(unit.owner) == Faction::Rome
-            && legatum_core::data::unit_class(unit.kind) == Some(UnitClass::Melee))
-}
-
-/// TS `isReadyFounder`: a Settler, or a promoted Roman melee veteran at full health.
-pub fn is_ready_founder(view: &PlayerView, unit: &UnitView) -> bool {
-    unit.kind == UnitKind::Settler
-        || (is_founder_candidate(view, unit) && unit.level >= 1 && unit.hp >= 100)
-}
-
+use legatum_core::view::{PlayerPublic, PlayerView};
 /// Another player's empire in a sentence: its name, or "an unknown empire" until you have met it (`empires.ts`
 /// `empireIfMet`).
 pub fn empire_if_met(view: &PlayerView, id: legatum_core::PlayerId) -> String {
     let unmet = |p: &PlayerPublic| p.id == id && crate::diplomacy::unmet_team(view, p.team);
     if view.players.iter().any(unmet) {
-        crate::coalition::UNKNOWN_EMPIRE.into()
+        crate::report::UNKNOWN_EMPIRE.into()
     } else {
         empire_of_player(view, id)
     }

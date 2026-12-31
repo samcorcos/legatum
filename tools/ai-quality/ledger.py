@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Append a measurement to the AI-quality hill-climb ledger.
 
-    python3 tools/ai-quality/ledger.py --version "Hard+Search k3h20d2" \
+    python3 tools/ai-quality/ledger.py --version "Normal+Search k3h20d2" \
         --change "rollouts at plan reviews" --summary run-summary.json [--notes "..."] \
         [--commit abc123] [--metric duel_1v1_vs_hard]
 

@@ -169,8 +169,18 @@ pub struct Feet {
     covers: BTreeMap<String, Vec<[f32; 2]>>,
 }
 
-/// The model a work stands as, and its turn.
-pub type Placed = (&'static str, f32);
+/// The model a work stands as, its turn, and how far it is moved across its hex, in the model's own directions before it is
+/// turned.
+pub type Placed = (&'static str, f32, [f32; 2]);
+
+/// How far that is from the hex's middle on the map.
+pub fn moved_by((_, turn, [x, y]): Placed) -> [f32; 2] {
+    let (sin, cos) = turn.sin_cos();
+    [cos * x - sin * y, sin * x + cos * y]
+}
+
+/// Nothing of a work lies this near the middle of its hex, where a unit stands.
+const MIDDLE: f32 = 10.;
 
 /// How far a river's banks reach from its water.
 const BANKS: f32 = 2.2;
@@ -186,19 +196,22 @@ impl Feet {
         }
     }
 
-    /// Those squares for a model turned about.
-    pub fn turned(&self, model: &str, turn: f32) -> impl Iterator<Item = [f32; 2]> {
+    /// Those squares for a work as it stands.
+    pub fn turned(&self, placed: Placed) -> impl Iterator<Item = [f32; 2]> {
+        let (model, turn, _) = placed;
+        let [a, b] = moved_by(placed);
         let (sin, cos) = turn.sin_cos();
         let covers = self.covers.get(model).map_or(&[][..], Vec::as_slice);
         covers
             .iter()
-            .map(move |[x, y]| [cos * x - sin * y, sin * x + cos * y])
+            .map(move |[x, y]| [cos * x - sin * y + a, sin * x + cos * y + b])
     }
 
     /// The layout and the turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, how
     /// far they stray from its middle, and how far a place from its middle lies from what is there now, water or a town
     /// beside it, and from the ground that such a town may yet take. It never changes its size: where no turn keeps all of it
-    /// off the water, that town and the roads, it stands [`close`].
+    /// off the water, that town and the roads, it stands [`close`]. The boats and nets of a fishing place move over towards open
+    /// water where no turn keeps them off the shore.
     pub fn place(
         &self,
         model: &'static str,
@@ -222,25 +235,36 @@ impl Feet {
         // What is there now comes first, with a bridge's ramps where a road meets water, and then the roads. Room for a town to
         // grow only settles between turns that are equal on those: else a work moves into a river to make way for houses that may
         // never come.
-        let covered = |model, turn: f32| {
+        let covered = |placed| {
             let on = |at: [f32; 2]| {
                 let road = from_road(at, road, strays) < super::scatter::ROAD + half;
                 let [now, later] = taken(at);
                 let banks = if road { RAMP } else { BANKS };
                 [now < banks + half, road, later < BANKS + half]
             };
-            (self.turned(model, turn).map(on)).fold([0; 3], |sum, on| {
+            (self.turned(placed).map(on)).fold([0; 3], |sum, on| {
                 [0, 1, 2].map(|n| sum[n] + usize::from(on[n]))
             })
         };
         // The first of the best, so that equal ones differ from tile to tile.
+        let turns = |model, over| (0..6).map(move |k| (model, order(k) as f32 * FRAC_PI_3, over));
         let best = |model| {
-            let turns = (0..6).map(|k| order(k) as f32 * FRAC_PI_3);
-            let all = turns.map(|turn| (covered(model, turn), (model, turn)));
+            let all = turns(model, [0.; 2]).map(|t| (covered(t), t));
             all.min_by_key(|t| t.0).unwrap()
         };
         // Its compact layout only where no turn of the whole one is clear.
         let whole = best(model);
+        if matches!(model, "fishing-boats" | "aquaculture") && whole.0[0] > 0 {
+            // As little as will do, and never into the place of a ship on the hex.
+            let ways = [0f32, -1., 1., -2., 2., -4., 4., -6., 6.].into_iter();
+            let mut moves: Vec<_> = ways
+                .flat_map(|x| [0f32, 2., 4., 6., 8.].map(|y| [x, y]))
+                .collect();
+            moves.sort_by(|a, b| a[0].hypot(a[1]).total_cmp(&b[0].hypot(b[1])));
+            let all = moves.into_iter().flat_map(|over| turns(model, over));
+            let mut free = all.filter(|p| self.distance(*p, [0.; 2]) > MIDDLE);
+            return free.find(|p| covered(*p)[0] == 0).unwrap_or(whole.1);
+        }
         let small = close(model).filter(|_| whole.0[..2] != [0; 2]);
         let either = [Some(whole), small.map(best)].into_iter().flatten();
         either.min_by_key(|t| t.0).unwrap().1
@@ -254,14 +278,14 @@ impl Feet {
                     // Trodden all over inside its palisade.
                     "camp" => x.hypot(y) - 21.,
                     // Trodden in the pen and round its byre, but hardly past the rails.
-                    "pasture" | "ranch" => self.distance(model, 0., [x, y]) + 1.,
+                    "pasture" | "ranch" => self.distance((model, 0., [0.; 2]), [x, y]) + 1.,
                     // Before the cut, not over the hill behind it: that keeps the grass of the land.
                     "quarry" | "deep-quarry" | "mine" | "deep-mine" => {
-                        let own = self.distance(model, 0., [x, y]) + 1.;
+                        let own = self.distance((model, 0., [0.; 2]), [x, y]) + 1.;
                         let hill = if model.ends_with("-close") { 25. } else { 22. };
                         own.max(1.4 * (x.hypot(y) - hill))
                     }
-                    _ => self.distance(model, 0., [x, y]),
+                    _ => self.distance((model, 0., [0.; 2]), [x, y]),
                 }
             };
             yard(ROUND, dark, far, |_| f32::MAX)
@@ -270,25 +294,25 @@ impl Feet {
     }
 
     /// How far a place lies from a work, both counted from the hex's middle. 0 or less on it.
-    pub fn distance(&self, model: &str, turn: f32, [x, y]: [f32; 2]) -> f32 {
+    pub fn distance(&self, placed: Placed, [x, y]: [f32; 2]) -> f32 {
         let near = |[a, b]: [f32; 2]| (x - a).hypot(y - b);
-        let nearest = self.turned(model, turn).map(near).fold(f32::MAX, f32::min);
+        let nearest = self.turned(placed).map(near).fold(f32::MAX, f32::min);
         nearest - 0.7 * self.step
     }
 
     /// How far a place lies before a work, as the normal view from the south has it, also with the map turned a little to
     /// either side. A thing there that hides no more ground than this hides none of the work. Beside it and behind it
     /// nothing does.
-    pub fn before(&self, model: &str, turn: f32, [x, y]: [f32; 2]) -> f32 {
+    pub fn before(&self, placed: Placed, [x, y]: [f32; 2]) -> f32 {
         let behind = |[a, b]: &[f32; 2]| y > *b && (x - a).abs() < y - b + self.step;
         let near = |[a, b]: [f32; 2]| (x - a).hypot(y - b);
-        let squares = self.turned(model, turn).filter(behind);
+        let squares = self.turned(placed).filter(behind);
         squares.map(near).fold(f32::MAX, f32::min) - 0.7 * self.step
     }
 
     /// Whether places lie more than `room` from a work. It turns the work once, for many of them.
-    pub fn clear(&self, model: &str, turn: f32, room: f32) -> impl Fn([f32; 2]) -> bool + use<> {
-        let squares: Vec<_> = self.turned(model, turn).collect();
+    pub fn clear(&self, placed: Placed, room: f32) -> impl Fn([f32; 2]) -> bool + use<> {
+        let squares: Vec<_> = self.turned(placed).collect();
         let least = (room + 0.7 * self.step).powi(2);
         move |[x, y]| {
             let far = |[a, b]: &[f32; 2]| (x - a) * (x - a) + (y - b) * (y - b) > least;
@@ -361,7 +385,7 @@ mod tests {
                 let way = (road, [0.; 2]);
                 let turn = feet.turn("mine", tile, way, |_| FREE);
                 let on = feet
-                    .turned("mine", turn)
+                    .turned(("mine", turn, [0.; 2]))
                     .filter(|&p| from_road(p, road, [0.; 2]) < 4.5);
                 // Two neighbouring free edges are enough room.
                 let free = (0..6).any(|e| road >> e & 1 == 0 && road >> ((e + 1) % 6) & 1 == 0);
@@ -370,7 +394,10 @@ mod tests {
             // A river over the south of the hex, as one runs that goes round a town.
             let turn = feet.turn("mine", tile, NONE, |[_, y]| [20. - y, f32::MAX]);
             let far = 0.866 * 27.;
-            assert!(feet.turned("mine", turn).all(|[_, y]| y < far), "{tile}");
+            assert!(
+                feet.turned(("mine", turn, [0.; 2])).all(|[_, y]| y < far),
+                "{tile}"
+            );
         }
         let mut feet = feet;
         let covers = feet.covers["mine"].clone();
@@ -393,9 +420,9 @@ mod tests {
         let town = |[x, y]: [f32; 2], reach: f32| (x - wide).hypot(y) - reach;
         let clear = |model: &'static str, tile, reach: f32| {
             let taken = |at: [f32; 2]| [water(at[0]).min(town(at, reach)), town(at, MOST)];
-            let (model, turn) = feet.place(model, tile, (0b001000, [0.; 2]), taken);
+            let placed = feet.place(model, tile, (0b001000, [0.; 2]), taken);
             let ramp = |[x, y]: [f32; 2]| y.abs() < ROAD && water(x) < RAMP;
-            (feet.turned(model, turn)).all(|at| water(at[0]) > BANKS && !ramp(at))
+            (feet.turned(placed)).all(|at| water(at[0]) > BANKS && !ramp(at))
         };
         let whole = |n: &&str| !n.ends_with("-close") && *n != "camp";
         for model in WORN.iter().map(|w| w.0).filter(whole) {
@@ -444,11 +471,11 @@ mod tests {
     #[test]
     fn a_place_knows_how_far_off_the_work_is() {
         let feet = yard();
-        assert!(feet.distance("mine", 0., [0., -27.]) <= 0.);
-        assert!(feet.distance("mine", 0., [0., 0.]) > 24.);
+        assert!(feet.distance(("mine", 0., [0.; 2]), [0., -27.]) <= 0.);
+        assert!(feet.distance(("mine", 0., [0.; 2]), [0., 0.]) > 24.);
         // Half a turn takes the yard to the south.
-        assert!(feet.distance("mine", 3. * FRAC_PI_3, [0., 27.]) <= 0.);
-        assert_eq!(feet.distance("camp", 0., [0., 0.]), f32::MAX);
+        assert!(feet.distance(("mine", 3. * FRAC_PI_3, [0.; 2]), [0., 27.]) <= 0.);
+        assert_eq!(feet.distance(("camp", 0., [0.; 2]), [0., 0.]), f32::MAX);
     }
     #[test]
     fn the_pack_has_every_work_inside_its_hex_with_room_for_a_unit() {
@@ -480,7 +507,7 @@ mod tests {
             .chain(sites)
         {
             assert!(pack.models[name].radius < HEX_SIZE, "{name}");
-            assert!(feet.distance(name, 0., [0., 0.]) > 10., "{name}");
+            assert!(feet.distance((name, 0., [0.; 2]), [0., 0.]) > 10., "{name}");
         }
     }
 
@@ -529,15 +556,14 @@ mod tests {
                     super::super::scatter::strays(tile, road, tile % 3 == 0),
                 );
                 let wet = |at| river(sides, at);
-                let (built, turn) = feet.place(name, tile, way, |at| [wet(at), f32::MAX]);
+                let placed = feet.place(name, tile, way, |at| [wet(at), f32::MAX]);
+                let built = placed.0;
                 assert!(built == name || Some(built) == close(name));
                 let case = usize::from(sides > 0);
                 cases[case] += 1;
                 narrow[case] += usize::from(built != name);
                 let least = |room: &dyn Fn([f32; 2]) -> f32| {
-                    (feet.turned(built, turn))
-                        .map(room)
-                        .fold(f32::MAX, f32::min)
+                    (feet.turned(placed)).map(room).fold(f32::MAX, f32::min)
                 };
                 let verge = least(&|at| from_road(at, road, way.1) - 4. - half);
                 let bank = least(&|at| wet(at) - BANKS - half);

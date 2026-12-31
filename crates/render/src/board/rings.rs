@@ -281,7 +281,13 @@ mod tests {
         let names = names.map(|f| f.unwrap().file_name().into_string().unwrap());
         let (mut seen, mut wrong) = (0, vec![]);
         for name in names.filter(|n| n.starts_with("unit-")) {
-            let mut pack = Pack::read(&pack::files(&name)).unwrap();
+            let mut pack = Pack::named(&name, &pack::files(&name)).unwrap();
+            // The finer copy shares the poses laid on the land for its ordinary unit.
+            if pack.grows_from.is_some() {
+                assert!(pack.manifest.get("clips").is_none());
+                assert!(pack.bend.as_ref().unwrap().poses.is_empty());
+                continue;
+            }
             let clips: BTreeMap<String, Clip> =
                 serde_json::from_value(pack.manifest["clips"].clone()).unwrap();
             let radius = pack.manifest["base"]["radius"].as_f64().unwrap() as f32;

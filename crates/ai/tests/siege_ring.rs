@@ -1,5 +1,5 @@
 //! A committed Strike on a 0-HP city whose owner keeps re-garrisoning it; see
-//! fixtures/siege-ring.md. Hard India plays from its own view and its restored memory; every
+//! fixtures/siege-ring.md. Normal India plays from its own view and its restored memory; every
 //! other seat replays its recorded orders where they are still legal.
 
 mod common;
@@ -67,7 +67,7 @@ fn play(
     let mut state = start.state;
     assert_eq!(
         state.setup.players[INDIA.0 as usize].difficulty,
-        AiDifficulty::Hard
+        AiDifficulty::Normal
     );
     let mut brain = seat_brain(&state, INDIA);
     brain.restore_opponent_memory(start.memory);

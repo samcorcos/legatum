@@ -10,7 +10,7 @@ Terms. A cell is one starting situation played many times with different dice se
   forecast  what the AI's own `forecast_siege` expects from the start: capture within about
             four rounds of arriving, or none.
   storm     the forced policy: every melee and mounted unit walks into the city every turn.
-  AI        Hard's own tactical planner.
+  AI        Normal's own tactical planner.
   visible   the city is in the attackers' sight (march distance 1 or 2). At distance 3 the
             city is in fog and the forecast assumes one fortified Soldier holds it.
 """

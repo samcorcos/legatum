@@ -56,7 +56,7 @@ describe('Training search never holds the turn', () => {
     expect(driver.done).toBe(true);
   });
 
-  it('a WASM search that throws settles on Hard', async () => {
+  it('a WASM search that throws settles on the ordinary AI\'s orders', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const driver = new TrainingDriver(engine(() => { throw new Error('boom'); }), p0, 15_000, () => {});
     await expect(driver.finish()).resolves.toBeNull();

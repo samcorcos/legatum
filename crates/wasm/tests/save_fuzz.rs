@@ -72,10 +72,10 @@ fn pick<'a, T>(rng: &mut Rng, items: &'a [T]) -> &'a T {
     &items[rng.range(0, items.len() as i64 - 1) as usize]
 }
 
-/// Every state real play reaches must load: three full all-Hard games, saved and loaded through
+/// Every state real play reaches must load: three full all-Normal games, saved and loaded through
 /// `parse_state` (and so `check_state`) every few turns and at the end, coming back identical.
 #[test]
-fn every_state_of_full_all_hard_games_round_trips_through_save_validation() {
+fn every_state_of_full_all_normal_games_round_trips_through_save_validation() {
     const EVERY: u32 = 5;
     const CAP: u32 = 650;
     std::thread::scope(|scope| {
@@ -85,7 +85,7 @@ fn every_state_of_full_all_hard_games_round_trips_through_save_validation() {
                 scope.spawn(move || {
                     let mut setup = GameSetup::all_ai(seed);
                     for p in &mut setup.players {
-                        p.difficulty = legatum_core::AiDifficulty::Hard;
+                        p.difficulty = legatum_core::AiDifficulty::Normal;
                     }
                     let mut session = Session::new(&setup, |_| BrainKind::Scripted);
                     let check = |state: &legatum_core::GameState| {

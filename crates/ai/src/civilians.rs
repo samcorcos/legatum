@@ -172,7 +172,7 @@ impl Planner<'_> {
     /// wartime threat. Price the two-sided loss of a colony by the local force
     /// ratio and public reasons for a declaration. This reads only this PlayerView.
     fn peace_army_site_risk(&self, site: Hex) -> i32 {
-        if self.difficulty != legatum_core::AiDifficulty::Hard
+        if self.difficulty != legatum_core::AiDifficulty::Normal
             || !self
                 .ctx
                 .peace_armies
@@ -636,7 +636,7 @@ impl Planner<'_> {
         attack_turns: i32,
     ) -> i32 {
         if self.faction != Faction::Rome
-            || !self.hard_defense()
+            || !self.normal_defense()
             || self.decisions.roman_promotion_value == 0
         {
             return 0;
@@ -751,7 +751,7 @@ impl Planner<'_> {
             if !self.retreat(s) {
                 match self.ctx.nearest_own_city(s.pos).map(|c| c.pos) {
                     // As in `move_settler`: holding inside an enemy's reach loses it.
-                    Some(home) if self.hard_defense() && home != s.pos => {
+                    Some(home) if self.normal_defense() && home != s.pos => {
                         self.move_or_hold(s, home);
                     }
                     _ => {
@@ -1006,9 +1006,9 @@ impl Planner<'_> {
         ((pressure - defense).max(0) * 100 / pressure).min(100)
     }
 
-    /// Gene `found_now` is on for this (Hard) planner.
+    /// Gene `found_now` is on for this (Normal) planner.
     fn found_now(&self) -> bool {
-        self.decisions.found_now > 0 && self.hard_defense()
+        self.decisions.found_now > 0 && self.normal_defense()
     }
 
     /// Gene `found_now`: percent chance a Settler founding on `h` this turn is captured first
@@ -1337,7 +1337,7 @@ impl Planner<'_> {
                     stop_on_block: true,
                 },
             );
-        } else if self.hard_defense()
+        } else if self.normal_defense()
             && self.snipe_exposed(s.pos)
             && let Some(home) = self
                 .ctx
@@ -1345,7 +1345,7 @@ impl Planner<'_> {
                 .map(|c| c.pos)
                 .filter(|h| *h != s.pos && self.ctx.reachable(s.pos, *h))
         {
-            // Hard avoids every tile a rival could reach, so a Settler caught inside that
+            // Normal avoids every tile a rival could reach, so a Settler caught inside that
             // reach finds no safe route and would hold there, beside the army that can take
             // it, turn after turn. Standing still is the worst choice: head home.
             self.move_or_hold(s, home);
@@ -1623,7 +1623,7 @@ impl Planner<'_> {
             .view()
             .rule_experiments
             .min_city_gap(self.view().faction_of(ctx.me));
-        // Shared, fog-safe suitability; Hard also values initial productivity. The AI additionally
+        // Shared, fog-safe suitability; Normal also values initial productivity. The AI additionally
         // requires a route around remembered hazards, which only the planner tracks.
         let at_war = self.at_war();
         // A Roman veteran is a soldier, not a civilian to be captured on the road, so the
@@ -1847,7 +1847,7 @@ impl Planner<'_> {
                 value -= turns * 30;
             }
             value += self.site_strategy_value(h, value, s);
-            if self.hard_defense() && !first_city && !spearman {
+            if self.normal_defense() && !first_city && !spearman {
                 // Retain the established two-seat policy used by the paired duel.
                 let legacy_risk = self.settler_trip_risk(s.pos, h);
                 if legacy_risk >= self.decisions.settler_risk_avoid {
@@ -1916,7 +1916,7 @@ impl Planner<'_> {
         // a fallback no safer than the least risky of them loses to it.
         let fallback = match (preferred_choice, fallback, dropped_for_risk) {
             (None, Some((_, site)), Some((dropped_risk, value, near)))
-                if self.hard_defense() && !first_city =>
+                if self.normal_defense() && !first_city =>
             {
                 let fallback_risk = self.settler_trip_risk(s.pos, site);
                 settler_note(s.id, || {
@@ -2229,10 +2229,10 @@ impl Planner<'_> {
         }
     }
 
-    /// A small Hard empire with no known good city site and an unexplored frontier sends its
+    /// A small Normal empire with no known good city site and an unexplored frontier sends its
     /// Scouts exploring before any sentry or watch post.
     fn scouts_needed_for_sites(&self) -> bool {
-        self.hard_defense()
+        self.normal_defense()
             && self.ctx.own_cities.len() < 4
             && !self.ctx.frontier.is_empty()
             && self.count_good_sites(1) == 0
@@ -2241,7 +2241,7 @@ impl Planner<'_> {
     /// Explore toward a unit we actually saw from the public leader's other war. A city
     /// must be found before the second-front plan can pass its reachability gate.
     fn busy_leader_scout_target(&self, scout: &UnitView) -> Option<Hex> {
-        if !self.hard_defense() {
+        if !self.normal_defense() {
             return None;
         }
         let v = self.view();
@@ -2345,14 +2345,14 @@ impl Planner<'_> {
             .map(|(h, _)| h)
     }
 
-    /// Hard next to a rusher (`OpponentAssessment::aggressive_neighbor`: rush-capable by its
+    /// Normal next to a rusher (`OpponentAssessment::aggressive_neighbor`: rush-capable by its
     /// public rules within striking range, or massing at our border, or a declarer of wars):
     /// one Scout stands sentry on the tile we may enter that is closest to its city nearest us,
     /// so its army is seen while it gathers and the border readiness (Walls, a shooter, the
     /// defended expansion) starts in time (user, 2026-10-07: "I park my scout around their
     /// cities to get visibility on their troop movements... to get an early warning").
     fn post_sentry(&mut self, scouts: &[&UnitView]) {
-        if !self.hard_defense() || self.decisions.sentry == 0 {
+        if !self.normal_defense() || self.decisions.sentry == 0 {
             return;
         }
         let Some(model) = self.opponents else {
@@ -2573,7 +2573,7 @@ mod sparta_1025_founding_tests {
             v.me,
             Knobs::for_faction(Faction::India),
         );
-        brain.difficulty = AiDifficulty::Hard;
+        brain.difficulty = AiDifficulty::Normal;
         brain
     }
 
@@ -2648,7 +2648,7 @@ impl ValueFrontier {
 impl Planner<'_> {
     /// Gene `scout_find` for this planner, with the facts it needs this turn.
     pub(crate) fn value_frontier(&self) -> Option<ValueFrontier> {
-        if !self.hard_defense() || self.decisions.scout_find == 0 {
+        if !self.normal_defense() || self.decisions.scout_find == 0 {
             return None;
         }
         let v = self.view();
@@ -2842,9 +2842,9 @@ mod scouting_tests {
     };
     use legatum_core::{AiDifficulty, Faction};
 
-    fn hard(v: &legatum_core::PlayerView, weight: i32) -> Planner<'_> {
+    fn normal(v: &legatum_core::PlayerView, weight: i32) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 3);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.scout_find = weight;
         p
     }
@@ -2861,7 +2861,7 @@ mod scouting_tests {
     #[test]
     fn unfound_rivals_make_the_land_near_home_worth_more() {
         let v = view_with_rivals_unfound();
-        let p = hard(&v, 100);
+        let p = normal(&v, 100);
         let find = p.value_frontier().expect("gene on");
         assert!(find.near, "three rivals, none of their cities known");
         let near = find.score(&p, off(13, 16), 30);
@@ -2871,7 +2871,7 @@ mod scouting_tests {
             "land beside home beats the same view far away ({near} vs {far})"
         );
         // A larger weight values the near land more; the usual score is 3 a tile.
-        let heavy = hard(&v, 400);
+        let heavy = normal(&v, 400);
         assert!(
             heavy
                 .value_frontier()
@@ -2886,7 +2886,7 @@ mod scouting_tests {
             .city(10, legatum_core::PlayerId(2), off(22, 10), 3)
             .city(11, legatum_core::PlayerId(3), off(22, 22), 3)
             .build();
-        let pf = hard(&found, 100);
+        let pf = normal(&found, 100);
         let f = pf.value_frontier().unwrap();
         assert!(!f.near);
         assert!(near < f.score(&pf, off(13, 16), 30));
@@ -2896,16 +2896,16 @@ mod scouting_tests {
     fn the_weight_ends_with_its_window_and_the_gene_off_changes_nothing() {
         let mut v = view_with_rivals_unfound();
         v.turn = 30;
-        assert!(hard(&v, 100).value_frontier().unwrap().near);
+        assert!(normal(&v, 100).value_frontier().unwrap().near);
         v.turn = 90;
         assert!(
-            !hard(&v, 100).value_frontier().unwrap().near,
+            !normal(&v, 100).value_frontier().unwrap().near,
             "past turn 40 at Standard"
         );
-        assert!(hard(&v, 0).value_frontier().is_none(), "gene off");
-        let mut off_planner = hard(&v, 100);
-        off_planner.difficulty = AiDifficulty::Normal;
-        assert!(off_planner.value_frontier().is_none(), "Hard only");
+        assert!(normal(&v, 0).value_frontier().is_none(), "gene off");
+        let mut off_planner = normal(&v, 100);
+        off_planner.difficulty = AiDifficulty::Easy;
+        assert!(off_planner.value_frontier().is_none(), "Normal only");
     }
 
     #[test]
@@ -2917,7 +2917,7 @@ mod scouting_tests {
             Faction::Rome,
             3,
         );
-        rome_unfound.difficulty = AiDifficulty::Hard;
+        rome_unfound.difficulty = AiDifficulty::Normal;
         rome_unfound.decisions.scout_find = 350;
         assert_eq!(
             rome_unfound.value_frontier().expect("gene on").weight,
@@ -2937,7 +2937,7 @@ mod scouting_tests {
             Faction::Rome,
             3,
         );
-        rome_found.difficulty = AiDifficulty::Hard;
+        rome_found.difficulty = AiDifficulty::Normal;
         rome_found.decisions.scout_find = 350;
         assert_eq!(
             rome_found.value_frontier().expect("gene on").weight,
@@ -2945,7 +2945,7 @@ mod scouting_tests {
             "Rome applies full scout_find once a rival city is known"
         );
 
-        let sparta_unfound = hard(&v_unfound, 350);
+        let sparta_unfound = normal(&v_unfound, 350);
         assert_eq!(
             sparta_unfound.value_frontier().expect("gene on").weight,
             350,
@@ -3150,7 +3150,7 @@ mod fallback_risk_tests {
             .unit(2, ENEMY, UnitKind::Spearman, off(5, 12))
             .build();
         let mut p = crate::fixture::planner(&view, 7);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         let on_notes = trace_settler(UnitId(1), None, || p.plan_settlers()).1;
         let max = crate::DecisionParams::default().settler_max_site_distance;
         let near = chosen(&on_notes).expect("a site");
@@ -3172,21 +3172,21 @@ mod found_now_tests {
     };
     use legatum_core::{AiDifficulty, Faction, PlayerId, PlayerView};
 
-    fn hard(view: &PlayerView, gene: i32) -> Planner<'_> {
+    fn normal(view: &PlayerView, gene: i32) -> Planner<'_> {
         let mut p = Planner::new(
             view,
             Knobs::for_faction(Faction::Switzerland),
             Faction::Switzerland,
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.found_now = gene;
         p
     }
 
     fn founds(p: &mut Planner<'_>) -> (bool, Vec<String>) {
-        // As the brain plans a turn: the Hard danger map first.
-        p.prepare_hard_defense();
+        // As the brain plans a turn: the Normal danger map first.
+        p.prepare_normal_defense();
         let ((), notes) = trace_settler(UnitId(1), None, || p.plan_settlers());
         let found = p
             .orders
@@ -3216,26 +3216,26 @@ mod found_now_tests {
     #[test]
     fn a_barbarian_scout_beside_the_settler_does_not_stop_the_founding() {
         let view = settler_and_barbarian(UnitKind::Scout, 1, false);
-        let (off_found, off_notes) = founds(&mut hard(&view, 0));
+        let (off_found, off_notes) = founds(&mut normal(&view, 0));
         assert!(
             !off_found,
             "gene off: the Scout's reach sends it away: {off_notes:?}"
         );
-        let (on_found, notes) = founds(&mut hard(&view, 10));
+        let (on_found, notes) = founds(&mut normal(&view, 10));
         assert!(on_found, "a camp's Scout only wanders: {notes:?}");
         assert!(notes.iter().any(|n| n.contains("capture 5%")), "{notes:?}");
-        let mut normal = hard(&view, 10);
-        normal.difficulty = AiDifficulty::Normal;
-        assert!(!founds(&mut normal).0, "Hard only");
+        let mut easy = normal(&view, 10);
+        easy.difficulty = AiDifficulty::Easy;
+        assert!(!founds(&mut easy).0, "Normal only");
     }
 
     #[test]
     fn a_camp_guard_does_not_stop_it_but_a_raider_does() {
         let guard = settler_and_barbarian(UnitKind::Spearman, 2, true);
-        let (found, notes) = founds(&mut hard(&guard, 10));
+        let (found, notes) = founds(&mut normal(&guard, 10));
         assert!(found, "the guard holds its camp: {notes:?}");
         let raider = settler_and_barbarian(UnitKind::Spearman, 2, false);
-        let (found, notes) = founds(&mut hard(&raider, 10));
+        let (found, notes) = founds(&mut normal(&raider, 10));
         assert!(!found, "a raider takes a lone civilian within its moves");
         assert!(
             notes.iter().any(|n| n.contains("capturable this turn")),
@@ -3268,10 +3268,10 @@ mod found_now_tests {
                 declarers: Vec::new(),
             });
         assert!(
-            hard(&v, 10).found_now_capture_percent(settler) <= 10,
+            normal(&v, 10).found_now_capture_percent(settler) <= 10,
             "at most the prior for a surprise war"
         );
-        let (found, notes) = founds(&mut hard(&v, 10));
+        let (found, notes) = founds(&mut normal(&v, 10));
         assert!(
             found,
             "a surprise war for one Settler is a chance: {notes:?}"
@@ -3293,9 +3293,9 @@ mod found_now_tests {
         let i = v.index(border).unwrap();
         v.tiles[i].owner = Some(ENEMY);
         v.tiles[i].visible = false;
-        let p = hard(&v, 10);
+        let p = normal(&v, 10);
         assert!(p.remembered_border_risks()[v.index(settler).unwrap()]);
-        let (found, notes) = founds(&mut hard(&v, 10));
+        let (found, notes) = founds(&mut normal(&v, 10));
         assert!(!found, "{notes:?}");
         assert!(
             notes.iter().any(|n| n.contains("found here: border risk")),
@@ -3309,7 +3309,7 @@ mod found_now_tests {
             .city(1, ME, off(4, 6), 3)
             .city(2, ENEMY, off(16, 6), 3)
             .build();
-        let p = hard(&v, 10);
+        let p = normal(&v, 10);
         let near = p.site_claim_percent(off(13, 6), 2);
         assert!(near > p.site_claim_percent(off(10, 6), 2));
         assert!(
@@ -3330,7 +3330,7 @@ mod found_now_tests {
                 .clone(),
         );
         assert_eq!(
-            hard(&with_settler, 10).site_claim_percent(off(6, 6), 1),
+            normal(&with_settler, 10).site_claim_percent(off(6, 6), 1),
             50,
             "a rival Settler within reach"
         );
@@ -3345,7 +3345,7 @@ mod peace_army_site_tests {
     use legatum_core::{AiDifficulty, Faction, TeamId};
 
     // T87's geometry and public army strengths, cut from the Athens 8.9.47 tape:
-    // Hard's preferred (19,22) is two hexes from the Celtic Horseman and four
+    // Normal's preferred (19,22) is two hexes from the Celtic Horseman and four
     // from the Celtic city; the human founded at (15,24).
     fn t87_border() -> legatum_core::PlayerView {
         let mut view = ViewBuilder::new(48, 32)
@@ -3372,10 +3372,10 @@ mod peace_army_site_tests {
     }
 
     #[test]
-    fn t87_visible_peace_army_prices_the_exposed_site_on_hard_only() {
+    fn t87_visible_peace_army_prices_the_exposed_site_on_normal_only() {
         let view = t87_border();
         let mut p = planner(&view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         let exposed = Hex::new(19, 22);
         let distant = Hex::new(15, 24);
         assert_eq!(exposed.distance(Hex::new(18, 21)), 2);
@@ -3384,7 +3384,7 @@ mod peace_army_site_tests {
         assert_eq!(p.ctx.peace_armies.len(), 1);
         assert!(p.peace_army_site_risk(exposed) > p.peace_army_site_risk(distant));
         assert!(p.peace_army_site_score(exposed, 98) < 29);
-        p.difficulty = AiDifficulty::Normal;
+        p.difficulty = AiDifficulty::Easy;
         assert_eq!(p.peace_army_site_score(exposed, 98), 98);
         assert_eq!(p.peace_army_site_score(distant, 29), 29);
     }
@@ -3398,11 +3398,11 @@ mod peace_army_site_tests {
             .unwrap()
             .pos = Hex::new(16, 18);
         let mut p = planner(&view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         let exposed = Hex::new(19, 22);
         assert_eq!(exposed.distance(Hex::new(16, 18)), 7);
         assert!(p.peace_army_site_score(exposed, 98) < 29);
-        p.difficulty = AiDifficulty::Normal;
+        p.difficulty = AiDifficulty::Easy;
         assert_eq!(p.peace_army_site_score(exposed, 98), 98);
     }
 
@@ -3411,11 +3411,11 @@ mod peace_army_site_tests {
         let mut view = t87_border();
         let exposed = Hex::new(19, 22);
         let mut p = planner(&view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         let peace = p.peace_army_site_risk(exposed);
         view.diplomacy.relations[0].state = RelationState::Alliance;
         let mut ally = planner(&view, 7);
-        ally.difficulty = AiDifficulty::Hard;
+        ally.difficulty = AiDifficulty::Normal;
         assert_eq!(ally.peace_army_site_risk(exposed), 0);
         view.diplomacy.relations[0].state = RelationState::Peace;
         view.diplomacy.relations.push(Relation {
@@ -3430,7 +3430,7 @@ mod peace_army_site_tests {
             declarers: vec![TeamId(2)],
         });
         let mut busy = planner(&view, 7);
-        busy.difficulty = AiDifficulty::Hard;
+        busy.difficulty = AiDifficulty::Normal;
         assert!(busy.peace_army_site_risk(exposed) < peace);
     }
 }
@@ -3459,9 +3459,9 @@ mod foreign_settler_race_tests {
         view
     }
 
-    fn hard_planner(view: &legatum_core::PlayerView) -> Planner<'_> {
+    fn normal_planner(view: &legatum_core::PlayerView) -> Planner<'_> {
         let mut p = planner(view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p
     }
 
@@ -3484,7 +3484,7 @@ mod foreign_settler_race_tests {
                 .unit(1, ME, UnitKind::Settler, our_pos)
                 .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
         );
-        let p = hard_planner(&view);
+        let p = normal_planner(&view);
         let s = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         assert!(
             !p.foreign_settler_beats_us(site, 1),
@@ -3515,7 +3515,7 @@ mod foreign_settler_race_tests {
                 .unit(1, ME, UnitKind::Settler, our_pos)
                 .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
         );
-        let p = hard_planner(&view);
+        let p = normal_planner(&view);
         let s = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         assert!(
             p.foreign_settler_beats_us(site, 1),
@@ -3547,7 +3547,7 @@ mod foreign_settler_race_tests {
                 .unit(1, ME, UnitKind::Settler, off(12, 8))
                 .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
         );
-        let p_tied = hard_planner(&tied_view);
+        let p_tied = normal_planner(&tied_view);
         assert!(
             p_tied.foreign_settler_beats_us(site, 1),
             "tied turns on a contested site should still back off"
@@ -3562,7 +3562,7 @@ mod foreign_settler_race_tests {
                 .unit(1, ME, UnitKind::Settler, off(12, 8))
                 .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
         );
-        let p_hills = hard_planner(&hills_view);
+        let p_hills = normal_planner(&hills_view);
         assert!(
             p_hills.foreign_settler_beats_us(site, 1),
             "tied adjacent Settlers on unroaded Hills (both 1 turn / 2 moves) must still back off"
@@ -3576,7 +3576,7 @@ mod foreign_settler_race_tests {
                 .unit(1, ME, UnitKind::Settler, off(15, 9))
                 .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
         );
-        let p_closer = hard_planner(&closer_view);
+        let p_closer = normal_planner(&closer_view);
         assert!(
             p_closer.foreign_settler_beats_us(site, 2),
             "closer foreign Settler must still reject the contested site"
@@ -3604,7 +3604,7 @@ mod foreign_settler_race_tests {
         }
         let mut unreachable_view = peace_view(unreachable_builder);
         unreachable_view.players[ENEMY.0 as usize].faction = Faction::Rome;
-        let p_unreachable = hard_planner(&unreachable_view);
+        let p_unreachable = normal_planner(&unreachable_view);
         assert!(
             !p_unreachable.foreign_settler_beats_us(site, 2),
             "unreachable rival behind Mountains must not beat our Settler"
@@ -3612,7 +3612,7 @@ mod foreign_settler_race_tests {
 
         unreachable_view.players[ENEMY.0 as usize].faction = Faction::Switzerland;
         assert!(
-            hard_planner(&unreachable_view).foreign_settler_beats_us(site, 2),
+            normal_planner(&unreachable_view).foreign_settler_beats_us(site, 2),
             "a Swiss Settler can cross the same ridge in time"
         );
 
@@ -3629,7 +3629,7 @@ mod foreign_settler_race_tests {
                 .unit(1, ME, UnitKind::Settler, off(12, 8)) // 1 tile = 1 turn away
                 .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
         );
-        let p_slower = hard_planner(&slower_view);
+        let p_slower = normal_planner(&slower_view);
         assert!(
             !p_slower.foreign_settler_beats_us(site, 1),
             "rival slowed by a Mountain barrier must not beat our Settler 1 move away"
@@ -3648,7 +3648,7 @@ mod foreign_settler_race_tests {
             .unit(1, ME, UnitKind::Settler, our_pos)
             .unit(2, ENEMY, UnitKind::Spearman, off(11, 9))
             .build();
-        let p = hard_planner(&view);
+        let p = normal_planner(&view);
         let s = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         let (_, notes) = trace_settler(UnitId(1), Some(site), || p.choose_site(s));
         assert!(
@@ -3691,7 +3691,7 @@ mod scout_retreat_tests {
             .faction = Faction::Mongols;
         let model = crate::opponents::OpponentAssessments::default();
         let mut p = planner(&view, 74);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.sentry = 2;
         p.opponents = Some(&model);
         p.plan_scouts();
@@ -3729,7 +3729,7 @@ mod scout_retreat_tests {
             .faction = Faction::Mongols;
         let model = crate::opponents::OpponentAssessments::default();
         let mut p = planner(&view, 150);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.sentry = 2;
         p.opponents = Some(&model);
         p.plan_scouts();
@@ -3771,7 +3771,7 @@ mod scout_retreat_tests {
             .faction = Faction::Mongols;
         let model = crate::opponents::OpponentAssessments::default();
         let mut p = planner(&view, 40);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.sentry = 2;
         p.opponents = Some(&model);
         p.plan_scouts();
@@ -3801,7 +3801,7 @@ mod scout_retreat_tests {
             .faction = Faction::Mongols;
         let model = crate::opponents::OpponentAssessments::default();
         let mut p = planner(&view, 20);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.sentry = 2;
         p.opponents = Some(&model);
         p.plan_scouts();

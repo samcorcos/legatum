@@ -1,5 +1,5 @@
 //! A scripted rusher for scenarios: one AI empire plays the way a skilled human rushes, because the
-//! Hard AI does not (it waits for a siege it can forecast). From the scenario's data alone:
+//! Normal AI does not (it waits for a siege it can forecast). From the scenario's data alone:
 //! - it declares war on the listed empires from the listed turns (an ordinary `DeclareWar` order,
 //!   retried each turn until the war is on or the rules refuse it), and never makes peace with them;
 //! - its capital trains Spearmen (Hoplites for Sparta) without a break;
@@ -8,7 +8,7 @@
 //!   stand that close.
 //!
 //! Everything else the empire does is the normal AI's. The rusher keeps no memory, so a restored
-//! game plays on exactly as before. Used by the app and by the Hard AI baseline.
+//! game plays on exactly as before. Used by the app and by the Normal AI baseline.
 
 use crate::session::OrderMap;
 use legatum_core::diplomacy::TreatyKind;

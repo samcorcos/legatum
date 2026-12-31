@@ -1,4 +1,4 @@
-//! A Standard two-player Hard run through the CLI: VP games end by a completed hold (or an
+//! A Standard two-player Normal run through the CLI: VP games end by a completed hold (or an
 //! explicitly checked other ending), never stall, and the hold telemetry is self-consistent.
 use serde_json::Value;
 use std::fs;
@@ -42,8 +42,8 @@ fn run(args: &[&str]) -> (Value, String, TempDir) {
 }
 
 #[test]
-fn standard_hard_duel_holds_are_consistent_and_never_stall() {
-    // Hard duels end by capitals in most games. With stockpiles seeds 48..=63 include two VP
+fn standard_normal_duel_holds_are_consistent_and_never_stall() {
+    // Normal duels end by capitals in most games. With stockpiles seeds 48..=63 include two VP
     // hold wins (48 and 50); seeds 20..=67 have four.
     let (report, md, _temp) = run(&[
         "--games",
@@ -53,7 +53,7 @@ fn standard_hard_duel_holds_are_consistent_and_never_stall() {
         "--players",
         "2",
         "--difficulty",
-        "hard",
+        "normal",
         "--threads",
         "2",
     ]);

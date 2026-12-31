@@ -27,7 +27,7 @@ fn situation_at(deals: bool, far: Hex) -> GameState {
     s
 }
 
-/// The pre-8.8.1 plain-Hard Sparta war policy: Peace judged on strength and danger.
+/// The pre-8.8.1 plain-Normal Sparta war policy: Peace judged on strength and danger.
 fn brain() -> ScriptedBrain {
     with_legacy_sparta(ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0)))
 }
@@ -313,7 +313,7 @@ fn open_borders_close_when_two_units_stage_inside_territory_near_same_city() {
 }
 
 #[test]
-fn hard_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
+fn normal_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
     let gifts = |deals: bool, turn: u32, partner_gold: i32, on_frontline: bool| {
         let mut s = situation(deals);
         s.turn = turn;
@@ -344,7 +344,7 @@ fn hard_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
             Faction::Sparta,
             99,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
         ));
         brain
             .orders(&v)

@@ -3350,6 +3350,56 @@ fn a_towns_only_road_frays_out_on_its_square() {
     assert!(last < 0.6, "{last} of the road is left where it ends");
 }
 
+/// The sand of a beach takes the edge of a field with its hedges, wherever it is wide and wherever it is narrow. Sand looks the
+/// same whether a farm lies under it or not, so a hedge stands on sand where the farm makes no difference to the paint.
+#[test]
+fn no_hedge_stands_on_the_sand_of_a_beach() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let farms: Vec<_> = (0..count)
+        .map(|t| serde_json::json!({"tile": t, "kind": "Farm", "upgraded": false, "pillaged": false}))
+        .collect();
+    let farms = serde_json::json!([0, farms]).to_string();
+    for (ground, shore) in [("Grassland", 300.), ("Plains", 520.), ("Desert", 420.)] {
+        let tiles = vec![(ground, true, 0); count as usize];
+        let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let start = |tilled: bool, packs: bool| {
+            let make = if packs { small_board } else { bare_board };
+            let mut board = make(&gpu, &land.to_string(), coast(shore));
+            if tilled {
+                board.update_improvements(&farms).unwrap();
+            }
+            board
+        };
+        let mut grown = start(true, true);
+        see(&gpu, &mut grown, [shore, 240., 4., 90., 0.]);
+        let hedges = grown.hedges();
+        let (mut field, mut plain) = (start(true, false), start(false, false));
+        let (mut near, mut on_sand) = (0, 0);
+        for y in [60., 160., 260., 360., 460.] {
+            // Straight down, 8 pixels to a unit.
+            let [a, b] = [&mut field, &mut plain].map(|b| see(&gpu, b, [shore, y, 4., 90., 0.]));
+            let here =
+                |h: &&[f32; 2]| (h[1] - y).abs() < 50. && (shore - 30. ..shore).contains(&h[0]);
+            for h in hedges.iter().filter(here) {
+                let [px, py] =
+                    [720. + 8. * (h[0] - shore), 450. + 8. * (h[1] - y)].map(|v| v as u32);
+                let same = (px - 6..=px + 6).flat_map(|x| (py - 6..=py + 6).map(move |y| (x, y)));
+                let same = same.filter(|&(x, y)| {
+                    let [a, b] = [&a, &b].map(|p| p.get_pixel(x, y).0);
+                    (0..3).all(|k| a[k].abs_diff(b[k]) <= 1)
+                });
+                near += 1;
+                on_sand += usize::from(same.count() == 169);
+            }
+        }
+        println!("{ground}: {near} bushes near the shore, {on_sand} of them on sand");
+        assert!(near > 60 && on_sand == 0, "{ground}: {on_sand} of {near}");
+    }
+}
+
 /// Two farms side by side are one stretch of fields, and a farm ends before any other land. Whatever comes beside a farm, it
 /// looks as if it had always been there.
 #[test]

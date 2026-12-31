@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addAutomatedOrders, addCityAutomatedOrders, AUTOMATION_NO_CHOICE, cityAutomationPreview, cityAutomationFocus, setCityAutomation } from './automation';
+import { isExploring, addAutomatedOrders, addCityAutomatedOrders, AUTOMATION_NO_CHOICE, cityAutomationPreview, cityAutomationFocus, setCityAutomation } from './automation';
 import type { Order } from './types';
 import { loadWasmModule } from './wasmClient';
 import { FixtureClient } from './test/fixtureEngine';
@@ -48,4 +48,13 @@ it('keeps free veteran orders (PromoteUnit, RenameUnit) when auto-explore builds
   expect(submitted).toContainEqual({ type: 'PromoteUnit', unit: unit.id, perk: 'Shock' });
   expect(submitted).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: 'First Phalanx' });
   expect(submitted.some((o) => (o.type === 'MoveUnitPath' || o.type === 'MoveUnit' || o.type === 'SetAutomation') && 'unit' in o && o.unit === unit.id)).toBe(true);
+});
+
+it('a manual order overrides exploration before the turn ends', () => {
+  const client = new FixtureClient();
+  client.load(coreFixture(wallsFixture().fixture));
+  const unit = { ...client.view(0).units[0], automation: 'Explore' as const };
+  expect(isExploring(unit, [])).toBe(true);
+  expect(isExploring(unit, [{ type: 'SkipUnit', unit: unit.id }])).toBe(false);
+  expect(isExploring({ ...unit, automation: null }, [{ type: 'SetAutomation', unit: unit.id, automation: 'Explore' }])).toBe(true);
 });

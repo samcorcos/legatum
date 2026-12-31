@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Prove an AI change is behaviour-identical: play the same games on two builds of
 # legatum-sim and compare every per-turn state hash in their order tapes.
-# Covers every faction and seat on Easy/Normal/Hard (difficulty rotation), plus
-# Hard (experimental). The default is one cycle of 8 seats for 13 factions.
+# Covers every faction and seat on Very Easy/Easy/Normal (difficulty rotation), plus
+# Normal (experimental). The default is one cycle of 8 seats for 13 factions.
 # Pass an explicit cycle size when comparing older builds.
 # Usage: tools/ai-prune/identity.sh BASE_SIM CAND_SIM [GAMES_PER_ARM=104]
 set -euo pipefail

@@ -16,7 +16,7 @@ LEGACY = {
     "app/e2e/saves": 10,
     "app/src/test/fixtures": 3,
     "crates/core/tests/fixtures": 2,
-    "crates/wasm/tests/fixtures": 17,
+    "crates/wasm/tests/fixtures": 16,
     "crates/sim/data": 2,
     "crates/sim/tests/fixtures": 17,
     "crates/sim/tests/fixtures-rules49": 1,

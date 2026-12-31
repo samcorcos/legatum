@@ -47,6 +47,7 @@ async function edit(page: Page, kind: 'gold' | 'buy' | 'found' | 'army') {
       if (kind === 'found') city.detail = { ...city.detail!, buyable_tiles: [] };
     }
     if (kind === 'army') {
+      v.diplomacy.met = [rival.team]; // The strength of an empire you have not met is unknown.
       v.players = v.players.map((p) => p.id === v.me ? { ...p, army: 12 } : p.id === rival.id ? { ...p, army: 40 } : p);
       const near = v.tiles.findIndex((_, i) => dist(at(i), city.pos) === 5);
       v.cities.push({ ...city, id: 7001, owner: rival.id, name: 'Sardis', pos: at(near), detail: null });

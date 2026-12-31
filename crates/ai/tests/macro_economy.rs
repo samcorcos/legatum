@@ -43,7 +43,7 @@ fn decide_with(s: &mut GameState, decisions: DecisionParams) -> Vec<Order> {
             ME,
             Knobs::new(55, 70, 75, 45, 45),
         );
-        brain.difficulty = AiDifficulty::Hard;
+        brain.difficulty = AiDifficulty::Normal;
         brain.decisions = decisions;
         brain.orders(v)
     })

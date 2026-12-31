@@ -18,7 +18,7 @@ impl Planner<'_> {
     ///
     /// The running campaign's city first, then a storm over a siege, then the best value.
     pub(super) fn siege_stance_cities(&mut self, army: &[&UnitView]) {
-        if self.decisions.siege_stance == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.decisions.siege_stance == 0 || self.difficulty != AiDifficulty::Normal {
             return;
         }
         let v = self.view();
@@ -54,7 +54,7 @@ impl Planner<'_> {
         // Gene `stance_plan_war`: only the war the plan fights (its Campaign or Contain enemy)
         // or the running campaign's city. A stance on another war's city keeps a war alive the
         // plan was letting die: on India 8.9.25 from T80 the storm turned a dead war "pressing",
-        // Hard refused the Peace it signed without the stance, and lost its army.
+        // Normal refused the Peace it signed without the stance, and lost its army.
         let plan_enemy = match self.routed_plan().map(|p| &p.kind) {
             Some(crate::plan::PlanKind::Campaign { against, .. })
             | Some(crate::plan::PlanKind::Contain { against }) => Some(*against),

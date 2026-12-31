@@ -1,7 +1,7 @@
 //! Regression: a fallen (0 HP) coastal enemy city whose only land approach
-//! is held by our own Archer, with our Spearman behind it. Every Hard staging search wants a free
+//! is held by our own Archer, with our Spearman behind it. Every Normal staging search wants a free
 //! tile beside the city and finds none, so without `storm_fallen` the Spearman holds forever. The pattern
-//! of the rules-50 all-Hard base game 21999, where Egypt held the Mongols' Karakorum at 0 HP for
+//! of the rules-50 all-Normal base game 21999, where Egypt held the Mongols' Karakorum at 0 HP for
 //! 888 turns with its own CombatDrone on the city's only land neighbour on its side.
 mod common;
 
@@ -32,11 +32,11 @@ fn spit() -> (GameState, UnitId) {
         &[Faction::Egypt, Faction::Mongols],
         |setup| {
             for p in &mut setup.players {
-                p.difficulty = AiDifficulty::Hard;
+                p.difficulty = AiDifficulty::Normal;
             }
         },
     );
-    // Past the opening, as in the traced game (Hard's openings own the first turns).
+    // Past the opening, as in the traced game (Normal's openings own the first turns).
     state.turn = 300;
     war_all(&mut state);
     found_cities(&mut state, &[(ME, Hex::new(2, 8)), (ENEMY, TARGET)]);
@@ -56,10 +56,10 @@ fn spit() -> (GameState, UnitId) {
     (state, soldier)
 }
 
-/// Plays our Hard seat (the enemy skips) up to `turns` turns; the turn the city fell, if it did.
+/// Plays our Normal seat (the enemy skips) up to `turns` turns; the turn the city fell, if it did.
 fn play(turns: u32) -> Option<u32> {
     let (mut state, _) = spit();
-    let mut brain = ScriptedBrain::with_difficulty(Faction::Egypt, 7, ME, AiDifficulty::Hard);
+    let mut brain = ScriptedBrain::with_difficulty(Faction::Egypt, 7, ME, AiDifficulty::Normal);
     for _ in 0..turns {
         let ours = brain.orders(&player_view(&state, ME));
         assert_valid(&state, ME, &ours);

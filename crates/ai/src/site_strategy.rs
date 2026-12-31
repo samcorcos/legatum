@@ -1,4 +1,4 @@
-//! Hard's city placement by neighbour (the designer's placement strategy, 2026-11-07,
+//! Normal's city placement by neighbour (the designer's placement strategy, 2026-11-07,
 //! `docs/playtests/human-reasoning.md`): a site is worth its yields plus the rival expansion
 //! it denies. Valuation only: the term adjusts the site value `choose_site_scored` already
 //! compares, and gene `site_denial` at 0 leaves that value untouched. Only public
@@ -9,10 +9,10 @@ use legatum_core::{Hex, PlayerId, data, view::UnitView};
 
 impl Planner<'_> {
     /// The placement gene's adjustment to a preferred site's `value`: plus denial. 0 when
-    /// the gene is off, for the first city, or below Hard.
+    /// the gene is off, for the first city, or below Normal.
     pub(crate) fn site_strategy_value(&self, site: Hex, value: i32, settler: &UnitView) -> i32 {
         if self.decisions.site_denial == 0
-            || !self.hard_defense()
+            || !self.normal_defense()
             || value <= 0
             || self.ctx.own_cities.is_empty()
         {
@@ -105,9 +105,9 @@ mod tests {
     };
     use legatum_core::{AiDifficulty, Faction, PlayerView, UnitKind};
 
-    fn hard(v: &PlayerView, denial: i32) -> Planner<'_> {
+    fn normal(v: &PlayerView, denial: i32) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(Faction::Germany), Faction::Germany, 3);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.site_denial = denial;
         p
     }
@@ -121,23 +121,23 @@ mod tests {
     }
 
     #[test]
-    fn denial_credits_land_toward_a_rival_and_is_hard_only() {
+    fn denial_credits_land_toward_a_rival_and_is_normal_only() {
         let v = with_enemy();
-        let p = hard(&v, 100);
+        let p = normal(&v, 100);
         assert!(p.site_denial_value(off(11, 6), 200) > 0);
         assert_eq!(
             p.site_denial_value(off(1, 2), 200),
             0,
             "out of the rival's reach"
         );
-        assert_eq!(hard(&v, 0).site_denial_value(off(11, 6), 200), 0);
-        let mut normal = hard(&v, 100);
-        normal.difficulty = AiDifficulty::Normal;
+        assert_eq!(normal(&v, 0).site_denial_value(off(11, 6), 200), 0);
+        let mut easy = normal(&v, 100);
+        easy.difficulty = AiDifficulty::Easy;
         let settler = v.units[0].clone();
         assert_eq!(
-            normal.site_strategy_value(off(11, 6), 200, &settler),
+            easy.site_strategy_value(off(11, 6), 200, &settler),
             0,
-            "Hard only"
+            "Normal only"
         );
     }
 }
