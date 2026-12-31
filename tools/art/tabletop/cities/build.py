@@ -84,7 +84,7 @@ def build_close(age, out):
         if name in halves:
             high = pos[:, 2].max() - light['models'][name.split('~')[0]]['high']
             assert abs(high) < 0.35, f'{age} {name} is {high:.2f} higher than its lighter copy'
-    pack(out, models, art.PAINT.image, lossy=88, fill=[dict(model=name, half=list(half), share=share) for name, half, share, _ in art.FILL])
+    pack(out, models, art.PAINT.image, lossy=88, fill=[dict(model=name, half=list(half), share=share, joins=name in art.JOINS) for name, half, share, _ in art.FILL])
 
 
 def build(age, out):

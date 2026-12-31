@@ -12,6 +12,9 @@ const CLEAR: f32 = 0.16;
 const PATH: f32 = 0.95;
 /// A piece with half its size at least this is set out before the smaller ones, which take what is left.
 const WIDE: f32 = 0.85;
+/// A house with half its size at least this has rooms built on to it, this far from its wall.
+const HOUSE: f32 = 0.9;
+const JOINT: f32 = 0.03;
 
 /// One of the pieces there are: half its size over the ground, and how often it is picked, against the others.
 #[derive(Deserialize)]
@@ -19,6 +22,9 @@ pub struct Small {
     pub model: String,
     pub half: [f32; 2],
     pub share: f32,
+    /// Whether it may be built on to a house.
+    #[serde(default)]
+    pub joins: bool,
 }
 
 /// What a finer pack has for the gaps.
@@ -46,6 +52,31 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
         })
     };
     let mut set: Vec<Place> = Vec::new();
+    // First rooms that share a wall with a house, on any side but its front, so that houses join into blocks.
+    let rooms: Vec<usize> = (0..small.len()).filter(|&s| small[s].joins).collect();
+    for (k, house) in plan.places.iter().enumerate() {
+        if rooms.is_empty() || house.half[0].min(house.half[1]) < HOUSE * site.scale {
+            continue;
+        }
+        for (side, [x, y]) in [[-1., 0.], [1., 0.], [0., -1.]].into_iter().enumerate() {
+            let n = 90_000 + 4 * (4 * k + side);
+            let s = rooms[(dice(0, n) * rooms.len() as f32) as usize];
+            let half = small[s].half.map(|h| h * site.scale);
+            // It slides along the wall, and never past the house's corners.
+            let slide = 2. * dice(1, n) - 1.;
+            let along = |k: usize| slide * (house.half[k] - half[k]).max(0.);
+            let out = |k: usize| house.half[k] + half[k] + JOINT;
+            let at = [
+                x * out(0) + y.abs() * along(0),
+                y * out(1) + x.abs() * along(1),
+            ];
+            let place = Place::new(s, house.over(at, 1.), house.turn, half);
+            let clear = |o: &Place| !o.meets(&place, 0.);
+            if plan.places.iter().chain(&set).all(clear) && open(&place) {
+                set.push(place);
+            }
+        }
+    }
     let cells = (reach / STEP).ceil() as i32;
     // The wide pieces go round three times, so that few gaps stay large enough for one.
     for (round, wide) in [true, true, true, false].into_iter().enumerate() {

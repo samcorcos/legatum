@@ -148,7 +148,7 @@ PAINT = Paint(
          gold=cloth(OCHRE, ((0.1, 0.18, MADDER), (0.82, 0.9, MADDER))), cream=cloth(CREAM, ((0.45, 0.55, (176, 120, 84)),)),
          reed=cloth((186, 160, 108), tuple((k / 10, k / 10 + 0.03, (128, 104, 68)) for k in range(10))), rust=cloth((178, 104, 62)),
          olive=leaves((118, 128, 84), (138, 146, 100), (92, 106, 66)), green=leaves((102, 130, 68), (124, 148, 78), (84, 112, 60)),
-         bloom=leaves((168, 66, 62), (112, 132, 72), (180, 84, 74), (98, 118, 62), (126, 140, 78)), palm=leaves((146, 160, 88), (166, 176, 102), (124, 142, 76)),
+         bloom=leaves((190, 66, 74), (206, 92, 92), (170, 52, 64), (118, 134, 70)), palm=leaves((146, 160, 88), (166, 176, 102), (124, 142, 76)),
          crop=leaves((132, 146, 76), (112, 132, 66), (152, 156, 86)), grain=plain((208, 172, 96)), dates=plain((150, 82, 44)), dark=plain(DARK),
          clay=plain((172, 104, 70)), pot=plain((196, 142, 100)), door=planks((134, 98, 64)), reddoor=planks((142, 68, 50)), water=plain((82, 116, 122)),
          teeth=frieze(LIME, MADDER, INDIGO, 'teeth'), cones=frieze((206, 180, 138), INDIGO, MADDER, 'cones'), glaze=frieze((74, 106, 130), CREAM, OCHRE, 'cones'),
@@ -978,6 +978,8 @@ def heap(m):
     m.lathe(0, 0, [(-0.2, 0.62), (0.45, 0.55), (0.95, 0.12)], 'thatch', 9)
 
 
+# What may share a wall with a house.
+JOINS = ('shed-a', 'shed-b', 'shed-c', 'shed-d')
 FILL = [
     ('shed-a', (0.98, 0.93), 1.5, shed(1.7, 1.55, 1.55, 0, DOOR, 1)), ('shed-b', (1.1, 0.98), 1.4, shed(1.95, 1.65, 1.8, 1, SIDE, 3)),
     ('shed-c', (0.95, 0.9), 1.3, shed(1.6, 1.5, 1.4, 2, DOOR, 2)), ('shed-d', (1.25, 0.95), 1.3, shed(2.25, 1.6, 1.65, 3, DOOR, 0)),

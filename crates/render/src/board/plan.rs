@@ -1222,7 +1222,7 @@ mod tests {
                         assert!(new.len() > plan.places.len() / 3, "{look:?}: {}", new.len());
                         for (n, p) in new.iter().enumerate() {
                             let others = plan.places.iter().chain(&new[..n]);
-                            assert!(!others.into_iter().any(|o| o.meets(p, 0.1)));
+                            assert!(!others.into_iter().any(|o| o.meets(p, 0.)));
                             for c in p.corners(0.) {
                                 assert!(site.room.inside(c) > EDGE - 0.01 && river(c) > BANK);
                                 assert!(from_roads(c, square(tile), roads) > ROAD - 0.01);
