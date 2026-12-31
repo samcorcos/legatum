@@ -6,6 +6,7 @@ import { FixtureClient } from './test/fixtureEngine';
 import { FakeSocket } from './test/fakeSocket';
 import type { PlayerView } from './types';
 import { clearUnitOrder, setUnitOrder } from './orders';
+import { answerDecision, undoNotice } from './notice';
 
 class Socket extends FakeSocket {
   static instances: Socket[] = [];
@@ -202,6 +203,17 @@ it("keeps my order errors and Ready when a teammate's diplomacy sends a same-tur
   socket.push({ type: 'view', view: { ...view } });
   expect(useGame.getState().ready).toEqual([true]);
   expect(useGame.getState().errors).toEqual([[{ index: 0, message: 'bad order' }]]);
+});
+
+it('keeps the Undo of a queued War when the host answers with a new view', () => {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const socket = joinReadyWithRejectedOrder();
+  expect(answerDecision(() => 'War queued', () => [{ type: 'DeclareWar', against: rival.team }], undefined, undefined, rival.team)).toBe(true);
+  const { orders } = useGame.getState();
+  socket.push({ type: 'view', view: { ...view } });
+  expect(useGame.getState().orders).toBe(orders);
+  undoNotice();
+  expect(useGame.getState().orders[0]!.some((o) => o.type === 'DeclareWar')).toBe(false);
 });
 
 it.each([['host', true], ['guest', false]] as const)('opens the report on the %s when the game is ended, even after an earlier win was put away', (_who, isLocal) => {

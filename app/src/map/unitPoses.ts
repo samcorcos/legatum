@@ -776,9 +776,9 @@ function slipAt(member: Member, view: PlayerView, plan: CombatPlan, t: number, a
 
 /** The stand at contact, or the last stand before a body disappears, including stack and giving-way offsets. */
 export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, blow: FxClash | FxShot | FxDeath, role: Side = 'attacker'): Contact | null {
-  const { view } = input, plan = input.fx?.plan, id = 'unit' in blow ? blow.unit.id : 'target' in blow ? blow.target : blow[role];
+  const { view } = input, plan = input.fx?.plan, id = 'unit' in blow ? blow.unit.id : 'target' in blow ? role === 'attacker' ? blow.shooter : blow.target : blow[role];
   if (!plan || id == null || plan.seat !== view.me || plan.turn !== view.turn) return null;
-  const t = 'unit' in blow ? blow.t + fallTimes(plan).gone - 1 : 'target' in blow ? blow.launch + blow.flight : blow.t;
+  const t = 'unit' in blow ? blow.t + fallTimes(plan).gone - 1 : 'target' in blow ? blow.launch + (role === 'attacker' ? 0 : blow.flight) : blow.t;
   const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t } } as RenderInput, true));
   const airUnit = shownPlane({ view, selectedAir: input.selectedAir } as RenderInput, true);
   const airKey = airUnit?.id ?? null;

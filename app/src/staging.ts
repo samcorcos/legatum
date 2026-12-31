@@ -1,7 +1,8 @@
 // The online staging room, as specified in plans/game-protocol.md.
 import { FACTIONS } from './data';
+import { currentAccess, humanFactions, type Access } from './access';
 import type { AiDifficulty, Faction } from './types';
-import { MAP_SIZES, levelFields, levelOf, mapDimensions, type AiLevel, type Lobby, type MapSizeId, type Slot } from './lobby';
+import { MAP_SIZES, levelFields, levelOf, lockedFor, mapDimensions, type AiLevel, type Lobby, type MapSizeId, type Slot } from './lobby';
 import { apiFetch, joinCodeToSend, rememberSeat, rememberedSeatFor, socketRoom, defaultWsUrl, defaultSocketFactory, serverBase, type ServerStatus, type SocketFactory, type SocketLike } from './remote';
 
 // ---- Flag ----
@@ -47,6 +48,8 @@ export interface StagingConfig {
   provinces?: boolean;
   campaigns?: boolean;
   colonies?: boolean;
+  /** The factions human seats are limited to while the host has no account; omitted when every faction is open. */
+  human_factions?: Faction[];
   seats: StagingSeat[];
 }
 
@@ -96,6 +99,10 @@ function isValidOccupant(o: unknown): boolean {
   );
 }
 
+/** A room's `human_factions`: absent, or real factions only. */
+const isFactionList = (list: unknown): boolean =>
+  list === undefined || (Array.isArray(list) && list.every((f) => (FACTIONS as readonly unknown[]).includes(f)));
+
 /** Validate staging snapshot arrays and seat fields before exposing it to readiness checks or consumers. */
 export function isValidStagingSnapshot(st: unknown): st is StagingState {
   if (!st || typeof st !== 'object') return false;
@@ -107,6 +114,7 @@ export function isValidStagingSnapshot(st: unknown): st is StagingState {
   if (typeof cfg.width !== 'number' || !Number.isFinite(cfg.width) || cfg.width <= 0) return false;
   if (typeof cfg.height !== 'number' || !Number.isFinite(cfg.height) || cfg.height <= 0) return false;
   if (cfg.turn_timer_seconds !== undefined && (typeof cfg.turn_timer_seconds !== 'number' || !Number.isFinite(cfg.turn_timer_seconds))) return false;
+  if (!isFactionList(cfg.human_factions)) return false;
   if (!Array.isArray(cfg.seats) || cfg.seats.length < 2 || (cfg.seats[0] as Record<string, unknown> | undefined)?.kind !== 'host') return false;
   if (!cfg.seats.every(isValidSeat)) return false;
   if (!Array.isArray(snap.occupants) || !snap.occupants.every(isValidOccupant)) return false;
@@ -134,9 +142,16 @@ export type StagingServerMsg =
 
 // ---- Lobby -> room config ----
 
+/** The same settings, with the list of factions this browser's account opens to the room (`access.ts`). */
+export function withHumanFactions({ human_factions: _, ...config }: StagingConfig, access: Access): StagingConfig {
+  const open = humanFactions(access);
+  return open ? { ...config, human_factions: open } : config;
+}
+
 const KIND: Record<string, StagingSeatKind> = { you: 'host', human: 'open', ai: 'ai', closed: 'closed' };
 
-export function configFromLobby(l: Lobby): StagingConfig {
+export function configFromLobby(l: Lobby, access: Access = currentAccess()): StagingConfig {
+  const human_factions = humanFactions(access);
   const size = mapDimensions(l.mapSize);
   return {
     seed: l.seed,
@@ -150,6 +165,7 @@ export function configFromLobby(l: Lobby): StagingConfig {
     ...(l.provinces ? { provinces: true } : {}),
     ...(l.campaigns ? { campaigns: true } : {}),
     ...(l.colonies ? { colonies: true } : {}),
+    ...(human_factions ? { human_factions } : {}),
     seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}) })),
   };
 }
@@ -204,6 +220,11 @@ export function everyoneReady(st: StagingState): boolean {
   return st.config.seats.every((s, i) => s.kind !== 'open' || (!!st.occupants[i]?.connected && !!st.occupants[i]?.ready));
 }
 
+/** Which factions a guest may not play: only a room that lists its factions limits its guests, and never one with an account. */
+export function guestLock(st: StagingState, access: Access): ((f: Faction) => boolean) | undefined {
+  return st.config.human_factions?.length ? lockedFor({ kind: 'human' }, access) : undefined;
+}
+
 /** Only empty seats are public; a saved credential restores a reservation automatically. */
 export function canTakeSeat(st: StagingState, seat: number): boolean {
   return st.config.seats[seat]?.kind === 'open' && !st.occupants[seat];
@@ -229,7 +250,7 @@ export function settingsAcknowledged(config: StagingConfig, acknowledged: Stagin
   // turn keeps it until the host's next edit rather than blocking Start.
   const canon = (c: Omit<StagingConfig, 'seed'> | undefined) => c && JSON.stringify({
     ...(c.campaigns ? { campaigns: true } : {}),
-    width: c.width, height: c.height, turn_timer_seconds: c.turn_timer_seconds ?? 0, barbarians: c.barbarians !== false, ai_alliances: c.ai_alliances === true, provinces: c.provinces === true, colonies: c.colonies === true, seats: c.seats,
+    width: c.width, height: c.height, turn_timer_seconds: c.turn_timer_seconds ?? 0, barbarians: c.barbarians !== false, ai_alliances: c.ai_alliances === true, provinces: c.provinces === true, colonies: c.colonies === true, human_factions: c.human_factions ?? [], seats: c.seats,
   });
   const { seed, ...settings } = config;
   return config === acknowledged && !!host?.connected &&
@@ -581,6 +602,8 @@ export class StagingClient {
     }
     switch (msg.type) {
       case 'staging': {
+        // The faction picker draws a sheet for each of these. Other faults go on to the host's room recovery.
+        if (!isFactionList(msg.state?.config?.human_factions)) break;
         const phase = this._seatPhase;
         const missingOccupant = phase.kind === 'seated'
           && isValidStagingSnapshot(msg.state)

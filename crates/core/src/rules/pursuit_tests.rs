@@ -1122,9 +1122,10 @@ fn harrying_stops_beside_friendly_city_with_hp() {
     );
     assert_eq!(next.cities[&c].hp, crate::data::CITY_HP);
     assert_eq!(next.units[&horse].pos, tiles[4], "stops beside the city");
+    assert_eq!(pursuit(&events, horse), None);
     assert_eq!(
-        pursuit(&events, horse),
-        Some((PursuitOutcome::Followed, Some(refuge)))
+        move_blocked(&events, horse),
+        Some("The Swiss Scout took shelter in a city before your Horseman reached it.")
     );
 }
 
@@ -1234,4 +1235,205 @@ fn harrying_keshig_charge_overtakes_but_ranged_shot_stays_put() {
         pursuit(&charge_events, keshig),
         Some((PursuitOutcome::Attacked, Some(far)))
     );
+}
+
+// Cavalry chases a target out of sight (#4642).
+
+/// A Horseman at `start` charges the unit it sees two tiles on; `len` road tiles run east.
+fn chase(len: usize, kind: UnitKind) -> (GameState, Vec<Hex>, UnitId, UnitId) {
+    let mut s = game(&[0, 1]);
+    let tiles = lay_road(&mut s, hex(1, 5), 0, len);
+    let horse = unit(&mut s, 0, UnitKind::Horseman, tiles[0]);
+    let prey = unit(&mut s, 1, kind, tiles[2]);
+    s.units.get_mut(&prey).unwrap().moves_left = 4;
+    (s, tiles, horse, prey)
+}
+
+/// The team's sight after the turn does not cover `at`.
+fn hidden(s: &GameState, at: Hex) -> bool {
+    let seen = visibility::visible_tiles(s, TeamId(0));
+    !seen.get(s.map.index(at).unwrap())
+}
+
+#[test]
+fn cavalry_chases_a_target_out_of_sight_and_attacks_it() {
+    // The Forest hides the Scout two tiles on: the T112 case, where the chase ended there.
+    let (mut s, tiles, horse, scout) = chase(6, UnitKind::Scout);
+    set_terrain(&mut s, tiles[3], Terrain::Forest);
+    set_terrain(&mut s, tiles[4], Terrain::Forest);
+    let mut first = s.clone();
+    first.units.get_mut(&scout).unwrap().pos = tiles[6];
+    first.units.get_mut(&horse).unwrap().pos = tiles[2];
+    assert!(hidden(&first, tiles[6]), "the chase crosses hidden ground");
+    let orders = two(
+        vec![move_to(horse, tiles[2])],
+        vec![move_to(scout, tiles[6])],
+    );
+    let (next, events) = resolve_units(&s, &orders);
+    assert_eq!(battles_on(&events, scout), vec![tiles[6]], "{events:?}");
+    assert_eq!(
+        pursuit(&events, horse),
+        Some((PursuitOutcome::Attacked, Some(tiles[6])))
+    );
+    let u = &next.units[&horse];
+    assert_eq!((u.goto, u.attack_target), (None, None), "one attack (G18)");
+    let (_, later) = resolve_units(&next, &no_orders());
+    assert_eq!(fought(&later, horse), 0, "nothing carries over");
+}
+
+/// A Horseman too far away to reach its target this turn (a spotter sees it) has its ordinary
+/// moves only: it ends as near as they take it.
+fn long_chase() -> (GameState, Vec<Hex>, UnitId, UnitId, UnitId) {
+    let mut s = game(&[0, 1]);
+    let tiles = lay_road(&mut s, hex(0, 5), 0, 9);
+    let horse = unit(&mut s, 0, UnitKind::Horseman, tiles[0]);
+    let prey = unit(&mut s, 1, UnitKind::Scout, tiles[6]);
+    s.units.get_mut(&prey).unwrap().moves_left = 4;
+    let spotter = unit(&mut s, 0, UnitKind::Scout, tiles[6].neighbor(2).neighbor(2));
+    crate::visibility::update_explored(&mut s);
+    (s, tiles, horse, prey, spotter)
+}
+
+#[test]
+fn cavalry_that_cannot_catch_a_hidden_target_ends_near_it_and_learns_no_more() {
+    let (s, tiles, horse, scout, spotter) = long_chase();
+    let away = s.units[&spotter].pos.neighbor(2).neighbor(3).neighbor(3);
+    let (next, events) = resolve_units(
+        &s,
+        &two(
+            vec![move_to(horse, tiles[6]), move_to(spotter, away)],
+            vec![move_to(scout, tiles[9])],
+        ),
+    );
+    assert_eq!(next.units[&scout].pos, tiles[9]);
+    assert!(hidden(&next, tiles[9]));
+    let u = &next.units[&horse];
+    assert_eq!(u.moves_left, 0, "used all its moves");
+    assert!(u.pos.distance(tiles[9]) <= 5, "{:?}", u.pos);
+    assert_eq!((u.goto, u.attack_target), (None, None));
+    assert!(u.path.is_empty());
+    assert_eq!(
+        pursuit(&events, horse),
+        Some((PursuitOutcome::ChasedOutOfSight, None))
+    );
+}
+
+#[test]
+fn a_chase_with_no_way_to_a_hidden_target_does_not_name_its_tile() {
+    // Only the Swiss Scout can cross the mountains that part the map.
+    let mut s = game(&[0, 1]);
+    s.players[0].faction = crate::types::Faction::Mongols;
+    let tiles: Vec<Hex> = (1..6).map(|col| hex(col, 5)).collect();
+    for row in 0..s.map.height {
+        set_terrain(&mut s, hex(4, row), Terrain::Mountains);
+    }
+    let horse = unit(&mut s, 0, UnitKind::Horseman, tiles[0]);
+    let scout = unit(&mut s, 1, UnitKind::Scout, tiles[2]);
+    s.units.get_mut(&scout).unwrap().moves_left = 8;
+    let (next, events) = resolve_units(
+        &s,
+        &two(
+            vec![move_to(horse, tiles[2])],
+            vec![move_to(scout, tiles[4])],
+        ),
+    );
+    assert_eq!(next.units[&scout].pos, tiles[4], "{events:?}");
+    assert!(hidden(&next, tiles[4]));
+    assert_eq!(
+        pursuit(&events, horse),
+        Some((PursuitOutcome::ChasedOutOfSight, None)),
+        "{events:?}"
+    );
+    assert_eq!(move_blocked(&events, horse), None, "{events:?}");
+}
+
+#[test]
+fn the_report_does_not_tell_that_a_hidden_target_died() {
+    // A third empire destroys the Scout after it left the Horseman's sight.
+    let run = |hp: i32| {
+        let mut s = game(&[0, 1, 2]);
+        let tiles = lay_road(&mut s, hex(0, 5), 0, 9);
+        set_terrain(&mut s, tiles[6], Terrain::Forest);
+        set_terrain(&mut s, tiles[7], Terrain::Forest);
+        let horse = unit(&mut s, 0, UnitKind::Horseman, tiles[0]);
+        let scout = unit(&mut s, 1, UnitKind::Scout, tiles[6]);
+        s.units.get_mut(&scout).unwrap().hp = hp;
+        let spotter = unit(&mut s, 0, UnitKind::Scout, tiles[6].neighbor(2).neighbor(2));
+        let killer = unit(&mut s, 2, UnitKind::Horseman, tiles[9].neighbor(0));
+        crate::visibility::update_explored(&mut s);
+        let away = s.units[&spotter].pos.neighbor(2).neighbor(3).neighbor(3);
+        let orders = BTreeMap::from([
+            (
+                PlayerId(0),
+                vec![move_to(horse, tiles[6]), move_to(spotter, away)],
+            ),
+            (PlayerId(1), vec![move_to(scout, tiles[8])]),
+            (PlayerId(2), vec![move_to(killer, tiles[8])]),
+        ]);
+        let (next, events) = resolve_units(&s, &orders);
+        let u = next.units[&horse].clone();
+        (
+            next.units.contains_key(&scout),
+            (pursuit(&events, horse), u.pos, u.needs_orders),
+        )
+    };
+    let (alive, seen_alive) = run(100);
+    let (dead, seen_dead) = run(1);
+    assert!(alive && !dead);
+    assert_eq!(seen_alive.0, Some((PursuitOutcome::ChasedOutOfSight, None)));
+    assert_eq!(seen_alive, seen_dead);
+}
+
+#[test]
+fn cavalry_stops_beside_the_city_its_hidden_target_enters() {
+    for city_hp in [crate::data::CITY_HP, 0] {
+        let (mut s, tiles, horse, archer) = chase(5, UnitKind::Archer);
+        let refuge = tiles[5];
+        set_terrain(&mut s, tiles[3], Terrain::Forest);
+        set_terrain(&mut s, tiles[4], Terrain::Forest);
+        let c = city(&mut s, 1, refuge, 2);
+        s.cities.get_mut(&c).unwrap().hp = city_hp;
+        let (next, events) = resolve_units(
+            &s,
+            &two(
+                vec![move_to(horse, tiles[2])],
+                vec![move_to(archer, refuge)],
+            ),
+        );
+        assert_eq!(next.units[&archer].pos, refuge, "{events:?}");
+        assert_eq!(fought(&events, horse), 0, "{events:?}");
+        assert_eq!(next.cities[&c].owner, PlayerId(1));
+        assert_eq!(next.units[&horse].pos, tiles[4], "beside the city");
+        assert_eq!(pursuit(&events, horse), None);
+        assert_eq!(
+            move_blocked(&events, horse),
+            Some("The Swiss Archer took shelter in a city before your Horseman reached it.")
+        );
+        let u = &next.units[&horse];
+        assert_eq!((u.goto, u.attack_target), (None, None));
+    }
+}
+
+#[test]
+fn foot_and_armour_still_stop_when_the_target_leaves_sight() {
+    for kind in [UnitKind::Spearman, UnitKind::Tank] {
+        let (mut s, tiles, _, scout) = chase(6, UnitKind::Scout);
+        set_terrain(&mut s, tiles[3], Terrain::Forest);
+        set_terrain(&mut s, tiles[4], Terrain::Forest);
+        let hunter = *s.units.keys().next().unwrap();
+        s.units.get_mut(&hunter).unwrap().kind = kind;
+        let (_, events) = resolve_units(
+            &s,
+            &two(
+                vec![move_to(hunter, tiles[2])],
+                vec![move_to(scout, tiles[6])],
+            ),
+        );
+        assert_eq!(fought(&events, hunter), 0);
+        assert_eq!(
+            pursuit(&events, hunter),
+            Some((PursuitOutcome::LostSight, None)),
+            "{kind:?}"
+        );
+    }
 }

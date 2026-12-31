@@ -10,7 +10,7 @@ import type { Breakdown, BuildingKind, CityView, Order, OrderError, PlayerView, 
 import { itemSupplyKinds, upgradeSupplyKinds } from '../resources';
 import { COST, freeStock, inputShortage, materialShortage, shortKind } from '../stockpile';
 import { isIndustryMode, worksInputs, worksTake } from '../industry';
-import { withReserves } from '../reserves';
+import { withWorksIncome } from '../reserves';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -411,7 +411,8 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     .forEach(({ order, index }) => payLate(order, index));
 
   const gold = remaining;
-  rows = withReserves(view, orders, rejected);
+  const planned = withWorksIncome(view, orders.filter((_, i) => !rejected.has(i)), stockAfter());
+  rows = rows.map((s, i) => ({ ...s, income: planned[i]!.income }));
   const stock = stockAfter();
   /** Gold and stockpiles when this action pays, after the queued ones that pay first. */
   const before = (order: SpendOrder, index = orders.length) => {

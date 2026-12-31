@@ -10,13 +10,13 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 import { noteMapDraw } from '../frameTelemetry';
 import { noteGameMapDrawn } from '../perfTelemetry';
 import type { CityPlan } from './orderMarks';
-import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { isWaterTerrain, unitIconName, itemIcon, itemName, sameItem, unitClass } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
-import { hexEq, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '../hex';
+import { hexEq, hexAt, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '../hex';
 import { unmetSeats } from '../empires';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
@@ -26,7 +26,7 @@ import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
 import { SELECT_HALO, SELECT_INK, orderConfirmRing, selectionBreath, selectionBurst, selectionOrbit } from './selectionMark';
-import { MAP_STYLES, mapBorderColor, mapPlayerColor, type MapStyle } from './style';
+import { MAP_STYLES, mapBorderColor, mapPlayerColor, markEdge, type MapStyle } from './style';
 import { blockedCityDirs, cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier, placeCity } from './cityArt';
 import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
 import { getBorderVariant } from './borderVariant';
@@ -62,7 +62,7 @@ export type { Camera } from './view';
 export { worldToScreen } from './view';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
-import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxShot, type FxUnitMotion, type Pt } from './combatFx';
+import { deathPos, fallTimes, hpAt, lossShownAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxShot, type FxUnitMotion, type Pt } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
 import { drawTableFx, drawWheelDust, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
@@ -82,11 +82,11 @@ import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawT
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, overStone, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponOnScreen, weaponSpot } from './tableMarks';
 import { BANNER_FIGHT_ALPHA, fightShare } from './signFade';
 import { contactPlace, type Poses } from './unitPoses';
 import { besideFight, fightSpaces } from './fightSpace';
-import { gunTurn, isArtilleryKind, isGunKind } from './gunKind';
+import { gunTurn } from './gunKind';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
 import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
@@ -114,7 +114,7 @@ export function bannerLift(x: number, y: number, tw: number, hexPx: number, cove
 export const BANNER_OVERLAP_ALPHA = 0.42;
 /** Stronger fade when the player hovers or selects a unit behind the banner. */
 export const BANNER_FOCUS_ALPHA = 0.18;
-/** Minimum opacity kept on a city's siege/health bar so its readout stays legible even while focused. */
+/** Minimum opacity kept on a city's siege/health bar and its "Occupied" strip so they stay legible even while focused. */
 export const BANNER_HEALTH_MIN_ALPHA = 0.78;
 
 export interface DrawnUnitBox { id: number; pos: Hex; rect: Rect }
@@ -579,7 +579,7 @@ interface ViewRenderCache {
   wonderUnits: UnitView[];
   unworkedClaims: Set<number>;
   /** Limited wars: land held by an army that doesn't own it. */
-  occupied: { legal: PlayerId; tiles: Set<number> }[];
+  occupied: ReturnType<typeof occupiedLand>;
   provinces: ProvinceLand[];
   byTile: Map<string, TileUnitStack>;
   unitsByRow: UnitView[];
@@ -614,6 +614,10 @@ export function factionsOnMap(view: PlayerView): Map<number, Faction> {
   const unmet = unmetSeats(view);
   return new Map(view.players.filter((pl) => !unmet.has(pl.id)).map((pl) => [pl.id, pl.faction]));
 }
+
+/** Whether the map may write a veteran's name. Each people has its own ("Falcons of Memphis"), so an empire not met yet shows none. */
+export const showsName = (u: UnitView, factionOf: Map<number, Faction>): u is UnitView & { name: string } =>
+  !!u.name && (isBarbarian(u.owner) || factionOf.has(u.owner));
 
 function viewCacheOf(view: PlayerView): ViewRenderCache {
   const hit = viewRenderCache.get(view);
@@ -776,7 +780,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
     const flags = table && isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm).map((p) => p.badge) : [];
     const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder, flags, !!inp.viewMoves);
-    if (table && !isFar(hexPx)) platesOnTable(banners, cam, w, h, dpr, looks, siege);
+    if (table && !isFar(hexPx)) platesOnTable(banners, view, cam, w, h, dpr, looks, siege);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
     const bannerCovers = banners.map((b) => b.cover);
     const liftCovers = banners.filter((b) => !b.far).map((b) => b.cover);
@@ -811,6 +815,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => !solidTowns?.has(tile) && !view.tiles[tile]?.visible, true);
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => !solidTowns?.has(tile) && !!view.tiles[tile]?.visible);
     terrain.standWorks(ctx, cam, w, h, dpr, solidWorks);
+  }
+  // Before the wonders, improvements and roads, and behind the towns, so no stripe strikes through them.
+  if (!table && vc.occupied.length) {
+    const striped = (tile: number) => vc.occupied.some((o) => o.tiles.has(tile));
+    const near = (tile: number) => striped(tile) || neighbors(hexAt(tile, view.width)).some((n) => striped(tileIndex(n, view.width, view.height)));
+    drawBehindTowns(ctx, w, h, dpr, maskTowns, near, (g) => {
+      g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));
+      drawOccupied(g, view, 1 / z);
+    });
   }
   // The table has it on its page, under the pieces.
   if (!table) drawWonderArt(ctx, view, cam, w, h, dpr, inp.lens, overlays.yields, maskTowns);
@@ -974,7 +987,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     losses.set(u.id, { front: spot.front, rect, badge, alpha });
   };
   if (table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn) {
-    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - lossLabelAt(d)));
+    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - lossShownAt(d)));
   } else if (table && !fxNow && !inp.reducedMotion) {
     // A survivor's number can outlast the playback. Keep its neighbour's space until the cues end.
     for (const { fallen: e } of inp.cues ?? []) {
@@ -1402,7 +1415,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           });
         }
       };
-      if (focused && u.name && u.military && !far) ribbons.push({ id: u.id, pos: u.pos, name: u.name, x: foot.x, top: front.y + plaqueHeight(tw) + 6, w: tw, hexPx });
+      if (focused && showsName(u, factionOf) && u.military && !far) ribbons.push({ id: u.id, pos: u.pos, name: u.name, x: foot.x, top: front.y + plaqueHeight(tw) + 6, w: tw, hexPx });
       if (mine || target || focused) badgesOnTop.push(() => faded(u.id, paint));
       else faded(u.id, paint);
     }
@@ -1487,7 +1500,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       y += embarkedSwellOffset(u.id, idleT, hexPx, false);
     }
     // A veteran's name ribbon hangs below its base; where a city banner would cover it, the name waits for open ground.
-    const nameRoom = !!u.name && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
+    const nameRoom = showsName(u, factionOf) && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
     const prop = siegePropFor(view, u);
     drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, prop, hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame, nameRoom ? { hexPx, out: ribbons } : null, doomed);
     if (strengthCue?.targets.has(u.id)) {
@@ -1598,6 +1611,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const drawAlpha = baseAlpha * overlapAlpha;
       if (drawAlpha <= 0.01) continue;
       const healthAlpha = overlapAlpha < 1 ? Math.max(overlapAlpha, BANNER_HEALTH_MIN_ALPHA) * baseAlpha : baseAlpha;
+      // A city just taken has units round it, and "Occupied" is what its sign must still say.
+      const metersAlpha = meters[0] === OCCUPIED_METER ? healthAlpha : drawAlpha;
       ctx.save();
       if (off) ctx.translate(off.x, off.y);
       if (motion && motion.sx !== 1) { ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
@@ -1608,7 +1623,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         ctx.globalAlpha = healthAlpha;
         drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls, cityExposed(view, c) ? c.population : 0, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === c.owner)?.faction));
         if (meters.length) {
-          ctx.globalAlpha = drawAlpha;
+          ctx.globalAlpha = metersAlpha;
           drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);
         }
         ctx.globalAlpha = healthAlpha;
@@ -1623,7 +1638,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const bar = cityBar(c);
         const hurt = c.visible && bar.value < bar.max;
         if (meters.length) {
-          ctx.globalAlpha = drawAlpha;
+          ctx.globalAlpha = metersAlpha;
           drawBannerMeters(ctx, look, meters, x, r.y + r.h + (hurt ? 6 : 1), dpr);
         }
         if (hurt) {
@@ -1792,12 +1807,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // The 3D map shows none of a fight of another seat or turn: its board casts nobody for it, and its marks could tell what this seat may not see.
   if (inp.fx && (!table || inp.fx.plan.seat === view.me && inp.fx.plan.turn === view.turn)) {
     const f0 = performance.now();
-    // A long barrel may reach onto a slope. Project the muzzle and the hull from the same stone.
-    const above = (foot: Pt, tip: Pt, rise: number, kind?: UnitKind) => {
-      if (!table || !kind || !isGunKind(kind)) return worldToScreen(cam, w, h, tip.x, tip.y, rise);
-      const radius = isArtilleryKind(kind) && kind !== 'RocketArtillery' ? 18 : kind === 'CombatDrone' ? 13 : 20;
-      return table.board.at(cam, w, h, tip.x, tip.y, table.board.under(foot.x, foot.y, radius) + rise);
-    };
     // A volley can outlive its shooter. Keep the last stand, even in a shared hex, only where this seat saw him fall.
     const shooterPlace = (id: number) => {
       const standing = inp.modeledUnits?.get(id);
@@ -1829,20 +1838,18 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
           if (s.kind === 'stone' || s.kind === 'bombs') return null;
           if (s.shooter === null) return null;
-          posed = shooterPlace(s.shooter);
+          // Where he let go, though he may have moved on since.
+          posed = shooterPlace(s.shooter) && (contactPlace(inp, s) ?? undefined);
           u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.fx!.plan.ghosts.get(s.shooter));
         }
         if (!u || !posed) return null;
-        const origin = 'attacker' in s ? clashStart : shotStart;
-        const at = table.board.stand(cam, w, h, posed), start = origin(view, u, factionOf.get(u.owner), posed.home, !far), tip = weaponSpot(at, s, start, defender);
-        const groundGun = isGunKind(u.kind) && !isWaterTerrain(view.tiles[posed.home ?? tileIndex(u.pos, W, H)]?.terrain);
-        const position = above(at, tip, start.high, groundGun ? u.kind : undefined);
+        const { at, start, groundGun, position } = weaponOnScreen(cam, w, h, view, u, factionOf.get(u.owner), s, posed, !far, defender);
         const turn = groundGun ? gunTurn(u.kind, factionOf.get(u.owner)) : 0;
         const rear = start.rear && up(weaponSpot(at, s, start.rear), start.rear.high);
         return { ...position, tail: start.tail, strike: start.strike, rear, missile: start.missile, ...(turn && { turn }) };
       },
     };
-    const { plan } = inp.fx, up = (p: Pt, rise: number, kind?: UnitKind) => above(p, p, rise, kind);
+    const { plan } = inp.fx, up = (p: Pt, rise: number, kind?: UnitKind) => overStone(cam, w, h, p, p, rise, kind);
     if (table) fxView.plane = (of, which, t) => {
       const { solid, share, spot } = seenIn(plan, view, inp.flyers, of, which, t);
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
@@ -2057,6 +2064,57 @@ export function drawTargets(ctx: CanvasRenderingContext2D, view: PlayerView, { v
 }
 
 /**
+ * Limited wars: occupied land keeps the occupier's tint, under bold stripes in the colour of the empire it belongs to.
+ * Each stripe has a pale or ink edge, so a grey or ground-coloured one never reads as shadow (#4607).
+ * World transform. Under towns, roads and medallions on the 2D map; on the page the 3D table lays on its land.
+ */
+function drawOccupied(ctx: CanvasRenderingContext2D, view: PlayerView, px: number) {
+  const W = view.width, H = view.height;
+  for (const { legal, tiles } of viewCacheOf(view).occupied) {
+    const theirs = mapPlayerColor(legal), edge = markEdge(theirs);
+    ctx.save();
+    ctx.beginPath();
+    for (const i of tiles) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE);
+    ctx.clip();
+    // One set of lines for the whole map, so stripes run unbroken from tile to tile. `off` moves the set across itself.
+    const step = HEX_SIZE * 0.5;
+    const lines = (off: number) => {
+      const aside = off * Math.SQRT2;
+      for (const i of tiles) {
+        const cx = centerX(i, W), cy = centerY(i, W), r = HEX_SIZE;
+        const from = Math.ceil((cx + cy - 2 * r - aside) / step), to = Math.floor((cx + cy + 2 * r - aside) / step);
+        for (let k = from; k <= to; k++) {
+          const sum = k * step + aside;
+          ctx.moveTo(sum - (cy + r), cy + r);
+          ctx.lineTo(sum - (cy - r), cy - r);
+        }
+      }
+    };
+    // The edges lie beside the stripe, not under it: an opaque stripe would cut the 3D roads (`ground_color` in ground.wgsl).
+    const wide = HEX_SIZE * 0.13, thin = Math.max(HEX_SIZE * 0.03, 0.75 * px);
+    ctx.beginPath();
+    lines(-(wide + thin) / 2);
+    lines((wide + thin) / 2);
+    ctx.strokeStyle = rgba(edge, 0.75);
+    ctx.lineWidth = thin;
+    ctx.stroke();
+    ctx.beginPath();
+    lines(0);
+    ctx.strokeStyle = rgba(theirs, 0.85);
+    ctx.lineWidth = wide;
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    tracePolylines(ctx, boundary(tiles, (i) => tiles.has(i), W, H, HEX_SIZE * 0.95));
+    ctx.strokeStyle = rgba(theirs, 0.95);
+    ctx.lineWidth = 2 * px;
+    ctx.setLineDash([6 * px, 4 * px]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+/**
  * Everything drawn on the land in world pixels: reach, ranges, claims, candidates, camps, the hover mark and a proposed
  * city. `ctx` is already in world pixels; `z` is screen px per world px, so lines keep their width.
  */
@@ -2097,37 +2155,7 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
     airLabels?.();
   }
 
-  // Limited wars: occupied land keeps the occupier's tint, under bold stripes in the colour of the empire it belongs to.
-  for (const { legal, tiles } of vc.occupied) {
-    const theirs = mapPlayerColor(legal);
-    ctx.save();
-    ctx.beginPath();
-    for (const i of tiles) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE);
-    ctx.clip();
-    ctx.strokeStyle = rgba(theirs, 0.55);
-    ctx.lineWidth = HEX_SIZE * 0.16;
-    ctx.beginPath();
-    // One set of lines for the whole map, so stripes run unbroken from tile to tile.
-    const step = HEX_SIZE * 0.5;
-    for (const i of tiles) {
-      const cx = centerX(i, W), cy = centerY(i, W), r = HEX_SIZE;
-      const from = Math.ceil((cx + cy - 2 * r) / step), to = Math.floor((cx + cy + 2 * r) / step);
-      for (let k = from; k <= to; k++) {
-        const sum = k * step;
-        ctx.moveTo(sum - (cy + r), cy + r);
-        ctx.lineTo(sum - (cy - r), cy - r);
-      }
-    }
-    ctx.stroke();
-    ctx.restore();
-    ctx.beginPath();
-    tracePolylines(ctx, boundary(tiles, (i) => tiles.has(i), W, H, HEX_SIZE * 0.95));
-    ctx.strokeStyle = rgba(theirs, 0.95);
-    ctx.lineWidth = 2 * px;
-    ctx.setLineDash([6 * px, 4 * px]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  if (table) drawOccupied(ctx, view, px);
 
   if (vc.provinces.length) {
     const settling = ownSel?.kind === 'Settler';
@@ -2392,6 +2420,8 @@ export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, s
 
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
+const OCCUPIED_METER: BannerMeter = { kind: 'production', fraction: 0, text: 'Occupied', paused: true, icon: 'fortify', inkIcon: true };
+
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
 export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, self = false): BannerMeter[] {
   if (c.razing) {
@@ -2404,7 +2434,7 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
     }];
   }
   // An occupied city neither builds nor grows: a quiet word, never a red Build banner.
-  if (isOccupied(c)) return [{ kind: 'production', fraction: 0, text: 'Occupied', paused: true, icon: 'fortify', inkIcon: true }];
+  if (isOccupied(c)) return [OCCUPIED_METER];
   const growth = planned ?? growthProgress(c);
   if (!growth) return [];
   // Egypt's Royal Tomb: the production meter is the tomb's mark and count. Growth keeps its own state, because a city
@@ -2510,8 +2540,9 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
         ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, runsItself(view, c))
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
-          : [])
-      : [];
+          : isOccupied(c) ? [OCCUPIED_METER] : [])
+      // Who holds a city stays known out of sight, as its border does.
+      : hexPx >= 20 && isOccupied(c) ? [OCCUPIED_METER] : [];
     const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege, townScale);
     return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null, off: null as Point | null }];
   });
@@ -2536,11 +2567,26 @@ let wonderSpots = { game: '', spots: new Map<number, BadgeSpot>() };
 /** Which side of its seal each city's name stands on, zoomed out on the 3D table, so that none changes over while the view moves. */
 let farNames = { game: '', spots: new Map<number, number | null>() };
 
-function platesOnTable(items: ReturnType<typeof cityBanners>, cam: Camera, w: number, h: number, dpr: number, looks: ReadonlyMap<number, TownLook>, siege: ReadonlyMap<number, SiegeLevel>) {
+/** How far a sign moves up, still over the middle of its town, so that the near half of a worked tile behind it shows: a farm is known by its fields, not by its wheat. As the player knows the land, so a farm lost out of sight looks the same. It eases in and out as the tile passes behind the sign, so that the sign never jumps while the view moves. */
+export function offWorks(sign: Rect, view: PlayerView, town: Hex, cam: Camera, w: number, h: number): number {
+  let up = 0;
+  for (const hex of neighbors(town)) {
+    if (!view.tiles[tileIndex(hex, view.width, view.height)]?.improvement) continue;
+    const p = hexToPixel(hex, HEX_SIZE), at = worldToScreen(cam, w, h, p.x, p.y), half = HEX_SIZE * cam.zoom / 2;
+    // How far the tile's middle is above the sign's lower edge. Near the top edge the sign comes back down.
+    const over = sign.y + sign.h - at.y, lift = Math.min(over, 1.7 * (1.35 * sign.h - over));
+    const across = Math.min(at.x + half, sign.x + sign.w) - Math.max(at.x - half, sign.x);
+    up = Math.max(up, lift * Math.max(0, Math.min(1, across / half)));
+  }
+  return up;
+}
+
+function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, looks: ReadonlyMap<number, TownLook>, siege: ReadonlyMap<number, SiegeLevel>) {
   for (const item of items) {
     const { c, cover: from } = item;
     const as = looks.get(c.id) ?? null, town = townBox(cam, w, h, c.pos, as);
     const at = townPlate(town, townTower(cam, w, h, c.pos, as, town), from, siege.has(c.id));
+    at.y -= offWorks(at, view, c.pos, cam, w, h);
     // To the nearest pixel of the screen, as a unit's badge is: a sharp screen has two or more to a pixel of the page.
     const x = Math.round(at.x * dpr) / dpr, y = Math.round(at.y * dpr) / dpr;
     const dx = Math.round(x - from.x), dy = Math.round(y - from.y);
@@ -2562,7 +2608,7 @@ export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege'
   const flat = !on?.cam.table || isFar(HEX_SIZE * zoom), cam = flat ? { x, y, zoom } : { ...on.cam, x, y, zoom }, w = flat ? 0 : on.w, h = flat ? 0 : on.h;
   const items = cityBanners({ ...inp.view, cities: [c] }, cam, w, h, 1, 'atlas', null, siege, buildFocusOf(inp), undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
   // The 3D table sets the plate over the skyline, higher than the flat map's, and an alarm goes round it.
-  if (!flat) platesOnTable(items, cam, w, h, 1, inp.modeledCities?.has(tileIndex(c.pos, inp.view.width, inp.view.height)) ? new Map([[c.id, townLook(inp.view, c)]]) : new Map(), siege);
+  if (!flat) platesOnTable(items, inp.view, cam, w, h, 1, inp.modeledCities?.has(tileIndex(c.pos, inp.view.width, inp.view.height)) ? new Map([[c.id, townLook(inp.view, c)]]) : new Map(), siege);
   const at = worldToScreen(cam, w, h, x, y), plate = items[0]!.cover;
   const cover = !flat && siege.has(c.id) ? siegeRingBox(plate) : plate;
   return { left: at.x - cover.x, top: at.y - cover.y, right: cover.x + cover.w - at.x, bottom: cover.y + cover.h - at.y };
@@ -2636,7 +2682,7 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
     const world = hexToPixel(c.pos, HEX_SIZE);
     const faction = factions.get(c.owner);
     const spec = bannerSpec(view, c, ownerGlyph(faction), false);
-    const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : [];
+    const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : isOccupied(c) ? [OCCUPIED_METER] : [];
     const at = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
     const tile = tileIndex(c.pos, view.width, view.height);
     const era = Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1);
@@ -2951,7 +2997,7 @@ export function leaving({ unitPos, modeledUnits, paintedUnits, walks, fx }: Pick
 export function struckFrom({ fx, ended, cues }: Pick<RenderInput, 'fx' | 'ended' | 'cues'>, id: number): Point | null {
   if (!cues?.length) return null;
   const plan = fx?.plan ?? ended, t = fx?.t ?? Infinity;
-  const labelled = (unit: number | null) => unit !== null && cues.some((c) => c.unit === unit && (c.fallen ? plan!.deaths.some((d) => d.unit.id === unit && lossAlpha(t - lossLabelAt(d)) > 0) : c.alpha > 0));
+  const labelled = (unit: number | null) => unit !== null && cues.some((c) => c.unit === unit && (c.fallen ? plan!.deaths.some((d) => d.unit.id === unit && lossAlpha(t - lossShownAt(d)) > 0) : c.alpha > 0));
   const blow = plan?.clashes.find((c) => c.attacker === id && c.t <= t && (labelled(id) || labelled(c.defender)));
   return blow && plan!.moves.get(id)?.find((s) => hexEq(pixelToHex(s.from.x, s.from.y, HEX_SIZE), pixelToHex(blow.from.x, blow.from.y, HEX_SIZE)))?.from || null;
 }

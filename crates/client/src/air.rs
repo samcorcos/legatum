@@ -6621,6 +6621,7 @@ mod tests {
                     let c = &s.cities[&home];
                     MissionRecord {
                         auto: false,
+                        cut_off: false,
                         city: home,
                         city_name: c.name.clone(),
                         started: s.turn,
@@ -6631,6 +6632,7 @@ mod tests {
                         scoring: true,
                         counts: vec![0; slot.mission(Faction::Egypt).deeds.len()],
                         targets: Vec::new(),
+                        demand: None,
                         travellers: Default::default(),
                         gifts: Default::default(),
                         done_in: None,
@@ -7021,6 +7023,7 @@ mod tests {
                 let c = &s.cities[&home];
                 MissionRecord {
                     auto: false,
+                    cut_off: false,
                     city: home,
                     city_name: c.name.clone(),
                     started: s.turn,
@@ -7031,6 +7034,7 @@ mod tests {
                     scoring: true,
                     counts: vec![0; prev.mission(Faction::India).deeds.len()],
                     targets: Vec::new(),
+                    demand: None,
                     travellers: Default::default(),
                     gifts: Default::default(),
                     done_in: None,

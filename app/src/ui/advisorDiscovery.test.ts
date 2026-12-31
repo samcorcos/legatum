@@ -326,7 +326,7 @@ describe('feature discovery', () => {
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', false)).toBe(saves('Steel'));
     view.market = [{ kind: 'Steel', q: 0, buy_price: 720, sell_price: 480, can_sell: 0 }];
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe('Something that needs Steel costs 10 Steel, once. Save up, or buy Steel at the world market.');
-    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ current: 0, steps: [{ instruction: 'Click Steel to see where it comes from, and to buy more.' }, { instruction: 'Click Buy or sell Steel.', target: { name: 'marketOpen', value: 'Steel' } }] });
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ current: 0, steps: [{ instruction: 'Click Steel to see where it comes from, and to buy more.' }, { instruction: 'Click Buy Steel.', target: { name: 'marketBuy', value: 'Steel' } }] });
     expect(discoverySuggestion({ ...ctx, openChip: 'Steel' }, others, [], {})?.current).toBe(1);
     // The Inca use no Gold: no market, and a deal is a trade.
     const me = view.players.find((p) => p.id === view.me)!, faction = me.faction;
@@ -388,12 +388,14 @@ describe('feature discovery', () => {
     view.stockpiles = [stockRow('Iron', 50)];
     view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 50 }];
     expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'market', why: 'You have 40 Iron you may not need. You can sell it for Gold at the world market.', current: 0,
-      steps: [{ instruction: 'Click Iron.', target: { name: 'stockpile', value: 'Iron' } }, { instruction: 'Click Buy or sell Iron.', target: { name: 'marketOpen', value: 'Iron' } }] });
+      steps: [{ instruction: 'Click Iron.', target: { name: 'stockpile', value: 'Iron' } }, { instruction: 'Click Sell Iron.', target: { name: 'marketSell', value: 'Iron' } }] });
     expect(discoverySuggestion({ ...ctx, openChip: 'Iron' }, others, [], {})?.current).toBe(1);
     expect(discoverySuggestion({ ...ctx, selection: { kind: 'city', id: city.id } }, others, [], {})?.id).not.toBe('market');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketSell', kind: 'Iron', amount: 15 }] }, others, [], {})).toBeNull();
     expect(discoveriesUsed([{ type: 'MarketSell', kind: 'Iron', amount: 15 }])).toEqual(['market']);
     expect(discoveriesUsed([{ type: 'SetSellAbove', kind: 'Iron', above: 50 }])).toEqual(['market']);
+    // Nor what you are buying this turn.
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketBuy', kind: 'Iron', amount: 15, max_gold: 90 }] }, others, [], {})?.id).not.toBe('market');
     // Never while a build is short of it: the stockpiles lesson says to keep less of it, not to sell it.
     const options = city.detail!.options;
     city.detail!.options = [{ ...options[0]!, resource_blocker: 'Needs more than 10 Iron: you have 50 free. How to earn Iron.' }];
@@ -401,7 +403,11 @@ describe('feature discovery', () => {
     city.detail!.options = options;
     view.market[0]!.can_sell = 39;
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
+    // Free stock promised elsewhere has no Sell button to point at.
+    view.market[0]!.can_sell = 0;
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     view.market[0]!.can_sell = 50;
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 50 }] }] }, others, [], {})?.id).not.toBe('market');
     // Recursive AI again takes 10 Microchips, so they are not spare.
     const iron = { stockpiles: view.stockpiles, market: view.market };
     view.stockpiles = [stockRow('Microchips', 50)];
@@ -1269,6 +1275,15 @@ describe('feature discovery', () => {
     view.diplomacy.relations = [makeRelation('Peace')];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
     view.diplomacy.relations = [makeRelation('War')];
+
+    // A charge onto a city tile attacks the city, even at 0 health, so a garrison is never the target (#4642).
+    const cities = view.cities;
+    for (const hp of [100, 0]) {
+      view.cities = [...cities, { ...cities[0], id: 998, owner: rival.id, pos: neighborPos, hp, visible: true }];
+      expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    }
+    view.cities = cities;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('harrying');
 
     // Melee-line targets (anti-mounted bonus) and unfavourable forecasts never trigger Harrying (#1542).
     (foe as { kind: string }).kind = 'Spearman';

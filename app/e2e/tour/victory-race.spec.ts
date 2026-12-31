@@ -76,8 +76,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
     const empires = page.getByRole('list', { name: 'Empires' });
     await expect(empires.locator('.empire-row')).toHaveCount(4);
-    await expect(empires).not.toContainText('Athens');
-    await expect(page.locator('.betrayal-line')).toHaveCount(0);
+    await expect(empires.locator('.empire-pick-name').filter({ hasText: 'Athens' })).toHaveCount(0);
+    // Its betrayer still answers for it: other AI empires remember, so Switzerland's row says so (#4503).
+    await expect(page.locator('.betrayal-line')).toHaveText([/^\s*Betrayed Athens on turn 30\. Other AI empires remember until turn 50\.\s*$/]);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '78-eliminated-diplomacy');
   });

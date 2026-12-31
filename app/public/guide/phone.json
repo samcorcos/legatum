@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Every level uses the same AI. Very Easy and Easy only weaken AI cities, AI units and barbarians. On Very Easy, AI cities make 25% less Production, Gold and Science. AI and barbarian units lose 20% of their strength before bonuses. On Easy, AI cities make 10% less Production, Gold and Science. AI and barbarian units lose 5% of their strength before bonuses. If AI empires have different levels, barbarians follow the hardest one. Normal AI empires play by the same rules as you. No level gets a bonus."
+     "t": "**AI level.** Every level uses the same AI, and no level gets a bonus. On Normal, AI empires play by the same rules as you. On Easy, AI cities make 10% less Production, Gold and Science, and AI and barbarian units lose 5% of their strength before bonuses. On Very Easy, the cuts are 25% and 20%. If AI empires have different levels, barbarians follow the hardest one."
     },
     {
      "k": "p",
@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win."
     },
     {
      "k": "p",
@@ -572,7 +572,7 @@
     },
     {
      "k": "p",
-     "t": "**The world market.** Open Diplomacy, then World market, or click a material’s chip in the top bar and choose Buy or sell. You can trade any material whose technology you know, at any time. You need no road and no Peace. What you buy, and the Gold for what you sell, arrive next turn."
+     "t": "**The world market.** Open Diplomacy, then World market, or click a material’s chip in the top bar and choose Buy or Sell. You can trade any material whose technology you know, at any time. You need no road and no Peace. What you buy, and the Gold for what you sell, arrive next turn."
     },
     {
      "k": "p",
@@ -1054,7 +1054,7 @@
     },
     {
      "k": "p",
-     "t": "**Harrying:** a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing until it overtakes and strikes the target. Pursuit stops if the target enters a healthy friendly city, the path is blocked, sight is lost, or the target dies. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it."
+     "t": "**Harrying:** a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing, even out of your sight, until it overtakes and strikes the target. It stops if the path is blocked. If the target disappears, your horse may continue toward its last position. If the target enters a city, the horse stops beside the city and does not attack. A target that started out of reach is chased with normal moves only. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it."
     },
     {
      "k": "p",
@@ -1392,7 +1392,7 @@
     },
     {
      "k": "p",
-     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and the army points they have pledged near the leader; hover the figure to see each member’s share. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
+     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and the army points they have pledged near the leader; hover the figure to see each member’s share. If you haven’t met every member, the figure counts only those you know. If you haven’t met the leader, there is no figure. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
     },
     {
      "k": "p",
@@ -1452,11 +1452,23 @@
     },
     {
      "k": "p",
-     "t": "**Named cities.** A mission to take a city names up to three when you begin it: the nearest rival cities to the mission’s city that fit the card. Take any one of them. A mission for two cities names up to four. You must have explored them and met their owners. They are never a teammate’s or an ally’s. If no city fits, it names the nearest of any kind. Each wears the mission’s mark on the map, and its owner is told. If one is destroyed or becomes another empire’s, the mission names the next and tells you. Cities you have already taken for it still count. One capture never counts for two missions, and your own army must take the city."
+     "t": "**Named cities.** The card of a mission to take a city shows which rival cities it would name now: up to three, and you take any one of them. A mission for two cities names up to four. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
+    },
+    {
+     "k": "p",
+     "t": "**Getting there.** A mission names only cities your army can reach over land you have explored. Water counts as a way once your units can cross it. War opens the land of the empire you fight. Another empire’s land counts only if you may cross it now. The card says if the way is by land or across water, and whose land it crosses. It doesn’t promise a safe road."
+    },
+    {
+     "k": "p",
+     "t": "**Fixed once begun.** The names can change each turn until you begin the mission. Then they stay. Each named city wears the mission’s mark on the map, and its owner is told. A city drops off if it is destroyed, changes owner or falls in a way that doesn’t count, or if its owner becomes your ally. If too few are left, the mission is cancelled. Its progress is lost, and you can begin it again with new cities. If a border closes and your army knows no way there, the mission goes on and tells you once. One capture never counts for two missions, and your own army must take the city."
     },
     {
      "k": "p",
      "t": "**After the capture.** To hold a city, keep your army in charge of it for those turns in a row. To keep it, still own it once the War is over. To give it back, make a Peace that returns it. To bring a unit home, make Peace, then march the unit that held it to your capital."
+    },
+    {
+     "k": "p",
+     "t": "**A payment.** Some missions ask a rival to pay you. The card names the rival, and either 100 Gold or a resource you lack. Both can change until you begin the mission, then they stay. After the turn you begin, fight that rival and take one of its cities. Then make a Peace that gives a city you took back and brings the payment. Gold must be paid at once. A resource must be paid each turn, and the first turn’s delivery finishes the mission. A Peace you impose takes at most half the rival’s Gold. If a Peace falls short, you can try again in another War. The mission is cancelled if that rival falls, becomes your ally, or loses the deposits it was to pay from. One Peace counts for one mission."
     },
     {
      "k": "p",
@@ -1472,7 +1484,7 @@
     },
     {
      "k": "p",
-     "t": "**Moving and stopping.** You can move a mission to another city or stop it at any time. Its count starts over, but what you built stays."
+     "t": "**Moving and stopping.** You can move a mission to another city or stop it at any time. Its count starts over, but what you built stays. To change the rival cities it names, stop it and begin it again next turn. You can’t move it to another of your cities if it would name different cities now."
     },
     {
      "k": "p",

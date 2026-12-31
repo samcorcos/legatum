@@ -1,6 +1,7 @@
 // What stands upright over the pieces of the 3D table: one badge for each unit and one plate for each town. A piece is a
 // painted miniature, so its badge alone has to say what it is, whose, how hurt and how seasoned.
-import { groundScale, gunTurn, onStone } from './gunKind';
+import type { FxClash, FxShot } from './combatFx';
+import { groundScale, gunTurn, isArtilleryKind, isGunKind, onStone } from './gunKind';
 import sizes from '../../../crates/render/unitScale.json';
 import { isBarbarian } from '../barbarians';
 import { isWaterTerrain, unitIconName } from '../data';
@@ -167,6 +168,18 @@ export function weaponSpot(stand: Point, { from, to }: { from: Point; to: Point 
     if (gap > PIECE_BASE) return { x: defender.x - ax * PIECE_BASE / gap, y: defender.y - ay * PIECE_BASE / gap };
   }
   return { x, y };
+}
+/** A point `rise` over the ground at `tip`. A long barrel may reach onto a slope, so a gun's muzzle and hull are both measured from its stone, at `foot`. */
+export function overStone(cam: Camera, w: number, h: number, foot: Point, tip: Point, rise: number, kind?: UnitKind): Point {
+  if (!cam.table || !kind || !isGunKind(kind)) return worldToScreen(cam, w, h, tip.x, tip.y, rise);
+  const radius = isArtilleryKind(kind) && kind !== 'RocketArtillery' ? 18 : kind === 'CombatDrone' ? 13 : 20, { board } = cam.table;
+  return board.at(cam, w, h, tip.x, tip.y, board.under(foot.x, foot.y, radius) + rise);
+}
+/** Where on the 3D map a unit posed at `posed` strikes or fires. What is drawn there and the room that the labels leave for it (`fightSpace.ts`) both come from here. */
+export function weaponOnScreen(cam: Camera, w: number, h: number, view: PlayerView, u: UnitView, faction: Faction | undefined, blow: FxClash | FxShot, posed: Point & { home?: number }, near: boolean, defender?: Point) {
+  const at = cam.table!.board.stand(cam, w, h, posed), start = 'attacker' in blow ? clashStart(view, u, faction, posed.home) : shotStart(view, u, faction, posed.home, near);
+  const groundGun = isGunKind(u.kind) && !isWaterTerrain(tileOf(view, u, posed.home ?? -1)?.terrain);
+  return { at, start, groundGun, position: overStone(cam, w, h, at, weaponSpot(at, blow, start, defender), start.high, groundGun ? u.kind : undefined) };
 }
 /** Half the width of a piece's base, in world units. */
 const PIECE_BASE = 12;

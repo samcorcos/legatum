@@ -5,6 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { LobbyScreen } from './LobbyScreen';
+import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 
 vi.mock('./HexBackdrop', () => ({ HexBackdrop: () => null }));
@@ -78,4 +79,28 @@ it('Escape keeps the game', async () => {
   await act(async () => { dialog()!.dispatchEvent(new Event('cancel', { cancelable: true })); });
   expect(dialog()).toBeNull();
   expect(startGame).not.toHaveBeenCalled();
+});
+
+it('does not start a game that needs an account once another tab has signed out', async () => {
+  const KEY = 'legatum.account.v1';
+  localStorage.setItem(KEY, JSON.stringify({ token: 'a'.repeat(64), account: { id: 'me', email: 'me@example.com' } }));
+  setAccountsUrlForTest('https://accounts.example');
+  resetAccountStateForTest();
+  try {
+    await saveSomething();
+    await show(<LobbyScreen />);
+    await press([...host.querySelectorAll<HTMLButtonElement>('[aria-label="Map size"] button')].find((b) => b.textContent!.startsWith('Large'))!);
+    await press(startButton());
+    expect(dialog()).not.toBeNull();
+    localStorage.removeItem(KEY);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: KEY })); });
+    await press(dialogButton('Start new game'));
+    expect(dialog()).toBeNull();
+    expect(startGame).not.toHaveBeenCalled();
+    expect(host.querySelector('.lobby-dock-status')!.textContent).toContain('Large maps need a free account.');
+  } finally {
+    localStorage.removeItem(KEY);
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  }
 });

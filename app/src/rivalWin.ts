@@ -6,6 +6,7 @@ import { headNameIfMet, headNamesIfMet, isTeamAlive, unmetTeam, upkeepPrice, upk
 import { incomingOffers, otherTeam, relationWith, warDeclaration } from './diplomacy';
 import { pointsText } from './position';
 import { thousands } from './score';
+import { hasFought } from './vp';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
 /** A team this many VP short of its target is "close": the near-victory warning's threshold. */
@@ -31,6 +32,9 @@ export interface RivalWin {
   /** Alliance offers to its enemies you may make now. */
   offers: { team: TeamId; action: DiplomaticAction }[];
 }
+
+/** Why you can't declare War on `people` now. A reason from the core that already says so is not said twice. */
+export const declareBlockedLine = (people: string, reason: string) => /^You can't declare War on /.test(reason) ? reason : `You cannot declare War on ${people} now: ${reason}`;
 
 /** The standing of `team` against its target, from `view`, or null for your own team or one out of the game. */
 export function rivalWin(view: PlayerView, team: TeamId): RivalWin | null {
@@ -122,12 +126,15 @@ export function coalitionLine(view: PlayerView, r: CoalitionTarget): string {
   return rivalLine(view, r);
 }
 
-/** "The Swiss are 2 VP from winning." / "The Swiss have 10 VP and are holding it." (peoples are plural, as in the alarms' headlines). */
+/** "The Swiss are 2 VP from winning." / "The Swiss have 10 VP and are holding it." (peoples are plural, as in the alarms' headlines).
+ * A team that has not fought a rival can neither win nor hold: "The Swiss have 10 VP. They can't win yet: they have not fought a rival." */
 export function rivalLine(view: PlayerView, r: RivalWin): string {
   // An empire you haven't met stays unnamed (`unmetTeam`), and takes the singular verb.
-  if (unmetTeam(view, r.team)) return r.left > 0 ? `An unknown empire is ${r.left} VP from winning.` : `An unknown empire has ${r.vp} VP and is holding it.`;
-  const name = headNameIfMet(view, r.team).replace(/^the /, 'The ');
-  return r.left > 0 ? `${name} are ${r.left} VP from winning.` : `${name} have ${r.vp} VP and are holding it.`;
+  const unmet = unmetTeam(view, r.team), name = unmet ? 'An unknown empire' : headNameIfMet(view, r.team).replace(/^the /, 'The ');
+  const standing = view.standings.find((s) => s.team === r.team);
+  if (standing && !hasFought(standing)) return `${name} ${unmet ? 'has' : 'have'} ${r.vp} VP. ${unmet ? 'It can’t win yet: it has' : 'They can’t win yet: they have'} not fought a rival.`;
+  if (r.left > 0) return `${name} ${unmet ? 'is' : 'are'} ${r.left} VP from winning.`;
+  return `${name} ${unmet ? 'has' : 'have'} ${r.vp} VP and ${unmet ? 'is' : 'are'} holding it.`;
 }
 
 /** "At War with them: you, the Celts." (null when nobody is). */
@@ -154,11 +161,35 @@ export function pactFigure(pact: PactView): string {
 }
 
 /**
+ * What the pact's army points say when an empire in it is unmet (#4644), or null when you know them all. The core's figures
+ * include hidden armies, so nothing here reads `strength`: a figure adds up only the members you have met, "at least 820 of
+ * 1,160". With the leader unmet there is none at all: its army is the other half, and the points near it tell how far away it is.
+ */
+export function pactUnknownArmies(view: PlayerView, pact: PactView): string | null {
+  if (unmetTeam(view, pact.target)) return "You haven't met the leader. Its army strength is unknown.";
+  const met = pact.members.filter((t) => !unmetTeam(view, t));
+  if (met.length === pact.members.length) return null;
+  const known = pact.parts?.filter((p) => met.includes(p.team)) ?? [];
+  const figure = known.length ? `at least ${pactFigure({ ...pact, strength: known.reduce((n, p) => n + p.points, 0) })}` : 'unknown';
+  return `Pledged army points near ${pact.target === view.team ? 'you' : 'them'}: ${figure}. You haven't met ${met.length ? 'every' : 'any'} member.`
+    + (pact.members.length < 2 ? pactTwoNote(pact) : '');
+}
+
+/** Under a breakdown with an unmet empire in it: what is missing, in place of a total. Not how close a War is: a victory hold can start it whatever the armies. */
+export const PACT_UNKNOWN_MEMBER = "Only army points from members you've met are shown.";
+export const PACT_UNKNOWN_LEADER = "You haven't met the leader, so its army strength is unknown.";
+
+/**
  * The pact figure's breakdown (pillar 5): one row per member, "The Celts: 600 army points, 12 tiles away" with the points it
  * adds, then the total against the launch line. Null with no rows (before anyone joins, or after the launch).
+ * With an unmet empire in it there is no total (#4644): unmet members share one last row without a number, and an unmet
+ * leader leaves out the launch line and every distance, so each row is a member's whole army.
  */
-export function pactBreakdown(view: PlayerView, pact: PactView): { rows: [string, number][]; total: number; need: number } | null {
+export function pactBreakdown(view: PlayerView, pact: PactView): { rows: [string, number | null][]; total: number | null; need: number | null } | null {
   if (!pact.parts?.length) return null;
+  const leaderUnmet = unmetTeam(view, pact.target);
+  const met = pact.parts.filter((p) => !unmetTeam(view, p.team));
+  const strangers = pact.parts.length - met.length;
   const name = (t: TeamId) => (t === view.team ? 'You' : headNameIfMet(view, t).replace(/^the /, 'The '));
   // Why a row's points differ from its army, on the row itself (pillar 5).
   const why = (p: PactPart) => {
@@ -171,9 +202,12 @@ export function pactBreakdown(view: PlayerView, pact: PactView): { rows: [string
     return `${p.distance} tiles away, counts ${p.reach}%`;
   };
   return {
-    rows: pact.parts.map((p) => [`${name(p.team)}: ${p.army.toLocaleString('en-US')}, ${why(p)}`, p.points]),
-    total: pact.strength,
-    need: Math.ceil((pact.target_strength * pact.launch_percent) / 100),
+    rows: [
+      ...met.map((p): [string, number] => (leaderUnmet ? [name(p.team), p.army] : [`${name(p.team)}: ${p.army.toLocaleString('en-US')}, ${why(p)}`, p.points])),
+      ...(strangers ? [[`${strangers > 1 ? `${strangers} unknown empires` : 'An unknown empire'}: army strength unknown`, null] as [string, null]] : []),
+    ],
+    total: leaderUnmet || strangers ? null : pact.strength,
+    need: leaderUnmet ? null : Math.ceil((pact.target_strength * pact.launch_percent) / 100),
   };
 }
 
@@ -191,6 +225,7 @@ export const pactReachRule = (againstYou: boolean) =>
 /**
  * The coalition's facts in one line, or null before anyone joins: "Coalition: you, the Celts. Pledged army points near them:
  * 820 of 1,160." / "...: 410 of 1,160. Army points only count with two members." / "The coalition is at War with them: you, the Celts."
+ * With an empire you haven't met: "...: at least 820 of 1,160. You haven't met every member." (`pactUnknownArmies`).
  * No line promises that another member declares: its own units inside the target's land can hold it back, and you aren't told.
  * The rule itself is in the Join button's tooltip and in the Guide.
  */
@@ -206,7 +241,7 @@ export function pactLine(view: PlayerView, pact: PactView): string | null {
       others.length ? `Still to declare War: ${list(others)}.` : '',
       view.finished || others.length === joining.length ? '' : blocked ? "You can't declare War on them yet." : 'You declare War this turn.'].filter(Boolean).join(' ');
   }
-  return `Coalition: ${list(pact.members)}. Pledged army points near them: ${pactFigure(pact)}.${pactTwoNote(pact)}`;
+  return `Coalition: ${list(pact.members)}. ${pactUnknownArmies(view, pact) ?? `Pledged army points near them: ${pactFigure(pact)}.${pactTwoNote(pact)}`}`;
 }
 
 /** The declare button's label when the click also adds you to the pact: it declares War, so it says so first. */
@@ -268,7 +303,7 @@ export function pactAgainstYouLine(view: PlayerView, pact: PactView): { head: st
   }
   return {
     head: `Coalition against you: ${list(pact.members)}.`,
-    detail: `Their pledged army points near you: ${pactFigure(pact)}.${pactTwoNote(pact)}`,
+    detail: pactUnknownArmies(view, pact) ?? `Their pledged army points near you: ${pactFigure(pact)}.${pactTwoNote(pact)}`,
   };
 }
 
@@ -291,9 +326,10 @@ export function pactLaunchTeams(view: PlayerView, team: TeamId): TeamId[] {
 /** When the coalition against you declares War, for the tooltip on its figure. */
 export const PACT_AGAINST_YOU_RULE = 'Members who can declare War do so together when the coalition’s nearby army points match yours or you start holding your victory target.';
 
-export function pactBetrayal(view: PlayerView, pact: PactView): string | null {
+/** `joining`: you have already given the order to join. */
+export function pactBetrayal(view: PlayerView, pact: PactView, joining = false): string | null {
   return pact.betrayal_through === undefined ? null
-    : `If ${pact.members.includes(view.team) ? '' : 'you join and '}the coalition brings you into War with ${headNameIfMet(view, pact.target)} by turn ${pact.betrayal_through}, your team commits a betrayal.`;
+    : `${joining || pact.members.includes(view.team) ? '' : 'If you join, '}War on ${headNameIfMet(view, pact.target)} by turn ${pact.betrayal_through} is a betrayal.`;
 }
 
 /** What joining promises, for the Join button's tooltip. */
