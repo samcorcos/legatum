@@ -132,7 +132,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   // A fight replayed from the Losses card plays where a timed card stands: the card steps aside, then comes back.
   const aside = useReplayPlaying() && !!settled && !heldMoment(settled);
   const active = aside ? null : settled;
-  const telling = alarmUp || fightsFirst || !!settled || (!ours && batch.shown.length > 0);
+  // A minor moment has no card, so nothing waits for it.
+  const telling = alarmUp || fightsFirst || batch.shown.slice(ours ? play.index : 0).some((m) => m.tier !== 'minor');
   // Its sound plays as it comes up (#4451), once, and never for a card reopened from the report.
   const onStage = active && !reopened && !reopenedEra && !(heldMoment(active) && dialogOpen) ? active.id : null;
   useEffect(() => { if (onStage) playCardSound(report, onStage); }, [report, onStage]);

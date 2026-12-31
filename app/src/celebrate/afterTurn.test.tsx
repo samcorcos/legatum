@@ -131,6 +131,13 @@ describe('the order of a turn’s screens', () => {
     expect(useGame.getState().orders[0]).toMatchObject([{ type: 'PromoteUnit', perk: 'Bulwark' }]);
   });
 
+  it('a moment with no card does not hold the promotion window back', () => {
+    promotable();
+    turn([{ type: 'CityGrew', city: myCity().id, owner: 0, population: 3 }]);
+    expect(useGame.getState().report!.moments![0]!.map((m) => m.tier)).toEqual(['minor']);
+    expect(screen()).toBe('promotion');
+  });
+
   it('This Turn opens the promotion window while the cards still play', () => {
     promotable();
     turn([ruin()]);
