@@ -65,6 +65,7 @@ pub mod hold;
 mod investment;
 mod knobs;
 mod leave_first;
+mod market;
 mod military;
 mod modernization;
 mod movement;
@@ -147,6 +148,8 @@ mod hard_defense_tests;
 mod hollow_tests;
 #[cfg(test)]
 mod intel_tests;
+#[cfg(test)]
+mod market_tests;
 #[cfg(test)]
 mod payment_tests;
 #[cfg(test)]

@@ -3,10 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP } from '../deals';
 import type { DealDraft, DealSide } from '../dealDraft';
 import type { DealForecast } from '../deals';
-import type { Resource } from '../types';
+import type { Resource, SupplyKind } from '../types';
 import { GoldStepper } from '../ui/GoldStepper';
 import { thousands } from '../score';
+import { Amounts } from '../ui/Amounts';
 import { Tip } from '../ui/Tip';
+import { marketPrice } from '../market';
+import { useGame } from '../store';
 import { TradeIcon } from '../ui/TradeIcon';
 import { Half } from './Table';
 
@@ -67,7 +70,7 @@ export function useTermErrors() {
   };
 }
 
-type Good = Resource | 'Gold' | 'Food';
+type Good = SupplyKind | 'Gold' | 'Food';
 
 /** A good's picture. What is paid every turn says so on the picture, so Gold a turn is never read as Gold. */
 const Picture = ({ item, name }: { item: Good; name: string }) => <><TradeIcon item={item} size={52} />{name.endsWith(' a turn') && <i className="nt-each" aria-hidden="true">/ turn</i>}</>;
@@ -102,6 +105,8 @@ function Term({ termKey, at, item, name, when, label, value, max, step, forecast
   termKey: string; /** Where the keyboard finds it. */ at: string; item: Good; name: string; when: string; label: string; value: number; max: number; step: number; forecast?: DealForecast | null; syncVersion?: number; fixed?: boolean;
   onChange(n: number): void; onRemove(): void; onInvalidChange(key: string, error: string | null): void;
 }) {
+  const view = useGame((s) => s.views?.[s.seat]);
+  const market = view && item !== 'Gold' && item !== 'Food' ? marketPrice(view, item, value) : null;
   const [input, setInput] = useState<TermInputState>({ status: 'synced', value });
   const [shown, setShown] = useState({ value, syncVersion });
   if (value !== shown.value || syncVersion !== shown.syncVersion) {
@@ -126,6 +131,7 @@ function Term({ termKey, at, item, name, when, label, value, max, step, forecast
     <span className="nt-what"><b>{name.replace(/ a turn$/, '')}</b><small>{when}</small></span>
     {fixed ? <b className="nt-amount">{thousands(value)}</b> : <><GoldStepper showIcon={false} value={input.status === 'synced' ? String(input.value) : input.text} onChange={set} onBlur={onBlur} max={max} step={step} label={label} resource={item === 'Gold' || item === 'Food' ? undefined : item} food={item === 'Food'} />
     <button type="button" className="nt-mark nt-remove" aria-label={`Remove ${label}`} onClick={onRemove}>×</button></>}
+    {market && <small className="nt-market" data-testid="term-market"><Amounts text={`World market: ${market.buy !== null ? `buy for ${thousands(market.buy)} Gold, ` : ''}sell for ${thousands(market.sell)} Gold`} /></small>}
   </li>;
 }
 

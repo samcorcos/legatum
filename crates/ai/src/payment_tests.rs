@@ -139,7 +139,7 @@ fn pays(gold: i32, goods: Option<Goods>) -> Option<Concession> {
         payer: B,
         recipient: A,
         gold,
-        resource: goods.map(|g| ResourceTerm {
+        resource: goods.map(|g| legatum_core::concessions::Term {
             resource: g.resource,
             amount: g.amount,
         }),
@@ -518,9 +518,46 @@ fn a_brain_neither_spends_nor_promises_what_it_pays() {
     let before = p.gold_left;
     p.commit_payment(pays(200, iron(30, true)));
     assert_eq!(p.gold_left, before - 200);
-    assert_eq!(p.resource_committed[&Resource::Iron], 30);
+    assert_eq!(p.resource_committed[&SupplyKind::Iron], 30);
     p.commit_payment(pays(200, None).map(|c| Concession { payer: A, ..c }));
     assert_eq!(p.gold_left, before - 200, "what another pays is not ours");
+}
+
+/// The world market comes last in a turn: it sells no Iron and spends no Gold that a Peace takes.
+#[test]
+fn the_market_gets_what_a_payment_leaves() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    iron_at_home(&mut w);
+    stock(&mut w.s, B, 200);
+    let traded = |pay: Option<Concession>, gold: i32| {
+        let mut s = w.s.clone();
+        s.player_mut(B).gold = gold;
+        let (s, offer) = draft(&s, &[], pay);
+        let v = player_view(&s, B);
+        let p = planner(&v, 7);
+        let orders = [Order::RespondToProposal {
+            proposal: offer.id,
+            accept: true,
+            explanation: None,
+        }];
+        let trades = &p.campaigns.trades;
+        let purse = crate::market::Purse {
+            reserve: 0,
+            percent: 100,
+        };
+        let market = crate::market::plan(&v, &orders, trades, purse, p.supply_demand.arms);
+        let all: Vec<_> = orders.iter().chain(&market).cloned().collect();
+        assert!(validate_orders(&s, B, &all).is_empty(), "{all:?}");
+        market.iter().fold((0, 0), |(sold, spent), o| match o {
+            Order::MarketSell { amount, .. } => (sold + amount, spent),
+            Order::MarketBuy { max_gold, .. } => (sold, spent + max_gold),
+            _ => (sold, spent),
+        })
+    };
+    assert!(traded(None, 0).0 > 0, "it has Iron to spare");
+    assert_eq!(traded(pays(0, iron(195, true)), 0).0, 0);
+    let (_, spent) = traded(pays(300, None), 340);
+    assert!(spent <= 40, "{spent}");
 }
 
 /// `best_payment` weighs the Gold at a few amounts only, and must miss nothing by it.
@@ -584,7 +621,7 @@ fn goods_already_promised_are_not_offered_again() {
     (sale.consents, sale.needs) = (vec![TeamId(1)], vec![TeamId(2)]);
     sale.settlement = None;
     sale.resources = vec![ResourceTerm {
-        resource: Resource::Iron,
+        resource: SupplyKind::Iron,
         amount: 20,
     }];
     let mut s = w.s.clone();
@@ -604,7 +641,7 @@ fn a_lump_and_a_stream_are_counted_apart() {
     let none = BTreeSet::new();
     let can = |p: &crate::scripted::Planner, goods| {
         let o = p.outlook(&front, v.team, v.turn, A);
-        let purse = p.purse(&o, &none, [B, A]).unwrap();
+        let purse = p.peace_purse(&o, &none, [B, A]).unwrap();
         p.gold_on_top(&purse, goods).is_some()
     };
     assert!(can(&p, iron(1, false)) && can(&p, iron(5, true)));
@@ -649,7 +686,7 @@ fn a_winner_asks_for_coal_every_turn_and_the_loser_signs() {
     for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
         let (cities, impose, pay) = sent(&w.s, A, level).expect("an offer");
         let pay = pay.unwrap_or_else(|| panic!("{level:?} asks nothing for {cities:?}"));
-        let coal = ResourceTerm {
+        let coal = legatum_core::concessions::Term {
             resource: Resource::Coal,
             amount: 4,
         };

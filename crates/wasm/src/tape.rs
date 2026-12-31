@@ -137,6 +137,9 @@ impl Tape {
                                     | "UpgradeAircraft"
                                     | "SetScienceConversion"
                                     | "SetReserve"
+                                    | "MarketBuy"
+                                    | "MarketSell"
+                                    | "SetSellAbove"
                                     | "SetCityAutomation"
                                     | "GiveGold"
                                     | "BuyCity"
@@ -319,7 +322,6 @@ fn save_load(state: &GameState, after_turn: u32) -> Result<GameState, String> {
 mod tests {
     use super::*;
     use legatum_core::concessions::Concession;
-    use legatum_core::diplomacy::ResourceTerm;
     use legatum_core::{CityId, Hex, Order, PlayerId, ProductionItem, UnitId, UnitKind};
 
     /// Replays use the recorded rules even when the new-game defaults change.
@@ -409,7 +411,7 @@ mod tests {
                 payer: foe,
                 recipient: me,
                 gold: 30,
-                resource: Some(ResourceTerm {
+                resource: Some(legatum_core::concessions::Term {
                     resource: legatum_core::Resource::Iron,
                     amount: 2,
                 }),
@@ -605,7 +607,10 @@ mod tests {
                 gold: 0,
                 gold_per_turn: 0,
                 food_per_turn: 0,
-                resources: Vec::new(),
+                resources: vec![legatum_core::diplomacy::ResourceTerm {
+                    resource: legatum_core::SupplyKind::Machines,
+                    amount: 10,
+                }],
             },
             Order::RespondToProposal {
                 proposal: ProposalId(4),
@@ -684,6 +689,19 @@ mod tests {
                 kind: legatum_core::industry::SupplyKind::Steel,
                 keep: 40,
             },
+            Order::MarketBuy {
+                kind: legatum_core::SupplyKind::Machines,
+                amount: 100,
+                max_gold: 4_500,
+            },
+            Order::MarketSell {
+                kind: legatum_core::SupplyKind::Niter,
+                amount: 30,
+            },
+            Order::SetSellAbove {
+                kind: legatum_core::SupplyKind::Iron,
+                above: Some(50),
+            },
             Order::RangedAttack {
                 unit: UnitId(20),
                 target: Hex::new(0, 2),
@@ -755,7 +773,7 @@ mod tests {
                     payer: PlayerId(1),
                     recipient: PlayerId(0),
                     gold: 200,
-                    resource: Some(ResourceTerm {
+                    resource: Some(legatum_core::concessions::Term {
                         resource: legatum_core::resources::Resource::Iron,
                         amount: 40,
                     }),
@@ -765,7 +783,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 47;
+    const ORDER_VARIANTS: usize = 50;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -814,6 +832,9 @@ mod tests {
             Order::RemoveSiege { .. } => 43,
             Order::ProposeSettlement { .. } => 40,
             Order::SetReserve { .. } => 46,
+            Order::MarketBuy { .. } => 47,
+            Order::MarketSell { .. } => 48,
+            Order::SetSellAbove { .. } => 49,
             Order::SetCampaign { .. } => 44,
             Order::CampaignReport { .. } => 45,
         }

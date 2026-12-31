@@ -102,9 +102,7 @@ impl Stock {
             .filter(|p| p.proposer == view.me);
         let given = offered.flat_map(|p| p.resources.iter().copied().chain(lump(view, p)));
         for term in given.filter(|t| t.amount > 0) {
-            if let Some(row) =
-                SupplyKind::from_resource(term.resource).and_then(|kind| rows.get_mut(&kind))
-            {
+            if let Some(row) = rows.get_mut(&term.resource) {
                 row.free -= term.amount;
             }
         }
@@ -236,7 +234,7 @@ pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order>
 /// What we hand over at once for our cities if `p` is signed.
 fn lump(view: &PlayerView, p: &PeaceProposal) -> Option<ResourceTerm> {
     let pay = crate::payment::ours(p.settlement.as_ref(), view.me)?;
-    pay.resource.filter(|_| pay.at_once)
+    pay.resource.filter(|_| pay.at_once)?.lump()
 }
 
 /// Which orders the materials pay for, and what is left after them.
@@ -261,12 +259,11 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
         let signed = (view.diplomacy.proposals.iter())
             .filter(|p| p.id == *proposal && p.proposer != view.me);
         for p in signed {
-            let sold = p.resources.iter().filter(|t| t.amount < 0);
-            let sold = sold.map(|t| (t.resource, -t.amount));
-            for (resource, n) in sold.chain(lump(view, p).map(|t| (t.resource, t.amount))) {
-                if let Some(kind) = SupplyKind::from_resource(resource) {
-                    stock.add(&[kind], -n);
-                }
+            for term in p.resources.iter().filter(|t| t.amount < 0) {
+                stock.add(&[term.resource], term.amount);
+            }
+            if let Some(term) = lump(view, p) {
+                stock.add(&[term.resource], -term.amount);
             }
         }
     }

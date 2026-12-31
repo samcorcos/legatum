@@ -1,6 +1,6 @@
 //! What a beaten empire pays for its cities (issue 4506, `crate::concessions`).
 use super::*;
-use crate::concessions::{self, Concession, Record, TURNS, points};
+use crate::concessions::{self, Concession, Record, TURNS, Term, points};
 use crate::diplomacy::ResourceTerm;
 use crate::industry::SupplyKind;
 use crate::resources::Resource;
@@ -41,14 +41,14 @@ fn deposits(s: &mut GameState, city: CityId, n: usize) {
     }
 }
 
-fn iron(amount: i32) -> Option<ResourceTerm> {
-    Some(ResourceTerm {
+fn iron(amount: i32) -> Option<Term> {
+    Some(Term {
         resource: Resource::Iron,
         amount,
     })
 }
 
-fn pays(gold: i32, resource: Option<ResourceTerm>) -> Option<Concession> {
+fn pays(gold: i32, resource: Option<Term>) -> Option<Concession> {
     Some(Concession {
         payer: B,
         recipient: A,
@@ -618,7 +618,7 @@ fn a_payment_comes_before_new_builds_and_after_those_under_way() {
     assert_eq!(seen(&s), (cost - 4, 4));
     assert!(blocked(&s).unwrap().contains(&format!("{} free", cost - 4)));
     assert_eq!(
-        crate::stockpile::for_sale(&s, B, Resource::Iron),
+        crate::stockpile::for_sale(&s, B, IRON),
         cost - 4,
         "nor be sold"
     );
@@ -665,6 +665,49 @@ fn the_works_get_what_a_payment_leaves() {
     assert_eq!(made(true, 12), (4, 2, 10), "the stock is still theirs");
 }
 
+/// The world market sells before payments are collected, but only what they leave.
+#[test]
+fn a_sale_at_the_market_leaves_what_a_payment_needs() {
+    let mut w = beaten();
+    stock(&mut w.s, B, &[(IRON, 50)]);
+    let sell = |amount| Order::MarketSell { kind: IRON, amount };
+    let sold = |events: &[Event]| -> i32 {
+        let sales = events.iter().filter_map(|e| match e {
+            Event::MarketSold { player, filled, .. } if *player == B => Some(*filled),
+            _ => None,
+        });
+        sales.sum()
+    };
+    // Signed on the same turn: the thirty that go to A can't be sold too.
+    let (s, _) = turn(&w.s, &[(A, offer(&w.s, B, &[], lump(0, 30)))]);
+    let list = |amount| [answer(&s, true), sell(amount)];
+    let errors = crate::rules::validate_orders(&s, B, &list(21));
+    assert!(errors[0].message.contains("20"), "{errors:?}");
+    assert_eq!(crate::rules::validate_orders(&s, B, &list(20)), []);
+    let had = iron_of(&s, A);
+    let all = [answer(&s, true), sell(20)].map(|o| (B, o));
+    let (next, events) = turn(&s, &all);
+    assert_eq!((sold(&events), iron_of(&next, B)), (20, 0));
+    assert_eq!(iron_of(&next, A), had + 30);
+    // Paid each turn from stock, while a standing sale would sell it all.
+    deposits(&mut w.s, w.b[1], 2);
+    let (mut s, _) = agree(&w.s, &[], pays(0, iron(4)));
+    exhaust(&mut s);
+    stock(&mut s, B, &[(IRON, 10)]);
+    s.player_mut(B).sell_above.insert(IRON, 0);
+    let (next, events) = turn(&s, &[]);
+    assert_eq!((sold(&events), iron_of(&next, B)), (6, 0));
+    assert_eq!(records(&next)[0].paid.last(), Some(&4), "paid in full");
+}
+
+/// Peace asks for raw resources only.
+#[test]
+fn no_peace_asks_for_goods() {
+    let json = r#"{"payer":1,"recipient":0,"resource":{"resource":"Steel","amount":4}}"#;
+    assert!(serde_json::from_str::<Concession>(json).is_err());
+    assert!(serde_json::from_str::<Concession>(&json.replace("Steel", "Coal")).is_ok());
+}
+
 #[test]
 fn a_resource_at_once_comes_from_stock_whatever_becomes_of_the_deposits() {
     let mut w = beaten();
@@ -709,7 +752,7 @@ fn a_signed_lump_is_exact_or_nothing_happens() {
     // B's own open offer of the same Iron counts against what it can sign.
     let own = offer(&w.s, A, &[], lump(0, 30));
     let (s, _) = turn(&w.s, &[(B, own)]);
-    let left = crate::diplomacy::available_resource_for_new_deal(&s, B, Resource::Iron);
+    let left = crate::diplomacy::available_resource_for_new_deal(&s, B, IRON);
     assert_eq!(left, 20);
 }
 
@@ -1394,7 +1437,7 @@ fn spending_on_the_same_turn_never_pays_twice() {
         gold_per_turn: 0,
         food_per_turn: 0,
         resources: vec![ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount: cost,
         }],
     };

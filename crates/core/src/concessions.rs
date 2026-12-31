@@ -17,7 +17,7 @@
 //! `DiplomacyState::concessions` keeps what was promised and what arrived ([`Record`]).
 
 use crate::diplomacy::{
-    DiplomacyState, MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, ProposalId, ResourceTerm,
+    DiplomacyState, MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, ProposalId, ResourceTerm as DealTerm,
 };
 use crate::events::Event;
 use crate::industry::SupplyKind;
@@ -55,6 +55,23 @@ pub const HARSH_LUMP: i32 = 20;
 pub const NEEDS_A_RETURN: &str =
     "The empire that is paid must hand back a city it occupies to the one that pays";
 
+/// An amount of one strategic resource. Goods made from them can be traded, but no Peace asks for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Term {
+    pub resource: Resource,
+    pub amount: i32,
+}
+
+impl Term {
+    /// The same amount as a deal moves it.
+    pub fn lump(self) -> Option<DealTerm> {
+        Some(DealTerm {
+            resource: SupplyKind::from_resource(self.resource)?,
+            amount: self.amount,
+        })
+    }
+}
+
 /// The payment in a Peace that returns cities (`Settlement::concession`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Concession {
@@ -65,7 +82,7 @@ pub struct Concession {
     pub gold: i32,
     /// Paid each turn for [`TURNS`] turns, or once (`at_once`); the amount is positive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resource: Option<ResourceTerm>,
+    pub resource: Option<Term>,
     /// The resource is paid once, from stock. In an imposed Peace the amount is then the most that
     /// can be taken, as for Gold.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -100,7 +117,7 @@ pub struct Record {
 
 impl Record {
     /// The resource still being paid, a turn.
-    fn stream(&self) -> Option<ResourceTerm> {
+    fn stream(&self) -> Option<Term> {
         self.terms
             .resource
             .filter(|_| !self.terms.at_once && self.ended.is_none())
@@ -439,7 +456,7 @@ pub(crate) fn imposed(
             limits.rate_cap()
         };
         let amount = t.amount.min(cap);
-        (amount > 0).then_some(ResourceTerm { amount, ..t })
+        (amount > 0).then_some(Term { amount, ..t })
     });
     let c = Concession {
         resource,
@@ -494,6 +511,38 @@ pub(crate) fn promised_by(
     check(state, proposer, to, &s, &c, books).map(|()| Some(c))
 }
 
+/// What `o` hands over at once for its player's own cities: in a new offer, or by accepting one.
+pub(crate) fn lump_given(state: &GameState, o: &Order) -> Option<(SupplyKind, i32)> {
+    let open = |id| {
+        let mut open = state.diplomacy.iter().flat_map(|d| &d.proposals);
+        open.find(|p| p.id == id)
+    };
+    let c = match o {
+        // One that pays its proposer is the other side's promise.
+        Order::ProposeSettlement { to, concession, .. } => {
+            let ours = |c: &Concession| {
+                state
+                    .players
+                    .iter()
+                    .any(|p| p.id == c.payer && p.team != *to)
+            };
+            (*concession).filter(ours)
+        }
+        Order::RespondToProposal {
+            proposal,
+            accept: true,
+            ..
+        } => {
+            let p = open(*proposal)?;
+            let peace = p.settlement.as_ref()?.concession;
+            peace.filter(|c| c.payer != p.proposer)
+        }
+        _ => None,
+    }?;
+    let t = c.resource.filter(|_| c.at_once)?;
+    Some((SupplyKind::from_resource(t.resource)?, t.amount))
+}
+
 /// The Gold `player` has not promised in its open offers.
 pub fn uncommitted_gold(state: &GameState, player: PlayerId) -> i32 {
     let promised: i32 = state.diplomacy.as_ref().map_or(0, |d| {
@@ -518,7 +567,7 @@ pub(crate) fn offered_gold(s: Option<&Settlement>, player: PlayerId) -> i32 {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Receipts {
     gold: BTreeMap<PlayerId, i32>,
-    goods: BTreeMap<(PlayerId, Resource), i32>,
+    goods: BTreeMap<(PlayerId, SupplyKind), i32>,
 }
 
 impl Receipts {
@@ -526,7 +575,7 @@ impl Receipts {
         *self.gold.entry(to).or_default() += n;
     }
 
-    pub(crate) fn add_goods(&mut self, to: PlayerId, resource: Resource, n: i32) {
+    pub(crate) fn add_goods(&mut self, to: PlayerId, resource: SupplyKind, n: i32) {
         *self.goods.entry((to, resource)).or_default() += n;
     }
 
@@ -534,20 +583,18 @@ impl Receipts {
         self.gold.get(&p).copied().unwrap_or(0)
     }
 
-    pub(crate) fn goods(&self, p: PlayerId, resource: Resource) -> i32 {
+    pub(crate) fn goods(&self, p: PlayerId, resource: SupplyKind) -> i32 {
         self.goods.get(&(p, resource)).copied().unwrap_or(0)
     }
 }
 
-/// The Gold and the stock of `resource` that `p` can still take in.
+/// The Gold and the stock of `kind` that `p` can still take in.
 pub(crate) fn room_for_gold(state: &GameState, p: PlayerId) -> i32 {
     (crate::validation::MAX_GOLD - state.player(p).gold).max(0)
 }
 
-pub(crate) fn room_for(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
-    SupplyKind::from_resource(resource).map_or(0, |kind| {
-        (crate::validation::MAX_STORED - crate::stockpile::held(state.player(p), kind)).max(0)
-    })
+pub(crate) fn room_for(state: &GameState, p: PlayerId, kind: SupplyKind) -> i32 {
+    (crate::validation::MAX_STORED - crate::stockpile::held(state.player(p), kind)).max(0)
 }
 
 /// Why the recipient can't take in what `c` pays it at once.
@@ -558,24 +605,22 @@ pub(crate) fn no_room(state: &GameState, c: &Concession) -> Option<String> {
         return Some(format!("{} has room for only {room} more Gold", people()));
     }
     let t = c.resource.filter(|_| c.at_once)?;
-    let room = room_for(state, c.recipient, t.resource);
+    let room = room_for(state, c.recipient, SupplyKind::from_resource(t.resource)?);
     (t.amount > room).then(|| {
         let name = resources::name(t.resource);
         format!("{} has room for only {room} more {name}", people())
     })
 }
 
-/// What `payer` could hand over at once of `resource`, while the treaties are out of the state (`d`).
+/// What `payer` could hand over at once of `kind`, while the treaties are out of the state (`d`).
 pub(crate) fn stock_for(
     state: &GameState,
     d: Option<&DiplomacyState>,
     payer: PlayerId,
-    resource: Resource,
+    kind: SupplyKind,
 ) -> i32 {
-    SupplyKind::from_resource(resource).map_or(0, |kind| {
-        let loose = crate::stockpile::loose(state, payer, kind, None);
-        (loose - reserve_in(state, d, payer, kind)).max(0)
-    })
+    let loose = crate::stockpile::loose(state, payer, kind, None);
+    (loose - reserve_in(state, d, payer, kind)).max(0)
 }
 
 /// Why a signed payment can't be made in full from `state`'s treasuries and stocks, less what the
@@ -595,7 +640,8 @@ pub(crate) fn short(
         return Some(reason);
     }
     let t = c.resource.filter(|_| c.at_once)?;
-    let own = stock_for(state, d, c.payer, t.resource) - got.goods(c.payer, t.resource);
+    let kind = SupplyKind::from_resource(t.resource)?;
+    let own = stock_for(state, d, c.payer, kind) - got.goods(c.payer, kind);
     (own < t.amount).then(|| {
         let name = resources::name(t.resource);
         format!("{} did not have {} {name}", people(), t.amount)

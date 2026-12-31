@@ -1,7 +1,7 @@
 // Stockpiles (#4200): materials pile up each turn, and each thing that needs one costs `COST` of it once. The rows
 // come from `PlayerView.stockpiles` (core `stockpile.rs`); the core is authoritative.
 import rules from './rules.generated.json' with { type: 'json' };
-import type { PlayerView, Resource, StockpileView, SupplyKind } from './types';
+import type { Concession, Order, PeaceProposal, PlayerView, StockpileView, SupplyKind } from './types';
 
 /** What one build, purchase, upgrade or Siege costs of each material it needs (core `stockpile::COST`). */
 export const COST: number = rules.supply.cost;
@@ -60,8 +60,20 @@ export function inputShortage(stock: readonly StockpileView[], inputs: readonly 
 export const shortKind = (reason: string): SupplyKind | null =>
   (/\bneeds (?:more than \d+|\d+|more) (\w+): you(?:r other buildings take| have)/i.exec(reason)?.[1] as SupplyKind | undefined) ?? null;
 
+/** What an offer of ours or an order pays the other side for our cities in a Peace (#4506). */
+export function peacePaidBy(view: Pick<PlayerView, 'diplomacy'> & Partial<Pick<PlayerView, 'me'>>, o: Order | PeaceProposal): Concession | null {
+  const ours = (c: Concession | null | undefined) => (c && c.payer === view.me ? c : null);
+  if (!('type' in o)) return ours(o.settlement?.concession);
+  if (o.type === 'ProposeSettlement') return ours(o.concession);
+  if (o.type !== 'RespondToProposal' || !o.accept) return null;
+  return ours(view.diplomacy?.proposals?.find((p) => p.id === o.proposal)?.settlement?.concession);
+}
+
+/** The part of it that leaves the stock at once; a payment each turn has its own reserve (`peace_reserve`). */
+export const lumpOf = (c: Concession | null, resource: SupplyKind): number => (c?.at_once && c.resource?.resource === resource ? c.resource.amount : 0);
+
 /** How much `resource` the viewer's open offers already pledge (core `available_resource_for_new_deal`). */
-export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: Resource): number {
+export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: SupplyKind): number {
   return (view.diplomacy?.proposals ?? []).reduce((n, p) => p.proposer !== view.me ? n
-    : n + Math.max(0, p.resources?.find((t) => t.resource === resource)?.amount ?? 0), 0);
+    : n + Math.max(0, p.resources?.find((t) => t.resource === resource)?.amount ?? 0) + lumpOf(peacePaidBy(view, p), resource), 0);
 }

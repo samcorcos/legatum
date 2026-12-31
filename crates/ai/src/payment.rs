@@ -1,7 +1,7 @@
 //! What the AI asks and pays for a city handed back in a Peace (`legatum_core::concessions`).
 //!
 //! Everything is counted in Gold: [`GOLD_PER_VALUE`] for a point of city value, the price of a deal
-//! for a resource (`deals.rs`). The payer's budget (`Planner::payment_budget`) is what signing saves
+//! for a resource (`deals.rs`; not the world market's, which moves with every trade). The payer's budget (`Planner::payment_budget`) is what signing saves
 //! it over waiting for the War's end, and never more than most of the worth of the cities it gets
 //! back. Any mix within the budget will do. The side that is paid picks the mix worth most to it,
 //! after what the payment's conquest points cost (`settlement::package_value`).
@@ -19,12 +19,11 @@
 use crate::scripted::Planner;
 use crate::settlement::{Outlook, occupied};
 use legatum_core::concessions::{
-    Concession, HARSH_GOLD, HARSH_POINTS, POINTS, PaymentView, TURNS, imposed_gold_cap,
+    Concession, HARSH_GOLD, HARSH_POINTS, POINTS, PaymentView, TURNS, Term, imposed_gold_cap,
     imposed_lump_request,
 };
-use legatum_core::diplomacy::{
-    MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, PEACE_TRUCE_TURNS, PeaceProposal, ResourceTerm,
-};
+use legatum_core::diplomacy::{MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, PEACE_TRUCE_TURNS, PeaceProposal};
+use legatum_core::industry::SupplyKind;
 use legatum_core::limited_wars::{CONQUEST_TARGET, Settlement};
 use legatum_core::resources::Resource;
 use legatum_core::stockpile::COST;
@@ -94,7 +93,7 @@ impl Goods {
             payer,
             recipient,
             gold,
-            resource: goods.map(|g| ResourceTerm {
+            resource: goods.map(|g| Term {
                 resource: g.resource,
                 amount: g.amount,
             }),
@@ -133,7 +132,7 @@ pub fn choices(
     claims: &[legatum_core::limited_wars::ClaimView],
     cities: &BTreeSet<CityId>,
     proposer: PlayerId,
-    stock: &BTreeMap<Resource, i32>,
+    stock: &BTreeMap<SupplyKind, i32>,
     imposed: bool,
     locks: &Locks,
 ) -> Vec<Option<Goods>> {
@@ -146,7 +145,8 @@ pub fn choices(
         } else {
             MAX_DEAL_RESOURCE
         };
-        let has = stock.get(&resource).copied().unwrap_or(0);
+        let has = SupplyKind::from_resource(resource).and_then(|kind| stock.get(&kind));
+        let has = has.copied().unwrap_or(0);
         for (at_once, cap) in [(false, rate), (true, has.min(most))] {
             out.extend((1..=cap).map(|amount| {
                 Some(Goods {
@@ -171,7 +171,7 @@ pub(crate) struct Purse {
     gold: i32,
     /// The most of each resource a turn, and at once, less what is promised already.
     rates: BTreeMap<Resource, i32>,
-    lumps: BTreeMap<Resource, i32>,
+    lumps: BTreeMap<SupplyKind, i32>,
 }
 
 /// What `me` pays under `s`.
@@ -265,25 +265,32 @@ impl Planner<'_> {
         self.gold_left -= c.gold;
         if let Some(t) = c.resource {
             let promised = if c.at_once {
-                &mut self.resource_committed
+                SupplyKind::from_resource(t.resource)
+                    .map(|kind| self.resource_committed.entry(kind).or_insert(0))
             } else {
-                &mut self.rates_committed
+                Some(self.rates_committed.entry(t.resource).or_insert(0))
             };
-            *promised.entry(t.resource).or_insert(0) += t.amount;
+            if let Some(promised) = promised {
+                *promised += t.amount;
+            }
         }
     }
 
     /// What `payer` could hand over at once, as the table shows it.
-    fn stock_of(&self, payer: PlayerId) -> BTreeMap<Resource, i32> {
+    fn stock_of(&self, payer: PlayerId) -> BTreeMap<SupplyKind, i32> {
         let v = self.view();
         let stock = v.diplomacy.spare_supply.get(&payer);
         let mut stock = stock.cloned().unwrap_or_default();
         if payer == v.me {
-            for (resource, n) in &mut stock {
-                *n = self.available_resource(*resource);
+            for (kind, n) in &mut stock {
+                *n = self.available_resource(*kind);
             }
         }
         stock
+    }
+
+    fn short_of(&self, team: TeamId, resource: Resource) -> bool {
+        SupplyKind::from_resource(resource).is_some_and(|kind| self.runs_short_of(team, kind))
     }
 
     /// The Gold `t` from `payer` costs it.
@@ -305,7 +312,12 @@ impl Planner<'_> {
     fn goods_price(&self, payer: PlayerId, resource: Resource) -> i32 {
         let v = self.view();
         let spare = v.diplomacy.spare_supply.get(&payer);
-        let spare = spare.and_then(|s| s.get(&resource)).copied().unwrap_or(0);
+        let kind = SupplyKind::from_resource(resource);
+        let spare = spare
+            .zip(kind)
+            .and_then(|(s, k)| s.get(&k))
+            .copied()
+            .unwrap_or(0);
         if payer != v.me && spare < COST {
             THEIR_ASK_GOLD
         } else {
@@ -337,8 +349,8 @@ impl Planner<'_> {
         let goods = Goods::of(c).map_or(0, |t| {
             let all = self.amount_paid(c.payer, c.recipient, t);
             let worth = if c.recipient == v.me {
-                i64::from(self.resource_buy_gold(t.resource, all))
-            } else if self.runs_short_of(team, t.resource) {
+                i64::from(self.resource_want_gold(t.resource, all))
+            } else if self.short_of(team, t.resource) {
                 i64::from(all) * i64::from(THEIR_BID_GOLD) / i64::from(COST)
             } else {
                 0
@@ -389,7 +401,7 @@ impl Planner<'_> {
 
     /// What the outlook's side can and should pay on terms it would sign for nothing. `None` if it
     /// should pay nothing at all, or no city comes back for it.
-    pub(crate) fn purse(
+    pub(crate) fn peace_purse(
         &self,
         o: &Outlook,
         cities: &BTreeSet<CityId>,
@@ -437,11 +449,12 @@ impl Planner<'_> {
             None => 0,
             Some(t) => {
                 let most = if t.at_once {
-                    &purse.lumps
+                    let kind = SupplyKind::from_resource(t.resource);
+                    kind.and_then(|kind| purse.lumps.get(&kind))
                 } else {
-                    &purse.rates
+                    purse.rates.get(&t.resource)
                 };
-                if most.get(&t.resource).is_none_or(|most| t.amount > *most) {
+                if most.is_none_or(|most| t.amount > *most) {
                     return None;
                 }
                 let [payer, recipient] = purse.pair;
@@ -454,7 +467,7 @@ impl Planner<'_> {
 
     /// Whether the outlook's side can and should pay `c`.
     pub(crate) fn can_pay(&self, o: &Outlook, cities: &BTreeSet<CityId>, c: &Concession) -> bool {
-        self.purse(o, cities, [c.payer, c.recipient])
+        self.peace_purse(o, cities, [c.payer, c.recipient])
             .and_then(|purse| self.gold_on_top(&purse, Goods::of(c)))
             .is_some_and(|most| c.gold <= most)
     }
@@ -602,7 +615,7 @@ impl Planner<'_> {
                 let limits = if us.front.impose {
                     self.imposed_limits(pair, returned, terms)
                 } else if self.accepts(them, cities, None)
-                    && let Some(purse) = self.purse(them, cities, pair)
+                    && let Some(purse) = self.peace_purse(them, cities, pair)
                 {
                     let most = |t| Some((t, self.gold_on_top(&purse, t)?));
                     terms.into_iter().filter_map(most).collect()
@@ -626,9 +639,9 @@ impl Planner<'_> {
         let v = self.view();
         let any = |resource| {
             if recipient == v.me {
-                self.resource_buy_gold(resource, MAX_DEAL_RESOURCE * TURNS as i32) > 0
+                self.resource_want_gold(resource, MAX_DEAL_RESOURCE * TURNS as i32) > 0
             } else {
-                self.runs_short_of(v.team, resource)
+                self.short_of(v.team, resource)
             }
         };
         let useful: BTreeSet<Resource> = (Resource::STRATEGIC.into_iter())
@@ -669,7 +682,7 @@ impl Planner<'_> {
         if self.sound(them, cities) == Some(false) {
             return None;
         }
-        let purse = self.purse(us, cities, pair)?;
+        let purse = self.peace_purse(us, cities, pair)?;
         let least = self.waiting(them, cities);
         let value = [POINTS, HARSH_POINTS].map(|points| self.value_at(them, cities, points));
         let with = |t: Option<Goods>| {
@@ -718,7 +731,7 @@ impl Planner<'_> {
             if pay.is_none() {
                 return Some(vec![(None, 0)]);
             }
-            let purse = self.purse(&o, &cities, pair)?;
+            let purse = self.peace_purse(&o, &cities, pair)?;
             let most = |t: &Option<Goods>| Some((*t, self.gold_on_top(&purse, *t)?));
             let some = |(t, most): &GoldLimit| t.is_some() || *most > 0;
             Some(terms.iter().filter_map(most).filter(some).collect())
@@ -770,7 +783,7 @@ impl Planner<'_> {
             amounts.map(move |amount| Some(Goods { amount, ..t }))
         });
         let pair = [asked.payer, asked.recipient];
-        let purse = self.purse(&o, &cities, pair)?;
+        let purse = self.peace_purse(&o, &cities, pair)?;
         let (resource, most) = less
             .chain([None])
             .find_map(|t| Some((t, self.gold_on_top(&purse, t)?)))?;
