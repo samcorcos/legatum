@@ -89,17 +89,18 @@ def lumber_mill(w, _):
     with w.moving(moved(lambda t: [fed(t % .5), 0, 0])):
         w.logs((1.7, -22.3, 1.25), 9, 1, thick=1.9, paint='bark')
     # The wheel that drives the saw, outside, where the roof hides nothing of it.
-    hub = np.array([3, -17.5, 3.5])
-    rim = [hub + 2.9 * np.array([np.cos(t), 0, np.sin(t)]) for t in np.arange(8) * np.pi / 4]
+    hub = np.array([3, -17.5, 4.5])
+    rim = [hub + 3.8 * np.array([np.cos(t), 0, np.sin(t)]) for t in np.arange(8) * np.pi / 4]
     w.beam(hub + [0, .7, 0], hub - [0, 4, 0], .5, 'iron')
     with w.moving(lambda t: spin(hub, [0, 1, 0], 6 * np.pi * t), over=True):
         for k, on in enumerate(rim):
-            w.beam(on, rim[(k + 1) % 8], (.9, .6), 'timber', 1.1)
+            w.beam(on, rim[(k + 1) % 8], (1.3, .75), 'timber', 1.4)
+            w.beam(on - [0, .9, 0], on + [0, .9, 0], .85, 'cut')
             if k < 4:
-                w.beam(on, rim[k + 4], .4, 'timber', 1., fine=k % 2 == 1)
-    # The trunks as they come from the wood, the largest thing here, and the sawn planks, stacked to dry.
-    w.logs((16, -17.5, 0), 11, 5, .55, 1.75, 'bark')
-    w.logs((23.5, -5.5, 0), 9, 3, 1.25, 1.75, 'bark')
+                w.beam(on, rim[k + 4], .55, 'timber', 1.25, fine=k % 2 == 1)
+    # Keep one stack beside the saw. A second stack at the end of the yard
+    # joined up with the pithead of a mine on the next hex at play scale.
+    w.logs((15.5, -17.5, 0), 10, 4, .52, 2.9, 'bark', (1.32, 1.43, 1.5), layers=2)
     for (x, y), turn, high in (((-19, -13.5), -.95, 5), ((-24, -5.5), -1.25, 3)):
         for k in range(high):
             w.box((x, y, .72 * k), (7.6, 3, .55), 'timber', turn + .03 * (k % 2), 1.25, grain=[np.cos(turn), np.sin(turn), 0])

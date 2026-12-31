@@ -25,7 +25,7 @@ Scheduler stub:
 
 > Fetch origin/master in samcorcos/legatum. Read docs/ops/loops/astra-playtest.md from that commit and follow Shared instructions, including the Prompt in docs/ops/loops/playtest.md, and this section as ChatGPT.
 
-Start every campaign with six total players, one human and five Hard rivals. Verify the exported setup.
+Start every campaign with six total players, one human and five rivals on Normal, the strongest AI level (its id is `Hard`). Verify the exported setup.
 Rotate compact laptops (`1000×600`), standard windows (`1440×900`), and wide monitors.
 Play with mouse and keyboard.
 Compare clicks with advertised shortcuts, check Tab focus and Escape dismissal, hover tooltips near edges, wheel zoom versus panel scroll, map dragging, selection precision, and dense late-game panels. Revisit recently shipped Loop 2–7 changes with matched before/after screenshots to verify fixes.
