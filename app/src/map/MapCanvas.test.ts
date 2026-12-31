@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
-import { centerOnWorld, slideMap } from './camera';
+import { centerOnWorld, mapPressed, mapTaken, slideMap } from './camera';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMapSurface, type MapSurface } from './mapSurface';
@@ -1078,6 +1078,17 @@ it('long-press opens actions without an order, including the native contextmenu 
   expect(useGame.getState().orders[0]).toEqual([]);
   act(() => (document.querySelector('.confirm-order') as HTMLButtonElement).click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: target }]);
+});
+
+it('a press takes the map at once and holds it until release; the advisor making room does not (#4834)', () => {
+  capture();
+  const target = emptyBeside(useGame.getState().views![0].units[0]), before = mapTaken();
+  act(() => slideMap({ x: 100, y: 100 }, { x: 140, y: 100 }));
+  expect([mapTaken(), mapPressed()]).toEqual([before, false]);
+  touch('pointerdown', target);
+  expect([mapTaken() > before, mapPressed()]).toEqual([true, true]);
+  touch('pointercancel', target);
+  expect(mapPressed()).toBe(false);
 });
 
 it('canceled touch and lost capture never select or order, and selection changes discard previews', () => {
