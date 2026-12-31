@@ -2373,6 +2373,13 @@ impl Board {
         }
     }
 
+    /// Use every shader that paints the ground once, ahead of the first frame ([`ground::Ground::warm`]).
+    pub fn warm(&mut self, d: &Device, q: &Queue) {
+        let mut encoder = d.create_command_encoder(&Default::default());
+        self.ground.warm(d, q, &mut encoder, &self.light.blind);
+        q.submit([encoder.finish()]);
+    }
+
     /// Paint one batch of pending ground pages for the current view without running the
     /// shadow, model, or final color passes. Returns `true` while more pages remain to paint.
     pub fn paint_ground(&mut self, d: &Device, q: &Queue, size: [u32; 2], seconds: f32) -> bool {
