@@ -1,4 +1,5 @@
 import { withThe } from '../resources';
+import { possessiveName } from '../plural';
 import { describe, expect, it, vi } from 'vitest';
 import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
@@ -253,6 +254,15 @@ describe('one decision at a time', () => {
     delete city.detail!.raze_blocker;
     city.detail!.captured = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
+    // Byzantium's cities are settled by its capital too; the way out it teaches stays the Peace.
+    view.byzantine_capitals = [{ player: rival.id, capital: 990 }];
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(`You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you or ${possessiveName(people)} capital falls. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
+    view.cities.push({ ...city, id: 990, name: 'Constantinople', owner: rival.id });
+    const byz = advisorSuggestion(ctx(), seen, []);
+    expect(byz?.why).toContain(`or ${possessiveName(people)} capital, Constantinople, falls. Until then`);
+    expect(byz?.steps).toEqual(occupied?.steps);
+    view.cities.pop();
+    delete view.byzantine_capitals;
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);

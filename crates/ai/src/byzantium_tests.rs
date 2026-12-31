@@ -1,5 +1,5 @@
 //! Byzantium's Buy a city and the fall of Constantinople, both sides (`byzantium.rs`).
-use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+use crate::fixture::{ENEMY, ME, ViewBuilder, off, set_armies};
 use crate::scripted::Planner;
 use legatum_core::buy_city::{CapitalFallView, CityBuyView};
 use legatum_core::diplomacy::{DiplomaticAction, Relation, RelationState};
@@ -173,6 +173,12 @@ fn empire(n: u32) -> PlayerView {
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: n as i32 - 1,
+        unseen: 0,
+        camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
+        others: false,
     }];
     v
 }
@@ -242,39 +248,74 @@ fn a_city_touching_byzantium_wants_a_defender_in_peace() {
 }
 
 #[test]
-fn rivals_value_a_byzantine_capital_as_every_byzantine_city() {
+fn a_city_we_only_occupy_does_not_ride_on_the_capital() {
+    let mut v = empire(7);
+    assert_eq!(planner(&v).byz_capital_riders(&v.cities[0]), 6);
+    for c in &mut v.cities[5..7] {
+        c.occupied_from = Some(ENEMY);
+    }
+    let p = planner(&v);
+    assert_eq!(p.byz_capital_riders(&v.cities[0]), 4);
+    assert_eq!(p.byz_capital_wanted_guards(&v.cities[0]), 2);
+}
+
+#[test]
+fn rivals_want_the_byzantine_towns_before_the_capital() {
     let byz = PlayerId(3);
     let mut v = ViewBuilder::new(40, 24)
         .city(1, ME, off(4, 4), 3)
         .city(30, byz, off(20, 4), 3)
         .city(31, byz, off(26, 4), 3)
-        .city(32, byz, off(26, 10), 3)
         .build();
     v.players[3].faction = Faction::Byzantium;
-    v.players[3].cities = 4; // one unseen
-    v.byzantine_capitals = vec![CapitalFallView {
-        player: byz,
-        capital: Some(CityId(30)),
-    }];
+    let towns = |v: &mut PlayerView, towns| {
+        v.byzantine_capitals = vec![CapitalFallView {
+            player: byz,
+            capital: Some(CityId(30)),
+            towns,
+            unseen: 0,
+            camps: true,
+            conquests: 0,
+            joiners: Vec::new(),
+            others: false,
+        }];
+    };
+    towns(&mut v, 3);
+    let worth = crate::production::new_city_keep_value;
     let p = planner(&v);
-    assert_eq!(p.byz_collapse_cities(&v.cities[1]).len(), 3);
-    let value = p.byz_collapse_value(&v.cities[1]);
+    assert_eq!(p.byz_doomed_towns(&v.cities[1]), 3);
     assert_eq!(
-        value,
-        2 * crate::production::city_keep_value(&v.cities[2])
-            + crate::production::new_city_keep_value(1)
+        p.byz_scatter_cost(&v.cities[1]),
+        (worth(3) + 2 * worth(1)) / 2
     );
-    assert_eq!(p.byz_collapse_value(&v.cities[2]), 0, "not the capital");
-
-    // A city Byzantium only occupies stays standing; the unseen one still counts.
-    let mut held = v.clone();
-    held.cities[2].occupied_from = Some(ENEMY);
-    let falls = planner(&held).byz_collapse_cities(&held.cities[1]).len();
-    assert_eq!(falls, 2);
-
-    let mut p = planner(&v);
-    p.decisions.byz_capital_target = 0;
-    assert_eq!(p.byz_collapse_value(&v.cities[1]), 0);
+    assert_eq!(p.byz_scatter_cost(&v.cities[2]), 0, "not the capital");
+    assert_eq!(p.byz_scatter_cost(&v.cities[0]), 0, "ours");
+    // A bigger town becomes a richer camp.
+    v.cities[2].population = 9;
+    assert_eq!(
+        planner(&v).byz_scatter_cost(&v.cities[1]),
+        (worth(9) + 2 * worth(1)) / 2
+    );
+    // Cities we have not seen count at most: their public number.
+    v.byzantine_capitals[0].unseen = 1;
+    assert_eq!(planner(&v).byz_doomed_towns(&v.cities[1]), 4);
+    // With no town left to lose, the capital is an ordinary prize.
+    towns(&mut v, 0);
+    assert_eq!(planner(&v).byz_scatter_cost(&v.cities[1]), 0);
+    // Its fall counts as conquests, so it costs more the nearer the coalition's line (3 points) and
+    // the stronger the neighbours who could unite, and never more than the city is worth.
+    let cost = |v: &PlayerView| planner(v).byz_conquest_cost(&v.cities[1]);
+    assert_eq!(cost(&v), 0, "no points, no cost");
+    v.byzantine_capitals[0].conquests = 2;
+    assert_eq!(cost(&v), 0, "under the line");
+    v.byzantine_capitals[0].conquests = 5;
+    v.byzantine_capitals[0].joiners = vec![v.team_of(PlayerId(2))];
+    let alone = cost(&v);
+    v.diplomacy.legacy = false;
+    set_armies(&mut v, &[(ME, 100), (PlayerId(2), 1000)]);
+    let strong = cost(&v);
+    assert!(strong >= alone, "{strong} {alone}");
+    assert_eq!(strong, crate::production::city_keep_value(&v.cities[1]));
 }
 
 #[test]
@@ -481,6 +522,12 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: 1,
+        unseen: 0,
+        camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
+        others: false,
     }];
     let d = v.cities[0].detail.as_mut().unwrap();
     d.options = vec![
@@ -599,6 +646,12 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: 1,
+        unseen: 0,
+        camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
+        others: false,
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -707,6 +760,12 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: 1,
+        unseen: 0,
+        camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
+        others: false,
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -750,6 +809,12 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: 1,
+        unseen: 0,
+        camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
+        others: false,
     }];
     v.units
         .iter_mut()

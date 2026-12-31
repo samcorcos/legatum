@@ -145,7 +145,7 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
       const at = returned?.at ?? cities.get(e.city)?.pos;
       if (at) lostCities.push({ city: e.city, at, index: i, killer: returned ? null : { key: `empire:${e.to}`, owner: e.to, one: empire(e.to), many: empire(e.to) }, how: returned ? `returned to ${empire(returned.to)}` : `taken by ${empire(e.to)}` });
     } else if (e.type === 'CityRazed' && e.from === viewer && !team.has(e.by) && !e.ordered) {
-      const how = isBarbarian(e.by) ? 'burned by Barbarians' : `sacked by ${empire(e.by)}`;
+      const how = isBarbarian(e.by) ? (events.some((x) => x.type === 'CapitalFell' && x.cities.includes(e.city)) ? 'lost with the capital' : 'burned by Barbarians') : `sacked by ${empire(e.by)}`;
       lostCities.push({ city: e.city, at: cities.get(e.city)?.pos ?? e.at, index: i, killer: { key: `empire:${e.by}`, owner: e.by, one: empire(e.by), many: empire(e.by) }, how });
     }
   });

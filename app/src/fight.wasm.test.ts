@@ -42,7 +42,7 @@ type Card = {
 };
 
 /** Lines the Rust does not say yet (the head of fight.rs). */
-const notYet = (key: string) => key === 'aftermath' || key === 'hold';
+const notYet = (key: string) => key === 'aftermath' || key === 'hold' || key === 'conquests';
 /** The city-fire rule, which the Rust says in its own words. */
 const cityFireRule = (text: string) => text.includes('fires at the unit with the least health in range, before anyone moves');
 

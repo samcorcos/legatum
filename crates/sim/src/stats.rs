@@ -54,7 +54,7 @@ impl Outcome {
 fn is_false(value: &bool) -> bool {
     !value
 }
-fn is_zero(value: &u32) -> bool {
+pub(crate) fn is_zero(value: &u32) -> bool {
     *value == 0
 }
 

@@ -6,6 +6,7 @@ import { liberationLine } from './ui/forecastWarnings';
 import { isFighter } from './airText';
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass } from './data';
+import { capitalFallOf } from './buyCity';
 import { factionIfMet } from './empires';
 import { airDefenceSpentText, capturedNow, capturePointFor, type forecastModel } from './forecastModel';
 import { returnsHome } from './foreignCity';
@@ -62,7 +63,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
     const back = city.occupied_from === unit.owner;
     // Freed for another empire, it goes back to them this turn.
     const freed = !back && returnsHome(view, city, unit.owner);
-    if (!o.ranged && !freed && capturePointFor(view, city, unit.owner)) note('capital-vp', back ? `+1 VP if you retake ${city.name}` : `+1 VP if you keep ${city.name} at Peace`, 'vp', 'vp');
+    if (!o.ranged && !freed && capturePointFor(view, city, unit.owner)) note('capital-vp', back ? `+1 VP if you retake ${city.name}` : capitalFallOf(view, city.id) ? `+1 VP while you hold ${city.name}` : `+1 VP if you keep ${city.name} at Peace`, 'vp', 'vp');
     if (melee && !sacks) note('hold', captureHoldLine(view, city), 'vp', 'vp');
     note('homecoming', capturedNow(m) ? null : m.homeLine, 'good', 'city');
     if (melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view, city, unit.owner), 'bad', 'yield-gold');
@@ -79,6 +80,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (m.aftermath) note('aftermath', m.aftermath.line, m.aftermath.severe ? 'bad' : 'plain', 'mark-move');
   note('lock', m.lockWarning, 'bad', 'mark-lock');
   note('last-city', m.rebelWarning, 'bad', 'ui-alert');
+  note('conquests', m.conquestWarning, 'bad', 'ui-tally-city');
   if (city && !m.assault && f.garrison) note('garrison', f.liberated_to != null ? liberationLine(view, city.name, f.liberated_to) : garrisonHeadline(f, view, city.name, o.ranged, air, sacks), 'plain', 'fortify');
   if (city && f.spill) note('spill', spillLine(f.spill, city.name), 'plain', 'ui-alert');
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
