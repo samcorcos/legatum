@@ -13,6 +13,8 @@ import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } fr
 import { neighbors } from '../hex';
 import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
+import { noteMapTaken, registerMapCamera } from '../map/camera';
+import { TableControls } from '../map/TableControls';
 import { setMapProjector } from '../map/screenPos';
 import { NORMAL, setStance, useStance } from '../map/stance';
 import { useAsk } from './ask/askState';
@@ -674,6 +676,32 @@ it('lays the ring along the tile on the 3D table, and leaves it upright in 2D', 
     corners = [[110, 80], [140, 95], [130, 110], [90, 115], [60, 100], [70, 85]].map(([x, y]) => ({ x, y }));
     await vi.waitFor(() => expect(shape()).toBe('50.0,0.0 80.0,15.0 70.0,30.0 30.0,35.0 0.0,20.0 10.0,5.0'));
   } finally { setMapProjector(null); }
+});
+
+it.each(['left alone', 'taken between frames', 'already pressed', 'turned with a button'])('brings a tile out from behind a panel unless the player took the map: %s (#4834)', (map) => {
+  document.body.insertAdjacentHTML('afterbegin', '<canvas class="map-canvas" data-game-map></canvas>');
+  const canvas = document.querySelector('[data-game-map]')!;
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 600));
+  // A panel stands over the tile.
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(document.body);
+  setMapProjector(() => ({ x: 100, y: 100, radius: 40 }));
+  let pressed = map === 'already pressed';
+  const unregister = registerMapCamera({ viewport: () => ({ x: 0, y: 0, zoom: 1, w: 1000, h: 600 }), center: () => {}, wholeMap: () => {}, pressed: () => pressed });
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const jumpTo = vi.fn(), frame = (at: number) => act(() => { now = 1000 + at; frames.splice(0).forEach((cb) => cb(now)); });
+  try {
+    act(() => { useGame.setState({ jumpTo }); useStance.setState({ stance: NORMAL }); });
+    render(<><TableControls /><AdvisorRing target={{ kind: 'tile', hex: { q: 3, r: 3 } }} still /></>);
+    frame(300);
+    pressed = false;
+    if (map === 'taken between frames') noteMapTaken();
+    if (map === 'turned with a button') fireEvent.click(screen.getByRole('button', { name: 'Turn left' }));
+    for (const at of [600, 900, 1200, 2000]) frame(at);
+    expect(jumpTo).toHaveBeenCalledTimes(map === 'left alone' ? 1 : 0);
+  } finally { canvas.remove(); unregister(); setMapProjector(null); act(() => useStance.setState({ stance: null })); }
 });
 
 it('models floating card placement explicitly and clears dialogRect when leaving in-dialog', async () => {

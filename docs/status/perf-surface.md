@@ -47,7 +47,7 @@ Medians are computed separately. This is a local regression benchmark, not a hos
 | Surface | Trigger | Grows with | Watched by |
 | --- | --- | --- | --- |
 | Map draw (full and clipped frames) | camera, hover, pulses, selection | units, cities, pixels on screen | `frame_times` map draws; `battle-hover.cjs` |
-| Terrain chunk cache (render, stale repaint, field rebuild) | zoom, pan to new ground, each turn | explored land, device pixel ratio | `frame_times` long tasks; `window.legatumMap.terrain` counters; `tools/perf/terrain-fill.cjs` (fill on a machine without a graphics card; run by hand, not yet in the nightly) |
+| The 2D map's land layer (`app/src/map/plainMap.ts`: painted once, slid while panning, stretched while zooming) | zoom, pan to new ground, each turn | explored land on screen, device pixel ratio | `frame_times` long tasks; `window.legatumMap.terrain` counters |
 | Minimap and world backdrop loops | every frame while the map is up | map size | **unwatched** |
 | React renders on hover and selection (top bar width check, panels, tooltips) | pointer move, select | cities, panel content | `frame_times` input lag, and long tasks less the named causes; no per-component number |
 | Engine calls made while hovering or planning (each one that takes the view parses all of it) | pointer move, select, panels | view size (over 1 MB late) | `frame_times` `long_engine_ms` |
@@ -71,7 +71,7 @@ Medians are computed separately. This is a local regression benchmark, not a hos
 | Surface | Trigger | Grows with | Watched by |
 | --- | --- | --- | --- |
 | JS heap and WASM memory over a whole game | playing | turns, views kept | `growth_profile` (native); one Mac sample 2026-11-22 (flat, 54 to 60 MB) |
-| Image and canvas memory (terrain chunks at each zoom level, decoded sprites) | zooming, eras seen | device pixel ratio, levels visited | Terrain chunk cache eviction targets `max(base, pinned + 16)` (`cacheLimit` with `CACHE_SLACK = 16`, where `base` is 64 on WebKit browsers matched by `flushDeferredChunkDraws` and `MAX_CHUNKS` = 110 elsewhere) and `MAX_CACHED_LEVELS` (3 distinct non-stand-in zoom levels, `app/src/map/chunkCache.ts`), with explicit `dispose()` freeing cached chunks and auxiliary canvases on cache eviction and `WorldBackdrop` unmount; decoded sprites still **unwatched** |
+| Image and canvas memory (one land layer on the 2D map; terrain chunks for the 3D map's marks and the setup backdrop) | zooming, eras seen | device pixel ratio, levels visited | Terrain chunk cache eviction targets `max(base, pinned + 16)` (`cacheLimit` with `CACHE_SLACK = 16`, where `base` is 64 on WebKit browsers matched by `flushDeferredChunkDraws` and `MAX_CHUNKS` = 110 elsewhere) and `MAX_CACHED_LEVELS` (3 distinct non-stand-in zoom levels, `app/src/map/chunkCache.ts`), with explicit `dispose()` freeing cached chunks and auxiliary canvases on cache eviction and `WorldBackdrop` unmount; decoded sprites still **unwatched** |
 | Browser storage: autosave, archive, preferences (22 files touch it) | every turn, settings | save size, games kept | Safe storage wrapper (`app/src/platform/storage.ts`) guards `QuotaExceededError` and `SecurityError` across storage call sites (`storage.test.ts`); quota telemetry still **unwatched** in uploads |
 
 ## 5. Network

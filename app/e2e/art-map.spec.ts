@@ -89,9 +89,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
 test('seat colour strip', async ({ page }) => {
   await open(page);
   await page.evaluate(async () => {
-    const spritesPath = '/src/map/sprites.ts', themePath = '/src/theme.ts', stylePath = '/src/map/style.ts';
-    const { drawToken, drawPip } = await import(/* @vite-ignore */ spritesPath) as typeof import('../src/map/sprites');
-    const { mapPlayerColor } = await import(/* @vite-ignore */ stylePath) as typeof import('../src/map/style');
+    const plainPath = '/src/map/plainMap.ts', themePath = '/src/theme.ts';
+    const { drawCounter } = await import(/* @vite-ignore */ plainPath) as typeof import('../src/map/plainMap');
     const { FACTION_PALETTE, setSeatFactions } = await import(/* @vite-ignore */ themePath) as typeof import('../src/theme');
     setSeatFactions(Object.keys(FACTION_PALETTE) as (keyof typeof FACTION_PALETTE)[]);
     const c = document.createElement('canvas');
@@ -102,10 +101,10 @@ test('seat colour strip', async ({ page }) => {
     g.fillStyle = '#b7c28f'; g.fillRect(0, 0, c.width, 100);
     g.fillStyle = '#d9cc98'; g.fillRect(0, 100, c.width, 100);
     for (let seat = 0; seat < 9; seat++) {
-      drawToken(g, 'atlas', 'Spearman', mapPlayerColor(seat), true, 42 + seat * 64, 36, 16, 1, seat);
-      drawToken(g, 'atlas', 'Settler', mapPlayerColor(seat), false, 42 + seat * 64, 70, 11, 1, seat);
-      drawToken(g, 'atlas', 'Spearman', mapPlayerColor(seat), true, 42 + seat * 64, 136, 11, 1, seat);
-      drawPip(g, 'atlas', seat, true, 42 + seat * 64, 176, 6, 1);
+      drawCounter(g, 'Spearman', true, seat, 42 + seat * 64, 36, 16, 1);
+      drawCounter(g, 'Settler', false, seat, 42 + seat * 64, 70, 11, 1);
+      drawCounter(g, 'Spearman', true, seat, 42 + seat * 64, 136, 11, 1);
+      drawCounter(g, 'Spearman', true, seat, 42 + seat * 64, 176, 8, 1);
     }
   });
   await page.waitForTimeout(500);

@@ -8,7 +8,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { useLossesShown } from '../celebrate/LossesCard';
 import { useMissionsUi } from '../missions/state';
 import { useCombatFx } from '../feel';
-import { mapViewport, slideMap } from '../map/camera';
+import { mapPressed, mapTaken, mapViewport, slideMap } from '../map/camera';
 import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
@@ -118,6 +118,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'autoFire': return action(/^Auto-fire from city/i);
     case 'automate': return first('.city-panel [data-advisor="automate"]');
     case 'provinceFocus': return first('.city-panel [data-advisor="provinceFocus"]');
+    case 'joinProvince': return first('.city-panel [data-advisor="joinProvince"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     // The sidebar's line for a mission that can begin.
     case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]');
@@ -250,7 +251,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
 }
 
 /** Controls in the city or unit panel. */
-const PANEL_CONTROLS = new Set(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran', 'automate', 'provinceFocus', 'buyCity', 'buyTile', 'egyptGrow']);
+const PANEL_CONTROLS = new Set(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran', 'automate', 'provinceFocus', 'joinProvince', 'buyCity', 'buyTile', 'egyptGrow']);
 
 /** Leave one hex radius beyond the target tile when placing the card. */
 export function tileCardBlocker(x: number, y: number, radius: number): DOMRect {
@@ -394,7 +395,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
     if (!target) { setRect(null); onKindRef.current?.('default'); return; }
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
     let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumped = false;
-    const askedAt = performance.now();
+    const askedAt = performance.now(), taken = mapTaken();
     const measure = () => {
       // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
       const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
@@ -402,7 +403,8 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset},${next.inTip},${next.points}` : '';
       if (key !== last) { last = key; setRect(next); }
-      // A side panel can stand over the tile: bring it out once, as the step arrives, never against a later pan.
+      // A side panel can stand over the tile: bring it out once, as the step arrives, never once the player has pressed on the map or moved it.
+      if (mapTaken() !== taken || mapPressed()) jumped = true;
       const waited = performance.now() - askedAt;
       if (target.kind === 'tile' && !next && !jumped && waited > 800 && waited < 1500 && tileInWindow(target.hex)) {
         jumped = true;

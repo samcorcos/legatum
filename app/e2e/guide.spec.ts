@@ -2,6 +2,9 @@ import { FACTIONS } from '../src/data';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openAdvanced, setMapSeed } from './mapSeed';
+import { openGame } from './autosave';
+import { coreFixture } from '../src/test/coreFixture';
+import { marketState } from '../src/test/marketState';
 
 const guide = (page: Page) => page.getByRole('dialog', { name: 'How to Play', exact: true });
 
@@ -27,8 +30,8 @@ test('guide chapters, focus loop and shortcuts preserve the current screen', asy
   await page.getByRole('button', { name: /^How to Play/ }).click();
   await expect(guide(page)).toBeVisible();
   const chapters = guide(page).getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button');
-  await expect(chapters).toHaveCount(8);
-  for (const label of ['Your first turns', 'Cities & research', 'Simultaneous combat', 'The victory race', 'The peoples', 'Controls & saves', 'Credits']) {
+  await expect(chapters).toHaveCount(9);
+  for (const label of ['Your first turns', 'Cities & research', 'Simultaneous combat', 'The victory race', 'The peoples', 'History', 'Controls & saves', 'Credits']) {
     await chapters.filter({ hasText: label }).click();
     await expect(guide(page).getByRole('heading', { name: label, exact: true })).toBeVisible();
   }
@@ -114,3 +117,40 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
   await page.keyboard.press('Escape');
   await expect(advisor).toBeVisible();
 });
+
+for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
+  test(`a resource's card and a technology's card open their history articles (${width}×${height})`, async ({ page }) => {
+    const shot = async (name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
+    await page.setViewportSize({ width, height });
+    await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
+    await page.locator('.supply-iron').first().click();
+    // The card and the article give the same figure.
+    await expect(page.getByTestId('stockpile-tip-Iron')).toContainText('+4 Iron a turn');
+    const link = page.getByRole('button', { name: 'History of Iron', exact: true });
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await shot('history-card');
+    await link.click();
+    const article = (name: string) => guide(page).getByRole('region', { name: `History of ${name}`, exact: true });
+    await expect(article('Iron').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
+    await expect(article('Iron')).toContainText('gives 4 Iron a turn');
+    await shot('history-iron');
+    await article('Steel').getByText('Historical sources').click();
+    await expect(article('Steel').getByRole('link').first()).toBeVisible();
+    await article('Steel').scrollIntoViewIfNeeded();
+    await shot('history-steel-sources');
+    expect(await guide(page).locator('.guide-nav').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(guide(page)).toBeHidden();
+    // A technology's card in the tree opens its article too.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('t');
+    await page.locator('.tree-node[data-tech="Masonry"]').click();
+    const techLink = page.getByRole('button', { name: 'History of Masonry', exact: true });
+    await expect(techLink).toBeInViewport({ ratio: 1 });
+    await shot('history-tech-card');
+    await techLink.click();
+    await expect(article('Masonry').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
+    await expect(article('Masonry')).toContainText('Unlocks');
+    await shot('history-masonry');
+  });
+}

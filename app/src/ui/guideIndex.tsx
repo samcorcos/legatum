@@ -24,9 +24,9 @@ let kept: { key: string; rows: Destination[] } | null = null;
 
 /** The current game's Guide, one row for each chapter, heading, defined term and bold rule, so the command bar finds every rule in it. */
 export function guideTopics(): Destination[] {
-  // Its text changes only with the people, the rules switched on, and touch.
+  // Its text changes only with the people, the rules switched on, Steam Power (what an Iron deposit gives) and touch.
   const s = useGame.getState(), view = s.views?.[s.seat];
-  const key = JSON.stringify([view?.players.find((p) => p.id === view.me)?.faction, view?.rule_experiments, !!view?.industry, matchMedia('(pointer: coarse)').matches]);
+  const key = JSON.stringify([view?.players.find((p) => p.id === view.me)?.faction, view?.rule_experiments, !!view?.industry, view?.research?.known?.includes('SteamPower'), matchMedia('(pointer: coarse)').matches]);
   if (kept?.key === key) return kept.rows;
   const rows: Destination[] = [];
   // A document of its own: its pictures never load.
@@ -62,7 +62,7 @@ function chapterTopics(page: Element, section: GuideSection, label: string): Des
   for (const { k, t } of guideBlocks(page)) {
     const text = plain(t), bold = k === 'p' || k === 'li' ? /^\*\*(.+?)\*\*[.:]?\s*/.exec(t) : null, lead = bold && plain(bold[1]!);
     if (k === 'h') { head = current = add(text, PEOPLES.has(text) ? 'People' : 'How to Play', chapter); term = null; }
-    // The sources under a wonder's history are links, not rules.
+    // The sources under a history article are links, not rules.
     else if (k === 'h4') { current = text === 'Historical sources' ? null : add(text, parent(), head); term = null; }
     else if (k === 'dt') {
       if (current && !current.body.length) current.termsFirst = true;
@@ -71,8 +71,8 @@ function chapterTopics(page: Element, section: GuideSection, label: string): Des
     else {
       // A paragraph after a list of terms goes back to the heading above the list.
       if (term) { term = null; current = head; }
-      // A people's "Strength:" and "Price:" lines belong to that people.
-      if (lead && lead.length <= 42 && /[a-z]/i.test(lead) && section !== 'factions' && !PEOPLES.has(guideName(lead))) {
+      // A people's "Strength:" and "Price:" lines belong to that people, and "In the game" to its article.
+      if (lead && lead.length <= 42 && /[a-z]/i.test(lead) && section !== 'factions' && section !== 'history' && !PEOPLES.has(guideName(lead))) {
         // "Bombardment. Once a city…" is explained as "Once a city…"; "Open Borders let…" needs its first words.
         const rest = plain(t.slice(bold![0].length));
         add(lead, parent(), current ?? head).body.push(/[.:]\s*$/.test(plain(bold![0])) ? rest.charAt(0).toUpperCase() + rest.slice(1) : text);

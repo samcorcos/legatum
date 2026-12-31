@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
-import { centerOnWorld, slideMap } from './camera';
+import { centerOnWorld, mapPressed, mapTaken, slideMap } from './camera';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMapSurface, type MapSurface } from './mapSurface';
@@ -8,7 +8,7 @@ import { MapCanvas } from './MapCanvas';
 import { tableStandIn } from './tableStandIn';
 import { Board } from './view';
 import { tileOnScreen } from './screenPos';
-import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
+import { repaintLand, draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, pixelToHex, tileIndex } from '../hex';
 import { useGame } from '../store';
 import { getPerfSummary } from '../perfTelemetry';
@@ -38,7 +38,7 @@ vi.hoisted(() => {
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 // Measuring a banner draws text, which this DOM cannot: a fixed reach stands in for it.
 const BANNER = { left: 106, top: 90, right: 106, bottom: 20 };
-vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), bannerReach: vi.fn(() => BANNER), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
+vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), bannerReach: vi.fn(() => BANNER), repaintLand: vi.fn(), draw: vi.fn(() => ({ labelRects: [], bannerRects: [], ambient: [] })) }));
 
 const gpuBoard = () => { const { width, height } = useGame.getState().views![0]; return new Board(tableStandIn(width, height, 0)); };
 
@@ -327,7 +327,7 @@ it('evicts painted chunks before recording a fogged seat with the same player id
   expect(state.views![0].me).toBe(0);
   act(() => useGame.setState({ observer: { ...state.observer, active: true, perspective: 'god' } }));
   frame(performance.now());
-  const clear = vi.mocked(clearPerspectiveTerrain);
+  const clear = vi.mocked(repaintLand);
   clear.mockClear();
   vi.mocked(draw).mockClear();
   map.toggleAttribute('data-map-recording', true);
@@ -1080,6 +1080,17 @@ it('long-press opens actions without an order, including the native contextmenu 
   expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: target }]);
 });
 
+it('a press takes the map at once and holds it until release; the advisor making room does not (#4834)', () => {
+  capture();
+  const target = emptyBeside(useGame.getState().views![0].units[0]), before = mapTaken();
+  act(() => slideMap({ x: 100, y: 100 }, { x: 140, y: 100 }));
+  expect([mapTaken(), mapPressed()]).toEqual([before, false]);
+  touch('pointerdown', target);
+  expect([mapTaken() > before, mapPressed()]).toEqual([true, true]);
+  touch('pointercancel', target);
+  expect(mapPressed()).toBe(false);
+});
+
 it('canceled touch and lost capture never select or order, and selection changes discard previews', () => {
   vi.useFakeTimers(); capture();
   const before = useGame.getState().selection;
@@ -1399,23 +1410,6 @@ it('keeps an empty settled viewport asleep instead of scheduling periodic sprite
   frame(start + 500);
   frame(start + 750);
   expect(drawMock).not.toHaveBeenCalled();
-});
-
-it('wakes periodic unclipped sprite idle ticks when an idle-capable sprite is visible', () => {
-  const ctx = map.getContext('2d')!;
-  const clipSpy = vi.spyOn(ctx, 'clip');
-  const drawMock = vi.mocked(draw);
-  drawMock.mockReturnValue({ pending: false, labelRects: [], bannerRects: [], ambient: [], idle: false, spriteIdle: true } as never);
-  const start = performance.now() + 3000;
-  act(() => useGame.setState({ selection: null }));
-  frame(start);
-
-  clipSpy.mockClear();
-  drawMock.mockClear();
-  // Past one idle interval: wakes an unclipped redraw so visible idle sprites advance.
-  frame(start + 250);
-  expect(drawMock).toHaveBeenCalledTimes(1);
-  expect(clipSpy).not.toHaveBeenCalled();
 });
 
 it('city title banners are full pass-through: overhanging banners never capture clicks, right-clicks, or hover, while the city hex still selects the city', () => {

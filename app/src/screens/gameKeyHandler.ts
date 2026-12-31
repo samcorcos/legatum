@@ -4,6 +4,7 @@ import { closeDismissibleOverlay, gameplayKeyAllowed, topOpenOverlay } from '../
 import { readyAndPass } from '../ui/SeatBar';
 import { pendingDecisions } from '../turnFlow';
 import { useAdvisor } from '../ui/advisorModel';
+import { leadingAsk, returnAnswers } from '../governorAnswer';
 import { toggleWholeMap } from '../map/camera';
 import { toggleOverlay } from '../map/overlays';
 import { airState, isFighter, rebaseOptions, reconBlocker } from '../airWing';
@@ -205,6 +206,9 @@ export function handleGameKey(e: KeyboardEvent) {
       if (s.client?.kind === 'remote' && s.net && connectionOver(s.net)) break;
       if (e.shiftKey) readyAndPass();
       else if (!s.ready[s.seat]) {
+        // The open city's governor asks to build a Forge: Return says yes, but never a quick or repeated press.
+        const asking = leadingAsk(s);
+        if (asking) { returnAnswers(asking); break; }
         const view = s.views?.[s.seat];
         if (view && pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).length) s.nextDecision();
         else if (view) readyAndPass();

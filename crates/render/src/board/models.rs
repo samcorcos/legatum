@@ -206,8 +206,17 @@ pub struct Loaded {
 }
 
 impl Loaded {
+    /// How much graphics memory its own corners and their order take.
+    #[cfg(test)]
+    pub fn bytes(&self) -> u64 {
+        let from = self.from.iter().flatten().flatten();
+        from.chain([&self.corners, &self.order])
+            .map(Buffer::size)
+            .sum()
+    }
+
     /// Its place in [`Models::pipes`].
-    fn way(&self) -> usize {
+    pub fn way(&self) -> usize {
         match (&self.holds, self.simple) {
             (None, _) => 0,
             (_, false) => 1,
@@ -492,6 +501,20 @@ pub fn nobody(d: &Device) -> Buffer {
     )
 }
 
+/// How many bytes of graphics memory a finer copy takes, as [`buffer`] and `Models::sheet` make it: the corners and what they hang on
+/// twice, for where they start.
+pub fn weight(pack: &Pack) -> u64 {
+    let holds = pack.bend.as_ref().map_or(0, |b| size_of_val(&b.holds[..]));
+    let [corners, holds, order] = [
+        size_of_val(&pack.corners[..]),
+        holds,
+        size_of_val(&pack.indices[..]),
+    ]
+    .map(|n| n.next_multiple_of(4).max(4) as u64);
+    let [w, h] = pack.size.map(u64::from);
+    order + 2 * (corners + holds) + w * h * 16 / 3
+}
+
 fn buffer(d: &Device, name: &str, contents: &[u8], usage: BufferUsages) -> Buffer {
     // A buffer's length counts in fours, and one of a town without a house still has a length.
     let mut whole = contents.to_vec();
@@ -514,6 +537,14 @@ pub fn wgsl() -> String {
         include_str!("models.wgsl"),
     ]
     .join("\n")
+}
+
+/// What was put together so far of a model that stands as one: its corners, where they grow from if they do, and its indices.
+#[derive(Default)]
+pub struct Joined {
+    pub corners: Vec<Corner>,
+    starting: Vec<Corner>,
+    indices: Vec<u16>,
 }
 
 impl Models {
@@ -755,6 +786,8 @@ impl Models {
             bytemuck::cast_slice(numbers),
         );
         let make = |contents: &[u8], usage| buffer(d, name, contents, usage);
+        // A finer copy is let go of again.
+        let goes = pack.grows_from.is_some().then(|| paint.clone());
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
         let (from, out) = self.start(d, name, &pack, &paint, &poses)?;
         let loaded = Loaded {
@@ -786,7 +819,7 @@ impl Models {
                 ],
             ),
             poses: Some(poses),
-            paint: None,
+            paint: goes,
             sheet: paint,
             from,
             out,
@@ -797,11 +830,6 @@ impl Models {
         if !name.starts_with("town-") {
             (loaded.pack.corners, loaded.pack.indices) = Default::default();
             (loaded.pack.from, loaded.pack.from_holds) = Default::default();
-        }
-        if loaded.from.is_some() {
-            for sun in [false, true] {
-                self.ensure_pipe(d, WAYS + loaded.way(), sun);
-            }
         }
         self.put(name, loaded);
         Ok(())
@@ -895,15 +923,7 @@ impl Models {
         if own.gait.as_ref().is_some_and(|g| !g.tracks.is_empty()) {
             return Err(format!("{name}: a finer track has no way to run yet"));
         }
-        // As `buffer` and `sheet` make them, the corners and what they hang on twice, for where they start.
-        let [corners, holds, order] = [
-            size_of_val(&pack.corners[..]),
-            size_of_val(&bend.holds[..]),
-            size_of_val(&pack.indices[..]),
-        ]
-        .map(|n| n.next_multiple_of(4).max(4) as u64);
-        let [w, h] = pack.size.map(u64::from);
-        Ok(order + 2 * (corners + holds) + w * h * 16 / 3)
+        Ok(weight(pack))
     }
 
     /// Take in the finer copy of a unit that `fits_close`.
@@ -972,9 +992,6 @@ impl Models {
                 ..pack
             },
         };
-        // Now, and not in the middle of a zoom or as one of them falls.
-        self.ensure_pipe(d, WAYS + loaded.way(), false);
-        self.ensure_fading(d, 2);
         self.put(name, loaded);
         Ok(())
     }
@@ -988,11 +1005,14 @@ impl Models {
 
     /// Give back the graphics memory of a finer copy. Its place among the packs stays, for when it comes again.
     pub fn let_go(&mut self, d: &Device, name: &str) {
-        let light = close_units::light(name).and_then(|own| self.find(own));
-        let group = light.map(|(_, own)| own.group.clone());
+        let light = self
+            .find(name)
+            .and_then(|(_, own)| own.pack.grows_from.as_ref());
+        let group = (light.and_then(|own| self.find(own))).map(|(_, own)| own.group.clone());
         if let Some((&k, group)) = self.names.get(name).zip(group) {
             let own = &mut self.packs[k];
             own.pack.models.clear();
+            (own.pack.corners, own.pack.indices, own.pack.from) = Default::default();
             own.group = group;
             own.out = None;
             own.free();
@@ -1071,18 +1091,77 @@ impl Models {
             levels.push(own);
         }
         let nearest: [u32; 2] = [levels[0].corners.end, levels[0].indices.end];
+        let mut joined = Joined {
+            corners,
+            starting: vec![],
+            indices,
+        };
+        self.stand(d, name, from, &joined, levels);
+        joined.corners.truncate(nearest[0] as usize);
+        joined.indices.truncate(nearest[1] as usize);
+        (joined.corners, joined.indices)
+    }
+
+    /// Put one piece of a town's Walls to those that are joined already. Its pack `from` has one copy of each.
+    pub fn join(
+        &self,
+        joined: &mut Joined,
+        from: &str,
+        walls: &Walls,
+        (model, side): (&str, usize),
+        ground: &dyn Fn([f32; 2]) -> f32,
+    ) {
+        let Some(pack) = self.find(from).map(|(_, own)| &own.pack) else {
+            return;
+        };
+        let Some(own) = pack.models.get(model).map(|m| &m.levels[0]) else {
+            return;
+        };
+        let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
+        let base = joined.corners.len() as u16;
+        let stand = |all: &[Corner]| {
+            let mut stood = walls.bend(side, &all[part(&own.corners)]);
+            reach_down(&mut stood, WALLS, ground, &|at| ground(at).max(0.));
+            stood
+        };
+        joined.corners.extend(stand(&pack.corners));
+        if !pack.from.is_empty() {
+            joined.starting.extend(stand(&pack.from));
+        }
+        let indices = &pack.indices[part(&own.indices)];
+        joined.indices.extend(indices.iter().map(|&i| i + base));
+    }
+
+    /// Let Walls that are joined stand as one model named [`TOWN`] in a pack `name`, as [`Self::build`] does.
+    pub fn stand_walls(&mut self, d: &Device, name: &str, from: &str, joined: &Joined) {
+        let own = Level {
+            corners: 0..joined.corners.len() as u32,
+            indices: 0..joined.indices.len() as u32,
+            under: 0,
+            out: true,
+        };
+        self.stand(d, name, from, joined, vec![own.clone(), own]);
+    }
+
+    fn stand(&mut self, d: &Device, name: &str, from: &str, joined: &Joined, levels: Vec<Level>) {
+        let Some((_, source)) = self.find(from) else {
+            return;
+        };
         let most = |far: &dyn Fn([f32; 3]) -> f32| {
-            corners.iter().map(|c| far(c.position)).fold(1., f32::max)
+            let all = joined.corners.iter().map(|c| far(c.position));
+            all.fold(1., f32::max)
         };
         let [radius, high] = [most(&|[x, y, _]| x.hypot(y)), most(&|[.., z]| z)];
-        let model = |levels| Model {
+        let model = Model {
             radius,
             high,
             levels,
         };
+        let vertices =
+            |all: &[Corner]| buffer(d, name, bytemuck::cast_slice(all), BufferUsages::VERTEX);
         let loaded = Loaded {
             pack: Pack {
-                models: [(TOWN.into(), model(levels))].into(),
+                models: [(TOWN.into(), model)].into(),
                 corners: vec![],
                 indices: vec![],
                 bend: None,
@@ -1090,7 +1169,7 @@ impl Models {
                 from_holds: vec![],
                 grows_from: None,
                 round: None,
-                size: pack.size,
+                size: source.pack.size,
                 manifest: Default::default(),
             },
             clips: BTreeMap::new(),
@@ -1102,25 +1181,22 @@ impl Models {
             gait: None,
             bones: 0,
             simple: false,
-            corners: buffer(
+            corners: vertices(&joined.corners),
+            order: buffer(
                 d,
                 name,
-                bytemuck::cast_slice(&corners),
-                BufferUsages::VERTEX,
+                bytemuck::cast_slice(&joined.indices),
+                BufferUsages::INDEX,
             ),
-            order: buffer(d, name, bytemuck::cast_slice(&indices), BufferUsages::INDEX),
             holds: None,
             poses: None,
             paint: None,
             sheet: source.sheet.clone(),
-            from: None,
-            out: None,
+            from: (!joined.starting.is_empty()).then(|| [Some(vertices(&joined.starting)), None]),
+            out: source.out.clone(),
             group: source.group.clone(),
         };
         self.put(name, loaded);
-        corners.truncate(nearest[0] as usize);
-        indices.truncate(nearest[1] as usize);
-        (corners, indices)
     }
 
     /// Set a town aside under another name, as it stands, before it is built anew.
@@ -1142,6 +1218,7 @@ impl Models {
             own.pack.models.clear();
             own.corners = buffer(d, name, &[], BufferUsages::VERTEX);
             own.order = buffer(d, name, &[], BufferUsages::INDEX);
+            own.from = None;
         }
     }
 
@@ -1150,18 +1227,27 @@ impl Models {
         self.names.get(name).map(|&k| (k, &self.packs[k]))
     }
 
-    /// Make one more of the pipelines for the finer copy of a unit, and say whether all are there.
-    pub fn ready_to_grow(&mut self, d: &Device, unit: &str) -> bool {
-        let Some((_, own)) = self.find(unit) else {
-            return false;
-        };
-        let way = WAYS + own.way();
-        if self.pipes[way][0].is_none() {
-            self.ensure_pipe(d, way, false);
+    /// A pack that is here, and has not been let go of.
+    pub fn here(&self, name: &str) -> Option<(usize, &Loaded)> {
+        self.find(name).filter(|(_, own)| own.here())
+    }
+
+    /// Make one more of the pipelines for the finer copies of what stands this `way`, and say whether all are there. A town casts the
+    /// shadow of its finer copy, and only a unit fades.
+    pub fn ready_to_grow(&mut self, d: &Device, way: usize) -> bool {
+        let own = WAYS + way;
+        if self.pipes[own][0].is_none() {
+            self.ensure_pipe(d, own, false);
+        } else if way == 0 {
+            self.ensure_pipe(d, own, true);
         } else {
             self.ensure_fading(d, 2);
         }
-        self.fading[2].is_some()
+        if way == 0 {
+            self.pipes[own][1].is_some()
+        } else {
+            self.fading[2].is_some()
+        }
     }
 
     /// Draw with them once, by one corner of the lighter copy that is shrunk to nothing. A graphics chip may finish a shader only when
@@ -1169,24 +1255,26 @@ impl Models {
     pub fn warm_growing(
         &self,
         pass: &mut RenderPass,
-        unit: &str,
+        name: &str,
         nobody: &Buffer,
         ground: &[BindGroup; 2],
+        sun: bool,
     ) {
-        let Some((_, own)) = self.find(unit) else {
+        let Some((_, own)) = self.find(name) else {
             return;
         };
-        let (Some(holds), Some(fading)) = (&own.holds, &self.fading[2]) else {
-            return;
-        };
+        let fading = self.fading[2].iter().flatten();
+        let fading = fading.filter(|_| own.holds.is_some() && !sun);
         pass.set_bind_group(1, &ground[0], &[]);
         pass.set_bind_group(2, &ground[1], &[]);
         pass.set_bind_group(3, &own.group, &[]);
-        let rows = [&own.corners, nobody, holds, &own.corners, holds];
+        let rows = [&own.corners, nobody].into_iter().chain(&own.holds);
+        let rows = rows.chain([&own.corners]).chain(&own.holds);
         for (slot, row) in (0..).zip(rows) {
             pass.set_vertex_buffer(slot, row.slice(..));
         }
-        for pipe in self.pipes[WAYS + own.way()][0].iter().chain(fading) {
+        let pipes = &self.pipes[WAYS + own.way()][usize::from(sun)];
+        for pipe in pipes.iter().chain(fading) {
             pass.set_pipeline(pipe);
             pass.draw(0..3, 0..1);
         }

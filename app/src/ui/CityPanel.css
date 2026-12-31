@@ -52,6 +52,15 @@
 .production-choice .prod-effect { text-overflow: clip; font: 400 12px/1.3 var(--sans); letter-spacing: 0; color: var(--ink-2); white-space: normal; overflow: visible; overflow-wrap: break-word; }
 .production-choice .prod-upkeep { font-size: 12px; white-space: normal; }
 .production-choice .prod-go { grid-area: 1 / 3; padding-top: 5px; font: 600 13px/1.2 var(--sans); text-align: right; }
+/* The governor's question: the Forge's own row, with its Build filled as the screen's one primary action. */
+.cp-ask { scroll-margin-block: var(--cp-head-h, 0px) 10px; }
+.cp-ask .prod-list { padding-top: 6px; }
+.cp-ask .production-choice .prod { padding-right: 0; border-color: var(--ink); }
+.cp-ask .production-choice .prod-go { align-self: stretch; margin-left: 8px; padding: 6px 10px 2px; background: var(--primary-bg); color: var(--primary-ink); }
+.cp-ask .production-choice .prod-turns { align-self: stretch; margin-left: 8px; padding: 0 10px 4px; background: var(--primary-bg); color: var(--primary-sub); }
+.cp-ask .prod-go .kbd { margin-left: 4px; color: var(--primary-sub); background: transparent; border-color: var(--primary-rule); }
+.cp-ask .production-choice > .production-secondary { grid-area: 2 / 1 / 3 / -1; flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 0 8px; }
+.cp-ask .production-secondary > .cp-ask-no { min-height: 30px; margin-left: auto; padding: 3px 12px; border: 1px solid var(--frame); background: var(--field); font-size: 12px; color: var(--ink); }
 .production-choice .prod-turns { grid-area: 2 / 3; font: 600 12px/1.25 var(--sans); text-align: right; color: var(--ink); }
 
 /* The ⓘ opens the details for a click, a tap or the keyboard. With a mouse it is only the picture's corner, so the picture still builds. */
@@ -129,6 +138,14 @@
   letter-spacing: normal;
 }
 
+/* What corruption costs an Indian city far from its capital (#4755): a fact, not an alarm. */
+.cp-corruption {
+  margin: 4px 0;
+  text-align: left;
+  text-wrap: balance;
+  font: 500 12px/1.35 var(--sans);
+  color: var(--ink-2);
+}
 .cp-industry-note {
   display: flex;
   align-items: center;
