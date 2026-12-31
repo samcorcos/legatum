@@ -53,7 +53,7 @@ class SummarizeMatrixTest(unittest.TestCase):
         self.assertLess(p_large_sig, 0.02)
 
     def test_plain_vs_search_both_orders_match_rotated_seat(self) -> None:
-        # Baseline is plain Hard (search_seat=None), candidate rotates seat 0 -> seat 1 -> seat 2.
+        # Baseline is plain Normal (search_seat=None), candidate rotates seat 0 -> seat 1 -> seat 2.
         factions = ["Mongols", "Athens", "Rome"]
         base = {
             1: make_game(1, None, factions, winner_seat=1, ms=[5], index=0),
@@ -166,7 +166,7 @@ class SummarizeMatrixTest(unittest.TestCase):
         self.assertIn("same 7-opponent lineup", md)
 
     def test_plain_vs_plain_rotate_factions_counts_all_seats_per_faction(self) -> None:
-        # Both arms are plain Hard with --rotate-factions: Rome shifts 0 -> 1 -> 2,
+        # Both arms are plain Normal with --rotate-factions: Rome shifts 0 -> 1 -> 2,
         # matching index % 3. Plain-vs-plain omits the single-seat headline win rate
         # (which would silently track Rome alone) and counts every seat appearance.
         rotations = [

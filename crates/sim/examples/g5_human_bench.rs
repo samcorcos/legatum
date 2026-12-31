@@ -368,6 +368,7 @@ struct PositionMeta {
     defender_gold: i32,
     player_count: usize,
     hash_mismatches: usize,
+    #[serde(rename = "non_hard_ai_seats")]
     non_normal_ai_seats: usize,
     warmup_ai_seat_turns: u32,
     warmup_ai_order_mismatches: u32,
@@ -385,7 +386,9 @@ struct ExtractedPosition {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct WarmupAudit {
+    #[serde(rename = "tapes_with_non_hard_ai")]
     tapes_with_non_normal_ai: usize,
+    #[serde(rename = "total_non_hard_ai_seats")]
     total_non_normal_ai_seats: usize,
     total_ai_seat_turns: u64,
     total_ai_order_mismatches: u64,
@@ -4105,8 +4108,11 @@ fn verify_6p_session_parity(
     split_turn: u32,
 ) -> Result<Tape, String> {
     let setup = make_6p_setup(seed, factions, false);
-    let mut session =
-        Session::new_with_normal_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_normal());
+    let mut session = Session::new_with_normal_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        SearchConfig::fast_normal(),
+    );
 
     let mut direct_state = try_new_game(&setup)?;
     let mut direct_brains: BTreeMap<PlayerId, SearchBrain> = direct_state
@@ -4238,8 +4244,11 @@ fn verify_6p_session_parity(
 
 fn make_synthetic_war_tape(seed: u64, factions: [Faction; 6]) -> Result<Tape, String> {
     let setup = make_6p_setup(seed, factions, true);
-    let mut session =
-        Session::new_with_normal_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_normal());
+    let mut session = Session::new_with_normal_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        SearchConfig::fast_normal(),
+    );
     let mut human_driver = build_stock_search_brain(
         &session.state,
         PlayerId(0),

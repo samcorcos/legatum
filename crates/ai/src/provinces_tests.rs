@@ -162,7 +162,8 @@ fn normal_ai_leaves_province_cities_to_their_governor() {
     let mut s = eight_cities();
     assert_eq!(s.player(ME).provinces.hand_run.len(), 5);
     assert_eq!(s.player(ME).provinces.provinces.len(), 1);
-    let mut brain = ScriptedBrain::with_difficulty(Faction::Switzerland, 3, ME, AiDifficulty::Normal);
+    let mut brain =
+        ScriptedBrain::with_difficulty(Faction::Switzerland, 3, ME, AiDifficulty::Normal);
     let mut developed = 0;
     for _ in 0..40 {
         let v = player_view(&s, ME);

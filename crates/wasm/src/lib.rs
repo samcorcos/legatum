@@ -1938,6 +1938,7 @@ impl Game {
     /// untouched. Not persisted by `save` / `from_save` (reloaded saves always run
     /// `SearchConfig::live_normal()` — even if the session was overridden to `fast_normal()` before
     /// saving — and safely refuse mismatched `adopt_planned`).
+    // The name dates from when Normal was called Hard. `tools/sim/wasm_latency_bench.mjs` calls it on older builds too.
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, BindErr> {
         js(guard(|| self.set_normal_search_spec_inner(spec)))
     }
@@ -2528,7 +2529,11 @@ mod tests {
             let game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
             advisor_view(&game.view_json(0).unwrap()).unwrap().0
         };
-        for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let view = view_at(level);
             assert_eq!(
                 handicap::in_view(&view, PlayerId(0)),
@@ -3909,7 +3914,10 @@ mod tests {
             );
             hashes.push(g.session.state.hash());
         }
-        assert_ne!(hashes[0], hashes[1], "Very Easy plays differently from Easy");
+        assert_ne!(
+            hashes[0], hashes[1],
+            "Very Easy plays differently from Easy"
+        );
         assert_ne!(hashes[2], hashes[1], "Normal plays differently from Easy");
     }
 

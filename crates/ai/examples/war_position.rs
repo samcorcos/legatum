@@ -16,8 +16,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &[legatum_core::rng::purpose::AI, u64::from(view.me.0)],
     )
     .next_u64();
-    let mut brain =
-        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Normal);
+    let mut brain = ScriptedBrain::with_difficulty(
+        view.faction_of(view.me),
+        seed,
+        view.me,
+        AiDifficulty::Normal,
+    );
     if let Some(path) = args.get(3) {
         let overrides: serde_json::Map<String, serde_json::Value> =
             serde_json::from_reader(reader(path)?)?;

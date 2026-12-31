@@ -12,29 +12,29 @@ once all factions are in use, a repeated draw is limited to the least-used facti
 `GameSetup::all_ai` seats eight distinct factions from the original nine-faction pool, rotating the omitted faction with the seed; Egypt is selected explicitly in the app or test setups so established seeded tapes do not change
 (`crates/core/src/state.rs::GameSetup::all_ai`).
 
-New app lobbies select **Athens** for your own seat, solo and hosted (2026-12-30, #4173; `crates/client/src/lobby.rs::DEFAULT_PEOPLE`); the peoples' order, which the seeded draws use, is unchanged. New app lobbies default every AI seat to **Hard**. The single game-wide AI level is stored under the release-independent `legatum.lobby.difficulty` key; Normal remains an explicit choice. The game view
+New app lobbies select **Athens** for your own seat, solo and hosted (2026-12-30, #4173; `crates/client/src/lobby.rs::DEFAULT_PEOPLE`); the peoples' order, which the seeded draws use, is unchanged. New app lobbies default every AI seat to **Normal**. The single game-wide AI level is stored under the release-independent `legatum.lobby.difficulty` key; Easy and Very Easy are explicit choices. The game view
 exposes each seat's recorded difficulty and Search (Training) flag, shown in Diplomacy and the victory race
 and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `crates/core/src/view.rs::public_view`, `app/src/ui/DiplomacyPanel.tsx`, `app/src/ui/VpTrack.tsx`,
 `app/src/ui/ScoreLedger.tsx`).
 
-**AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**
-players are offered **Very Easy, Easy and Normal** (ids `Easy`, `Normal` and `Hard` in code, saves and the simulator; this reference uses the ids; names in `app/src/lobby.ts::LEVEL_LABEL`), and all three plan only from the seat's own
-`PlayerView`. Hard is the default. **Since 2026-12-30 (#4324) every level plays the Hard AI**; Easy and Normal
+**AI levels (2026-11-21; 3-layer search stack promoted to the default level 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**
+players are offered **Very Easy, Easy and Normal** (`VeryEasy`, `Easy` and `Normal` in the Rust code; saves, tapes, online rooms and uploaded games store the old names `"Easy"`, `"Normal"` and `"Hard"`; the app maps them in `app/src/lobby.ts::LEVEL_LABEL`; this reference uses the names on screen), and all three plan only from the seat's own
+`PlayerView`. Normal is the default. **Since 2026-12-30 (#4324) every level plays the same AI**; Very Easy and Easy
 only handicap the AI empire (`crates/core/src/handicap.rs::Handicap::of` holds the numbers): a cut from
 each city's Production, Gold and Science (`economy.rs::apply_yields_item_modifiers`, not Food, interest,
-tribute or other income) and from every unit's base strength (`combat.rs::Fighter::add_handicap`; city strength and city shots are not weaker, but an Air Defence's interceptor is). Army points count the weaker strength (`army.rs::effective_strength`). Each shows in the breakdown under the level's name on screen, "Very Easy level (−N%)" or "Easy level (−N%)" (`handicap.rs::label`). Hard
+tribute or other income) and from every unit's base strength (`combat.rs::Fighter::add_handicap`; city strength and city shots are not weaker, but an Air Defence's interceptor is). Army points count the weaker strength (`army.rs::effective_strength`). Each shows in the breakdown under the level's name on screen, "Very Easy level (−N%)" or "Easy level (−N%)" (`handicap.rs::label`). Normal AI
 and human empires (a stand-in for an absent player included) have none. Barbarian units take the strength cut of the hardest AI empire in the game, eliminated ones included (#4481), shown by that level's name too; with no AI empire they take none. For human-facing live
 games (browser WASM `Session`, online `Host`), `make_brain` wraps every non-Training AI seat in `SearchBrain` with
-`SearchConfig::live_hard()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position
+`SearchConfig::live_normal()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position
 value, `crates/ai/src/search/`). Headless batch simulations (`legatum-sim`), CI tape pins, and
-training sweeps explicitly construct `SearchConfig::fast_hard()` (`experimental_full()`, `jtd=0`, `jta=false`)
-to keep batch throughput high while human-facing play uses the deeper Live Hard profile. A browser
-that remembers the retired `HardExperimental` preference opens on Hard. `PlayerSetup::experimental`
+training sweeps explicitly construct `SearchConfig::fast_normal()` (`experimental_full()`, `jtd=0`, `jta=false`)
+to keep batch throughput high while human-facing play uses the deeper Live AI profile. A browser
+that remembers the retired `HardExperimental` preference opens on Normal. `PlayerSetup::experimental`
 stays as a retired `serde(default, skip_serializing_if)` compatibility field (omitted on new setups,
-ignored by `make_brain`): historical Rules 106 tapes (plain Hard or `"experimental": true`) preserve
+ignored by `make_brain`): historical Rules 106 tapes (`"Hard"` alone or `"experimental": true`) preserve
 their `initial_hash` and replay their recorded orders bit-identically, while continuing a loaded old
-Hard save adopts the current Live Hard opponent policy for subsequent turns.
+save adopts the current Live AI opponent policy for subsequent turns.
 
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build
@@ -43,15 +43,15 @@ offers it with `?training=1` in the URL (remembered under `localStorage['legatum
 `?training=0` forgets it; `app/src/lobby.ts::trainingSwitch,offeredLevels`), and there its
 description says it uses the true positions of nearby units. With the switch off, a stored lobby
 preference of `Training` or the older `HardSearch`, and a lobby or online room whose seats carry the
-`search` flag, read as Hard and start a game without the flag (`levelOf`, `levelFields`,
+`search` flag, read as Normal and start a game without the flag (`levelOf`, `levelFields`,
 `readDifficultyPreference`, `app/src/staging.ts`). Nothing changed in the core, the save shape or
 the hashes: a save or tape recorded with Training still loads, is labelled Training in Diplomacy
 and the race, and keeps running its battle study. The online host relays the `search` flag unchanged
 (`crates/wasm/src/host/staging.rs`); it offers no picker of its own.
 
 **Training (2026-11-07):** replaced "Hard + Search" and is saved as the same `PlayerSetup::search`
-flag on a Hard AI seat (no rules change, no save-shape change). A Training seat
-plays plain Hard (`crates/wasm/src/session.rs::make_brain`), except in its battles: each turn its
+flag on a Normal AI seat (no rules change, no save-shape change). A Training seat
+plays the ordinary AI (`crates/wasm/src/session.rs::make_brain`), except in its battles: each turn its
 orders are computed at the start of the turn (`Session::pending_ai_orders`), and every battle in
 scope (an enemy city with its army within 2, its own city with an enemy army within 2, or armies
 within 2 of each other; at most 3 per seat, every own unit within 3 of the centre searched) is cut
@@ -59,10 +59,10 @@ into an arena from the **true state** (the teacher may see everything) and searc
 descent over every legal per-unit order (hold, rest or heal, every move tile in reach, every
 ranged and melee target; melee under 10% to win and moves away from the fight other than one
 retreat tile are pruned, except that a melee charge on an enemy city is never pruned: the shots may
-zero the city first, then the charge walks in, `training.rs` `SUICIDE` and `city_at`, 2026-11-08), restarted from Hard's orders and the lab's storm, focus and wait,
-scored by rollouts of up to 20 turns (Hard continues for the seat; the enemy alternates Hard and a
+zero the city first, then the charge walks in, `training.rs` `SUICIDE` and `city_at`, 2026-11-08), restarted from the AI's orders and the lab's storm, focus and wait,
+scored by rollouts of up to 20 turns (the AI continues for the seat; the enemy alternates the AI and a
 sortie policy; common dice for every candidate), `crates/ai/src/training.rs`. The searched orders
-replace Hard's only for the battle's units; nothing else changes, and the human seat is never
+replace the AI's only for the battle's units; nothing else changes, and the human seat is never
 searched live (his battle positions are logged with his orders instead). The search runs while
 the human plans (in WASM slices in the browser) and is capped at 15 s a turn
 (`localStorage['legatum.training.capMs']`); at the cap the best orders found so far are played.
@@ -71,7 +71,7 @@ line on what changed (`app/src/training.ts`, `app/src/ui/Training.tsx`). Every s
 every human battle position and each one's realised outcome become JSON log lines (schema 1, with
 the arena embedded so any line can be searched again: `legatum-sim --retrain LOG`), kept in memory
 for the session as `globalThis.legatumTrainingLog` (the latest 5,000, `app/src/training.ts`); a Training game's archive is marked `mode: training`
-(`crates/wasm/src/history.rs::Metadata`). Headless: `legatum-sim --training DIR` (every Hard seat),
+(`crates/wasm/src/history.rs::Metadata`). Headless: `legatum-sim --training DIR` (every Normal seat),
 `combat_lab --training-compare OUT`; summarise with
 `tools/sim/training-report.py`.
 

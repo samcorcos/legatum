@@ -111,7 +111,7 @@ pub struct RunOpts {
 /// lobby difficulty outside Proxy runs. Parameters change only how brains decide (pillar 6).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Tuning {
-    /// Normal seats that play the scripted Normal without the shipped search (`--legacy-hard`).
+    /// Normal seats that play the scripted Normal without the shipped search (`--legacy-normal`).
     pub legacy_normal: [bool; 8],
     pub ignore_missions: [bool; 8],
     /// Every scripted seat, or the non-opponent half when `opponent` is set.
@@ -256,7 +256,7 @@ fn resolve_game_plan(index: usize, first_seed: u64, opts: &RunOpts) -> GamePlan 
         .tuning
         .seats_with_search(policy_index, &eligible_search);
     if mirrored {
-        // Reverse difficulty alongside policies so Normal+search / legacy-hard seats stay paired
+        // Reverse difficulty alongside policies so Normal+search / legacy-normal seats stay paired
         // with their difficulty while map, factions, and start positions remain fixed.
         let n = opts.lobby.players.min(setup.players.len());
         for i in 0..n / 2 {
@@ -294,7 +294,7 @@ fn resolve_game_plan(index: usize, first_seed: u64, opts: &RunOpts) -> GamePlan 
 }
 
 /// Whether `plan` assigns `--rival-search` to `seat` (an eligible scripted seat that is
-/// neither the rotated focal `--search` seat nor opted out via `--legacy-hard`).
+/// neither the rotated focal `--search` seat nor opted out via `--legacy-normal`).
 fn seat_uses_rival_search(plan: &GamePlan, seat: usize) -> bool {
     let proxy_seat = plan.proxy.map(|(s, _)| s);
     seat_is_search_eligible(
@@ -362,7 +362,7 @@ pub fn validate_search_schedule(opts: &RunOpts, games: usize) -> Result<(), Stri
         });
         if !has_rival_seat {
             return Err(
-                "--rival-search requires at least one eligible non-focal, non-legacy scripted seat (check --brain, --legacy-hard, --strategies, and --proxy)"
+                "--rival-search requires at least one eligible non-focal, non-legacy scripted seat (check --brain, --legacy-normal, --strategies, and --proxy)"
                     .into(),
             );
         }
@@ -558,8 +558,11 @@ pub(crate) fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSet
     for (seat, (player, faction)) in setup.players.iter_mut().zip(factions).enumerate() {
         player.faction = faction;
         if let Some(offset) = opts.difficulty_rotation {
-            player.difficulty = [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal]
-                [(seat + usize::from(offset)) % 3];
+            player.difficulty = [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ][(seat + usize::from(offset)) % 3];
         }
     }
     if let Some(difficulty) = opts.tuning.difficulty {
@@ -808,7 +811,7 @@ fn play_with_brains(
                             default_normal_search,
                         )
                     }
-                    // --legacy-hard seats play the scripted Normal, without the shipped search.
+                    // --legacy-normal seats play the scripted Normal, without the shipped search.
                     (None, None)
                         if brain_kind(p.id) == BrainKind::Scripted
                             && legacy_normal[p.id.0 as usize] =>
@@ -2110,7 +2113,7 @@ mod tests {
     fn search_rotation_takes_any_level_and_rejects_schedules_with_no_scripted_seat() {
         let search = Some(legatum_ai::search::SearchConfig::parse("k=2,h=4,d=1").unwrap());
 
-        // Every level plays the Normal AI, so [Very Easy, Easy] seats can search too.
+        // Every level plays the same AI, so [Very Easy, Easy] seats can search too.
         let mut opts = standard_opts();
         opts.lobby.players = 2;
         opts.difficulty_rotation = Some(0);
@@ -2559,7 +2562,8 @@ mod tests {
             opts.difficulty_rotation = None;
             let normal = setup_for(seed, &opts);
             assert!(
-                normal.players
+                normal
+                    .players
                     .iter()
                     .all(|p| p.difficulty == AiDifficulty::Normal)
             );
@@ -2574,8 +2578,11 @@ mod tests {
                 for (seat, p) in rotated.players.iter_mut().enumerate() {
                     assert_eq!(
                         p.difficulty,
-                        [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal]
-                            [(seat + usize::from(offset)) % 3]
+                        [
+                            AiDifficulty::VeryEasy,
+                            AiDifficulty::Easy,
+                            AiDifficulty::Normal
+                        ][(seat + usize::from(offset)) % 3]
                     );
                     exposure.entry(p.faction).or_default().insert(p.difficulty);
                     p.difficulty = AiDifficulty::Normal;
@@ -2642,7 +2649,7 @@ mod tests {
         ));
         let builtin = Box::leak(Box::new(legatum_ai::AiParams::builtin()));
         // A params file never changes which AI a seat plays: the shipped Normal, or the plain
-        // scripted one with --legacy-hard.
+        // scripted one with --legacy-normal.
         for (difficulty, legacy) in [
             (AiDifficulty::VeryEasy, false),
             (AiDifficulty::Easy, false),
@@ -2966,7 +2973,11 @@ mod tests {
 
         // Guardrails: reject silent no-op --rival-search schedules (no eligible non-focal,
         // non-legacy scripted seat).
-        for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let mut rival = standard_opts();
             rival.tuning.difficulty = Some(level);
             rival.tuning.rival_search = Some(rival_cfg);
@@ -2991,7 +3002,7 @@ mod tests {
         biased_all_rival.tuning.rival_search = Some(rival_cfg);
         assert!(super::validate_search_schedule(&biased_all_rival, 2).is_err());
 
-        // Regression: 2p Normal + --search fast --search-rotation --legacy-hard 1 --rival-search live.
+        // Regression: 2p Normal + --search fast --search-rotation --legacy-normal 1 --rival-search live.
         // Game 0 seats focal=0, legacy=1 (0 rival seats), while Game 1 rotates focal=1 (taking
         // precedence over legacy_normal[1]) and gives non-legacy seat 0 `--rival-search live`.
         // Thus games=1 is rejected, whereas games=2 is accepted and runs [Some(live), Some(fast)]
@@ -3203,7 +3214,7 @@ mod tests {
         }
 
         // 2. --rival-search alone (custom == false Session path) assigns rival_cfg to every Normal
-        // seat, while --legacy-hard opts its seat out to None.
+        // seat, while --legacy-normal opts its seat out to None.
         let mut all_rival = standard_opts();
         all_rival.lobby.players = 3;
         all_rival.lobby.map_size = crate::lobby::MapSize::Small;

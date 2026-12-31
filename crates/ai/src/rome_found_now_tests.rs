@@ -747,7 +747,11 @@ fn rome_founds_with_a_veteran_on_every_difficulty() {
     let base = at_peace(rome(2).build());
     let (a, _) = sites(&base);
     let v = at_peace(veteran(rome(2), 1, a, 100).build());
-    for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+    for difficulty in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         let mut p = planner(&v, 7);
         p.difficulty = difficulty;
         p.plan_settlers();

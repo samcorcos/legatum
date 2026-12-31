@@ -16,7 +16,7 @@ pub use encoder::{
     encode_observation,
 };
 pub use env::{
-    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_NORMAL_FULL, SEAT_MODE_NORMAL_SCRIPTED, SEAT_MODE_NEURAL,
+    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_NEURAL, SEAT_MODE_NORMAL_FULL, SEAT_MODE_NORMAL_SCRIPTED,
     VectorEnv, six_player_setup,
 };
 

@@ -142,7 +142,11 @@ pub(crate) fn enough_to_retire(
 /// Veterans to retire this turn (weakest first, never emptying a threatened city before 95%
 /// unless Normal Sparta's retirement finishes a mission that reaches the victory target). Units in
 /// `protected_units` are never retired.
-fn retire_units(view: &PlayerView, normal: bool, protected_units: &BTreeSet<UnitId>) -> Vec<UnitId> {
+fn retire_units(
+    view: &PlayerView,
+    normal: bool,
+    protected_units: &BTreeSet<UnitId>,
+) -> Vec<UnitId> {
     let Some(r) = &view.actions.retire else {
         return Vec::new();
     };
@@ -330,7 +334,7 @@ pub fn with_goal_actions(
 }
 
 /// Like `with_goal_actions`, applying Normal-only goal guardrails (such as Normal Egypt's Royal
-/// Tomb readiness checks) when `hard` is true while leaving Very Easy/Easy unchanged, and skipping
+/// Tomb readiness checks) when `normal` is true while leaving Very Easy/Easy unchanged, and skipping
 /// any unit in `protected_units` (e.g. Sparta's `RetireVeteran`).
 pub fn with_goal_actions_for_difficulty(
     view: &PlayerView,

@@ -99,7 +99,11 @@ fn run(archive: &[u8], difficulty: AiDifficulty) -> usize {
 fn traced_run_emits_the_same_orders_and_leaves_the_same_memory_as_an_untraced_run() {
     // Very Easy and Easy lapse orders, so the finish stage has rejections to account for.
     let mut changes = 0;
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Easy, AiDifficulty::VeryEasy] {
+    for difficulty in [
+        AiDifficulty::Normal,
+        AiDifficulty::Easy,
+        AiDifficulty::VeryEasy,
+    ] {
         changes += run(include_bytes!("fixtures/campaign-t86.json.gz"), difficulty);
         changes += run(include_bytes!("fixtures/defense-t121.json.gz"), difficulty);
     }

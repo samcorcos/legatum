@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cut an AI measurement position from a save and measure Hard from that start.
+# Cut an AI measurement position from a save and measure Normal from that start.
 #   tools/scenarios/cut.sh SAVE --inspect [--from A] [--to B]
 #   tools/scenarios/cut.sh --state STATE.json --seat K --id ID --title TEXT --objective SPEC --turns N
 #   tools/scenarios/cut.sh SAVE --turn N --seat K --id ID --title TEXT --objective SPEC --turns N
@@ -76,7 +76,7 @@ f = json.load(open(sys.argv[1]))
 b = f.get("baseline")
 print(f"cut.sh: {f['id']} r{f['revision']} written; {f['faction']} seat {f['seat']}; objective: {f['objective']['summary']}")
 if b:
-    print(f"cut.sh: Hard AI over {b['runs']} runs: median score {b['median']}, met {b.get('win_percent')}%, median turns {b.get('median_turns')}")
+    print(f"cut.sh: Normal AI over {b['runs']} runs: median score {b['median']}, met {b.get('win_percent')}%, median turns {b.get('median_turns')}")
 else:
     print("cut.sh: no baseline recorded (--no-baseline or the run failed)")
 print("cut.sh: commit scenarios/lab/ and docs/sim-results/scenarios/.")

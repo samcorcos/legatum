@@ -138,18 +138,18 @@ export function writeTrainingLog(lines: string[]): void {
   if (unwrittenLog.length > 5000) unwrittenLog.splice(0, unwrittenLog.length - 5000);
 }
 
-/** The hard watchdog: this long past the cap, the turn goes ahead on Hard's orders regardless. */
+/** The hard watchdog: this long past the cap, the turn goes ahead on the ordinary AI's orders regardless. */
 export const TRAINING_WATCHDOG_MS = 2000;
 
 /**
  * One turn's search. `onProgress` fires as it advances; `finish()` resolves once the searched
  * orders are in the engine, or once the search failed or ran past the cap plus the watchdog,
- * when the training seats play Hard's orders (the engine's pending orders). It never waits
+ * when the training seats play the ordinary AI's orders (the engine's pending orders). It never waits
  * forever (playtest 8.9.27, T44: a failed search start left End Turn waiting).
  */
 export class TrainingDriver {
   private cancelled = false;
-  /** The search is over: its orders are in (`applied`) or it fell back to Hard (`null`). */
+  /** The search is over: its orders are in (`applied`) or it fell back to the ordinary AI (`null`). */
   private settled = false;
   private applied: TrainingFinish | null = null;
   private wakers: (() => void)[] = [];
@@ -217,17 +217,17 @@ export class TrainingDriver {
     this.wake();
   }
 
-  /** Play Hard's orders this turn, with a warning in the console and the training log. */
+  /** Play the ordinary AI's orders this turn, with a warning in the console and the training log. */
   private fallBack(reason: string, error?: unknown) {
     if (this.cancelled || this.settled) return;
-    console.warn(`legatum: training search ${reason}; the AI plays Hard this turn`, error ?? '');
+    console.warn(`legatum: training search ${reason}; the AI plays without it this turn`, error ?? '');
     try {
       writeTrainingLog([JSON.stringify({ type: 'fallback', turn: this.progress0.turn, reason })]);
     } catch { /* The log is best effort; the turn must go ahead. */ }
     this.complete(null);
   }
 
-  /** At the cap plus `TRAINING_WATCHDOG_MS`, settle on Hard's orders whatever the search is doing. */
+  /** At the cap plus `TRAINING_WATCHDOG_MS`, settle on the ordinary AI's orders whatever the search is doing. */
   private armWatchdog() {
     const check = () => {
       this.watchdogTimer = null;

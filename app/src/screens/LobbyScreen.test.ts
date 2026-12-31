@@ -314,7 +314,7 @@ it.each([
     await act(async () => vi.advanceTimersByTimeAsync(250));
     await act(async () => settingsResponse.resolve());
     // Standard suits 5-8 empires and the room has 3, so it is raised to Standard's default of 6.
-    // New seats inherit the restored Hard level.
+    // New seats inherit the restored Normal level (stored 'Hard').
     const seats: StagingConfig['seats'] = [...saved.seats,
       { kind: 'ai', name: 'AI 5', faction: 'Random', team: 0, difficulty: 'Hard' },
       { kind: 'ai', name: 'AI 6', faction: 'Random', team: 1, difficulty: 'Hard' },

@@ -5,7 +5,7 @@ use crate::knobs::Knobs;
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::{AiDifficulty, Order, PlayerView, UnitId};
 
-/// Chance (percent) that an Very Easy AI lets any one planned order lapse this turn.
+/// Chance (percent) that a Very Easy AI lets any one planned order lapse this turn.
 pub const EASY_LAPSE_PERCENT: u32 = 20;
 
 /// Jitter stream for lapses, distinct from the planner's streams.
@@ -128,7 +128,13 @@ mod tests {
             techs: vec![legatum_core::TechId::Irrigation],
         };
         for seed in 0..200 {
-            let kept = lapse(vec![queue.clone()], AiDifficulty::VeryEasy, seed, &view, &[]);
+            let kept = lapse(
+                vec![queue.clone()],
+                AiDifficulty::VeryEasy,
+                seed,
+                &view,
+                &[],
+            );
             assert_eq!(kept, vec![queue.clone()], "seed {seed}");
         }
     }

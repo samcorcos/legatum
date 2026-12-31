@@ -77,8 +77,8 @@ def find_library(explicit_path: Optional[str] = None) -> Path:
 
 
 SEAT_MODE_NEURAL = 0
-SEAT_MODE_HARD_SCRIPTED = 1
-SEAT_MODE_HARD_FULL = 2
+SEAT_MODE_NORMAL_SCRIPTED = 1
+SEAT_MODE_NORMAL_FULL = 2
 
 RESEARCH_ACTIONS = 51
 MAX_CITIES = 16
@@ -332,7 +332,7 @@ class LegatumVecEnv:
         self._lib.legatum_vec_reset(self._ptr, seed)
 
     def set_seat_modes(self, modes: Any) -> None:
-        """Set per-seat controller modes (`[num_envs, 6]` uint8: 0=neural, 1=hard_scripted, 2=hard_full)."""
+        """Set per-seat controller modes (`[num_envs, 6]` uint8: 0=neural, 1=normal_scripted, 2=normal_full)."""
         self._ensure_open()
         if not self._has_v2_ext:
             raise RuntimeError("Loaded liblegatum_rl does not support legatum_vec_set_seat_modes")

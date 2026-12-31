@@ -1,7 +1,7 @@
 //! Real terrain, fog and observations from the campaign loop; see fixtures/campaign-t86.md.
 mod common;
 
-use common::{assert_valid, load_gz, easy_brain, roundtrip, skip_all_units};
+use common::{assert_valid, easy_brain, load_gz, roundtrip, skip_all_units};
 use legatum_ai::Brain;
 use legatum_core::*;
 

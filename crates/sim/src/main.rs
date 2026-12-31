@@ -117,7 +117,7 @@ struct Cli {
     rule_off: Vec<legatum_core::experiments::FactionRule>,
     /// Normal seats that play the scripted Normal without the shipped search: `all` or seat numbers
     /// (comma list).
-    #[arg(long, value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    #[arg(long, alias = "legacy-hard", value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     legacy_normal: Vec<String>,
     /// Hide mission opportunities from these seats (comma-separated, zero-based or all).
     #[arg(long, value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
@@ -166,7 +166,7 @@ struct Cli {
     #[arg(long)]
     barbarians: Option<bool>,
     /// Difficulty of the scripted AI opponents in a Proxy benchmark, or of every seat otherwise.
-    #[arg(long, default_value = "hard", conflicts_with = "difficulty_rotation", value_parser = parse_difficulty)]
+    #[arg(long, default_value = "normal", conflicts_with = "difficulty_rotation", value_parser = parse_difficulty)]
     difficulty: legatum_core::AiDifficulty,
     /// Normal+Search: scripted AI seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
     /// (any subset; `omniscient` adds the diagnostic upper bound that reads the true state).
@@ -222,7 +222,7 @@ struct Cli {
     duel_opponent: Option<runner::DuelOpponent>,
     /// Tuned AI decision parameters (JSON, see docs/ai-evolution.md) for scripted seats.
     /// Knobs only: the file cannot express rules, yields, costs or vision (pillar 6).
-    /// Normal seats still play the shipped Normal, search included, except under --legacy-hard.
+    /// Normal seats still play the shipped Normal, search included, except under --legacy-normal.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     ai_params: Option<PathBuf>,
     /// Parameters for half the seats (seat s of game i when s + i is odd); the rest use
@@ -311,12 +311,14 @@ fn parse_proxy_version(value: &str) -> Result<u32, String> {
     }
 }
 
+/// The AI levels by their names on screen. `hard` is the old name of `normal`, kept because
+/// benchmark workflows and recorded commands say it.
 fn parse_difficulty(value: &str) -> Result<legatum_core::AiDifficulty, String> {
     match value {
-        "easy" => Ok(legatum_core::AiDifficulty::VeryEasy),
-        "normal" => Ok(legatum_core::AiDifficulty::Easy),
-        "hard" => Ok(legatum_core::AiDifficulty::Normal),
-        _ => Err("difficulty must be easy, normal, or hard".into()),
+        "very-easy" => Ok(legatum_core::AiDifficulty::VeryEasy),
+        "easy" => Ok(legatum_core::AiDifficulty::Easy),
+        "normal" | "hard" => Ok(legatum_core::AiDifficulty::Normal),
+        _ => Err("difficulty must be very-easy, easy or normal".into()),
     }
 }
 
@@ -1339,13 +1341,13 @@ mod tests {
         assert_eq!(retrain(&src, Some(&src), 16, false), ExitCode::FAILURE);
         assert_eq!(fs::read(&src).unwrap(), payload);
 
-        // Normal-link and symlink aliasing (hard-link identity uses Unix `(dev, ino)` in
+        // Hard-link and symlink aliasing (hard-link identity uses Unix `(dev, ino)` in
         // `paths_refer_to_same_file`).
         #[cfg(unix)]
         {
-            let normal = dir.join("battle-hard.jsonl");
-            fs::hard_link(&src, &normal).unwrap();
-            assert_eq!(retrain(&src, Some(&normal), 16, false), ExitCode::FAILURE);
+            let hard = dir.join("battle-hard.jsonl");
+            fs::hard_link(&src, &hard).unwrap();
+            assert_eq!(retrain(&src, Some(&hard), 16, false), ExitCode::FAILURE);
             assert_eq!(fs::read(&src).unwrap(), payload);
 
             let sym = dir.join("battle-sym.jsonl");
@@ -1417,7 +1419,7 @@ mod tests {
         }
         for args in [
             vec!["sim", "--players", "2", "--factions", "India"],
-            vec!["sim", "--players", "2", "--legacy-hard", "3"],
+            vec!["sim", "--players", "2", "--legacy-normal", "3"],
             vec!["sim", "--players", "2", "--proxy", "0"],
             vec!["sim", "--mirror", "--brain", "mixed"],
         ] {
@@ -1480,7 +1482,7 @@ mod tests {
                 &seat.to_string(),
                 "--rotate-proxy",
                 "--difficulty",
-                "hard",
+                "normal",
             ])
             .unwrap();
             let lobby = lobby_options(&cli).unwrap();
@@ -1664,6 +1666,20 @@ mod tests {
     }
 
     #[test]
+    fn cli_levels_use_the_names_on_screen_and_hard_still_means_normal() {
+        use legatum_core::AiDifficulty::{Easy, Normal, VeryEasy};
+        for (name, level) in [
+            ("very-easy", VeryEasy),
+            ("easy", Easy),
+            ("normal", Normal),
+            ("hard", Normal),
+        ] {
+            assert_eq!(parse_difficulty(name), Ok(level));
+        }
+        assert!(Cli::try_parse_from(["legatum-sim", "--legacy-hard", "all"]).is_ok());
+    }
+
+    #[test]
     fn cli_difficulty_rotation_is_a_three_way_offset() {
         for offset in 0..3 {
             let cli =
@@ -1775,7 +1791,7 @@ mod tests {
             "--opponent-params",
             good.to_str().unwrap(),
             "--difficulty",
-            "hard",
+            "normal",
         ])
         .unwrap();
         assert!(cli.ai_params.is_some() && cli.opponent_params.is_some());
@@ -1796,7 +1812,7 @@ mod tests {
             "7",
             "--rotate-proxy",
             "--difficulty",
-            "hard",
+            "normal",
         ])
         .unwrap();
         assert_eq!(cli.proxy, Some(7));

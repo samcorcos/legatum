@@ -435,8 +435,9 @@ fn sortie_orders(view: &PlayerView) -> Vec<Order> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stance {
-    /// Normal's own orders.
+    /// Normal's own orders. Saved as "hard", the level's old name.
     #[default]
+    #[serde(rename = "hard")]
     Normal,
     /// Every unit hits the city: shooters shoot it, melee charges it.
     Storm,
@@ -454,7 +455,9 @@ impl Stance {
     fn options(kind: BattleKind) -> &'static [Stance] {
         match kind {
             BattleKind::Attack => &[Stance::Normal, Stance::Storm, Stance::Siege, Stance::Focus],
-            BattleKind::Defend | BattleKind::Field => &[Stance::Normal, Stance::Focus, Stance::Hold],
+            BattleKind::Defend | BattleKind::Field => {
+                &[Stance::Normal, Stance::Focus, Stance::Hold]
+            }
         }
     }
 }
@@ -1966,6 +1969,7 @@ pub struct OptionScore {
 /// Scores of one plan against each defender policy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByDefender {
+    #[serde(rename = "hard")]
     pub normal: i64,
     pub sortie: i64,
 }
@@ -2051,15 +2055,19 @@ pub struct TrainingRecord {
     pub city_hp: Option<i32>,
     pub walls: bool,
     pub units: Vec<UnitRecord>,
+    #[serde(rename = "hard_orders")]
     pub normal_orders: Vec<Order>,
     pub searched_orders: Vec<Order>,
+    #[serde(rename = "hard_score")]
     pub normal_score: i64,
     pub searched_score: i64,
     /// Searched minus Normal on the same dice, and the half-width of its 95% interval.
     pub gain: i64,
     pub gain_ci: i64,
+    #[serde(rename = "hard_parts")]
     pub normal_parts: Parts,
     pub searched_parts: Parts,
+    #[serde(rename = "hard_by_defender")]
     pub normal_by_defender: ByDefender,
     pub searched_by_defender: ByDefender,
     /// Mean turns the searched plan's rollouts played before the battle was decided.
@@ -2468,7 +2476,11 @@ impl TrainingRun {
                     .collect(),
                 normal_orders: s.orders(normal, false),
                 searched_orders: searched,
-                normal_score: if s.normal.is_empty() { 0 } else { mean(&s.normal) },
+                normal_score: if s.normal.is_empty() {
+                    0
+                } else {
+                    mean(&s.normal)
+                },
                 searched_score: if s.current.is_empty() {
                     0
                 } else {
@@ -3345,6 +3357,10 @@ mod tests {
         assert!(!d.hidden_dependent, "the seat sees the whole siege");
         let line = LogLine::Decision(Box::new(d.clone())).json();
         assert!(line.starts_with("{\"type\":\"decision\""));
+        // tools/sim/training-report.py and older logs use the level's old name.
+        for key in ["orders", "score", "parts", "by_defender"] {
+            assert!(line.contains(&format!("\"hard_{key}\":")), "{key}");
+        }
         let mut tracker = OutcomeTracker::default();
         tracker.open(&r.records);
         assert!(tracker.close(&s).is_empty(), "still being fought");
@@ -3509,7 +3525,7 @@ mod tests {
         if let Some(c) = &r.confirm {
             assert_eq!(c.rollouts, 6);
             assert_eq!(c.candidates[0].stance, Stance::Normal);
-            assert!(c.candidates[0].orders.is_empty(), "Hard's own orders");
+            assert!(c.candidates[0].orders.is_empty(), "Normal's own orders");
             assert!(c.candidates.len() >= 2 && c.candidates.len() <= 3);
             let played = &c.candidates[c.played];
             assert_eq!(played.stance, r.stance);

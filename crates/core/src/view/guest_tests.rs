@@ -915,11 +915,15 @@ fn only_the_celts_are_sent_an_unmet_empires_last_city() {
 /// An easier AI's units are weaker, which their cards show. A unit that loses nothing must not tell the level.
 #[test]
 fn a_unit_tells_an_unmet_empires_level_only_where_its_strength_does() {
-    use crate::AiDifficulty::{VeryEasy, Normal, Easy};
+    use crate::AiDifficulty::{Easy, Normal, VeryEasy};
     use crate::UnitKind::{Scout, Settler, Spearman};
     let told = |level, kind| sent(&one_unit(level, kind), &[]);
     let real = |level| player_view(&one_unit(level, Settler), ME);
-    assert_ne!(real(VeryEasy).units, real(Normal).units, "the leak it guards");
+    assert_ne!(
+        real(VeryEasy).units,
+        real(Normal).units,
+        "the leak it guards"
+    );
     assert_eq!(told(VeryEasy, Settler), told(Normal, Settler));
     assert_eq!(told(Easy, Scout), told(Normal, Scout));
     assert_ne!(told(VeryEasy, Spearman).units, told(Normal, Spearman).units);
@@ -1043,7 +1047,7 @@ fn the_fall_of_constantinople_does_not_say_which_unmet_empires_it_was() {
 /// Barbarians take the handicap of the hardest AI empire, met or not.
 #[test]
 fn a_barbarian_tells_a_guest_the_ai_level_only_where_its_strength_does() {
-    use crate::AiDifficulty::{VeryEasy, Easy};
+    use crate::AiDifficulty::{Easy, VeryEasy};
     use crate::UnitKind;
     let handicap = |level, kind| barbarian_handicap(&sent(&one_barbarian(level, kind), &[]));
     assert_eq!(handicap(VeryEasy, UnitKind::Settler), 0);

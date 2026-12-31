@@ -15,7 +15,11 @@ const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
 const C: PlayerId = PlayerId(2);
 const D: PlayerId = PlayerId(3);
-const LEVELS: [AiDifficulty; 3] = [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal];
+const LEVELS: [AiDifficulty; 3] = [
+    AiDifficulty::VeryEasy,
+    AiDifficulty::Easy,
+    AiDifficulty::Normal,
+];
 
 /// A (strong) is at War with B, whose capital and three cities stand beside it; C is B's other neighbor.
 struct World {
@@ -189,7 +193,11 @@ fn a_neighbor_pledges_against_a_conqueror_at_every_level() {
         .clone()
         .expect("a pact against A");
     assert_eq!(pact.target, TeamId(0));
-    for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+    for level in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         assert!(
             brain(&s, C, level)
                 .orders(&player_view(&s, C))
@@ -218,7 +226,11 @@ fn nobody_signs_its_last_city_away() {
     };
     let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
     let id = s.diplomacy.as_ref().unwrap().proposals[0].id;
-    for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+    for level in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         let signed = brain(&s, B, level)
             .orders(&player_view(&s, B))
             .iter()
@@ -236,7 +248,11 @@ fn a_peace_that_asks_for_food_is_priced_as_any_deal() {
     let (s, mut offer) = limited_wars::draft_offer(&s, A, TeamId(1), &[], None).unwrap();
     let normal =
         |offer: &_| brain(&s, B, AiDifficulty::Normal).would_settle(&player_view(&s, B), offer);
-    assert_eq!(normal(&offer), Some(true), "a tired side signs a plain Peace");
+    assert_eq!(
+        normal(&offer),
+        Some(true),
+        "a tired side signs a plain Peace"
+    );
     offer.food_per_turn = -4;
     assert_eq!(normal(&offer), None, "the ordinary deal scoring answers it");
 }
@@ -285,7 +301,12 @@ fn volunteers(s: &GameState, city: CityId) -> bool {
         .push(Conquest::plain(team, turn, points));
     d.limited.tolls[0].since = 1;
     let (s, _) = resolve_turn(&s, &Default::default());
-    [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal].map(|level| {
+    [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ]
+    .map(|level| {
         brain(&s, A, level)
             .orders(&player_view(&s, A))
             .iter()
@@ -343,7 +364,11 @@ fn a_tired_side_signs_any_peace_that_asks_nothing_and_the_quote_says_so() {
         s.player_mut(B).gold = 150;
         s.diplomacy.as_mut().unwrap().limited.tolls[0].since = since;
         let (s, _) = resolve_turn(&s, &Default::default());
-        for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let quote = brain(&s, A, level).suggest_deal_gold(
                 &player_view(&s, A),
                 TeamId(1),
@@ -432,7 +457,11 @@ fn an_ai_does_not_sign_away_a_teammates_last_city() {
         let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
         assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 1);
         assert_eq!(quote, Some(false), "allied {allied}");
-        for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let orders = [B, C].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
             let (s, _) = resolve_turn(&s, &orders.into());
             assert!(s.player(B).alive, "{level:?}, allied {allied}");

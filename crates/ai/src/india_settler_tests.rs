@@ -22,8 +22,12 @@ fn seat(f: Fixture) -> (PlayerView, ScriptedBrain, serde_json::Value) {
     let view: PlayerView = load(f.0);
     let recorded: serde_json::Value = load(f.2);
     let seed = recorded["seed"].as_u64().unwrap();
-    let mut brain =
-        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Normal);
+    let mut brain = ScriptedBrain::with_difficulty(
+        view.faction_of(view.me),
+        seed,
+        view.me,
+        AiDifficulty::Normal,
+    );
     let memory: Option<crate::OpponentMemory> = load(f.1);
     brain.restore_opponent_memory(memory.unwrap());
     brain.decisions.snipe_read = 90;
