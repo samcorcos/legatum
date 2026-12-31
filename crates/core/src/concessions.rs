@@ -857,9 +857,11 @@ pub(crate) fn payment_views(
             let mut cities = Vec::new();
             let mut elsewhere: BTreeMap<Resource, i32> = BTreeMap::new();
             let mut output = known_output(state, payer, recipient);
-            for known in output.values_mut() {
+            // A city left with nothing to name is dropped: an empty row would tell of a hidden deposit.
+            output.retain(|_, known| {
                 known.retain(|&r, _| revealed(r));
-            }
+                !known.is_empty()
+            });
             for c in state.cities.values().filter(|c| !c.owner.is_barbarian()) {
                 if on_table.contains(&c.id) {
                     cities.extend(output.remove(&c.id).map(|known| (c.id, known)));
