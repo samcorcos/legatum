@@ -105,7 +105,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`the pac
     await pledge(unmetLeader);
     await expect(line).toContainText(unmetLeader ? "You haven't met the leader. Its army strength is unknown." : "at least 820\u00a0of\u00a08,888. You haven't met every member.");
     await line.locator('.rv-coalition-tip').hover();
-    await expect(tip).toContainText(`so you can't tell how close they are to declaring War.`);
+    await expect(tip).toContainText(unmetLeader ? "You haven't met the leader, so its army strength is unknown." : "Only army points from members you've met are shown.");
     await expect(tip).not.toContainText(unmetLeader ? /8,888|Total|tiles/ : /7,776|3,888|4,708|Total/);
     const box = (await tip.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);

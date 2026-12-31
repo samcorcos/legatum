@@ -19,11 +19,11 @@ it('the coalition tooltip gives a total only when you know every army in it (#46
   expect(text(all, pact)).toMatch(/Total 8,297 .*Needed to declare War together: 8,888 army points/);
 
   const member = text(knowing(me, 1), pact);
-  expect(member).toMatch(/An unknown empire: army strength unknown Needed .* You haven't met every member, so you can't tell/);
+  expect(member).toMatch(/An unknown empire: army strength unknown Needed .* Only army points from members you've met are shown\./);
   expect(member).toContain('8,888');
   expect(member).not.toMatch(/Total|7,777|8,297/);
 
   const leader = text(knowing(me, 2), pact);
-  expect(leader).toContain("You haven't met the leader, so you can't tell how close they are to declaring War.");
+  expect(leader).toContain("You haven't met the leader, so its army strength is unknown.");
   expect(leader).not.toMatch(/Total|8,888|Needed|tiles/);
 }, 30_000);

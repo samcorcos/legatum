@@ -167,9 +167,9 @@ export function pactUnknownArmies(view: PlayerView, pact: PactView): string | nu
     + (pact.members.length < 2 ? pactTwoNote(pact) : '');
 }
 
-/** Under a breakdown with an unmet empire in it: what can't be told, in place of a total. */
-export const PACT_UNKNOWN_MEMBER = "You haven't met every member, so you can't tell how close they are to declaring War.";
-export const PACT_UNKNOWN_LEADER = "You haven't met the leader, so you can't tell how close they are to declaring War.";
+/** Under a breakdown with an unmet empire in it: what is missing, in place of a total. Not how close a War is: a victory hold can start it whatever the armies. */
+export const PACT_UNKNOWN_MEMBER = "Only army points from members you've met are shown.";
+export const PACT_UNKNOWN_LEADER = "You haven't met the leader, so its army strength is unknown.";
 
 /**
  * The pact figure's breakdown (pillar 5): one row per member, "The Celts: 600 army points, 12 tiles away" with the points it
