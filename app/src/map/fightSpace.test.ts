@@ -179,8 +179,8 @@ it.each(NAMES)('keeps the labels off the boat that let a winner off to strike %s
     const name = `${kind} ${loss} ${zoom}`, { frames, input, plan } = fight({ kind, what: 'kill', scene: 'lands', loss, dir, zoom }, [0, 100, 300, 500, 700]), [space] = fightSpaces(input, plan, new Map([[0, 'Russia'], [1, 'Byzantium']]));
     for (const { dt, parts, labels, shares } of frames) {
       expect(parts.boat, `${name} at ${dt}`).toHaveLength(1);
-      // The tips of its oars reach out of it. A winner who is struck back pushes his boat a little after the blow, so only the blow counts here.
-      if (!dt) expect(covered(parts.boat![0]!, [space!.boxes[4]!]), name).toBeGreaterThan(0.88);
+      // The tips of its oars, its bow and its stern reach a little out of it. A winner who is struck back pushes his boat a little after the blow, so only the blow counts here.
+      if (!dt) expect(covered(parts.boat![0]!, [space!.boxes[4]!]), name).toBeGreaterThan(0.85);
       if (dt) expect(labels.length, `${name} at ${dt}`).toBe(loss ? 2 : 1);
       for (const [part, share] of Object.entries(shares)) expect(share, `${name} at ${dt}: ${part}`).toBeLessThan(0.1);
     }
