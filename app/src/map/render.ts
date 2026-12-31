@@ -721,7 +721,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const repair = moments?.plan.walls.find((x) => x.city === c.id && x.toHp > x.fromHp);
     const refill = moments ? repairedWallsHp(moments.plan, c.id, moments.t) : undefined;
     // Production follows combat; a long combat tail must not hide the later repair payoff.
-    if (repair && moments!.t >= repair.t) return refill!;
+    if (repair && moments!.t >= Math.min(repair.t, moments!.plan.shown)) return refill!;
     return (fxNow ? hpAt(fxNow.plan, `w${c.id}`, fxNow.t) : undefined) ?? refill ?? c.walls_hp ?? 0;
   };
   const cityHp = (c: CityView) => (fxNow ? hpAt(fxNow.plan, `c${c.id}`, fxNow.t) : undefined) ?? c.hp;
