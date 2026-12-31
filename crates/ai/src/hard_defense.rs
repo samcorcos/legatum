@@ -1647,15 +1647,17 @@ impl Planner<'_> {
         }
     }
 
-    /// A unit that can take a Settler on `tile` this turn. Barbarian Scouts only wander.
-    fn settler_at_risk(&self, tile: legatum_core::Hex) -> bool {
-        self.settler_captors(tile)
-            .any(|u| !(u.owner.is_barbarian() && u.kind == UnitKind::Scout))
+    /// Units beside a Settler on `tile` that can step onto it this turn. That takes a lone
+    /// Settler whatever move it was ordered; from further off it usually leaves first.
+    /// Barbarian Scouts only wander.
+    fn settler_pinners(&self, tile: legatum_core::Hex) -> impl Iterator<Item = &UnitView> {
+        self.settler_captors(tile).filter(move |u| {
+            u.pos.distance(tile) == 1 && !(u.owner.is_barbarian() && u.kind == UnitKind::Scout)
+        })
     }
 
-    /// An enemy that steps onto a lone Settler takes it whatever move it was ordered, so the
-    /// Settler holds and an escort that reaches it steps onto its tile. One escort holds a
-    /// tile against one attacker, not two (`troops_in_reach`).
+    /// Beside an enemy at war the Settler holds, and an escort that reaches it steps onto its
+    /// tile. One escort holds a tile against one attacker, not two (`troops_in_reach`).
     fn cover_settler(
         &mut self,
         s: &UnitView,
@@ -1663,13 +1665,9 @@ impl Planner<'_> {
         held_home: Option<&UnitView>,
     ) -> bool {
         let v = self.view();
-        let at_war = self.settler_captors(s.pos).any(|u| {
-            if u.owner.is_barbarian() {
-                u.kind != UnitKind::Scout
-            } else {
-                v.at_war(v.me, u.owner)
-            }
-        });
+        let at_war = self
+            .settler_pinners(s.pos)
+            .any(|u| u.owner.is_barbarian() || v.at_war(v.me, u.owner));
         if !at_war
             || self.troops_in_reach(s.pos) >= 2
             || self.ctx.own_cities.iter().any(|c| c.pos == s.pos)
@@ -1698,7 +1696,7 @@ impl Planner<'_> {
         true
     }
 
-    /// A Settler that can be taken where it stands, with no escort that reaches it this turn,
+    /// A Settler beside a unit that can take it, with no escort that reaches it this turn,
     /// meets one on a tile both reach this turn, the nearest such tile to its destination.
     fn meet_escort(
         &mut self,
@@ -1713,7 +1711,7 @@ impl Planner<'_> {
         let arrival = self.planned_arrival(s).unwrap_or(s.pos);
         if self.ctx.own_cities.iter().any(|c| c.pos == arrival)
             || !self.snipe_exposed(arrival)
-            || !self.settler_at_risk(s.pos)
+            || self.settler_pinners(s.pos).next().is_none()
         {
             return false;
         }
@@ -1981,7 +1979,8 @@ impl Planner<'_> {
                     && !reaches
                     && (fog >= self.decisions.settler_risk_escort || self.snipe_exposed(arrival))
                     && !self.ctx.own_cities.iter().any(|c| c.pos == arrival)
-                    && (!self.settler_capturable_this_turn(s.pos) || self.settler_at_risk(s.pos))
+                    && (!self.settler_capturable_this_turn(s.pos)
+                        || self.settler_pinners(s.pos).next().is_some())
                     && let Some(order) = self.orders.iter_mut().find(|o| {
                         matches!(o, Order::MoveUnit { unit, .. } | Order::MoveUnitPath { unit, .. }
                             if *unit == s.id)
