@@ -85,19 +85,20 @@ export async function expectSidebarReachable(page: Page) {
     // Reset after hover so Playwright's scroll-into-view during hover cannot satisfy the wheel check.
     await scroll.evaluate(el => { el.scrollTop = 0; });
     await page.mouse.wheel(0, 2000);
-    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-    // Drag the native desktop scrollbar thumb to verify .sidebar-scroll receives pointer input.
-    await scroll.evaluate(el => { el.scrollTop = 0; });
+    await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+    // Drag the native desktop scrollbar thumb back up to verify .sidebar-scroll receives pointer input. It starts where
+    // the wheel left it: after a reset from code, a press within a frame still finds the thumb in its old place (#4701).
+    const bottom = await scroll.evaluate(el => el.scrollTop);
     const box = await scroll.boundingBox();
     const barWidth = await scroll.evaluate(el => (el as HTMLElement).offsetWidth - el.clientWidth);
     if (box && barWidth >= 4) {
       const thumbX = box.x + box.width - barWidth / 2;
-      const thumbY = box.y + Math.min(24, box.height / 4);
+      const thumbY = box.y + box.height - Math.min(24, box.height / 4);
       await page.mouse.move(thumbX, thumbY);
       await page.mouse.down();
-      await page.mouse.move(thumbX, Math.min(box.y + box.height - 8, thumbY + 75), { steps: 6 });
+      await page.mouse.move(thumbX, Math.max(box.y + 8, thumbY - 75), { steps: 6 });
       await page.mouse.up();
-      await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeLessThan(bottom);
     }
   }
   // Open map space below the left side of the wider Leader Ribbon (outside .sidebar-scroll) stays click-through.
