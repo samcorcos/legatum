@@ -138,25 +138,36 @@ describe('buying', () => {
     expect(text()).toContain('You have no Gold free to spend.');
   });
 
-  it('counts the upkeep of a unit that is bought or finished this turn, and of one disbanded', () => {
-    const before = open({ change: (s) => {
-      s.players[0]!.gold = 600;
-      for (let i = 0; i < 3; i++) spawnUnit(s, 0, 'Spearman', { q: s.cities[0]!.pos.q + 2 + i, r: s.cities[0]!.pos.r }, false);
-    } });
-    const city = before.cities.find((c) => c.owner === 0)!;
-    const unit = city.detail!.options.find((o) => o.upkeep && o.buy_cost !== null && !o.buy_blocker)!;
-    const iron: Order = { type: 'MarketBuy', kind: 'Iron', amount: 100_000, max_gold: 1_000_000 };
-    const budget = (list: Order[]) => buyForecasts(before, list)[0]!.budget;
-    const buyUnit: Order = { type: 'BuyItem', city: city.id, item: unit.item };
-    const disband: Order = { type: 'DisbandUnit', unit: before.units.find((u) => u.owner === 0 && u.disband_saves)!.id };
-    expect(budget([buyUnit, iron])).toBe(budget([iron]) - unit.buy_cost! - unit.upkeep!.rate);
-    expect(budget([disband, iron])).toBe(budget([iron]) + 1);
-    unit.turns = 1;
-    expect(budget([{ type: 'SetProduction', city: city.id, item: unit.item }, iron])).toBe(budget([iron]) - unit.upkeep!.rate);
-    // The engine then has exactly that much left to spend.
-    const { events } = report(before, { 0: [buyUnit, iron] });
-    const bought = events.find((e) => e.type === 'MarketBought')!;
-    expect(bought).toMatchObject({ filled: buyForecasts(before, [buyUnit, iron])[0]!.filled });
+  // Ten Iron cost 51 Gold: with exactly that left at the end of the turn all ten arrive, with one less only nine.
+  it.each<[string, { units: number; finishing?: boolean; buys?: boolean; disband?: number }]>([
+    ['a second unit, still free, finishing', { units: 1, finishing: true }],
+    ['a third unit finishing', { units: 2, finishing: true }],
+    ['a second unit, still free, bought', { units: 1, buys: true }],
+    ['a fourth unit bought', { units: 3, buys: true }],
+    ['two of three units disbanded', { units: 3, disband: 2 }],
+    ['one unit disbanded while another finishes', { units: 3, finishing: true, disband: 1 }],
+  ])('forecasts the upkeep the turn really charges: %s', (_, { units, finishing, buys, disband = 0 }) => {
+    const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
+    const start = (gold: number) => {
+      const view = open({ change: (s) => {
+        s.players[0]!.gold = gold;
+        const home = s.cities[0]!;
+        // The capital's Spearman is the first.
+        for (let i = 1; i < units; i++) spawnUnit(s, 0, 'Spearman', { q: home.pos.q + 1 + i, r: home.pos.r }, false);
+        if (finishing) Object.assign(home, { producing: spearman, prod: 5_000 });
+      } });
+      const list: Order[] = [{ type: 'MarketBuy', kind: 'Iron', amount: 10, max_gold: 51 }];
+      if (buys) list.push({ type: 'BuyItem', city: view.cities.find((c) => c.owner === 0)!.id, item: spearman });
+      view.units.filter((u) => u.owner === 0 && u.military).slice(-disband || Infinity).forEach((u) => list.push({ type: 'DisbandUnit', unit: u.id }));
+      expect(client.validate(0, list)).toEqual([]);
+      return { view, list, forecast: buyForecasts(view, list)[0]! };
+    };
+    const rich = 3_000, needed = rich - start(rich).forecast.budget + 51;
+    for (const [gold, filled] of [[needed, 10], [needed - 1, 9]] as const) {
+      const { view, list, forecast: f } = start(gold);
+      expect(f).toMatchObject({ budget: gold === needed ? 51 : 50, filled });
+      expect(report(view, { 0: list }).events.find((e) => e.type === 'MarketBought')).toMatchObject({ filled });
+    }
   });
 
   it('counts upkeep: an order the Gold covers now can still be cut short at the end of the turn', () => {

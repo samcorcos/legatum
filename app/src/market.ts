@@ -59,18 +59,22 @@ export interface BuyForecast {
 }
 export const isShort = (f: BuyForecast): boolean => f.filled < f.order.amount;
 
-/** What units that join or leave this turn add to its upkeep: each unit bought or finished past the free ones, less each one disbanded. */
+/** Military units an empire keeps for nothing (core `data::FREE_MILITARY_UNITS`). */
+const FREE_UNITS = 2;
+
+/** What units bought, finished or disbanded this turn add to its upkeep (core `economy::upkeep_breakdown_with_military`). */
 function newUpkeep(view: PlayerView, orders: readonly Order[]): number {
-  const joining = view.cities.flatMap((c) => {
-    if (c.owner !== view.me || !c.detail) return [];
+  const cities = view.cities.filter((c) => c.owner === view.me && c.detail);
+  const rate = cities.flatMap((c) => c.detail!.options).find((o) => o.upkeep)?.upkeep?.rate ?? 1;
+  const pays = view.units.filter((u) => u.owner === view.me && u.military && u.kind !== 'Scout');
+  const joining = cities.reduce((n, c) => {
     const option = (item: ProductionItem | null) => (item ? c.detail!.options.find((o) => sameItem(o.item, item)) : undefined);
-    const built = option(effectiveProduction(orders, c.id, c.detail.producing));
-    return [built?.turns === 1 ? built : undefined, ...orders.map((o) => (o.type === 'BuyItem' && o.city === c.id ? option(o.item) : undefined))]
-      .flatMap((o) => (o?.upkeep ? [o.upkeep] : []));
-  });
-  const saved = orders.reduce((n, o) => n + (o.type === 'DisbandUnit' ? view.units.find((u) => u.id === o.unit)?.disband_saves ?? 0 : 0), 0);
-  const first = joining[0];
-  return (first ? first.rate * Math.max(0, joining.length - first.free_slots_left) : 0) - saved;
+    const built = c.detail!.production_stall ? undefined : option(effectiveProduction(orders, c.id, c.detail!.producing));
+    return n + (built?.upkeep && built.turns === 1 ? 1 : 0) + orders.filter((o) => o.type === 'BuyItem' && o.city === c.id && option(o.item)?.upkeep).length;
+  }, 0);
+  const leaving = pays.filter((u) => orders.some((o) => o.type === 'DisbandUnit' && o.unit === u.id)).length;
+  const upkeep = (units: number) => rate * Math.max(0, units - FREE_UNITS);
+  return upkeep(pays.length + joining - leaving) - upkeep(pays.length);
 }
 
 /**
