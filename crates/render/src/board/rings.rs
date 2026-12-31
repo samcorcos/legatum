@@ -96,7 +96,7 @@ pub fn lay_on_the_land(name: &str, pack: &mut Pack, clips: &BTreeMap<String, Cli
             let k = |r: usize| Vec3::new(m[r], m[r + 1], m[r + 2]).dot(at) + m[r + 3];
             Vec3::new(k(0), k(4), k(8))
         };
-        // How far down to the old ground he comes at all: a tank stays at the height of its stone.
+        // How far down to the old ground he comes at all: a tank stays at the height of its stone, and a howitzer as good as does.
         let mut low = STONE;
         for (bone, part) in parts.iter().enumerate() {
             for at in part.iter().map(|&at| place(count - 1, bone, at)) {
@@ -105,13 +105,15 @@ pub fn lay_on_the_land(name: &str, pack: &mut Pack, clips: &BTreeMap<String, Cli
                 }
             }
         }
-        if low > 0.95 * STONE {
+        if low > 0.9 * STONE {
             continue;
         }
         let rise: Vec<f32> = (0..count)
             .flat_map(|row| {
-                let share = row as f32 / (count - 1) as f32;
-                let most = (STONE - low) * smooth(0.1, 0.5, share);
+                // Nothing rises in the first rows, so that evened out the first of all is still the pose he stood in. A fall of so few rows
+                // that they all count as the first is left as it is.
+                let share = row.saturating_sub(EVEN) as f32 / (count - 1) as f32;
+                let most = (STONE - low) * smooth(0., 0.4, share);
                 let beside = |(bone, part): (usize, &Vec<Vec3>)| {
                     let out = |&at: &Vec3| {
                         let far = place(row, bone, at).truncate().length();
@@ -317,6 +319,10 @@ mod tests {
                     let k = (row * bones + bone) * 12 + 11;
                     bend.poses[k] - before[k]
                 };
+                // A fall starts from the very pose that stood there, or he would jump as he is struck.
+                if (0..bones).any(|bone| up(rows.start, bone) != 0.) {
+                    wrong.push(format!("{name} {clip}: its first row"));
+                }
                 let (mut hop, mut most) = (0f32, 0f32);
                 for row in rows.clone() {
                     for bone in 0..bones {
