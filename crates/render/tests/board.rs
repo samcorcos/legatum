@@ -1999,7 +1999,7 @@ fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
         for (x, y, _) in still.enumerate_pixels() {
             let most = moves.iter().map(|m| apart(m, still, x, y)).max().unwrap();
             // The bed brightens the field. The banks and dust darken it. In roaded()
-            // dust reaches 4.7 units past the bed, beyond clear_of()'s 2.5 still units.
+            // dust reaches 4.7 units past the bed. The rough edge can reach beyond that.
             // A little crop light there can round to one green step on Mesa.
             let change = i16::from(still.get_pixel(x, y)[1]) - i16::from(plain.get_pixel(x, y)[1]);
             if change > 24 {

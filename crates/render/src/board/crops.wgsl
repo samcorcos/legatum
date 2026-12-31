@@ -84,7 +84,8 @@ fn clear_of(p: vec2f, n: Near, trodden: f32, here: Shore, scale: f32) -> f32 {
     var clear = (1.-smoothstep(.05,.3,trodden))*smoothstep(13.,15.5,here.inland);
     if clear > 0. && (n.hex.w&63u) != 0u {
         let road = course(p-middle(n.at),n.hex,wonder_of(n.hex),0.,1./scale,from_walls(p-middle(n.at),n.hex));
-        clear *= smoothstep(road.half_+2.5,road.half_+4.5,road.way-1.8*road.meets);
+        // Keep the gust off the whole dusty bank (1.5 + 3.2 in roaded), then fade it in over two units.
+        clear *= smoothstep(road.half_+4.7,road.half_+6.7,road.way);
     }
     if here.half_width > 0. && here.inside > -7.9 { clear *= smoothstep(4.5,6.5,from_river(here,half_river(here))); }
     return clear;
