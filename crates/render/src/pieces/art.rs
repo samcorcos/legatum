@@ -61,7 +61,7 @@ fn rasterise(data: &[u8], size: u32) -> Option<Pixmap> {
 
 impl PieceArt {
     /// Beside a `terrain/` folder: the checkout's `app/src/assets` (`<terrain>/../../src/assets`), else
-    /// `<terrain>/units`, `<terrain>/icons` and `<terrain>/heraldry`, as `app/src/rustmap/art.ts` offers them. The faces:
+    /// `<terrain>/units`, `<terrain>/icons` and `<terrain>/heraldry`. The faces:
     /// `<terrain>/fonts` (`app/public/terrain/fonts`, so the checkout and every build alike).
     pub fn locate(terrain: &Path) -> PieceArt {
         let base = assets(terrain);

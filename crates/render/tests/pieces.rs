@@ -484,7 +484,7 @@ fn a_far_strength_mark_draws_over_a_neighbour_to_the_right() {
     );
 }
 
-/// In background-painting mode (the painted-map web build), the first frame that shows a far strength mark must
+/// In background-painting mode, the first frame that shows a far strength mark must
 /// never fall back to the cached unmarked pip with its gold rank badge protruding beneath the synchronous strength
 /// arrow: the first marked frame must match the settled frame pixel-for-pixel (arrow + rank 5+ gilt rim only).
 #[test]

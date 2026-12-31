@@ -462,7 +462,11 @@ mod tests {
         let sites = [Camp, Ruin, TombStage1, TombStage2, TombStage3, Tomb]
             .into_iter()
             .filter_map(site);
-        for name in works.chain(sites) {
+        for name in works
+            .flat_map(|w| [Some(w), close(w)])
+            .flatten()
+            .chain(sites)
+        {
             assert!(pack.models[name].radius < HEX_SIZE, "{name}");
             assert!(feet.distance(name, 0., [0., 0.]) > 10., "{name}");
         }
@@ -517,22 +521,24 @@ mod tests {
                 let case = usize::from(sides > 0);
                 cases[case] += 1;
                 narrow[case] += usize::from(built != name);
-                let worst = (feet.turned(built, turn))
-                    .map(|at| (from_road(at, road, way.1) - 4. - half).min(wet(at) - BANKS - half))
-                    .fold(f32::MAX, f32::min);
-                let told = format!("{built} {road:06b} {sides} {tile}: {worst}");
-                if sides < 2 {
-                    assert!(worst >= 0., "{told}");
-                }
-                // Where water takes half the hex and roads the rest, a corner may reach the bank, or sooner the verge.
-                assert!(worst > -4., "{told}");
-                tight += usize::from(worst < 0.);
+                let least = |room: &dyn Fn([f32; 2]) -> f32| {
+                    (feet.turned(built, turn))
+                        .map(room)
+                        .fold(f32::MAX, f32::min)
+                };
+                let verge = least(&|at| from_road(at, road, way.1) - 4. - half);
+                let bank = least(&|at| wet(at) - BANKS - half);
+                let told = format!("{built} {road:06b} {sides} {tile}: verge {verge}, bank {bank}");
+                assert!(bank >= 0., "{told}");
+                // Where water takes half the hex and roads the rest, a corner may reach the verge.
+                assert!(verge >= if sides < 2 { 0. } else { -4. }, "{told}");
+                tight += usize::from(verge < 0.);
                 // A road that ends here or runs straight through leaves room for all of it.
                 let straight =
                     road.count_ones() < 2 || matches!(road, 0b001001 | 0b010010 | 0b100100);
                 assert!(sides > 0 || !straight || built == name, "{told}");
             }
-            println!("{name}: close in {narrow:?} of {cases:?}, {tight} touch a verge or a bank");
+            println!("{name}: close in {narrow:?} of {cases:?}, {tight} touch a verge");
         }
     }
 

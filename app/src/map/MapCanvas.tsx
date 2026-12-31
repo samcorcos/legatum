@@ -308,7 +308,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const lastTap = useRef<Tap | null>(null);
   const lastPointerType = useRef('mouse');
   const lastTouchUp = useRef<{ x: number; y: number; at: number } | null>(null);
-  // The waiting tap and the open touch card: in a store, so the Rust map's cards read the same (mapTouch.ts).
+  // The waiting tap and the open touch card: shared with MapCards through mapTouch.ts.
   const tapPreview = useMapTouch((s) => s.tapPreview);
   const touchInfo = useMapTouch((s) => s.touchInfo);
   const setTouch = (nextInfo: TouchInfo | null, nextPreview: TapOrder | null = null) => {
@@ -1358,22 +1358,21 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    // The seat bar by its two groups, as in `hudObstacles`.
-    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .conn-banner';
+    // The seat bar by its two groups, as in `hudObstacles`. The open legend hangs outside the lens bar's own box.
+    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .lens-legend, .advisor-card, .topbar, .d-chrome, .conn-banner';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       const elements = [...document.querySelectorAll(selector)];
-      panels.current = elements.map((e) => {
-        const r = e.getBoundingClientRect();
-        return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
-      });
+      // A folded legend is still on the page, with no size.
+      panels.current = elements.map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height)
+        .map((r) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }));
       // Measure the visible panels for map notices. The sidebar itself is mostly clear map.
       const faces = '.topbar, .report, .moment-lane, .advisor-card, .d-chrome, .minimap, .map-lenses, .leader-ribbon, .sidebar-scroll > *, .hud-bottom-right > *, .left-dock > *';
       panelFaces.current = [...document.querySelectorAll(faces)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height)
         // Above the bar along the top there is no screen: a notice is no better off there than under it.
         .map((r) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }))
         .map((r) => r.y > 0 ? r : { ...r, y: r.y - 200, h: r.h + 200 });
-      if (cam.current.table || frame.current.airOverlay?.rings.length) dirty.current = true;
+      if (cam.current.table || frame.current.airOverlay?.rings.length || frame.current.lensTiles?.some((t) => t.rank)) dirty.current = true;
       // The "Starting the 3D map" sign stands in a row of its own under the top bar.
       const middle = `${Math.round(clearMiddle(panelFaces.current, o.width, 72, 106, 176))}px`;
       if (wrap.style.getPropertyValue('--sign') !== middle) wrap.style.setProperty('--sign', middle);

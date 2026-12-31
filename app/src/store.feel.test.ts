@@ -4,7 +4,7 @@ import { FixtureClient } from './test/fixtureEngine';
 import { coopVsAiSetup } from './gameSetup';
 import { FakeSocket } from './test/fakeSocket';
 import { feel, playTurnFeedback } from './feel';
-import { addWaypointSelected, cancelSelected, disbandSelected, foundCitySelected, issueMapMove, moveSelected, rangedSelected, readySelected, toggleMoveSelected } from './commands';
+import { addWaypointSelected, cancelSelected, disbandSelected, foundCitySelected, moveSelected, rangedSelected, readySelected, toggleMoveSelected } from './commands';
 import { setProductionQueue, toggleBuy } from './orders';
 import type { PlayerView, ProductionItem } from './types';
 import { hexAt, neighbors, tileIndex } from './hex';
@@ -317,7 +317,6 @@ it.each([{ q: -9999, r: -9999 }, { q: -1, r: 0 }, { q: 0, r: -1 }])('a click off
     moveSelected(off, true);
     addWaypointSelected(off);
     rangedSelected(off);
-    issueMapMove({ type: 'MoveUnit', unit: settler.id, to: off });
     expect(useGame.getState().orders[0]).toEqual(before);
   }
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: settler.id });

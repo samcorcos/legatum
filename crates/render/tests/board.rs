@@ -663,12 +663,17 @@ fn land(live: impl Fn(i32) -> bool) -> (String, Vec<bool>) {
     (packet.to_string(), known)
 }
 
-/// A shore field, with `under` on whatever lies deeper than `deep` units in unknown land.
-fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
-    let size = [
+/// How many texels a shore field of the map has.
+fn shore_size() -> [u32; 2] {
+    [
         ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
-    ];
+    ]
+}
+
+/// A shore field, with `under` on whatever lies deeper than `deep` units in unknown land.
+fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
+    let size = shore_size();
     let texel = |at: u32| {
         let (x, y) = (
             (at % size[0]) as f32 * 2. - 30.2,
@@ -690,6 +695,25 @@ fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
             under
         } else {
             real
+        }
+    };
+    (size, (0..size[0] * size[1]).flat_map(texel).collect())
+}
+
+/// Dry land with a coast across it and no river, and `under` on every texel of a hex the seat does not know, right up to its edge.
+fn dry_shores(known: &[bool], under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
+    let size = shore_size();
+    let texel = |at: u32| {
+        let x = 2. * (at % size[0]) as f32 + 1. - 62.353_83 / 2.;
+        let y = 2. * (at / size[0]) as f32 + 1. - 36.;
+        let away = |t: &i32| (middle(*t)[0] - x).hypot(middle(*t)[1] - y);
+        let on = (0..SIZE[0] * SIZE[1])
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
+            .unwrap();
+        let inland = (30. * (x * 0.021).sin() + 20. * (y * 0.034).cos()).clamp(-15., 15.);
+        match known[on as usize] {
+            true => [(128. + 8. * inland) as u8, 0, 90, 0],
+            false => under,
         }
     };
     (size, (0..size[0] * size[1]).flat_map(texel).collect())
@@ -1841,7 +1865,8 @@ fn a_declared_foot_never_breathes() {
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
         "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
-    let mut board = small_board(&gpu, &land.to_string(), shore);
+    // With no other model, so no plant beside him stirs.
+    let mut board = bare_board(&gpu, &land.to_string(), shore);
     board
         .update_units(r#"[0,[{"id":1,"kind":"Spearman","raider":true,"color":[20,80,100,255]}]]"#)
         .unwrap();
@@ -1884,7 +1909,7 @@ fn a_declared_foot_never_breathes() {
             })
         })
     };
-    // The grass about him may stir. These columns and rows show his legs, his boots and the stone.
+    // These columns and rows show his legs, his boots and the stone.
     let moved = |a: &image::RgbaImage, b: &image::RgbaImage| {
         let on = |x: u32, y: u32| (108..148).contains(&x) && (70..160).contains(&y);
         let far = |(x, y, p): &(u32, u32, &image::Rgba<u8>)| {
@@ -2318,7 +2343,8 @@ fn a_gust_leaves_a_farms_river_and_beach_alone() {
             let dx = 2. * (i % size[0]) as f32 + 1. - 31.176_915 - x;
             if sea {
                 let inland = (128. + 8. * (coast - dx)).clamp(0., 255.) as u8;
-                return [inland, 0, 90, 0];
+                // A river's far edge, or the board would bend this straight coast.
+                return [inland, 0, 90, 40];
             }
             let inside = 1.25 - (dx - river).abs();
             let near = (128. + 16. * inside).clamp(0., 255.) as u8;
@@ -2709,7 +2735,7 @@ const FACINGS: [(f32, f32); 6] = [
     (30., 1.),
     (90., 1.),
     (150., 2.),
-    (-150., 0.),
+    (-150., 3.),
 ];
 
 /// Whatever goes fades whole over the land behind it: an aircraft in the air, and one who fell. Half
@@ -2724,6 +2750,7 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         ("JetBomber", 8.),
         ("Spearman", 4.),
         ("Horseman", 4.),
+        ("Cavalry", 4.),
         ("Tank", 4.),
         ("MechanisedInfantry", 4.),
     ] {
@@ -2928,8 +2955,10 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
     let mut wrong = vec![];
     let others = ["Spearman", "Tank", "MechanisedInfantry"].map(|kind| (kind, AHEAD));
     // A rider's fall goes by the way he faces. No unit faces the camera, but that view of the fall to his left is the darkest.
-    let rides = FACINGS.into_iter().chain([(0., 1.)]);
-    for (kind, way) in (others.into_iter()).chain(rides.map(|way| ("Horseman", way))) {
+    let rides = ["Horseman", "Cavalry"]
+        .into_iter()
+        .flat_map(|kind| (FACINGS.into_iter().chain([(0., 1.)])).map(move |way| (kind, way)));
+    for (kind, way) in others.into_iter().chain(rides) {
         let mut draw = going(&gpu, kind, TEAL, 4., way, true);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
@@ -3246,6 +3275,25 @@ fn a_wood_shows_the_marks_on_its_ground() {
     let lost = way.map(faded);
     println!("marks lost on the way: {lost:?}, {mean} at rest");
     assert!(lost.iter().all(|&lost| lost < rest.len() / 50), "{lost:?}");
+}
+
+/// The same as below on dry land: nothing there is beside a river, which would keep the page's own coast, and what lies under
+/// the unknown begins at its very edge.
+#[test]
+fn unseen_dry_land_changes_no_pixel() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (packet, known) = land(|i| i % 3 != 0);
+    let mut boards = [[0, 0, 0, 0], [255, 255, 255, 255], [128, 200, 30, 90]]
+        .map(|under| small_board(&gpu, &packet, dry_shores(&known, under)));
+    for view in [VIEWS[0], VIEWS[2]] {
+        let [first, rest @ ..] = boards.each_mut().map(|b| see(&gpu, b, view));
+        for (k, other) in rest.iter().enumerate() {
+            let differ = first.pixels().zip(other.pixels()).filter(|(a, b)| a != b);
+            assert_eq!(differ.count(), 0, "{view:?} tells of unknown land ({k})");
+        }
+    }
 }
 
 /// Whatever land lies under a hex the seat has not explored, no pixel shows it: no shore, slope, tree, shadow or pick.
@@ -4521,6 +4569,13 @@ fn lone_hill(gpu: &Gpu) -> Board {
 
 /// The same with other land all round it.
 fn lone_hill_on(gpu: &Gpu, round: &str) -> Board {
+    let mut board = lone_hill_bare(gpu, round);
+    gpu.packs(&mut board);
+    board
+}
+
+/// The same without a single model, so that nothing but the ground shows.
+fn lone_hill_bare(gpu: &Gpu, round: &str) -> Board {
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
         .map(|i| {
             let terrain = if i == LONE_HILL { "Hills" } else { round };
@@ -4540,7 +4595,7 @@ fn lone_hill_on(gpu: &Gpu, round: &str) -> Board {
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
     ];
     let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
-    small_board(gpu, &packet, (size, dry))
+    bare_board(gpu, &packet, (size, dry))
 }
 
 /// A hill is pale on top and dark round its foot, whichever way its slopes face. With the sun behind the viewer, light alone
@@ -4637,7 +4692,8 @@ fn desert_hill_keeps_sand_colour_without_green_tint() {
     };
     let hill = LONE_HILL;
     let flat = 4 * SIZE[0] + 3;
-    let mut board = lone_hill(&gpu);
+    // The ground's own colour: the shrubs that grow on it are green.
+    let mut board = lone_hill_bare(&gpu, "Desert");
     let [hx, hy] = middle(hill);
     let [fx, fy] = middle(flat);
     let across = board
@@ -4731,7 +4787,14 @@ fn coast(shore: f32) -> ([u32; 2], Vec<u8>) {
     ];
     let texels = (0..size[0] * size[1]).flat_map(|k| {
         let x = 2. * (k % size[0]) as f32 + 1. - 62.353_83 / 2.;
-        [(128. + 8. * (shore - x)).clamp(8., 248.) as u8, 0, 160, 0]
+        // A river's far edge along it, or the board would bend this straight coast.
+        let kept = if (shore - x).abs() < 60. { 40 } else { 0 };
+        [
+            (128. + 8. * (shore - x)).clamp(8., 248.) as u8,
+            0,
+            160,
+            kept,
+        ]
     });
     (size, texels.collect())
 }
@@ -5371,6 +5434,59 @@ fn fish_beside_a_coast_keep_to_the_water_of_their_hex_on_a_plain_screen() {
             assert!(changed > 40, "{changed} pixels at {zoom}x, lean {lean}");
         }
     }
+}
+
+/// The same beside a coast as the page tells it, along the sides of the hexes, which the board bends.
+#[test]
+fn fish_keep_to_the_water_where_the_board_bends_the_coast() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let is_land = |t: i32| t % SIZE[0] < 5;
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|t| (if is_land(t) { "Grassland" } else { "Coast" }, true, 0))
+        .collect();
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let size = shore_size();
+    let texels = (0..size[0] * size[1]).flat_map(|at| {
+        let x = 2. * (at % size[0]) as f32 + 1. - 62.353_83 / 2.;
+        let y = 2. * (at / size[0]) as f32 + 1. - 36.;
+        let near = |land: bool| {
+            let hexes = (0..SIZE[0] * SIZE[1]).filter(|&t| is_land(t) == land);
+            hexes
+                .map(|t| (middle(t)[0] - x).hypot(middle(t)[1] - y))
+                .fold(f32::MAX, f32::min)
+        };
+        let inland = 0.5 * (near(false) - near(true));
+        [(128. + 8. * inland).clamp(0., 255.) as u8, 0, 160, 0]
+    });
+    let mut board = small_board(&gpu, &packet.to_string(), (size, texels.collect()));
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let mut highest = f32::MIN;
+    for lean in [50., 90.] {
+        board.set_view([x, y], 1.25, lean, 0., [720., 450.]);
+        for seconds in [3., 11., 19.] {
+            board.update_fish("[0,[]]").unwrap();
+            let without = gpu.picture_at(&mut board, [720, 450], seconds);
+            let fish = serde_json::json!([0, [tile]]).to_string();
+            board.update_fish(&fish).unwrap();
+            let with = gpu.picture_at(&mut board, [720, 450], seconds);
+            let mut changed = 0;
+            for (px, py, p) in with.enumerate_pixels() {
+                if p == without.get_pixel(px, py) {
+                    continue;
+                }
+                changed += 1;
+                let (at, _) = board.pick([px as f32 + 0.5, py as f32 + 0.5]).unwrap();
+                highest = highest.max(board.ground(at[0], at[1]));
+            }
+            assert!(changed > 40, "{changed} pixels at {seconds} s");
+        }
+    }
+    // The bed of the sea is flat at -1.4, and rises where the coast begins.
+    println!("the highest ground under a fish: {highest}");
+    assert!(highest < -1., "{highest}");
 }
 
 /// The same school beside known sea and beside unknown land in the east: there it goes into the fog with its water.

@@ -1,6 +1,7 @@
 //! Small growth: hedges along the banks between the plots of farmland, and tufts of grass. `farmed` in ground.wgsl paints
 //! the same plots.
 use super::packets::Sight;
+use super::relief::{smooth, swell};
 use crate::geom;
 use legatum_core::types::Terrain;
 
@@ -74,7 +75,7 @@ fn deep(at: [f32; 2], farms: u8) -> f32 {
 }
 
 /// How far inside one side of its hex a place lies, `at` counted from the hex's middle.
-fn inside(at: [f32; 2], side: usize) -> f32 {
+pub(super) fn inside(at: [f32; 2], side: usize) -> f32 {
     let (sin, cos) = (side as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
     geom::HEX_W / 2. - at[0] * cos - at[1] * sin
 }
@@ -243,6 +244,166 @@ pub fn reeds(sight: &Sight, tile: u32, river: impl Fn([f32; 2]) -> f32) -> Vec<T
     out
 }
 
+/// A shrub, a clump of dry grass or a few low stones on open land. Their models are in the pack `trees`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wild {
+    pub tile: u32,
+    pub kind: Kind,
+    /// Into [`WILD`].
+    pub model: u8,
+    pub at: [f32; 2],
+    pub turn: f32,
+    pub scale: f32,
+    pub tint: [u8; 3],
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Shrub,
+    Straw,
+    Stones,
+}
+pub const WILD: [&str; 7] = [
+    "shrubA", "shrubB", "strawA", "strawB", "stonesA", "stonesB", "stonesC",
+];
+
+impl Kind {
+    /// Device pixels to a map unit from which the first of its kind begin to show, and the last: smaller, they would only
+    /// flicker.
+    pub fn shows(self) -> [f32; 2] {
+        match self {
+            Self::Shrub => [0.6, 0.95],
+            Self::Straw => [1.5, 2.4],
+            Self::Stones => [0.9, 1.4],
+        }
+    }
+}
+/// The same for the tufts of grass.
+pub const TUFTS_SHOW: [f32; 2] = [2.6, 3.6];
+
+/// How much of its full size a small plant has at `near` device pixels to a map unit. Each begins at a point of its own, by the
+/// way it is `turn`ed, and grows until the map is 1.8 times as near, so that no moment of a slow zoom switches them on.
+pub fn grown([first, last]: [f32; 2], turn: f32, near: f32) -> f32 {
+    let from = first + (last - first) * (turn / std::f32::consts::TAU).rem_euclid(1.);
+    super::relief::smooth(from, 1.8 * from, near)
+}
+
+/// What grows wild on a known hex, where `clear` lets it. It stands on grids over the whole map, so nothing of it tells where a
+/// hex ends. Shrubs stand in thickets with empty ground between, more of them by a `river` and beside a wood. `ores` says a
+/// deposit lies there: then no loose stone does.
+pub fn wild(
+    sight: &Sight,
+    tile: u32,
+    ores: bool,
+    river: impl Fn([f32; 2]) -> f32,
+    clear: impl Fn([f32; 2]) -> bool,
+) -> Vec<Wild> {
+    let Some((terrain, ..)) = sight.tile(tile) else {
+        return vec![];
+    };
+    // The share of places with a thicket, then how much dry grass and stone a drift has. Then the shrubs' colour.
+    let (thick, share, leaf) = match terrain {
+        Terrain::Grassland => (0.20, [0.14, 0.05], [1.12, 1.14, 0.96]),
+        Terrain::Plains => (0.13, [0.44, 0.08], [1.42, 1.18, 0.84]),
+        Terrain::Hills => (0.22, [0.20, 0.12], [1.2, 1.14, 0.92]),
+        Terrain::Forest => (0.30, [0.08, 0.04], [0.92, 1.0, 0.86]),
+        Terrain::Desert => (0.012, [0.06, 0.16], [1.24, 1.06, 0.84]),
+        Terrain::Tundra => (0.08, [0.16, 0.24], [1.0, 0.96, 0.94]),
+        Terrain::Mountains | Terrain::Coast | Terrain::Ocean => return vec![],
+    };
+    let [w, h] = sight.size;
+    let [mx, my] = geom::center(tile as i32 % w, tile as i32 / w);
+    let dry = terrain == Terrain::Desert;
+    let woods: Vec<usize> = (0..6)
+        .filter(|&e| {
+            let next = crate::noise::neighbor_index(tile as usize, e, w, h);
+            let next = next.and_then(|n| sight.tile(n as u32));
+            !dry && next.is_some_and(|t| t.0 == Terrain::Forest)
+        })
+        .collect();
+    // How deep in a thicket a place lies, 0 outside all of them.
+    let deep = |at: [f32; 2]| {
+        const WIDE: f32 = 25.;
+        let own = [at[0] - mx, at[1] - my];
+        let by_wood = woods.iter().any(|&e| inside(own, e) < 13.);
+        let by_river = !dry && river(at) < 13.;
+        let chance = thick + if by_wood { 0.22 } else { 0. } + if by_river { 0.25 } else { 0. };
+        let home = at.map(|v| (v / WIDE).floor() as i32);
+        let mut deep = 0f32;
+        for k in 0..9 {
+            let cell = [home[0] + k % 3 - 1, home[1] + k / 3 - 1];
+            let r = toss(cell, 97);
+            if r[2] < chance {
+                let mid = [cell[0] as f32 + r[0], cell[1] as f32 + r[1]].map(|v| v * WIDE);
+                let far = (at[0] - mid[0]).hypot(at[1] - mid[1]);
+                deep = deep.max(1. - far / (4.5 + 6. * r[3]));
+            }
+        }
+        deep
+    };
+    let mut out = Vec::new();
+    let mut grow =
+        |step: f32, salt: u32, pick: &dyn Fn([f32; 2], [f32; 4]) -> Option<(Kind, f32)>| {
+            let cell = |v: f32| (v / step).floor() as i32;
+            for j in cell(my - geom::HEX_SIZE)..=cell(my + geom::HEX_SIZE) {
+                for i in cell(mx - geom::HEX_W / 2.)..=cell(mx + geom::HEX_W / 2.) {
+                    let r = toss([i, j], salt);
+                    let at = [(i as f32 + r[0]) * step, (j as f32 + r[1]) * step];
+                    let own = [at[0] - mx, at[1] - my];
+                    if (0..6).any(|e| inside(own, e) < 0.) {
+                        continue;
+                    }
+                    let look = toss([i, j], salt + 1);
+                    let Some((kind, scale)) = pick(at, [r[2], look[0], look[1], look[2]]) else {
+                        continue;
+                    };
+                    if !clear(at) {
+                        continue;
+                    }
+                    let (first, count) = match kind {
+                        Kind::Shrub => (0, 2.),
+                        Kind::Straw => (2, 2.),
+                        Kind::Stones => (4, 3.),
+                    };
+                    let light = 0.86 + 0.28 * look[1];
+                    let tint = if kind == Kind::Shrub { leaf } else { [1.; 3] };
+                    out.push(Wild {
+                        tile,
+                        kind,
+                        model: first + (look[2] * count) as u8,
+                        at,
+                        turn: look[3] * std::f32::consts::TAU,
+                        scale,
+                        tint: tint.map(|c| (128. * c * light).round() as u8),
+                    });
+                }
+            }
+        };
+    // The largest shrubs stand in the middle of a thicket, and a few stand alone.
+    grow(3.1, 95, &|at, [luck, size, ..]| {
+        let deep = deep(at);
+        let stands = luck
+            < if deep > 0. {
+                0.35 + 0.6 * deep
+            } else {
+                0.04 * thick
+            };
+        stands.then_some((Kind::Shrub, 0.45 + 0.35 * size + 1.1 * deep.max(0.) * size))
+    });
+    grow(4.6, 99, &|[x, y], [luck, size, ..]| {
+        let drift = |salt| {
+            let here = swell(x / 47., y / 47., salt) + 0.7 * swell(x / 15., y / 15., salt + 1);
+            smooth(0.10, 0.44, here)
+        };
+        let straw = share[0] * (drift(962) + 0.03);
+        if luck < straw {
+            return Some((Kind::Straw, 0.55 + 0.85 * size * size));
+        }
+        let stones = !ores && luck < straw + share[1] * (drift(964) + 0.02);
+        stones.then_some((Kind::Stones, 0.45 + 0.6 * size * size))
+    });
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,6 +495,44 @@ mod tests {
     }
 
     #[test]
+    fn open_land_grows_wild_things_that_differ_from_hex_to_hex() {
+        let land = |known: &dyn Fn(usize) -> bool, terrain| Sight {
+            format: 1,
+            seat: legatum_core::types::PlayerId(0),
+            size: [12, 12],
+            tiles: (0..144)
+                .map(|i| known(i).then_some((terrain, true, 0)))
+                .collect(),
+            wonders: vec![],
+            resources: vec![],
+        };
+        for terrain in [Terrain::Grassland, Terrain::Plains, Terrain::Hills] {
+            let sight = land(&|_| true, terrain);
+            let own: Vec<_> = (0..144)
+                .map(|t| wild(&sight, t, false, |_| f32::MAX, |_| true))
+                .collect();
+            let counts: Vec<_> = own.iter().map(Vec::len).collect();
+            let [least, most] = [counts.iter().min(), counts.iter().max()].map(|n| *n.unwrap());
+            assert!(
+                most <= 90 && least * 2 < most,
+                "{terrain:?}: {least} to {most}"
+            );
+            for (tile, list) in own.iter().enumerate() {
+                let hex = [tile as i32 % 12, tile as i32 / 12];
+                let inside = |w: &Wild| sides(w.at, hex).iter().all(|&d| d >= 0.);
+                assert!(list.iter().all(inside), "it stands on another hex");
+            }
+            // A hex says the same whether or not the seat knows the land round it, and unknown land says nothing.
+            let alone = land(&|i| i == 65, terrain);
+            assert_eq!(wild(&alone, 65, false, |_| f32::MAX, |_| true), own[65]);
+            assert!(wild(&alone, 66, false, |_| f32::MAX, |_| true).is_empty());
+            // No loose stone lies by a deposit.
+            let ores = wild(&sight, 65, true, |_| f32::MAX, |_| true);
+            assert!(ores.iter().all(|w| w.kind != Kind::Stones));
+        }
+    }
+
+    #[test]
     fn the_paint_and_the_hedges_share_their_plots() {
         let paint = include_str!("ground.wgsl");
         let numbers = |name: &str| -> Vec<f32> {
@@ -350,5 +549,25 @@ mod tests {
         // The same place in its oblong for each plot's middle, and the same numbers behind it.
         assert!(paint.contains("(vec2f(cell)+.5+STRAY*(toss(cell,77u).xy-.5))"));
         assert_eq!(numbers("RAGGED"), [RAGGED]);
+    }
+
+    #[test]
+    fn small_plants_come_up_one_by_one_as_the_map_comes_nearer() {
+        let kinds = [Kind::Shrub, Kind::Straw, Kind::Stones].map(Kind::shows);
+        for range in kinds.into_iter().chain([TUFTS_SHOW]) {
+            let mut before = 0.;
+            for step in 0..200 {
+                let near = range[0] * 1.015f32.powi(step - 20);
+                let all =
+                    (0..64).map(|k| grown(range, k as f32 / 64. * std::f32::consts::TAU, near));
+                let share = all.sum::<f32>() / 64.;
+                assert!(
+                    (before..before + 0.05).contains(&share),
+                    "{range:?} {near} {share}"
+                );
+                before = share;
+            }
+            assert_eq!(before, 1.);
+        }
     }
 }

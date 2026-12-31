@@ -37,6 +37,7 @@ mod relief;
 mod rings;
 pub mod scatter;
 mod settling;
+mod shoreline;
 mod spray;
 pub mod towns;
 mod unveil;
@@ -66,8 +67,9 @@ use wgpu::{
 
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
 type Way = (u8, [f32; 2]);
-/// A work's model, the roads it was turned for, the towns next door with their size then, and how it stands.
-type Turned = (&'static str, Way, Vec<(u32, f32)>, works::Placed);
+/// A work's model, whether its hex was sea, the roads it was turned for, the towns next door with their size then, and how it
+/// stands.
+type Turned = (&'static str, bool, Way, Vec<(u32, f32)>, works::Placed);
 
 /// How far from its middle a hex may colour the ground, to each side: the hexes that `grounds_at` in ground.wgsl weighs lie
 /// up to 62.4 units off, the edges wander by 13, and a stroke takes its colour from up to 8.5 units aside.
@@ -829,6 +831,8 @@ impl Board {
                 }
             }
         }
+        let moved: Vec<_> = self.land.reruns.iter().map(|run| run.0).collect();
+        moved.into_iter().for_each(|part| self.shored(part));
         for tile in turned {
             let part = land::around(tile, size[0], GROUND_REACH);
             self.pages.change(part);
@@ -874,11 +878,20 @@ impl Board {
         place: [u32; 4],
         texels: &[u8],
     ) -> Result<(), &'static str> {
-        let part = self.land.shores(size, place, texels)?;
-        self.ground.write_shore(d, q, size, place, texels);
-        self.shored(part);
+        let run = self.land.shores(size, place, texels)?;
+        self.shored(run.0);
+        self.land.reruns.push(run);
+        self.send_shores(d, q);
         self.unsettled = true;
         Ok(())
+    }
+
+    /// Send what of the shoreline is new to the graphics chip, oldest first.
+    fn send_shores(&mut self, d: &Device, q: &Queue) {
+        let size = self.land.shore_size();
+        for (_, place, texels) in self.land.reruns.drain(..) {
+            (self.ground).write_shore(d, q, size, place, bytemuck::cast_slice(&texels));
+        }
     }
 
     /// The shores of a part of the map are new.
@@ -985,8 +998,9 @@ impl Board {
             let next_door = self.cities.iter().filter(|c| beside.contains(&c.tile));
             let towns: Vec<_> = next_door.map(|c| (c.tile, reach(c))).collect();
             let afloat = matches!(terrain, Terrain::Ocean | Terrain::Coast);
+            let same = (model, afloat, way);
             let (model, turn) = match self.turns.get(&tile) {
-                Some((of, by, near, placed)) if (*of, *by) == (model, way) && *near == towns => {
+                Some((of, sea, by, near, placed)) if (*of, *sea, *by) == same && *near == towns => {
                     *placed
                 }
                 _ => {
@@ -1004,7 +1018,7 @@ impl Board {
                         })
                     };
                     let placed = feet.place(model, tile as usize, way, taken);
-                    self.turns.insert(tile, (model, way, towns, placed));
+                    self.turns.insert(tile, (model, afloat, way, towns, placed));
                     placed
                 }
             };
@@ -2135,6 +2149,8 @@ impl Board {
                 eprintln!("legatum-render: failed to install deposits pack: {err}");
             }
         }
+        // The line first, and then the bays that are cut into it.
+        self.send_shores(d, q);
         if std::mem::take(&mut self.unsettled) {
             for (place, texels) in self.land.open_bays() {
                 let size = self.land.shore_size();
@@ -2372,6 +2388,7 @@ impl Board {
                 .map_or(own, |far| own.min(far([x + at[0], y + at[1]])))
         };
         let river = |[x, y]: [f32; 2]| self.land.river_from(x, y);
+        let water = |[x, y]: [f32; 2]| self.land.dry(x, y);
         let tile_outcrops: BTreeMap<usize, Vec<deposits::Outcrop>> = known
             .iter()
             .filter_map(|&i| {
@@ -2382,7 +2399,7 @@ impl Board {
                     wonder(i),
                     (self.roads[i], self.strays(i)),
                     |at| from_work(i, at),
-                    river,
+                    water,
                 );
                 (!list.is_empty()).then_some((i, list))
             })
@@ -2430,7 +2447,7 @@ impl Board {
                 }
             },
             mill: &|i| kinds.get(&i) == Some(&ImprovementKind::LumberMill),
-            river: &river,
+            water: &water,
         };
         let foot = |at: [f32; 2]| self.land.at(at[0], at[1]);
         let mut out: BTreeMap<u32, Growth> =
@@ -2461,6 +2478,7 @@ impl Board {
                         && scatter::from_road(own, self.roads[i], strays) > scatter::ROAD + 1.5
                         && scatter::from_border(own, self.borders[i]) > 1.
                         && self.land.river_from(at[0], at[1]) > 2.5
+                        && self.land.inland(at[0], at[1]) > 4.
                 };
                 let beside = |e: &usize| {
                     noise::neighbor_index(i, *e, sight.size[0], sight.size[1]).is_some_and(farm)
@@ -2492,9 +2510,19 @@ impl Board {
             };
             let tufts = growth::tufts(sight, i as u32, clear).into_iter();
             let reeds = growth::reeds(sight, i as u32, river).into_iter();
-            let open = |t: &growth::Tuft| road([t.at[0] - mx, t.at[1] - my]) > scatter::ROAD + 1.;
+            // A river runs on into the sea, and its reeds do not.
+            let open = |t: &growth::Tuft| {
+                road([t.at[0] - mx, t.at[1] - my]) > scatter::ROAD + 1.
+                    && self.land.inland(t.at[0], t.at[1]) > 4.
+            };
             own.tufts
                 .extend(tufts.chain(reeds.filter(open)).map(|t| (foot(t.at), t)));
+            let ores = tile_outcrops.contains_key(&i);
+            let off_line = |at: [f32; 2]| {
+                clear(at) && scatter::from_border([at[0] - mx, at[1] - my], self.borders[i]) > 1.5
+            };
+            let wild = growth::wild(sight, i as u32, ores, river, off_line).into_iter();
+            own.wild.extend(wild.map(|t| (foot(t.at), t)));
         }
         out.values_mut().for_each(Growth::enclose);
         out
@@ -3071,7 +3099,7 @@ impl Board {
                     lean::FLIES
                 } else if lean::drives(unit.kind) {
                     lean::ROLLS
-                } else if piece == "horseman" {
+                } else if matches!(piece, "horseman" | "cavalry") {
                     match (p.clip, p.steps) {
                         (Some("fall"), 1.) => lean::RIDES_LEFT,
                         _ => lean::RIDES,
@@ -3670,6 +3698,57 @@ impl Board {
                     }
                 }
             }
+            // Shrubs, dry grass and stones on open land.
+            let wild_models = growth::WILD.map(|name| {
+                let model = loaded.pack.models.get(name)?;
+                let (e, s) = resolve(&mut eye[0], &mut sun[0], pack, model);
+                Some((model, e, s))
+            });
+            for &(g, ref range) in &growth {
+                // From far off a whole hex of them is left out at once.
+                let nearest = near(g.feet.0);
+                if g.wild.is_empty() || nearest < 0.5 * growth::Kind::Shrub.shows()[0] {
+                    continue;
+                }
+                let near_room = &near_rooms[range.clone()];
+                for (z, wild) in &g.wild {
+                    let [x, y] = wild.at;
+                    let size = growth::grown(wild.kind.shows(), wild.turn, near([x, y, *z]));
+                    if size <= 0. || covered_by_stand(near_room, [x, y], 2.) {
+                        continue;
+                    }
+                    let Some((model, eye_slots, sun_slots)) = wild_models[wild.model as usize]
+                    else {
+                        continue;
+                    };
+                    let seen = Stand::new([x, y, *z], wild.turn, live(wild.tile));
+                    let [r, gr, b] = wild.tint;
+                    let (share, own) = match wild.kind {
+                        growth::Kind::Shrub => (wind::HEDGE, 0.12),
+                        growth::Kind::Straw => (wind::GRASS, 0.3),
+                        growth::Kind::Stones => (0., 0.4),
+                    };
+                    let body = Stand {
+                        scale: wild.scale * size,
+                        // It comes up in the ground's own colour.
+                        owner: [128, 128, 128, (255. * (1. - (1. - own) * size)) as u8],
+                        tint: [r, gr, b, seen.tint[3]],
+                        rows: [scatter::PROP, 0],
+                        ..seen
+                    };
+                    grow_slot(
+                        &mut eye[0],
+                        &mut sun[0],
+                        &mut self.ambient,
+                        model,
+                        eye_slots,
+                        sun_slots,
+                        body,
+                        [9., 0.],
+                        share,
+                    );
+                }
+            }
             // A bush is the crown of an oak, its trunk under the ground.
             if let Some((model, eye_slots, sun_slots)) = tree_models[0] {
                 for &(g, ref range) in &growth {
@@ -3726,14 +3805,14 @@ impl Board {
             }
             // Skip the entire hex's tufts when even the closest point on its bounding sphere stays below the fade-in threshold.
             let min_d = eye_pos.distance(g.feet.0.into()) - g.feet.1;
-            if min_d > 0. && depth <= min_d * 2.99 {
+            if min_d > 0. && depth <= min_d * 0.99 * growth::TUFTS_SHOW[0] {
                 continue;
             }
             let near_room = &near_rooms[range.clone()];
             for (z, tuft) in &g.tufts {
                 let [x, y] = tuft.at;
                 // They sink into the grass before they are only a few pixels high.
-                let size = relief::smooth(3., 4.5, near([x, y, *z]));
+                let size = growth::grown(growth::TUFTS_SHOW, tuft.turn, near([x, y, *z]));
                 if size <= 0. || covered_by_stand(near_room, [x, y], 1.5) {
                     continue;
                 }
@@ -3821,6 +3900,7 @@ struct Growth {
     trees: Vec<(f32, Tree)>,
     bushes: Vec<(f32, u32, growth::Bush)>,
     tufts: Vec<(f32, growth::Tuft)>,
+    wild: Vec<(f32, growth::Wild)>,
     deposits: Vec<(f32, deposits::Outcrop)>,
     /// A ball round the feet of all of it: its middle, and how far off the farthest stands.
     feet: ([f32; 3], f32),
@@ -3831,8 +3911,9 @@ impl Growth {
         let trees = self.trees.iter().map(|(z, t)| (t.at, *z));
         let bushes = self.bushes.iter().map(|(z, _, b)| (b.at, *z));
         let tufts = self.tufts.iter().map(|(z, t)| (t.at, *z));
+        let wild = self.wild.iter().map(|(z, t)| (t.at, *z));
         let deposits = self.deposits.iter().map(|(z, o)| (o.at, *z));
-        let feet: Vec<_> = (trees.chain(bushes).chain(tufts).chain(deposits))
+        let feet: Vec<_> = (trees.chain(bushes).chain(tufts).chain(wild).chain(deposits))
             .map(|([x, y], z)| glam::Vec3::new(x, y, z))
             .collect();
         if let Some(low) = feet.iter().copied().reduce(glam::Vec3::min) {
@@ -3874,16 +3955,16 @@ const MOST_YARDS: usize = 256 - works::YARDS - 1;
 /// The pack of the siege gear.
 const GEAR: &str = "siege-gear";
 
-/// The fall a rider shows, by which way he faces on the screen: 1 to the left, 2 to the left and up, 0 the rest. The page
-/// says which. A pack without a fall of its own for that way plays the one before it.
+/// The fall a rider shows, by which way he faces on the screen: 1 to the left, 2 to the left and up, 3 to the right and up, 0 the
+/// rest. The page says which. A pack without a fall of its own for that way plays the next one here that it has.
 fn fell(clips: &BTreeMap<String, models::Clip>, way: f32) -> Option<&models::Clip> {
-    let falls = ["fall", "fall-left", "fall-up-left"];
-    let own = |name: &&str| clips.get(*name);
-    falls
-        .iter()
-        .take(way.clamp(0., 2.) as usize + 1)
-        .rev()
-        .find_map(own)
+    let falls: &[&str] = match way.clamp(0., 3.) as u8 {
+        0 => &["fall"],
+        1 => &["fall-left", "fall"],
+        2 => &["fall-up", "fall-up-left", "fall-left", "fall"],
+        _ => &["fall-up", "fall"],
+    };
+    falls.iter().find_map(|&name| clips.get(name))
 }
 
 fn piece(unit: &Unit, afloat: bool) -> (String, &'static str) {
@@ -4093,20 +4174,21 @@ mod tests {
     #[test]
     fn a_rider_shows_the_fall_his_pack_has_for_the_way_he_faced() {
         for (piece, falls) in [
-            ("horseman", ["fall", "fall-left", "fall-up-left"]),
-            ("cuirassier", ["fall", "fall-left", "fall-left"]),
-            ("keshig", ["fall", "fall-left", "fall-left"]),
-            ("cataphract", ["fall"; 3]),
-            ("foot", ["fall"; 3]),
+            ("horseman", ["fall", "fall-left", "fall-up-left", "fall"]),
+            ("cavalry", ["fall", "fall-left", "fall-up", "fall-up"]),
+            ("cuirassier", ["fall", "fall-left", "fall-left", "fall"]),
+            ("keshig", ["fall", "fall-left", "fall-left", "fall"]),
+            ("cataphract", ["fall"; 4]),
+            ("foot", ["fall"; 4]),
         ] {
             let pack = pack::Pack::read(&pack::files(&format!("unit-{piece}"))).unwrap();
             let clips: BTreeMap<String, models::Clip> =
                 serde_json::from_value(pack.manifest["clips"].clone()).unwrap();
-            let shown = [0., 1., 2.].map(|way| fell(&clips, way).unwrap().first);
+            let shown = [0., 1., 2., 3.].map(|way| fell(&clips, way).unwrap().first);
             assert_eq!(shown, falls.map(|name| clips[name].first), "{piece}");
             // A pose may send any number.
             let far = [-f32::MAX, f32::MAX].map(|way| fell(&clips, way).unwrap().first);
-            assert_eq!(far, [shown[0], shown[2]], "{piece}");
+            assert_eq!(far, [shown[0], shown[3]], "{piece}");
         }
     }
 
@@ -5747,6 +5829,61 @@ mod tests {
             before, fresh.works,
             "the ruin has to turn for this to show anything"
         );
+    }
+
+    /// What stands on dry land turns away from the sea, and what the sea holds does not. A hex can prove to be the other kind.
+    #[test]
+    fn a_hex_that_proves_to_be_sea_turns_its_ruin_anew() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        const SIZE: [i32; 2] = [8, 7];
+        const RUIN: i32 = 3 * SIZE[0] + 3;
+        let texels = [
+            ((SIZE[0] as f32 + 0.5) * geom::HEX_W / 2.).ceil() as u32,
+            (((SIZE[1] - 1) as f32 * geom::ROW_H + 2. * geom::HEX_SIZE) / 2.).ceil() as u32,
+        ];
+        // The sea begins a little west of the ruin's middle. South of it would not do: the ruin stands clear of that side already.
+        let coast = geom::center(RUIN % SIZE[0], RUIN / SIZE[0])[0] - 8.;
+        let shore: Vec<u8> = (0..texels[0] * texels[1])
+            .flat_map(|at| {
+                let x = 2. * (at % texels[0]) as f32 + 1. - geom::HEX_W / 2.;
+                [(128. + 8. * (x - coast)).clamp(0., 255.) as u8, 0, 0, 0]
+            })
+            .collect();
+        let start = || {
+            let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+            board
+                .install_pack(d, q, "works", &pack::files("works"), &|_, _, _| Ok(()))
+                .unwrap();
+            board
+        };
+        let tell = |board: &mut Board, land: &str| {
+            let tile = |i| (if i == RUIN { land } else { "Plains" }, true, 0);
+            let tiles: Vec<_> = (0..SIZE[0] * SIZE[1]).map(tile).collect();
+            let sight = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+            board.update(d, &sight.to_string()).unwrap();
+        };
+        let finish = |board: &mut Board| {
+            let place = [0, 0, texels[0], texels[1]];
+            board.update_shores(d, q, texels, place, &shore).unwrap();
+            let ruin = serde_json::json!([0, [{"tile": RUIN, "kind": "Ruin"}]]);
+            board.update_sites(&ruin.to_string()).unwrap();
+            board.prepare(d, q);
+        };
+        let turn = |board: &Board| board.works[&(RUIN as u32)].turn;
+        let (mut old, mut fresh) = (start(), start());
+        tell(&mut old, "Plains");
+        finish(&mut old);
+        let before = turn(&old);
+        tell(&mut fresh, "Coast");
+        finish(&mut fresh);
+        assert_ne!(before, turn(&fresh), "the ruin has to turn");
+        tell(&mut old, "Coast");
+        old.prepare(d, q);
+        assert_eq!(turn(&old), turn(&fresh));
     }
 
     /// No tree hides a ruin in the normal view, and its hex still shows that it is a wood, also with open land all round.

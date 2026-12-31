@@ -1,4 +1,4 @@
-// What both maps (MapCanvas and rustmap/RustMap.tsx) show around the map for the lens: the lens bar on the minimap,
+// The lens bar on the minimap
 // and the Settle lens's words on a tile: its site card and, on land that is not
 // a site, why not.
 import { useMemo } from 'react';

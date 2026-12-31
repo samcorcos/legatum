@@ -1,7 +1,5 @@
-//! Legatum's map renderer. It draws one player's view of the map ([`legatum_core::view::PlayerView`])
-//! with the GPU through wgpu, so the browser (WebGPU or WebGL2)
-//! and tests with no window run the same Rust code. Floats live here, never in the
-//! engine: nothing drawn feeds back into the game.
+//! The browser's 3D board and the native tools that draw a player's map with wgpu.
+//! Floats live here, never in the engine. Nothing drawn feeds back into the game.
 
 #[cfg(feature = "landscape")]
 pub mod board;

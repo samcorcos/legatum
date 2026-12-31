@@ -1,4 +1,4 @@
-// Parity of the Rust combat timeline (`crates/client/src/combat_fx`, which the Rust map plays) with the web's own
+// Parity of the Rust combat timeline (`crates/client/src/combat_fx`) with the web's own
 // (`map/combatFx.ts`, `map/cues.ts`): the same plan, and the same positions, falls, health bars, aircraft and damage
 // cues at every moment, on hand-built turns that cover each kind of event and on real turns of the fixture saves.
 import { currentGame } from './test/currentSave.mjs';

@@ -1,7 +1,7 @@
 import { awayLine, awayPlayers } from '../awayPlayers';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { warmAdvisorArt, warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
@@ -90,8 +90,6 @@ import { canPause, pausedLine, setPaused } from '../pause';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
 import { deskShellOn } from '../desktop/flag';
-import { rustMapFlag } from '../rustmap/flag';
-import { loadRustMap } from '../rustmap/load';
 // Always-visible chrome is styled before it mounts: the minimap reads its size from these once (never from the lazy chunk).
 import '../desktop/desktop.css';
 import '../desktop/legacy.css';
@@ -113,8 +111,6 @@ export function GameErrorToast() {
 
 // Memoized sibling panels: clicking a unit/city or updating training/busy/connection state does not re-render unrelated panels.
 const MemoMapCanvas = memo(MapCanvas);
-// The Rust map behind its dev flag: its own chunk, so nobody else downloads it.
-const RustMap = lazy(() => loadRustMap());
 const MemoTopBar = memo(TopBar);
 const MemoMomentLane = memo(MomentLane);
 const MemoTurnReport = memo(TurnReport);
@@ -278,15 +274,12 @@ export function GameScreen() {
   // Bars settle when a turn opens.
   useEffect(() => watchTurns(), []);
 
-  const [rustMap, setRustMap] = useState(() => rustMapFlag());
-  const dropRustMap = useCallback(() => setRustMap(null), []);
-
   useGoalActionKey();
   if (me === null) return null;
 
   return (
     <CelebrationProvider><div className={`game${desk ? ' desk-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
-      {rustMap ? <Suspense fallback={null}><RustMap webgl={rustMap === 'webgl2'} onFail={dropRustMap} /></Suspense> : <MemoMapCanvas />}
+      <MemoMapCanvas />
       <div className="seat-frame" />
       {!desk && <MemoTopBar />}
       <MemoMomentLane />
