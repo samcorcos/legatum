@@ -3,8 +3,8 @@
 import { create } from 'zustand';
 import { TECH_NAME, factionName, itemName, pluralUnit } from '../../data';
 import { inDesktopApp } from '../../platform/app';
+import { CHOICE, forgetTyped, noWaits, saveChoice, savedChoice, YES } from '../../platform/askedQuestions';
 import { RULES_VERSION } from '../../platform/online';
-import { localGet, localSet, safeRemoveItem } from '../../platform/storage';
 import { useGame, type State } from '../../store';
 import { topics } from '../commandTopics';
 import { chatOf, useChat } from './askState';
@@ -13,25 +13,25 @@ import { QUESTIONS, buildingNow, type AskContext } from './questions';
 /** scripts/build-web.sh bakes the address in; other builds leave it empty, and typed questions stay on this device.
  *  The installed apps never have it: only the website can be switched off with one deploy. */
 export const ASK_URL: string = inDesktopApp() ? '' : String(import.meta.env.VITE_LEGATUM_ASK_URL ?? '').replace(/\/+$/, '');
-const KEY = 'legatum.askClaude';
 export const MAX_QUESTION = 200;
 
 /** What a switch that turns this on says about it. */
-export const ASK_NOTE = 'In solo and online games, Anthropic gets your typed questions, the chat so far and game facts, including city names, units and Gold. Leave out private details.';
+export const ASK_NOTE = 'In solo and online games, Anthropic gets your typed questions, the chat so far and game facts, including city names, units and Gold. In solo games and games you host, we may save your typed questions and answers to improve the game. Leave out private details.';
 
-/** An `on` was a yes to solo games only, without the chat: it no longer counts, so those players are asked once more. */
-const YES = 'chat';
-const saved = (): boolean | null => ({ [YES]: true, off: false } as Record<string, boolean>)[localGet(KEY) ?? ''] ?? null;
-/** `allowed`: null until the player has chosen. It says what is saved, so a choice that could not be saved is never shown as made.
+/** What the player reads when the browser would not store their choice. */
+export const UNSAVED = {
+  yes: 'Your browser couldn’t save this choice, so Claude is still off. Allow this site to store data, then try again.',
+  no: 'Your browser couldn’t save this choice. Claude is off until you close this page.',
+};
+/** `allowed`: null until the player has chosen. A yes that could not be saved is never shown as made; a no holds while the page is open. `unsaved` says which of the two happened.
  * `changes` counts each time it changed: off and on again is not the yes that was there before. `withdrawals` counts those that took a yes back or said no. */
-export const useAskClaude = create<{ allowed: boolean | null; changes: number; withdrawals: number; allow(on: boolean): void }>(() => ({
-  allowed: saved(), changes: 0, withdrawals: 0,
+export const useAskClaude = create<{ allowed: boolean | null; unsaved: keyof typeof UNSAVED | null; changes: number; withdrawals: number; allow(on: boolean): void }>(() => ({
+  allowed: savedChoice(), unsaved: null, changes: 0, withdrawals: 0,
   allow: (on) => {
     choiceNow();
-    localSet(KEY, on ? YES : 'off');
-    // Full storage may refuse the no but still let the old yes go.
-    if (!on && saved()) safeRemoveItem('local', KEY);
-    choose(saved(), !on);
+    const unsaved = saveChoice(on) ? null : on ? 'yes' : 'no';
+    choose(savedChoice(), !on);
+    useAskClaude.setState({ unsaved });
   },
 }));
 /** What is never sent (`Said.kept`), whatever the player chooses later. */
@@ -41,12 +41,20 @@ function choose(allowed: boolean | null, no = false) {
   const was = useAskClaude.getState(), withdrawn = no || allowed !== was.allowed && (allowed === false || was.allowed === true);
   if (!withdrawn && allowed === was.allowed) return;
   useAskClaude.setState({ allowed, changes: was.changes + 1, withdrawals: was.withdrawals + Number(withdrawn) });
-  if (withdrawn) useChat.setState((c) => ({ past: keep(c.past), kept: true }));
+  if (!withdrawn) return;
+  useChat.setState((c) => ({ past: keep(c.past), kept: true }));
+  forgetTyped();
 }
 /** The saved choice, read again: another tab, or cleared site data, may have changed it. */
-export const choiceNow = () => { choose(saved()); return useAskClaude.getState(); };
+export const choiceNow = () => {
+  choose(savedChoice());
+  // Stored since, here or in another tab.
+  const { allowed, unsaved } = useAskClaude.getState();
+  if (unsaved === 'yes' ? allowed : unsaved === 'no' && !noWaits()) useAskClaude.setState({ unsaved: null });
+  return useAskClaude.getState();
+};
 globalThis.addEventListener?.('storage', (e) => {
-  if (e.key !== KEY && e.key !== null) return;
+  if (e.key !== CHOICE && e.key !== null) return;
   // A no or a cleared choice counts even if a yes has followed it by the time this tab hears.
   if (e.newValue !== YES) choose(e.newValue === 'off' ? false : null, true);
   choiceNow();
@@ -64,12 +72,13 @@ export interface Said { question: string; answer: string; told?: string; claude:
 /** The same game with no name a player typed for themselves: two empires of one people are told apart by seat. */
 export const unnamed = (c: AskContext): AskContext => ({ ...c, view: { ...c.view, players: c.view.players.map((p) => ({ ...p, name: `Player ${p.id + 1}` })) } });
 
-/** Words already written for the player, such as the advisor's, with those names taken out. */
-export const withoutNames = (text: string, v: AskContext['view']) => {
+/** Words already written for the player, such as the advisor's, with those names taken out. `anyCase`: also as a player may type them. */
+export const withoutNames = (text: string, v: AskContext['view'], anyCase = false) => {
   // All at once, the longest first: "Ann Smith" before "Ann".
   const named = v.players.filter((p) => p.name.trim()).sort((a, b) => b.name.length - a.name.length);
-  const any = named.map((p) => p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  return any ? text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, 'gu'), (name) => `Player ${named.find((p) => p.name === name)!.id + 1}`) : text;
+  const any = named.map((p) => `(${p.name.trim().normalize('NFC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`).join('|');
+  return any ? text.normalize('NFC').replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, anyCase ? 'giu' : 'gu'),
+    (_, ...groups) => `Player ${named[groups.findIndex((g) => g !== undefined)]!.id + 1}`) : text;
 };
 
 /** A cut can fall inside an emoji, which leaves half a character at that end. */
