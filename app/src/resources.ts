@@ -53,7 +53,7 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
 const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Iron: `your Forges (${costs('Forge')} each)`,
   Niter: 'your Munitions Works and Fertilizer Works',
-  Coal: `your Munitions Works (${buildingIndustryCosts('MunitionsWorks').find((c) => c.kind === 'Coal')!.amount} Coal each)`,
+  Coal: `your Factories (${buildingIndustryCosts('Factory').find((c) => c.kind === 'Coal')!.amount} Coal each)`,
   Oil: 'your tanks and aircraft',
   Silicon: 'your Chip Fabs',
 };
@@ -62,7 +62,7 @@ const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
 export const resourceUsers = (resource: Resource, faction?: Faction | string, industry = false): string | undefined =>
   (industry ? INDUSTRY_RESOURCE_USERS[resource] : RESOURCE_USERS[resource])?.replace(/\bForges\b/, forgesName(faction as Faction | undefined));
 
-export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 'Strategic';
+export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r]?.class === 'Strategic';
 
 /** The resource a unit costs in standard rules (Pikeman: Iron). */
 const unitNeed = (u: UnitKind): Resource | null => UNIT_NEEDS[u] ?? null;

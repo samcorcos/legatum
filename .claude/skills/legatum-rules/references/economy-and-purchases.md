@@ -66,7 +66,7 @@ Plains or Hills, Copper +2 Gold on Hills, Fish +2 Food on Coast, placed sparsely
 |---|---|---|---|---|---|
 | Iron | Hills, Tundra | +1 Production | Iron Working | Forge | Classical and Medieval units, Forge, University, Siege |
 | Niter | Plains, Desert, Grassland | +1 Food +1 Production | Gunpowder | Munitions Works, Fertilizer Works | Renaissance units, Bank |
-| Coal | Hills, Forest | +2 Production | Machinery (Industrialization) | Munitions Works | Industrial units, Factory |
+| Coal | Hills, Forest | +2 Production | Machinery (Industrialization) | Factories | Industrial units, Factory |
 | Oil | Desert, Tundra, Plains | +1 Production +1 Gold | Combustion | armour and aircraft | Machine Age, World War and Modern units and aircraft, Stock Exchange, Research Lab |
 | Silicon | Desert, Hills | +1 Production +1 Science | Semiconductors (Autonomous Systems) | Chip Fab | Future units and aircraft |
 
@@ -105,8 +105,8 @@ Plains or Hills, Copper +2 Gold on Hills, Fish +2 Food on Coast, placed sparsely
 | Works | Technology, cost | Building it costs | Each turn |
 |---|---|---|---|
 | Forge (Ruhr Foundry) | Iron Working, 180 Production, population 3 | 50 Iron | 1 Steel; a Factory on top keeps it |
-| Munitions Works | Gunpowder, 200 Production, population 4, no yields | 50 Niter + 50 Coal | 2 Munitions |
-| Factory | Industrialization, +5 Production | 50 Steel | 1 Machines |
+| Munitions Works | Gunpowder, 200 Production, population 4, no yields | 50 Niter | 2 Munitions |
+| Factory | Industrialization, +5 Production | 50 Steel + 50 Coal | 1 Machines |
 | Chip Fab | Semiconductors, 400 Production, population 8 | 50 Silicon + 30 Machines | 2 Microchips; 3 with Nuclear Fission |
 
 **Road corridors (Industry; `industry::corridors_for_player`, `match_corridors`).** One corridor for each 10 free Steel; the Steel is not spent (`max_corridors`). A city with a working Factory that builds nothing or a project lends its Production along an unblocked road to one of the empire's cities building a Workshop, Forge or Factory (`setup.md`).

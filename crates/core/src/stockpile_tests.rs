@@ -299,40 +299,40 @@ fn works_make_goods_every_turn_and_use_nothing() {
 
 #[test]
 fn works_cost_their_materials_once() {
-    let (mut s, a) = works(&[]);
-    let munitions = ProductionItem::Building {
-        building: BuildingKind::MunitionsWorks,
+    let (mut s, a) = works(&[BuildingKind::Forge]);
+    let factory = ProductionItem::Building {
+        building: BuildingKind::Factory,
     };
     s.players[0].stock.clear();
-    let why = |s: &GameState| stockpile::start_blocker(s, &s.cities[&a], munitions);
-    let first = why(&s).expect("no Niter and no Coal");
-    assert!(first.starts_with("Needs 50 Niter: you have 0. "), "{first}");
-    for (niter, coal, short) in [
+    let why = |s: &GameState| stockpile::start_blocker(s, &s.cities[&a], factory);
+    let first = why(&s).expect("no Steel and no Coal");
+    assert!(first.starts_with("Needs 50 Steel: you have 0. "), "{first}");
+    for (steel, coal, short) in [
         (50, 49, Some("Coal")),
-        (49, 50, Some("Niter")),
+        (49, 50, Some("Steel")),
         (50, 50, None),
     ] {
-        stock(&mut s, P0, &[(Niter, niter), (Coal, coal)]);
+        stock(&mut s, P0, &[(Steel, steel), (Coal, coal)]);
         let said = why(&s);
         assert_eq!(said.is_none(), short.is_none(), "{said:?}");
         if let (Some(said), Some(short)) = (said, short) {
             assert!(said.starts_with(&format!("Needs 50 {short}: ")), "{said}");
         }
         assert_eq!(
-            stockpile::buy_blocker(&s, &s.cities[&a], munitions).is_none(),
+            stockpile::buy_blocker(&s, &s.cities[&a], factory).is_none(),
             short.is_none()
         );
     }
-    // A purchase pays at once, and nothing after it.
-    stock(&mut s, P0, &[(Niter, 60), (Coal, 55)]);
-    let (mut next, _) = play(&s, &[buy(a, munitions)]);
-    let left = |s: &GameState| [Niter, Coal].map(|k| held(s.player(P0), k));
-    assert_eq!(left(&next), [10, 5]);
+    // A purchase pays at once, and nothing after it. The Forge below still makes 1 Steel a turn.
+    stock(&mut s, P0, &[(Steel, 60), (Coal, 55)]);
+    let (mut next, _) = play(&s, &[buy(a, factory)]);
+    let left = |s: &GameState| [Steel, Coal].map(|k| held(s.player(P0), k));
+    assert_eq!(left(&next), [11, 5]);
     for _ in 0..5 {
         next = play(&next, &[]).0;
     }
-    assert_eq!(left(&next), [10, 5]);
-    assert!(held(next.player(P0), Munitions) > 0);
+    assert_eq!(left(&next), [16, 5]);
+    assert!(held(next.player(P0), Machines) > 0);
 }
 
 #[test]

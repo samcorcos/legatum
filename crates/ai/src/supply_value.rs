@@ -32,9 +32,9 @@ const UNITS_PER_CITY: usize = 3;
 
 /// Cities one more Munitions Works or Chip Fab arms, after the first.
 const CITIES_PER_WORKS: usize = 4;
-/// What a Munitions Works or Chip Fab is worth in Production per turn: over the horizon it arms
-/// two or three units.
-const WORKS_WORTH: i32 = 14;
+/// What a Munitions Works or Chip Fab is worth in Production per turn: the 60 goods it makes over
+/// the horizon, at their first price and the 45 Gold a use is worth (`market::BUY_GOLD_PER_PPT`).
+const WORKS_WORTH: i32 = 20;
 
 /// One thing the empire would spend a material on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1183,26 +1183,19 @@ mod tests {
     }
 
     #[test]
-    fn industry_can_trade_surplus_for_the_missing_works_input() {
+    fn an_empire_wants_niter_for_as_many_works_as_arm_it() {
         let mut v = ready_view(5);
         v.rule_experiments.industry = true;
         v.industry = Some(Default::default());
         v.research
             .known
             .extend([TechId::Machinery, TechId::Gunpowder]);
-        let mut needs = |coal, niter| {
-            v.stockpiles = vec![
-                stockpile(SupplyKind::Coal, coal, 0),
-                stockpile(SupplyKind::Niter, niter, 0),
-            ]
-            .into();
-            (unmet(&v, Resource::Coal), unmet(&v, Resource::Niter))
+        let mut needs = |niter| {
+            v.stockpiles = vec![stockpile(SupplyKind::Niter, niter, 0)].into();
+            unmet(&v, Resource::Niter)
         };
-        // Five cities want two works, at 50 of each.
-        assert_eq!(needs(0, 0), (2, 2));
-        assert_eq!(needs(60, 0), (1, 2));
-        assert_eq!(needs(0, 100), (2, 0));
-        assert_eq!(needs(100, 50), (0, 1));
+        // Five cities want two works, at 50 each.
+        assert_eq!([0, 60, 100].map(&mut needs), [2, 1, 0]);
     }
 
     #[test]
@@ -1213,21 +1206,13 @@ mod tests {
             .known
             .extend([TechId::Machinery, TechId::Gunpowder]);
         v.industry = Some(Default::default());
-        v.stockpiles = vec![
-            stockpile(SupplyKind::Coal, 0, 0),
-            stockpile(SupplyKind::Niter, 0, 0),
-        ]
-        .into();
-        for r in [Resource::Coal, Resource::Niter] {
-            assert!(own_gain(&v, r, 1) > 0);
-        }
+        v.stockpiles = vec![stockpile(SupplyKind::Niter, 0, 0)].into();
+        assert!(own_gain(&v, Resource::Niter, 1) > 0);
         v.industry = Some(legatum_core::industry::IndustryView {
             munitions_cities: vec![legatum_core::CityId(1)],
             ..Default::default()
         });
-        for r in [Resource::Coal, Resource::Niter] {
-            assert_eq!(own_gain(&v, r, 1), 0);
-        }
+        assert_eq!(own_gain(&v, Resource::Niter, 1), 0);
     }
 
     /// Works run without materials, so an enemy's units lose only what they cost themselves.

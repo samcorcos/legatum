@@ -1861,10 +1861,10 @@ fn forge_steel_chain_early_cost_pop_gate_and_indirect_fire_name() {
     s.cities.get_mut(&c1).unwrap().population = 2;
     assert!(economy::production_blocker(&s, &s.cities[&c1], forge, true).is_some());
 
-    // A Forge makes 1 Steel, and so does the Factory above it, which needs no Coal.
+    // A Forge makes 1 Steel, and so does the Factory above it, which burns no Coal once built.
     s.cities.get_mut(&c1).unwrap().population = 6;
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Forge);
-    stock(&mut s, p0, &[(SupplyKind::Steel, 50)]);
+    stock(&mut s, p0, &[(SupplyKind::Steel, 50), (SupplyKind::Coal, 50)]);
     assert_eq!(income(&s, p0, SupplyKind::Steel), 1);
     assert_eq!(income(&s, p0, SupplyKind::Iron), 2);
     s.player_mut(p0).techs.insert(TechId::Industrialization);

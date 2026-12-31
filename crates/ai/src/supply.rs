@@ -401,7 +401,7 @@ mod tests {
         assert!(within_budget(&v, vec![buy(PIKEMAN)]).is_empty());
     }
 
-    /// Works cost 50 of each input, and what comes in later pays for nothing now.
+    /// Works cost 50 of their input, and what comes in later pays for nothing now.
     #[test]
     fn works_are_ordered_only_while_the_stock_pays_for_them() {
         let works = ProductionItem::Building {
@@ -410,14 +410,10 @@ mod tests {
         let mut v = view(0);
         v.rule_experiments.industry = true;
         let both = vec![set(1, works), set(2, works)];
-        for (niter, coal, paid) in [(49, 200, 0), (50, 200, 1), (200, 99, 1), (100, 100, 2)] {
-            v.stockpiles = vec![
-                stockpile(SupplyKind::Niter, niter, 9),
-                stockpile(SupplyKind::Coal, coal, 9),
-            ]
-            .into();
+        for (niter, paid) in [(49, 0), (50, 1), (99, 1), (100, 2)] {
+            v.stockpiles = vec![stockpile(SupplyKind::Niter, niter, 9)].into();
             let kept = within_budget(&v, both.clone());
-            assert_eq!(kept, both[..paid], "{niter} Niter, {coal} Coal");
+            assert_eq!(kept, both[..paid], "{niter} Niter");
         }
     }
 

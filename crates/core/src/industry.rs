@@ -380,8 +380,8 @@ pub(crate) fn building_costs(building: BuildingKind) -> Vec<Cost> {
     use SupplyKind as S;
     let costs: &[(SupplyKind, i32)] = match building {
         BuildingKind::Forge => &[(S::Iron, 50)],
-        BuildingKind::MunitionsWorks => &[(S::Niter, 50), (S::Coal, 50)],
-        BuildingKind::Factory => &[(S::Steel, 50)],
+        BuildingKind::MunitionsWorks => &[(S::Niter, 50)],
+        BuildingKind::Factory => &[(S::Steel, 50), (S::Coal, 50)],
         BuildingKind::ChipFab => &[(S::Silicon, 50), (S::Machines, 30)],
         BuildingKind::FertilizerWorks => &[(S::Niter, 30)],
         _ => &[],

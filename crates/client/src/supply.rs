@@ -192,7 +192,10 @@ pub fn stockpile_tips(
                     income,
                 },
                 held,
-                income: (!s.income.parts.is_empty()).then(|| format!("{} a turn", signed(income))),
+                income: (!s.income.parts.is_empty()).then(|| match income {
+                    0 => "0 a turn".into(),
+                    n => format!("{} a turn", signed(n)),
+                }),
                 sources: s.income.parts.clone(),
                 hint: (income <= 0).then(|| s.hint.clone()),
             }

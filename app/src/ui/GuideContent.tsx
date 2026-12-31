@@ -68,8 +68,8 @@ const ERA_USERS: [string, Resource | null, string][] = [
 const INDUSTRY_ERA_USERS: Record<string, [Resource, string]> = {
   Classical: ['Iron', 'Forges, which cost Iron and make Steel. Siege costs Steel. Phalangites, Composite Archers and Cataphracts cost no resource'],
   Medieval: ['Iron', 'Crossbowmen and Knights cost Steel. Pikemen cost no resource. Machinery reveals Coal for the next era'],
-  Renaissance: ['Niter', 'Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which costs Niter and Coal. Cuirassiers cost Steel'],
-  Industrial: ['Coal', 'Riflemen and Field Cannons cost Munitions. Cavalry cost Steel. Fertilizer Works cost Niter'],
+  Renaissance: ['Niter', 'Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which costs Niter. Cuirassiers cost Steel'],
+  Industrial: ['Coal', 'Factories cost Coal and Steel. Riflemen and Field Cannons cost Munitions. Cavalry cost Steel. Fertilizer Works cost Niter'],
   'Machine Age': ['Oil', 'Early Tanks and Biplanes cost Machines and Oil. Factories, which make Machines, cost Steel. Trench Infantry and Howitzers cost Munitions'],
   'World War': ['Oil', 'Tanks and Fighters cost Machines and Oil. Infantry and Artillery cost Munitions. Bombers cost all three'],
   Modern: ['Silicon', 'Chip Fabs cost Silicon and Machines. Mechanised Infantry and Main Battle Tanks cost Machines and Oil. Jets cost Microchips and Oil, and Rocket Artillery costs Microchips. Jet Bombers and Rocket Artillery also cost Munitions'],

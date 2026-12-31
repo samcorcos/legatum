@@ -12672,7 +12672,7 @@ mod coastal_fish_tests {
         }
         v.stockpiles = vec![
             crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
-            crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
+            crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 50, 1),
             crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 50, 1),
         ]
         .into();
@@ -12814,7 +12814,7 @@ mod coastal_fish_tests {
             }
             v.stockpiles = vec![
                 crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
-                crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
+                crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 50, 1),
                 crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 50, 1),
             ]
             .into();
