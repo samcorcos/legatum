@@ -363,11 +363,15 @@ impl ThreatTracker {
                 .min()
                 .unwrap_or(99)
         };
+        // On the map an unmet empire has a stand-in seat, which changes when we meet one: nothing seen there is
+        // remembered under it.
+        let grey = |p: PlayerId| view.players.iter().any(|q| q.id == p && q.unmet);
         let mut sightings: BTreeMap<PlayerId, Hex> = BTreeMap::new();
         for u in view
             .units
             .iter()
             .filter(|u| u.owner != view.me && !u.owner.is_barbarian() && u.military)
+            .filter(|u| !grey(u.owner))
         {
             sightings
                 .entry(u.owner)
@@ -390,6 +394,10 @@ impl ThreatTracker {
         let near_ours = |at: Hex| own_positions.iter().any(|h| h.distance(at) <= 18);
         // Known cities seen changing owner: the strongest evidence of a capture.
         for city in &view.cities {
+            if grey(city.owner) {
+                self.city_owner.remove(&city.id);
+                continue;
+            }
             if let Some(old) = self.city_owner.get(&city.id).copied()
                 && old != city.owner
                 && !city.owner.is_barbarian()
@@ -425,6 +433,7 @@ impl ThreatTracker {
         self.known_city_fronts = view
             .cities
             .iter()
+            .filter(|c| !grey(c.owner))
             .map(|c| (c.id, (c.owner, c.pos)))
             .collect();
         self.fallen_fronts
@@ -432,7 +441,8 @@ impl ThreatTracker {
         let horizon = RECENT_TURNS as u32;
         self.captured_cities
             .retain(|_, (_, turn)| view.turn.saturating_sub(*turn) <= horizon);
-        for p in view.players.iter().filter(|p| p.alive) {
+        // The city count of an empire we have not met is a guess, not an observation.
+        for p in view.players.iter().filter(|p| p.alive && !p.unmet) {
             let record = self.records.entry(p.id).or_default();
             if record.cities.back().is_none_or(|(t, _)| *t < view.turn) {
                 record.cities.push_back((view.turn, p.cities));
@@ -456,7 +466,7 @@ impl ThreatTracker {
         for p in view
             .players
             .iter()
-            .filter(|p| p.alive && p.team != view.team)
+            .filter(|p| p.alive && !p.unmet && p.team != view.team)
         {
             let power: i32 = view
                 .units
@@ -474,7 +484,12 @@ impl ThreatTracker {
                 record.near_army.pop_front();
             }
         }
-        self.last_cities = view.players.iter().map(|p| (p.id, p.cities)).collect();
+        self.last_cities = view
+            .players
+            .iter()
+            .filter(|p| !p.unmet)
+            .map(|p| (p.id, p.cities))
+            .collect();
         self.last_alive = alive;
         self.last_wars = now_wars;
         self.observed_turn = Some(view.turn);
@@ -611,7 +626,7 @@ impl ThreatTracker {
         let teams: BTreeSet<TeamId> = view
             .players
             .iter()
-            .filter(|p| p.alive && p.team != view.team)
+            .filter(|p| p.alive && !p.unmet && p.team != view.team)
             .map(|p| p.team)
             .collect();
         self.hollow_teams.retain(|t, _| teams.contains(t));
@@ -756,6 +771,7 @@ impl ThreatTracker {
                             .filter(|u| u.owner == p.id && u.military)
                             .map(|u| u.pos),
                     )
+                    .filter(|_| !p.unmet)
                     .flat_map(|h| own.iter().map(move |o| o.distance(h)))
                     .min();
                 // Its front: known cities of empires it is fighting. A siege four hexes
@@ -2036,6 +2052,67 @@ mod tests {
         let before = model.clone();
         model.update(&v);
         assert_eq!(before, model);
+    }
+
+    /// The seat on an unmet empire's land is a stand-in, so nothing noted there may pass to the empire whose seat
+    /// it really is.
+    #[test]
+    fn a_rival_we_meet_inherits_nothing_seen_under_its_stand_in() {
+        let grey = |mut v: PlayerView, unmet: &[PlayerId]| {
+            for p in &mut v.players {
+                p.unmet = unmet.contains(&p.id);
+            }
+            v
+        };
+        let own = |v: &mut PlayerView, city: u32, owner: PlayerId| {
+            let c = v.cities.iter_mut().find(|c| c.id == CityId(city)).unwrap();
+            c.owner = owner;
+        };
+        // An ally shows us a Spearman of an unknown empire, drawn under ENEMY's seat, near our city. THIRD is known.
+        let near = ViewBuilder { view: world() }
+            .unit(70, ENEMY, UnitKind::Spearman, off(6, 8))
+            .build();
+        let mut model = OpponentAssessments::default();
+        model.update(&grey(near.clone(), &[ENEMY]));
+        assert!(!model.rivals.contains_key(&ENEMY) && model.rivals.contains_key(&THIRD));
+        assert!(!model.threats.approach_sightings.contains_key(&ENEMY));
+        let remembered = |m: &OpponentAssessments| {
+            let t = &m.threats;
+            t.city_owner.values().any(|p| *p == ENEMY)
+                || t.known_city_fronts.values().any(|(p, _)| *p == ENEMY)
+                || t.records
+                    .get(&ENEMY)
+                    .is_some_and(|r| !r.near_army.is_empty())
+        };
+        assert!(!remembered(&model));
+
+        // A city we knew turns grey: nobody gets the credit.
+        let mut lost = near.clone();
+        lost.turn += 1;
+        own(&mut lost, 4, ENEMY);
+        model.update(&grey(lost.clone(), &[ENEMY]));
+        assert!(model.threats.captured_cities.is_empty() && model.threats.fallen_fronts.is_empty());
+        assert!(!remembered(&model));
+
+        // Next turn we meet the real ENEMY, whose only city is far away. The rest belongs to an empire still unmet.
+        let mut met = lost.clone();
+        met.turn += 1;
+        let mut other = met.players.iter().find(|p| p.id == THIRD).unwrap().clone();
+        other.id = PlayerId(4);
+        other.team = TeamId(4);
+        met.players.push(other);
+        for city in [2, 3] {
+            own(&mut met, city, PlayerId(4));
+        }
+        met.units.iter_mut().find(|u| u.id.0 == 70).unwrap().owner = PlayerId(4);
+        let met = grey(met, &[PlayerId(4)]);
+        model.update(&met);
+        let mut fresh = OpponentAssessments::default();
+        fresh.update(&met);
+        assert_eq!(model.rivals[&ENEMY], fresh.rivals[&ENEMY]);
+        assert_eq!(model.rivals[&ENEMY].cities.len(), 1);
+        assert!(!model.threats.approach_sightings.contains_key(&ENEMY));
+        assert!(model.threats.captured_cities.is_empty() && model.threats.fallen_fronts.is_empty());
     }
 
     #[test]

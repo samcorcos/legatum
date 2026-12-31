@@ -8,3 +8,9 @@ guest. The guest is still alive. It is eliminated a turn later, when the occupie
 A test that needs "this empire's cities" must use the legal owner, `occupied_from ?? owner`. These five tests run only
 in CI's `map-3d` job, because they need a build for the local relay. A rule change to capture or elimination needs them
 run by hand before the pull request is updated.
+
+The same tests also failed on #4184, for another reason: they played one fixed seed, and that change made the Hard AI
+play it differently, so the guest survived. With the old setup only 6 of 32 seeds eliminated the guest by
+turn 90, with or without that change. The tests now try up to 20 seeds on a small map against Sparta and the Mongols
+and take the first that reaches the position they need. On #4169, 12 of the first 24 seeds do. A test that needs the AI
+to do something should look for a match where it happens, not rely on one seed.

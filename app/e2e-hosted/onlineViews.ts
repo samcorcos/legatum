@@ -45,16 +45,19 @@ export async function guestConnection(guest: Page) {
   };
 }
 
-/** Play a seeded match up to the turn the guest falls: its last city is occupied, and the occupier then imposes a Peace
+/** The cities `player` owns by law, whether or not an enemy army holds them. */
+export const lawfulCities = (view: PlayerView, player: number) => view.cities.filter(c => (c.occupied_from ?? c.owner) === player);
+
+/** Play one seeded match up to the turn the guest falls: its last city is occupied, and the occupier then imposes a Peace
  *  that takes it. The saved position is never edited. */
-function lastStand() {
+function lastStandOn(seed: number) {
   const game = new Game(JSON.stringify({
-    seed: '9012', width: 40, height: 26, turn_limit: null, barbarians: true, deals: true, industry: true,
+    seed: String(seed), width: 24, height: 16, turn_limit: null, barbarians: true, deals: true, industry: true,
     players: [
       { name: 'Ada', faction: 'Athens', team: 0, is_human: true },
       { name: 'Alice', faction: 'India', team: 1, is_human: true },
-      { name: 'AI 3', faction: 'Byzantium', team: 2, is_human: false, difficulty: 'Hard' },
-      { name: 'AI 4', faction: 'Germany', team: 3, is_human: false, difficulty: 'Hard' },
+      { name: 'AI 3', faction: 'Sparta', team: 2, is_human: false, difficulty: 'Hard' },
+      { name: 'AI 4', faction: 'Mongols', team: 3, is_human: false, difficulty: 'Hard' },
     ],
   }));
   try {
@@ -62,14 +65,27 @@ function lastStand() {
     const orders = initial.units.filter(u => u.owner === 1).map(u => ({ type: 'DisbandUnit', unit: u.id }));
     expect(JSON.parse(game.validate(1, JSON.stringify(orders)))).toEqual([]);
     game.end_turn(JSON.stringify({ 0: [], 1: orders }));
-    while (game.turn() < 90) {
-      const turn = game.turn(), save = game.save();
+    while (game.turn() < 60) {
+      const turn = game.turn(), save = game.save(), lawful = lawfulCities(JSON.parse(game.view(1)), 1);
       const result: TurnResult = JSON.parse(game.end_turn('{"0":[],"1":[]}'));
-      if (result.finished) break;
-      if (result.events.some(e => e.type === 'PlayerEliminated' && e.player === 1)) return { game: save, turn };
+      const { players }: PlayerView = JSON.parse(game.observer_view_for(1));
+      // The test watches the other seats next, so they must still be playing.
+      if (result.finished || players.some(p => p.id !== 1 && !p.alive)) return;
+      if (!players[1].alive) {
+        const told = result.events.some(e => e.type === 'PlayerEliminated' && e.player === 1);
+        return told && lawful.length === 1 && lawful[0].owner !== 1 ? { game: save, turn } : undefined;
+      }
     }
-    throw new Error('The guest survived the seeded attack');
   } finally { game.free(); }
+}
+
+/** The first seed whose match reaches that position. One fixed seed stops working whenever the AI plays differently. */
+function lastStand() {
+  for (let seed = 1; seed <= 20; seed++) {
+    const found = lastStandOn(seed);
+    if (found) return found;
+  }
+  throw new Error('No seeded match took the guest\'s last city');
 }
 
 let position: ReturnType<typeof lastStand> | undefined;

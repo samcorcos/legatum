@@ -1093,6 +1093,15 @@ export function hpAt(plan: CombatPlan, key: string, t: number): number | undefin
   }
   return Math.round(v);
 }
+
+/** When a unit's own fights are over: its last blow, given or taken, or the city it takes. Null for a unit that did not fight. */
+export function fightsOver(plan: CombatPlan, unit: number): number | null {
+  const last = plan.moves.get(unit)?.at(-1)?.to;
+  const ends = [...plan.shots.filter((s) => s.shooter === unit || s.target === unit).map((s) => s.launch + s.flight),
+    ...plan.clashes.filter((c) => c.attacker === unit || c.defender === unit).map((c) => c.t),
+    ...plan.captures.filter((c) => last && Math.hypot(c.at.x - last.x, c.at.y - last.y) < 1).map((c) => c.t)];
+  return ends.length ? Math.max(...ends) : null;
+}
 export const HP_DRAIN_MS = 380;
 
 /** When the plan takes the city on `hex` (null: it takes none there). */
