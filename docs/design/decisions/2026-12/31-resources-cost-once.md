@@ -38,16 +38,16 @@ At the starting price 50 Iron costs 315 Gold and sells for 143.
 
 **What the price is based on.** Each order is priced from where the market stood when the turn began, plus the move that order alone causes. Everyone's trades move the price together at the end of the turn. So no other empire can change what you pay this turn.
 
-**Left as it was.** The number of deposits on the map. The maintainer floated about half as many. The new yields and costs remove most of the surplus without that, so the deposits stay until he says otherwise. This is the average stockpile of an empire at turn 200, from [1,600 paired games](https://github.com/samcorcos/legatum/actions/runs/52940241605) between six Hard AIs:
+**Left as it was.** The number of deposits on the map. The maintainer floated about half as many. The new yields and costs remove most of the surplus without that, so the deposits stay until he says otherwise. This is the average stockpile of an empire at turn 200, from [1,600 paired games](https://github.com/samcorcos/legatum/actions/runs/52952867981) between six Hard AIs:
 
 | Held at turn 200 | Before | After |
 | --- | --- | --- |
-| Niter | 428 | 41 |
-| Coal | 627 | 168 |
-| Iron | 301 | 86 |
-| Oil | 169 | 55 |
+| Niter | 412 | 40 |
+| Coal | 623 | 169 |
+| Iron | 297 | 84 |
+| Oil | 160 | 56 |
 
-Games last as long as before (median 272 turns, now 272.5). The gap between the best and worst faction is about the same: Sparta wins 28.0% and Switzerland 9.6%, against 23.3% and 8.2% before. The Inca gained most (15.4% to 23.6%), and Russia and Egypt lost most (23.2% to 17.7%, and 17.3% to 12.4%). The games ran before city upkeep was removed (#4587).
+Games last about as long as before (median 265 turns, now 267). The gap between the best and worst faction is still well over the target of 1.5 times, but no wider: Sparta wins 28.3% and Switzerland 8.9%, where the extremes were Egypt at 22.8% and Switzerland at 6.7%. Sparta gained most (20.3% to 28.3%). Egypt (22.8% to 18.7%) and India (18.2% to 14.6%) lost most. The other changes are small enough to be chance, the Inca's rise included (12.9% to 16.4%). These games include payments for Peace and the end of city upkeep. An [earlier run](https://github.com/samcorcos/legatum/actions/runs/52940241605) from before both gave the same stockpiles.
 
 **Beside [payments for Peace](31-payments-for-peace.md)** (#4506), which landed while this was being built:
 
