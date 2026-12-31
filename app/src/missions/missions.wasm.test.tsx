@@ -697,7 +697,7 @@ describe('the first lesson on winning', () => {
     document.body.innerHTML = '';
   });
   // Which mission to begin is the player's ambition: the card offers the choice (`missionTip`), never the AI's pick.
-  it('never passes on the mission the Hard plan would begin', () => {
+  it('never passes on the mission the AI\'s plan would begin', () => {
     const v = stand({ '1.1': ['available', open()] });
     const plan: Order[] = [{ type: 'PursueMission', chapter: 1, route: 1, city: home }];
     const s = advisorSuggestion({ view: v, orders: [], selection: null, humans: 1, touch: false, plan } as Parameters<typeof advisorSuggestion>[0], ['welcome', 'report', 'howToWin'], [], {});

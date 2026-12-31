@@ -1574,7 +1574,7 @@ export const useGame = create<State>((set, get) => {
     try {
       progress = engine.trainingBegin(capMs);
     } catch (e) {
-      console.error('legatum: training search could not start; the AI plays Hard this turn', e);
+      console.error('legatum: training search could not start; the AI plays without it this turn', e);
       progress = null;
     }
     if (!progress || progress.battles.length === 0) {

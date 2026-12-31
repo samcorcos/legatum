@@ -29,7 +29,7 @@ pub struct Cli {
     #[arg(long, default_value_t = 50)]
     pub runs: u32,
     /// Difficulty of the AI playing the scenario seat.
-    #[arg(long, value_parser = crate::parse_difficulty, default_value = "hard")]
+    #[arg(long, value_parser = crate::parse_difficulty, default_value = "normal")]
     pub difficulty: AiDifficulty,
     /// Worker threads (keep at most 6 while the user plays).
     #[arg(long, default_value_t = 6)]

@@ -102,7 +102,7 @@ fn a_raid_burns_a_town_without_walls_and_the_ai_answers_the_turn_it_sees_it() {
         AiDifficulty::Easy,
         AiDifficulty::Normal,
     ] {
-        // Every level plays the Normal AI; the seat's level sets its handicap.
+        // Every level plays the same AI; the seat's level sets its handicap.
         let seat = &mut raid.state.setup.players[0];
         (seat.is_human, seat.difficulty) = (false, level);
         raid.state.player_mut(ME).is_human = false;

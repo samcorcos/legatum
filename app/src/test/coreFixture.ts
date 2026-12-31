@@ -14,7 +14,7 @@ export function coreFixture(s: MState): string {
     world_age: s.world_age ?? 1,
     ...(s.barbarians ? { barbarians: s.barbarians } : {}),
     diplomacy: s.diplomacy,
-    // A seat that names no level plays by the plain rules, also if a test hands it to an AI later: Normal, the core's default, is handicapped.
+    // A seat that names no level plays by the plain rules, also if a test hands it to an AI later: the core's default, the stored 'Normal' (Easy on screen), is handicapped.
     setup: { ...s.setup, players: s.setup.players.map((p) => (p.difficulty ? p : { ...p, difficulty: 'Hard' })) }, turn: s.turn, winner: s.winner, finished: s.finished,
     ...(s.wondersDiscovered?.length ? { wonders_discovered: s.wondersDiscovered.map((i) => hexAt(i, s.width)) } : {}),
     map: { width: s.width, height: s.height, tiles: s.terrain.map((terrain, i) => ({

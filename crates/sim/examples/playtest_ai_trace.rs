@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tape = Tape::from_json(&std::fs::read_to_string(&positional[0])?)?;
     let out = std::path::Path::new(&positional[1]);
     let check = positional.get(2).is_none_or(|x| x != "0");
-    eprintln!("hard search profile: {}", normal_search.label());
+    eprintln!("Normal search profile: {}", normal_search.label());
     std::fs::create_dir_all(out)?;
     let mut snap = std::io::BufWriter::new(std::fs::File::create(out.join("snap.jsonl"))?);
     let mut evs = std::io::BufWriter::new(std::fs::File::create(out.join("events.jsonl"))?);

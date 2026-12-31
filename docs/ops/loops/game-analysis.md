@@ -44,7 +44,7 @@ Run one pass of Loop 1 (Human gameplay and playtesting — daily uploaded-game a
 - Recent-commits-only filter (skip stale backlog — apply both age checks and `origin/master` ancestry **before** ranking and capping, then replay only that selection):
   - Only consider due games uploaded in the last **48 hours** whose `engine_commit` is a trusted ancestor of `refs/remotes/origin/master` (`analyse_games.commit_trusted`) committed within the last **7 days**.
   - Selection criteria (`analyse_games.due`): human seat (`*` in `seats`), `>= 10` turns, new `etag` not yet analysed, finished/abandoned (`"final"`) or in-progress & idle `>= 6` hours with new turns, not excluded, and fewer than 3 failures on the same `etag`.
-  - Ordering: finished (`"final"`) games first, **Hard AI** games (`:Hard` in `seats`) ahead of Easy/Normal games, then newest `uploaded` timestamp first. Cap at **5 games** per daily pass.
+  - Ordering: finished (`"final"`) games first, games on **Normal** (stored as `:Hard` in `seats`) ahead of games on Easy (stored as `:Normal`) and Very Easy (stored as `:Easy`), then newest `uploaded` timestamp first. Cap at **5 games** per daily pass.
 - Always key entries inside `ledger["games"]` by the full R2 key (`games/YYYY-MM/web-....json.gz`), never bare game IDs. Record canonical fields: `analysed_at`, `analysed_etag`, `analysed_kind`, `analysed_turns`, `reviewer`, `note`, and pop `attempts`.
 - **Quiet-tick stop rule:** if no recent games are due, update nothing (do not write `last_poll`), release `.lock`, exit without invoking extra analysis or model turns, re-arm the next daily trigger per your runner notes, and reply with one line: `Game loop (YYYY-MM-DD HH:MMZ): no new due human games on recent builds`.
 
@@ -69,7 +69,7 @@ Run one pass of Loop 1 (Human gameplay and playtesting — daily uploaded-game a
   - `production_idle` with `consecutive_turns == 1` on current `origin/master` (intentional idle-production banking up to `idle_production_cap` in `crates/ai/src/production.rs`, plus 1-turn build completions).
   - Older commits whose AI/rules bugs are already fixed on `origin/master`.
 - **Feed the right downstream loop:**
-  - Confirmed human win against Hard AI or clear AI defence blind spot → propose adding it to `held_out` (`tools/sim/fixtures/human-games/` or `human-checkpoints.json`) and route to **Loop 2** (`hard-ai-ratchet.md`).
+  - Confirmed human win against the Normal AI or clear AI defence blind spot → propose adding it to `held_out` (`tools/sim/fixtures/human-games/` or `human-checkpoints.json`) and route to **Loop 2** (`normal-ai-ratchet.md`).
   - Coalition, alliance, peace, or trade breakdown → route to **Loop 3** (`diplomacy.md`).
   - Dead turns, stalled mission chapters, or systemic late-game workload → route to **Loop 4** (`game-rules.md`).
   - Map/unit legibility problem → route to **Loop 5** (`3d-units.md`).
@@ -85,7 +85,7 @@ Run one pass of Loop 1 (Human gameplay and playtesting — daily uploaded-game a
 6. Finish the pass
 - Save the updated `ledger.json` and release `<ledger_dir>/.lock`.
 - Check any open PRs or issues from earlier passes for review feedback, and verify whether recently shipped fixes resolved previously reported defects.
-- Report in **plain English**: for each game analysed, state who the human played, opponents/difficulty, turn count, how it ended and who won, whether it replayed cleanly without desyncs or failed orders, any notable Hard-AI or UI/pacing behavior (or why nothing was actionable), and any issues/PRs opened or downstream loops notified.
+- Report in **plain English**: for each game analysed, state who the human played, opponents/difficulty, turn count, how it ended and who won, whether it replayed cleanly without desyncs or failed orders, any notable AI or UI/pacing behavior (or why nothing was actionable), and any issues/PRs opened or downstream loops notified.
 - Re-arm the next daily trigger per your runner notes (staggered off `:00/:15/:30/:45` to avoid colliding with `io.legatum.game-analysis`).
 ```
 

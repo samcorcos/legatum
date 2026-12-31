@@ -10420,7 +10420,7 @@ mod tests {
 
         // Save/reload round-trip: fresh brain with restored opponent_memory produces identical
         // orders on the same turn (no stale `jta_held_planes` leakage across reload/replan).
-        let saved_mem = live.opponent_memory().expect("hard opponent memory");
+        let saved_mem = live.opponent_memory().expect("opponent memory");
         let mut reloaded =
             ScriptedBrain::with_difficulty(Faction::India, 91, p0, AiDifficulty::Normal)
                 .with_search(cfg);

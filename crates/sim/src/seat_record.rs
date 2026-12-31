@@ -3,7 +3,7 @@ use legatum_core::{Event, GameState, PlayerId, UnitKind, data, events::Defender}
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// `--legacy-hard` values: `all` or zero-based seat numbers.
+/// `--legacy-normal` values: `all` or zero-based seat numbers.
 pub fn legacy_seats(args: &[String]) -> Result<[bool; 8], String> {
     let mut seats = [false; 8];
     for arg in args {

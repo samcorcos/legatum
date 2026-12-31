@@ -2,7 +2,7 @@
 
 > **Status:** Both neural models described below are **offline experiments**, not part of the shipped browser AI yet. On `master` today, `crates/ai/src/search/value_fn.rs` is an opt-in 18-feature fixed-point logistic evaluator (`#765`), while the 19-input quantized MLP refit is in Draft PR `#1120` (`#1103`) and the Entity-Attention tactical Transformer is tracked in `#1122`.
 
-One of Legatum's core design rules is that **the AI never cheats**: Easy, Normal, and Hard get no extra yields, no cheaper units, no combat bonuses, and no extra sight. A harder AI has to *decide better* — while still running deterministically in the browser (WebAssembly) in milliseconds per turn.
+One of Legatum's core design rules is that **the AI never cheats**: Very Easy, Easy and Normal get no extra yields, no cheaper units, no combat bonuses, and no extra sight. A stronger AI has to *decide better* — while still running deterministically in the browser (WebAssembly) in milliseconds per turn.
 
 This guide explains how we run offline cloud GPU experiments (PyTorch on NVIDIA L4 GPUs) to train small neural networks for Legatum's AI, what failed along the way, and how to build a similar pipeline for your own strategy game.
 
@@ -18,7 +18,7 @@ When people think of "ML for a 4X game," the first instinct is end-to-end reinfo
 Instead, we split our offline learning work into two bounded components designed to plug into the deterministic Rust engine:
 
 1. **Position Value Evaluator (`#1103`, Draft PR `#1120`):** On `master`, `crates/ai/src/search/value_fn.rs` is an opt-in 18-feature fixed-point logistic regression. Our offline GPU experiment tests replacing its linear dot product with a compact quantized MLP (`19 -> 64 -> 32 -> 1`, ~3,400 `i32` weights) trained on self-play game snapshots to predict win probability from `PlayerView` features (~13 seconds to train on an L4 GPU once data is generated).
-2. **Bounded Tactical Combat Policy (`#1122`, offline experiment):** Where Hard AI actually loses to humans is *fighting wars* — feeding units piecemeal into city fire, ignoring exposed shooters, failing to surround cities, or letting wounded units die. A local siege or border clash lasts 1–12 turns with 10–16 visible entities and dense combat feedback. That is the exact sweet spot for GPU RL.
+2. **Bounded Tactical Combat Policy (`#1122`, offline experiment):** Where the AI actually loses to humans is *fighting wars* — feeding units piecemeal into city fire, ignoring exposed shooters, failing to surround cities, or letting wounded units die. A local siege or border clash lasts 1–12 turns with 10–16 visible entities and dense combat feedback. That is the exact sweet spot for GPU RL.
 
 ---
 
@@ -70,9 +70,9 @@ Illegal actions (e.g. ranged actions for melee units, or shooter-sniping when no
 
 Synthetic siege arenas (`combat_lab`-style grids across Ancient/Classical/Renaissance, Melee/Mixed/Shooters/Mounted, Walls, and Flat/Hills/River terrain) give broad coverage, but they can drift from real games where armies are wounded, mixed-era, and fighting across irregular terrain.
 
-To prevent overfitting to synthetic maps, we train on a **50/50 mix** of synthetic arenas and **real mid-game combat snapshots** harvested automatically from live 6-player Hard games (any turn where an empire at war has 2+ military units within 3 hexes of an enemy city), and we evaluate on **two separate disjoint held-out benchmarks**:
-- **Synthetic Held-Out (`256` arenas):** disjoint seeds vs. Shipped Hard and naive `storm`.
-- **Real-Gameplay Held-Out (`128` snapshots):** cut from disjoint 6-player Hard games vs. Shipped Hard.
+To prevent overfitting to synthetic maps, we train on a **50/50 mix** of synthetic arenas and **real mid-game combat snapshots** harvested automatically from live 6-player Normal games (any turn where an empire at war has 2+ military units within 3 hexes of an enemy city), and we evaluate on **two separate disjoint held-out benchmarks**:
+- **Synthetic Held-Out (`256` arenas):** disjoint seeds vs. the shipped AI and naive `storm`.
+- **Real-Gameplay Held-Out (`128` snapshots):** cut from disjoint 6-player Normal games vs. the shipped AI.
 
 ---
 
@@ -96,7 +96,7 @@ Two changes completely eliminated passive turtling:
 
 | Generation / Policy | Held-Out Real Gameplay (`128` pos) Cap % | Real Net Prod Exchange | Held-Out Synthetic (`256` arenas) Cap % | Synth Net Prod Exchange | Notes |
 | --- | ---: | ---: | ---: | ---: | --- |
-| **Shipped Hard (`hard`)** | 23.44% | −97.5 | 14.45% | −547.1 | Baseline scripted Hard AI |
+| **Shipped AI (`hard`)** | 23.44% | −97.5 | 14.45% | −547.1 | Baseline scripted AI |
 | Naive `storm` | — | — | 26.95% | −593.8 | Suicides units straight into city |
 | Gen 0 (200 upd, 460k turns, 8 act) | 29.69%* | +12.0* | 19.92% | −305.9 | *Evaluated on 64-pos real split |
 | Gen 1 (pure PPO, `-1.0` loss pen) | 21.88% | +17.4 | 3.52% | −258.9 | Found passive-turtling loophole |
@@ -104,7 +104,7 @@ Two changes completely eliminated passive turtling:
 | **Gen 3 (`gen3-decisive`, 1.1M turns, INT8)** | **33.59% (+10.15 pp)** | **−24.0 (+73.5)** | **24.22% (+9.77 pp)** | **−398.2 (+148.9)** | Decisive siege rewards; cut real losses 57% |
 | **Gen 4 (`gen4-polish`, 1.66M turns, INT8)** | **30.47% (+5.47 pp†)** | **−16.9 (+88.8†)** | **24.22% (+9.77 pp)** | **−384.4 (+162.7)** | Faster captures (`4.94` vs `5.63` turns), −63% real losses; confirmed asymptote |
 
-*†Gen 4 evaluated after a `master` commit shifted the 128-snapshot real Hard baseline to `25.00%` / `−105.7` (`gen3-decisive` scored `28.91%` / `−29.8` on that same baseline).*
+*†Gen 4 evaluated after a `master` commit shifted the 128-snapshot real shipped-AI baseline to `25.00%` / `−105.7` (`gen3-decisive` scored `28.91%` / `−29.8` on that same baseline).*
 
 ---
 

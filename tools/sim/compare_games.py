@@ -21,9 +21,9 @@ ROOT = Path(__file__).resolve().parents[2]
 # The runner tests play the first two sets as well. They leave out Industry and deals; the last set has both, as
 # the shipped game does. Values: first seed, number of games, other flags.
 GAMES = {
-    "Normal and random seats, 80 turns": (2**64 - 3, 3, "--turn-limit 80 --brain mixed --no-industry --no-deals"),
-    "All Hard, 160 turns": (3_200_001, 1, "--turn-limit 160 --difficulty hard --no-industry --no-deals"),
-    "All Hard, shipped rules, 160 turns": (3_200_001, 1, "--turn-limit 160 --difficulty hard"),
+    "Easy and random seats, 80 turns": (2**64 - 3, 3, "--turn-limit 80 --brain mixed --no-industry --no-deals"),
+    "All Normal, 160 turns": (3_200_001, 1, "--turn-limit 160 --difficulty hard --no-industry --no-deals"),
+    "All Normal, shipped rules, 160 turns": (3_200_001, 1, "--turn-limit 160 --difficulty hard"),
 }
 
 
@@ -73,7 +73,7 @@ def compare(a, b):
     threads = int(os.environ.get("LEGATUM_COMPARE_THREADS", "4"))
     with tempfile.TemporaryDirectory(prefix="legatum-compare-") as tmp, ThreadPoolExecutor(threads) as pool:
         jobs = {}
-        # The long Hard games are last in GAMES: start them first so no worker sits idle at the end.
+        # The long Normal games are last in GAMES: start them first so no worker sits idle at the end.
         for i, (_, seed, n, flags) in reversed(list(enumerate(games))):
             jobs[i] = [pool.submit(_play_one, binary, Path(tmp, f"{side}{i}"), seed, n, flags)
                        for side, binary in (("a", a), ("b", b))]
