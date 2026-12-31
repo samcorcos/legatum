@@ -625,12 +625,17 @@ fn land(live: impl Fn(i32) -> bool) -> (String, Vec<bool>) {
     (packet.to_string(), known)
 }
 
-/// A shore field, with `under` on whatever lies deeper than `deep` units in unknown land.
-fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
-    let size = [
+/// How many texels a shore field of the map has.
+fn shore_size() -> [u32; 2] {
+    [
         ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
-    ];
+    ]
+}
+
+/// A shore field, with `under` on whatever lies deeper than `deep` units in unknown land.
+fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
+    let size = shore_size();
     let texel = |at: u32| {
         let (x, y) = (
             (at % size[0]) as f32 * 2. - 30.2,
@@ -659,7 +664,7 @@ fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
 
 /// Dry land with a coast across it and no river, and `under` on every texel of a hex the seat does not know, right up to its edge.
 fn dry_shores(known: &[bool], under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
-    let size = shores(known, 4., under).0;
+    let size = shore_size();
     let texel = |at: u32| {
         let x = 2. * (at % size[0]) as f32 + 1. - 62.353_83 / 2.;
         let y = 2. * (at / size[0]) as f32 + 1. - 36.;
@@ -2843,7 +2848,6 @@ fn a_wood_shows_the_marks_on_its_ground() {
     assert!(lost.iter().all(|&lost| lost < rest.len() / 50), "{lost:?}");
 }
 
-/// Whatever land lies under a hex the seat has not explored, no pixel shows it: no shore, slope, tree, shadow or pick.
 /// The same as below on dry land: nothing there is beside a river, which would keep the page's own coast, and what lies under
 /// the unknown begins at its very edge.
 #[test]
@@ -2863,6 +2867,7 @@ fn unseen_dry_land_changes_no_pixel() {
     }
 }
 
+/// Whatever land lies under a hex the seat has not explored, no pixel shows it: no shore, slope, tree, shadow or pick.
 #[test]
 fn unseen_land_changes_no_pixel() {
     let Some(gpu) = gpu() else {
@@ -4721,7 +4726,7 @@ fn fish_keep_to_the_water_where_the_board_bends_the_coast() {
         .map(|t| (if is_land(t) { "Grassland" } else { "Coast" }, true, 0))
         .collect();
     let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-    let size = shores(&vec![true; tiles.len()], 4., [0; 4]).0;
+    let size = shore_size();
     let texels = (0..size[0] * size[1]).flat_map(|at| {
         let x = 2. * (at % size[0]) as f32 + 1. - 62.353_83 / 2.;
         let y = 2. * (at / size[0]) as f32 + 1. - 36.;
