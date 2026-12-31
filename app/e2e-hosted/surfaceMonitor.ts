@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { POSE_WIDTH } from '../src/map/poseWidth';
 import { leaks } from '../src/test/surfaceAudit';
 
-type Audit = { leaks: string[]; stale: string[]; paints: number; draws: number; recorded: number; frozen: boolean; longestHold: number };
+type Audit = { leaks: string[]; stale: string[]; paints: number; draws: number; recorded: number; frozen: boolean; longestHold: number; holding: boolean };
 type Monitored = Window & { mapAudit?: Audit };
 
 /**
@@ -38,6 +38,11 @@ export async function monitorSurface(page: Page, modulePath: string) {
     /** The old picture was never painted for the new view, or, when it was deliberately kept, the checks saw it. */
     async verdict(kept: boolean) {
       if (kept) await expect.poll(async () => (await read()).stale.length, 'the kept picture is reported').toBeGreaterThan(0);
+      else {
+        // A picture still held is not a pass: wait for a later paint that holds none. One held too long is reported as stale below.
+        const { paints } = await read();
+        await expect.poll(async () => { const now = await read(); return now.paints > paints && !now.holding; }, 'no old picture is still held').toBe(true);
+      }
       const audit = await read();
       expect(audit.leaks).toEqual([]);
       expect(audit.draws).toBeGreaterThan(0);
@@ -63,7 +68,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
     legatumMap?: { banners: { city: number }[]; playedFrom?: View };
   };
   const w = window as unknown as Game;
-  const audit: Audit = w.mapAudit = { leaks: [], stale: [], paints: 0, draws: 0, recorded: 0, frozen: false, longestHold: 0 };
+  const audit: Audit = w.mapAudit = { leaks: [], stale: [], paints: 0, draws: 0, recorded: 0, frozen: false, longestHold: 0, holding: false };
   w.mapCanvases = new WeakMap();
   const uploads = new WeakMap<object, Sent>(), shown = new Map<HTMLCanvasElement, Sent>(), drawnFor = new Map<HTMLCanvasElement, string>(), held = new Map<string, number>();
   const HOLD = 30; // paints
@@ -135,6 +140,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   new ResizeObserver(() => {
     const v = view(), old = before();
     audit.paints++;
+    audit.holding = false;
     if (!v) {
       if ([...shown.keys()].some((c) => c.isConnected)) note(audit.stale, 'no game', ['a 3D layer is still up']);
       return;
@@ -145,7 +151,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
       if (!canvas.isConnected || (last?.[0] === sent && last[1] === v && last[2] === old && last[3] === now.last)) continue;
       const found = Object.entries(sent).flatMap(([method, args]) => check(v, method, args, old, now, poseWidth).map((x) => `${method}: ${x}`));
       const turns = held.get(where) ?? 0;
-      if (found.length && drawnFor.get(canvas) === viewer() && turns < HOLD) { held.set(where, turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); continue; }
+      if (found.length && drawnFor.get(canvas) === viewer() && turns < HOLD) { held.set(where, turns + 1); audit.holding = true; if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); continue; }
       held.delete(where);
       checked.set(canvas, [sent, v, old, now.last]);
       note(audit.stale, where, found);
@@ -156,7 +162,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
     // were last right for this same viewer: banners left from another seat's picture get none.
     if (!lost.length) bannersFor = viewer();
     const turns = held.get('banners') ?? 0;
-    if (lost.length && bannersFor === viewer() && turns < HOLD) { held.set('banners', turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); return; }
+    if (lost.length && bannersFor === viewer() && turns < HOLD) { held.set('banners', turns + 1); audit.holding = true; if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); return; }
     held.delete('banners');
     note(audit.stale, 'banners', lost);
   }).observe(probe);
