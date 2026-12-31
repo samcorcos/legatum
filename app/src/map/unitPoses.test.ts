@@ -80,7 +80,7 @@ function player() {
   };
 }
 const one = (input: RenderInput, id: number) => player().show(input).get(id);
-const REST = 0, WALK = 1, STRIKE = 2, HIT = 3, FALL = 4;
+const REST = 0, WALK = 1, STRIKE = 2, HIT = 3, FALL = 4, ADVANCE = 6, CLOSE = 7;
 
 /** Nobody fights: a quiet map, with whoever is walking. */
 function quiet(change: (view: RenderInput['view']) => void = () => {}) {
@@ -301,7 +301,7 @@ atEveryPace('never brings a movement back, or turns anyone twice, from the first
       if (last.at(-1) !== now) seen.set(id, [...last, now]);
     }
     const [east, west] = [-Math.PI / 2, Math.PI / 2].map(a => a.toFixed(2));
-    expect(seen.get(1)).toEqual([`${REST} `, `${STRIKE} ${east}`, `${WALK} ${east}`, `${REST} `]);
+    expect(seen.get(1)).toEqual([`${REST} `, `${STRIKE} ${east}`, `${pace.solid ? ADVANCE : WALK} ${east}`, `${REST} `]);
     expect(seen.get(2)).toEqual([`${REST} `, `${HIT} ${west}`, `${FALL} ${west}`]);
   }
 });
@@ -1705,7 +1705,7 @@ it('holds a lethal thrust, recovers as the Cuirassier falls, then walks in as th
   // Two steps over the last half hex, and one more where he stands, as he turns.
   for (const dt of [982, 1050, 1210, 1300, 1438]) {
     const step = row(dt);
-    expect([step.clip, step.total]).toEqual([WALK, 3]);
+    expect([step.clip, step.total, step.fade]).toEqual([ADVANCE, 3, 0]);
     expect(step.progress).toBeCloseTo(2 * (dt - 982) / 456, 5);
   }
   expect(pt(34).x - row(1300).x).toBeGreaterThan(1);
@@ -1724,7 +1724,7 @@ it('gives only a man on foot two steps over the last half hex, half as many agai
       if (terrain !== 'Grassland') v.tiles.forEach(t => { t.terrain = terrain as never; });
     });
     const row = one(f.at(1700 + 1020), 1)!;
-    expect(row.clip).toBe(WALK);
+    expect(row.clip).toBe(['Spearman', 'Pikeman', 'Musketman', 'Infantry'].includes(kind) && terrain === 'Grassland' ? ADVANCE : WALK);
     return row.total;
   };
   for (const kind of ['Spearman', 'Pikeman', 'Musketman', 'Infantry']) expect(steps(kind), kind).toBe(3);
@@ -1861,7 +1861,8 @@ it('turns a winner back as he arrives, stepping until he has turned, and brings 
     let was: Row | undefined;
     for (let dt = -400; dt <= 1860; dt += 10) {
       const row = run.show(f.at(1700 + dt), 10).get(1)!, name = `${kind} ${dt}`;
-      if (dt >= 0) expect(row.clip, name).toBe(dt < 982 ? STRIKE : dt < 1690 ? WALK : REST);
+      const advance = f.mounted ? WALK : ADVANCE;
+      if (dt >= 0) expect(row.clip, name).toBe(dt < 982 ? STRIKE : dt < 1690 ? advance : REST);
       if (dt >= 0 && dt <= 982) expect(pt(34).x - row.x, name).toBeGreaterThan((pt(34).x - pt(33).x) * 0.49);
       if (dt === 1430) expect(pt(34).x - row.x, name).toBeGreaterThan(0.01);
       if (dt >= 1440) expect(row.x, name).toBeCloseTo(pt(34).x, 4);
@@ -1871,8 +1872,8 @@ it('turns a winner back as he arrives, stepping until he has turned, and brings 
       // He turns one way, and evenly.
       if (was && dt > 0) { expect(row.turned, name).toBeLessThanOrEqual(was.turned); expect(was.turned - row.turned, name).toBeLessThan(1.5 * 10 / 415); }
       // No step is cut off or taken back.
-      if (was?.clip === WALK && row.clip === WALK) expect(row.progress - was.progress, name).toBeCloseTo((dt <= 1438 ? 10 / 456 : 10 / 504) * (f.mounted ? 1 : 2), 1);
-      if (was?.clip === WALK && row.clip === REST) expect(was.progress / was.total, name).toBeGreaterThan(0.97);
+      if (was?.clip === advance && row.clip === advance) expect(row.progress - was.progress, name).toBeCloseTo((dt <= 1438 ? 10 / 456 : 10 / 504) * (f.mounted ? 1 : 2), 1);
+      if (was?.clip === advance && row.clip === REST) expect(was.progress / was.total, name).toBeGreaterThan(0.97);
       was = row;
     }
   }
@@ -1919,12 +1920,47 @@ it('leaves a winner on the water his own times, as the turn is planned', () => {
     const { p, now } = won(kind, wet), blow = p.clashes[0]!.t, f = frame(p, 0, now), run = player();
     for (let dt = 0; dt <= 1700; dt += 5) {
       const row = run.show(f.at(blow + dt), 5).get(1)!, name = `${kind} on ${wet} ${dt}`;
-      if (!wet.length) { expect(row.clip, name).toBe(dt < 982 ? STRIKE : dt < 1690 ? WALK : REST); continue; }
-      expect(row.clip, name).toBe(dt < 938 ? STRIKE : dt < 1438 ? WALK : REST);
+      // He can disembark. It is the pack on the destination hex that takes these steps.
+      const advance = kind === 'Spearman' && !wet.includes(34) ? ADVANCE : WALK;
+      if (!wet.length) { expect(row.clip, name).toBe(dt < 982 ? STRIKE : dt < 1690 ? advance : REST); continue; }
+      expect(row.clip, name).toBe(dt < 938 ? STRIKE : dt < 1438 ? advance : REST);
       if (dt >= 250 && dt < 938) expect(row.progress, name).toBeCloseTo(0.48 + 0.52 * (dt - 250) / 688, 3);
       if (dt < 1438) expect(row.turned, name).toBe(1);
     }
   }
+});
+
+it('closes the stride before a blow cuts an ordinary march short, without moving the blow', () => {
+  for (const kind of ['Scout', 'Cuirassier', 'FieldCannon']) for (const attacks of [true, false]) {
+    const p = plan(), path = [pt(33), pt(34)];
+    p.shots = [];
+    p.moves.set(1, [{ t0: 1000, t1: 1500, path, from: path[0]!, to: path[1]! }]);
+    // Strike gives way to the wind-up 45% of a hex before contact. A hit takes over at contact.
+    p.clashes = [{ ...p.clashes[0]!, attacker: attacks ? 1 : 9, defender: attacks ? 9 : 1, t: attacks ? 1475 : 1250 }];
+    const f = frame(p, 0, v => { v.units[0] = unit(1, kind, 0, 34); });
+    const row = (t: number) => one(f.at(t), 1)!;
+    expect(row(1039).clip).toBe(WALK);
+    for (const t of [1040, 1200, 1249]) {
+      const r = row(t);
+      expect(r.clip).toBe(kind === 'Scout' ? CLOSE : WALK);
+      if (kind === 'Scout') expect([r.rolled, r.total, r.fade]).toEqual([1250 - t, 1, 0]);
+    }
+    expect(row(1250).clip).toBe(attacks ? STRIKE : HIT);
+    if (attacks) expect(row(1475).progress).toBeCloseTo(.35);
+  }
+});
+
+it('ends a short walk-in at the idle blend before a new road starts its own step', () => {
+  const path = [pt(34), pt(35)], start = 1700 + 1438;
+  const f = victory('Scout', p => {
+    p.moves.get(1)!.push({ t0: start, t1: start + 470, path, from: path[0]!, to: path[1]! });
+    p.total += 1000;
+  }), run = player();
+  const before = run.show(f.at(start - 1), 1).get(1)!, after = run.show(f.at(start + 1), 2).get(1)!;
+  expect(before.clip).toBe(ADVANCE);
+  expect(before.progress / before.total).toBeGreaterThan(0.99);
+  expect(after.clip).toBe(WALK);
+  expect(after.progress / after.total).toBeLessThan(0.01);
 });
 
 it('leaves a winner with something else to do soon the times he had', () => {
@@ -1934,7 +1970,7 @@ it('leaves a winner with something else to do soon the times he had', () => {
     ['is struck', (p: CombatPlan) => { p.clashes.push({ ...blow, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + at }); }],
   ] as const) {
     const f = victory(kind, p => { more(p); p.total += 2000; }), drawn = (dt: number) => one(f.at(1700 + dt), 1)!, name = `${kind} ${what} at ${at}`;
-    expect([drawn(930).clip, drawn(945).clip], name).toEqual([STRIKE, WALK]);
+    expect([drawn(930).clip, drawn(945).clip], name).toEqual([STRIKE, (kind === 'Spearman' ? ADVANCE : WALK)]);
     expect(drawn(600).progress, name).toBeCloseTo(0.48 + 0.52 * 350 / 688, 3);
     const run = player();
     for (let dt = 0; dt < Math.min(at, 1438); dt += 10) expect(run.show(f.at(1700 + dt), 10).get(1)!.turned, `${name}, ${dt}`).toBe(1);
@@ -2005,7 +2041,7 @@ it('does not turn a winner early if he marches on, strikes or is struck soon aft
       if (was) expect(Math.abs(row.turned - was.turned), name).toBeLessThan(1.5 * 10 / 215);
       was = row;
     }
-    if (at >= 1690) expect(one(f.at(1700 + 1500), 1)!.clip, `${kind} ${what} at ${at}`).toBe(WALK);
+    if (at >= 1690) expect(one(f.at(1700 + 1500), 1)!.clip, `${kind} ${what} at ${at}`).toBe((kind === 'Spearman' ? ADVANCE : WALK));
   }
 });
 
@@ -2017,7 +2053,7 @@ it('waits for the one he killed when two bodies lie there', () => {
     return [row.clip, row.progress, row.total];
   };
   expect(step(true)).toEqual(step(false));
-  expect(step(true)).toEqual([WALK, 1, 3]);
+  expect(step(true)).toEqual([ADVANCE, 1, 3]);
 });
 
 it('brings a winner cut off on his way to his place beside another', () => {

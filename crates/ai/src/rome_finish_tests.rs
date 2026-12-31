@@ -153,6 +153,15 @@ fn a_lone_hit_on_a_fallen_citys_garrison_waits_and_two_go_in() {
     let pair = siege(0, &[100, 100], true);
     let p = assault(&pair, 1);
     assert!(hits(&p, 1) && hits(&p, 2), "{:?}", p.orders);
+    // The rival's ally standing guard is the same garrison.
+    let mut ally = lone.clone();
+    ally.units
+        .iter_mut()
+        .find(|u| u.pos == RIVAL)
+        .unwrap()
+        .owner = OTHER;
+    let p = assault(&ally, 1);
+    assert!(!hits(&p, 1), "{:?}", p.orders);
     // An empty fallen city is entered at once.
     let empty = siege(0, &[100], false);
     let p = assault(&empty, 1);
@@ -389,4 +398,19 @@ fn hard_rome_chains_opening_after_eliminating_first_victim() {
         Some(CityId(5)),
         "Hard Rome must select a reachable unwalled second capital after eliminating its first victim"
     );
+}
+
+#[test]
+fn a_ranged_guard_hardens_a_city_whoever_owns_it() {
+    let score = |guard: Option<PlayerId>| {
+        let mut v = siege(200, &[100], guard.is_some());
+        if let Some(owner) = guard {
+            let u = v.units.iter_mut().find(|u| u.pos == RIVAL).unwrap();
+            (u.owner, u.kind, u.ranged) = (owner, UnitKind::Archer, 16);
+        }
+        let city = v.cities.iter().find(|c| c.pos == RIVAL).unwrap();
+        hard(&v, 1).rome_finish_score(city, 5)
+    };
+    assert_eq!(score(Some(ENEMY)), score(None) + 8);
+    assert_eq!(score(Some(OTHER)), score(Some(ENEMY)));
 }

@@ -9,13 +9,13 @@ import { isReadOnlyObserver, useGame } from '../store';
 import './GoldStepper.css';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
-import { COST, freeStock, shortKind } from '../stockpile';
+import { COST, KEPT, freeStock, shortKind } from '../stockpile';
 import type { Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
 import { Tip } from './index';
 import { pendingSpend } from './productionPurchases';
-import { coarsePointer } from './useCoarsePointer';
+import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
 
 /** The shared painted resource art at both chip sizes; 32 px sources avoid needless downscaling on small chips. */
 export function SupplyIcon({ resource, size }: { resource: string; size: number }) {
@@ -37,7 +37,7 @@ export function chipStockpiles(view: PlayerView, stock: readonly StockpileView[]
   const works: Partial<Record<SupplyKind, readonly number[] | undefined>> = {
     Steel: iv?.forge_cities, Munitions: iv?.munitions_cities, Machines: iv?.factory_cities, Microchips: iv?.chip_fab_cities,
   };
-  return stock.filter((s) => s.revealed && (isRaw(s.kind) || s.held > 0 || s.income.parts.length > 0 || !!works[s.kind]?.length));
+  return stock.filter((s) => s.revealed && (isRaw(s.kind) || s.keep !== KEPT || s.held > 0 || s.income.parts.length > 0 || !!works[s.kind]?.length));
 }
 
 /** The materials that stop something the player chose: an order the engine refused, or the next build of a city with nothing under way. */
@@ -97,11 +97,17 @@ export function StockpileTip({ s, view, children }: { s: StockpileView; view: Pl
 /** Every chip as the top bar shows it, after the orders queued this turn. */
 export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
   const blocked = blockingKinds(view, errors);
-  return chipStockpiles(view, pendingSpend(view, orders, errors).stock).map((s) => {
+  const stock = pendingSpend(view, orders, errors).stock;
+  return chipStockpiles(view, stock).map((s) => {
     const free = Math.max(0, freeStock(s));
     const income = s.income.total;
+    // A lost Factory must not strand the setting that prevents its replacement.
+    const adjustable = worksUse(view, s.kind) || s.keep !== KEPT
+      || view.stockpiles?.some((r) => r.kind === s.kind && r.keep !== KEPT)
+      || view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) =>
+        o.resource_blocker?.startsWith('Needs more ') && shortKind(o.resource_blocker) === s.kind));
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{worksUse(view, s.kind) && <ReserveStepper row={s} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{adjustable && <ReserveStepper row={s} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };
@@ -110,18 +116,30 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
 
 export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
   const chips = stockpileChips(view, orders, errors);
+  const touch = useCoarsePointer(true);
   if (!chips.length) return null;
   const era = eraResource(view.research.era);
-  return <div className={`supplies${chips.length > 5 ? ' many' : ''}`}>
-    {chips.map((c) => <Tip key={c.kind} rich content={<Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < COST} /></Fragment>} summary={c.summary}
+  const many = chips.length > 5;
+  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < COST} /></Fragment>;
+  const figures = (c: (typeof chips)[number], testid?: string) => <>
+    <SupplyIcon resource={c.kind} size={24} />
+    <span className="supply-name">{c.kind}</span>
+    {c.blocked && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={`Not enough ${c.kind}`} />}
+    <span className="supply-figures" role="img" aria-label={c.label}>
+      <b data-testid={testid}>{c.free}</b>
+      {c.income !== 0 && <span className={`supply-income ${c.income > 0 ? 'pos' : 'neg'}`}>{signed(c.income)}</span>}
+    </span>
+  </>;
+  return <div className={`supplies${many ? ' many' : ''}`}>
+    {/* A finger needs 44 px a chip: where they would be narrower (the top bar's last step), one button opens them as a list. */}
+    {many && touch && <Tip rich className={`stat materials-button${chips.some((c) => c.blocked) ? ' supply-short' : ''}`} summary="Tap to see what you have of each material."
+      content={<div className="materials-list"><div className="bd-title">Materials</div>
+        {chips.map((c) => <details key={c.kind} data-material={c.kind}><summary>{figures(c)}</summary>{content(c)}</details>)}</div>}>
+      Materials{chips.some((c) => c.blocked) && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Material shortage" />}
+    </Tip>}
+    {chips.map((c) => <Tip key={c.kind} rich content={content(c)} summary={c.summary}
       className={`stat supply-stat supply-${c.kind.toLowerCase()}${c.kind === era ? ' supply-era' : ''}${c.blocked ? ' supply-short' : ''}`}>
-      <SupplyIcon resource={c.kind} size={24} />
-      <span className="supply-name">{c.kind}</span>
-      {c.blocked && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={`Not enough ${c.kind}`} />}
-      <span className="supply-figures" role="img" aria-label={c.label}>
-        <b data-testid={`supply-${c.kind}`}>{c.free}</b>
-        {c.income !== 0 && <span className={`supply-income ${c.income > 0 ? 'pos' : 'neg'}`}>{signed(c.income)}</span>}
-      </span>
+      {figures(c, `supply-${c.kind}`)}
     </Tip>)}
   </div>;
 }
