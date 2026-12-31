@@ -30,12 +30,14 @@
 - There is one list of cities with a two-part switch on each row (Keep or Give back). It replaces the "You give" and "You get" lists on this table only: trades and treaties keep them.
 - The ready-made treaties are now text buttons beside the list's heading: "Keep all", "Give all back" and, when they hold cities of yours, "Get yours back".
 - Below the list, always in view: the payment with a lock on each part, the coalition risk as a sum and a bar, and their answer with the buttons.
+- With a team of two on the other side, the table names who pays whom. A payment never moves to another empire by itself: the player chooses, and that starts a new payment.
 - "What else can I get in payment?" never changes a city or a locked amount, and stops below the coalition line.
 
 **Beside the [world market](30-world-market.md)**, which landed while this was being built. Decided by the agents; Sam has not reviewed it.
 
 - The market sells only what a payment leaves in stock that turn, standing sales included.
 - A payment is one of the five raw resources, never Steel, Munitions, Machines or Microchips. The limit for each turn comes from deposits, and goods have none.
+- Goods an empire receives and sells on in the same turn don't count against what it owes: its own stock from before still pays. Goods it buys that turn keep their room in the store ahead of a payment.
 - The AI weighs a payment by what it would use the goods for, not by the market's price. That price holds for one turn's trade, and a payment can run for 30.
 
 **What this changes in older decisions.** [Limited wars](29-limited-wars.md) left out "Gold in a settlement". That is reversed for a Peace that hands cities back. It left out a war score as "hidden arithmetic"; there is still none in the rules. In the War's last turns an offer that returns cities normally lets go of them even if nobody signs. An offer that asks for a payment does not, because nobody agreed to pay ([imposed Peace](29-imposed-peace.md) is unchanged).

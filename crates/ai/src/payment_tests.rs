@@ -651,6 +651,30 @@ fn a_lump_and_a_stream_are_counted_apart() {
     assert!(!can(&p, iron(5, true)));
 }
 
+/// What is promised each turn lowers the output left to promise, not the four a city that comes home
+/// allows.
+#[test]
+fn two_wars_share_the_output_and_each_city_allows_four() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    let at = w.s.cities[&w.b[3]].pos;
+    let ring = at.within(1).into_iter().filter(|h| *h != at).take(4);
+    for h in ring.collect::<Vec<_>>() {
+        w.s.map.get_mut(h).unwrap().resource = Some(Resource::Iron);
+    }
+    let v = player_view(&w.s, B);
+    let mut p = planner(&v, 7);
+    let front = p.war_front(TeamId(0)).unwrap().clone();
+    let cap = |p: &crate::scripted::Planner| {
+        let o = p.outlook(&front, v.team, v.turn, A);
+        p.peace_purse(&o, &BTreeSet::new(), [B, A]).unwrap().rates[&Resource::Iron]
+    };
+    assert_eq!(cap(&p), 4, "eight a turn, one city");
+    for left in [4, 0] {
+        p.commit_payment(pays(0, iron(4, false)));
+        assert_eq!(cap(&p), left);
+    }
+}
+
 /// Both sides price a payment each turn alike, so the winner asks what the loser signs: here for
 /// Coal, with one town kept and one handed back.
 #[test]

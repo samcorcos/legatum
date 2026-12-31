@@ -672,9 +672,9 @@ pub(crate) fn reserve_in(
 
 /// What each agreement delivers at the end of this turn as things stand, in the order of
 /// `DiplomacyState::concessions`: from the payer's fresh output and free stock, the oldest
-/// agreement first, and never more than the recipient can store. What a payer itself receives this
-/// turn pays nobody.
-pub(crate) fn transfers(state: &GameState) -> Vec<i32> {
+/// agreement first, and never more than the recipient can store. While a turn is planned nothing has
+/// been dealt yet, so `dealt` is `None`.
+pub(crate) fn transfers(state: &GameState, dealt: Option<&Dealt>) -> Vec<i32> {
     let Some(d) = &state.diplomacy else {
         return Vec::new();
     };
@@ -694,14 +694,14 @@ pub(crate) fn transfers(state: &GameState) -> Vec<i32> {
         let fresh = |p| crate::stockpile::raw_income(state, Some(d), p, term.resource);
         let (from, to) = (r.terms.payer, r.terms.recipient);
         let spare = spare.entry((from, kind)).or_insert_with(|| {
-            let own = crate::stockpile::loose(state, from, kind, None)
-                - paid_at_once(state, d, from, term.resource);
-            own.max(0) + fresh(from)
+            let own = crate::stockpile::loose(state, from, kind, None).max(0);
+            dealt.map_or(own, |t| own.min(t.had(from, kind))) + fresh(from)
         });
         let room = room.entry((to, kind)).or_insert_with(|| {
             crate::validation::MAX_STORED
                 - crate::stockpile::held(state.player(to), kind)
                 - fresh(to)
+                - dealt.map_or(0, |t| t.arriving(to, kind))
         });
         let paid = term.amount.min(*spare).min(*room).max(0);
         *spare -= paid;
@@ -711,14 +711,41 @@ pub(crate) fn transfers(state: &GameState) -> Vec<i32> {
     out
 }
 
-/// What `p` was paid at once of `resource` by the Peaces of the turn being resolved.
-fn paid_at_once(state: &GameState, d: &DiplomacyState, p: PlayerId, resource: Resource) -> i32 {
-    d.concessions
-        .iter()
-        .filter(|r| r.terms.at_once && r.signed_turn == state.turn && r.terms.recipient == p)
-        .filter(|r| r.terms.resource.is_some_and(|t| t.resource == resource))
-        .map(Record::received)
-        .sum()
+/// What the end of a turn has already settled when the payments are collected.
+pub(crate) struct Dealt {
+    /// Each empire's loose stock before any deal, Peace or sale of the turn. A payment comes from
+    /// this and from fresh output, so nothing received this turn pays anyone, and goods sold on at
+    /// once are not counted against what the empire had.
+    had: BTreeMap<(PlayerId, SupplyKind), i32>,
+    /// Bought at the market and paid for: stored after the payments, so they keep their room.
+    pub arriving: Vec<(PlayerId, SupplyKind, i32)>,
+}
+
+impl Dealt {
+    pub(crate) fn before(state: &GameState) -> Dealt {
+        let kinds = || {
+            Resource::STRATEGIC
+                .into_iter()
+                .filter_map(SupplyKind::from_resource)
+        };
+        let loose = |p, kind| crate::stockpile::loose(state, p, kind, None).max(0);
+        let had = (state.players.iter())
+            .flat_map(|p| kinds().map(move |kind| ((p.id, kind), loose(p.id, kind))))
+            .collect();
+        Dealt {
+            had,
+            arriving: Vec::new(),
+        }
+    }
+
+    fn had(&self, p: PlayerId, kind: SupplyKind) -> i32 {
+        self.had.get(&(p, kind)).copied().unwrap_or(0)
+    }
+
+    fn arriving(&self, p: PlayerId, kind: SupplyKind) -> i32 {
+        let bought = self.arriving.iter().filter(|a| (a.0, a.1) == (p, kind));
+        bought.map(|a| a.2).sum()
+    }
 }
 
 fn live(state: &GameState, d: &DiplomacyState, r: &Record) -> bool {
@@ -800,10 +827,12 @@ impl PaymentView {
     }
 }
 
-/// One row for each empire that could pay for a city the other's army holds. `on_table` are the
-/// cities the terms can move.
+/// One row for each empire that could pay for a city the other's army holds, as `viewer` sees it: a
+/// resource is named only if both empires and the viewer have revealed it. `on_table` are the cities
+/// the terms can move.
 pub(crate) fn payment_views(
     state: &GameState,
+    viewer: PlayerId,
     occupied: &[Claim],
     on_table: &BTreeSet<CityId>,
 ) -> Vec<PaymentView> {
@@ -816,9 +845,18 @@ pub(crate) fn payment_views(
         .into_iter()
         .map(|(payer, recipient)| {
             let sides = [payer, recipient].map(|p| state.team_of(p));
+            let rules = state.setup.rule_experiments;
+            let revealed = |r: Resource| {
+                [payer, recipient, viewer]
+                    .iter()
+                    .all(|&p| resources::known_to(rules, r, &state.player(p).techs))
+            };
             let mut cities = Vec::new();
             let mut elsewhere: BTreeMap<Resource, i32> = BTreeMap::new();
             let mut output = known_output(state, payer, recipient);
+            for known in output.values_mut() {
+                known.retain(|&r, _| revealed(r));
+            }
             for c in state.cities.values().filter(|c| !c.owner.is_barbarian()) {
                 if on_table.contains(&c.id) {
                     cities.extend(output.remove(&c.id).map(|known| (c.id, known)));
@@ -832,6 +870,7 @@ pub(crate) fn payment_views(
             }
             let owed = Resource::STRATEGIC
                 .into_iter()
+                .filter(|&r| revealed(r))
                 .map(|r| (r, owed(state, payer, r)))
                 .filter(|(_, n)| *n > 0)
                 .collect();

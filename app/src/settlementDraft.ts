@@ -4,7 +4,7 @@ import { queueDiplomacy, withoutOrdersTo } from './diplomacy';
 import { actButton, actTitle, backlash, fallenLines, ourAct, ours, settlementSpeaker, weDemand, type Backlash } from './limitedWars';
 import { empireTitle } from './empires';
 import { withThe } from './resources';
-import { concessionOf, fitPayment, lockedPart, locksOf, payLimits, payPair, paymentOf, sameConcession, type PayLimits, type PayPair, type Payment, type PaySide } from './settlementPayment';
+import { concessionOf, fitPayment, lockedPart, locksOf, NO_PAYMENT, payLimits, paymentOf, payPairs, sameConcession, samePair, type PayLimits, type PayPair, type Payment, type PaySide } from './settlementPayment';
 import { useGame } from './store';
 import type { CityId, ClaimView, Concession, DiplomaticAction, Order, PeaceProposal, PlayerView, WarFront } from './types';
 
@@ -20,6 +20,8 @@ export interface SettlementDraft {
   /** Whether you ask for a payment or make one; null when no city could be paid for. */
   side: PaySide | null;
   pair: PayPair | null;
+  /** Who else could pay or be paid on these terms; choosing one starts a new payment. */
+  pairs: PayPair[]; choosePair(pair: PayPair): void;
   payment: Payment; limits: PayLimits; concession: Concession | null;
   /** Put other terms on the table. */
   set(cities: readonly CityId[], payment?: Payment): void;
@@ -64,32 +66,36 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   const held = all.filter((c) => c.holder !== c.legal && ours(view, c.holder));
   const lost = all.filter((c) => c.holder !== c.legal && !ours(view, c.holder));
   const others = all.filter((c) => c.holder === c.legal);
-  /** What a draft can hold: their exact terms, or cities the front lists. */
-  const valid = (next: readonly CityId[]) => (theirs && same(next, theirs) ? [...theirs] : next.filter((id) => all.some((c) => c.city === id)));
   // Asking for every city back and offering nothing is always refused: a side that holds none of theirs starts from what they hold.
-  const [cities, setCities] = useState<CityId[]>(() => withCity(first, queued?.cities
-    ?? (theirs && !impose ? valid(theirs) : held.length || impose ? [] : lost.filter((c) => c.kept).map((c) => c.city))));
-  const [wanted, setWanted] = useState<Payment>(() => (queued ? paymentOf(queued.concession, true) : impose ? paymentOf(null) : paymentOf(theirPay)));
+  const [chosen, setCities] = useState<CityId[]>(() => withCity(first, queued?.cities
+    ?? (theirs && !impose ? theirs : held.length || impose ? [] : lost.filter((c) => c.kept).map((c) => c.city))));
+  // The payment as last set, and between whom.
+  const [asked, setAsked] = useState<{ payment: Payment; pair: PayPair | null }>(() => (queued ? { payment: paymentOf(queued.concession, true), pair: queued.concession ?? null }
+    : { payment: paymentOf(impose ? null : theirPay), pair: impose ? null : theirPay }));
   const [filled, setFilled] = useState<Filled | null>(null);
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === front.enemy);
   const lead = settlementSpeaker(view, front.enemy);
-  const key = [...cities].sort((a, b) => a - b).join(',');
-
   const side: PaySide | null = !front.payments?.length && !theirPay ? null
     : theirPay && !impose ? (ours(view, theirPay.payer) ? 'pay' : 'get') : held.length ? 'get' : lost.length ? 'pay' : null;
-  const wantedPay = concessionOf(wanted, theirPay);
+  // Terms of yours hold only cities the front lists; only their untouched offer can name another.
+  const listed = chosen.filter((id) => all.some((c) => c.city === id));
+  // A payment stays between the two it was set for. Once no city goes back between them, it is not asked of anyone else.
+  const pairs = payPairs(view, front, side, listed), own = pairs.find((p) => samePair(p, asked.pair)) ?? pairs[0] ?? null;
+  const wanted = !asked.pair || samePair(asked.pair, own) ? asked.payment : NO_PAYMENT;
   // A plain Peace offer moves no city.
-  const unchanged = !impose && !!offer && same(cities, theirs ?? []) && sameConcession(wantedPay, theirPay);
-  const own = payPair(view, front, side, cities);
+  const unchanged = !impose && !!offer && same(chosen, theirs ?? []) && sameConcession(concessionOf(asked.payment, asked.pair ?? own), theirPay);
+  const cities = unchanged ? chosen : listed, key = [...cities].sort((a, b) => a - b).join(',');
   const pair: PayPair | null = unchanged && theirPay ? theirPay : own;
   const rest = useMemo(() => withoutOrdersTo(view, orders ?? [], front.enemy), [view, orders, front.enemy]);
   const limits = useMemo(() => payLimits(view, front, pair, cities, rest), [view, front, pair?.payer, pair?.recipient, key, rest]);
   // The wish is kept: a limit that a city switch lowers and raises again brings the amount back.
-  const payment = unchanged ? wanted : fitPayment(wanted, limits), concession = unchanged ? theirPay : concessionOf(payment, pair);
+  const payment = unchanged ? asked.payment : fitPayment(wanted, limits), concession = unchanged ? theirPay : concessionOf(payment, pair);
 
   const ask = useCallback<AskTerms>((asked, paid = null) => {
-    if (!lead) return 'human';
-    const says = client?.settlementAnswer?.(view.me, lead.id, asked, paid);
+    // The empire that pays answers for itself (AI `answers`), else the one that speaks for its team.
+    const who = paid && !ours(view, paid.payer) ? view.players.find((p) => p.id === paid.payer) : lead;
+    if (!who || who.is_human) return 'human';
+    const says = client?.settlementAnswer?.(view.me, who.id, asked, paid);
     return says == null ? 'unknown' : says ? 'yes' : 'no';
   }, [client, view, lead?.id]);
   const blocked = view.finished ? 'The game is over' : impose ? null : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
@@ -106,10 +112,11 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   const title = countering ? `Your counter-offer to ${them}` : act === 'offer' ? `Peace with ${them}` : actTitle(view, front.enemy, act, weDemand(view, terms));
   return {
     title, button: countering ? 'Send counter-offer' : actButton(view, front.enemy, act), fallen: fallenLines(view, front.enemy, { cities, claims: front.cities ?? [], proposer: view.me }).map((l) => l.text),
-    front, held, lost, others, cities, side, pair, payment, limits, concession, canFill, filled, answer, ask, lockedTooMuch, action, blocked, unchanged, impose,
-    set: (next, pay = wanted) => { setCities(valid(next)); setWanted(pay); setFilled(null); },
-    reset: () => { setCities([...(theirs ?? [])]); setWanted(paymentOf(theirPay)); setFilled(null); },
-    pay: (next) => { setWanted(next); setFilled(null); },
+    front, held, lost, others, cities, side, pair, pairs, payment, limits, concession, canFill, filled, answer, ask, lockedTooMuch, action, blocked, unchanged, impose,
+    set: (next, pay) => { setCities([...next]); if (pay) setAsked({ payment: pay, pair }); setFilled(null); },
+    reset: () => { setCities([...(theirs ?? [])]); setAsked({ payment: paymentOf(theirPay), pair: theirPay }); setFilled(null); },
+    pay: (next) => { setAsked({ payment: next, pair }); setFilled(null); },
+    choosePair: (next) => { setAsked({ payment: NO_PAYMENT, pair: next }); setFilled(null); },
     fill: () => {
       const got = pair && client?.settlementFill?.(view.me, { cities, payer: pair.payer, recipient: pair.recipient, impose, locks: locksOf(payment) });
       if (got?.kind !== 'filled') return;
@@ -117,7 +124,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
       const goods = payment.resourceLock ? payment : now;
       const next: Payment = { ...payment, gold, resource: goods.resource, amount: goods.amount, atOnce: goods.resource ? goods.atOnce : payment.atOnce,
         goldAdded: !payment.goldLock && gold > 0, resourceAdded: !payment.resourceLock && !!goods.resource };
-      setWanted(next);
+      setAsked({ payment: next, pair });
       setFilled({ line: !!got.below_line, added: [...(next.goldAdded ? [`${gold} Gold`] : []), ...(next.resourceAdded ? [`${next.amount} ${next.resource} ${next.atOnce ? 'at once' : 'a turn'}`] : [])] });
     },
     backlash: backlash(view, front, cities, impose ? 'at_signing' : 'at_answer', concession),

@@ -1,6 +1,6 @@
 // What a beaten empire pays for cities handed back (#4506), once the Peace is signed: the turn report's lines, the card in
-// This Turn on the first short payment, and the row on the other empire's Diplomacy page. The empire that is paid is never
-// told why a payment was short.
+// This Turn on the first short payment, and the row on the other empire's Diplomacy page. A payment can be short because the
+// payer had too little or because the recipient had no room, so the text only says what is missing.
 import { empireOfPlayer } from './empires';
 import { pluralPeople, upperFirst, verbFor } from './plural';
 import { RESOURCE_INFO, withThe } from './resources';
@@ -41,7 +41,7 @@ export function paymentNote(e: Delivered, { me, who }: Names): string | undefine
   if (e.total != null) return `${e.to === me ? 'You received' : e.from === me ? 'You paid' : `${upperFirst(who(e.to))} received`} ${e.total} ${name} in all.`;
   const missing = [...(gold < gold_due ? [`${gold_due - gold} Gold`] : []), ...(paid < due ? [`${due - paid} ${name}`] : [])].join(' and ');
   const owed = !missing ? '' : e.to === me ? `They don’t owe you the missing ${missing}.`
-    : e.from === me ? `${paid < due && !e.at_once ? `You ran short of ${name}. ` : ''}You don’t owe the missing ${missing}.`
+    : e.from === me ? `You don’t owe the missing ${missing}.`
     : `The missing ${missing} isn’t owed.`;
   const until = e.through != null && (e.first || !missing) ? `${due} ${name} a turn through turn ${e.through}.` : '';
   return [owed, until].filter(Boolean).join(' ') || undefined;
@@ -78,7 +78,7 @@ export function shortPayments(view: PlayerView): ShortPayment[] {
     return [{
       id: c.proposal, resource: term.resource, paying, team: view.players.find((p) => p.id === other)?.team,
       title: `${paying ? `You paid ${them}` : `${upperFirst(them)} paid`} ${paid[now]} of ${term.amount} ${name}`,
-      text: paying ? `You ran short of ${name}. You don’t owe the missing ${missing}.` : `They don’t owe you the missing ${missing} ${name}.`,
+      text: `${paying ? 'You don’t owe' : 'They don’t owe you'} the missing ${missing} ${name}.`,
     }];
   });
 }

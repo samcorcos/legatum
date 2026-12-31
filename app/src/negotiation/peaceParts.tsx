@@ -2,12 +2,13 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { DEAL_GOLD_STEP } from '../deals';
 import { ours, riskDetails, uniteText, type Risk } from '../limitedWars';
+import { empireOfPlayer } from '../empires';
 import { possessiveName } from '../plural';
 import { weightReason } from '../position';
-import { STRATEGIC_RESOURCES } from '../resources';
+import { STRATEGIC_RESOURCES, withThe } from '../resources';
 import { thousands } from '../score';
 import type { SettlementDraft } from '../settlementDraft';
-import { capOf, choose, PAYMENT_TURNS, TRUCE_TURNS, type Payment } from '../settlementPayment';
+import { capOf, choose, PAYMENT_TURNS, samePair, TRUCE_TURNS, type Payment, type PayPair } from '../settlementPayment';
 import type { ClaimView, Concession, PlayerView, Resource } from '../types';
 import { resourceArtUrl } from '../icons';
 import { Icon } from '../ui/bits';
@@ -102,8 +103,22 @@ function termsText(p: Payment, imposed: boolean): ReactNode {
   return <>{bold && <b>{bold}</b>} {stream ? 'It stops if War returns.' : `Payments per turn last ${PAYMENT_TURNS} turns and stop if War returns.`}{rest}</>;
 }
 
-export function PaymentRows({ d, theirs, They, fixed, sync, onInvalidChange }: { d: SettlementDraft; /** What their offer asks, while yours differs from it. */ theirs?: Concession | null; They: string; fixed: boolean; sync: number; onInvalidChange: Invalid }) {
-  const { payment: p, limits: l, side, impose } = d, pays = side === 'pay', none = l.returned < 1 && !d.unchanged, off = fixed || none, locks = d.canFill && !fixed;
+/** Who pays whom, once a team of two is at the table: named, or chosen where more than one could. */
+function Between({ view, d, fixed }: { view: PlayerView; d: SettlementDraft; fixed: boolean }) {
+  const { pair, pairs, side } = d, name = (id: number) => empireOfPlayer(view, id), team = view.players.find((p) => p.id === view.me)?.team;
+  const shared = pair && [pair.payer, pair.recipient].some((id) => { const its = view.players.find((p) => p.id === id)?.team; return id !== view.me && (its === team || view.players.filter((p) => p.alive && p.team === its).length > 1); });
+  if (!pair || !shared) return null;
+  const text = (p: PayPair, plain = false) => (side === 'pay' ? plain ? name(p.recipient) : `To ${withThe(name(p.recipient))}` : plain ? name(p.payer) : `From ${withThe(name(p.payer))}`)
+    + (side === 'get' && p.recipient !== view.me ? ` to ${withThe(name(p.recipient))}` : '');
+  if (fixed || pairs.length < 2 || d.unchanged) return <small data-testid="pay-between">{text(pair)}</small>;
+  return <><small>{side === 'pay' ? 'To' : 'From'}</small><span className="pt-seg pt-form" role="group" aria-label={side === 'pay' ? 'Who you pay' : 'Who pays'} data-testid="pay-between">
+    {pairs.map((p) => <button key={`${p.payer}-${p.recipient}`} type="button" aria-pressed={samePair(p, pair)} title={samePair(p, pair) ? undefined : 'Starts a new payment'} data-testid={`pay-between-${p.payer}-${p.recipient}`}
+      onClick={() => { if (!samePair(p, pair)) d.choosePair(p); }}>{text(p, true)}</button>)}</span></>;
+}
+
+export function PaymentRows({ view, d, theirs, They, fixed: locked, sync, onInvalidChange }: { view: PlayerView; d: SettlementDraft; /** What their offer asks, while yours differs from it. */ theirs?: Concession | null; They: string; fixed: boolean; sync: number; onInvalidChange: Invalid }) {
+  // What a teammate is asked to pay is theirs to answer.
+  const { payment: p, limits: l, side, impose } = d, pays = side === 'pay', fixed = locked || (pays && !!d.pair && d.pair.payer !== view.me), none = l.returned < 1 && !d.unchanged, off = fixed || none, locks = d.canFill && !fixed;
   const set = (over: Partial<Payment>) => d.pay({ ...p, ...over });
   const goldChanged = !!theirs && (theirs.gold ?? 0) !== p.gold;
   const goodsChanged = !!theirs && (theirs.resource?.resource !== (p.resource ?? undefined) || (theirs.resource?.amount ?? 0) !== p.amount || !!theirs.at_once !== (p.atOnce && !!p.resource));
@@ -130,7 +145,7 @@ export function PaymentRows({ d, theirs, They, fixed, sync, onInvalidChange }: {
       {art && <img src={art} alt="" />}<span>{r}<small>{!some ? (g && !g.known ? 'Unknown' : 'None') : `${thousands(g[whole])} ${whole === 'once' ? 'at once' : 'a turn'}`}</small></span></button>;
   };
   return <>
-    <h2>{pays ? 'You pay' : 'Payment'}{!pays && <small>Gold and one resource.{locks && ' Lock what must not change.'}</small>}</h2>
+    <h2>{pays ? d.pair && d.pair.payer !== view.me ? `${empireOfPlayer(view, d.pair.payer)} would pay` : 'You pay' : 'Payment'}<Between view={view} d={d} fixed={fixed} />{!pays && <small>Gold and one resource.{locks && ' Lock what must not change.'}</small>}</h2>
     <div className={`nt-row nt-term pt-pay${p.goldAdded ? ' added' : ''}${goldChanged ? ' changed' : ''}${off || l.noGold ? ' off' : ''}`} data-testid="pay-gold" data-changed={goldChanged || undefined}>
       <span className="nt-pic"><TradeIcon item="Gold" size={52} /></span>
       <span className="nt-what"><b>Gold {p.goldAdded && <Added />}</b><small>{goldNote}</small></span>

@@ -25,8 +25,8 @@ describe('the turn report', () => {
     ['first', { first: true, gold: 180 }, ['Germany paid 180 Gold and the first 4 Coal', UNTIL, 'good'], ['You paid Germany 180 Gold and the first 4 Coal', UNTIL, 'neutral']],
     ['first, no Gold', { first: true }, ['Germany paid the first 4 Coal', UNTIL, 'good'], ['You paid Germany the first 4 Coal', UNTIL, 'neutral']],
     ['first, short', { first: true, paid: 2 }, ['Germany paid 2 of the first 4 Coal', `They don’t owe you the missing 2 Coal. ${UNTIL}`, 'bad'],
-      ['You paid Germany 2 of the first 4 Coal', `You ran short of Coal. You don’t owe the missing 2 Coal. ${UNTIL}`, 'bad']],
-    ['short', { paid: 2 }, ['Germany paid 2 of 4 Coal', 'They don’t owe you the missing 2 Coal.', 'bad'], ['You paid Germany 2 of 4 Coal', 'You ran short of Coal. You don’t owe the missing 2 Coal.', 'bad']],
+      ['You paid Germany 2 of the first 4 Coal', `You don’t owe the missing 2 Coal. ${UNTIL}`, 'bad']],
+    ['short', { paid: 2 }, ['Germany paid 2 of 4 Coal', 'They don’t owe you the missing 2 Coal.', 'bad'], ['You paid Germany 2 of 4 Coal', 'You don’t owe the missing 2 Coal.', 'bad']],
     ['full again', {}, ['Germany paid the full 4 Coal again', UNTIL, 'good'], ['You paid Germany the full 4 Coal again', UNTIL, 'neutral']],
     ['last', { total: 118 }, ['Germany made the last Coal payment', 'You received 118 Coal in all.', 'good'], ['You made the last Coal payment to Germany', 'You paid 118 Coal in all.', 'neutral']],
     ['last and short', { total: 116, paid: 2 }, ['Germany made the last Coal payment', 'You received 116 Coal in all.', 'good'], ['You made the last Coal payment to Germany', 'You paid 116 Coal in all.', 'neutral']],
@@ -41,8 +41,8 @@ describe('the turn report', () => {
       expect(line.slice(0, 2).join(' ')).not.toMatch(/\byou/i);
       expect(line[2]).toBe('neutral');
     }
-    // Nobody but the empire that pays reads that it ran short.
-    expect(winner.join(' ')).not.toContain('ran short');
+    // The recipient's full store can be the reason too: nobody reads that the payer ran short.
+    expect([...winner, ...loser].join(' ')).not.toContain('ran short');
   });
 
   it('a payment ended by War or by a fall', () => {
@@ -91,7 +91,7 @@ describe('This Turn', () => {
   it('tells the loser, and shows the stock', () => {
     render(<><div className="topbar"><button className="supply-coal" onClick={() => useGame.setState({ diplomacyTeam: 99 })}>stock</button></div><PaymentAlerts view={view(0, 3, [...full, 2])} /></>);
     expect(screen.getByRole('heading').textContent).toBe('You paid Germany 2 of 4 Coal');
-    expect(screen.getByText('You ran short of Coal. You don’t owe the missing 2.')).toBeTruthy();
+    expect(screen.getByText('You don’t owe the missing 2 Coal.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show Coal' }));
     expect(useGame.getState().diplomacyTeam).toBe(99);
   });

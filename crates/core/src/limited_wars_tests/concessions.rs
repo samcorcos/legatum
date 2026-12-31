@@ -912,6 +912,108 @@ fn what_arrives_this_turn_pays_nobody_and_nothing_is_minted() {
     assert_eq!(iron_of(&s, B), 19);
 }
 
+/// Goods paid in and sold on in one turn leave what the empire had of its own, and that still pays.
+#[test]
+fn goods_sold_on_at_once_leave_the_payers_own_stock_to_pay_with() {
+    let mut s = chain(4);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.concessions.remove(0);
+    d.concessions[0].terms.resource = iron(4);
+    let town = s.cities.values().find(|c| c.owner == B && !c.is_capital);
+    let town = town.unwrap().id;
+    war(&mut s, A, B);
+    take(&mut s, town, A);
+    stock(&mut s, B, &[(IRON, 10)]);
+    let (mut s, _) = turn(&s, &[(A, offer(&s, B, &[], lump(0, 10)))]);
+    let before = iron_of(&s, C);
+    s.player_mut(A).sell_above.insert(IRON, 0);
+    // A has four, gets ten from B and sells ten: the four go to C.
+    stock(&mut s, A, &[(IRON, 4)]);
+    let (next, events) = turn(&s, &[(B, answer(&s, true))]);
+    let sold = |e: &Event| {
+        matches!(
+            e,
+            Event::MarketSold {
+                player: A,
+                filled: 10,
+                ..
+            }
+        )
+    };
+    assert!(events.iter().any(sold), "{events:?}");
+    assert_eq!((iron_of(&next, A), iron_of(&next, C)), (0, before + 4));
+    // With none of its own, what came in is not C's, whether a Peace or a Trade brought it.
+    stock(&mut s, A, &[]);
+    let dealt = concessions::Dealt::before(&s);
+    stock(&mut s, A, &[(IRON, 10)]);
+    crate::stockpile::collect(&mut s, &dealt, &mut Vec::new());
+    assert_eq!((iron_of(&s, A), iron_of(&s, C)), (10, before));
+    assert_eq!(records(&s)[0].paid.last(), Some(&0));
+}
+
+/// A purchase that fills the store has been paid for: it keeps its room, and the payer its goods.
+#[test]
+fn a_purchase_is_stored_before_a_payment_takes_the_last_room() {
+    let full = crate::validation::MAX_STORED;
+    let mut s = chain(1);
+    s.diplomacy.as_mut().unwrap().concessions.truncate(1);
+    stock(&mut s, A, &[(IRON, full - 1)]);
+    stock(&mut s, B, &[(IRON, 20)]);
+    s.player_mut(A).gold = 1_000;
+    let buy = Order::MarketBuy {
+        kind: IRON,
+        amount: 1,
+        max_gold: 1_000,
+    };
+    let (gold, bought) = (s.player(A).gold, turn(&s, &[(A, buy.clone())]));
+    let filled = |e: &Event| {
+        matches!(
+            e,
+            Event::MarketBought {
+                player: A,
+                filled: 1,
+                ..
+            }
+        )
+    };
+    assert!(bought.1.iter().any(filled), "{:?}", bought.1);
+    let stocks = |s: &GameState| (iron_of(s, A), iron_of(s, B), records(s)[0].paid.clone());
+    assert_eq!(stocks(&bought.0), (full, 20, vec![0]));
+    let idle = turn(&s, &[]).0;
+    assert_eq!(stocks(&idle), (full, 19, vec![1]));
+    assert!(bought.0.player(A).gold < idle.player(A).gold && gold > 0);
+    // With room for both, both arrive.
+    stock(&mut s, A, &[(IRON, full - 2)]);
+    let both = turn(&s, &[(A, buy)]).0;
+    assert_eq!(stocks(&both), (full, 19, vec![1]));
+}
+
+/// The peace table never names a resource its reader has not revealed, not even in a debt.
+#[test]
+fn a_debt_in_a_hidden_resource_is_not_shown() {
+    let mut w = beaten();
+    let reveals = crate::resources::revealed_by(w.s.setup.rule_experiments, Resource::Oil).unwrap();
+    for p in [B, C] {
+        w.s.player_mut(p).techs.insert(reveals);
+    }
+    let seen = |s: &GameState| {
+        let view = player_view(s, A).diplomacy.limited.clone().unwrap();
+        serde_json::to_string(&view).unwrap()
+    };
+    let plain = seen(&w.s);
+    let mut owes = chain(1).diplomacy.unwrap().concessions.remove(0);
+    owes.terms.recipient = C;
+    owes.terms.resource = Some(Term {
+        resource: Resource::Oil,
+        amount: 3,
+    });
+    w.s.diplomacy.as_mut().unwrap().concessions.push(owes);
+    assert_eq!(seen(&w.s), plain);
+    w.s.player_mut(A).techs.insert(reveals);
+    assert_ne!(seen(&w.s), plain);
+    assert!(seen(&w.s).contains(r#""owed":{"Oil":3}"#));
+}
+
 #[test]
 fn war_between_the_two_ends_it_and_a_war_elsewhere_does_not() {
     let mut w = beaten();

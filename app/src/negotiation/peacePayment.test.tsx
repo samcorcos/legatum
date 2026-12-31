@@ -159,3 +159,95 @@ it('the loser reads the payment asked of them, and can offer less', async () => 
   click('settlement-propose');
   expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [], concession: { payer: 0, recipient: THEM, ...coal(3) } }]);
 });
+
+/** Their offer to hand your city back, asking for nothing. */
+const gift = (cities: CityId[] = [], more: object[] = []) => ({ ...demand(pay({})), settlement: { cities, claims: [{ city: 12, legal: 0, holder: THEM }, ...more] } }) as PeaceProposal;
+const more = (row: string, what: string) => act(() => $(row)!.querySelector<HTMLButtonElement>(`button[aria-label="${what} more"]`)!.click());
+
+it.each([['Gold', () => more('pay-gold', '10 Gold'), { gold: 10 }], ['a resource', () => click('pay-coal'), coal(1)]])('adding only %s to an offer without a payment is a counter-offer', async (_, edit, sent) => {
+  await open({ cities: [city(12, 0, THEM)], payments: payments(0, THEM) }, gift());
+  expect($('settlement-propose')).toBeNull();
+  edit();
+  expect(host.querySelector('#answer-headline')!.textContent).toContain('Your counter-offer');
+  click('settlement-propose');
+  expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [], concession: { payer: 0, recipient: THEM, ...sent } }]);
+});
+
+it('a counter-offer never holds a free city of yours that they asked for', async () => {
+  await open({ cities: [city(12, 0, THEM)], payments: payments(0, THEM) }, gift([30], [{ city: 30, legal: 0, holder: 0 }]));
+  expect($('settlement-propose')).toBeNull();
+  more('pay-gold', '10 Gold');
+  click('settlement-propose');
+  expect(orders()).toMatchObject([{ cities: [], concession: { gold: 10 } }]);
+});
+
+it('without a deal your own cities are not yours for free either, once you offer to pay', async () => {
+  await open({ cities: [city(10, THEM, 0), city(12, 0, THEM)], payments: [...payments(THEM, 0)!, ...payments(0, THEM)!], ends_turn: 2 }, gift());
+  more('pay-gold', '10 Gold');
+  expect($('settle-no-deal')!.textContent).toContain('each side keeps what it holds');
+});
+
+/** Their team is two empires, 2 and 3, and you hold a city of each. */
+async function two(human: number[] = [], over: Partial<WarFront> = {}) {
+  await open({});
+  const said: number[] = [];
+  act(() => {
+    const third = { ...view.players.find((p) => p.id === THEM)!, id: 3, faction: 'Rome' as const, gold: 200 };
+    view = { ...view, players: [...view.players.filter((p) => p.id !== 3), third].map((p) => (p.id === THEM || p.id === 3 ? { ...p, team: 1, alive: true, is_human: human.includes(p.id) } : p)),
+      diplomacy: { ...view.diplomacy, spare_supply: { [THEM]: { Coal: 50 }, 3: { Coal: 50 } } as never, limited: { ...view.diplomacy.limited!, wars: [{ ...view.diplomacy.limited!.wars![0]!,
+        cities: [city(10, THEM, 0), city(11, THEM, 0), city(20, 3, 0)], payments: [...payments(THEM, 0)!, ...payments(3, 0)!], ...over }] } } } as PlayerView;
+    const client = useGame.getState().client!;
+    useGame.setState({ views: [view], client: Object.assign(Object.create(client), { settlementAnswer: (_m: number, to: number, cs: CityId[], p?: Concession | null) => { said.push(to); return signs(cs, p ?? null); } }) });
+  });
+  // Another client closes the table.
+  act(() => useGame.setState({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
+  return said;
+}
+const pressed = () => $('pay-between')!.querySelector('[aria-pressed="true"]')!.textContent;
+
+it('asks the empire that pays, and keeps the payment with it until you choose another', async () => {
+  const said = await two();
+  const first = pressed();
+  more('pay-gold', '10 Gold');
+  expect(said.at(-1)).toBe(THEM);
+  // Two of three cities kept: the other empire now gets as many back, and the payment stays where it was.
+  click('settle-10-yes');
+  expect([pressed(), amount('pay-gold')]).toEqual([first, 10]);
+  // None of theirs goes back: the payment is gone, not asked of the other one.
+  click('settle-11-yes');
+  expect(amount('pay-gold')).toBe(0);
+  click('settle-11-no');
+  expect(amount('pay-gold')).toBe(10);
+  click('pay-between-3-0');
+  expect(amount('pay-gold')).toBe(0);
+  more('pay-gold', '10 Gold');
+  expect(said.at(-1)).toBe(3);
+  click('settle-ask');
+  expect(asked.at(-1)).toMatchObject({ payer: 3 });
+  click('settlement-propose');
+  expect(orders()).toMatchObject([{ concession: { payer: 3, gold: 10 } }]);
+});
+
+it('gives no forecast for a player who would pay, though an AI empire is on their team', async () => {
+  const said = await two([3]);
+  click('pay-between-3-0');
+  said.length = 0;
+  more('pay-gold', '10 Gold');
+  expect(said).not.toContain(3);
+  expect($('deal-verdict')!.textContent).toMatch(/^Another player leads Rome/);
+  expect($('settle-ask')).toBeNull();
+});
+
+it('blames the deal for the coalition line only when the deal crosses it', async () => {
+  await open({});
+  const points = (n: number) => act(() => { view = { ...view, diplomacy: { ...view.diplomacy, limited: { ...view.diplomacy.limited!, conquests: [{ team: 0, points: n, at_signing: n, at_answer: n }] as never } } }; useGame.setState({ views: [view] }); });
+  const foot = () => host.querySelector('.nt-window')!.textContent;
+  points(1300);
+  expect($('risk-total')!.textContent).toBe('13 of 12');
+  expect(foot()).not.toContain('takes you over');
+  points(900);
+  expect(foot()).not.toContain('takes you over');
+  click('settle-10-yes');
+  expect($('risk-total')!.textContent).toBe('13 of 12');
+  expect(foot()).toContain('This deal takes you over the coalition line.');
+});

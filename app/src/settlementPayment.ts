@@ -4,6 +4,7 @@ import { isNoGoldPlayer } from './data';
 import { freeExportableResource, freeGold, MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, spareSupplyOf } from './deals';
 import { ours } from './limitedWars';
 import { STRATEGIC_RESOURCES } from './resources';
+import { peacePaidBy, streamOf } from './stockpile';
 import type { CityId, Concession, Order, PaymentLocks, PaymentView, PlayerId, PlayerView, Resource, WarFront } from './types';
 
 /** Core `concessions::TURNS` and `diplomacy::PEACE_TRUCE_TURNS`. */
@@ -18,7 +19,7 @@ export const NO_PAYMENT: Payment = { gold: 0, resource: null, atOnce: false, amo
 /** You ask for a payment, or you make one. */
 export type PaySide = 'get' | 'pay';
 export interface PayPair { payer: PlayerId; recipient: PlayerId }
-export interface GoodLimit { /** Each turn, and at once. */ rate: number; once: number; /** What the payer makes a turn that both know of, less what it owes others. */ makes: number; /** Both know this resource. */ known: boolean }
+export interface GoodLimit { /** Each turn, and at once. */ rate: number; once: number; /** What the payer makes a turn that both know of, less what it owes others and, for you, what this turn's other orders promise. */ makes: number; /** Both know this resource. */ known: boolean }
 export interface PayLimits { returned: number; gold: number; /** Why no Gold can change hands. */ noGold: 'you' | 'they' | null; goods: Record<string, GoodLimit> }
 
 export const paymentOf = (c: Concession | null | undefined, locked = false): Payment => (!c ? NO_PAYMENT : {
@@ -46,12 +47,14 @@ export const lockedPart = (p: Payment): Payment => ({ ...p, ...(!p.goldLock && {
 const returnedBy = (front: WarFront, pair: PayPair, cities: readonly CityId[]) =>
   (front.cities ?? []).filter((c) => c.legal === pair.payer && c.holder === pair.recipient && !cities.includes(c.city)).length;
 
-/** Who pays whom on these terms: only you can pay for your side, and a teammate may be paid. Null when nobody can. */
-export function payPair(view: PlayerView, front: WarFront, side: PaySide | null, cities: readonly CityId[]): PayPair | null {
+export const samePair = (a: PayPair | null | undefined, b: PayPair | null | undefined) => a?.payer === b?.payer && a?.recipient === b?.recipient;
+/** Everyone who can pay whom for a city handed back on these terms, the most cities first: only you can pay for your side, and a
+ *  teammate may be paid. With no city handed back, everyone who could be. */
+export function payPairs(view: PlayerView, front: WarFront, side: PaySide | null, cities: readonly CityId[]): PayPair[] {
   const rows = (front.payments ?? []).filter((r) => side === 'pay' ? r.payer === view.me : side === 'get' && ours(view, r.recipient));
-  const rank = (r: PaymentView) => { const back = returnedBy(front, r, cities); return (back ? 1000 : 0) + (r.recipient === view.me ? 500 : 0) + back; };
-  const best = [...rows].sort((a, b) => rank(b) - rank(a))[0];
-  return best ? { payer: best.payer, recipient: best.recipient } : null;
+  const back = (r: PaymentView) => returnedBy(front, r, cities), some = rows.filter((r) => back(r) > 0);
+  const rank = (r: PaymentView) => (r.recipient === view.me ? 500 : 0) + back(r);
+  return (some.length ? some : rows).sort((a, b) => rank(b) - rank(a)).map(({ payer, recipient }) => ({ payer, recipient }));
 }
 
 /** The legal limits of each amount (core `concessions::check` and `imposed`). `orders` are yours without this one. */
@@ -65,7 +68,8 @@ export function payLimits(view: PlayerView, front: WarFront, pair: PayPair | nul
   const goods = Object.fromEntries(STRATEGIC_RESOURCES.map((r): [Resource, GoodLimit] => {
     const known = [pair.payer, pair.recipient].every((p) => p === view.me || spareSupplyOf(view, p, r) !== undefined);
     const output = (row.elsewhere?.[r] ?? 0) + (row.cities ?? []).reduce((n, [id, each]) => n + (owner(id) === pair.payer ? each[r] ?? 0 : 0), 0);
-    const makes = Math.max(0, output - (row.owed?.[r] ?? 0)), stock = mine ? freeExportableResource(view, orders, r) : spareSupplyOf(view, pair.payer, r) ?? 0;
+    const queued = mine ? orders.reduce((n, o) => n + streamOf(peacePaidBy(view, o), r), 0) : 0;
+    const makes = Math.max(0, output - (row.owed?.[r] ?? 0) - queued), stock = mine ? freeExportableResource(view, orders, r) : spareSupplyOf(view, pair.payer, r) ?? 0;
     return [r, !known || !returned ? { rate: 0, once: 0, makes, known } : { known, makes, rate: Math.min(MAX_DEAL_RESOURCE, RATE_PER_CITY * returned, makes),
       once: Math.min(MAX_DEAL_RESOURCE, stock, impose ? IMPOSED_LUMP_PER_CITY * returned : Infinity) }];
   }));

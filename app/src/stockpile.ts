@@ -72,6 +72,9 @@ export function peacePaidBy(view: Pick<PlayerView, 'diplomacy'> & Partial<Pick<P
 /** The part of it that leaves the stock at once; a payment each turn has its own reserve (`peace_reserve`). */
 export const lumpOf = (c: Concession | null, resource: SupplyKind): number => (c?.at_once && c.resource?.resource === resource ? c.resource.amount : 0);
 
+/** The part of it that is paid every turn. */
+export const streamOf = (c: Concession | null, resource: SupplyKind): number => (c && !c.at_once && c.resource?.resource === resource ? c.resource.amount : 0);
+
 /** How much `resource` the viewer's open offers already pledge (core `available_resource_for_new_deal`). */
 export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: SupplyKind): number {
   return (view.diplomacy?.proposals ?? []).reduce((n, p) => p.proposer !== view.me ? n
