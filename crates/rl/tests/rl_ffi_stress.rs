@@ -24,7 +24,7 @@ use legatum_rl::encoder::{
     GLOBAL_LEN, MAX_HEIGHT, MAX_TILES, MAX_WIDTH, SPATIAL_CHANNELS, SPATIAL_LEN, encode_observation,
 };
 use legatum_rl::env::{
-    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_NORMAL_SCRIPTED, SEAT_MODE_NEURAL, VectorEnv, six_player_setup,
+    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_NEURAL, SEAT_MODE_NORMAL_SCRIPTED, VectorEnv, six_player_setup,
 };
 use legatum_rl::ffi;
 use std::collections::BTreeMap;

@@ -98,7 +98,12 @@ fn stage(w: War) -> World {
 }
 
 fn signs(w: &World, who: PlayerId, from: PlayerId, cities: &[CityId]) -> bool {
-    let answers = [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal].map(|level| {
+    let answers = [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ]
+    .map(|level| {
         let (s, offer) =
             limited_wars::draft_offer(&w.s, from, w.s.team_of(who), cities, None).unwrap();
         brain(&s, who, level)

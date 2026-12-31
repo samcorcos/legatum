@@ -2714,7 +2714,10 @@ fn barbarians_weigh_an_easier_ais_weaker_units() {
             blow(&s, &s.units[&archer], r, at),
         )
     };
-    let (normal, very_easy) = (at_level(AiDifficulty::Normal), at_level(AiDifficulty::VeryEasy));
+    let (normal, very_easy) = (
+        at_level(AiDifficulty::Normal),
+        at_level(AiDifficulty::VeryEasy),
+    );
     let cut = crate::handicap::strength_change(
         crate::handicap::Handicap::of(AiDifficulty::VeryEasy).strength,
         data::unit_stats(UnitKind::Spearman).strength,

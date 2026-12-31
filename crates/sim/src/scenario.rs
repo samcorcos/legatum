@@ -365,9 +365,12 @@ pub fn play(
                 AiDifficulty::Normal,
                 params,
             ),
-            None => {
-                legatum_ai::ScriptedBrain::with_difficulty(faction, seed, seat, AiDifficulty::Normal)
-            }
+            None => legatum_ai::ScriptedBrain::with_difficulty(
+                faction,
+                seed,
+                seat,
+                AiDifficulty::Normal,
+            ),
         };
         if let Some(cfg) = opts.seat_search {
             inner = inner.with_search(cfg);

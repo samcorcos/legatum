@@ -4105,8 +4105,11 @@ fn verify_6p_session_parity(
     split_turn: u32,
 ) -> Result<Tape, String> {
     let setup = make_6p_setup(seed, factions, false);
-    let mut session =
-        Session::new_with_normal_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_normal());
+    let mut session = Session::new_with_normal_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        SearchConfig::fast_normal(),
+    );
 
     let mut direct_state = try_new_game(&setup)?;
     let mut direct_brains: BTreeMap<PlayerId, SearchBrain> = direct_state
@@ -4238,8 +4241,11 @@ fn verify_6p_session_parity(
 
 fn make_synthetic_war_tape(seed: u64, factions: [Faction; 6]) -> Result<Tape, String> {
     let setup = make_6p_setup(seed, factions, true);
-    let mut session =
-        Session::new_with_normal_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_normal());
+    let mut session = Session::new_with_normal_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        SearchConfig::fast_normal(),
+    );
     let mut human_driver = build_stock_search_brain(
         &session.state,
         PlayerId(0),

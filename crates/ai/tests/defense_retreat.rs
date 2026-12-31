@@ -2,7 +2,7 @@
 mod common;
 
 use common::{
-    assert_valid, fogged_empty_hex, found_cities, load_gz, easy_brain, roundtrip, skip_all_units,
+    assert_valid, easy_brain, fogged_empty_hex, found_cities, load_gz, roundtrip, skip_all_units,
     war_all,
 };
 use legatum_ai::Brain;

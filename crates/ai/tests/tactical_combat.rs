@@ -561,7 +561,11 @@ fn unseen_reinforcements_cannot_change_the_tactical_decision() {
     state.units.get_mut(&hidden).unwrap().goto = Some(at(19, 9));
     state.units.get_mut(&hidden).unwrap().pos = at(21, 9);
     assert_eq!(before, player_view(&state, ME));
-    for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+    for difficulty in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         let orders = decide(&mut state, difficulty);
         assert_eq!(
             orders,

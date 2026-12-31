@@ -424,7 +424,9 @@ fn thread_count_determinism_paired_mirrored_h2h_and_search_rotation() {
         assert_eq!(ms1["games"].as_array().unwrap().len(), 4);
         assert!(
             md1.contains(&format!("Difficulty rotation offset {offset} (mirrored):"))
-                && md1.contains(&format!("[Very Easy, Easy, Normal][(1 - s + {offset}) % 3]")),
+                && md1.contains(&format!(
+                    "[Very Easy, Easy, Normal][(1 - s + {offset}) % 3]"
+                )),
             "mirrored difficulty rotation formula missing for offset {offset}:\n{md1}"
         );
         for pair in 0..2 {

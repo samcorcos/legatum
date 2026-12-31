@@ -139,7 +139,11 @@ mod tests {
         assert!(very_easy.yields > easy.yields && easy.yields > 0);
         assert!(very_easy.strength > easy.strength && easy.strength > 0);
         let me = PlayerId(0);
-        for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             for is_human in [false, true] {
                 let s = with_seat(|p| (p.is_human, p.difficulty) = (is_human, level));
                 let expected = if is_human {
@@ -156,7 +160,7 @@ mod tests {
 
     #[test]
     fn barbarians_take_the_strength_cut_of_the_hardest_ai_empire() {
-        use AiDifficulty::{VeryEasy, Normal, Easy};
+        use AiDifficulty::{Easy, Normal, VeryEasy};
         // The second level is the human seat's, which never counts.
         for (levels, expected) in [
             ([VeryEasy, Normal, VeryEasy], VeryEasy),

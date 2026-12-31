@@ -97,7 +97,11 @@ fn town_stands(raid: &Raided, mut play: impl FnMut(&GameState) -> Vec<Order>) ->
 fn a_raid_burns_a_town_without_walls_and_the_ai_answers_the_turn_it_sees_it() {
     let mut raid = raided(Faction::Rome, &band(3), 0, 3);
     assert!(!town_stands(&raid, |_| Vec::new()), "nobody defends it");
-    for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+    for level in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         // Every level plays the Normal AI; the seat's level sets its handicap.
         let seat = &mut raid.state.setup.players[0];
         (seat.is_human, seat.difficulty) = (false, level);

@@ -2,8 +2,8 @@
 mod common;
 
 use common::{
-    assert_valid, explore_all, fail_all_sites_except, flat_game_with, found_city_at, load_gz,
-    easy_brain, resolve_player, roundtrip, unit_orders, war_all,
+    assert_valid, easy_brain, explore_all, fail_all_sites_except, flat_game_with, found_city_at,
+    load_gz, resolve_player, roundtrip, unit_orders, war_all,
 };
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::game::spawn_unit;

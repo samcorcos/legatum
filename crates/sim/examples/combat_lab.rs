@@ -613,7 +613,8 @@ fn policy_orders(
         return attacker_brain.tactical_orders(&legatum_core::player_view(s, side), Some(city));
     }
     if policy == Policy::Training {
-        let normal = attacker_brain.tactical_orders(&legatum_core::player_view(s, side), Some(city));
+        let normal =
+            attacker_brain.tactical_orders(&legatum_core::player_view(s, side), Some(city));
         let cfg = TRAINING_CFG.get().cloned().unwrap_or_default();
         let plans = TRAINING_PLANS.with(|p| p.borrow().clone());
         let mut result = legatum_ai::training::search_turn_with(
@@ -973,7 +974,12 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
                 AiDifficulty::Normal,
             ),
         },
-        ScriptedBrain::with_difficulty(Faction::India, seed ^ 29, PlayerId(1), AiDifficulty::Normal),
+        ScriptedBrain::with_difficulty(
+            Faction::India,
+            seed ^ 29,
+            PlayerId(1),
+            AiDifficulty::Normal,
+        ),
     ];
     let home = |owner: PlayerId| {
         s.cities

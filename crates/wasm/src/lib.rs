@@ -2539,7 +2539,11 @@ mod tests {
             let game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
             advisor_view(&game.view_json(0).unwrap()).unwrap().0
         };
-        for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let view = view_at(level);
             assert_eq!(
                 handicap::in_view(&view, PlayerId(0)),
@@ -3920,7 +3924,10 @@ mod tests {
             );
             hashes.push(g.session.state.hash());
         }
-        assert_ne!(hashes[0], hashes[1], "Very Easy plays differently from Easy");
+        assert_ne!(
+            hashes[0], hashes[1],
+            "Very Easy plays differently from Easy"
+        );
         assert_ne!(hashes[2], hashes[1], "Normal plays differently from Easy");
     }
 

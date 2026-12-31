@@ -558,8 +558,11 @@ pub(crate) fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSet
     for (seat, (player, faction)) in setup.players.iter_mut().zip(factions).enumerate() {
         player.faction = faction;
         if let Some(offset) = opts.difficulty_rotation {
-            player.difficulty = [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal]
-                [(seat + usize::from(offset)) % 3];
+            player.difficulty = [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ][(seat + usize::from(offset)) % 3];
         }
     }
     if let Some(difficulty) = opts.tuning.difficulty {
@@ -2559,7 +2562,8 @@ mod tests {
             opts.difficulty_rotation = None;
             let normal = setup_for(seed, &opts);
             assert!(
-                normal.players
+                normal
+                    .players
                     .iter()
                     .all(|p| p.difficulty == AiDifficulty::Normal)
             );
@@ -2574,8 +2578,11 @@ mod tests {
                 for (seat, p) in rotated.players.iter_mut().enumerate() {
                     assert_eq!(
                         p.difficulty,
-                        [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal]
-                            [(seat + usize::from(offset)) % 3]
+                        [
+                            AiDifficulty::VeryEasy,
+                            AiDifficulty::Easy,
+                            AiDifficulty::Normal
+                        ][(seat + usize::from(offset)) % 3]
                     );
                     exposure.entry(p.faction).or_default().insert(p.difficulty);
                     p.difficulty = AiDifficulty::Normal;
@@ -2966,7 +2973,11 @@ mod tests {
 
         // Guardrails: reject silent no-op --rival-search schedules (no eligible non-focal,
         // non-legacy scripted seat).
-        for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let mut rival = standard_opts();
             rival.tuning.difficulty = Some(level);
             rival.tuning.rival_search = Some(rival_cfg);
