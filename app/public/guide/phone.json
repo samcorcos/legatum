@@ -2516,6 +2516,10 @@
     },
     {
      "k": "li",
+     "t": "Stanford University: the history of gunpowder, page 99 (https://ojs.stanford.edu/ojs/index.php/herodotus/article/download/1376/1168/5764#page=105)"
+    },
+    {
+     "k": "li",
      "t": "Science History Institute: the nitrate trade (https://www.sciencehistory.org/stories/magazine/dirty-business/)"
     },
     {
@@ -2652,7 +2656,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** A Forge costs 50 Iron to build, then makes 1 Steel each turn. A Factory keeps making it. Units that use Steel cost 10 to 20 Steel."
+     "t": "**In the game.** A Forge costs 50 Iron to build, then makes 1 Steel each turn. A Factory keeps making Steel until you start building a Haber–Bosch Plant. Units that use Steel cost 10 to 20 Steel."
     },
     {
      "k": "h4",
@@ -2725,6 +2729,10 @@
     {
      "k": "li",
      "t": "Linda Hall Library: Henry Maudslay (https://www.lindahall.org/about/news/scientist-of-the-day/henry-maudslay/)"
+    },
+    {
+     "k": "li",
+     "t": "Science Museum: Maudslay’s original lathe (https://collection.sciencemuseumgroup.org.uk/objects/co46284/henry-maudslays-original-screw-cutting-lathe-c-1800)"
     },
     {
      "k": "li",

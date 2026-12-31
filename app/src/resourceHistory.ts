@@ -24,6 +24,7 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
     sources: [
       { label: 'Banglapedia: saltpetre', url: 'https://en.banglapedia.org/index.php/Saltpetre' },
       { label: 'Queen’s University: Indian saltpetre, 1700–1850', url: 'https://queensu.scholaris.ca/items/1bced4d8-4dc5-4409-966a-22fb5e353e97' },
+      { label: 'Stanford University: the history of gunpowder, page 99', url: 'https://ojs.stanford.edu/ojs/index.php/herodotus/article/download/1376/1168/5764#page=105' },
       { label: 'Science History Institute: the nitrate trade', url: 'https://www.sciencehistory.org/stories/magazine/dirty-business/' },
       { label: 'Nobel Prize: Carl Bosch and the Oppau works', url: 'https://www.nobelprize.org/prizes/chemistry/1931/bosch/biographical/' },
     ],
@@ -83,6 +84,7 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
     summary: 'Screws were once cut by hand, and each was a little different. A nut made for one bolt would probably not fit another. Around 1800 Henry Maudslay built a lathe that cut the same thread every time. He then built machines for the naval dockyard at Portsmouth. They made pulley blocks for raising sails, and one warship needed almost 1,000 blocks. By 1808 the machines made them all. In 1913 Henry Ford’s factory at Highland Park in Michigan began to build cars on a moving assembly line. Cars became much quicker and cheaper to make.',
     sources: [
       { label: 'Linda Hall Library: Henry Maudslay', url: 'https://www.lindahall.org/about/news/scientist-of-the-day/henry-maudslay/' },
+      { label: 'Science Museum: Maudslay’s original lathe', url: 'https://collection.sciencemuseumgroup.org.uk/objects/co46284/henry-maudslays-original-screw-cutting-lathe-c-1800' },
       { label: 'Grace’s Guide: Portsmouth Block Mills', url: 'https://www.gracesguide.co.uk/Portsmouth_Block_Mills' },
       { label: 'The Henry Ford: the assembly line', url: 'https://www.thehenryford.org/collections/explore/sets/detail/henry-ford-assembly-line' },
       { label: 'Ford Motor Company: Highland Park', url: 'https://corporate.ford.com/articles/history/highland-park.html' },

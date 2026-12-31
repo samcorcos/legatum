@@ -2,7 +2,7 @@
 
 The articles are in `app/src/resourceHistory.ts`, and each one shows its own sources to the player. This page says which source supports which claim. Checked 2026-12-31. Every date is in at least two sources, except where the table says otherwise.
 
-Three pages refuse automated reading, so only the passages quoted by a search engine were checked: Encyclopaedia Iranica, EBSCO and the US Geological Survey PDF. The other sources were opened and read.
+The text of the US Geological Survey PDF could not be opened, so only the passages quoted by a search engine were checked. The North Carolina Geological Survey supports the same claims. Every other source was opened and read by the author or the reviewer.
 
 An article holds history only. The line under it that starts "In the game" is built from the live rules (`resourceInGame`), so it is not checked here.
 
@@ -11,6 +11,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Iron | Usable iron ore is more common than copper or tin ore; iron was rare before 1200 BC and spread over centuries | *Journal of Archaeological Research*; Kiel University |
 | Iron | Tutankhamun, more than 3,300 years ago; dagger blade hammered from a meteorite | Eos (American Geophysical Union); *The Irish Times* |
 | Niter | Main ingredient of gunpowder; Bengal and Bihar supplied Europe in the 1700s | Banglapedia; Queen's University thesis abstract |
+| Niter | Gunpowder is saltpetre, charcoal and sulphur | Stanford University's *Herodotus* journal, page 99 |
 | Niter | The Atacama nitrates, the war with Peru, and the decline of Chile's mines | Science History Institute (no date is given in the article) |
 | Niter | Ammonia made at Oppau from 1913 | Nobel Prize biography of Carl Bosch; Science History Institute |
 | Coal | Coke in Darby's furnace, 1709 | Environment & Society Portal; EBSCO |
@@ -23,7 +24,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Steel | Used mainly for cutlery and edge tools until after 1850; Bessemer's paper, August 1856 | Smithsonian Institution; Linda Hall Library; Kiel University |
 | Munitions | Shell shortage and the Ministry of Munitions, 1915; Gretna; "devil's porridge" | Scotland's People; Historic UK; National Records of Scotland |
 | Munitions | Almost 12,000 women at Gretna | Scotland's People |
-| Machines | Maudslay's lathe, about 1797 in one source and about 1800 in others | Linda Hall Library; Grace's Guide |
+| Machines | Maudslay's lathe, about 1797 in one source and about 1800 in the other | Linda Hall Library; Science Museum |
 | Machines | Portsmouth block machines complete by 1808 | Grace's Guide; Linda Hall Library |
 | Machines | Moving assembly line at Highland Park, 1913 | The Henry Ford; Ford Motor Company |
 | Microchips | Kilby 1958, Noyce 1959 | Computer History Museum; IEEE Spectrum |

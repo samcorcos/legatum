@@ -71,8 +71,8 @@ function chapterTopics(page: Element, section: GuideSection, label: string): Des
     else {
       // A paragraph after a list of terms goes back to the heading above the list.
       if (term) { term = null; current = head; }
-      // A people's "Strength:" and "Price:" lines belong to that people.
-      if (lead && lead.length <= 42 && /[a-z]/i.test(lead) && section !== 'factions' && !PEOPLES.has(guideName(lead))) {
+      // A people's "Strength:" and "Price:" lines belong to that people, and "In the game" to its article.
+      if (lead && lead.length <= 42 && /[a-z]/i.test(lead) && section !== 'factions' && section !== 'history' && !PEOPLES.has(guideName(lead))) {
         // "Bombardment. Once a city…" is explained as "Once a city…"; "Open Borders let…" needs its first words.
         const rest = plain(t.slice(bold![0].length));
         add(lead, parent(), current ?? head).body.push(/[.:]\s*$/.test(plain(bold![0])) ? rest.charAt(0).toUpperCase() + rest.slice(1) : text);
