@@ -585,6 +585,8 @@ impl Models {
     ) -> Result<(), String> {
         let moves = Moves::read(name, &mut pack)?;
         super::rings::without_stone(name, &mut pack);
+        let radius = moves.base.map_or(0., |b| b.radius);
+        super::rings::lay_on_the_land(name, &mut pack, &moves.clips, radius);
         let simple = moves.simple();
         let Moves {
             clips,
