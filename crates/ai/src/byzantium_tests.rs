@@ -407,13 +407,13 @@ fn the_fall_is_weighed_with_a_peace_offered_the_same_turn() {
     assert_eq!(points(&v), [0, 736]);
     assert_eq!(cost(&v), 0, "under the line");
     // We ask to keep it: 4 points at 106%, or all 12 at 106%, over the line of 12.
-    let city = CityId(20);
+    let (city, us, them) = (CityId(20), v.team, v.team_of(c));
     v.diplomacy.proposals.push(PeaceProposal {
         explanation: None,
         id: ProposalId(7),
         kind: TreatyKind::Peace,
-        from: v.team,
-        to: v.team_of(c),
+        from: us,
+        to: them,
         proposer: ME,
         created_turn: v.turn,
         respond_by: v.turn + 3,
@@ -422,7 +422,7 @@ fn the_fall_is_weighed_with_a_peace_offered_the_same_turn() {
         gold_per_turn: 0,
         food_per_turn: 0,
         resources: Vec::new(),
-        consents: vec![v.team],
+        consents: vec![us],
         settlement: Some(Settlement {
             cities: vec![city],
             claims: vec![Claim {
@@ -433,7 +433,7 @@ fn the_fall_is_weighed_with_a_peace_offered_the_same_turn() {
             imposed: false,
             concession: None,
         }),
-        needs: vec![v.team_of(c)],
+        needs: vec![them],
         required_teams: Vec::new(),
     });
     assert_eq!(points(&v), [424, 1272]);

@@ -1536,6 +1536,7 @@ fn keeps_capital(w: &World) -> BTreeMap<PlayerId, Vec<Order>> {
         to: TeamId(1),
         cities: vec![w.b[0]],
         impose: true,
+        concession: None,
     };
     [(A, vec![order])].into()
 }
