@@ -4,6 +4,7 @@
 import { isNoGoldPlayer } from './data';
 import { headNameIfMet, headNamesIfMet, isTeamAlive, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { incomingOffers, otherTeam, relationWith, warDeclaration } from './diplomacy';
+import { pointsText } from './position';
 import { thousands } from './score';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
@@ -112,7 +113,7 @@ export function coalitionLine(view: PlayerView, r: CoalitionTarget): string {
   if (r.left > NEAR_VP && conquest != null) {
     const name = headNameIfMet(view, r.team).replace(/^(the|an) /, (m) => m[0]!.toUpperCase() + m.slice(1));
     const memory = view.diplomacy.limited?.memory ?? 0;
-    return `${name} ${unmetTeam(view, r.team) ? 'has' : 'have'} ${conquest} conquests in ${memory} turns.`;
+    return `${name} ${unmetTeam(view, r.team) ? 'has' : 'have'} ${pointsText(conquest)} conquest points from the last ${memory} turns.`;
   }
   if (r.left > NEAR_VP) {
     const name = unmetTeam(view, r.team) ? 'An unknown empire' : headNameIfMet(view, r.team).replace(/^the /, 'The ');

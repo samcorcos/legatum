@@ -884,8 +884,8 @@ impl Planner<'_> {
     /// found order resolves matters (founding resolves after movement), priced per unit
     /// (`found_now_capture_percent`), and the tile must pass the site search's border verdicts
     /// (`found_now_border_risk`). What stays is the fresh city's own risk from empires at war
-    /// (barbarians never assault a city), charged on both sides of the swing (we lose it, the
-    /// captor gains it).
+    /// (an ordinary camp raids only a city its scout has reported), charged on both sides of the
+    /// swing (we lose it, the captor gains it).
     fn found_here_value(&self, s: &UnitView) -> Option<i32> {
         if !self.found_now() {
             return None;
@@ -971,7 +971,7 @@ impl Planner<'_> {
 
     /// Percent chance a city founded at `h` this turn falls to the visible attack: the at-war
     /// military of empires that can reach it by next turn against a new city's defence.
-    /// Barbarians are left out: their raiders never assault a city.
+    /// Barbarians are left out: an ordinary camp raids only a city its scout has reported.
     pub(crate) fn fresh_city_loss(&self, h: Hex) -> i32 {
         let v = self.view();
         let pressure: i32 = self

@@ -69,11 +69,13 @@
 //!   fields the AI reads) and `byzantine_capitals` ([`CapitalFallView`]: each Byzantium's capital
 //!   and the towns that would be lost with it, as far as the viewer knows).
 //! - Events: `CityBought` and `CapitalFell` (the collapse).
+use crate::conquest_charge::{self, Charge};
 use crate::data;
 use crate::events::Event;
 use crate::experiments::FactionRule;
 use crate::hex::Hex;
 use crate::orders::{Order, OrderError};
+use crate::position::Standing;
 use crate::state::{City, GameState};
 use crate::types::*;
 use crate::view::CityView;
@@ -147,11 +149,20 @@ pub struct CapitalFallView {
     /// Barbarian camps rise where the cities stood (barbarians are on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camps: bool,
-    /// The conquest points the viewer's team gets if it takes the capital this turn: that city,
-    /// every Byzantine city the team already occupies, as a Peace that kept them all would count,
-    /// and each first capital of a fallen empire that comes with it (`limited_wars::fall_forecast`). 0 for Byzantium's own team, or while the capital is unseen.
+    /// The usual conquest points, in hundredths, for the viewer's team if it takes the capital this
+    /// turn: that city, every Byzantine city the team already occupies, as a Peace that kept them all
+    /// would count, and each first capital of a fallen empire that comes with it
+    /// (`limited_wars::fall_forecast`). 0 for Byzantium's own team, or while the capital is unseen.
     #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
     pub conquests: i32,
+    /// Every empire the viewer's team knows as the fall leaves it, which weighs them with whatever
+    /// else the team gains that turn. Empty with no `conquests`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub standings: Vec<Standing>,
+    /// What this turn's end would count against the viewer's team, everything it knows for certain
+    /// included (`conquest_charge::forecast`). None with no `conquests`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charge: Option<Charge>,
     /// The teams the viewer can tell could then unite against it, as
     /// `limited_wars::WarFront::joiners`. Empty with no `conquests`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1038,8 +1049,7 @@ pub fn capital_views(state: &GameState, me: PlayerId, known: &[CityView]) -> Vec
             let held = || known.iter().filter(|c| c.owner == p.id);
             let cost = held()
                 .find(|c| c.is_capital)
-                .and_then(|c| crate::limited_wars::fall_forecast(state, me, p.id, c.id, known))
-                .unwrap_or_default();
+                .and_then(|c| crate::limited_wars::fall_forecast(state, me, p.id, c.id, known));
             CapitalFallView {
                 player: p.id,
                 capital: state.capital_of(p.id).map(|c| c.id),
@@ -1048,9 +1058,15 @@ pub fn capital_views(state: &GameState, me: PlayerId, known: &[CityView]) -> Vec
                     .count() as i32,
                 unseen: (state.cities_of(p.id).count() - held().count()) as i32,
                 camps: crate::rules::barbarians::on(state),
-                conquests: cost.points,
-                joiners: cost.joiners,
-                others: cost.others,
+                conquests: cost.as_ref().map_or(0, |c| c.points),
+                others: cost.as_ref().is_some_and(|c| c.others),
+                joiners: cost.as_ref().map_or(Vec::new(), |c| c.joiners.clone()),
+                charge: cost.as_ref().map(|c| {
+                    let (player, points) = (p.id, c.points);
+                    let fall = conquest_charge::Fall { player, points };
+                    conquest_charge::forecast(state, &c.standings, fall, state.team_of(me))
+                }),
+                standings: cost.map_or(Vec::new(), |c| c.standings),
             }
         })
         .collect()
