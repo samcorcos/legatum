@@ -4,19 +4,22 @@
 - **What probably adds to it:** another test opening the 3D map at the same time. This is a pattern in the logs, not proof. All three failures `Before switching to god ...: Earlier GPU frames did not finish` ended within 0.5 seconds of the recording test beside them, whose last step opens the map. In 86 passing runs the two never ended within 5 seconds of each other. The other failures of this kind had another 3D test running beside them, but their logs don't show whether it was opening the map.
 - **Recording a video is not needed for it.** Two tests that record nothing gave the slowest frame.
 - **Changed:** tests take turns to draw their first 3D frame (`app/e2e-hosted/firstFrameTurn.ts`). This only stops tests slowing each other. Whether it ends the failures is not known yet.
-- **Where the time goes:** the first use of the two shaders that paint the ground's pages (`paint_page` and `paint_page_and_crops`). In 16 openings timed pass by pass on a GitHub Mac, the first frame took 2.1 to 3.7 seconds (middle value 2.7), nearly all of it there. The next frame finished within 0.16 seconds, even when it painted 32 pages. How the time splits between the two shaders is not clear.
-- **Why, probably:** these virtual graphics cards seem to finish compiling a shader only when something first draws with it. That fits the timings but is not proven. Each opening pays again, because it has a new graphics device.
-- **Changed after that:** the map paints one page with nothing on it as soon as it opens (`Board::warm`), so the shaders are ready sooner. It runs the real painting code, so a new ground shader is covered without a list to maintain. On an Intel graphics card, over 4 openings each way on a busy server, the middle time from Start game to the first finished 3D frame fell from 3.0 to 2.2 seconds.
-- **Measured on one GitHub Mac, 8 openings each way, in turn:**
+- **Where the time goes, probably:** the first use of each shader. Using them all early took nearly all of the wait out of the first frame. The explanation fits that but is not proven: these virtual graphics cards seem to finish compiling a shader only when something first draws with it. Preparing shaders in advance (`precompileHeavyShaders`) doesn't help with that. Each opening pays again, because it has a new graphics device.
+- **A mistake worth knowing:** timing the first frame pass by pass put nearly all the time on the first pass, which paints the ground, and an earlier version of this entry blamed its two shaders. But a frame sends all its passes in one batch, so the first one may be charged with the wait for every shader in the batch. Using the two ground shaders early removed only about half of the wait.
+- **Changed, step 1 (#4654):** the map paints one page with nothing on it as soon as it opens.
+- **Changed, step 2:** as the map opens, it also runs a whole frame's passes once into a tiny picture nobody sees (`crates/render/src/board/warm.rs`). When the first pack of models of each kind arrives before the first frame, it does the same with one of its pieces. Once a frame has been drawn, nothing runs early any more. There is no list of shaders to maintain. Fish, flags, spray and other small things that only some views show are left out.
+- **Measured on GitHub Macs:** two runs, each on one machine, with the two versions in turn. Middle value (longest):
 
-  | Middle value (longest) | Without | With |
-  | --- | --- | --- |
-  | Start game to the first finished 3D frame | 5.3 s (7.7) | 4.7 s (5.1) |
-  | The first frame's own work on the graphics card | 2.2 s (2.7) | 1.2 s (1.3) |
-  | Longest time without a new picture | 2.0 s (2.3) | 1.3 s (1.5) |
+  | | No warm-up | Step 1 | Step 1 | Step 2 |
+  | --- | --- | --- | --- | --- |
+  | Run, openings | first, 8 | first, 8 | second, 20 | second, 20 |
+  | Start game to the first finished 3D frame | 5.3 s (7.7) | 4.7 s (5.1) | 5.2 s (7.2) | 4.7 s (5.8) |
+  | The first frame's own work on the graphics card | 2.2 s (2.7) | 1.2 s (1.3) | 1.2 s (1.8) | 0.15 s (0.36) |
+  | Longest time without a new picture | 2.0 s (2.3) | 1.3 s (1.5) | 1.2 s (1.6) | 1.4 s (2.1) |
+  | Starts under 5 seconds | 3 of 8 | 7 of 8 | 6 of 20 | 13 of 20 |
 
-  The 7.7 seconds was the first opening of the run. Without it, the middle value without the warm-up is 5.0 seconds, so the gain is 0.3 seconds, not 0.6.
-- **The target was missed:** 90% of starts should take less than 5 seconds. With the warm-up 7 of 8 did, against 3 of 8 without, on one virtual Mac.
-- **Not solved:** the first frame still takes about 1.2 seconds of work, so the warm-up removes about half of it. What the rest is has not been measured.
+  Compare only within a run: the second machine was slower.
+- **What step 2 costs:** the longest wait for a new picture is about 0.2 seconds longer. It now comes before the first 3D picture, while the 2D map is up. The wait of about 0.9 seconds at the first 3D picture is gone.
+- **The target is still missed:** 90% of starts should take less than 5 seconds. What is left is no longer the first frame. It is the time before it, about 4.5 seconds, and what that consists of has not been measured.
 - **Tests now take a turn to open the map too:** the slow work moved from the first frame to the opening, where the turns didn't cover it.
 - **To time it:** wrap `GPUQueue.submit` and wait on `onSubmittedWorkDone` for each submission. Test durations alone don't show it.
