@@ -10,7 +10,7 @@ const packs = resolve(__dirname, '../../assets/tabletop');
 /** The types in use here that are on Cloudflare's list, and the pictures, which are compressed already. */
 const SMALL = ['application/json', 'application/x-protobuf', 'image/webp'];
 
-it('sends every kind of file the 3D map loads in a compressed form', async () => {
+it('sends every kind of file the 3D map loads under a type Cloudflare compresses', async () => {
   const kinds = new Map(readdirSync(packs, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
     .map((f) => [extname(f.name), join(f.parentPath, f.name).slice(packs.length + 1)]));
   expect([...kinds.keys()]).toEqual(expect.arrayContaining(['.v', '.i', '.f32', '.u16']));
