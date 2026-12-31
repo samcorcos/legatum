@@ -69,6 +69,8 @@ Filmed from the running game by `app/e2e/media/launch.media.ts`, one test per cl
 
 The saves are in `app/e2e/saves/`, from games between AI empires. The engine works out every fight and every number, in staged clips too. The close-up clips hide labels, badges and border lines. A few clips also skip a full-screen film or hide the pop-up cards between turns. Nothing on the map itself is ever hidden: no unit, city or effect.
 
+Four of these saves come from games on the old technology tree: `media-alesia-t142`, `media-front-t178`, `media-guns-t148` and `media-tanks-t234`. Use them only for clips of the map, never for one that shows research or a build list. When the old tree is removed (#3932), film those clips from new games.
+
 Recorded for the videos only: `air` (`media-tanks-t234`), `battle-ancient` (`media-raid-t44`), `battle-cavalry` (`media-front-t178`), `battle-gunpowder` (`media-guns-t148`) and `victory` (`media-rome-t292`).
 
 ### Videos
