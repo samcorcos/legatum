@@ -417,20 +417,27 @@ fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
     let first = turning_point(&gpu, &mut boards, [1.7, 2.2], 0);
     let coarser = more(&gpu, &mut boards, 2.3);
     let second = turning_point(&gpu, &mut boards, [2.3, 3.4], coarser);
-    let [mut board, _] = boards;
-    for [before, after] in [first, second] {
-        let (a, b) = (film(&mut board, before), film(&mut board, after));
-        for (k, (a, b)) in a.iter().zip(&b).enumerate() {
-            let far = apart(&a.0, &b.0);
-            println!(
-                "{:?} at {after}: {far} pixels, {:.4}",
-                moments[k],
-                change(&a.0, &b.0)
-            );
-            assert!(b.1 > a.1 + 3_000, "{:?}: nothing new is drawn", moments[k]);
-            assert!(far <= 12, "{:?} at {after}: {far} pixels", moments[k]);
-        }
+    let [mut board, mut other] = boards;
+    // The first level against the lighter copy in the very same view.
+    let (a, b) = (film(&mut other, first[1]), film(&mut board, first[1]));
+    let mut far = vec![];
+    for (k, (a, b)) in a.iter().zip(&b).enumerate() {
+        assert!(b.1 > a.1 + 3_000, "{:?}: nothing new is drawn", moments[k]);
+        far.push([apart(&a.0, &b.0), 0]);
     }
+    // The second against the first, fully grown, in the view next to it. What that step alone changes shows on the lighter copy.
+    let [fine, plain] = [&mut board, &mut other].map(|b| second.map(|zoom| film(b, zoom)));
+    for k in 0..moments.len() {
+        let step = |film: &[Vec<(image::RgbaImage, usize)>; 2]| apart(&film[0][k].0, &film[1][k].0);
+        assert!(fine[1][k].1 > fine[0][k].1 + 3_000, "{:?}", moments[k]);
+        far.push([step(&fine), step(&plain)]);
+    }
+    println!("pixels apart as each level begins, and by the step alone: {far:?}");
+    let most = far
+        .iter()
+        .map(|[own, step]| own.saturating_sub(*step))
+        .max();
+    assert!(most <= Some(12), "{most:?} pixels: {far:?}");
     // Grown, it is another.
     let grown = film(&mut board, 4.9);
     board.close_ups = false;
