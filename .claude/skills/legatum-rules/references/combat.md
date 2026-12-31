@@ -104,7 +104,8 @@ function decides what an attack on a hostile city's tile damages:
   (`Automation`) never bombards. Forecast: `BattleForecast::bombard` (`BombardForecast {
   population, population_lost, camp }`). UI: the city banner shows the population
   left as separate ochre pips on the empty health track (`map/siegeMark.ts::drawPopulationNotches`),
-  the city card says the city is undefended (`app/src/bombard.ts`), the forecast card says
+  the city card says the city is undefended (`app/src/bombard.ts`; not with another empire's military
+  unit inside, which may defend it), the forecast card says
   "Kills 1 population" / "Adds nothing at X" / "Can't hurt X" / "Destroys the camp" (core
   forecasts one hit alone; the app first takes off what your other shots and strikes ordered on that
   city will kill, `bombard.ts::afterOrderedHits`, and the Rust client does this for an already empty city in

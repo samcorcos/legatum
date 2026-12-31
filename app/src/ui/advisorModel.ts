@@ -10,7 +10,7 @@ import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
-import { isThreat, peacefulAt } from '../diplomacy';
+import { atWar, isThreat, peacefulAt } from '../diplomacy';
 import { canImpose, lastCitiesOccupied, warFront } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -261,7 +261,8 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
       // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
-      if (enemyCity && enemyCity.hp <= 0 && !enemy) {
+      // Only its own side's unit, or one at War with you, defends it: any other steps aside (core `bombard::garrisoned`).
+      if (enemyCity && cityExposed(view, enemyCity) && !view.units.some((u) => u.military && hexEq(u.pos, at) && atWar(view, u.owner))) {
         // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
         const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : enemyCity.freed_for != null ? 'frees' : 'captures';
         if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;

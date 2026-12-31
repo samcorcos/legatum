@@ -582,6 +582,10 @@ describe('strike targets: one per tile', () => {
     expect(hostile.map((s) => [s.owner, s.city])).toEqual(state === 'War' ? [[3, false]] : []);
     expect(peaceful.map((s) => [s.owner, s.city])).toEqual(state === 'War' ? [] : [[3, false]]);
     expect(airState(v, city, bomber, [], undefined)).toMatchObject(state === 'War' ? { kind: 'ready', targets: 1 } : { kind: 'idle', targets: 0 });
+    // At Peace the guard can still be struck, after a War: the list says so, not that only a melee unit can take the city (#4531).
+    if (state === 'Peace') expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach.*War/);
+    // A rival at Peace elsewhere in reach doesn't hide why the city itself is no target.
+    if (state === 'Peace') { v.units.find((u) => u.owner === 3)!.pos = fromOffset(10, 8); expect(noTargetReason(v, city, 'Bomber')).toBe('Surat is at 1 population. Only a melee unit can take it.'); }
   });
   it('a strike an Air Defence stops comes after every strike that can land', () => {
     const { v, city } = wing(null, (view) => {

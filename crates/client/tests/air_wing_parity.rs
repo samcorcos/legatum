@@ -1306,5 +1306,10 @@ fn a_third_empires_guard_in_a_city_at_one_population_is_its_own_target() {
         } else {
             assert!(matches!(plane, AirState::Idle { targets: 0, .. }));
         }
+        // With that guard inside, no card calls the city undefended.
+        let words = |v: &PlayerView| legatum_client::look::city_words(v, &[], None)[0].exposed;
+        assert_eq!(words(&v), None, "{state:?}");
+        v.units.retain(|u| u.pos != at);
+        assert!(words(&v).is_some_and(|line| line.starts_with("Undefended")));
     }
 }

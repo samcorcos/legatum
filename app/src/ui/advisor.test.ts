@@ -828,6 +828,12 @@ describe('one decision at a time', () => {
       .toBe(`After your other attacks, this shot only hits an enemy who moves in. A melee unit captures ${city.name} by walking in.`);
     view.cities[view.cities.length - 1].population = 1;
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`${city.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit captures it by walking in.`);
+    // A third empire's guard steps aside at Peace, so the shot still reaches only the city; at War it takes the shot itself (#4531).
+    const relation = (state: 'War' | 'Peace') => ({ ...view, players: [...view.players, { ...rival, id: 88, team: 88 }], units: [...view.units, { ...unit, id: 9997, owner: 88, pos: to }],
+      diplomacy: { ...view.diplomacy!, legacy: false, relations: [{ a: view.team, b: 88, state }] } }) as unknown as typeof view;
+    expect(advisorWhy(shot, relation('Peace'), undefined, unit, stub(100))).toBe(`${city.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit captures it by walking in.`);
+    expect(advisorWhy(order, relation('Peace'), undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
+    expect(advisorWhy(shot, relation('War'), undefined, unit, stub(100))).toBe('This attack destroys the target.');
     // An ally's city goes home (#4135): walking in frees it, for a charge or a shot's alternative, and for the Celts too.
     const last = view.cities.length - 1;
     const ally = 77;
