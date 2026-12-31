@@ -4,9 +4,10 @@ import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
 import { HistoryArticle, WonderHistory } from './WonderHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
+import { TECHNOLOGY_HISTORY, techInGame } from '../technologyHistory';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
 import { COALITION_LEAD } from '../rivalWin';
-import { ageName, uniquePieceBare, artilleryRule, siegeRule, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, RULES, techName, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_EDUCATION, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, RECURSIVE_AI_PERCENT, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES, resourceRevealedBy } from '../data';
+import { treeTechs, ageName, uniquePieceBare, artilleryRule, siegeRule, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, RULES, techName, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_EDUCATION, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, RECURSIVE_AI_PERCENT, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES, resourceRevealedBy } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { OUTCOME_TURNS } from '../offerStatus';
 import { comparedItems, comparisonSentence, pieceComparison } from '../pieceCompare';
@@ -118,6 +119,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
   });
   const faction = useGame((s) => { const view = s.views?.[s.seat]; return view?.players?.find((p) => p.id === view.me)?.faction; });
   const known = useGame((s) => s.views?.[s.seat]?.research?.known);
+  const unlocks = useGame((s) => s.views?.[s.seat]?.research?.unlocks);
   const alliance = allianceTerms();
   // A touch screen reads Tap, and a key in brackets after an action is left out (it has no keyboard).
   const touch = useCoarsePointer();
@@ -363,7 +365,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p><b>Outrider:</b> a horse can ride away from a melee attacker that didn't start the turn beside it; armour, from the Early Tank on, cannot. A horse that stays is attacked; one that moves escapes. A melee unit that started beside it still strikes if it leaves. Ranged fire, city strikes and mounted attacks work as before.</p>
       <p><b>Harrying:</b> a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing, even out of your sight, until it overtakes and strikes the target. It stops if the path is blocked. If the target disappears, your horse may continue toward its last position. If the target enters a city, the horse stops beside the city and does not attack. A target that started out of reach is chased with normal moves only. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it.</p>
       <p><b>Escorts:</b> if your unit pursues an enemy Settler or other civilian onto a tile guarded by an enemy military unit, your unit attacks the guard instead. If it wins and moves in, it captures the civilian. If the guard survives, the order ends. In a city, your unit stops and does not attack.</p>
-      <p>Select or point at a military unit to see its era as a Roman numeral (I for Ancient up to IX for Future). On the 2D map, every military unit always shows it. Each era’s unit has its own figure, so a newer unit of the same class is easy to tell apart at a glance.</p>
+      <p>Select or point at a military unit to see its era as a Roman numeral (I for Ancient up to IX for Future). On the 2D map, every military unit always shows it. Each era’s unit has its own figure or icon, so a newer unit of the same class is easy to tell apart at a glance.</p>
       <p>Select one of your military units, and every enemy it could attack this turn shows a chip. A red rising triangle with a number means the enemy is that much stronger in that fight. A green falling triangle means it is weaker. The chip counts the class bonus but not terrain or fortification. Zoomed out, you see only the triangle. The attack forecast gives the full numbers and warns you first when a newer unit outclasses yours.</p>
       <p>No army wins by one class alone. Spearmen hold off horse but die to arrows, archers behind a spear screen are hard to reach on foot, and horse catch archers that stand alone. Watch what your rivals field and change your mix to answer it.</p>
       <p>In your own territory, any unit can upgrade along its line for Gold. It also costs the resources and goods the new unit costs beyond the old one. The Inca upgrade only in their own cities, and pay no Gold. The unit panel shows the price and how it adds up.</p>
@@ -516,9 +518,12 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </div>
     </>;
     case 'history': return <>
-      <p>What the resources and goods in the game were in real history, and what each one does here.</p>
+      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, earliest eras first.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
         <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
+      </HistoryArticle>)}
+      {treeTechs(industry).filter((tech) => TECHNOLOGY_HISTORY[tech]).map((tech) => <HistoryArticle key={tech} article={TECHNOLOGY_HISTORY[tech]!}>
+        <p><b>In the game.</b> {techInGame(tech, faction, industry, unlocks)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>
@@ -571,7 +576,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div><dt>?</dt><dd>Open How to Play. Escape or ? returns to play.</dd></div>
         </>}
       </dl>
-      {!touch && <p>Gameplay shortcuts work from the map or page background. Enter and Space activate the control that has keyboard focus, and Escape returns focus to the map. Panning also works from plain buttons. Dialogs and menus pause gameplay shortcuts. The turn report does not, though the first Return or Escape closes it. While your fights play, that first Escape only skips them. Numbered roundels identify players 1–8 on units and cities. The separate city square or diamond shows population.</p>}
+      {!touch && <p>Gameplay shortcuts work from the map or page background. Enter and Space activate the control that has keyboard focus, and Escape returns focus to the map. Panning also works from plain buttons. Dialogs and menus pause gameplay shortcuts. The turn report does not, though the first Return or Escape closes it. While your fights play, that first Escape only skips them. Each empire has its own colour on borders, cities and units. An empire you have not met is grey with a dashed border. On the 2D map, military units are square counters and civilians are round. A city’s banner shows its empire’s emblem and its population.</p>}
       <h3>Save and resume</h3>
       <p>Local games autosave after every turn, and your browser keeps the last 10 turns. AI vs AI games that you watch are not saved automatically, so your saved game stays as it is.</p><p>Continue on the main menu loads your newest turn. If it will not open, Continue offers the turn before it. Orders you have entered this turn are kept too, and come back when you Continue. If you are signed in and played a synced game on another device since you last played here, Continue offers that game. </p><p>While a game is open, Resume returns to it. Starting a new game or opening a saved file asks before replacing your saved game.</p><p>If the game keeps crashing on the same turn, the crash screen offers Reload on the previous turn, so Continue opens the turn before. If this browser cannot keep your saves, the game says so once. Use Menu → Save to file to keep a copy of your game as a file, and Load Game to open one.</p>
       <p>To undo a mistake, choose Menu → Load an earlier turn and pick a turn. The game opens at the start of that turn, and you lose the turns after it. Online games and AI vs AI games that you watch cannot load an earlier turn.</p>

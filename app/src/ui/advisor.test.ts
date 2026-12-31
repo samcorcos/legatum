@@ -6,7 +6,7 @@ import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngi
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { hexEq, neighbors, tileIndex } from '../hex';
-import type { BuildingKind, Order, PlayerView, TechId } from '../types';
+import type { BuildingKind, Order, PlayerView, ProductionOption, TechId, Yields } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
 import { ownerName } from '../barbarians';
@@ -34,14 +34,25 @@ async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
 }
 
 describe("India's Revenue Office", () => {
-  it('names the corruption it halves only in a city that suffers it', async () => {
+  it('says what a building really gives a city that loses yields to corruption (#4755)', async () => {
     const { view, city } = await opening();
     view.players.find((p) => p.id === view.me)!.faction = 'India';
-    const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Market' } };
-    expect(advisorWhy(order, view, city)).toBe(`Revenue Office adds 3 Gold in ${city.name}.`);
-    const yields = city.detail!.yields;
-    const distant = { ...city, detail: { ...city.detail!, yields: { ...yields, sources: [...yields.sources, { label: 'Corruption: 9 tiles from the capital (−50%)', yields: { food: -2, production: -1, gold: -1, science: 0 } }] } } };
-    expect(advisorWhy(order, view, distant)).toBe(`Revenue Office adds 3 Gold and halves corruption in ${city.name}.`);
+    const why = (building: BuildingKind, total: Partial<Yields>, back: Partial<Yields> = {}, shares_food = false) => {
+      const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building } };
+      const none = { food: 0, production: 0, gold: 0, science: 0 };
+      const gain = { total: { ...none, ...total }, won_back: { ...none, ...back }, after: city.detail!.yields };
+      const corruption = { distance: 12, lost: none, at_minimum: false, at_limit: false, shares_food };
+      return advisorWhy(order, view, { ...city, detail: { ...city.detail!, corruption, options: [{ item: order.item, gain } as ProductionOption] } });
+    };
+    const office: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Market' } };
+    expect(advisorWhy(office, view, city)).toBe(`Revenue Office adds 3 Gold in ${city.name}.`);
+    expect(why('Market', { food: 2, production: 1, gold: 5 }, { food: 2, production: 1, gold: 2 })).toBe(`Revenue Office adds 3 Gold and wins back 2 Food, 1 Production and 2 Gold in ${city.name}.`);
+    // A building that adds nothing never falls back to its listed yields.
+    expect(why('Workshop', {})).toBe(`Workshop adds no extra Production in ${city.name}, but you need it for a Forge.`);
+    expect(why('Roadworks', {})).toBe(`Roadworks adds no extra Gold in ${city.name}, but it links cities within 8 tiles (12 with Railways).`);
+    expect(why('FertilizerWorks', {})).toBe(`Fertilizer Works adds no extra Food in ${city.name}.`);
+    expect(why('Granary', { food: 1 }, {}, true)).toBe(`Granary adds 1 Food in ${city.name}, before Food is shared.`);
+    expect(why('Walls', {})).not.toContain('no extra');
   });
 });
 

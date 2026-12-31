@@ -52,12 +52,12 @@ describe('banner legibility', () => {
     expect(bannerUnitOverlapAlpha(cover, { q: 5, r: 5 }, false, [north], null, 7, true)).toBe(BANNER_FOCUS_ALPHA);
   });
 
-  it('includes a wounded painted miniature health bar in the unit overlap footprint', () => {
+  it('includes the health bar of a wounded unit in the unit overlap footprint', () => {
     const tw = 16;
-    // Unit stands above the banner so its body clears y=100, but its dropped miniature health bar reaches below y=100.
+    // Unit stands above the banner so its body clears y=100, but its health bar reaches below y=100.
     const y = 70;
     const cover = { x: 80, y: 100, w: 120, h: 40 };
-    const woundedRect = unitOverlapRect(140, y, tw, true, true, true);
+    const woundedRect = unitOverlapRect(140, y, tw, true, true);
     expect(woundedRect.y + woundedRect.h).toBeGreaterThan(100);
     expect(bannerUnitOverlapAlpha(cover, { q: 5, r: 5 }, false, [{ id: 12, pos: { q: 5, r: 4 }, rect: woundedRect }], null, null)).toBe(BANNER_OVERLAP_ALPHA);
   });

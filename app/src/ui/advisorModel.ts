@@ -1,4 +1,5 @@
 /** The advisor explains one decision from an AI plan made from this seat's own view. */
+import { gainSentence } from '../buildingGain';
 import { isIndustryMode, MICROCHIPS_PER_FAB, MICROCHIPS_WITH_FISSION, MUNITIONS_PER_WORKS } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
@@ -218,10 +219,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (item.building === 'MunitionsWorks') return `It makes ${MUNITIONS_PER_WORKS} Munitions every turn and uses nothing up.`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
-      // India's Revenue Office wins back more than its Gold in a city that loses yields to distance (#4587).
-      if (faction === 'India' && item.building === 'Market' && city.detail?.yields.sources.some((s) => s.label.startsWith('Corruption:'))) {
-        return `${itemName(item, faction)} adds ${yields.gold} Gold and halves corruption in ${city.name}.`;
-      }
+      // Where corruption takes a share, what it gives this city: the number on its build row (#4755).
+      const corruption = city.detail?.corruption, here = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item))?.gain;
+      const sentence = corruption && here && gainSentence(item.building, city.name, here, corruption);
+      if (sentence) return sentence;
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
       return cardReason(item, faction);
     }

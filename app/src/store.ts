@@ -180,7 +180,8 @@ const SHEET_PREP_TIMEOUT_MS = 1500;
 /** Attack sheets the plan's attackers will draw that are not decoded yet, so the first volley never plays without them (#1312). */
 function combatSheetsToPrepare(plan: CombatPlan, before: PlayerView | null, after: PlayerView): string[] {
   const mode = unitSpriteMode();
-  if (mode === 'off' || isMapMotionDisabled()) return [];
+  // The flat map plays a fight with its counters.
+  if (mode === 'off' || isMapMotionDisabled() || !useMapDisplay.getState().enabled) return [];
   const factionOf = new Map(after.players.map((p) => [p.id, p.faction]));
   return pendingAttackSheets(planAttackers(plan).flatMap(({ unit, attackKind }) => {
     const u = after.units.find((x) => x.id === unit) ?? before?.units.find((x) => x.id === unit);
