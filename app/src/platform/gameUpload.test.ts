@@ -234,3 +234,143 @@ it('historyToRecord gives earlier unfinished loads to one game and keeps them in
   const other = { archive: () => recording('web-1795310626070-619872b4c1b6c000-89f1f0f11637b001'), publicArchive: () => recording('web-1795310626070-619872b4c1b6c000-89f1f0f11637b001') };
   expect(JSON.parse(historyToRecord(other, [], [], perf)).perf).not.toHaveProperty('prior');
 });
+
+const browserStorage = () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } });
+};
+
+it('sends the questions asked in this game with its record, and keeps none of them in the local copy', async () => {
+  browserStorage();
+  const fetch = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockImplementation(async () => new Response('{}', { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+  const { noteAsked, forgetTyped, saveChoice } = await import('./askedQuestions');
+  saveChoice(true);
+  noteAsked(ID, { turn: 3, id: 'advice', about: 'tip:war' });
+  noteAsked(ID, { turn: 4, text: 'what beats walls?', answer: 'unknown' });
+  noteAsked('web-another', { turn: 9, id: 'gold' });
+  const archive = await import('./archive');
+  const sent = async (call: number) => JSON.parse(await gunzip((fetch.mock.calls[call] as [string, RequestInit])[1].body as Blob));
+  await archive.recordGameHistory(recording());
+  expect((await sent(0)).questions).toEqual([
+    { turn: 3, id: 'advice', about: 'tip:war', ts: expect.any(String) }, { turn: 4, text: 'what beats walls?', answer: 'unknown', ts: expect.any(String) }]);
+  // Taken back while the record waits to be sent again: the words are not in it.
+  forgetTyped();
+  await archive.retryGameHistory();
+  expect((await sent(1)).questions).toEqual([{ turn: 3, id: 'advice', about: 'tip:war', ts: expect.any(String) }]);
+});
+
+it('sends no words the player took back while the record was being compressed, or that the browser would not let go', async () => {
+  browserStorage();
+  const fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+  const { noteAsked, forgetTyped, saveChoice } = await import('./askedQuestions');
+  saveChoice(true);
+  noteAsked(ID, { turn: 3, id: 'gold' });
+  noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude', reply: 'SENTINEL' });
+  const real = CompressionStream;
+  let withdraw = () => { saveChoice(false); forgetTyped(); };
+  const compressions = vi.fn();
+  vi.stubGlobal('CompressionStream', function (format: CompressionFormat) { compressions(); withdraw(); withdraw = () => {}; return new real(format); });
+  const { uploadGameHistory } = await import('./gameUpload');
+  const sent = async (call: number) => gunzip((fetch.mock.calls[call] as unknown as [string, RequestInit])[1].body as Blob);
+  expect(await uploadGameHistory(recording())).toBe(true);
+  expect(compressions).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(JSON.parse(await sent(0)).questions).toMatchObject([{ id: 'gold' }]);
+
+  // The words are still stored, as another tab or an older visit may leave them, but the yes is gone.
+  localStorage.setItem('legatum.asked.v1', JSON.stringify([[ID, [{ turn: 4, ts: '2026-12-30', text: 'SENTINEL', answer: 'claude' }]]]));
+  await uploadGameHistory(recording());
+  expect(await sent(1)).not.toContain('SENTINEL');
+});
+
+it('holds a no the browser would not store, and never brings the words back once it can', async () => {
+  const kept = new Map<string, string>();
+  let blocked = false;
+  const guard = <T,>(run: () => T): T => { if (blocked) throw new DOMException('', 'SecurityError'); return run(); };
+  vi.stubGlobal('localStorage', { getItem: (k: string) => guard(() => kept.get(k) ?? null), setItem: (k: string, v: string) => guard(() => { kept.set(k, v); }), removeItem: (k: string) => guard(() => { kept.delete(k); }) });
+  const { askedIn, noteAsked, forgetTyped, saveChoice, savedChoice, noWaits } = await import('./askedQuestions');
+  expect(saveChoice(true)).toBe(true);
+  noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude' });
+  noteAsked(ID, { turn: 4, id: 'gold' });
+  blocked = true;
+  expect(saveChoice(false)).toBe(false);
+  forgetTyped();
+  expect([savedChoice(), noWaits(), askedIn(ID)]).toEqual([false, true, []]);
+  blocked = false;
+  expect(kept.get('legatum.askClaude')).toBe('kept');
+  // A new yes does not bring back what the no took.
+  expect(savedChoice()).toBe(false);
+  expect(kept.get('legatum.askClaude')).toBe('off');
+  expect(noWaits()).toBe(false);
+  saveChoice(true);
+  expect(askedIn(ID)).toMatchObject([{ id: 'gold' }]);
+  expect([...kept.values()].join()).not.toContain('SENTINEL');
+});
+
+it('finishes removing the words before it says a no is stored, so a later visit cannot bring them back', async () => {
+  const kept = new Map<string, string>();
+  let blocked: (name: string) => boolean = () => false;
+  const guard = <T,>(name: string, run: () => T): T => { if (blocked(name)) throw new DOMException('', 'SecurityError'); return run(); };
+  vi.stubGlobal('localStorage', { getItem: (k: string) => guard(k, () => kept.get(k) ?? null), setItem: (k: string, v: string) => guard(k, () => { kept.set(k, v); }), removeItem: (k: string) => guard(k, () => { kept.delete(k); }) });
+  const visit = async () => { vi.resetModules(); return import('./askedQuestions'); };
+  let page = await visit();
+  page.saveChoice(true);
+  page.noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude' });
+  blocked = () => true;
+  expect(page.saveChoice(false)).toBe(false);
+  blocked = () => false;
+  expect(page.savedChoice()).toBe(false);
+  expect(page.noWaits()).toBe(false);
+  expect(kept.get('legatum.asked.v1')).not.toContain('SENTINEL');
+  // The no is stored but the words are stuck, and the page closes: the no still waits, and a yes on a later visit takes them first.
+  page = await visit();
+  page.saveChoice(true);
+  page.noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude' });
+  blocked = (name) => name.includes('asked');
+  expect(page.saveChoice(false)).toBe(false);
+  expect(page.noWaits()).toBe(true);
+  page = await visit();
+  expect(page.savedChoice()).toBe(false);
+  expect(page.saveChoice(true)).toBe(false);
+  expect(page.savedChoice()).toBe(false);
+  blocked = () => false;
+  page = await visit();
+  expect(page.saveChoice(true)).toBe(true);
+  expect(page.askedIn(ID)).toEqual([]);
+  expect([...kept.values()].join()).not.toContain('SENTINEL');
+});
+
+it('removes the words whatever the device clock says', async () => {
+  browserStorage();
+  const { askedIn, noteAsked, saveChoice } = await import('./askedQuestions');
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-31T10:00:02Z') });
+  try {
+    saveChoice(true);
+    noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude' });
+    expect(askedIn(ID)).toHaveLength(1);
+    vi.setSystemTime(Date.parse('2026-12-31T10:00:00Z'));
+    expect([saveChoice(false), saveChoice(true)]).toEqual([true, true]);
+    expect(askedIn(ID)).toEqual([]);
+  } finally { vi.useRealTimers(); }
+});
+
+it('reads only a real yes or no, and only entries that are questions', async () => {
+  browserStorage();
+  const { askedIn, forgetTyped, savedChoice } = await import('./askedQuestions');
+  for (const junk of ['constructor', 'on', 'chat', 'true', '']) { localStorage.setItem('legatum.askClaude', junk); expect(savedChoice()).toBeNull(); }
+  localStorage.setItem('legatum.asked.v1', JSON.stringify([[ID, [null, 7, 'x', { turn: 1 }, { turn: 2, ts: 'x', id: 'gold' }]], null, [1, []]]));
+  expect(() => forgetTyped()).not.toThrow();
+  expect(askedIn(ID)).toEqual([{ turn: 2, ts: 'x', id: 'gold' }]);
+});
+
+it('keeps at most 200 questions a game, for the 10 games asked in last', async () => {
+  browserStorage();
+  const { askedIn, noteAsked } = await import('./askedQuestions');
+  for (let n = 0; n < 205; n++) noteAsked('long', { turn: n, id: 'gold' });
+  expect(askedIn('long')).toHaveLength(200);
+  for (let n = 0; n < 10; n++) noteAsked(`g${n}`, { turn: 1, id: 'gold' });
+  expect(askedIn('long')).toEqual([]);
+  expect(askedIn('g0')).toHaveLength(1);
+});
