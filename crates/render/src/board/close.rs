@@ -322,7 +322,10 @@ impl Closeup {
     /// Go on catching up. Without a clock all is there at once, and on one that stands still each frame is a small step.
     /// While something new still `settles`, only its lighter copy comes.
     fn rise(&mut self, now: f32, settles: bool) {
-        let step = ((now - self.clock) / RISE).clamp(1. / 40., 1. / 4.);
+        let step = match now - self.clock {
+            past if past > 0. => (past / RISE).min(1. / 4.),
+            _ => 1. / 40.,
+        };
         self.clock = now;
         if now <= 0. {
             return self.finish();
@@ -490,5 +493,35 @@ mod tests {
                 .all(|w| (0. ..0.04).contains(&(w[1] - w[0])))
         );
         assert!(steps[99] > 0.98);
+    }
+
+    #[test]
+    fn a_late_town_catches_up_as_fast_on_every_screen() {
+        let late = || Closeup {
+            pack: "",
+            scale: 1.,
+            pieces: vec![],
+            ring: 0.,
+            walls: (1, 0),
+            clock: 5.,
+            stale: false,
+        };
+        let frames = |rate: f32| {
+            let mut own = late();
+            let ready = |n: &i32| {
+                own.rise(5. + *n as f32 / rate, false);
+                !own.rises()
+            };
+            (1..1000).find(ready).unwrap() as f32
+        };
+        for rate in [30., 60., 120., 240.] {
+            assert!((frames(rate) / rate - RISE).abs() < 0.04, "{rate}");
+        }
+        // On a clock that stands still each picture is a small step.
+        let mut own = late();
+        (0..39).for_each(|_| own.rise(5., false));
+        assert!(own.rises());
+        (0..2).for_each(|_| own.rise(5., false));
+        assert!(!own.rises());
     }
 }

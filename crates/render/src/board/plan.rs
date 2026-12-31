@@ -1155,11 +1155,17 @@ impl Plan {
             Some(walls) => -walls.outside(at),
             None => OPEN - at[0].hypot(at[1]),
         };
-        let house = self.houses(at);
         let square = self.parade.then(|| at[0].hypot(at[1]) - PARADE);
         let ways = self.lanes.iter().map(|way| from_way(at, way) - LANE);
-        let way = ways.chain(square).fold(f32::MAX, f32::min);
-        smooth(0.8, 3., depth) * smooth(0.2, 1.4, house) * (1. - smooth(0.2, 2.4, way))
+        // Most places lie outside or off the ways, and need no look at the houses.
+        let mut paved = smooth(0.8, 3., depth);
+        if paved > 0. {
+            paved *= 1. - smooth(0.2, 2.4, ways.chain(square).fold(f32::MAX, f32::min));
+        }
+        if paved > 0. {
+            paved *= smooth(0.2, 1.4, self.houses(at));
+        }
+        paved
     }
 
     /// How much farther out the gateway of the caravans has to stand than this place on a road out of the town: past the last

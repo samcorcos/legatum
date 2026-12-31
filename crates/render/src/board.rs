@@ -3657,6 +3657,21 @@ fn age(city: &City) -> usize {
 mod tests {
     use super::*;
 
+    /// The page builds the heaviest pipelines before the board asks for them. With another size the browser refuses them all, and
+    /// nobody sees more than a slower start.
+    #[test]
+    fn the_page_knows_the_size_of_what_every_shader_reads() {
+        let page = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../app/src/map/mapSurface.ts"
+        );
+        let size = format!("minBindingSize: {} ", size_of::<Uniform>());
+        assert!(
+            std::fs::read_to_string(page).unwrap().contains(&size),
+            "{size}"
+        );
+    }
+
     /// Every mark that stands in the place of a town's fires tells the shader one thing only.
     #[test]
     fn no_two_marks_share_a_number() {

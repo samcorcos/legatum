@@ -37,5 +37,7 @@
 - **Two copies of a town have to agree on which houses are new.** The lighter mesh keeps the houses a town had apart from those it has just
   built. The finer copy worked that out by itself, differently for a pack that came late, and the new houses were missing for a moment.
 - **The page has its own copy of the renderer's vertex layouts.** `precompileHeavyShaders` in `app/src/map/mapSurface.ts` warms the
-  pipelines before the renderer asks for them. If a layout in `gpu.rs` changes and that one does not, nothing breaks, but the browser
-  reports a pipeline error and the warm-up is lost.
+  pipelines before the renderer asks for them. If a layout in `gpu.rs` or the size of `Uniform` changes and that one does not, nothing
+  breaks, but the browser reports a pipeline error and the warm-up is lost. A test now compares the size.
+- **The ground's pages keep the square root of a colour.** The first near look of the ground was mixed in without it, so it came out far
+  darker than its numbers say, and it was liked like that. Square what is read from a page, and take the root of what is laid over it.

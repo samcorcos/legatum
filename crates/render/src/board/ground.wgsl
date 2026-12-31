@@ -437,7 +437,7 @@ fn nearness(p: vec3f) -> f32 {
     let pixels = board.reach.w/distance(board.eye,p);
     return min(min(pixels/board.near.y,pixels*(1.6/1.8)),board.near.x);
 }
-// `paint` with that look on it. Roads, water and its banks keep their own. Where a large town goes on into the next hex the look has
+// `paint`, the square root of a colour as it is kept, with that look on it. Roads, water and its banks keep their own. Where a large town goes on into the next hex the look has
 // worn off.
 fn lived_in(paint: vec4f, p: vec2f, at: vec2f, hex: vec4u, edge: f32, scale: f32, near_: f32) -> vec3f {
     let road = course(at,hex,0u,0.,1./scale,from_walls(at,hex));
@@ -447,10 +447,10 @@ fn lived_in(paint: vec4f, p: vec2f, at: vec2f, hex: vec4u, edge: f32, scale: f32
     share *= smoothstep(1.,4.,here.inland);
     if here.half_width > 0. { share *= smoothstep(1.,3.5,from_river(here,half_river(here))); }
     if share <= 0. { return paint.rgb; }
-    let own = beaten(paint.rgb,p,at,hex.w>>8u,scale,1.);
+    let own = beaten(paint.rgb*paint.rgb,p,at,hex.w>>8u,scale,1.);
     var earth = own.rgb;
     if (hex.x&3u) != 2u { earth = washed(earth)*(1.-.24*hatched(p,scale)); }
-    return mix(paint.rgb,earth,.97*share*own.a);
+    return mix(paint.rgb,sqrt(earth),.97*share*own.a);
 }
 fn lay_at(p: vec2f, scale: f32) -> vec4f {
     let e = 1./(scale*vec2f(textureDimensions(lay)));

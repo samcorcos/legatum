@@ -26,7 +26,8 @@ changes.
 - **The ground of a town is trodden.** Close up, the grass between the houses gives way to bare earth and more stones. This is one
   change to the ground paint, so towns of every age get it.
 - **The open ways inside the Walls are paved** with small worn stones that fade out before the doors. There are none outside the Walls.
-- **A town reaches no further than before.** The small things stand only between two houses, and clear of roads, lanes, Walls and water.
+- **A town reaches no further than before.** The small things stand between two houses, or on the open ground beside the road
+  (carts, wells and trees), and clear of roads, lanes, Walls and water.
   None goes over a side of the hex, unless a house there already does, and then no further than it. They shrink away as a unit comes to
   stand there, and from a gateway of the caravans.
 - **Lean-to rooms join the houses**, so a town is less a set of separate boxes. Close up, the
@@ -34,5 +35,5 @@ changes.
 - **Mud brick and undyed plaster stay the main colours.** Madder red, indigo and ochre appear only on cloth and painted bands, and calmly:
   a town must not outshout units and their banners. Its bushes are green and dry green, hardly any in flower.
   Tiled roofs still start with the Classical Age.
-- **It costs nothing until it is needed.** The finer models are a pack of their own, fetched when a view first comes near a town and after
+- **Nothing is downloaded until it is needed.** The finer models are a pack of their own, fetched when a view first comes near a town and after
   a picture is up. `Board::close_ups` turns them off for a lower drawing quality.

@@ -72,7 +72,7 @@ async function open(arm){
   const from=arm==='light'&&base||server;
   const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:2,baseURL:from.url,bypassCSP:true,serviceWorkers:'block'});
   page.on('pageerror',e=>console.error('page',e.message));
-  await page.route('**/*',r=>{const u=new URL(r.request().url()); return u.origin!==from.url||arm==='light'&&u.pathname.includes(finer)?r.abort():r.continue()});
+  await page.route('**/*',r=>{const u=new URL(r.request().url()); return u.origin!==from.url||arm==='light'&&!base&&u.pathname.includes(finer)?r.abort():r.continue()});
   await page.addInitScript(probe);
   await page.addInitScript(game=>{
     localStorage.setItem('legatum.autosave.v1',game);
