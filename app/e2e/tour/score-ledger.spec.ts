@@ -127,7 +127,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   });
 
   test('two teams holding: both countdowns whole in the race panel and in the ledger', async ({ page }) => {
-    await openRace(page, 289, SEAT.switzerland);
+    await openRace(page, 285, SEAT.athens);
     await meetEveryone(page);
     const strips = page.locator('.race-headline .vhc-hold');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -164,7 +164,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     }
     const sheet = await openLedger(page);
     await expect(sheet.locator('.sl-countdown')).toHaveCount(2);
-    // Byzantium can lose five missions, and Athens six and a captured capital, every one with its place, and the whole table still shows below.
+    // Byzantium and the Mongols can each lose six things, missions and captured capitals, every one with its place, and the whole table still shows below.
     const places = sheet.locator('.sl-countdown').getByRole('button', { name: /Show on map/ });
     await expect(places).toHaveCount(12);
     for (const place of await places.all()) await expect(place).toBeInViewport({ ratio: 1 });
@@ -172,7 +172,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await shot(page, size, '80g-score-ledger-two-holds');
   });
 
-  // Lucerne is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
+  // A city is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
   // Every height is tried before and after the orders, so these cases need longer than the default.
   const wholeBesideAlert = async (page: Page, who: string) => {
     test.setTimeout(120_000);
@@ -228,9 +228,9 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('leader-ribbon-popover')).toHaveCount(0);
   };
-  // Anyone but an ally at or near the target brings up the coalition card too (#4234). Byzantium is the one, but for the last.
-  const cases: [who: string, turn: RaceTurn, seat: number, holders: number][] = [['an enemy', 288, SEAT.india, 1], ['an empire at Peace', 288, SEAT.aztecs, 1], ['an empire you can declare War on', 288, SEAT.switzerland, 1],
-    ['an unmet empire', 288, SEAT.switzerland, 1], ['an enemy and an empire at Peace', 289, SEAT.india, 2], ['two empires at Peace', 289, SEAT.switzerland, 2], ['nobody yet, one close', 285, SEAT.switzerland, 0]];
+  // Anyone but an ally at or near the target brings up the coalition card too (#4234). Byzantium is the one, but for the last, when it is Sparta.
+  const cases: [who: string, turn: RaceTurn, seat: number, holders: number][] = [['an enemy', 283, SEAT.mongols, 1], ['an empire at Peace', 283, SEAT.india, 1], ['an empire you can declare War on', 283, SEAT.athens, 1],
+    ['an unmet empire', 283, SEAT.athens, 1], ['an enemy and an empire at Peace', 285, SEAT.sparta, 2], ['two empires at Peace', 285, SEAT.athens, 2], ['nobody yet, one close', 276, SEAT.celts, 0]];
   for (const [who, turn, seat, holders] of cases) test(`a city under attack and the coalition card: the race column is whole with ${who} holding`, async ({ page }) => {
     await openRace(page, turn, seat);
     if (who === 'an unmet empire') await setUnmet(page, true);
@@ -270,17 +270,17 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
 
   // The tallest cards keep every control the advisor names: two missions under way and the people's own act (#4234).
   // The player's people and missions are staged; the race is the real one.
-  // Each mission is in a city that meets its rules: Bern is the capital, Zürich is on the coast, Lucerne is neither.
-  const BERN = [1, 'Bern'] as const, ZURICH = [14, 'Zürich'] as const, LUCERNE = [16, 'Lucerne'] as const;
+  // Each mission is in a city that meets its rules: Athens is the capital, Piraeus is on the coast, Eleusis is neither.
+  const ATHENS = [7, 'Athens'] as const, PIRAEUS = [9, 'Piraeus'] as const, ELEUSIS = [15, 'Eleusis'] as const;
   type Act = { faction: string; chapter: number; cities: (readonly [id: number, name: string])[]; turn: RaceTurn; name: string; wildCalled?: number };
-  const celts = { faction: 'Celts', chapter: 4, cities: [LUCERNE, ZURICH] }, acts: Act[] = [{ ...celts, turn: 288, name: 'one-hold' }, { ...celts, turn: 289, name: 'two-holds' },
-    { ...celts, cities: [LUCERNE], turn: 289, name: 'two-holds-one-ready' }, { ...celts, turn: 289, name: 'cooldown', wildCalled: 288 },
-    { faction: 'Athens', chapter: 4, cities: [LUCERNE, BERN], turn: 289, name: 'athens' }, { faction: 'Sparta', chapter: 7, cities: [LUCERNE, ZURICH], turn: 289, name: 'sparta' }];
+  const celts = { faction: 'Celts', chapter: 4, cities: [ELEUSIS, PIRAEUS] }, acts: Act[] = [{ ...celts, turn: 283, name: 'one-hold' }, { ...celts, turn: 285, name: 'two-holds' },
+    { ...celts, cities: [ELEUSIS], turn: 285, name: 'two-holds-one-ready' }, { ...celts, turn: 285, name: 'cooldown', wildCalled: 284 },
+    { faction: 'Athens', chapter: 4, cities: [ELEUSIS, ATHENS], turn: 285, name: 'athens' }, { faction: 'Sparta', chapter: 7, cities: [ELEUSIS, PIRAEUS], turn: 285, name: 'sparta' }];
   for (const { faction, chapter, cities, turn, name, wildCalled } of acts) test(`a city under attack, rivals holding and missions under way: every mission control stays (${name})`, async ({ page }) => {
-    const past = (c: number) => ({ city: ZURICH[0], city_name: ZURICH[1], started: 30 * c + 10, base_population: 2, done: 30 * c + 35, scoring: true as const, counts: [] });
+    const past = (c: number) => ({ city: PIRAEUS[0], city_name: PIRAEUS[1], started: 30 * c + 10, base_population: 2, done: 30 * c + 35, scoring: true as const, counts: [] });
     const missions = Object.fromEntries([...Array.from({ length: chapter - 1 }, (_, i) => [key(i + 1, 1), past(i + 1)] as const),
       ...cities.map(([id, city], i) => [key(chapter, i + 1), { ...active(id, city, 2, [0, 0, 0]), started: 270 }] as const)]);
-    await openRace(page, turn, SEAT.switzerland, { faction, missions, ...(wildCalled && { wildCalled }) });
+    await openRace(page, turn, SEAT.athens, { faction, missions, ...(wildCalled && { wildCalled }) });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(page.locator('.lr-coalition-card')).toBeVisible();
     const card = page.getByTestId('sidebar-missions');
