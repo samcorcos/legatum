@@ -18,6 +18,7 @@
 
 use crate::buy_city::Fate;
 use crate::concessions::{self, Books, Concession};
+use crate::conquest_charge::{self, Gain};
 use crate::diplomacy::{DiplomacyState, PeaceProposal, TreatyKind, pair};
 use crate::events::Event;
 use crate::hex::Hex;
@@ -788,8 +789,16 @@ fn count_gains(
         for r in &mut rows {
             r.cities = position::legal_cities(state, r.player);
         }
-        let position = position::position(&rows, team);
-        let conquest = Conquest::new(team, turn, cities, payments, position.weight);
+        let charge = conquest_charge::charge(&rows, team, cities, payments);
+        let position = charge.position;
+        let conquest = Conquest {
+            team,
+            turn,
+            points: charge.points,
+            cities,
+            payments,
+            weight: position.weight,
+        };
         d.limited.conquests.push(conquest.clone());
         events.push(Event::ConquestsCounted {
             team,
@@ -827,11 +836,16 @@ pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
     }
 }
 
+/// The usual conquest points for destroying `city`.
+fn destroyed_points(city: &City) -> i32 {
+    CITY_POINTS * (1 + i32::from(city.original_capital))
+}
+
 /// `by` sacks or razes `city` away; call before it goes. Razing a city your own team already owns is
 /// no conquest.
 pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
     let c = &state.cities[&city];
-    let points = CITY_POINTS * (1 + i32::from(c.original_capital));
+    let points = destroyed_points(c);
     let legal = legal_owner(state, c);
     if legal.is_barbarian() || by.is_barbarian() {
         return;
@@ -958,6 +972,47 @@ fn kept_at_expiry(state: &GameState, d: &DiplomacyState, toll: &WarToll) -> Vec<
     kept.into_iter().map(|c| c.city).collect()
 }
 
+/// The Wars whose countdown runs out at the end of `turn`.
+fn ending<'a>(
+    state: &'a GameState,
+    d: &'a DiplomacyState,
+    turn: u32,
+) -> impl Iterator<Item = &'a WarToll> {
+    d.limited.tolls.iter().filter(move |t| {
+        t.countdown.as_ref().is_some_and(|c| c.ends_turn <= turn)
+            && !waits(state, t)
+            && d.at_war(t.a, t.b)
+    })
+}
+
+/// What `team` knows this turn's end will change, whatever anyone orders: the cities each side
+/// keeps in its Wars that run out, and those its own armies finish burning down.
+pub(crate) fn certain_gains(state: &GameState, team: TeamId) -> Vec<Gain> {
+    let Some(d) = &state.diplomacy else {
+        return Vec::new();
+    };
+    let burning = |c: &&City| {
+        c.razing && c.population <= 1 && is_occupied(state, c) && state.team_of(c.owner) == team
+    };
+    let gone = state.cities.values().filter(burning).map(|c| (c, None));
+    let wars = ending(state, d, state.turn).filter(|t| t.a == team || t.b == team);
+    let kept = wars.flat_map(|t| kept_at_expiry(state, d, t));
+    let kept = kept.map(|id| &state.cities[&id]);
+    gone.chain(kept.map(|c| (c, Some(c.owner))))
+        .map(|(c, to)| Gain::City {
+            city: c.id,
+            legal: legal_owner(state, c),
+            holder: c.owner,
+            to,
+            by: state.team_of(c.owner),
+            points: match to {
+                Some(_) => city_points(c),
+                None => destroyed_points(c),
+            },
+        })
+        .collect()
+}
+
 /// The turn boundary, straight after `diplomacy::resolve_boundary` and before scoring: weary Wars end, settlements
 /// move and return cities, and the tolls and countdowns are brought up to date. Returns whether
 /// any city moved.
@@ -995,17 +1050,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
     }
 
     // Wars whose countdown ran out.
-    let due: Vec<WarToll> = d
-        .limited
-        .tolls
-        .iter()
-        .filter(|t| {
-            t.countdown.as_ref().is_some_and(|c| c.ends_turn <= turn)
-                && !waits(state, t)
-                && d.at_war(t.a, t.b)
-        })
-        .cloned()
-        .collect();
+    let due: Vec<WarToll> = ending(state, &d, turn).cloned().collect();
     for toll in &due {
         for id in kept_at_expiry(state, &d, toll) {
             ceded.push((id, state.cities[&id].owner));

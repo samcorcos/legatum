@@ -130,26 +130,18 @@ it('asks a living AI for its team’s answer, never one that has fallen', () => 
 it('says what taking Constantinople adds to your conquests, as the peace table would', () => {
   const v = world({}, [{ team: 0, points: 400, at_signing: 400 }]);
   const fall = { player: 1, capital: 7, towns: 2, camps: true };
-  const row = (player: number, cities: number, power = 100) => ({ player, team: player, power, army: power, cities });
-  v.byzantine_capitals = [{ ...fall, conquests: 1200, joiners: [2] }];
+  const charge = (cities: number, weight = 100) => ({ cities, payments: 0, position: { ...positionOf([], 0), weight }, points: weighed(cities, weight) });
+  v.byzantine_capitals = [{ ...fall, conquests: 1200, charge: charge(1200), joiners: [2] }];
   expect(fallBacklash(v, 7)).toMatchObject({ team: 0, before: 400, after: 1600, target: 1200, joiners: [2], cities: 1200 });
   expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/^Your conquest points: 4 → 16\. Neighbours in reach may unite against you: .+\.$/);
   // Reach that depends on cities you haven't seen is never ruled out.
-  v.byzantine_capitals = [{ ...fall, conquests: 1200, joiners: [2], others: true }];
+  v.byzantine_capitals = [{ ...fall, conquests: 1200, charge: charge(1200), joiners: [2], others: true }];
   expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/ Others may be in reach too\.$/);
-  v.byzantine_capitals = [{ ...fall, conquests: 1200, others: true }];
+  v.byzantine_capitals = [{ ...fall, conquests: 1200, charge: charge(1200), others: true }];
   expect(backlashText(v, fallBacklash(v, 7)!)).toBe('Your conquest points: 4 → 16. Neighbours in reach may unite against you, but you can’t see who is.');
   // Where the fall leaves you weighs it, as at a Peace.
-  v.byzantine_capitals = [{ ...fall, conquests: 1200, standings: [row(0, 5, 5), row(2, 3, 3)], joiners: [2] }];
+  v.byzantine_capitals = [{ ...fall, conquests: 1200, charge: charge(1200, 125), joiners: [2] }];
   expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/^Your conquest points: 4 → 19\. You are well ahead of the empires you know, so this counts 1\.25 times\. /);
-  // With what else this turn brings, all weighed once: a Peace that comes whoever signs, and a city that burns down.
-  const deadline = world({ cities: [{ ...claim(20, 2, 0, 400), kept: true }], enemy: 2, ends_turn: v.turn });
-  deadline.byzantine_capitals = [{ ...fall, conquests: 800, standings: [row(0, 3), row(2, 3), row(3, 4)], joiners: [3] }];
-  expect(fallBacklash(deadline, 7)).toMatchObject({ after: 1272, cities: 1200, position: { cities: 120, weight: 106 } });
-  deadline.diplomacy.limited!.wars![0]!.ends_turn = v.turn + 1;
-  expect(fallBacklash(deadline, 7)).toMatchObject({ after: 736, cities: 800 });
-  deadline.cities = [{ id: 20, owner: 0, occupied_from: 2, population: 1, razing: true } as never];
-  expect(fallBacklash(deadline, 7)).toMatchObject({ cities: 1200, after: weighed(1200, positionOf([row(0, 3), row(2, 2), row(3, 4)], 0).weight) });
   // Another city, or a capital that costs nothing (your own team's): no line.
   expect(fallBacklash(v, 8)).toBeNull();
   v.byzantine_capitals = [fall];

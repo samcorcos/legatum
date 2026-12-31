@@ -180,6 +180,7 @@ fn empire(n: u32) -> PlayerView {
         camps: true,
         conquests: 0,
         standings: Vec::new(),
+        charge: None,
         joiners: Vec::new(),
         others: false,
     }];
@@ -280,6 +281,7 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
             camps: true,
             conquests: 0,
             standings: Vec::new(),
+            charge: None,
             joiners: Vec::new(),
             others: false,
         }];
@@ -398,13 +400,11 @@ fn the_fall_is_weighed_with_a_peace_due_the_same_turn() {
         camps: true,
         conquests: 800,
         standings: fallen,
+        charge: None,
         joiners,
         others: false,
     }];
-    let points = |v: &PlayerView| {
-        let enemy = v.team_of(byz);
-        planner(v).points_with_fall(&v.byzantine_capitals[0], enemy)
-    };
+    let points = |v: &PlayerView| planner(v).points_with_fall(&v.byzantine_capitals[0]);
     let cost = |v: &PlayerView| planner(v).byz_conquest_cost(&v.cities[2]);
     // 4 points at 106%, or all 12 at 106%: over the line of 12.
     assert_eq!(points(&v), [424, 1272]);
@@ -631,6 +631,7 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
         camps: true,
         conquests: 0,
         standings: Vec::new(),
+        charge: None,
         joiners: Vec::new(),
         others: false,
     }];
@@ -756,6 +757,7 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
         camps: true,
         conquests: 0,
         standings: Vec::new(),
+        charge: None,
         joiners: Vec::new(),
         others: false,
     }];
@@ -871,6 +873,7 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
         camps: true,
         conquests: 0,
         standings: Vec::new(),
+        charge: None,
         joiners: Vec::new(),
         others: false,
     }];
@@ -921,6 +924,7 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
         camps: true,
         conquests: 0,
         standings: Vec::new(),
+        charge: None,
         joiners: Vec::new(),
         others: false,
     }];

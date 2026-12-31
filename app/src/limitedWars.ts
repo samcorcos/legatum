@@ -183,22 +183,13 @@ function forecast(view: PlayerView, front: WarFront, t: { claims: readonly Claim
 export const backlash = (view: PlayerView, front: WarFront, cities: readonly CityId[], when: 'at_signing' | 'at_answer' = 'at_answer', pay?: Concession | null): Backlash[] =>
   forecast(view, front, { cities, claims: front.cities ?? [], proposer: view.me }, when, pay);
 
-/** What else this turn's end is known to change hands: your cities that burn down, and the Peaces that come whoever signs. Not those of `fallen`, which is gone. */
-function dueNow(view: PlayerView, fallen: PlayerId): { from: PlayerId; to: PlayerId | null; points: number }[] {
-  const burnt = view.cities.filter((c) => c.razing && c.occupied_from != null && c.occupied_from !== fallen && c.population <= 1 && ours(view, c.owner));
-  const wars = (limitedWars(view)?.wars ?? []).filter((w) => !w.waits && (w.ends_turn ?? w.due_turn ?? Infinity) <= view.turn);
-  const kept = wars.flatMap((w) => w.cities ?? []).filter((c) => c.kept && c.holder !== c.legal && c.legal !== fallen && !burnt.some((b) => b.id === c.city));
-  return [...burnt.map((c) => ({ from: c.occupied_from!, to: null, points: CITY_POINTS * (c.original_capital ? 2 : 1) })), ...kept.map((c) => ({ from: c.legal, to: c.holder, points: c.points }))];
-}
-
-/** What taking Byzantium's capital now does to your conquest points, with your other gains known to come this turn: core weighs a
- *  turn's gains once, together. No Peace is signed with Byzantium, so the attack is where you learn it. */
+/** What taking Byzantium's capital now does to your conquest points, with your other gains certain to come this turn. Core works it
+ *  out (`conquest_charge`), as it does when the turn ends. No Peace is signed with Byzantium, so the attack is where you learn it. */
 export function fallBacklash(view: PlayerView, city: CityId): Backlash | null {
   const fall = view.byzantine_capitals?.find((f) => f.capital === city), limited = limitedWars(view);
-  if (!fall?.conquests || !limited) return null;
-  const due = dueNow(view, fall.player), position = positionOf(standingsAfter(fall.standings ?? [], due), view.team);
-  const cities = fall.conquests + due.filter((m) => m.to === null || ours(view, m.to)).reduce((n, m) => n + m.points, 0);
-  return { team: view.team, before: conquestPoints(view, view.team), after: pointsThen(view, view.team, 'at_signing') + weighed(cities, position.weight),
+  if (!fall?.charge || !limited) return null;
+  const { cities, position, points } = fall.charge;
+  return { team: view.team, before: conquestPoints(view, view.team), after: pointsThen(view, view.team, 'at_signing') + points,
     target: limited.target, joiners: fall.joiners ?? [], others: fall.others, cities, payment: 0, position };
 }
 

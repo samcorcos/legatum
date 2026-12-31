@@ -577,6 +577,7 @@ mod tests {
                 camps: true,
                 conquests: 0,
                 standings: Vec::new(),
+                charge: None,
                 joiners: Vec::new(),
                 others: false,
             }];

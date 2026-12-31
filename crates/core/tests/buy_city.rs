@@ -1745,6 +1745,10 @@ fn the_stakes_never_tell_what_an_unseen_town_is() {
         for r in stakes.iter_mut().flat_map(|f| &mut f.standings) {
             r.cities -= known.iter().find(|k| k.player == r.player).unwrap().cities;
         }
+        // The weight follows from those public numbers.
+        for c in stakes.iter_mut().filter_map(|f| f.charge.as_mut()) {
+            (c.position, c.points) = (position::position(&[], TeamId(0)), 0);
+        }
         stakes
     };
     let owned = (shown(&s, SELLER), shown(&s, BYZ));
@@ -2125,9 +2129,8 @@ fn the_forecast_of_a_random_fall_matches_the_next_turn() {
         let points = usual(&next, team);
         assert_eq!(shown.conquests, points, "seed {seed}");
         // And as much as they count.
-        let weight = position::position(&shown.standings, team).weight;
         assert_eq!(
-            position::weighed(points, weight),
+            shown.charge.unwrap().points,
             limited_wars::conquest_points(&next, team),
             "seed {seed}"
         );

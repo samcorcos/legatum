@@ -140,6 +140,8 @@ mod door_tests;
 #[cfg(test)]
 mod dual_tests;
 #[cfg(test)]
+mod fall_charge_tests;
+#[cfg(test)]
 mod fixture;
 #[cfg(test)]
 mod focus_tests;

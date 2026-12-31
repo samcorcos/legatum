@@ -19,6 +19,7 @@ use crate::payment::GOLD_PER_VALUE;
 use crate::scripted::Planner;
 use legatum_core::buy_city::CapitalFallView;
 use legatum_core::concessions::Concession;
+use legatum_core::conquest_charge::{self, Fall, Gain};
 use legatum_core::diplomacy::pact::{LAUNCH_PERCENT, reach_at, vp_leader};
 use legatum_core::diplomacy::{PeaceProposal, TreatyKind};
 use legatum_core::experiments::FactionRule;
@@ -434,41 +435,44 @@ impl Planner<'_> {
         let Some(fall) = fall.filter(|f| f.conquests > 0) else {
             return 0;
         };
-        let (next, enemy) = (v.turn + 1, v.team_of(city.owner));
-        let [without, with] = self.points_with_fall(fall, enemy);
+        let next = v.turn + 1;
+        let [without, with] = self.points_with_fall(fall);
         let feared = self.feared(&fall.joiners, v.team, next);
         let cost = feared.cost(&self.remembered(v.team, next), without, with);
         let keep = crate::production::city_keep_value(city);
         (keep * cost / self.settled_value(city.id).max(1)).min(keep)
     }
 
-    /// The conquest points our other gains bring us, each turn's weighed once: without the `fall` of
-    /// `enemy`'s Byzantium this turn, and with it.
-    pub(crate) fn points_with_fall(&self, fall: &CapitalFallView, enemy: TeamId) -> [i32; 2] {
+    /// The conquest points our gains bring us, turn by turn: without the `fall` this turn, and with
+    /// it (`conquest_charge`, which the attack forecast and the engine use too).
+    pub(crate) fn points_with_fall(&self, fall: &CapitalFallView) -> [i32; 2] {
         let v = self.view();
-        let next = v.turn + 1;
-        // What else we gain, turn by turn: the cities that burn down now, and our other Peaces.
-        let ours = |c: &&CityView| v.team_of(c.owner) == v.team && c.razing;
-        let burnt = v.cities.iter().filter(ours).filter(|c| {
-            Burnt::of(c, v.turn).is_some_and(|b| b.turn == next && b.legal != fall.player)
-        });
-        let gone: BTreeSet<CityId> = burnt.clone().map(|c| c.id).collect();
-        let mut acts: BTreeMap<u32, Act> = BTreeMap::new();
-        let burnt = burnt.filter_map(|c| Burnt::of(c, v.turn));
-        let burnt = burnt.map(|b| (b.turn, (b.points, vec![(b.legal, None)])));
-        for (turn, (points, moves)) in burnt.chain(self.other_peaces(enemy, &gone)) {
-            let act = acts.entry(turn).or_default();
-            act.0 += points;
-            act.1.extend(moves);
+        let mut turns = BTreeMap::from([(v.turn, Vec::new())]);
+        for c in (v.cities.iter()).filter(|c| c.razing && v.team_of(c.owner) == v.team) {
+            let Some(b) = Burnt::of(c, v.turn).filter(|b| b.turn == v.turn + 1) else {
+                continue;
+            };
+            turns.entry(v.turn).or_default().push(Gain::City {
+                city: c.id,
+                legal: b.legal,
+                holder: c.owner,
+                to: None,
+                by: v.team,
+                points: b.points,
+            });
         }
-        let earned = |standings: Vec<Standing>, acts| {
-            let points = 0;
-            Pending { points, standings }.earned(v.team, acts)
+        for (turn, gains) in self.peaces(None) {
+            turns.entry(turn).or_default().extend(gains);
+        }
+        let total = |rows: &[Standing], fall| -> i32 {
+            let charges = conquest_charge::charges(rows, fall, v.team, &turns);
+            charges.iter().map(|c| c.points).sum()
         };
-        let without = earned(self.standings(), acts.clone());
-        // The fall comes this turn, and is weighed with the rest of it.
-        acts.entry(next).or_default().0 += fall.conquests;
-        [without, earned(fall.standings.clone(), acts)]
+        let (player, points) = (fall.player, fall.conquests);
+        [
+            total(&self.standings(), None),
+            total(&fall.standings, Some(Fall { player, points })),
+        ]
     }
 
     /// How strong the neighbours are who could unite against `team` once it conquers too much: the
@@ -749,11 +753,25 @@ impl Planner<'_> {
 
     /// The most conquest points our other Wars may still bring us, and the cities that move with them.
     fn pending(&self, enemy: TeamId) -> Pending {
+        let v = self.view();
         let mut points = 0;
         let mut moves = Vec::new();
-        for (_, (gained, moved)) in self.other_peaces(enemy, &BTreeSet::new()) {
-            points += gained;
-            moves.extend(moved);
+        for gain in self.peaces(Some(enemy)).into_iter().flat_map(|p| p.1) {
+            match gain {
+                Gain::City {
+                    legal,
+                    to,
+                    by,
+                    points: usual,
+                    ..
+                } => {
+                    points += usual * i32::from(by == v.team && v.team_of(legal) != v.team);
+                    moves.push((legal, to));
+                }
+                Gain::Payment {
+                    to, points: usual, ..
+                } => points += usual * i32::from(to == v.team),
+            }
         }
         Pending {
             points,
@@ -761,34 +779,46 @@ impl Planner<'_> {
         }
     }
 
-    /// The Peace that brings us the most points in each of our Wars but the one with `enemy`, and the
-    /// turn that first sees it. The cities in `gone` are no part of any.
-    fn other_peaces(&self, enemy: TeamId, gone: &BTreeSet<CityId>) -> Vec<(u32, Act)> {
+    /// The Peace that brings us the most points in each of our Wars but the one with `except`: the
+    /// turn at whose end it comes, and what changes hands.
+    fn peaces(&self, except: Option<TeamId>) -> Vec<(u32, Vec<Gain>)> {
         let v = self.view();
         let mut peaces = Vec::new();
-        for w in self.other_wars(enemy) {
+        let wars = v.diplomacy.limited.iter().flat_map(|l| &l.wars);
+        for w in wars.filter(|w| Some(w.enemy) != except) {
             let gain = |path: &Path| {
-                let moved = |c: &ClaimView| {
-                    let to = path.iter().find_map(|(_, titles)| titles.get(&c.city))?;
-                    Some((c.points, c.legal, *to))
+                let to = |c: CityId| path.iter().find_map(|(_, titles)| titles.get(&c));
+                let moved = w.cities.iter().filter_map(|c| Some((c, *to(c.city)?)));
+                let moved: Vec<(&ClaimView, PlayerId)> = moved.collect();
+                let ours = |(c, to): &&(&ClaimView, PlayerId)| {
+                    v.team_of(c.legal) != v.team && v.team_of(*to) == v.team
                 };
-                let left = w.cities.iter().filter(|c| !gone.contains(&c.city));
-                let moved: Vec<_> = left.filter_map(moved).collect();
-                let ours = |(_, legal, to): &&(i32, PlayerId, PlayerId)| {
-                    v.team_of(*legal) != v.team && v.team_of(*to) == v.team
-                };
-                let points: i32 = moved.iter().filter(ours).map(|(n, ..)| n).sum();
+                let points: i32 = moved.iter().filter(ours).map(|(c, _)| c.points).sum();
                 let end = path.iter().map(|(turn, _)| *turn).max();
-                (points, end.unwrap_or(v.turn) + 1, moved)
+                (points, end.unwrap_or(v.turn), moved)
             };
             let endings = self.endings(w, v.turn);
             // The first of those worth as much, so the order of the list decides.
             let most = endings.iter().map(gain).rev().max_by_key(|(n, ..)| *n);
-            let (points, turn, moved) = most.unwrap_or((0, v.turn + 1, Vec::new()));
-            let moves = moved.into_iter().map(|(_, legal, to)| (legal, Some(to)));
-            peaces.push((turn, (points, moves.collect())));
+            let (_, turn, moved) = most.unwrap_or((0, v.turn, Vec::new()));
+            let gains = moved.into_iter().map(|(c, to)| Gain::City {
+                city: c.city,
+                legal: c.legal,
+                holder: c.holder,
+                to: Some(to),
+                by: v.team_of(to),
+                points: c.points,
+            });
+            peaces.push((turn, gains.collect()));
             // A payment is agreed when the Peace is signed: this turn.
-            peaces.push((v.turn + 1, (self.paid_points(w.enemy), Vec::new())));
+            if let Some(c) = self.agreed_payment(w.enemy) {
+                let paid = Gain::Payment {
+                    payer: c.payer,
+                    to: v.team_of(c.recipient),
+                    points: c.points(),
+                };
+                peaces.push((v.turn, vec![paid]));
+            }
         }
         peaces
     }

@@ -45,7 +45,7 @@
 **When Constantinople falls** ([decision](30-constantinople-is-no-free-lunch.md)), which landed while this was being built. Decided by the agents, to keep its rule that the fall costs what a Peace would:
 
 - Constantinople brings 8 points and each other Byzantine city an army keeps brings 4. The line is 12 and points last 20 turns, as after a Peace. Towns that turn barbarian bring none.
-- They are weighed once, at the end of the turn, by where the fall leaves the conqueror, together with anything else it gained that turn. The attack forecast weighs the fall the same way, with the gains already certain for that turn: a Peace whose last turn it is, and an occupied city that burns down. A Peace signed or a city taken that same turn can still change the total.
+- They are weighed once, at the end of the turn, by where the fall leaves the conqueror, together with anything else it gained that turn. The attack card, the AI and the end of the turn all use one calculation in core (`conquest_charge`), so they can't disagree. The card and the AI count the gains already certain for that turn: a Peace whose last turn it is, and an occupied city that burns down. A Peace signed or a city taken that same turn can still change the total.
 - The weight needs every known empire's lawful number of cities, so that number is public. Beside the cities an empire holds, it can tell that some city is only occupied, but not which.
 - Nobody is left to pay or be paid. A payment Byzantium still owed or was owed ends, and the other side is told.
 

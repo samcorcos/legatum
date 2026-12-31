@@ -14,6 +14,7 @@ pub mod caravans;
 pub mod colonies;
 pub mod combat;
 pub mod concessions;
+pub mod conquest_charge;
 pub mod data;
 pub(crate) mod deal_start;
 pub mod diplomacy;

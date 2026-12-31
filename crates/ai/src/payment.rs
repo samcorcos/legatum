@@ -803,14 +803,13 @@ impl Planner<'_> {
         self.payments.insert(enemy, c);
     }
 
-    /// The usual conquest points of the payment our Peace with `enemy` may bring us.
-    pub(crate) fn paid_points(&self, enemy: TeamId) -> i32 {
+    /// The payment our Peace with `enemy` may agree.
+    pub(crate) fn agreed_payment(&self, enemy: TeamId) -> Option<Concession> {
         let v = self.view();
-        let pay = self.payments.get(&enemy).copied().unwrap_or_else(|| {
+        self.payments.get(&enemy).copied().unwrap_or_else(|| {
             let mut open = v.diplomacy.proposals.iter();
             let ours = open.find(|p| p.from == v.team && p.to == enemy)?;
             ours.settlement.as_ref()?.concession
-        });
-        pay.map_or(0, |c| self.payment_points(v.team, &c))
+        })
     }
 }
