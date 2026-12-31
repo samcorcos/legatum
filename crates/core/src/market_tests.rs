@@ -651,6 +651,17 @@ fn a_buyer_who_loses_the_draw_is_not_told_that_its_limit_was_too_low() {
     assert_eq!(losers.len(), 2, "both ways of the draw");
 }
 
+/// The average price of what a lone buyer got may pay for one unit more, which would then raise it.
+#[test]
+fn a_lone_buyer_is_never_told_that_others_took_the_last_ones() {
+    let s = two();
+    for limit in 1..=200 {
+        let (_, events) = play(&s, &[(P0, vec![buy(Iron, 40, limit)])]);
+        let (filled, _, short) = bought(&events, P0);
+        assert_eq!(short, (filled < 40).then_some(BuyShort::Limit), "{limit}");
+    }
+}
+
 /// An aircraft upgrade spends its materials before the market sells any.
 #[test]
 fn an_aircraft_upgrade_and_a_sale_never_share_material() {
