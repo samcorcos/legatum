@@ -2,6 +2,7 @@
 
     python3 tools/art/tabletop/units/pikes.py [UNIT ...]
     python3 tools/art/tabletop/roll.py UNIT ... && python3 tools/art/tabletop/idle.py UNIT ...
+    python3 tools/art/tabletop/rests/guns.py pikeman  # after roll.py, idle.py and steps.py for these packs
 
 Run it from anywhere with NumPy and Pillow. Face, stone, joints and walk come from the packs at SOURCE in the repository's history, so a
 second run gives the same bytes. The rest is made here with `pike_figure.py`. What each man wears and how he fights is from:

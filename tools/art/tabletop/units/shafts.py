@@ -33,7 +33,7 @@ def crossings(a, b, tri):
         return np.where((np.abs(det) > 1e-9) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t >= 0) & (t <= 1), t, np.nan)
 
 
-def look(folder):
+def look(folder, *, weapon=WEAPON, clips=None):
     """Every crossing: (clip, row, part, how far behind the right hand's grip it lies; ahead is negative)."""
     name = folder.name.removeprefix('unit-')
     man = json.loads((folder / 'manifest.json').read_text())
@@ -43,7 +43,7 @@ def look(folder):
     skin = np.frombuffer((folder / 'skin.v').read_bytes(), 'u1').reshape(-1, 8)[a:a + n]
     poses = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4').reshape(-1, man['bones'], 3, 4).astype(float)
     bone = skin[np.arange(n), skin[:, 4:].argmax(1)]
-    shaft = mesh[bone == WEAPON]
+    shaft = mesh[bone == weapon]
     middle = shaft.mean(0)
     way = np.linalg.svd(shaft - middle, full_matrices=False)[2][0]
     way = way * np.sign(way @ [0, 1, 1])  # Every weapon points up or ahead at rest.
@@ -54,15 +54,17 @@ def look(folder):
     # A grip is where a hand's finger bones close on the shaft at rest: the shaft's nearest place to the hand's corners.
     grips = [((mesh[bone == h] - ends[0]) @ way)[np.linalg.norm(np.cross(mesh[bone == h] - ends[0], way), axis=1) < 1.4] for h in HANDS]
     grips = [g.mean() if len(g) > 40 else None for g in grips]
-    faces = faces[~np.isin(bone[faces], (WEAPON, *HANDS)).any(1)]
+    faces = faces[~np.isin(bone[faces], (weapon, *HANDS)).any(1)]
     size, found = np.linalg.norm(ends[1] - ends[0]), []
     for clip, c in man['clips'].items():
+        if clips is not None and clip not in clips:
+            continue
         rows = poses[c['first']:c['first'] + c['count']]
         after = np.roll(rows, -1, 0) if c.get('loop') else np.r_[rows[1:], rows[-1:]]
         for i in range(2 * len(rows)):
             pose = (rows[i // 2] + after[i // 2]) / 2 if i % 2 else rows[i // 2]
             at = np.einsum('nk,nkij,nj->ni', skin[:, 4:] / 255, pose[skin[:, :4]], np.c_[mesh, np.ones(n)])
-            line = [pose[WEAPON, :, :3] @ e + pose[WEAPON, :, 3] for e in ends]
+            line = [pose[weapon, :, :3] @ e + pose[weapon, :, 3] for e in ends]
             x = np.cross(line[1] - line[0], [.6, 0, .8])
             x *= GIRTH / np.linalg.norm(x)
             y = np.cross(line[1] - line[0], x) / size
@@ -71,7 +73,7 @@ def look(folder):
             for h, g in zip(HANDS, grips):
                 if g is not None:
                     held = mesh[bone == h].mean(0)
-                    now, then = pose[h, :, :3] @ held + pose[h, :, 3], pose[WEAPON, :, :3] @ held + pose[WEAPON, :, 3]
+                    now, then = pose[h, :, :3] @ held + pose[h, :, 3], pose[weapon, :, :3] @ held + pose[weapon, :, 3]
                     if np.linalg.norm(now - then) < 1.5:
                         t[np.abs(t - g) < HAND] = np.nan
             for k in np.where(np.isfinite(t))[0]:

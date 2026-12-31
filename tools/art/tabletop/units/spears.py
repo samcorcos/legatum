@@ -1564,7 +1564,14 @@ def build(name, folder):
     if bones > F.CLOAK:
         man.wear(levels[0])
     levels = [[s, *m] for s, m in zip(stones, levels)]
-    return F.write(name, folder, man, sheet, levels, base, clips(man), turn, bones, gait=STEPS if name == 'foot' else None)
+    files = F.write(name, folder, man, sheet, levels, base, clips(man), turn, bones, gait=STEPS if name == 'foot' else None)
+
+    if name == 'phalangite':
+        from rests import guns
+        guns.from_builder(folder, name)
+        for file in ('poses.f32', 'manifest.json'):
+            files[file] = (folder / file).read_bytes()
+    return files
 
 
 def main():
