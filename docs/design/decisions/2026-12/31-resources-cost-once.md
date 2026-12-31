@@ -38,6 +38,15 @@ At the starting price 50 Iron costs 315 Gold and sells for 143.
 
 **What the price is based on.** Each order is priced from where the market stood when the turn began, plus the move that order alone causes. Everyone's trades move the price together at the end of the turn. So no other empire can change what you pay this turn.
 
-**Left as it was.** The number of deposits on the map. The maintainer floated about half as many. With deposits at a third of what they gave, the surplus should be measured again first.
+**Left as it was.** The number of deposits on the map. The maintainer floated about half as many. The new yields and costs remove most of the surplus without that, so the deposits stay until he says otherwise. This is the average stockpile of an empire at turn 200, from [1,600 paired games](https://github.com/samcorcos/legatum/actions/runs/52940241605) between six Hard AIs:
+
+| Held at turn 200 | Before | After |
+| --- | --- | --- |
+| Niter | 428 | 41 |
+| Coal | 627 | 168 |
+| Iron | 301 | 86 |
+| Oil | 169 | 55 |
+
+Games last as long as before (median 272 turns, now 272.5). The gap between the best and worst faction is about the same: Sparta wins 28.0% and Switzerland 9.6%, against 23.3% and 8.2% before. The Inca gained most (15.4% to 23.6%), and Russia and Egypt lost most (23.2% to 17.7%, and 17.3% to 12.4%). The games ran before city upkeep was removed (#4587).
 
 **A consequence.** Once an empire has built what it wants, more Iron, Niter, Coal and Silicon are only worth selling. Oil and the goods keep their use, because units cost them.

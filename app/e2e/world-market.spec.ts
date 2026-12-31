@@ -33,7 +33,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     const buy = panel.getByRole('button', { name: /^Buy 50 Machines for [\d,]+ Gold$/ });
     await expect(buy).toBeInViewport({ ratio: 1 });
     await shot(page, 'buy');
-    const paid = /for\s+([\d,]+)\s+Gold/.exec(await buy.innerText())![1]!;
+    const paid = /for\s+([\d,]+)/i.exec(await buy.innerText())![1]!;
     await buy.click();
     await expect(panel.getByTestId('market-ordered')).toContainText(new RegExp(`Buying\\s+50\\s+Machines\\s+for\\s+${paid}\\s+Gold`));
     await shot(page, 'ordered');

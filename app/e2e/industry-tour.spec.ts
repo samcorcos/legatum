@@ -163,10 +163,10 @@ for (const vp of VIEWPORTS) {
       const search = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
       const description = page.locator('.command-text');
       for (const [query, expected, name] of [
-        ['Tank', /Costs 10 Machines.*in a city with a working Factory/, 'tank'],
+        ['Tank', /Costs 30 Machines.*10 Oil.*in a city with a working Factory/, 'tank'],
         ['what units need munitions?', /Musketmen.*Rocket Artillery.*Bombers/, 'munitions'],
         ['what units need chips?', /Rocket Artillery.*Jet Fighters.*Stealth Bombers/, 'chips'],
-        ['Jet Bomber', /Costs 10 Microchips.*10 Munitions/, 'jet'],
+        ['Jet Bomber', /Costs 30 Microchips.*30 Munitions.*10 Oil/, 'jet'],
       ] as const) {
         await search.fill(query);
         await expect(description).toContainText(expected);
@@ -192,18 +192,18 @@ for (const vp of VIEWPORTS) {
         await expect(page.locator('.tree-inspector .era-unlock').filter({ hasText: name })).toContainText(munitionsLabel);
       }
       await page.locator('.tree-node[data-tech="Rifling"]').click();
-      await expect(page.locator('.tree-inspector')).toContainText(munitionsLabel);
+      await expect(page.locator('.tree-inspector')).toContainText('20 Munitions');
       await shot(page, `industry-rifling-${vp.name}`);
       await page.locator('.tree-node[data-tech="AirPower"]').click();
       const bomber = page.locator('.tree-inspector .era-unlock').filter({ hasText: 'Bomber' });
       // gate-allow: the price line builds this from the stockpile costs
-      await expect(bomber).toContainText('Costs 10 Machines · 10 Munitions');
+      await expect(bomber).toContainText('Costs 30 Machines · 30 Munitions · 10 Oil');
       await expect(page.locator('.tree-inspector .era-unlock').filter({ hasText: 'Fighter' })).not.toContainText('Munitions');
       await bomber.scrollIntoViewIfNeeded();
       await bomber.hover();
       const card = page.getByTestId('unlock-card');
       // gate-allow: the price line builds this from the stockpile costs
-      await expect(card).toContainText('Costs 10 Machines · 10 Munitions');
+      await expect(card).toContainText('Costs 30 Machines · 30 Munitions · 10 Oil');
       await expect(card).toContainText('in a city with a working Factory.');
       await shot(page, `industry-bomber-${vp.name}`);
       await page.locator('.tree-node[data-tech="Semiconductors"]').click();
@@ -212,17 +212,17 @@ for (const vp of VIEWPORTS) {
       await expect(inspector).toContainText('Chip Fab');
       await shot(page, `industry-fab-tech-${vp.name}`);
       await page.locator('.tree-node[data-tech="NuclearFission"]').click();
-      await expect(inspector).toContainText('Machines still need Oil');
+      await expect(inspector).toContainText('+1 Microchips a turn from each Chip Fab');
       await page.locator('.tree-node[data-tech="JetEngines"]').click();
       // gate-allow: the price line builds this from the stockpile costs
-      await expect(inspector.locator('.era-unlock').filter({ hasText: 'Jet Bomber' })).toContainText('Costs 10 Microchips · 10 Munitions');
+      await expect(inspector.locator('.era-unlock').filter({ hasText: 'Jet Bomber' })).toContainText('Costs 30 Microchips · 30 Munitions · 10 Oil');
       await page.locator('.tree-node[data-tech="GuidedMissiles"]').click();
       const rocket = inspector.locator('.era-unlock').filter({ hasText: 'Rocket Artillery' });
       // gate-allow: the price line builds this from the stockpile costs
-      await expect(rocket).toContainText('Costs 10 Microchips · 10 Munitions');
+      await expect(rocket).toContainText('Costs 30 Microchips · 30 Munitions');
       await rocket.hover();
       // gate-allow: the price line builds this from the stockpile costs
-      await expect(card).toContainText('Costs 10 Microchips · 10 Munitions.');
+      await expect(card).toContainText('Costs 30 Microchips · 30 Munitions.');
       await shot(page, `industry-rocket-${vp.name}`);
     });
 
@@ -494,19 +494,19 @@ for (const vp of VIEWPORTS) {
       await expect(page.locator('.city-panel')).toContainText('Munitions Works');
       await expect(page.locator('.city-panel')).toContainText('Makes 2 Munitions each turn');
       await expect(page.locator('.city-panel')).toContainText('Machines');
-      await expect(page.locator('.city-panel')).toContainText(munitionsLabel);
+      await expect(page.locator('.city-panel')).toContainText('20 Munitions');
       await shot(page, `industry-donor-munitions-${vp.name}`);
       await page.locator('.city-panel').getByText('Munitions Works', { exact: true }).scrollIntoViewIfNeeded();
       await expect(page.locator('.city-panel .prod-effect').filter({ hasText: 'Makes 2 Munitions' })).toContainText('Musketmen through Infantry');
       await shot(page, `industry-munitions-card-${vp.name}`);
 
-      // Select Cavalry to verify Upgrade to Early Tank shows only "10 Machines" (never raw Oil).
+      // Select Cavalry to verify Upgrade to Early Tank shows both of its costs.
       await page.evaluate((id) => {
         (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true);
       }, staged.cavId);
       await expect(page.locator('.unit-panel')).toContainText('Upgrade to Early Tank');
-      await expect(page.locator('.unit-panel .improve-row')).toContainText('10 Machines');
-      await expect(page.locator('.unit-panel .improve-row')).not.toContainText('Oil');
+      await expect(page.locator('.unit-panel .improve-row')).toContainText('20 Machines');
+      await expect(page.locator('.unit-panel .improve-row')).toContainText('10 Oil');
       await shot(page, `industry-cav-upgrade-${vp.name}`);
 
       // Select second donor city (Cologne) to verify interrupted corridor to Dresden.
