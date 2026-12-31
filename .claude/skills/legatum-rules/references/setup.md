@@ -23,8 +23,8 @@ players are offered **Very Easy, Easy and Normal** (ids `Easy`, `Normal` and `Ha
 `PlayerView`. Hard is the default. **Since 2026-12-30 (#4324) every level plays the Hard AI**; Easy and Normal
 only handicap the AI empire (`crates/core/src/handicap.rs::Handicap::of` holds the numbers): a cut from
 each city's Production, Gold and Science (`economy.rs::apply_yields_item_modifiers`, not Food, interest,
-tribute or other income) and from every unit's base strength (`combat.rs::Fighter::add_handicap`; city strength and city shots are not weaker, but an Air Defence's interceptor is). Army points count the weaker strength (`army.rs::effective_strength`). Each shows as an "Easier AI (−N%)" line in the breakdown. Hard,
-human empires (a stand-in for an absent player included) and Barbarians have none. For human-facing live
+tribute or other income) and from every unit's base strength (`combat.rs::Fighter::add_handicap`; city strength and city shots are not weaker, but an Air Defence's interceptor is). Army points count the weaker strength (`army.rs::effective_strength`). Each shows as an "Easier AI (−N%)" line in the breakdown. Hard
+and human empires (a stand-in for an absent player included) have none. Barbarian units take the strength cut of the hardest AI empire in the game, eliminated ones included (#4481), shown as "Easier game (−N%)"; with no AI empire they take none. For human-facing live
 games (browser WASM `Session`, online `Host`), `make_brain` wraps every non-Training AI seat in `SearchBrain` with
 `SearchConfig::live_hard()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position
 value, `crates/ai/src/search/`). Headless batch simulations (`legatum-sim`), CI tape pins, and

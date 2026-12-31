@@ -59,8 +59,32 @@ fn set_aside(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<Ci
 }
 
 /// What is left of `kind` after the builds in progress take theirs. Never negative in play.
-pub fn free(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+pub(crate) fn loose(
+    state: &GameState,
+    p: PlayerId,
+    kind: SupplyKind,
+    except: Option<CityId>,
+) -> i32 {
     held(state.player(p), kind) - set_aside(state, p, kind, except)
+}
+
+/// What of `loose` a Peace has already promised for this turn (`concessions::reserve`).
+fn promised_away(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+    match crate::concessions::reserve(state, p, kind) {
+        0 => 0,
+        due => taken_from(due, loose(state, p, kind, except)),
+    }
+}
+
+/// What a Peace that needs `due` from stock takes of `loose`: it can't take what isn't there.
+pub fn taken_from(due: i32, loose: i32) -> i32 {
+    due.min(loose.max(0))
+}
+
+/// What `p` can spend of `kind` now: not what builds in progress set aside, nor what a Peace takes
+/// this turn. Never negative in play.
+pub fn free(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+    loose(state, p, kind, except) - promised_away(state, p, kind, except)
 }
 
 /// What `p` could sell now: never what a build in progress has set aside.
@@ -301,7 +325,7 @@ fn shortage<R: Reason>(
             shortage_text(
                 cost,
                 held(state.player(p), kind),
-                set_aside(state, p, kind, except),
+                set_aside(state, p, kind, except) + promised_away(state, p, kind, except),
                 income,
                 hint,
             )
@@ -310,7 +334,7 @@ fn shortage<R: Reason>(
             return text(row.income.total, &row.hint);
         }
         let deposits = resources::deposits(state, p);
-        let income = income_from(state, p, &deposits);
+        let income = income_from(state, p, &deposits, None);
         text(
             income.get(&kind).map_or(0, |b| b.total),
             &source_hint(state, p, kind, &deposits),
@@ -422,16 +446,18 @@ const GOODS: [SupplyKind; 4] = [
 
 /// What each stockpile gains or loses at the end of this turn as things stand, with the reasons.
 pub fn income(state: &GameState, p: PlayerId) -> BTreeMap<SupplyKind, Breakdown> {
-    income_from(state, p, &resources::deposits(state, p))
+    income_from(state, p, &resources::deposits(state, p), None)
 }
 
 fn income_from(
     state: &GameState,
     p: PlayerId,
     deposits: &[Deposit],
+    collected: Option<&[i32]>,
 ) -> BTreeMap<SupplyKind, Breakdown> {
     let mut out: BTreeMap<SupplyKind, Breakdown> = BTreeMap::new();
     let player = state.player(p);
+    let paid = concession_rows(state, p, collected);
     for r in Resource::STRATEGIC {
         let Some(kind) = SupplyKind::from_resource(r) else {
             continue;
@@ -446,6 +472,13 @@ fn income_from(
         let synthetic = resources::plant_supply(state, p, r);
         if synthetic > 0 {
             row.add("Synthetic ammonia (Haber–Bosch)", synthetic);
+        }
+        for (label, amount) in paid
+            .iter()
+            .filter(|(k, ..)| *k == kind)
+            .map(|(_, l, n)| (l, n))
+        {
+            row.add(label.clone(), *amount);
         }
         if !row.parts.is_empty() {
             out.insert(kind, row);
@@ -466,13 +499,81 @@ fn income_from(
     out
 }
 
-/// End of turn: every living empire's deposits pay in, its works run, and what it bought arrives.
-pub(crate) fn collect(state: &mut GameState) {
+/// What `p` pays and gets this turn under its Peace agreements: what was `collected`, or else what
+/// `concessions::transfers` expects as things stand.
+fn concession_rows(
+    state: &GameState,
+    p: PlayerId,
+    collected: Option<&[i32]>,
+) -> Vec<(SupplyKind, String, i32)> {
+    let Some(d) = &state.diplomacy else {
+        return Vec::new();
+    };
+    let ours = |r: &crate::concessions::Record| {
+        r.left() > 0 && (r.terms.payer == p || r.terms.recipient == p)
+    };
+    if !d.concessions.iter().any(ours) {
+        return Vec::new();
+    }
+    let paid = collected.map_or_else(
+        || crate::concessions::transfers(state, None),
+        <[i32]>::to_vec,
+    );
+    let rows = d.concessions.iter().zip(paid).filter(|(r, _)| ours(r));
+    rows.filter_map(|(r, paid)| {
+        let term = r.terms.resource?;
+        let (other, sign) = if r.terms.payer == p {
+            (r.terms.recipient, -1)
+        } else {
+            (r.terms.payer, 1)
+        };
+        let people = crate::data::faction_name(state.player(other).faction);
+        let mut label = format!("Peace terms with {people}");
+        if paid < term.amount {
+            label += &format!(" ({} agreed)", term.amount);
+        }
+        Some((
+            SupplyKind::from_resource(term.resource)?,
+            label,
+            sign * paid,
+        ))
+    })
+    .collect()
+}
+
+/// What `p`'s deposits and plants bring in of `resource` this turn, before anything is taken.
+/// `d` are the treaties, which a turn takes out of the state while it resolves them: they say whose
+/// units on a deposit are an enemy's.
+pub(crate) fn raw_income(
+    state: &GameState,
+    d: Option<&crate::diplomacy::DiplomacyState>,
+    p: PlayerId,
+    resource: Resource,
+) -> i32 {
+    let deposits = resources::deposits_under(state, d, p);
+    let from = deposits.iter().filter(|d| d.resource == resource);
+    from.map(|d| resources::deposit_row(state, p, d).1)
+        .sum::<i32>()
+        + resources::plant_supply(state, p, resource)
+}
+
+/// End of turn: every living empire's deposits pay in, what a Peace promised is paid from that and
+/// from free stock, its works run, and what it bought arrives.
+pub(crate) fn collect(
+    state: &mut GameState,
+    dealt: &crate::concessions::Dealt,
+    events: &mut Vec<crate::events::Event>,
+) {
+    crate::concessions::cancel_lapsed(state, events);
+    let paid = crate::concessions::transfers(state, Some(dealt));
     let gains: Vec<_> = state
         .players
         .iter()
         .filter(|p| p.alive)
-        .map(|p| (p.id, income(state, p.id)))
+        .map(|p| {
+            let deposits = resources::deposits(state, p.id);
+            (p.id, income_from(state, p.id, &deposits, Some(&paid)))
+        })
         .collect();
     for (p, rows) in gains {
         for (kind, row) in rows {
@@ -488,6 +589,7 @@ pub(crate) fn collect(state: &mut GameState) {
             }
         }
     }
+    crate::concessions::record(state, &paid, events);
 }
 
 /// A build in progress that holds some of a material.
@@ -513,6 +615,10 @@ pub struct StockpileView {
     /// The builds that hold it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub set_aside_by: Vec<SetAside>,
+    /// What a Peace needs from stock this turn (`concessions::reserve`): not free to spend. It can be
+    /// more than there is ([`taken_from`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub peace_reserve: i32,
     /// The change at the end of this turn as things stand.
     pub income: Breakdown,
     /// How to earn it, or more of it.
@@ -523,8 +629,10 @@ pub struct StockpileView {
 }
 
 impl StockpileView {
+    /// What can be spent now, as [`free`] has it.
     pub fn free(&self) -> i32 {
-        self.held - self.set_aside
+        let loose = self.held - self.set_aside;
+        loose - taken_from(self.peace_reserve, loose)
     }
 }
 
@@ -537,7 +645,7 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
     let rules = state.setup.rule_experiments;
     let player = state.player(p);
     let deposits = resources::deposits(state, p);
-    let mut income = income_from(state, p, &deposits);
+    let mut income = income_from(state, p, &deposits, None);
     Resource::STRATEGIC
         .into_iter()
         .filter_map(SupplyKind::from_resource)
@@ -554,6 +662,7 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
                     .into_iter()
                     .map(|(city, item)| SetAside { city, item })
                     .collect(),
+                peace_reserve: crate::concessions::reserve(state, p, kind),
                 income: income.remove(&kind).unwrap_or_default(),
                 hint: source_hint(state, p, kind, &deposits),
                 deposits: resource.map_or_else(Vec::new, |r| {

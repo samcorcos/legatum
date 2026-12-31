@@ -21,6 +21,15 @@ it('says what you have, what is set aside, and when there will be enough', () =>
   expect(shortageText(stockRow('Coal', 0, { hint: 'Bring a Coal deposit inside your borders.' }), 10)).toBe('Needs 10 Coal: you have 0. Bring a Coal deposit inside your borders.');
 });
 
+it('keeps what a Peace takes this turn from new spending', () => {
+  const owing = (held: number, reserve: number, aside = 0) => ({ ...stockRow('Iron', held, { aside }), peace_reserve: reserve });
+  expect(freeStock(owing(10, 4))).toBe(6);
+  expect(freeStock(owing(24, 4, 10))).toBe(10);
+  expect(freeStock(owing(12, 4, 10))).toBe(0);
+  expect(materialShortage([owing(10, 4)], [cost(10, 'Iron')])).toMatch(/^Needs 10 Iron: you have 6 free\./);
+  expect(materialShortage([owing(14, 4)], [cost(10, 'Iron')])).toBeNull();
+});
+
 it('names the first material that is short', () => {
   const stock = [stockRow('Machines', 12), stockRow('Munitions', 3, { income: 1 })];
   expect(materialShortage(stock, [cost(12, 'Machines')])).toBeNull();

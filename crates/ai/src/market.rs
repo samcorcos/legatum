@@ -8,6 +8,8 @@
 
 use crate::supply::Stock;
 use crate::supply_value::{self, ArmsDemand, SupplyDemandCache};
+use legatum_core::concessions::Concession;
+use legatum_core::diplomacy::PeaceProposal;
 use legatum_core::market::{MOST_A_TURN, MarketView, base_price, buy_total, sell_total};
 use legatum_core::stockpile::StockpileView;
 use legatum_core::{Order, PlayerView, SupplyKind};
@@ -166,9 +168,22 @@ impl Deals {
                 .map(|t| t.amount)
                 .sum()
         };
+        // What we give at once for cities in a Peace, or, below zero, get.
+        let lump = |c: Option<Concession>| -> i32 {
+            let term = c
+                .filter(|c| c.at_once)
+                .and_then(|c| Some((c, c.resource?.lump()?)));
+            term.filter(|(_, t)| t.resource == kind)
+                .map_or(0, |(c, t)| match view.me {
+                    me if me == c.payer => t.amount,
+                    me if me == c.recipient => -t.amount,
+                    _ => 0,
+                })
+        };
+        let peace = |p: &PeaceProposal| lump(p.settlement.as_ref().and_then(|s| s.concession));
         for p in view.diplomacy.proposals.iter() {
             if p.proposer == view.me {
-                let n = term(&p.resources);
+                let n = term(&p.resources) + peace(p);
                 out.offered += n.max(0);
                 out.bought += (-n).max(0);
             }
@@ -181,13 +196,19 @@ impl Deals {
                     out.newly += n.max(0);
                     out.bought += (-n).max(0);
                 }
+                Order::ProposeSettlement { concession, .. } => {
+                    let n = lump(*concession);
+                    out.offered += n.max(0);
+                    out.newly += n.max(0);
+                    out.bought += (-n).max(0);
+                }
                 Order::RespondToProposal {
                     proposal,
                     accept: true,
                     ..
                 } => {
                     let offer = view.diplomacy.proposals.iter().find(|p| p.id == *proposal);
-                    let n = offer.map_or(0, |p| term(&p.resources));
+                    let n = offer.map_or(0, |p| term(&p.resources) - peace(p));
                     out.bought += n.max(0);
                     out.sold += (-n).max(0);
                 }
@@ -246,7 +267,10 @@ pub(crate) fn plan(
         .proposals
         .iter()
         .filter(|p| p.proposer == view.me)
-        .map(|p| p.gold.max(0))
+        .map(|p| {
+            let pay = crate::payment::ours(p.settlement.as_ref(), view.me);
+            p.gold.max(0) + pay.map_or(0, |c| c.gold)
+        })
         .sum();
     let mut gold = view.economy.gold
         - crate::air::planned_gold_spent(view, orders)

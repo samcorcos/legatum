@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The level of an AI empire. Every level plays the same AI; Easy and Normal handicap its empire
-/// (`handicap`), and none gets a bonus (pillar 6). On screen they read Very Easy, Easy and Normal
+/// and weaken barbarians (`handicap`), and none gets a bonus (pillar 6). On screen they read Very Easy, Easy and Normal
 /// (`app/src/lobby.ts::LEVEL_LABEL`). Ignored for human players.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum AiDifficulty {

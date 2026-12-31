@@ -4,7 +4,7 @@
 import { isNoGoldPlayer } from './data';
 import { empireMembers } from './empires';
 import { MATERIALS, withThe } from './resources';
-import { SMALL_COST, freeStock, pendingOutgoingResources } from './stockpile';
+import { SMALL_COST, freeStock, lumpOf, peacePaidBy, pendingOutgoingResources } from './stockpile';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
 import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
@@ -148,9 +148,9 @@ export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Part
     if (o.type === 'ProposeTreaty') return n + Math.max(0, o.gold ?? 0);
     if (o.type === 'RespondToProposal' && o.accept) {
       const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
-      return n + (p ? Math.max(0, -goldForViewer(view, p)) : 0);
+      return n + (p ? Math.max(0, -goldForViewer(view, p)) : 0) + (peacePaidBy(view, o)?.gold ?? 0);
     }
-    return n;
+    return n + (peacePaidBy(view, o)?.gold ?? 0);
   }, 0);
 }
 
@@ -225,16 +225,16 @@ export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: 
 }
 
 /** How much `resource` queued orders already promise (offers we make, and accepting one that asks for it). */
-export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: readonly Order[], resource: SupplyKind): number {
+export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'me'>>, orders: readonly Order[], resource: SupplyKind): number {
   const amount = (terms: readonly { resource: string; amount: number }[] | undefined) => terms?.find((t) => t.resource === resource)?.amount ?? 0;
   return orders.reduce((n, o) => {
     if (o.type === 'MarketSell') return n + (o.kind === resource ? o.amount : 0);
     if (o.type === 'ProposeTreaty') return n + Math.max(0, amount(o.resources));
     if (o.type === 'RespondToProposal' && o.accept) {
       const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
-      return n + (p ? Math.max(0, -amount(resourcesForViewer(view, p))) : 0);
+      return n + (p ? Math.max(0, -amount(resourcesForViewer(view, p))) : 0) + lumpOf(peacePaidBy(view, o), resource);
     }
-    return n;
+    return n + lumpOf(peacePaidBy(view, o), resource);
   }, 0);
 }
 

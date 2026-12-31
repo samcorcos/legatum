@@ -8,7 +8,7 @@ import { canTrade } from '../market';
 import { useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
-import { SMALL_COST, freeStock, shortKind } from '../stockpile';
+import { SMALL_COST, freeStock, peaceReserve, shortKind } from '../stockpile';
 import type { Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
@@ -58,10 +58,11 @@ function MarketLink({ kind }: { kind: SupplyKind }) {
     onClick={() => useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind } })}>Buy or sell {kind}</button>;
 }
 
-/** What you hold, and how much of it is free to spend when builds have set some aside (Rust `supply::stockpile_tips`). The last figure is always the chip's own. */
+/** What you hold, and how much of it is free to spend when builds or a Peace payment keep some (Rust `supply::stockpile_tips`). The last figure is always the chip's own. */
 export function heldLines(s: StockpileView): [string, number][] {
-  const have: [string, number] = ['You have', s.held];
-  return s.set_aside ? [have, ['Set aside for builds', -s.set_aside], ['Free to spend', Math.max(0, freeStock(s))]] : [have];
+  const have: [string, number] = ['You have', s.held], owed = peaceReserve(s);
+  const kept: [string, number][] = [...(s.set_aside ? [['Set aside for builds', -s.set_aside] as [string, number]] : []), ...(owed ? [['Kept for Peace terms', -owed] as [string, number]] : [])];
+  return kept.length ? [have, ...kept, ['Free to spend', Math.max(0, freeStock(s))]] : [have];
 }
 
 /** What a chip opens: the same lines on every screen. */
@@ -71,7 +72,7 @@ export function StockpileTip({ s, view, children }: { s: StockpileView; view: Pl
     <div className="bd-title">{s.kind}</div>
     {heldLines(s).map(([label, n], i) => <Fragment key={label}>
       <div className="bd-row"><span>{label}</span><span>{n < 0 ? signed(n) : n}</span></div>
-      {i === 1 && (s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
+      {i === 1 && !!s.set_aside && (s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
         return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
     </Fragment>)}
     {parts.length > 0 && <>

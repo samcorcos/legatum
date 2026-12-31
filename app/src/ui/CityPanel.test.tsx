@@ -2131,7 +2131,7 @@ it('calls a city held under Limited wars occupied, and offers to impose Peace on
   expect(container.querySelector('.cp-kicker')!.textContent).toBe('Occupied city');
   expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Settle it at Peace');
   const tired = { total: 0, turns: 0, units: 0, cities: 0 };
-  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: view.players.find((p) => p.id === 1)!.team, mine: tired, theirs: tired, impose: true, cities: [] }] };
+  view.diplomacy.limited = { target: 1200, memory: 20, gold_percent: 0, wars: [{ enemy: view.players.find((p) => p.id === 1)!.team, mine: tired, theirs: tired, impose: true, cities: [] }] };
   act(() => root.render(<CityPanel city={city} view={{ ...view }} />));
   expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Impose Peace');
   expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
@@ -2141,18 +2141,18 @@ it('calls a city held under Limited wars occupied, and offers to impose Peace on
 
 it('says what razing an occupied city costs before the click, and lets it be stopped', async () => {
   const { view, city } = await renderCity('Germany');
-  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [] } as never;
+  view.diplomacy.limited = { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [] } as never;
   Object.assign(city, { is_capital: false, original_capital: false, founder: 1, population: 3, occupied_from: 1, occupation_lock: 1 });
   Object.assign(city.detail!, { captured: true, producing: null, raze_blocker: undefined });
   const render = () => act(() => root.render(<CityPanel city={city} view={view} />));
   render();
   const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
   expect(container.querySelector('[data-testid="occupied-city-card"]')!.textContent).toContain('If the garrison dies, replace it with your own military unit by the end of movement or lose the city.');
-  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('counts as 1 conquest');
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('counts as a conquest');
   expect(container.textContent).not.toContain('Food, Gold and Science continue');
   act(() => { button('Raze city').click(); });
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!.textContent!;
-  for (const said of ['destroyed in 3 turns', 'Your army must hold it', 'sign Peace first', 'no land and no VP', 'Neighbours count it as a conquest', 'Your conquests: 0 → 1']) {
+  for (const said of ['destroyed in 3 turns', 'Your army must hold it', 'sign Peace first', 'no land and no VP', 'Neighbours count it as a conquest', 'Your conquest points: 0 → 4']) {
     expect(confirm).toContain(said);
   }
   expect(confirm).not.toContain('Growth stops');

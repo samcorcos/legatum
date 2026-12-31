@@ -325,6 +325,17 @@ pub fn border_pull(state: &GameState, owner: PlayerId, city_pos: Hex, h: Hex) ->
 /// Whether an enemy military unit (at-War rival or Barbarian) or a Barbarian camp occupies `at`,
 /// denying `owner` tile yields and strategic supply from that non-city-centre tile.
 pub fn tile_occupied_by_enemy(state: &GameState, owner: PlayerId, at: Hex) -> bool {
+    occupied_by_enemy(state, state.diplomacy.as_ref(), owner, at)
+}
+
+/// [`tile_occupied_by_enemy`] under the treaties `d`, which a turn takes out of the state while it
+/// resolves them.
+fn occupied_by_enemy(
+    state: &GameState,
+    d: Option<&crate::diplomacy::DiplomacyState>,
+    owner: PlayerId,
+    at: Hex,
+) -> bool {
     if state
         .cities
         .values()
@@ -342,8 +353,7 @@ pub fn tile_occupied_by_enemy(state: &GameState, owner: PlayerId, at: Hex) -> bo
     state.units.values().any(|u| {
         u.pos == at
             && (u.owner.is_barbarian()
-                || (crate::rules::is_military(u.kind)
-                    && crate::rules::hostile(state, owner, u.owner)))
+                || (crate::rules::is_military(u.kind) && state.at_war_under(d, owner, u.owner)))
     })
 }
 
@@ -439,6 +449,15 @@ pub fn mine_supply_gain_for(
 }
 
 pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
+    deposits_under(state, state.diplomacy.as_ref(), p)
+}
+
+/// [`deposits`] under the treaties `d` ([`occupied_by_enemy`]).
+pub(crate) fn deposits_under(
+    state: &GameState,
+    d: Option<&crate::diplomacy::DiplomacyState>,
+    p: PlayerId,
+) -> Vec<Deposit> {
     let player = state.player(p);
     state
         .map
@@ -454,7 +473,7 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
                         .city
                         .and_then(|c| state.cities.get(&c))
                         .is_some_and(|c| c.pos == at);
-                    let blocked = !centre && tile_occupied_by_enemy(state, p, at);
+                    let blocked = !centre && occupied_by_enemy(state, d, p, at);
                     let unguarded_outpost = crate::limited_wars::deposit_suppressed(state, t.city);
                     let res_imp = crate::improvements::has_resource_improvement(t, r);
                     Deposit {

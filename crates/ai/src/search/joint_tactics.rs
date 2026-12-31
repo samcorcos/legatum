@@ -8430,6 +8430,7 @@ mod tests {
             to: v.team_of(ENEMY),
             cities: Vec::new(),
             impose: false,
+            concession: None,
         };
         for offer in [plain, with_terms] {
             let mut peace_scripted = vec![offer];

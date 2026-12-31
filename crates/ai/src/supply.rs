@@ -2,6 +2,7 @@
 //! spends more of a material than the empire has free. This is a rules requirement, not tuning:
 //! a start, purchase or upgrade without the materials is an invalid order.
 
+use legatum_core::diplomacy::{PeaceProposal, ResourceTerm};
 use legatum_core::industry::{Cost, SMALL_COST};
 use legatum_core::kind_set::KindSet;
 use legatum_core::stockpile::{amount_of, bought_build};
@@ -106,7 +107,8 @@ impl Stock {
             .proposals
             .iter()
             .filter(|p| p.proposer == view.me);
-        for term in offered.flat_map(|p| &p.resources).filter(|t| t.amount > 0) {
+        let given = offered.flat_map(|p| p.resources.iter().copied().chain(lump(view, p)));
+        for term in given.filter(|t| t.amount > 0) {
             if let Some(row) = rows.get_mut(&term.resource) {
                 row.free -= term.amount;
             }
@@ -212,6 +214,12 @@ pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order>
         .collect()
 }
 
+/// What we hand over at once for our cities if `p` is signed.
+fn lump(view: &PlayerView, p: &PeaceProposal) -> Option<ResourceTerm> {
+    let pay = crate::payment::ours(p.settlement.as_ref(), view.me)?;
+    pay.resource.filter(|_| pay.at_once)?.lump()
+}
+
 /// Which orders the materials pay for, and what is left after them.
 fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
     let mut stock = Stock::of(view);
@@ -231,18 +239,23 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
         else {
             continue;
         };
-        let terms = view
-            .diplomacy
-            .proposals
-            .iter()
-            .filter(|p| p.id == *proposal && p.proposer != view.me)
-            .flat_map(|p| &p.resources);
-        for term in terms.filter(|t| t.amount < 0) {
-            let given = Cost {
-                kind: term.resource,
-                amount: -term.amount,
-            };
-            stock.add(&[given], -1);
+        let signed = (view.diplomacy.proposals.iter())
+            .filter(|p| p.id == *proposal && p.proposer != view.me);
+        for p in signed {
+            for term in p.resources.iter().filter(|t| t.amount < 0) {
+                let given = Cost {
+                    kind: term.resource,
+                    amount: -term.amount,
+                };
+                stock.add(&[given], -1);
+            }
+            if let Some(term) = lump(view, p) {
+                let given = Cost {
+                    kind: term.resource,
+                    amount: term.amount,
+                };
+                stock.add(&[given], -1);
+            }
         }
     }
     for (order, keep) in orders.iter().zip(&mut keep) {

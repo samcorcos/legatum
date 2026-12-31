@@ -620,10 +620,11 @@ pub fn resolve_turn(
             .unwrap_or_default()
     };
     let sight_before = sight_shares(&s);
+    let dealt = crate::concessions::Dealt::before(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
     crate::market::settle(&mut s, &sales, &mut events);
-    crate::stockpile::collect(&mut s);
+    crate::stockpile::collect(&mut s, &dealt, &mut events);
     scoring::update(&mut s, &mut events, &capitals);
     crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers

@@ -9,7 +9,8 @@ import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
 import { itemCosts, withThe } from '../resources';
 import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
-import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
+import { canImpose, imposeButtons, isOccupied, ours, settlementFront } from '../limitedWars';
+import { payLimits, payPairs } from '../settlementPayment';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
@@ -21,11 +22,11 @@ import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
-import type { Order, PlayerView } from '../types';
+import type { Order, PlayerView, TeamId } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'recursiveAiAgain', 'market'] as const;
+export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
 /** How much of a resource or good lies unused before the advisor says it can be sold. */
 const SPARE = 3 * SMALL_COST;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
@@ -61,11 +62,27 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0 || (order.food_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
     if (order.type === 'ProposeTreaty' && order.food_per_turn) used.add('foodTrade');
+    if (order.type === 'ProposeSettlement' && order.concession) used.add('peacePayment');
   }
   // Joining a coalition queues a declaration with an Alliance offer (the race strip's one confirm), or a pledge to the pact.
   if (orders.some((o) => o.type === 'Coalition' && o.join)) used.add('coalition');
   if (orders.some((o) => o.type === 'DeclareWar') && orders.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance')) used.add('coalition');
   return [...used];
+}
+
+/** The first empire you could ask for a payment now: you hold a city of theirs, they have something to pay with, and your terms
+ *  can be sent, as an offer, an answer to theirs or an imposed Peace. The War's last turn leaves only the last of these. */
+export function paymentFrom(v: PlayerView, orders: readonly Order[]): TeamId | undefined {
+  if (!dealsOn(v)) return undefined;
+  return v.diplomacy.met?.find((team) => {
+    const front = team === v.team ? undefined : settlementFront(v, team), peace = proposeAction(v, team, 'Peace');
+    const answered = (o: Order) => o.type === 'RespondToProposal' && v.diplomacy.proposals.some((p) => p.id === o.proposal && p.from === team);
+    if (!front || (!front.impose && (!peace || !!peace.blocked_reason)) || !unqueuedTeams(v, [...orders], [team]).length || orders.some(answered)) return false;
+    return payPairs(v, front, 'get', []).some((pair) => {
+      const limits = payLimits(v, front, pair, [], []);
+      return limits.gold > 0 || Object.values(limits.goods).some((g) => g.rate > 0 || g.once > 0);
+    });
+  });
 }
 
 export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice): Suggestion | null {
@@ -84,6 +101,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
+  // A payment can be asked only while the city is still occupied, so this comes before lessons that can wait.
+  const payer = !ctx.selection && !ctx.placingBuild && available('peacePayment') ? paymentFrom(v, ctx.orders) : undefined;
+  if (payer !== undefined) {
+    const name = withThe(empireTitle(v, payer));
+    return lesson('peacePayment', `Ask ${name} to pay for a city`,
+      `${canImpose(v, payer) ? 'When you impose Peace, you' : 'You'} can take Gold and a strategic resource for a city you give back. It brings far fewer conquest points than keeping the city.`,
+      [{ instruction: `${click} ${name} in the leader ribbon, then Make a deal, and set the amounts under Payment.`, target: control('rivalRow', String(payer)) }], 0);
+  }
   // The 3D map, once its player has made a first move. Only while it is on screen, so its buttons are too.
   if (!ctx.selection && !ctx.placingBuild && ctx.tableView && v.turn >= 2 && available('tableView')) return lesson('tableView', 'Turn and tilt the map',
     'You can look at the 3D map from above or from the side.',
@@ -358,7 +383,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const why = !roadTo(v, dealRival) && !peaceOnly
         ? 'You can offer a treaty without a road. Trade needs a road that avoids enemy territory.'
         : peaceOnly && canImpose(v, dealRival) ? `Choose which cities to keep, then select ${imposeButtons(v, dealRival)}.`
-        : peaceOnly && settlementFront(v, dealRival) ? 'Offer Peace and choose who keeps each city.'
+        : peaceOnly && settlementFront(v, dealRival) ? (settlementFront(v, dealRival)!.cities ?? []).some((c) => c.holder !== c.legal && ours(v, c.holder))
+          ? 'Offer Peace and choose who keeps each city. You can ask for payment for one you give back.'
+          : 'Offer Peace and choose who keeps each city. You can pay to get one back.'
         : noGold
         ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade materials in Diplomacy.')
         : canQuote

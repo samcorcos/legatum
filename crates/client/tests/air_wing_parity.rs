@@ -1006,6 +1006,7 @@ fn held(kind: SupplyKind, held: i32) -> StockpileView {
         held,
         set_aside: 0,
         set_aside_by: Vec::new(),
+        peace_reserve: 0,
         income: Default::default(),
         hint: "No more comes in.".into(),
         deposits: Vec::new(),

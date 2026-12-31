@@ -1221,15 +1221,20 @@ impl Planner<'_> {
         if path.iter().all(|&h| v.index(h).is_some_and(open)) {
             return self.path_stop(u, &path) == to;
         }
-        // A hold reserves the troop's own tile against other landings.
-        // Unlike an incoming unit, the holder can be crossed this turn.
+        // These orders reserve the troop's tile against landings, but leave
+        // the troop in place so the escort can cross it.
         let held = |h| {
             self.ctx.own_units.iter().any(|friend| {
                 friend.pos == h
                     && friend.military
                     && self.orders.iter().any(|o| {
-                        matches!(o, Order::SkipUnit { unit } | Order::UpgradeUnit { unit }
-                        if *unit == friend.id)
+                        matches!(o,
+                            Order::SkipUnit { unit }
+                            | Order::UpgradeUnit { unit }
+                            | Order::RangedAttack { unit, .. }
+                            | Order::UpgradeSiege { unit }
+                            if *unit == friend.id
+                        )
                     })
             })
         };
@@ -2001,12 +2006,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn forecast_escort_passes_through_a_parked_friend() {
+    fn escort_position() -> (legatum_core::GameState, UnitId, UnitId, Hex, Hex) {
         use legatum_core::{
             Faction, GameSetup, Terrain,
             game::{new_game, spawn_unit},
-            player_view, resolve_turn,
         };
         let start = Hex::new(12, 24);
         let middle = Hex::new(13, 24);
@@ -2022,6 +2025,13 @@ mod tests {
         }
         let settler = spawn_unit(&mut state, ME, UnitKind::Settler, start);
         let escort = spawn_unit(&mut state, ME, UnitKind::Spearman, start);
+        (state, settler, escort, middle, to)
+    }
+
+    #[test]
+    fn forecast_escort_passes_through_a_parked_friend() {
+        use legatum_core::{game::spawn_unit, player_view, resolve_turn};
+        let (mut state, settler, escort, middle, to) = escort_position();
         let friend = spawn_unit(&mut state, ME, UnitKind::Spearman, middle);
         let v = player_view(&state, ME);
         let troop = |id| v.units.iter().find(|u| u.id == id).unwrap();
@@ -2037,6 +2047,56 @@ mod tests {
             assert_eq!(after.units[&settler].pos, to);
             assert_eq!(after.units[&escort].pos, to);
             assert_eq!(after.units[&friend].pos, middle);
+        }
+    }
+
+    #[test]
+    fn forecast_escort_crosses_a_shooter_or_siege_buyer() {
+        use legatum_core::{
+            Event, PlayerId, TechId, Terrain, game::spawn_unit, industry, player_view, resolve_turn,
+        };
+        let (mut state, settler, escort, middle, to) = escort_position();
+        let target = Hex::new(13, 22);
+        for h in [Hex::new(13, 23), target] {
+            state.map.get_mut(h).unwrap().terrain = Terrain::Plains;
+        }
+        let friend = spawn_unit(&mut state, ME, UnitKind::Archer, middle);
+        spawn_unit(&mut state, PlayerId::BARBARIAN, UnitKind::Spearman, target);
+        state.map.get_mut(middle).unwrap().owner = Some(ME);
+        state.player_mut(ME).techs.insert(TechId::Mathematics);
+        if let Some(cost) = industry::siege_cost(state.setup.rule_experiments) {
+            state.player_mut(ME).stock.insert(cost.kind, cost.amount);
+        }
+        let v = player_view(&state, ME);
+        let troop = |id| v.units.iter().find(|u| u.id == id).unwrap();
+        for fire in [false, true] {
+            let mut p = planner(&v);
+            p.mil_dest.insert(middle);
+            let order = if fire {
+                Order::RangedAttack {
+                    unit: friend,
+                    target,
+                }
+            } else {
+                Order::UpgradeSiege { unit: friend }
+            };
+            p.unit_order(friend, order);
+            p.orders.push(Order::MoveUnit { unit: settler, to });
+            p.campaigns.settler_escorts.insert(settler, escort);
+            p.guard_exposed_settlers_duel(&[troop(escort)]);
+            let (after, events) = resolve_turn(&state, &BTreeMap::from([(ME, p.orders)]));
+            if fire {
+                assert!(
+                    events.iter().any(
+                        |e| matches!(e, Event::Battle { ranged: true, at, .. } if *at == target)
+                    )
+                );
+            } else {
+                assert!(after.units[&friend].siege);
+            }
+            assert_eq!(after.units[&friend].pos, middle);
+            assert_eq!(after.units[&settler].pos, to);
+            assert_eq!(after.units[&escort].pos, to);
         }
     }
 
