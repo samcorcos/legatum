@@ -908,7 +908,11 @@ fn click_on_a_guarded_city(
     with_guard: RelationState,
     far: bool,
 ) -> (GameState, CityId, UnitId, UnitId, MapTap) {
-    let mut s = game_with(&[0, 1, 2], &[], RelationState::War);
+    let mut s = game_with(
+        &[0, 1, 2],
+        &[Faction::Rome, Faction::Switzerland, Faction::Athens],
+        RelationState::War,
+    );
     for r in &mut s.diplomacy.as_mut().unwrap().relations {
         if r.between(TeamId(0), TeamId(2)) {
             r.state = with_guard;
@@ -977,14 +981,50 @@ fn a_guard_that_gives_way_never_asks_for_war() {
 
 #[test]
 fn a_guarded_city_at_peace_still_asks_for_war() {
-    let (mut s, _, _, mine, _) = click_on_a_guarded_city(1, RelationState::Peace, false);
-    for r in &mut s.diplomacy.as_mut().unwrap().relations {
-        if r.between(TeamId(0), TeamId(1)) {
-            r.state = RelationState::Peace;
+    // Its guard at Peace with you, or your enemy: a move asks about the city either way.
+    for with_guard in [RelationState::Peace, RelationState::War] {
+        let (mut s, _, _, mine, _) = click_on_a_guarded_city(1, with_guard, false);
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(0), TeamId(1)) {
+                r.state = RelationState::Peace;
+            }
         }
+        let tap = |s: &GameState| {
+            let v = player_view(s, PlayerId(0));
+            let u = unit_view(&v, mine);
+            map_tap(&v, &[], Some(u), None, 0, TapMode::Normal, hex(5, 6), true)
+        };
+        assert_eq!(tap(&s), MapTap::Peaceful, "{with_guard:?}");
+        // A shot at a guard at War, from outside the city's closed land, needs no War on the city.
+        let archer = s.units.get_mut(&mine).unwrap();
+        archer.kind = UnitKind::Archer;
+        archer.pos = archer.pos.neighbor(0);
+        let shoots = matches!(
+            tap(&s),
+            MapTap::Order {
+                order: Order::RangedAttack { .. }
+            }
+        );
+        assert_eq!(shoots, with_guard == RelationState::War, "{with_guard:?}");
     }
-    let v = player_view(&s, PlayerId(0));
-    let u = unit_view(&v, mine);
-    let tap = map_tap(&v, &[], Some(u), None, 0, TapMode::Normal, hex(5, 6), true);
-    assert_eq!(tap, MapTap::Peaceful);
+}
+
+#[test]
+fn a_guard_that_cannot_take_the_units_tile_keeps_the_city_out_of_reach() {
+    let (mut s, town, _, mine, _) = click_on_a_guarded_city(0, RelationState::Alliance, false);
+    let at = s.cities[&town].pos;
+    let reaches = |s: &GameState| {
+        let v = player_view(s, PlayerId(0));
+        crate::reach::reach_tiles(&v, unit_view(&v, mine), None).contains(&v.index(at).unwrap())
+    };
+    assert!(reaches(&s));
+    let from = s.units[&mine].pos;
+    terrain(&mut s, from, Terrain::Mountains);
+    assert!(!reaches(&s));
+    let order = Order::MoveUnit { unit: mine, to: at };
+    let errors = validate_orders(&s, PlayerId(0), &[order]);
+    assert!(
+        errors[0].message.contains("can't change places"),
+        "{errors:?}"
+    );
 }

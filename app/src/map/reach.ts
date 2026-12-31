@@ -3,7 +3,7 @@
 // left after last turn's resolution, and a unit that spent everything would otherwise show none.
 import type { PlayerView, UnitView } from '../types';
 import { atWar, borderSteps, canEnter, guardGivesWay, neutralBlocker, relationWith } from '../diplomacy';
-import { hexAt, tileIndex } from '../hex';
+import { distance, hexAt, tileIndex } from '../hex';
 import { isWaterTerrain, UNIT_STATS, unitTileMoveCost } from '../data';
 import { peakAttackCost, hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
 import { neighborIndex } from './grid';
@@ -58,5 +58,11 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
     }
   }
   out.delete(start);
+  // Beside your own side's city, an ally's guard that can't stand on this unit's tile won't change places with it (core `relief_blocker`).
+  const here = view.tiles[start];
+  for (const g of UNIT_STATS[u.kind].military ? view.units ?? [] : []) {
+    if (g.military && distance(g.pos, u.pos) === 1 && relationWith(view, view.players.find((p) => p.id === g.owner)?.team ?? -1)?.state === 'Alliance'
+      && guardGivesWay(view, g.pos) && !isWaterTerrain(here.terrain) && unitTileMoveCost(view, here.terrain, here.road, g.owner) === null) out.delete(tileIndex(g.pos, W, H));
+  }
   return out;
 }

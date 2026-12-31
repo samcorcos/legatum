@@ -88,6 +88,23 @@ pub fn reach_tiles(view: &PlayerView, unit: &UnitView, moves_left: Option<i32>) 
         }
     }
     out.remove(&start);
+    // Beside your own side's city, an ally's guard that can't stand on this unit's tile won't change places
+    // with it (core `relief_blocker`).
+    let land = view.tiles[start].terrain.is_some_and(|t| t.is_land());
+    for g in view
+        .units
+        .iter()
+        .filter(|g| unit.military && land && g.military)
+    {
+        if g.pos.distance(unit.pos) == 1
+            && allied_owner(view, g.owner)
+            && guard_gives_way(view, g.pos)
+            && view.tile_move_cost_for(g.owner, unit.pos).is_none()
+            && let Some(i) = view.index(g.pos)
+        {
+            out.remove(&i);
+        }
+    }
     out
 }
 

@@ -12,7 +12,8 @@ import { useGame } from './store';
 import { fromOffset, hexEq, neighbors, tileIndex, within } from './hex';
 import { coreFixture } from './test/coreFixture';
 import { createState, FixtureClient, idxOf, makeStandardSetup, meetAll, refreshVision, spawnUnit } from './test/fixtureEngine';
-import type { Hex, Order, Terrain } from './types';
+import type { Hex, Order, Terrain, UnitKind } from './types';
+import { warPromptTerms } from './warPlate';
 import { loadWasmModule } from './wasmClient';
 
 type Relation = 'War' | 'Peace' | 'Alliance';
@@ -24,7 +25,7 @@ afterEach(() => { cleanup(); clearTouch(); useGame.setState(useGame.getInitialSt
 
 /** Your Pikeman stands beside (at Peace, two tiles from) `owner`'s city at 0 health, which player 2's Spearman guards. Player 2 is allied with
  * `owner`: a guard's empire always is, and an Alliance whose members are at War with each other ends. */
-function game(owner: number, withOwner: Relation, withGuard: Relation, ground: Terrain = 'Grassland') {
+function game(owner: number, withOwner: Relation, withGuard: Relation, ground: Terrain = 'Grassland', kind: UnitKind = 'Pikeman') {
   const setup = makeStandardSetup('4590', 'Rome', 'Switzerland', 'Ada', 'Swiss envoy');
   setup.width = 20; setup.height = 12;
   setup.players = setup.players.slice(0, 3).map((p, id) => ({ ...p, faction: (['Rome', 'Switzerland', 'Athens'] as const)[id], team: id, is_human: true }));
@@ -42,7 +43,7 @@ function game(owner: number, withOwner: Relation, withGuard: Relation, ground: T
     r.state = pair === '01' ? withOwner : pair === '02' ? withGuard : owner === 1 ? 'Alliance' : 'War';
     if (r.state === 'Alliance') Object.assign(r, { version: 1, security: { id: 1, started_turn: 0, protected_until: 1 } });
   }
-  const mine = spawnUnit(s, 0, 'Pikeman', start, false).id;
+  const mine = spawnUnit(s, 0, kind, start, false).id;
   const guard = spawnUnit(s, 2, 'Spearman', at, false).id;
   for (const p of s.players) { p.gold = 1000; p.explored.fill(1); }
   refreshVision(s); meetAll(s);
@@ -77,7 +78,7 @@ it.each([
   const { client, view, unit, mine, guard } = game(owner, withOwner, withGuard);
   expect(reachTiles(view, unit).has(tileIndex(at, view.width, view.height))).toBe(true);
   const ui = render(<Cards hover={{ hex: at }} />);
-  expect(ui.container.textContent).not.toMatch(/Declare War|at Peace/);
+  expect(ui.container.textContent).not.toMatch(/Declare War|at Peace/i);
   ui.rerender(<Cards hover={null} />);
   const card = touch(mine, view.turn);
   expect(card.textContent).toContain(title);
@@ -104,6 +105,8 @@ it.each([
   act(() => moveSelected(at));
   const { orders, warPrompt } = useGame.getState();
   expect(warPrompt?.team ?? null).toBe(asks);
+  // Not "their Spearman": the guard is another empire's.
+  if (warPrompt) expect(warPromptTerms(warPrompt).attackText).toBe('War starts now. Your Pikeman attacks their Ostia this turn.');
   expect(orders[0]).toEqual(asks === null ? [{ type: 'MoveUnit', unit: mine, to: at }] : []);
 });
 
@@ -118,8 +121,45 @@ it.each([1, 2])('a War queued this turn on the city or its guard (team %s) draws
   expect(client.validate(0, orders[0]!)).toEqual([]);
 });
 
-it("a guard that can't take your unit's tile stays: the click says why and queues nothing", () => {
-  game(0, 'War', 'Alliance', 'Mountains');
+it.each([1, 2])('an Archer in range shoots after War is queued on the city or its guard (team %s): nothing more is asked', (against) => {
+  const { client, mine } = game(1, 'Peace', 'Peace', 'Grassland', 'Archer');
+  const war: Order = { type: 'DeclareWar', against, breach: false };
+  useGame.setState({ orders: [[war], [], []] });
+  act(() => moveSelected(at));
+  const { orders, warPrompt } = useGame.getState();
+  expect(warPrompt).toBeNull();
+  expect(orders[0]).toEqual([war, { type: 'RangedAttack', unit: mine, target: at }]);
+  expect(client.validate(0, orders[0]!)).toEqual([]);
+});
+
+it('a city at Peace whose guard is at War with you: a move asks for War on the city, a shot at the guard asks nothing', () => {
+  const { view, mine } = game(1, 'Peace', 'War');
+  const ui = render(<Cards hover={{ hex: at }} />);
+  expect(ui.container.textContent).toMatch(/At Peace with Switzerland/);
+  ui.rerender(<Cards hover={null} />);
+  const card = touch(mine, view.turn);
+  expect(card.textContent).toContain('Declare War…');
+  expect(card.textContent).not.toMatch(/Confirm|No known path/);
+  act(() => moveSelected(at));
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(useGame.getState().warPrompt?.team).toBe(1);
+
+  cleanup(); clearTouch();
+  const archer = game(1, 'Peace', 'War', 'Grassland', 'Archer');
+  act(() => moveSelected(at));
+  const { orders, warPrompt } = useGame.getState();
+  expect([orders[0], warPrompt]).toEqual([[{ type: 'RangedAttack', unit: archer.mine, target: at }], null]);
+  expect(archer.client.validate(0, orders[0]!)).toEqual([]);
+  expect(render(<Cards hover={{ hex: at }} />).container.textContent).not.toMatch(/Declare War|at Peace/i);
+});
+
+it("a guard that can't take your unit's tile stays: the reach, the touch card and the click all say so, and nothing is queued", () => {
+  const { view, unit, mine } = game(0, 'War', 'Alliance', 'Mountains');
+  expect(reachTiles(view, unit).has(tileIndex(at, view.width, view.height))).toBe(false);
+  render(<Cards hover={null} />);
+  const card = touch(mine, view.turn);
+  expect(card.textContent).toContain("can't change places");
+  expect(card.querySelector<HTMLButtonElement>('.confirm-order')!.disabled).toBe(true);
   act(() => moveSelected(at));
   const { orders, warPrompt, error } = useGame.getState();
   expect([orders[0], warPrompt]).toEqual([[], null]);

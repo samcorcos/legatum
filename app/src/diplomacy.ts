@@ -135,7 +135,7 @@ export function canEnter(view: PlayerView, _kind: UnitKind, owner: number | null
 }
 /**
  * Another empire's guard in the city at `at` does not stop your soldiers (core `occupation::make_way`): it steps aside
- * for the city's enemy, and changes places with the city's own side.
+ * for an enemy of the city it isn't at War with, and changes places with the city's own side.
  */
 export function guardGivesWay(view: PlayerView, at: Hex): boolean {
   return (view.cities ?? []).some((c) => hexEq(c.pos, at)

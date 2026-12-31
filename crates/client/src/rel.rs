@@ -62,7 +62,7 @@ pub fn can_enter(view: &PlayerView, kind: UnitKind, owner: Option<PlayerId>, cit
 }
 
 /// TS `guardGivesWay`: another empire's guard in the city at `at` does not stop the viewer's soldiers
-/// (core `occupation::make_way`): it steps aside for the city's enemy, and changes places with the
+/// (core `occupation::make_way`): it steps aside for an enemy of the city it isn't at War with, and changes places with the
 /// city's own side.
 pub fn guard_gives_way(view: &PlayerView, at: Hex) -> bool {
     view.cities.iter().any(|c| {

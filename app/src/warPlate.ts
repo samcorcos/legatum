@@ -116,8 +116,10 @@ export function warPromptTerms(prompt: WarPrompt): { attackText?: string; confir
   const unitName = plane ? itemName({ kind: 'Unit', unit: plane.kind }, faction(plane.owner))
     : unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction(unit.owner)) : 'unit';
   const city = prompt.target ? view.cities.find((c) => hexEq(c.pos, prompt.target!)) : undefined;
+  // Another empire's guard in the city isn't "their" unit: the sentence names the city (#4590).
   const targetUnit = prompt.target && !(city && cityTileDefender(city.hp, true) === 'City')
-    ? view.units.find((u) => hexEq(u.pos, prompt.target!) && u.owner !== view.me && (!prompt.ranged || u.military)) : undefined;
+    ? view.units.find((u) => hexEq(u.pos, prompt.target!) && u.owner !== view.me && (!prompt.ranged || u.military)
+      && (!city || view.players.find((p) => p.id === u.owner)?.team === prompt.team)) : undefined;
   const targetName = targetUnit ? itemName({ kind: 'Unit', unit: targetUnit.kind }, unmetTeam(view, prompt.team) ? undefined : faction(targetUnit.owner)) : city?.name ?? 'target';
   const pursuit = unit && targetUnit && !prompt.ranged
     ? outriderBlocks(unit.kind, targetUnit.kind, distance(unit.pos, targetUnit.pos))

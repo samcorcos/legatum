@@ -51,10 +51,11 @@ function selectedOwnAircraft() {
   return v.aircraft?.find((plane) => plane.id === id && plane.owner === v.me);
 }
 
-/** Enemy (other team) unit or city at a hex, if any is known. */
+/** The enemy (other team) unit or city a move there attacks, if any is known. A city at Peace is asked about first (`peacefulAt`), even with an enemy's guard in it. */
 export function enemyAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owner: number } | null {
   const c = v.cities.find((c) => hexEq(c.pos, h) && atWar(v, c.owner));
   if (c) return { kind: 'city', owner: c.owner };
+  if (v.cities.some((c) => hexEq(c.pos, h)) && peacefulAt(v, h)) return null;
   const u = v.units.find((u) => hexEq(u.pos, h) && atWar(v, u.owner));
   if (u) return { kind: 'unit', owner: u.owner };
   return null;
@@ -145,6 +146,12 @@ function orderProblem(order: Order): string | null {
   } catch {
     return null;
   }
+}
+
+/** Why your ally's guard in your own side's city can't change places with this soldier (core `occupation::relief_blocker`), or null. */
+export function swapRefusal(view: PlayerView, u: UnitView, to: Hex): string | null {
+  return u.military && guardGivesWay(view, to) && view.units.some((g) => g.military && hexEq(g.pos, to) && relationKindOf(view, g.owner) === 'Alliance')
+    ? orderProblem({ type: 'MoveUnit', unit: u.id, to }) : null;
 }
 
 function issue(order: Order, advance = true) {
@@ -239,10 +246,8 @@ export function moveSelected(to: Hex, waypoint = false) {
   // A War queued this turn opens the way: the core finds the route once it starts.
   if (u.military && peacefulAt(view, to)) return issue({ type: 'MoveUnit', unit: u.id, to });
   // A guard that can't take this unit's tile won't change places with it: say so, and queue nothing.
-  if (u.military && !enemyAt(view, to) && guardGivesWay(view, to) && view.units.some((g) => g.military && hexEq(g.pos, to) && relationKindOf(view, g.owner) === 'Alliance')) {
-    const problem = orderProblem({ type: 'MoveUnit', unit: u.id, to });
-    if (problem) return refuse(problem);
-  }
+  const swap = swapRefusal(view, u, to);
+  if (swap) return refuse(swap);
   // Reissuing an order recalculates its route. The map shows a confirmed path as submitted,
   // but feeding that old path back into previewPath would make a detour impossible to correct.
   const otherOrders = (st().orders[st().seat] ?? []).filter((o) => !('unit' in o && o.unit === u.id));
@@ -386,15 +391,17 @@ export function rangedSelected(target: Hex) {
     feel.invalid();
     return;
   }
-  const enemy = rangedEnemyAt(view, target);
-  const peace = enemy ? null : peacefulRangedAt(view, target);
-  if (peace && !warQueuedNow(view, st().orders[st().seat] ?? [], peace.team)) {
+  // Every War queued this turn counts, with the allies it draws in: they open before the shots land.
+  const planned = withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? []));
+  const enemy = rangedEnemyAt(planned, target);
+  const peace = enemy ? null : peacefulRangedAt(planned, target);
+  if (peace) {
     // Never an order that looks accepted and then fails: attacking a team at Peace asks first.
     promptWar(peace.team, u.id, target, true);
     return;
   }
   const order: Order = { type: 'RangedAttack', unit: u.id, target };
-  const problem = !enemy && !peace ? 'Nothing to fire on there: pick an enemy military unit, city or camp in range.' : orderProblem(order);
+  const problem = !enemy ? 'Nothing to fire on there: pick an enemy military unit, city or camp in range.' : orderProblem(order);
   if (problem) {
     // Nothing is queued, and targeting stays on so another tile can be picked.
     st().set({ error: `${problem.charAt(0).toUpperCase()}${problem.slice(1)}${/[.!?]$/.test(problem) ? '' : '.'}` });
