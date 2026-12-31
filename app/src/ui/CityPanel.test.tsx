@@ -2076,6 +2076,28 @@ describe('a province city', () => {
     expect(container.querySelector('[data-advisor-target="automate"]')).toBeNull();
   });
 
+  it('joins a province or comes back from your Industrial era, and either can be undone', async () => {
+    const { city, view } = await governed();
+    const show = (own: object) => {
+      const next = { ...view, provinces: { ...view.provinces, ...own } };
+      useGame.setState({ views: [next], orders: [[]] });
+      act(() => root.render(<CityPanel city={city} view={next} />));
+    };
+    const press = (text: string) => act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === text)!.click());
+    expect(container.textContent).not.toContain('Run this city yourself');
+    show({ free_choice: true });
+    press('Run this city yourself');
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'RunByHand', city: city.id }]);
+    press('Undo');
+    expect(useGame.getState().orders[0]).toEqual([]);
+    show({ free_choice: true, provinces: [], hand_run: [city.id] });
+    press('Join a province');
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'JoinProvince', city: city.id }]);
+    expect(container.textContent).toContain('A governor runs this city from next turn.');
+    show({ provinces: [], hand_run: [city.id] });
+    expect(container.textContent).not.toContain('Join a province');
+  });
+
   it('orders a focus, and takes the order back when the old one is chosen again', async () => {
     await governed();
     const pick = (name: string) => act(() => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="province-focus"] button')].find((b) => b.textContent === name)!.click());

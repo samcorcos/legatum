@@ -217,7 +217,9 @@ fn check_order(
         Order::SetCityAutomation { city, picked, .. } => {
             owned_city(state, player, city)?;
             if crate::provinces::enabled(state) {
-                return Err("Governors run your later cities; you run the first five".into());
+                return Err(
+                    "Governors run the cities in your provinces; you run the others".into(),
+                );
             }
             // The pick is kept on the city as it is, so a tile off the map would make the next save
             // unloadable (`validation::check_state`). In an online game the order comes from a guest.
@@ -410,7 +412,7 @@ fn apply_order(
     events: &mut Vec<Event>,
 ) {
     if crate::provinces::is_province_order(order) {
-        crate::provinces::apply_order(state, player, order);
+        crate::provinces::apply_order(state, player, order, events);
         return;
     }
     if let Order::PursueMission {

@@ -8,6 +8,8 @@ import { loadedWasmModule } from './wasmClient';
 
 /** What the governor picks is built this much faster, in percent (core `GOVERNOR_BOOST_PERCENT`). */
 export const GOVERNOR_BOOST_PERCENT = 10;
+/** The most cities you run yourself (core `HAND_RUN_CITIES`). */
+const HAND_RUN_CITIES = 5;
 export const PROVINCE_FOCUSES: readonly ProvinceFocus[] = ['Balanced', 'Food', 'Industry', 'Gold', 'Science'];
 /** The rule behind the five choices, once for them all. */
 export const FOCUS_RULE = 'The governor puts this first, but still builds the rest.';
@@ -37,6 +39,23 @@ export function beforeRunByHand(orders: readonly Order[], order: Order): Order[]
 export function withProvinceFocus(orders: readonly Order[], p: Province, focus: ProvinceFocus): Order[] {
   const rest = orders.filter((o) => !(o.type === 'SetProvinceFocus' && o.province === p.id));
   return focus === p.focus ? rest : beforeRunByHand(rest, { type: 'SetProvinceFocus', province: p.id, focus });
+}
+
+/** This turn's order moves this city between your hands and a governor's. */
+export const movesThisTurn = (orders: readonly Order[], type: 'JoinProvince' | 'RunByHand', city: CityId): boolean =>
+  orders.some((o) => o.type === type && o.city === city);
+export const withoutMove = (orders: readonly Order[], type: 'JoinProvince' | 'RunByHand', city: CityId): Order[] =>
+  orders.filter((o) => !(o.type === type && o.city === city));
+
+/** You may give this city to a province: from your Industrial era, one of those you run. */
+export const mayJoinProvince = (view: Pick<PlayerView, 'provinces'>, city: CityId): boolean =>
+  !!view.provinces?.free_choice && view.provinces.hand_run.includes(city);
+
+/** You may run this province city yourself: a place is free, and before your Industrial era the city borders one you run. */
+export function mayRunByHand(view: Pick<PlayerView, 'provinces'>, orders: readonly Order[], city: CityId): boolean {
+  const own = view.provinces;
+  if (!own || !(own.free_choice || own.replacements.includes(city))) return false;
+  return own.hand_run.length + orders.filter((o) => o.type === 'RunByHand' && o.city !== null).length < HAND_RUN_CITIES;
 }
 
 /** This turn's answer to the offer of a city to run by hand: a city, null for no, undefined while unanswered. */
@@ -112,6 +131,10 @@ export function joinsText(j: ProvinceJoins): string {
   return j.NewProvince.name ? `Starts a new province, ${j.NewProvince.name}. Its governor will choose what to build.`
     : 'Starts a new province. Its governor will choose what to build.';
 }
+
+/** The button that gives a city you run to a province; no name when it isn't known yet. */
+export const joinLabel = (j: ProvinceJoins | null): string =>
+  !j || j === 'HandRun' ? 'Join a province' : 'Province' in j ? `Join ${j.Province.name}` : j.NewProvince.name ? `Start a new province, ${j.NewProvince.name}` : 'Start a new province';
 
 /** That line for a tile; undefined without provinces. */
 export function joinsNote(view: PlayerView, hex: Hex): string | undefined {

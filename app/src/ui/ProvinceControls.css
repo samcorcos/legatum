@@ -14,6 +14,9 @@
 .pv-note { margin: 0; }
 .pv-card .pv-focus { display: flex; }
 
+.pv-give { display: grid; gap: 4px; }
+.pv-run { justify-self: start; }
+
 .pv-replacements { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .pv-replacements li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; }
 .pv-replacements li > button { grid-area: 1 / 2 / span 2; }
