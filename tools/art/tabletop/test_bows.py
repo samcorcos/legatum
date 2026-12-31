@@ -32,8 +32,17 @@ class Bows(unittest.TestCase):
                     np.testing.assert_array_equal(row, poses[0])
                 for b in (12, 18):
                     foot = poses[0, b]
-                    sole = idle.corners(folder, b) @ foot[2, :3] + foot[2, 3]
-                    self.assertAlmostEqual(sole.min(), m['base']['high'], delta=0.16)
+                    boot = idle.corners(folder, b) @ foot[:, :3].T + foot[:, 3]
+                    self.assertAlmostEqual(boot[:, 2].min(), m['base']['high'], delta=0.16)
+                    # A kneeling boot can touch the stone with just its toe.
+                    # Both ends of the boot must be down, whichever way it points.
+                    xy = boot[:, :2] - boot[:, :2].mean(0)
+                    along = xy @ np.linalg.svd(xy, full_matrices=False)[2][0]
+                    for end in (along, -along):
+                        bottom = boot[end > end.max() - 0.2 * np.ptp(end), 2].min()
+                        self.assertAlmostEqual(bottom, m['base']['high'], delta=0.3)
+                    start = m['clips']['idle']['first']
+                    np.testing.assert_array_equal(poses[start:, b], np.broadcast_to(foot, poses[start:, b].shape))
                 # The bow stays in the left hand. The nock, string and right hand
                 # meet at one point from the moment he nocks until he lets go.
                 palm = idle.palm(folder, 9)

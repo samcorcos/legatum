@@ -20,6 +20,7 @@ sys.path[:0] = [str(HERE), str(HERE / 'units')]
 import idle
 import archers
 import roll
+import steps
 from idle import at, turned
 
 
@@ -38,11 +39,16 @@ def rig(name):
     return archers.stance(name, joints, places)
 
 
+# The rear boot was modelled on its toe. Rotate the broad sole faces
+# (normal about -.19, .825, .53) level and bring the ankle down to match.
+BOOT = (56.47, 13, 0)
+ANKLE_DROP = 2.2445
+
 # Palm relative to the shoulder. Bow roll, pitch and yaw. Hips, shoulders and stance.
 LOW = {
     'archer': ((-5.5, 7.5, -10), (-36, 34, -15), (0, 0.4, 1.1), -22, (-0.3, -1.2, 0), (0, 3.5, 0)),
     'barbarian-archer': ((-7, 11, -11.8), (-5, 14, -25), (0, 0.6, 1.95), -27, (0, -2.5, 0), (0, 4.8, 0)),
-    'composite-archer': ((-7.8, 8.7, -9.5), (-45, 32, -6), (0, 1, 7.6), -24, (0, -3.2, -0.08), (0, 5.4, -0.38)),
+    'composite-archer': ((-7.8, 8.7, -9.5), (-45, 32, -6), (0, 1, 7.6), -24, (0, -3.2, -0.08), (0, 5.4, -ANKLE_DROP)),
 }
 
 
@@ -63,7 +69,7 @@ def low(man, name):
         pole_r=(0.5, -1, -0.6),
     )
     if name == 'composite-archer':
-        k.update(step_r=(22, 0, -15), knee_r=(-1, 0.2, -0.4))
+        k.update(step_r=BOOT, knee_r=(-1, 0.2, -0.4))
     m = man.trunk(archers.archery.REST | k)
 
     def shoulder(s):
@@ -197,6 +203,21 @@ def collapse(man, name, rows):
         rows[i] = man.row(k, False)
 
 
+def rear_boot(man, rows, lift):
+    """Refit only the right leg to the lower ankle. Keep the two steps and the original hip path."""
+    rest = np.array([man.J[k + '_r'] for k in ('thigh', 'calf', 'foot')])
+    hip = rows[:, 1] @ np.r_[rest[0], 1]
+    length = np.linalg.norm(np.diff(rest, axis=0), axis=1).sum()
+    phase = ((np.arange(len(rows)) / len(rows) - lift) * 4) % 2
+    leg = steps.Leg(rest, hip, length, -1, turned(np.radians(BOOT)), -1.85, rest[2, 2] - ANKLE_DROP, -8, 5, phase)
+    # His lower ankle leaves room for 7.5 units of travel between the rim and full extension.
+    targets = leg.targets(0, 7.5)
+    if targets is None:
+        raise ValueError('Composite Archer cannot reach the stone')
+    for row, start, end in zip(rows, hip, targets):
+        row[16:19] = leg.bend(start, end)
+
+
 def march(man, name, rows):
     """The bow swings opposite the free hand. Change only the bow arm and its load."""
     reach = np.array([at(row[15], man.nock)[1] for row in rows])
@@ -232,6 +253,8 @@ def build(name, verify=False):
     strike(man, name, clip('strike'), roll.Weapons(folder, manifest))
     collapse(man, name, clip('fall'))
     march(man, name, clip('march'))
+    if name == 'composite-archer':
+        rear_boot(man, clip('march'), manifest['gait']['feet'][1]['lift'])
     poses[0] = clip('strike')[0]
     data, listed = idle.made(folder, name, poses)
     if verify:

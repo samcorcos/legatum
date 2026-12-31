@@ -716,7 +716,7 @@ CARRY = {
     'archer': ((-45, -5, 1.9, -11, 1.1), (.7, 11.2, -5.6), (.9, .7, .6)),
     # His quiver hangs on the bow side. Hold the grip farther forward to clear it.
     'barbarian-archer': ((-48, 1, 2, 7, 1), (-1, 11.6, -3.6), (.9, .6, .5)),
-    # He rises from a kneel. Keep the lower limb above his leading knee as he starts and stops.
+    # This original carry starts from a kneel. rests/bows.py replaces it with a standing start.
     'composite-archer': ((-45, 3, 2, 8, 1), (-1, 11, -2.5), (.8, .6, .5)),
 }
 
