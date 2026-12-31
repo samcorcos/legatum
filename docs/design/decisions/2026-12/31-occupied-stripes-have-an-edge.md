@@ -6,6 +6,6 @@ User, 31 December 2026, playing Germany after Athens took Munich: “The reason 
 
 - Each stripe has a thin edge, pale round a dark colour and ink round a light one, whichever contrasts more. The stripe itself is nearly opaque. The edge comes from the stripe's own colour, so every pair of empires works on any ground, in 2D and 3D.
 - The tile card adds a line for land of an occupied city: “Munich: occupied by Athens, belongs to you”, with the owner's colour and seal, the same colour as the stripes.
-- The city's sign says “Occupied” to everyone who sees the city. Before, only the holder saw the word, so the empire that lost the city did not.
+- The city's sign says “Occupied” to everyone, even while the city is out of sight. Before, only the holder saw the word, so the empire that lost the city did not.
 
 **Why not a stronger grey or a new pattern.** Grey is Germany's colour everywhere, and grey without an edge looks like a shadow at any strength. The stripes were approved.
