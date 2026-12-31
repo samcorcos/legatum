@@ -87,3 +87,18 @@ for (const { name, width, height } of SIZES) for (const side of ['winner', 'lose
   await expect(drawer.locator('.rline').last()).toBeInViewport({ ratio: 1 });
   await shot(page, `${side}-report-${width}`);
 });
+
+for (const { name, width, height } of SIZES) test(`desktop frame: a chip in the console says a payment was short (${name})`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await openGame(page, save(GERMANY, INDIA), { turn: TURN, storage: { 'legatum.desk-shell': '1' } });
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().endTurnWithoutOrders());
+  await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn; }), { timeout: 60_000 }).toBe(TURN + 1);
+  await dismissInterstitials(page);
+  await state(page, { reportOpen: false, selection: null });
+  const chip = page.getByTestId('desk-payment-alert');
+  await expect(chip).toContainText('Germany paid');
+  await expect(chip).toBeInViewport({ ratio: 1 });
+  await shot(page, `winner-desk-${width}`);
+  await chip.click();
+  await expect(page.getByTestId('peace-payment')).toBeVisible();
+});

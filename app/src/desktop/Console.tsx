@@ -12,9 +12,9 @@ import { useGame } from '../store';
 import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { readyAndPass, requestReady } from '../turnReady';
 import type { PlayerView } from '../types';
+import { openShortPayment } from '../openPayment';
 import { shortPayments } from '../peacePayments';
 import { openTrade, undeliveredTrades, undeliveredWhy } from '../undelivered';
-import { openShortPayment } from '../ui/PeacePayments';
 import { Glyph } from '../ui/glyph';
 import { Kbd } from '../ui/index';
 

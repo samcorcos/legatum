@@ -1,21 +1,12 @@
 import type { CSSProperties } from 'react';
-import { feel } from '../feel';
-import { runningPayments, shortPayments, type ShortPayment } from '../peacePayments';
-import { useGame } from '../store';
+import { openShortPayment } from '../openPayment';
+import { runningPayments, shortPayments } from '../peacePayments';
 import type { PlayerView, TeamId } from '../types';
 import { Icon } from './bits';
-import { openResourceChip } from './ResourceReason';
 import { Tip } from './Tip';
 import { TradeIcon } from './TradeIcon';
 import './tradeAlerts.css';
 import './peacePayments.css';
-
-/** The empire that is paid reads the terms; the one that pays sees its stock of the resource. */
-export function openShortPayment(p: ShortPayment) {
-  if (p.paying) openResourceChip(p.resource);
-  else useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'inbox', diplomacyTeam: p.team ?? null, reportOpen: false, techOpen: false });
-  feel.select();
-}
 
 /** In This Turn: a Peace payment that fell short for the first time (#4506). */
 export function PaymentAlerts({ view }: { view: PlayerView }) {
