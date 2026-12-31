@@ -19,9 +19,9 @@ UNITS = [
     'reislaufer', 'tagmatic-soldier', 'scout', 'warakaq', 'archer', 'barbarian-archer', 'composite-archer', 'crossbowman', 'arquebusier',
     'musketman', 'rifleman', 'infantry', 'trench-infantry',
 ]
-# Contacts found before: (bone of the weapon, clip, part, first row, last row, why it stays). Anything that is not here is new, and the
-# check fails. A contact is a FAULT when a player can see it at 1.25x or 2.4x at normal speed, and it then waits for its fix. The others
-# were judged harmless on pictures at 2.4x from all six sides.
+# Contacts found before: (bone of the weapon, clip, part, the rows, why it stays). Rows are looked at in halves, and '3-5 8' is 3, 3.5, 4,
+# 4.5, 5 and 8. Any other row or part is new, and the check fails. A contact is a FAULT when a player can see it at 1.25x or 2.4x at normal
+# speed, and it then waits for its fix. The others were judged harmless on pictures at 2.4x from all six sides.
 FAULT = 'a fault that shows, to be fixed'
 BUTT = 'the butt of the stock is held into the shoulder or the armpit, as it should be'
 HAIR = 'lasts a few hundredths of a second and does not show'
@@ -29,82 +29,82 @@ LIES = 'the bow lies on him where he fell, and only its edge dips in'
 STANDS = 'the foot of it stands on the ground'
 KNOWN = {
     'foot': [
-        (19, 'march', 'base', 0, 19, FAULT),
+        (19, 'march', 'base', '0-4 6.5-7.5 16-17.5 18.5-19', FAULT),
     ],
     'reislaufer': [
-        (19, 'march', 'base', 0, 29.5, FAULT),
+        (19, 'march', 'base', '0-5 19.5-22 23.5-29.5', FAULT),
     ],
     'scout': [
-        (20, 'hit', 'base', 8, 13, STANDS),
-        (20, 'strike', 'cloak', 17, 40.5, FAULT),
-        (20, 'strike', 'forearm r', 14, 44, 'beside the grip'),
-        (20, 'strike', 'pack', 16.5, 46.5, FAULT),
-        (20, 'strike', 'spine_01', 33.5, 35.5, FAULT),
-        (20, 'strike', 'spine_03', 19.5, 35.5, FAULT),
-        (20, 'strike', 'upper arm r', 15, 26, 'under the hat and the cloak'),
+        (20, 'hit', 'base', '8-13', STANDS),
+        (20, 'strike', 'cloak', '17-18.5 21.5-40.5', FAULT),
+        (20, 'strike', 'forearm r', '14-16.5 43-44', 'beside the grip'),
+        (20, 'strike', 'pack', '16.5-17.5 19-19.5 31 32-46.5', FAULT),
+        (20, 'strike', 'spine_01', '33.5-35.5', FAULT),
+        (20, 'strike', 'spine_03', '19.5-22 30.5-35.5', FAULT),
+        (20, 'strike', 'upper arm r', '15-17.5 21.5 22.5-26', 'under the hat and the cloak'),
     ],
     'warakaq': [
-        (19, 'fall', 'base', 26.5, 39.5, 'a thin cord in the grass'),
-        (19, 'fall', 'forearm r', 25, 25.5, HAIR),
-        (19, 'fall', 'upper arm r', 25, 25.5, HAIR),
-        (19, 'strike', 'pelvis', 48, 55, 'the cords hang against his kilt, behind the bag'),
-        (21, 'fall', 'base', 27, 39.5, 'a thin cord in the grass'),
-        (21, 'fall', 'forearm r', 25.5, 25.5, HAIR),
-        (21, 'fall', 'upper arm r', 25.5, 25.5, HAIR),
+        (19, 'fall', 'base', '26.5-39.5', 'a thin cord in the grass'),
+        (19, 'fall', 'forearm r', '25-25.5', HAIR),
+        (19, 'fall', 'upper arm r', '25-25.5', HAIR),
+        (19, 'strike', 'pelvis', '48-55', 'the cords hang against his kilt, behind the bag'),
+        (21, 'fall', 'base', '27-39.5', 'a thin cord in the grass'),
+        (21, 'fall', 'forearm r', '25.5', HAIR),
+        (21, 'fall', 'upper arm r', '25.5', HAIR),
     ],
     'archer': [
-        (19, 'fall', 'forearm l', 27.5, 39.5, LIES),
-        (20, 'fall', 'upper arm l', 26.5, 39.5, LIES),
+        (19, 'fall', 'forearm l', '27.5-39.5', LIES),
+        (20, 'fall', 'upper arm l', '26.5-39.5', LIES),
     ],
     'barbarian-archer': [
-        (19, 'fall', 'forearm l', 28, 39.5, LIES),
-        (19, 'fall', 'pelvis', 31, 31, LIES),
-        (19, 'march', 'forearm l', 15, 32, 'the bow is carried along the forearm, and only its edge dips in'),
-        (21, 'fall', 'shin l', 26, 27.5, HAIR),
+        (19, 'fall', 'forearm l', '28-33 35-39.5', LIES),
+        (19, 'fall', 'pelvis', '31', LIES),
+        (19, 'march', 'forearm l', '15-32', 'the bow is carried along the forearm, and only its edge dips in'),
+        (21, 'fall', 'shin l', '26-27.5', HAIR),
     ],
     'composite-archer': [
-        (19, 'fall', 'upper arm l', 33.5, 39.5, LIES),
-        (20, 'fall', 'spine_02', 32, 39.5, LIES),
-        (20, 'fall', 'spine_03', 27, 35.5, LIES),
-        (20, 'fall', 'upper arm l', 27, 39.5, LIES),
-        (21, 'fall', 'shin l', 25, 27.5, HAIR),
+        (19, 'fall', 'upper arm l', '33.5-39.5', LIES),
+        (20, 'fall', 'spine_02', '32-39.5', LIES),
+        (20, 'fall', 'spine_03', '27-29 32.5-33.5 34.5-35.5', LIES),
+        (20, 'fall', 'upper arm l', '27-39.5', LIES),
+        (21, 'fall', 'shin l', '25-27.5', HAIR),
     ],
     'crossbowman': [
-        (19, 'strike', 'cloak', 11.5, 11.5, HAIR),
-        (19, 'strike', 'foot r', 32.5, 47.5, 'he draws the bow with his foot in the stirrup'),
+        (19, 'strike', 'cloak', '11.5', HAIR),
+        (19, 'strike', 'foot r', '32.5-47.5', 'he draws the bow with his foot in the stirrup'),
     ],
     'arquebusier': [
-        (19, 'fall', 'forearm r', 1.5, 2.5, HAIR),
-        (19, 'strike', 'spine_01', 16.5, 45.5, BUTT),
-        (19, 'strike', 'spine_02', 16.5, 45.5, BUTT),
-        (19, 'strike', 'spine_03', 17, 43.5, BUTT),
-        (19, 'strike', 'upper arm r', 17.5, 43.5, BUTT),
+        (19, 'fall', 'forearm r', '1.5 2.5', HAIR),
+        (19, 'strike', 'spine_01', '16.5 45.5', BUTT),
+        (19, 'strike', 'spine_02', '16.5-17 43.5-45.5', BUTT),
+        (19, 'strike', 'spine_03', '17-43.5', BUTT),
+        (19, 'strike', 'upper arm r', '17.5-43.5', BUTT),
     ],
     'musketman': [
-        (19, 'strike', 'forearm r', 46, 47, HAIR),
-        (19, 'strike', 'spine_02', 14, 14, BUTT),
-        (19, 'strike', 'spine_03', 14, 36.5, BUTT),
-        (19, 'strike', 'upper arm r', 15, 36, BUTT),
-        (21, 'strike', 'base', 16, 36.5, STANDS),
+        (19, 'strike', 'forearm r', '46-47', HAIR),
+        (19, 'strike', 'spine_02', '14', BUTT),
+        (19, 'strike', 'spine_03', '14-14.5 35.5-36.5', BUTT),
+        (19, 'strike', 'upper arm r', '15-16.5 25-27 33.5-36', BUTT),
+        (21, 'strike', 'base', '16-36.5', STANDS),
     ],
     'rifleman': [
-        (19, 'strike', 'spine_02', 12.5, 33.5, BUTT),
-        (19, 'strike', 'spine_03', 13, 33, BUTT),
-        (19, 'strike', 'upper arm r', 13.5, 32.5, BUTT),
+        (19, 'strike', 'spine_02', '12.5 33.5', BUTT),
+        (19, 'strike', 'spine_03', '13-33', BUTT),
+        (19, 'strike', 'upper arm r', '13.5-14 32.5', BUTT),
     ],
     'infantry': [
-        (19, 'fall', 'base', 14, 14, HAIR),
+        (19, 'fall', 'base', '14', HAIR),
     ],
     'trench-infantry': [
-        (19, 'fall', 'base', 0, 4.5, STANDS),
-        (19, 'idle', 'base', 0, 23.5, STANDS),
-        (19, 'strike', 'base', 0, 73.5, STANDS),
-        (19, 'strike', 'forearm l', 13, 47, 'the left arm lies along the stock'),
-        (19, 'strike', 'pelvis', 13, 52, BUTT),
-        (19, 'strike', 'spine_01', 16.5, 18.5, BUTT),
-        (19, 'strike', 'spine_02', 16.5, 40.5, BUTT),
-        (19, 'strike', 'spine_03', 16.5, 40.5, BUTT),
-        (19, 'strike', 'thigh r', 7.5, 10, 'the stock passes his coat on the way up'),
+        (19, 'fall', 'base', '0-4.5', STANDS),
+        (19, 'idle', 'base', '0-23.5', STANDS),
+        (19, 'strike', 'base', '0-1 66.5-73.5', STANDS),
+        (19, 'strike', 'forearm l', '13-47', 'the left arm lies along the stock'),
+        (19, 'strike', 'pelvis', '13-14.5 50.5-52', BUTT),
+        (19, 'strike', 'spine_01', '16.5-18.5', BUTT),
+        (19, 'strike', 'spine_02', '16.5-21 38.5-40.5', BUTT),
+        (19, 'strike', 'spine_03', '16.5-40.5', BUTT),
+        (19, 'strike', 'thigh r', '7.5-10', 'the stock passes his coat on the way up'),
     ],
 }
 PARTS = ['base', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck', 'head', 'upper arm l', 'forearm l', 'hand l', 'thigh l', 'shin l', 'foot l',
@@ -192,15 +192,21 @@ def look(folder, *, weapon=WEAPON, own=(), clips=None):
     return found
 
 
+def rows_of(told):
+    """The rows a contact in KNOWN names, as a set."""
+    runs = [[float(end) for end in run.split('-')] for run in told.split()]
+    return {row / 2 for run in runs for row in range(round(2 * run[0]), round(2 * run[-1]) + 1)}
+
+
 def check(folder):
     """What the weapon goes through, as {(bone, clip, part): rows}: first the contacts KNOWN tells of, then the new ones."""
     name = folder.name.removeprefix('unit-')
     bones, own = WEAPONS.get(name, ((WEAPON,), ()))
+    listed = {k[:3]: rows_of(k[3]) for k in KNOWN.get(name, [])}
     known, new = {}, {}
     for bone in bones:
         for clip, row, part, _ in look(folder, weapon=bone, own=own):
-            told = any(k[:3] == (bone, clip, part) and k[3] <= row <= k[4] for k in KNOWN.get(name, []))
-            (known if told else new).setdefault((bone, clip, part), set()).add(row)
+            (known if row in listed.get((bone, clip, part), ()) else new).setdefault((bone, clip, part), set()).add(row)
     return known, new
 
 
@@ -216,13 +222,14 @@ def main():
             print(f'{name}: ' + ('NEW CONTACTS' if new else 'only known contacts' if known else 'the weapon is clear of him in every pose'))
             for found, word in ((new, 'NEW'), (known, 'known')):
                 for (bone, clip, part), rows in sorted(found.items()):
-                    why = next((k[5] for k in KNOWN.get(name, []) if k[:3] == (bone, clip, part)), '') if found is known else ''
+                    why = next((k[4] for k in KNOWN.get(name, []) if k[:3] == (bone, clip, part)), '') if found is known else ''
                     print(f'  {word}: {clip}, {part}, bone {bone}: rows {min(rows)} to {max(rows)}, {len(rows)} poses. {why}'.rstrip())
                     if a.list:
                         print('   ', sorted(rows))
             for k in KNOWN.get(name, []):
-                if k[:3] not in known:
-                    print(f'  gone, take it off the list: {k[1]}, {k[2]}, bone {k[0]}')
+                gone = rows_of(k[3]) - known.get(k[:3], set())
+                if gone:
+                    print(f'  gone, take it off the list: {k[1]}, {k[2]}, bone {k[0]}, rows {sorted(gone)}')
             bad += len(new)
     if bad:
         raise SystemExit('a weapon goes through something it did not go through before')

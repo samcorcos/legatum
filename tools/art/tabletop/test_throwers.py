@@ -119,14 +119,17 @@ class Rests(unittest.TestCase):
                 self.assertLess(turn.max(), 22)  # It was 35.
 
     def test_only_a_contact_on_the_list_passes(self):
-        folder, listed = PACKS / 'unit-infantry', shafts.KNOWN['infantry']
-        self.assertEqual([len(found) for found in shafts.check(folder)], [1, 0])
-        with mock.patch.dict(shafts.KNOWN, infantry=[]):
-            self.assertEqual([len(found) for found in shafts.check(folder)], [0, 1])
-        bone, clip, part, first, last, why = listed[0]
-        with mock.patch.dict(shafts.KNOWN, infantry=[(bone, clip, part, first + 1, last + 1, why)]):
-            # The same place at another time is new.
-            self.assertEqual([len(found) for found in shafts.check(folder)], [0, 1])
+        self.assertEqual(shafts.rows_of('3-4.5 8'), {3, 3.5, 4, 4.5, 8})
+        folder, found = PACKS / 'unit-infantry', [('fall', row, 'base', 0.) for row in (10, 14, 20)]
+
+        def rows(told):
+            listed = [(19, 'fall', 'base', told, '')] if told else []
+            with mock.patch.dict(shafts.KNOWN, infantry=listed), mock.patch.object(shafts, 'look', return_value=found):
+                return [sorted(r for rows in kind.values() for r in rows) for kind in shafts.check(folder)]
+
+        self.assertEqual(rows('9-20'), [[10, 14, 20], []])
+        self.assertEqual(rows('10 20'), [[10, 20], [14]])  # A contact in a gap between listed rows is new.
+        self.assertEqual(rows(''), [[], [10, 14, 20]])
 
     def test_no_weapon_goes_through_a_man(self):
         shafted = [PACKS / f'unit-{name}' for name in BLOWS if name != 'warakaq']  # A sling is no shaft.
