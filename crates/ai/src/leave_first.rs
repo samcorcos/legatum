@@ -9,7 +9,7 @@ use crate::plan::PlanKind;
 use legatum_core::diplomacy::DiplomaticAction;
 use legatum_core::rules::movement::quickest_way;
 use legatum_core::rules::units::order_unit;
-use legatum_core::view::{PlayerView, UnitView};
+use legatum_core::view::{PlayerPublic, PlayerView, UnitView};
 use legatum_core::{Hex, Order, TeamId, UnitId};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -90,6 +90,23 @@ fn enemies(view: &PlayerView, action: &DiplomaticAction) -> BTreeSet<TeamId> {
         .collect()
 }
 
+/// Whether `player` may be allied with an empire we haven't met, as far as we can tell. An ally of
+/// ours can't: a War on its side is refused. At Peace, the forecast of a War on it says if an
+/// unknown empire would defend it, and an Alliance binds both ways.
+fn may_defend_unmet(view: &PlayerView, player: &PlayerPublic) -> bool {
+    let team = player.team;
+    if team == view.team || view.teams_at_war(view.team, team) || view.allied(view.me, player.id) {
+        return false;
+    }
+    let war = (view.diplomacy.actions.iter())
+        .find(|a| matches!(a.order, Order::DeclareWar { against, .. } if against == team));
+    view.unmet_team(team)
+        || war.is_none_or(|a| {
+            let mut joins = a.new_wars.iter().filter(|w| w.enemy == view.team);
+            joins.any(|w| view.unmet_team(w.team))
+        })
+}
+
 /// Take back every declaration in `orders` that our units inside hold up, and send those units
 /// out instead. `view` is the real one, not `as_if_outside`.
 pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &mut Vec<Order>) {
@@ -165,19 +182,18 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         !(enemy_teams.iter().any(|t| theirs(*t)) || moves && staging.is_some_and(theirs) && army())
     });
 
-    // We can't see who else defends an empire we haven't met, so the way out ends on our own or
-    // open land if any can be reached, or two defenders would pass a unit back and forth.
+    // We can't see who else defends an empire we haven't met, and two defenders would pass a unit
+    // back and forth. So the way out avoids whoever might, if it can.
     let mut foreign = enemy_teams.clone();
     if enemy_teams.iter().any(|t| view.unmet_team(*t)) {
-        foreign.extend(
-            view.players
-                .iter()
-                .map(|p| p.team)
-                .filter(|t| *t != view.team),
-        );
+        let who = view.players.iter().filter(|p| may_defend_unmet(view, p));
+        foreign.extend(who.map(|p| p.team));
     }
     let exit = |u: &UnitView, taken: &BTreeSet<Hex>| {
-        way_out(view, u, &foreign, taken).or_else(|| way_out(view, u, &enemy_teams, taken))
+        way_out(view, u, &foreign, taken).or_else(|| {
+            let wider = foreign != enemy_teams;
+            wider.then(|| way_out(view, u, &enemy_teams, taken))?
+        })
     };
     let ours = |u: &&UnitView| u.owner == view.me;
     // Each unit with its way out if no other unit took a tile.
@@ -540,15 +556,21 @@ mod tests {
     /// `open_land` with a rival ally: empire 2 owns every tile within three of `(9, 5)` and
     /// defends empire 1; empire 3 is our ally. Our Spearman stands beside 2's city.
     fn defended() -> (GameState, UnitId) {
+        defended_among(4)
+    }
+
+    /// `defended` with `empires` empires, each after the fourth far away and allied with nobody.
+    fn defended_among(empires: usize) -> (GameState, UnitId) {
         let mut setup = GameSetup::all_ai(5);
         setup.width = 30;
         setup.height = 14;
-        setup.players.truncate(4);
+        setup.players.truncate(empires);
         for (i, p) in setup.players.iter_mut().enumerate() {
             p.team = TeamId(i as u8);
         }
         let mut s = blank_game(&setup, Map::new(30, 14, Terrain::Grassland));
-        for (p, at) in [(0, h(2, 5)), (1, h(20, 5)), (2, h(9, 5)), (3, h(26, 10))] {
+        let capitals = [h(2, 5), h(20, 5), h(9, 5), h(26, 10), h(26, 2)];
+        for (p, at) in (0u8..).zip(capitals).take(empires) {
             let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, at);
             legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
         }
@@ -618,15 +640,25 @@ mod tests {
     }
 
     /// Two empires defend one we haven't met, and let us pass. Our unit must not step from the
-    /// land of one into the other's and back. Another empire's land is a way out only when no
-    /// open land can be reached.
+    /// land of one into the other's and back. The way out ends on open land, or on that of an
+    /// ally or of an empire no unknown one would defend, before that of another defender.
     #[test]
     fn a_unit_leaves_the_land_of_both_defenders_of_an_unmet_empire() {
-        for open in [true, false] {
-            let (mut s, unit) = defended();
+        use legatum_core::diplomacy::RelationState::{Alliance, Peace};
+        // Empire 4 owns the last tile, or nobody does, or there is no such tile.
+        for (open, fourth) in [
+            (true, None),
+            (true, Some(Alliance)),
+            (true, Some(Peace)),
+            (false, None),
+        ] {
+            let (mut s, unit) = defended_among(5);
             let road = [h(8, 5), h(7, 5), h(6, 5), h(5, 5)];
             wall_in(&mut s, &road[..if open { 4 } else { 2 }]);
-            for (at, owner) in road.into_iter().zip([Some(2), Some(3), Some(3), None]) {
+            for (at, owner) in road
+                .into_iter()
+                .zip([Some(2), Some(3), Some(3), fourth.map(|_| 4)])
+            {
                 s.map.get_mut(at).unwrap().owner = owner.map(PlayerId);
             }
             // The coalition's target.
@@ -634,17 +666,19 @@ mod tests {
             legatum_core::missions::fixture::score(&mut s, RIVAL, 4);
             let d = s.diplomacy.as_mut().unwrap();
             d.contacts = Some(Default::default());
-            d.meet_all(&[TeamId(0), TeamId(2), TeamId(3)]);
+            d.meet_all(&[TeamId(0), TeamId(2), TeamId(3), TeamId(4)]);
             d.meet_all(&[TeamId(1), TeamId(2), TeamId(3)]);
             d.open_borders
-                .extend([(TeamId(0), TeamId(3)), (TeamId(3), TeamId(0))]);
+                .extend([(TeamId(0), TeamId(3)), (TeamId(0), TeamId(4))]);
             for r in &mut d.relations {
-                use legatum_core::diplomacy::RelationState::{Alliance, Peace};
                 if r.between(TeamId(0), TeamId(3)) {
                     r.state = Peace;
                 }
                 if r.between(TeamId(1), TeamId(3)) {
                     r.state = Alliance;
+                }
+                if r.between(TeamId(0), TeamId(4)) {
+                    r.state = fourth.unwrap_or(Peace);
                 }
             }
             let fewest = engine_turns_out(&s, unit, &[1, 2, 3]);
@@ -664,6 +698,32 @@ mod tests {
                 assert_eq!(at, h(7, 5));
             }
         }
+    }
+
+    /// A step onto our ally's land is out in time, though open land is too far.
+    #[test]
+    fn an_allys_land_is_a_way_out_in_time_for_a_war_on_an_unmet_empire() {
+        let (mut s, unit) = defended();
+        s.players[0].faction = legatum_core::Faction::India;
+        let road = [h(8, 5), h(7, 5), h(6, 5), h(5, 5)];
+        wall_in(&mut s, &road);
+        for (at, owner) in road.into_iter().zip([Some(2), Some(3), Some(3), None]) {
+            s.map.get_mut(at).unwrap().owner = owner.map(PlayerId);
+        }
+        s.map.get_mut(h(6, 5)).unwrap().terrain = Terrain::Hills;
+        s.setup.rule_experiments.vp_target = Some(5);
+        legatum_core::missions::fixture::score(&mut s, RIVAL, 4);
+        let d = s.diplomacy.as_mut().unwrap();
+        d.contacts = Some(Default::default());
+        d.meet_all(&[TeamId(0), TeamId(2), TeamId(3)]);
+        let mut view = legatum_core::ai_view(&s, ME);
+        assert!(view.unmet_team(TeamId(1)));
+        about_to_win(&mut view, 3);
+        let mut orders = vec![declare()];
+        leave_first(&view, None, &mut orders);
+        s = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
+        assert_eq!(s.units.get(&unit).map(|u| u.pos), Some(h(7, 5)));
+        assert!(validate_orders(&s, ME, &[declare()]).is_empty());
     }
 
     /// The empire about to win may be one we haven't met, and its ally's land one we have.
