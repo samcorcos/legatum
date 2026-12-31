@@ -127,7 +127,7 @@ export function PaymentRows({ view, d, theirs, They, fixed: locked, sync, onInva
   const goldChanged = !!theirs && (theirGold !== p.gold || (p.gold > 0 && theirEach !== p.goldEach));
   const goodsChanged = !!theirs && (theirs.resource?.resource !== (p.resource ?? undefined) || (theirs.resource?.amount ?? 0) !== p.amount || !!theirs.at_once !== (p.atOnce && !!p.resource));
   const most = goldCap(l, p.goldEach), goldUp = p.goldEach ? `up to ${most} a turn` : `up to ${thousands(most)}`;
-  const youHave = p.goldEach ? `You can spare ${most} a turn` : `You have ${thousands(l.gold)}`;
+  const youHave = p.goldEach ? `You have ${most} a turn free` : `You have ${thousands(l.gold)}`;
   const goldNote = l.noGold ? `${l.noGold === 'you' ? 'You use' : `${They} ${/^The /.test(They) ? 'use' : 'uses'}`} no Gold`
     : locked ? `${p.goldEach ? `a turn for ${PAYMENT_TURNS} turns` : 'at once'}${pays && !p.goldEach ? `. ${youHave}` : ''}` : none ? 'at once or each turn' : pays ? `${goldChanged ? `${They} asked for ${thousands(theirGold)}${theirEach ? ' a turn' : ''}. ` : ''}${youHave}`
       : p.goldLock && !p.gold ? 'You won’t ask for Gold' : goldUp;
@@ -142,7 +142,7 @@ export function PaymentRows({ view, d, theirs, They, fixed: locked, sync, onInva
   };
   const goldForm = (each: boolean, text: string) => {
     const empty = !off && !goldCap(l, each);
-    return <button type="button" aria-pressed={p.goldEach === each} disabled={off || (empty && p.goldEach !== each)} title={empty ? (each ? 'You have no Gold a turn to spare' : `${pays ? 'You have' : 'They have'} no Gold`) : undefined} data-testid={each ? 'gold-turn' : 'gold-once'}
+    return <button type="button" aria-pressed={p.goldEach === each} disabled={off || (empty && p.goldEach !== each)} title={empty ? (each ? 'You have no Gold a turn free' : `${pays ? 'You have' : 'They have'} no Gold`) : undefined} data-testid={each ? 'gold-turn' : 'gold-once'}
       onClick={() => { if (p.goldEach !== each) d.pay(chooseGold(p, l, each)); }}>{text}</button>;
   };
   const pick = (r: Resource) => {
