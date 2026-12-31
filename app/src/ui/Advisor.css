@@ -96,8 +96,8 @@
 /* It is drawn once, in its place: until the map has come to rest it only takes measure. */
 .advisor-card.settling { visibility: hidden; animation: none !important; }
 :is(.advisor-ring, .advisor-tail):has(~ .settling) { visibility: hidden; animation: none !important; }
-/* A battle forecast is what the player is reading, so his bubble and its ring make way for it. */
-.game:has(.forecast) :is(.advisor-card.beside, .advisor-tail, .advisor-ring:has(~ .beside)) { visibility: hidden; }
+/* A battle forecast is what the player is reading, so his words and their ring make way for it. */
+.game:has(.forecast) :is(.advisor-card:not(.in-dialog, .in-placement), .advisor-tail, .advisor-ring:has(~ .advisor-card:not(.in-dialog, .in-placement))) { visibility: hidden; }
 
 @media (prefers-reduced-motion: no-preference) {
   .advisor-figure:not(.still) { transition: left 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.55s cubic-bezier(0.2, 0.8, 0.2, 1); }

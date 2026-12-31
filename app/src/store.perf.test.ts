@@ -372,7 +372,7 @@ it('loads the landed turn into the engine once the map is at rest, not while it 
   nextClient = client;
   await useGame.getState().startGame(coopVsAiSetup('7', [{ name: 'Player 1', faction: 'India' }]));
   let x = 0, panning = true;
-  const unregister = registerMapCamera({ viewport: () => ({ x: panning ? ++x : x, y: 0, zoom: 1, w: 100, h: 100 }), center: () => {} });
+  const unregister = registerMapCamera({ viewport: () => ({ x: panning ? ++x : x, y: 0, zoom: 1, w: 100, h: 100 }), center: () => {}, wholeMap: () => {} });
   await useGame.getState().toggleReady();
   client.deliverWorkerResponse();
   await vi.waitFor(() => expect(useGame.getState().views?.[0].turn).toBe(2));

@@ -524,6 +524,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
           <div><dt>Cities</dt><dd>Every city of yours with its population, Food, Production, Gold, Science, defence and what it is building. Tap a column heading to sort them; tap a city to go to it. Check cities to automate them together.</dd></div>
           <div><dt>Next decision and End turn</dt><dd>Next decision steps through what is left this turn: units and aircraft, then idle cities, then research, nearest first. End turn finishes the turn, or shows what is still waiting.</dd></div>
         </>}
+        {touch && <div><dt>Whole map button (under the minimap)</dt><dd>Show all the land you have explored on one screen. Tap Go back to return to where you were.</dd></div>}
         {touch && <div><dt>AI vs AI observer</dt><dd>In setup, switch Seat 1 from You to AI to watch an AI-only match. The playback bar steps back, plays or pauses and steps forward. Switch between God view and any empire’s view from the bar. The advisor stays off because spectators give no orders.</dd></div>}
         {/* Keys and the mouse: nothing here applies to a touch screen. */}
         {!touch && <>
@@ -551,6 +552,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div><dt>Return</dt><dd>First closes whatever covers the map (Turn report, Diplomacy, Research, How to Play). Then cycles pending decisions: units and aircraft, then idle cities, then research. In each group it goes to the nearest one next. When none remain, end the turn or Ready. Choosing Build advances to the next decision, with mouse, touch or keyboard. To reopen the city, use the Cities overview (<kbd>C</kbd>). Shift+click (on a touch screen, + Queue) keeps the panel open. Escape from a focused control returns to the map.</dd></div>
         <div><dt>Shift+Return</dt><dd>End turn or Ready. If decisions remain, review the list and confirm once or go to the first decision. The End Turn button and Ready anyway use the same review.</dd></div>
         <div><dt>Backspace / Delete</dt><dd>Cancel the selected unit’s pending order.</dd></div>
+        <div><dt>M</dt><dd>Show all the land you have explored on one screen. Press M again to go back to where you were. The Whole map button under the minimap does the same.</dd></div>
         <div><dt>N</dt><dd>Pins: mark tiles for your next cities. Click a green tile to pin it, or a pin to remove it. Press N or Escape when you are done.</dd></div>
         <div><dt>P</dt><dd>Ping: mark a tile for your teammate. Press P, then click the tile. Escape cancels. Works only when you have a human teammate.</dd></div>
         <div><dt>Shift+P</dt><dd>Pillage the enemy improvement under the selected military unit.</dd></div>
@@ -571,7 +573,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       {map3d && <><h3>The 3D map</h3>
         <p>The 3D map shows the same game with solid land, towns and units. Fog covers land you have not explored. To play on the 2D map instead, choose 2D beside Map view in Settings; choose 3D to go back.</p>
         <p>Your units carry banners in your empire’s color. Banners are grey for empires you haven’t met. Barbarians have dark banners with a red edge. When a unit is hurt, the bar at the top shows its health. Gold stitches show its level. The cloth on the right shows its order, or a red warning. A padlock on the left means the unit can’t leave.</p>
-        <p>{touch ? 'The' : <>Hold {altKeyName()} and drag to turn or tilt the map. Drag left or right to turn it, down to look from above, or up to look from the side. The</>} buttons under the minimap {touch ? 'turn the map and tilt it' : 'do the same'}. After you turn or tilt the map, {tapLower} Reset view beside them to put it back.</p>
+        <p>{touch ? 'The' : <>Hold {altKeyName()} and drag to turn or tilt the map. Drag left or right to turn it, down to look from above, or up to look from the side. The</>} buttons under the minimap {touch ? 'turn the map and tilt it' : 'do the same'}. After you turn or tilt the map, {tapLower} Reset view above them to put it back.</p>
         <p>If the 3D map runs slowly, choose Low under Graphics quality in Settings. High shows more detail. The game remembers your choice.</p>
         <p>If the 3D map stops or can’t start, the map goes back to 2D and says so. You can try again in Settings.</p></>}
       <h3>Help when you need it</h3>

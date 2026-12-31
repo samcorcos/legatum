@@ -2,8 +2,10 @@ import { isNoGoldPlayer, itemName } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle, isTeamAlive } from '../empires';
 import type { DismissibleOverlay } from '../gameplayKeys';
+import { toggleWholeMap } from '../map/camera';
 import { LENSES, LENS_NAMES } from '../map/lenses';
 import { OVERLAYS, OVERLAY_NAMES, toggleOverlay } from '../map/overlays';
+import { useWholeMap } from '../map/wholeMap';
 import { hiddenEmpire } from '../offerStatus';
 import { accountsEnabled } from '../platform/accounts';
 import type { State } from '../store';
@@ -148,6 +150,9 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     row('Settings', 'Menu', 'options audio music effects volume graphics preferences', () => menu('settings')),
     row('Menu', 'Settings and files', 'game file', () => menu('menu')),
     row('Map', 'Return to map', 'world', () => s.select(null)));
+  if (!s.observer.active) rows.push(useWholeMap.getState().on
+    ? row('Go back on the map', 'Map', 'whole map return close', toggleWholeMap)
+    : row('Whole map', 'Map', 'see all explored overview world fit', toggleWholeMap));
   if (accountsEnabled()) rows.push(row('Account', 'Menu', 'sign in', () => menu('account')));
   if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Menu', 'autosaves undo turn go back rewind retry replay', () => menu('earlier')));
   if (!s.ready[s.seat] && pendingDecisions(view, orders, errors, s).length)
