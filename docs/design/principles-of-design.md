@@ -39,6 +39,10 @@ These are the enduring principles behind how Legatum looks and how it presents i
    - *Teaches:* learn the basic rule while playing, and look up the details when you need them.
    - *Settles:* move exceptions and edge cases to the Guide. If a rule cannot be stated in one plain sentence, simplify the rule. Lore may be colourful, but rules text may not.
 
+8. **The 3D map is a real place, not a board game.**
+   Things keep their size, move under their own power, face what they are fighting, and never appear, vanish or change shape without a visible cause.
+   - *Settles:* there are two scales on purpose, one for the cities on the map and one for units, because that makes the game easier to understand. Do not resize one to match the other.
+
 ## The screen test
 
 *Can a player look at this screen and say what is happening and what they can do next?*
