@@ -1,6 +1,9 @@
 """How the mounted units of the 3D map stand at rest, and how they get from there into their blow and back.
 
     python3 tools/art/tabletop/rests/riders.py [UNIT ...]
+    python3 tools/art/tabletop/rests/riders.py --verify     make all six again from Git and compare them with the packs
+
+It is the last step for the Cavalry, Cuirassier, Keshig, Horseman, Knight and Cataphract, after the script that builds each.
 
 It changes a pack as it finds it, whoever wrote its clips: row 0 becomes the resting pose, and the march, the strike and the falls start
 from there. A pack that has been here before (its row 0 is no longer the shape as stored) stays as it is. The standing clip is made again with it (`idle.py`).
@@ -8,7 +11,7 @@ From `HELD[0]` to `HELD[1]` of the strike, where the blow lands, every row stays
 
 Units and axes are those of `units/riding.py`: x to the rider's left, y ahead, z up."""
 from pathlib import Path
-import hashlib, json, sys
+import hashlib, json, subprocess, sys, tempfile
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
@@ -20,6 +23,7 @@ import riding as R  # noqa: E402
 PACKS = HERE.parents[3] / 'assets/tabletop'
 GRIPS = {'cavalry': (-9.9, -7.9, 40.2), 'cuirassier': (-12.5, -4.4, 38.4), 'horseman': (-9.7, .7, 36.4)}  # Where the fist holds the weapon, in the shape as stored.
 HELD = .28, .45
+BUILT = 'be8a55bcc92f327f77628f65c573ec951a64a2cd'  # The packs as their builders left them. A pack that is built anew needs its new commit here.
 STONE = 2.79  # The top of the stone, with the hair's breadth that the hooves keep from it.
 SIDES = {'fl': 3.8, 'fr': -3.54, 'hl': 3.95, 'hr': -4.3}  # How far out a leg's joints are. Its hinges leave that open.
 
@@ -279,7 +283,7 @@ def cavalry(pack):
         swing, out, roll = key([(0, sabre), (.08, (-22, 12, 4)), (.14, (-46, 14, 8)), (.18, (-48, 23, 0)), (.28, (80, 8, 17)), (.35, (109, 0, 17)), (.47, (128, 0, 4)),
                                 (.56, (128, 0, 4)), (.72, (70, 16, 4)), (.92, sabre), (1, sabre)], s)
         sweep = key([(0, 0), (.18, 0), (.28, 16), (.35, 22), (.41, 22), (.5, 39), (.60, 53), (.72, 40), (.88, 0), (1, 0)], s)
-        grip = key([(0, low), (.07, (-9.4, -.5, 36.5)), (.13, (-6.4, -3.6, 46.2)), (.165, (-6.6, -2.6, 45.8)), (.28, (-10.1, 7.7, 31.5)), (.35, (-10.5, 10.4, 29.5)), (.41, (-10.5, 10.1, 29)),
+        grip = key([(0, low), (.08, (-10, -1, 38)), (.14, (-6.4, -3.6, 46.2)), (.165, (-6.6, -2.6, 45.8)), (.28, (-10.1, 7.7, 31.5)), (.35, (-10.5, 10.4, 29.5)), (.41, (-10.5, 10.1, 29)),
                     (.49, (-11, 5, 27.9)), (.55, (-11.6, 2.8, 28.5)), (.72, (-11.6, 3, 32)), (.92, low), (1, low)], s)
         hips = key([(0, (0, 0, 0)), (.2, (0, -.4, 1.5)), (.35, (-.4, 1.5, 1.5)), (.46, (-.5, 1.3, .3)), (.7, (0, .2, 0)), (1, (0, 0, 0))], s)
         chest = key([(0, (0, 0, 0)), (.14, (11, 2, 26)), (.18, (6, 0, 17)), (.33, (-34, -13, -28)), (.46, (-26, -14, -15)), (.57, (-20, -12, -9)), (.8, (-2, -2, 6)), (1, (0, 0, 0))], s)
@@ -302,7 +306,7 @@ def cavalry(pack):
     pack.rows[0] = rest
 
 
-CARRY = (-8.4, 1.4, 27.2), (-20, 5, 0), (-4, -4, 0)  # Where the grip is, how the blade points (`riders_late.blade`), and where his elbow is.
+CARRY = (-8.4, 1.4, 27.2), (-17, 5, 0), (-4, -4, 0)  # Where the grip is, how the blade points (`riders_late.blade`), and where his elbow is.
 # --- The Cuirassier ----------------------------------------------------------------------
 
 
@@ -407,11 +411,11 @@ def bows():
     return module
 
 
-LOWERED = dict(yaw=32, lean=0, lift=-62, spread=-15, cant=24, look=-52, arrow=1., hold=1., let=0.)
+LOWERED = dict(yaw=32, lean=0, lift=-59, spread=-15, cant=24, look=-52, arrow=1., hold=1., let=0.)
 FOLD, ELBOW_L = 44, np.array([7.28, 4.56, 37.13])  # The bend of his left elbow, and where it is.
 DROP, ASIDE = 62, 30  # How far the arrow hangs down from the aim, and how far out from the bow, past his hand and his thigh.
 ELBOW = -5, -3, -7
-MIDWAY = dict(yaw=0, lift=-34, spread=-6, cant=28)
+MIDWAY = dict(yaw=0, lift=-28, spread=-6, cant=28)
 
 
 # --- The Horseman ----------------------------------------------------------------------
@@ -438,7 +442,7 @@ def horseman(pack):
     pack.rows[0] = rest
 
 
-SPEAR = (-.1, 1.6, -5.2), (-3, -1, 0), (-.8, -1, -.5)  # How far the fist comes down, how the shaft leans, and where his elbow is.
+SPEAR = (-.1, 1.6, -5.2), (-3, 2, 0), (-.8, -1, -.5)  # How far the fist comes down, how the shaft leans, and where his elbow is.
 
 
 def horse_only(pack):
@@ -462,13 +466,41 @@ def made(pack):
     return pack
 
 
-if __name__ == '__main__':
+def rested(unit, root):
+    """A pack with its rest and the standing clip made from it, or None if it had them."""
     import idle
-    for unit in sys.argv[1:] or UNITS:
-        p = Pack(unit)
-        if p.fresh:
-            made(p).write()
-            data, p.list = idle.made(p.folder, unit)
-            (p.folder / 'poses.f32').write_bytes(data.tobytes())
-            (p.folder / 'manifest.json').write_text(json.dumps(p.list, sort_keys=True) + '\n')
-        print(unit, 'has its rest' if p.fresh else 'had its rest')
+    p = Pack(unit, root)
+    if not p.fresh:
+        return None
+    made(p).write()
+    data, p.list = idle.made(p.folder, unit)
+    (p.folder / 'poses.f32').write_bytes(data.tobytes())
+    (p.folder / 'manifest.json').write_text(json.dumps(p.list, sort_keys=True) + '\n')
+    return p
+
+
+def verify():
+    """Processors differ in the last digits, as `idle.py --verify` allows too."""
+    for unit in UNITS:
+        with tempfile.TemporaryDirectory() as root:
+            folder, now = Path(root) / f'unit-{unit}', PACKS / f'unit-{unit}'
+            folder.mkdir()
+            for file in ('manifest.json', 'poses.f32', 'mesh.v', 'mesh.i', 'skin.v'):
+                (folder / file).write_bytes(subprocess.check_output(['git', 'show', f'{BUILT}:assets/tabletop/unit-{unit}/{file}'], cwd=HERE))
+            p = rested(unit, Path(root))
+            assert p, f'{unit}: the pack in {BUILT} has a rest already'
+            told = json.loads((now / 'manifest.json').read_text())
+            a, b = (np.frombuffer((d / 'poses.f32').read_bytes(), '<f4') for d in (folder, now))
+            assert a.shape == b.shape and np.abs(a - b).max() < 1e-4, f'{unit}: poses.f32 is not what this makes'
+            for d in (told, p.list):
+                d['sha256'].pop('poses.f32')
+            assert told == p.list, f'{unit}: manifest.json is not what this makes'
+    print('Every rest is what this makes')
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--verify']:
+        verify()
+    else:
+        for unit in sys.argv[1:] or UNITS:
+            print(unit, 'has its rest' if rested(unit, PACKS) else 'had its rest')
