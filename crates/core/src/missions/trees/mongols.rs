@@ -55,13 +55,13 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Seize the craftsmen",
-                why: "Your riders can take a city but not build one. Bring back the people who can.",
+                why: "Your riders can take a city but not build one. March home with the people who can.",
                 history: "In 1221 the Mongols took Gurganj, in Central Asia, house by house. Juvaini says they sent its craftsmen east, enslaved the children and young women and killed the other men. His figure of 100,000 craftsmen is doubted.",
                 site: &[Capital],
                 deeds: &[Take {
                     aim: Aim::Largest,
                     cities: 1,
-                    terms: Terms::Taken,
+                    terms: Terms::Triumph,
                 }],
                 prize: Prize::Building { building: Forge },
             },

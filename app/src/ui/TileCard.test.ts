@@ -559,3 +559,31 @@ it("counts a rival's own numbers only once you have met it (#4553)", async () =>
   // The level's cut comes off the ordinary unit too.
   for (const f of ['Aztecs', 'Rome'] as const) expect(await strength(f, 'Spearman', 20, false)).toBe(16);
 });
+
+it("leaves out a veteran's name until you have met its empire (#4677)", async () => {
+  const v = view('Rome');
+  const seat = (met: number[]) => ({ ...v, team: 0, diplomacy: { met, relations: [], proposals: [], actions: [], deals: false },
+    players: [v.players[0], { id: 1, team: 1, faction: 'Egypt', name: 'AI 1' }],
+    units: [{ id: 1, owner: 1, kind: 'Spearman', name: 'Falcons of Memphis', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level: 3 }],
+  }) as unknown as PlayerView;
+  expect(await card(seat([1]))).toContain('Falcons of Memphis');
+  const stranger = await card(seat([]));
+  expect(stranger).toContain('Rival Spearman');
+  expect(stranger).not.toContain('Falcons');
+  // The end of the game names everyone, as on the map.
+  const over = await card({ ...seat([]), finished: true });
+  expect(over).toContain('Falcons of Memphis');
+  expect(over).toContain('Egyptian');
+});
+
+it('shows a level 6 unit as level 5 until you have met Sparta, the only people with a sixth level (#4677)', async () => {
+  const v = view('Rome');
+  const seat = (met: number[], level: number) => ({ ...v, team: 0, diplomacy: { met, relations: [], proposals: [], actions: [], deals: false },
+    players: [v.players[0], { id: 1, team: 1, faction: 'Sparta', name: 'AI 1' }],
+    units: [{ id: 1, owner: 1, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level }],
+  }) as unknown as PlayerView;
+  expect(await card(seat([1], 6))).not.toBe(await card(seat([1], 5)));
+  const stranger = await card(seat([], 6));
+  expect(stranger).toContain('Rival Spearman');
+  expect(stranger).toBe(await card(seat([], 5)));
+});

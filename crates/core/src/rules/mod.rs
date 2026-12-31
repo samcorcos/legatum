@@ -457,6 +457,7 @@ pub fn resolve_turn(
             for (p, os) in &orders {
                 cities::apply_city_orders_with_evacuations(
                     &mut s,
+                    state,
                     *p,
                     os,
                     &mut evacuated,
@@ -468,6 +469,7 @@ pub fn resolve_turn(
             for (p, os) in &kept {
                 cities::apply_city_orders_with_evacuations(
                     &mut s,
+                    state,
                     *p,
                     os,
                     &mut evacuated,
@@ -475,7 +477,7 @@ pub fn resolve_turn(
                 );
             }
             for lost in deferred {
-                cities::settle_deferred_tile_buy(&mut s, lost, &mut evacuated, &mut events);
+                cities::settle_deferred_tile_buy(&mut s, state, lost, &mut evacuated, &mut events);
             }
         }
     }

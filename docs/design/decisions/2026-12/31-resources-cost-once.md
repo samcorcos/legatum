@@ -53,6 +53,7 @@ Games last about as long as before (median 265 turns, now 267). The gap between 
 
 - What a Peace takes from stock this turn can't be sold or spent, as before.
 - Sales now leave the stockpile before the turn's deals. So goods an empire receives in a deal or a Peace can be sold from the next turn, not at once.
+- [Missions that ask for a resource](31-missions-that-ask-for-a-payment.md) (#4507) ask for the one you are furthest short of for something you could build now, which can be the 50 for a works. They ask only a rival whose improved deposits you have seen, for up to 4 a turn. A deposit now gives 1, so that takes four, or two of Germany's.
 - A payment each turn is still at most 4 for each city handed back, and at most what the payer's deposits give. Deposits give less now, so payments each turn are usually smaller.
 
 **A consequence.** Once an empire has built what it wants, more Iron, Niter, Coal and Silicon are only worth selling. Oil and the goods keep their use, because units cost them.

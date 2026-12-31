@@ -274,6 +274,23 @@ pub fn visible_events(
                     }
                     return Some(VisibleEvent::Complete(told));
                 }
+                // The empire that is to pay learns who wants what.
+                Event::MissionBegun {
+                    player,
+                    name,
+                    asks: Some((payer, _)),
+                    ..
+                } if !teammates.contains(player) && teammates.contains(payer) => {
+                    let known = known_names.contains(name.as_str());
+                    let mut told = event.clone();
+                    if let Event::MissionBegun { city, name, .. } = &mut told
+                        && !known
+                    {
+                        *city = crate::CityId(0);
+                        name.clear();
+                    }
+                    return Some(VisibleEvent::Complete(told));
+                }
                 // The empire whose city is named learns that, not what was named before.
                 Event::MissionTarget {
                     player,
@@ -423,6 +440,8 @@ pub fn visible_events(
                 Event::OrderSuperseded { decision } => decision.team == before.team,
                 Event::MissionBegun { player, .. }
                 | Event::MissionTarget { player, .. }
+                | Event::MissionCancelled { player, .. }
+                | Event::MissionCutOff { player, .. }
                 | Event::MissionLost { player, vp: 0, .. } => teammates.contains(player),
                 Event::AgeBegan { .. }
                 | Event::MissionCompleted { .. }

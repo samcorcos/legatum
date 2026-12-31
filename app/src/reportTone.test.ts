@@ -224,6 +224,8 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['your mission names a city', ev({ type: 'MissionTarget', player: 0, chapter: 1, route: 1, city: 4, name: 'Kiev', owner: 2, why: 'found' }), 'neutral'],
     ['a rival’s names yours', ev({ type: 'MissionTarget', player: 2, chapter: 1, route: 1, city: 1, name: 'Beacon', owner: 0, why: 'found' }), 'bad'],
   ],
+  MissionCancelled: [['yours', ev({ type: 'MissionCancelled', player: 0, chapter: 1, route: 1, lost: [['Kiev', 'gone']] }), 'bad']],
+  MissionCutOff: [['yours', ev({ type: 'MissionCutOff', player: 0, chapter: 1, route: 1 }), 'bad']],
   MissionLost: [['yours', ev({ type: 'MissionLost', player: 0, chapter: 4, route: 1, name: 'Tver', vp: 2 }), 'bad'], ['a rival’s', ev({ type: 'MissionLost', player: 2, chapter: 4, route: 1, name: 'Kiev', vp: 2 }), 'good']],
   EraEntered: [
     ['yours', ev({ type: 'EraEntered', player: 0, era: 2, first: true }), 'good'],
