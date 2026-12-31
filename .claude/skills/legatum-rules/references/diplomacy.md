@@ -253,7 +253,7 @@ says whether it is on.
   is open is a counter-offer: at the boundary it replaces theirs (`Event::ProposalInvalidated`, reason `diplomacy::COUNTERED`,
   "A counter-offer replaced it", no cooldown) and becomes the one open offer of the pair. It may change the treaty as well as the
   terms. If the counter is illegal when it resolves, their offer stays open.
-  The coalition's Alliance offers (`rivalWin.ts`, `coalition.rs`) leave out an empire whose own offer to you waits. Your own open offer still blocks a second one from
+  The coalition's Alliance offers (`rivalWin.ts`) leave out an empire whose own offer to you waits. Your own open offer still blocks a second one from
   you. An AI answers a counter yes or no like any other offer and never counters back; two humans can keep countering. The AI
   pays Gold for Peace or a Trade. For Open Borders it offers 40 Gold of its own accord, only while a mission of
   its needs a partner and a road joins you (`deals.rs::offer_terms`). Asking it for Gold for Open Borders or an
