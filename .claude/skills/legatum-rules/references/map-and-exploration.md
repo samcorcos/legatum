@@ -76,7 +76,8 @@ banners and cards omit population, HP and production (the Walls ring still shows
 `visibility.rs::contact_pairs` still uses native sight only: public changes under fog never create
 contact. The AI reads this same `PlayerView`, except that for an empire it has not met it is given only the seat, whether it is alive
 and its VP, as the screens show (`view/unmet.rs::hide_unmet`, #4157). The other numbers are the average of the
-empires it knows and `PlayerPublic::unmet` is set. A treaty forecast or coalition member it has not met is replaced by one of the
+empires it knows and `PlayerPublic::unmet` is set. It is assumed to hold its original capital only if
+an empire the seat knows still holds its own. A treaty forecast or coalition member it has not met is replaced by one of the
 living unmet empires, whichever it really is (`Unnamed`); so is a city's founder or former owner and the first empire into an era.
 Owners on the map are stand-in seats too, handed out by what is in sight (`Seats`), so a city is not tied to a VP total.
 Its fogged cities have the strength and Walls bar of an ordinary empire of the guessed era.

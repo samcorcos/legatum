@@ -334,10 +334,22 @@ fn a_new_factory_needs_steel() {
     let factory = ProductionItem::Building {
         building: BuildingKind::Factory,
     };
-    for (steel, starts) in [(KEPT, false), (KEPT + 1, true)] {
+    for (keep, steel, starts) in [
+        (KEPT, KEPT, false),
+        (KEPT, KEPT + 1, true),
+        (100, 50, false),
+        (0, 1, true),
+    ] {
+        s.players[0].reserve.insert(Steel, keep);
         s.players[0].stock = [(Steel, steel)].into();
         let said = stockpile::start_blocker(&s, &s.cities[&a], factory);
         assert_eq!(said.is_none(), starts, "{said:?}");
+        if let Some(reason) = said {
+            assert!(
+                reason.contains(&format!("more than {keep} Steel")),
+                "{reason}"
+            );
+        }
     }
 }
 
@@ -354,7 +366,16 @@ fn a_new_factory_counts_steel_only_from_iron_that_comes_in() {
     assert_eq!(income(&s, P0, Steel), 1);
     assert!(!starts(&s));
     s.cities.get_mut(&a).unwrap().population = 10;
+    let save = Order::SetReserve {
+        kind: Steel,
+        keep: 100,
+    };
+    stock(&mut s, P0, &[(Steel, 50)]);
+    assert_eq!(refused(&s, &[save.clone(), start(a, factory)]), [1]);
+    let (next, _) = play(&s, &[start(a, factory), save.clone()]);
+    assert_eq!(next.cities[&a].producing, Some(factory));
     deposit(&mut s, hex(5, 4), Resource::Iron);
+    assert!(refused(&s, &[save, start(a, factory)]).is_empty());
     for (iron, keep) in [(11, KEPT), (11, 20), (0, KEPT)] {
         stock(&mut s, P0, &[(Iron, iron)]);
         let orders = [Order::SetReserve { kind: Iron, keep }, start(a, factory)];
@@ -404,6 +425,23 @@ fn new_works_need_every_input_in_stock_or_coming_in() {
     assert_eq!(after.cities[&a].producing, Some(item));
 }
 
+#[test]
+fn a_chip_fab_cannot_use_machines_the_player_keeps() {
+    let (mut s, a) = works(&[]);
+    let fab = ProductionItem::Building {
+        building: BuildingKind::ChipFab,
+    };
+    stock(&mut s, P0, &[(Machines, 50), (Silicon, 50), (Oil, 50)]);
+    assert!(stockpile::buy_blocker(&s, &s.cities[&a], fab).is_none());
+    s.player_mut(P0).reserve.insert(Machines, 50);
+    for reason in [
+        stockpile::start_blocker(&s, &s.cities[&a], fab),
+        stockpile::buy_blocker(&s, &s.cities[&a], fab),
+    ] {
+        assert!(reason.unwrap().contains("more than 50 Machines"));
+    }
+}
+
 /// Works that stand and works being built elsewhere have first call on the inputs (#4158).
 #[test]
 fn new_works_need_more_than_the_other_works_take() {
@@ -430,7 +468,8 @@ fn new_works_need_more_than_the_other_works_take() {
         } else {
             other.producing = Some(works_item);
         }
-        for (niter, starts) in [(KEPT + take, false), (KEPT + take + 1, true)] {
+        s.player_mut(P0).reserve.insert(Niter, 30);
+        for (niter, starts) in [(30 + take, false), (30 + take + 1, true)] {
             stock(&mut s, P0, &[(Niter, niter), (Coal, 50)]);
             check(
                 &s,

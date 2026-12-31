@@ -191,6 +191,12 @@ describe('purchase previews', () => {
     view.stockpiles = [stockRow('Niter', 11), stockRow('Coal', 0, { income: 1 })];
     expect(builds(start(works))).toEqual(works);
     expect(buys(works)).toBe(1);
+    const city = view.cities.find((c) => c.id === 1)!;
+    city.detail!.options = [{ ...city.detail!.options[0]!, item: works, buy_cost: 200, buy_blocker: null }];
+    const pay: Order = { type: 'BuyItem', city: 1, item: works };
+    const save: Order = { type: 'SetReserve', kind: 'Niter', keep: 100 };
+    expect(previews(remote(), view, [pay, save]).get(itemKey(works))?.reason).toBeNull();
+    expect(previews(remote(), view, [save, pay]).get(itemKey(works))?.reason).toContain('more than 100 Niter');
     // A Factory waits for its Steel, not for its Oil.
     const factory: ProductionItem = { kind: 'Building', building: 'Factory' };
     view.stockpiles = [stockRow('Steel', 10), stockRow('Oil', 0)];
@@ -233,7 +239,11 @@ describe('purchase previews', () => {
     // Enough for one works a turn, not two.
     view.stockpiles = [stockRow('Niter', 12, { hint: 'Trade for Niter.' }), stockRow('Coal', 0, { income: 9 })];
     expect(why()).toBeNull();
-    const taken = 'Needs more Niter: your other buildings take 2 a turn. Trade for Niter.';
+    const taken = 'Needs more Niter: your other buildings take 2 a turn. Your buildings only use Niter above 10. Trade for Niter.';
+    const save: Order = { type: 'SetReserve', kind: 'Niter', keep: 30 };
+    expect(why(save)).toContain('more than 30 Niter');
+    expect(pendingSpend(view, [save, start(2)]).effectiveProducing.get(2)).not.toEqual(item);
+    expect(pendingSpend(view, [start(2), save]).effectiveProducing.get(2)).toEqual(item);
     expect(why(start(2))).toBe(taken);
     expect(why(buy(2))).toBe(taken);
     // The city's own build is the one it would replace.
@@ -261,7 +271,7 @@ describe('purchase previews', () => {
     const why = (...orders: Order[]) => liveResourceBlocker(view, city, option, pendingSpend(view, orders));
     // Two Steel come in and the standing Factory takes one. The Plant needs no spare Steel itself.
     view.stockpiles = [stockRow('Steel', 0, { income: 2, works_take: 1, hint: 'Trade for Steel.' })];
-    const taken = 'Needs more Steel: your other buildings take 2 a turn. Trade for Steel.';
+    const taken = 'Needs more Steel: your other buildings take 2 a turn. Your buildings only use Steel above 10. Trade for Steel.';
     expect(why()).toBeNull();
     expect(why(start(plant))).toBe(taken);
     other.detail!.producing = plant;
@@ -285,7 +295,7 @@ describe('purchase previews', () => {
     // Nothing takes the one Machine that comes in, and it is made of the only Steel.
     const stockOf = (steel: number) => [stockRow('Silicon', 50), stockRow('Steel', 0, { income: steel, works_take: 1 }), stockRow('Machines', 0, { income: 1, hint: 'Trade for Machines.' })];
     view.stockpiles = stockOf(1);
-    const none = 'Needs more than 10 Machines: you have 0 free. Trade for Machines.';
+    const none = 'Needs more than 10 Machines: you have 0 free. Your buildings only use Machines above 10. Trade for Machines.';
     expect(why()).toBeNull();
     expect(why(start(plant))).toBe(none);
     expect(why({ type: 'BuyItem', city: 2, item: plant })).toBe(none);

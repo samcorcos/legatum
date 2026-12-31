@@ -47,6 +47,19 @@ fn a_brain_sees_only_the_vp_of_an_empire_it_has_not_met() {
 }
 
 #[test]
+fn an_unmet_empire_is_not_the_only_one_with_a_capital_in_an_old_save() {
+    let mut s = game(Faction::Sparta);
+    assert!(public(&ai_view(&s, ME), UNMET).capital_stands);
+    // A save from before original capitals were recorded.
+    for c in s.cities.values_mut() {
+        c.original_capital_of = None;
+    }
+    for v in brain_views(&s) {
+        assert!(v.players.iter().all(|p| !p.capital_stands));
+    }
+}
+
+#[test]
 fn nothing_private_to_an_unmet_empire_changes_the_view() {
     let a = game(Faction::Sparta);
     let mut b = game(Faction::Sparta);

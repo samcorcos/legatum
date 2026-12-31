@@ -507,14 +507,19 @@ struct Guess {
     advancement: i32,
     science: i32,
     power: i32,
+    /// Whether any of them still holds its original capital. A save from before that was recorded shows none for
+    /// anyone, and an unmet empire must not look like the only one that has it.
+    capital_stands: bool,
 }
 
 impl Guess {
     fn from_known<'a>(known: impl Iterator<Item = &'a PlayerPublic>) -> Self {
         let mut sums = [0i64; 8];
         let mut n = 0i64;
+        let mut capital_stands = false;
         for p in known {
             n += 1;
+            capital_stands |= p.capital_stands;
             for (sum, x) in sums.iter_mut().zip([
                 i64::from(p.cities),
                 i64::from(p.era),
@@ -548,6 +553,7 @@ impl Guess {
             advancement,
             science,
             power,
+            capital_stands,
         }
     }
 
@@ -569,7 +575,7 @@ impl Guess {
             search: false,
             vp_sources: Vec::new(),
             capitals_taken: Vec::new(),
-            capital_stands: p.alive,
+            capital_stands: p.alive && self.capital_stands,
             cities: if p.alive {
                 self.cities.max(seen_cities)
             } else {

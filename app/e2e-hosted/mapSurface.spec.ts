@@ -1687,6 +1687,9 @@ test.describe('optional Rust map surface', () => {
         const lawful = lawfulCities(alive, 1);
         expect(lawful).toHaveLength(1);
         expect(lawful[0].owner).not.toBe(1);
+        // It joins on the city it stands to lose, with the way out in words (#4422).
+        await expect(guest.getByTestId('last-city-alert')).toContainText(`keep ${lawful[0].name}`);
+        expect(await guest.evaluate(() => (window as unknown as Host).legatum.getState().focus?.hex)).toEqual(lawful[0].pos);
         await requestMode(guest, '3d');
         await mode(guest, '3d');
         await guest.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
