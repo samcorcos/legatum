@@ -15,6 +15,7 @@ import { retryGameHistory } from './platform/archive';
 import { installSound } from './feel';
 import { installDisplay } from './platform/display';
 import { installPageZoomGuard } from './platform/pageZoom';
+import { installBrowserMenuGuard } from './platform/browserMenu';
 import { setMusicForView } from './feel/sound';
 import { startArtClock } from './map/artWait';
 import { terrainSpritesReady } from './map/terrainVariant';
@@ -33,6 +34,8 @@ installSound();
 installDisplay();
 // A trackpad pinch zooms the map, never the whole page (#2101).
 installPageZoomGuard();
+// A right-click that misses the map never opens the browser's menu.
+installBrowserMenuGuard();
 useGame.subscribe((state) => {
   const view = state.screen === 'game' ? state.views?.[state.seat] ?? null : null;
   // Several people at one screen (hot seat) share the music every people hears; one player hears their own people's.

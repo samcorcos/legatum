@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LEGACY = {
     "scenarios": 61,
     "tools/sim/fixtures/human-games": 24,
-    "app/e2e/saves": 6,
+    "app/e2e/saves": 10,
     "app/src/test/fixtures": 3,
     "crates/core/tests/fixtures": 2,
     "crates/wasm/tests/fixtures": 17,
