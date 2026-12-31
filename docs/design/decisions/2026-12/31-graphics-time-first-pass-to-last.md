@@ -8,6 +8,9 @@ richer cities (#4454) a new picture came every 8.3 ms, while the passes of one p
 chip cannot spend that long on each picture and keep that pace. From first pass to last the same frames took about 6 to 8 ms at p95. The sum also
 moved by up to 3 ms between two builds that draw exactly the same view.
 
+The start and end of every pass were then recorded for 1,584 pictures. Passes overlapped in every one of them, and in the middle picture
+the time with at least one pass at work was the same as the time from the first pass to the last.
+
 **What this does not change.** The limits on the time between pictures (p95 17 ms, p99 20 ms) are measured as before, and they are what
 a player feels. The sum is still reported, because a pass that grows shows there first.
 
