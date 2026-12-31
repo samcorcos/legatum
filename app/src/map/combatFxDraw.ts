@@ -4,7 +4,7 @@
 // Zoomed out (the far tier) the combat playback keeps only its strongest marks.
 import { ARC, CAPTURE_MS, INTERCEPT_BURSTS, INTERCEPT_LABEL_MS, LOOT_MS, interceptEnd, interceptImpacts, interceptPoses, rnd, type AirPose, type CombatPlan, type Craft, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt } from './combatFx';
 import { FONTS } from './sprites';
-import type { HandStrike } from './tableMarks';
+import type { HandStrike, Missile } from './tableMarks';
 import { UNIT_NAME } from '../data';
 import { ATLAS } from './style';
 import { airPlanImage } from '../unitArt';
@@ -97,7 +97,7 @@ export interface FxView {
   /** What the turn's damage figures cover on screen, those not showing yet included: the interception slip keeps clear of them. */
   figures?: readonly Box[];
   /** Where a modelled unit fires or strikes, on screen: its point, or its feathers where `tail` says so (3D only). A painted unit has none: its shot leaves its token. */
-  muzzle?(s: FxShot | FxClash, defender?: Pt): (Pt & { tail?: boolean; strike?: HandStrike; turn?: number }) | null;
+  muzzle?(s: FxShot | FxClash, defender?: Pt): (Pt & { tail?: boolean; strike?: HandStrike; turn?: number; rear?: Pt; missile?: Missile }) | null;
   /** An aircraft of the fight at `t` on the 3D table: whether it is solid, how much of it shows, and where on screen a solid one is (null: not in the air). Without it all are painted. */
   plane?(of: FxShot | FxIntercept, which: 'striker' | 'fighter', t: number): { solid: boolean; share: number; at: Pt | null };
 }
