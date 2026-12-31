@@ -75,10 +75,10 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
   });
 
   test('locked terms they refuse', async ({ page }) => {
-    const t = await table(page, { gold: 900 });
+    const t = await table(page, { held: 3 });
     await t.city(0);
     await coal(t, 8);
-    await t.id('pay-gold').locator('input').fill('900');
+    await t.id('pay-gold').locator('input').fill('340');
     await t.ready();
     await expect(t.id('deal-verdict')).toContainText('too much');
     await whole(page);
