@@ -292,6 +292,16 @@ impl NetHost {
         self.host.take_recordings()
     }
 
+    /// The turn that resolved since the last call, once.
+    pub fn take_resolved_turn(&mut self) -> Option<u32> {
+        self.host.take_resolved_turn()
+    }
+
+    /// Adds the host's own play time and counts to the turn that just resolved.
+    pub fn record_turn_time(&mut self, time: crate::history::TurnPlayTime) -> Result<(), String> {
+        guarded(|| self.host.record_turn_time(time))
+    }
+
     /// Opens every seat but the host's own for guests (hosting from a save file).
     pub fn open_guest_seats(&mut self) {
         self.host.open_guest_seats();
@@ -403,6 +413,35 @@ impl BrowserHost {
     /// seats still need planning. Safe during simultaneous turns while humans deliberate.
     pub fn plan_ahead(&mut self) -> Result<u32, crate::BindErr> {
         crate::js(self.0.plan_ahead().map(|left| left as u32))
+    }
+
+    /// The turn that resolved since the last call, once: the browser answers with `record_turn_time`.
+    pub fn take_resolved_turn(&mut self) -> Option<u32> {
+        self.0.take_resolved_turn()
+    }
+
+    /// As `Game::record_turn_time`, for the host's own seat. Call it before `take_recordings`. No message
+    /// carries it, so a guest can neither send nor see one.
+    pub fn record_turn_time(
+        &mut self,
+        turn: u32,
+        ended_at: &str,
+        active_seconds: u32,
+        era: u8,
+        session_id: &str,
+        workload_json: Option<String>,
+    ) -> Result<(), crate::BindErr> {
+        crate::js(
+            self.0
+                .record_turn_time(crate::history::TurnPlayTime::from_client(
+                    turn,
+                    ended_at,
+                    active_seconds,
+                    era,
+                    session_id,
+                    workload_json.as_deref(),
+                )),
+        )
     }
 
     /// A JSON array of recording JSON strings.

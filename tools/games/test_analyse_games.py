@@ -50,6 +50,25 @@ class TurnWorkload(unittest.TestCase):
         self.assertNotIn("workload", ag.telemetry_numbers(resumed))
         self.assertEqual(ag.workload_report([complete])["cities_10_plus"]["turns"], 2)
 
+    def test_decisions_by_age_and_kind_leave_out_older_records(self):
+        def decided(turn, era, **kinds):
+            row = self.row(turn, era, clicks=turn)
+            row["workload"]["decisions"] = {**dict.fromkeys(ag.DECISION_KINDS, 0), **kinds}
+            return row
+        broken = decided(5, 3)
+        broken["workload"]["decisions"]["attacks"] = "ignore me"
+        report = ag.workload_report([{"turn_times": [
+            self.row(1), decided(2, 2, builds=2), decided(3, 3, attacks=12, units=4), decided(4, 3, attacks=2), broken]}])
+        self.assertEqual(report["measured_turns"], 5)
+        overall = report["all_cities"]
+        self.assertEqual((overall["clicks_taps_p50"], overall["clicks_taps_p90"]), (3, 5))
+        d = overall["decisions"]
+        self.assertEqual((d["turns"], d["total"], d["p50"], d["p90"]), (3, 20, 2, 16))
+        late = report["by_era"][1]["all_cities"]["decisions"]
+        self.assertEqual(late["by_kind"]["attacks"], {"total": 14, "p50": 2, "p90": 12})
+        self.assertNotIn("decisions", ag.workload_report([{"turn_times": [self.row(1)]}])["all_cities"])
+        self.assertNotIn("ignore me", json.dumps(report))
+
     def test_save_raw_game_and_compressed_archive_are_equivalent(self):
         archive = {"turn_times": [self.row(1, cities=3, city_inputs=2, clicks=3)]}
         game = json.dumps({"archive": archive})

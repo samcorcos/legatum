@@ -69,6 +69,16 @@ it('says "the" before a people in diplomacy and victory lines, with the verb sti
   expect(text({ type: 'ProposalCreated', proposal: offer } as unknown as Event)).toContain('from the Mongols to Rome · the Mongols offer 40 Gold');
 });
 
+it('says what a world market trade cost or brought', () => {
+  const c: ReportContext = { ...ctx, team: [0], empireOf: (id) => ['Switzerland', 'India'][id] };
+  const text = (e: Event) => formatEvent(e, c).text;
+  expect(text({ type: 'MarketBought', player: 1, kind: 'Iron', amount: 50, gold: 315 })).toBe('India bought 50 Iron for 315 Gold');
+  const sold = (standing: number) => text({ type: 'MarketSold', player: 0, kind: 'Iron', amount: 40, gold: 120, standing });
+  expect(sold(0)).toBe('You sold 40 Iron for 120 Gold');
+  expect(sold(40)).toBe('Your every-turn sale sold 40 Iron for 120 Gold');
+  expect(sold(30)).toBe('You sold 40 Iron for 120 Gold. Your every-turn sale made up 30 of them.');
+});
+
 it('says "the" before a people in lines about its cities and units', () => {
   const c: ReportContext = { ...ctx, team: [0], empireOf: (id) => ['Switzerland', 'Mongols', 'Inca', 'Rome'][id] };
   const text = (e: Event) => formatEvent(e, c).text;

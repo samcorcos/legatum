@@ -1,6 +1,6 @@
 [package]
 name = "legatum-client"
-description = "Legatum lobby setup, market quotes, reports and aircraft loss forecasts"
+description = "Legatum lobby setup, market quotes, the post-game report and aircraft loss forecasts"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
