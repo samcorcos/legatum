@@ -774,7 +774,8 @@ impl Land {
                     let lump = swell(x / 4.8, y / 4.8, 91) + 0.25 * swell(x / 2.2, y / 2.2, 92);
                     let line = smooth(-6., -1., inland) * (1. - smooth(2., 5.5, inland));
                     let up = crag * line * smooth(0.04, 0.32, lump);
-                    z += 3. * up;
+                    // Those out in the water lie low and awash.
+                    z += (1.3 + 1.7 * smooth(-3.5, 0.5, inland)) * up;
                     // Stone from its very foot: water painted up its sides would leave it hanging in the air.
                     rock = rock.max(127. * smooth(0.02, 0.12, up));
                 }

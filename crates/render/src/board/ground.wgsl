@@ -862,6 +862,12 @@ fn painted(p: vec2f, scale: f32) -> Painted {
             water *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a);
         }
     }
+    // Round a rock in the surf the water is dark, then breaks white a little further out.
+    if sea > 0. && bare < 1. && here.inland > -9. && wonder == 0u && scale > 1. {
+        let by = textureSampleLevel(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)),1.6).w;
+        let foam = smoothstep(.015,.05,by)*(1.-smoothstep(.07,.13,by))*smoothstep(-.12,.10,grain(p,.7,scale)+.5*grain(p,1.7,scale));
+        base = mix(base*(1.-.5*sea*smoothstep(.05,.16,by)),vec3(.72,.78,.76),.6*foam*sea*(1.-bare));
+    }
     // A rock in the surf is wet and dark at its foot.
     if bare > 0. && wet > .5 && wonder == 0u { base *= 1.-.5*bare*smoothstep(.5,.7,wet)*(1.-smoothstep(-1.2,.2,height_at(p))); }
     // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
