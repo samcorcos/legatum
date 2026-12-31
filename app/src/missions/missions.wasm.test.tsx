@@ -240,15 +240,15 @@ describe('the model', () => {
     expect(handPickNote(v, home, orders, warrior)).toBe(` Then it goes back to “${name}”.`);
     expect(handPickNote(v, home, orders, gold)).toBe(` “${name}” waits until you change the project.`);
     const on = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: granary }] }, base);
-    const auto: PlayerView = { ...on, cities: on.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, build_automation: 'Economy' as const, last_auto_pick: gold } } : c)) };
+    const governed: PlayerView = { ...on, cities: on.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, governed: true } } : c)) };
     expect(missionTag(on, home, [], gold)).toBe(`Holds up “${name}” until you change it`);
-    expect(missionTag(auto, home, [], gold)).toBe(`Then back to “${name}”`);
-    expect(missionTag(auto, home, [{ type: 'SetProduction', city: home, item: gold }], gold)).toBe(`Holds up “${name}” until you change it`);
+    expect(missionTag(governed, home, [], gold)).toBe(`Then back to “${name}”`);
+    expect(missionTag(governed, home, [{ type: 'SetProduction', city: home, item: gold }], gold)).toBe(`Holds up “${name}” until you change it`);
     const running: PlayerView = { ...on, cities: on.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: gold } } : c)) };
     expect(renderToStaticMarkup(<MissionCardBody view={running} node={missionNode(running, 0, text(1, 1))} tree={missionTree('Russia')!} mine />)).toContain('until you change it. This mission waits.');
     // Nor is the mission's item next after such a project.
     expect(missionThen(on, home, [], gold)).toBeNull();
-    expect(missionThen(auto, home, [], gold)).toEqual({ name, next: granary });
+    expect(missionThen(governed, home, [], gold)).toEqual({ name, next: granary });
     // Taking it back, from the page or from the turn's list, leaves nothing behind.
     expect(withoutMission(orders, v, one)).toEqual([]);
     expect(withoutOrderAt(orders, v, 0)).toEqual([]);

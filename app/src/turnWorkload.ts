@@ -12,7 +12,7 @@ type DecisionKind = keyof typeof NO_DECISIONS;
 
 /** Every order has a kind, so a new order does not compile until it has one. */
 const DECISION_KIND: Record<Order['type'], DecisionKind> = {
-  SetProduction: 'builds', SetProductionQueue: 'builds', SetCityAutomation: 'builds', Raze: 'builds',
+  SetProduction: 'builds', SetProductionQueue: 'builds', Raze: 'builds',
   BuyItem: 'purchases', BuyTile: 'purchases', BuyCity: 'purchases',
   MoveUnit: 'units', MoveUnitPath: 'units', SetAutomation: 'units', SetAutoFire: 'units', SleepUnit: 'units',
   SkipUnit: 'units', FoundCity: 'units', DisbandUnit: 'units', UpgradeUnit: 'units', UpgradeSiege: 'units',
