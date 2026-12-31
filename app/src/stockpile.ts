@@ -8,8 +8,13 @@ export const COST: number = rules.supply.cost;
 /** What the works leave of each material they use (core `stockpile::KEPT`). */
 export const KEPT: number = rules.supply.kept;
 
-/** What is left once the builds in progress take theirs. */
-export const freeStock = (s: Pick<StockpileView, 'held' | 'set_aside'>): number => s.held - (s.set_aside ?? 0);
+/** What is left once the builds in progress take theirs, before a Peace payment. */
+export const looseStock = (s: Pick<StockpileView, 'held' | 'set_aside'>): number => s.held - (s.set_aside ?? 0);
+/** What a Peace takes from stock this turn (core `stockpile::taken_from`). */
+export const peaceReserve = (s: Pick<StockpileView, 'held' | 'set_aside' | 'peace_reserve'>): number =>
+  Math.min(s.peace_reserve ?? 0, Math.max(0, looseStock(s)));
+/** What can be spent now (core `StockpileView::free`). */
+export const freeStock = (s: Pick<StockpileView, 'held' | 'set_aside' | 'peace_reserve'>): number => looseStock(s) - peaceReserve(s);
 
 /** "10 Iron", "10 Microchips · 10 Munitions": a cost in materials, for `<Amounts>`. Null when nothing is needed. */
 export const costText = (kinds: readonly SupplyKind[]): string | null =>
@@ -17,7 +22,7 @@ export const costText = (kinds: readonly SupplyKind[]): string | null =>
 
 /** The core's refusal (`stockpile::shortage_text`), for a shortage that only this turn's orders cause. */
 export function shortageText(s: StockpileView): string {
-  const have = `Needs ${COST} ${s.kind}: you have ${s.set_aside ? `${Math.max(0, freeStock(s))} free` : s.held}. `;
+  const have = `Needs ${COST} ${s.kind}: you have ${s.set_aside || peaceReserve(s) ? `${Math.max(0, freeStock(s))} free` : s.held}. `;
   const income = s.income.total;
   if (income <= 0) return have + s.hint;
   const turns = Math.ceil((COST - freeStock(s)) / income);
