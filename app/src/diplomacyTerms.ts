@@ -6,7 +6,7 @@ import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
 import { bringsWar, callEnding, incomingCalls, joinedCall, joinPlannedBy, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel, willJoin } from './diplomacy';
 import { bordersOpen, goldTerm, incomingOfferHeadline } from './deals';
-import { empireTitle, isTeamAlive, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
+import { empireTitle, isTeamAlive, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver, waivedUpkeep } from './empires';
 import { possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
 import { allianceTerms, allianceUpkeep, TREATY_TERMS } from './treaties';
@@ -40,13 +40,15 @@ export type ForYou = { tone: 'cost' | 'gain' | 'note'; text: string; icon?: stri
 
 
 /**
- * What an Alliance with `partner` costs the viewer: its upkeep, stated once as the cost.
+ * What an Alliance with `partner` costs the viewer: its upkeep, stated once as the cost, or as a note while it is waived.
  */
 export function allianceCosts(action: DiplomaticAction | undefined, view: PlayerView, partner: TeamId | null = action ? otherTeam(view, action.order) : null): ForYou[] {
   if (isNoGoldPlayer(view)) return [];
   const upkeep = action?.upkeep ?? (partner === null ? undefined : allianceUpkeep(view, partner));
   if (upkeep === undefined) return [];
-  return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep, upkeepWaiver(view, partner))}`, icon: 'yield-gold' }];
+  const waiver = upkeepWaiver(view, partner);
+  if (waiver && upkeep > 0) return [{ tone: 'note', text: waivedUpkeep(upkeep, waiver) }];
+  return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep)}`, icon: 'yield-gold' }];
 }
 
 const NEAR_VICTORY_VP = 2;

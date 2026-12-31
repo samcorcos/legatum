@@ -510,7 +510,7 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   const agreed = { ...incomingAlliance, respond_by: goldView.turn + 2, needs: [2], consents: [0, 1] };
   useGame.setState({ views: [{ ...goldView, diplomacy: { ...goldView.diplomacy, relations: [], proposals: [agreed], upkeep_waivers: [[1, 2]] } }], diplomacyTeam: null });
   act(() => root.render(<DiplomacyPanel />));
-  expect(container.querySelector('.sent-offer')!.textContent).toMatch(/You agreed to .+ Gold a turn \(none for now: one of you is at War with /);
+  expect(container.querySelector('.sent-offer')!.textContent).toMatch(/You agreed to .+No upkeep for now: one of you is at War with .+\. Later, you pay \d+ Gold a turn\./);
 });
 
 

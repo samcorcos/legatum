@@ -106,17 +106,19 @@ for (const size of SIZES) test.describe(`diplomacy moments ${size.name}`, () => 
     });
     const call = (id: number, joined: boolean): Event => ({ type: 'CallAnswered', joined, effective_turn: view.turn,
       call: { id, team: 2, ally: 0, target: 1, created_turn: view.turn - 1, respond_by: view.turn, alliance_version: 1, war_version: 1 } });
-    const cases: { kind: string; label: string; event: Event }[] = [
+    const cases: { kind: string; label: string; event: Event; waived?: boolean }[] = [
       { kind: 'warByYou', label: 'war-declared-by-you', event: { type: 'WarDeclared', relation: relation(0, 1, 'War', [0]) } }, // gate-allow: a screenshot name
       { kind: 'callJoined', label: 'call-joined', event: call(8, true) },
       { kind: 'allianceEnded', label: 'alliance-ended', event: { type: 'TreatyEnded', treaty_id: 9, a: 0, b: 2, effective_turn: view.turn, reason: 'Alliance ended' } },
       { kind: 'alliance', label: 'alliance-formed', event: { type: 'TreatyActivated', relation: relation(0, 2, 'Alliance') } },
+      { kind: 'alliance', label: 'alliance-formed-no-upkeep-now', waived: true, event: { type: 'TreatyActivated', relation: relation(0, 2, 'Alliance') } },
       { kind: 'callDeclined', label: 'call-declined', event: call(7, false) },
     ];
     // The price the engine quotes once the two have met.
     view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === 2)!.upkeep = 4;
     const modal = page.getByTestId('alarm-screen');
-    for (const { kind, label, event } of cases) {
+    for (const { kind, label, event, waived } of cases) {
+      view.diplomacy.upkeep_waivers = waived ? [[2, 1]] : [];
       const alarms = alarmsForTurn([event], view, view);
       expect(alarms.map((a) => a.kind)).toEqual([kind]);
       await page.evaluate((cards) => {
@@ -133,7 +135,10 @@ for (const size of SIZES) test.describe(`diplomacy moments ${size.name}`, () => 
         await expect(modal).toContainText('No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.');
       }
       if (kind === 'alliance') {
-        await expect(modal.locator('.alarm-fact.bad')).toContainText('You pay 4 Gold a turn.');
+        if (waived) {
+          await expect(modal.locator('.alarm-fact', { hasText: 'No upkeep for now. Later, you pay 4 Gold a turn.' })).toHaveCount(1);
+          await expect(modal.locator('.alarm-fact.bad')).toHaveCount(0);
+        } else await expect(modal.locator('.alarm-fact.bad')).toContainText('You pay 4 Gold a turn.');
       }
       if (kind === 'allianceEnded') {
         await expect(modal.locator('.alarm-title')).toContainText('Alliance ended');
