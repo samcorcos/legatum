@@ -88,7 +88,7 @@ The 60 frames a second is the maintainer's. The lead chose the 14 ms, the Intel 
   - **Movement** scores idle, march, strike, hit, and fall separately from full-speed film. Check weight, wind-up, follow-through, recovery, planted feet, pops, and intersections. Sampled stills alone cannot certify motion.
 - **Track 5B (Map readability):** `>= 95%` accuracy and `0` ownership errors on the fixed 100-question blind quiz at `1000×600` and `1440×900`.
 - **Track 5C (map quality):** every fixed view, at each of its three zooms separately, scores at least **8/10** from each of two non-builder model families in **two consecutive blind rounds**, and both families prefer it to the campaign's first pictures. Never average zooms, views or judges.
-- **Guardrails (all tracks):** Follow all seven [Principles of Design](../../design/principles-of-design.md), preserve painted historical style, leak zero fog-of-war information, and stay inside the [speed limits](#speed-limits).
+- **Guardrails (all tracks):** Follow all the [Principles of Design](../../design/principles-of-design.md), preserve painted historical style, leak zero fog-of-war information, and stay inside the [speed limits](#speed-limits).
 
 ### Hourly check and auto-pause rules
 
