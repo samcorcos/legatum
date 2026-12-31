@@ -45,13 +45,13 @@ UNITS = {
     'phalangite': ([('lr', [19, 20], .7, 'end')], []),  # His shield hangs on the arm that holds the pike, and keeps clear of it.
     'pikeman': ([('lr', [19], .7, 'end')], []),
     'reislaufer': ([('lr', [19], .4, 'end')], []),
-    'tagmatic-soldier': ([THROWN, SHIELD], []),
+    'tagmatic-soldier': ([('r', [19], .45, 'end'), SHIELD], []),
     'peltast': ([THROWN, SHIELD], [21]),  # The loose part of his cloak.
-    'gaesatae': ([THROWN, SHIELD], []),
+    'gaesatae': ([('r', [19], .45, 'end'), SHIELD], []),
     'eagle-warrior': ([THROWN, SHIELD], []),
     'warakaq': ([('r', [19, 21], .6, ''), SHIELD], [], (), ([22, 23], 'r', 5)),  # Both ends of his sling are in his fist. Its cradle and the stone swing below.
     'composite-archer': ([BOW], []),
-    'barbarian-spearman': ([THROWN, SHIELD], [21, 22]),  # And the pelt on his back.
+    'barbarian-spearman': ([('r', [19], 1, 'spine_03'), SHIELD], [21, 22]),  # His spear lies on his shoulder. And the pelt on his back.
     'barbarian-archer': ([BOW], []),
     'crossbowman': ([('r', [19, 20], .4, 'end'), ('l', [22], .2, 'end')], [], [21]),  # His next bolt is in the case at his belt.
     'arquebusier': ([('r', [19, 20], .45, 'end'), ('l', [], 1, 'spine_01')], []),  # His left hand is on his hip.
