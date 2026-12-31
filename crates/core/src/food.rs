@@ -16,6 +16,8 @@ pub struct Flow {
     pub sent: i32,
     /// Its part of the pool, the road bonus and bought Food included.
     pub received: i32,
+    /// It pools Food with other cities of its empire, even on a turn when none moves.
+    pub shares: bool,
 }
 
 impl Flow {
@@ -133,6 +135,7 @@ impl Network {
             .map(|c| Flow {
                 sent: c.contribution + c.retained_sale,
                 received: 0,
+                shares: count > 1,
             })
             .collect();
         let mut pool = self.pool + self.bought;

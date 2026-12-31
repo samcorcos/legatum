@@ -35,7 +35,7 @@ describe('map promotion mark', () => {
 
 it('stands clear of the people\'s emblem when zoomed out', () => {
   const at = farRankRect(PIP_HALF);
-  // `drawPip` draws the emblem 0.68 of the half-width to each side of the centre.
+  // The far badge draws the emblem 0.68 of the half-width to each side of the centre.
   expect(at.x).toBeGreaterThanOrEqual(PIP_HALF * 0.68);
   expect(at.x).toBeCloseTo(5.6);
   expect(at.y).toBeCloseTo(-16.42);
