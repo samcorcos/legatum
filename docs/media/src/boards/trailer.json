@@ -21,7 +21,7 @@
     { "at": 33, "clip": "growth-c", "from": 3.3, "fade": 0.3 },
     { "at": 34.5, "clip": "growth-d", "from": 2.6, "fade": 0.3 },
     { "at": 37, "clip": "forecast", "from": 2.0 },
-    { "at": 38.5, "clip": "forecast", "from": 6.45, "zoom": [2.1, 2.16], "focus": [0.458, 0.363] },
+    { "at": 38.5, "clip": "forecast", "from": 6.45, "zoom": [2.1, 2.16], "focus": [0.385, 0.393] },
     { "at": 40, "clip": "battle-cavalry", "from": 2.4 },
     { "at": 42, "clip": "battle-gunpowder", "from": 2.6 },
     { "at": 43.5, "clip": "battle", "from": 4.2 },
