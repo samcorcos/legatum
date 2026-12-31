@@ -420,8 +420,9 @@ fn beaten(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32, near_: f32)
             let slab = slabs(p,scale);
             earth *= mix(1.,mix(.88,mix(1.,1.08,slab.y),slab.x),paved);
         }
-        // So much more stands here by now that its shadows would make the whole town darker than it is from further off.
-        earth *= 1.12;
+        // It is browner than the ground that shows from further off, so that pale walls and awnings stand out from it, but lighter
+        // than that alone would make it: much more stands here by now, and throws a shadow.
+        earth = 1.12*pow(earth,vec3(1.5));
     }
     return vec4(pow(earth,vec3(2.2)),trodden);
 }
