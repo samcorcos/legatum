@@ -3,7 +3,7 @@
 **Decision (user).** Other games "have a jump, where you can clearly see that it just switched models", as if "things pixelate for a
 2nd and then they kind of settle". He does not want that. The target is "never a clear moment where it cuts over": "zooming out is
 really just like subtracting triangles and subtracting detail. And zooming in is just adding those to the same underlying model." This
-also holds while a unit is moving: "new details get layered on".
+also holds "while it's moving": "It's just like new details get layered on."
 
 **What it means (lead).** It applies to units first, then to towns and whatever else gets close-up detail.
 - A finer model starts out looking exactly like the coarser one, and its shape and colours then change gradually with zoom. This is a
