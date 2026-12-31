@@ -44,6 +44,8 @@ it('punctuation stays on the line of the amount before it', () => {
   render(createElement(Amounts, { text: 'Pay 5 Gold. Get 3 Food, then 2 Science' }));
   expect(container.textContent).toBe('Pay 5 Gold. Get 3 Food, then 2 Science');
   expect([...container.querySelectorAll('.amt-line')].map((b) => b.textContent)).toEqual(['5 Gold.', '3 Food,']);
+  render(createElement(Amounts, { text: 'All 100 cost about 3,615 Gold, and you have 900 Gold.' }));
+  expect([...container.querySelectorAll('.amt-line')].map((b) => b.textContent)).toEqual(['3,615 Gold,', '900 Gold.']);
 });
 
 it('structured yields render as amounts, in yield order', () => {

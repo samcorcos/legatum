@@ -23,6 +23,7 @@ pub mod lens;
 pub mod lobby;
 pub mod look;
 pub mod map_tap;
+pub mod market;
 pub mod marks;
 pub mod music;
 pub mod path;

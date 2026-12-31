@@ -1,6 +1,6 @@
 # Economy, upkeep and purchases
 
-Part of the Legatum rules reference (index: `index.md`). Answers: What do Gold, upkeep, buying items and tiles, treasury bounds, strategic resources, stockpiles and Industry goods cost and do?
+Part of the Legatum rules reference (index: `index.md`). Answers: What do Gold, upkeep, buying items and tiles, treasury bounds, strategic resources, stockpiles, Industry goods and the world market cost and do?
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
 ## 3. Economy
@@ -79,6 +79,19 @@ Plains or Hills, Copper +2 Gold on Hills, Fish +2 Food on Coast, placed sparsely
 - **Wording** (`stockpile::shortage_text`): "Needs 10 Steel: you have 4. +1 a turn, ready in 6 turns."; with builds under way "you have 2 free."; with no income, how to get some (`source_hint`): "Bring an Iron deposit inside your borders."
 - **When a city changes hands,** the stockpile stays with its old owner; a build whose materials are not there is dropped (`stockpile::build_unpaid`).
 - **View:** `PlayerView.stockpiles: Vec<StockpileView>` (`held`, `set_aside`, `income` with a line per source, `hint`, `deposits`; `free()`, `affordable()`), own empire only. `ProductionOption.resource_blocker`; `UnitView.upgrade_supply_needs`, `upgrade_supply_blocker`, `upgrade_held_back`. What others could sell is in `diplomacy.md`.
+
+**World market (#4202; `market.rs`; decision `docs/design/decisions/2026-12/30-world-market.md`).** Any of the nine materials can be bought or sold for Gold at the end of the turn. No Peace, road or meeting is needed. Goods exist only with Industry.
+- **Who:** an empire with the technology that reveals the raw resource, or that opens the building that makes the good (`market::needs`, `blocker`) when the turn begins: one researched this turn counts from the next. The Inca can't use it.
+- **Price:** each material stores `q`, the net units bought from the market so far (`GameState::market`, 0 at the start). Middle price = base × 2^(q / 60): it doubles for every 60 net units bought and halves for every 60 sold. Only trades move it, and there is no highest or lowest price. A trade pays the average price over the move it causes. Buyers pay 120%, rounded up, at least 1 Gold; sellers get 80%, rounded down (`buy_total`, `sell_total`). No order of purchases and sales makes Gold.
+- **Base prices** (Gold, `base_price`): Iron 4, Niter 6, Coal 6, Oil 8, Silicon 10, Steel 6, Munitions 14, Machines 16, Microchips 16.
+- **Buying** (`MarketBuy{kind,amount,max_gold}`): you get as much of `amount` as `max_gold` pays for. When several empires buy more than their limits pay for, the total is shared in proportion, and leftover units are drawn by seed.
+- **Selling** (`MarketSell{kind,amount}`): only free stock (`can_sell`), so never what a build has set aside or an open offer promises. One hand order, buy or sell, for each material a turn.
+- **Standing sale** (`SetSellAbove{kind,above}`, `Player::sell_above`): each turn sells free stock above `above`, but only while both the average and the last unit pay at least 1 Gold. It stays until changed. An order to buy the material pauses it that turn.
+- **Settling** (`market::settle`): all orders for a material settle together on their net amount, after deals are signed and before deposits pay in and the works run. Bought material is stored after the works run, so it can be used from the next turn. Nothing trades once the game is over.
+- **Gold for a purchase is not set aside.** `max_gold` may be any amount from 1 up: a purchase is never refused for want of Gold. At the end of the turn it buys what the smaller of the limit and the Gold left pays for, after every other purchase, upgrade, gift, deal and upkeep. Several purchases are paid for in `SupplyKind` order, Iron first and Microchips last. This turn's sales pay for nothing this turn.
+- **`SetSellAbove` and `SetReserve` are separate.** The first is what the market leaves, the second what your works leave. The market sells first, so a `SetSellAbove` below the reserve can leave the works idle. The income forecast does not count a coming standing sale.
+- **View and events:** `PlayerView::market` (`MarketView`: `q`, one-unit prices in hundredths of Gold, `can_sell`, the standing sale and its forecast, `blocked`). `Event::MarketBought` and `MarketSold` go only to the team that traded. They say how much was asked for, how much was filled, why it fell short, and which met rivals bought too. A standing sale that sells nothing sends no event.
+- **Missions:** Gold from the market counts toward missions that hoard Gold; Gold from a direct deal does not.
 
 **Works (Industry; `stockpile::recipe`, `runs`, `income_from`).** At the end of each turn, after deposits pay in, works turn materials into goods in this order, so one turn can run the whole chain. They leave 10 of every input (`stockpile::KEPT`), or the amount the player set for that material (`Order::SetReserve`, `Player.reserve`, `stockpile::reserve`; it stays until changed), and never use what a build has set aside or an open offer promises (`diplomacy::promised`). Deals are signed before the works run. They stop in a resisting city and in a city occupied in a limited war (`resources::building_is_working`, `limited_wars::is_occupied`).
 

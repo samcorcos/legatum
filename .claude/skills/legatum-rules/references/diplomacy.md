@@ -39,7 +39,7 @@ Alliances cost per turn only (designer decision 2026-10-31). Each empire on both
 - **Peace is between two teams only** (`DiplomacyState::peace_parties`, `required_teams`). The proposer and recipient must agree (`awaiting`, `PeaceProposal.consents`); `make_peace` ends only their pairwise War and gives that pair a 10-turn guarantee. Both teams keep their Alliances, and every war either team or its allies has with anyone else continues. A separate Peace is no betrayal. A permanent teammate shares the same TeamId and is bound with its team. A later call to arms against the former enemy cannot be joined during this pair's truce; another pair's truce is independent.
 - **Peace UI:** each incoming Peace offer opens the negotiating table (`app/src/negotiation/`) once per seat, after the turn's held moments. The Empires tab's Needs your decision section keeps the offer as one row whose Answer button reopens it. Accept, Decline and a counter-offer queue an order with Cancel; Decide later leaves it pending. Make a deal at War opens the deal table on Peace, with Gold and Gold a turn either way, subject to the treasury forecasts and the 999 cap. Counter-offers: see "Counter-offers (rules 178)" below.
 - **UI:** a call is one row in the Needs your decision section of Diplomacy's Empires tab (`app/src/ui/AnswerRow.tsx`); its Answer button, like `Next: offer`, opens it on the answering table, `CallTable` in `app/src/negotiation/WarTables.tsx` (headline "Rome calls you to war with Y", "The Mongols call …", "Join Rome’s war" as the one primary action, Decline beside it, a For-you list with the War it starts, the target's allies it brings against you, and what declining keeps: your Alliance, and your Peace unless another call or an Alliance you already plan to accept brings War with the target; when another call your team plans to join already brings that War (`joinedCall`), the list leaves out the War joining would start, and, when that other call is a later one (higher id), Join is a plain button like Decline). When your team's queued orders end the call first (`diplomacy.callEnding`), or an earlier call (lower id) it plans to join already brings that War, a Join would do nothing (`diplomacy.joinLapse`), so the call is no longer a decision: its row moves to a **No reply needed** section and says why (`callOutlook` in `app/src/diplomacyTerms.ts`). A call is a pending decision (`turnFlow.pendingDecisions`, "Answer call to arms" in the seat bar) answered with A and D; answering is queued and confirmed with Undo like an offer. The report says "came to the defence of", "joined X's war", "called to arms", "declined" and why a call ended (`format.ts`, `CallToArms`/`CallAnswered`/`CallLapsed`), and an attacked ally raises the "Your ally is attacked" alarm. Covered by WASM behavior checks in `app/src/test/diplomacy.wasm.test.ts`. A queued Join that your other plans already settle reads "won’t happen" with the alert mark instead of the check, and why (`callOutlook`). The turn's lists of orders and the "Teammate queued" row say so too, with the mark and a short reason ("won’t happen, Byzantium declares War first"), counting the whole team's plans (`joinLapse`, `OrderText`). When an earlier Join is the reason, the row says whose it is ("won’t happen, you join India’s war first", "… Byzantium joins India’s war first"), adding " on X" when the same ally sent both calls. A plan that is a teammate's is said to be theirs (`plannedByTeammate`).
-- **AI:** answers each call by value, `Planner::call_value` = `join_war_value(target)` (the war's price: the leader or a team counting down +, the odds, our other wars, danger at home, a hopeless or unreachable war, the army at our gates) + `CALL_SHARED_ENEMY_BONUS` (10) per team of the target's side it already fights (up to 3); Join at 0 or more, Decline otherwise. Each call is evaluated independently of other calls and treaty replies to the same ally. Alliance scoring counts the wars a new ally brings in at once (`new_wars`) and notes the calls (we may decline); it no longer prices wars we would be asked to join. The human-seat proxies (`proxy_playbook/`) accept only Peace, so they sign no Alliance and don't answer calls (legacy `proxy_v4.rs` is retired).
+- **AI:** answers each call by value, `Planner::call_value` = `join_war_value(target)` (the war's price: the leader or a team counting down +, the odds, our other wars, danger at home, a hopeless or unreachable war, the army at our gates) + `CALL_SHARED_ENEMY_BONUS` (10) per team of the target's side it already fights (up to 3), minus `THIRD_PARTY_BETRAYAL_PENALTY` (15) when accepting the call would commit a betrayal (`a.betrayal`) with third-party reputation exposure (`betrayal_reputation_exposed`); Join at 0 or more, Decline otherwise. Each call is evaluated independently of other calls and treaty replies to the same ally. Alliance scoring counts the wars a new ally brings in at once (`new_wars`) and notes the calls (we may decline); it no longer prices wars we would be asked to join. The human-seat proxies (`proxy_playbook/`) accept only Peace, so they sign no Alliance and don't answer calls (legacy `proxy_v4.rs` is retired).
 - **Kept as they were:** leaving (protected window, Gold, betrayal records), war on an ally as a betrayal, the permanent human team (same `TeamId`, never at War, shares everything), first contact.
 - **Tests:** `crates/core/tests/diplomacy.rs` (defenders join at once, the call and its answers, lapse, void calls, signing in wartime, guarantees, Peace without the decliner, chains), `crates/ai/tests/diplomacy.rs` (`hard_answers_both_calls_from_one_ally`), WASM behavior checks in `app/src/test/diplomacy.wasm.test.ts`, the card in `app/src/ui/AlliesFight.test.tsx`.
 
@@ -75,7 +75,26 @@ A betrayal is one visible record, `Betrayal{by,against,turn,until = turn + 20}`
 (`BETRAYAL_TURNS`, `DiplomacyState::betrayals`, public in `DiplomacyView.betrayals`, event
 `AllianceBetrayed`): while it lasts the betrayer cannot propose an Alliance to its victim ("X won't
 ally with Y until turn N: betrayed on turn M"); the victim may still offer one. There is no hidden
-trust stat.
+trust stat. Across all AI difficulties, third parties also price qualifying public betrayal records
+(`diplomacy.rs::third_party_betrayer`, #3937): a flat −15 Alliance score term (`"betrayed another"`,
+placed second in `terms` right after `"Base score"`, included in upkeep-rescue `base_score`, and
+mapped to `"You betrayed another empire"` in `app/src/diplomaticReplies.ts`) and uncollateralized
+loan refusal (`deals.rs::loan_allowed` returns `false`, so GPT-for-cash loan quotes accept at 0 Gold
+while cash resource sales and Open Borders stay unchanged). A record is ignored by a third party if
+the victim is us (already handled by `BrokenPact`), unmet (`!met.contains(&b.against)`), currently
+alive and holding victory or within `NEAR_VICTORY_VP` (2) VP of its target, `pact.target`, or at War
+with us; an eliminated victim still counts for the 20-turn window. Third-party penalties are waived
+(0) when the betrayer is neither holding victory nor `pact.target` and either a living third team is
+holding victory (with the betrayer not on its Alliance side) or the betrayer is at War with
+`pact.target` while we are at War with `pact.target` or in `pact.members`; private local danger
+(`endangered()` / `collapsing()`) never waives the term. On the betrayer's side, when a living met
+third party is at Peace or allied with a non-near-victory, non-`pact.target` target
+(`betrayal_reputation_exposed`), `alliance_war_opportunity`, betraying calls to arms, non-routed
+betraying declarations (where the −15 score penalty can still be bypassed by `score.max(70)` for
+containment targets and by the `prepared`, `opportunity`, `expedition`, and `holder` declaration
+paths, which do not depend on `score`), and Hard's `plan.rs::new_war_terms` (`"betrayal reputation"`,
+−6% of win chance) price the third-party reputation cost of attacking a former ally inside the
+10-turn exit window or defaulting on active GPT.
 When both allies declare a breach in the same turn, each pays the protected-window cost and gets
 their own betrayal record; the shared Alliance ends once (`diplomacy::resolve_boundary`).
 
@@ -252,19 +271,21 @@ says whether it is on.
   The AI (`crates/ai/src/deals.rs`) values GPT at an **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`), tracks cumulative same-turn
   commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
   visible `gpt_deals` during search determinization.
-- **Strategic resources & standalone Trade (rules 107, #1008; lumps since stockpiles, #4200).** `TreatyKind::Trade` allows standalone
+- **Strategic resources, goods & standalone Trade (rules 107, #1008; lumps since stockpiles, #4200; goods since the world market, #4202).** `TreatyKind::Trade` allows standalone
   deals between met living teams not at War (at least one non-zero Gold, GPT, Food or resource term; no diplomatic-state
   change; 5-turn `DEAL_OFFER_COOLDOWN_TURNS` on rejection). `Order::ProposeTreaty::resources` and `PeaceProposal::resources`
-  (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE` = 999 either way) move a lump of a raw strategic
-  resource from one stockpile to the other **once, when the deal is signed** (`diplomacy::move_deal_resources`), standalone or
+  (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE` = 999 either way) move a lump of any of
+  the nine materials (`SupplyKind`: raw strategic resources, Steel, Munitions, Machines, Microchips) from one stockpile to the other **once, when the deal is signed** (`diplomacy::move_deal_resources`), standalone or
   bundled into a treaty, over a commercial connection (`requires_route`). Nothing keeps running afterwards, so a later War or
-  blocked road takes nothing back, and the buyer may sell it on. Steel, Munitions, Machines and Microchips can't be traded.
-  Both empires must have revealed the resource. A seller can offer what no build has set aside and none of its open offers
+  blocked road takes nothing back, and the buyer may sell it on.
+  Both empires must know the material (`stockpile::knows`): the technology that reveals a raw resource, or that opens the building
+  that makes a good (`stockpile::needs`). Goods exist only with Industry. Direct deals never move the world market's price
+  (`economy-and-purchases.md` "World market"), and they are the only way the Inca can trade materials. A seller can offer what no build has set aside and none of its open offers
   promises (`available_resource_for_new_deal`). It is checked again at signing: a seller that has since spent it gives "<Faction>
   could not supply N Iron", and nothing in the deal is signed (`deal_resources_short`). Asked of a team, one living member must
   know and hold everything the offer asks. Works can use a delivery that turn. You can spend
   what remains on orders next turn. `DiplomacyView::spare_supply` shows what
-  each met living empire could sell of the resources both have revealed (`stockpile::public_for_sale`).
+  each met living empire could sell of the materials both know (`stockpile::public_for_sale`).
 - **Open Borders** (`TreatyKind::OpenBorders`, no upkeep, no breach cost). Offered and accepted only between two teams
   that have met, are at Peace (not War, not Alliance) and don't already have them. State:
   `DiplomacyState::open_borders` (team pairs, lower id first; omitted when empty); public in
@@ -368,17 +389,28 @@ says whether it is on.
     so Inca can acquire Oil and other materials. For coalition gifts
     (`plan_coalition_gift`), `Order::GiveGold` targets a specific player, so a moneyless proposer skips gifting and Gold-using
     proposers filter out living moneyless players when picking a recipient.
+  - **World market AI** (`crates/ai/src/market.rs`, #4202, every level). Once every other order of the turn is known, the AI buys
+    what completes its next uses of a material while they are worth more than the price, and sets `max_gold` to that worth or to the
+    Gold it has free above the larger of its usual reserve and four turns of its army's upkeep. It sells stock with less worth than the price, in lots of 10, and never for under half the material's first price. It keeps back what its works leave
+    alone (`SetReserve`) and its unused imports. It trades at most 30 of a material a turn and holds at most 30 unused imports. It uses
+    hand orders, never the standing sale. It sells to the market whoever is buying.
   - **Food and commercial roads (rules 176, 185).** The AI looks for connected partners. It can offer 2 Gold per turn per Food needed by cities on roads facing starvation. It avoids another purchase during an active import deal and values incoming Food at the starvation premium up to `food_need()`, plus (only when the actual proposer or AI itself is a moneyless Inca empire via `no_gold_for_food_barter`, never granting growth-Food GPT to a Gold teammate on a mixed team) a modest growth value for connected cities (`TRADE_INCOMING_GPT_PERCENT` = `21` lump Gold per Food/turn, strictly below outgoing Food's `30` cost, capped after existing incoming Food imports so zero arbitrage exists while enabling Inca Food-for-Oil barter; incoming Food can credit outgoing strategic resources as well as outgoing GPT, never lump cash). Sales use the connected export limit and strategic-resource seller checks (`crates/ai/src/deals.rs::food_need`, `food_terms_value`, `plan_trade_offers`).
   - **Strategic resources & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037, #3937, #4200, gated behind
-    `DiplomacyView::deals`): prices a lump by the uses of 10 it pays for over the next 30 turns, best use first
-    (`supply_value::lump_milli_cached`), so material no plan needs is worth nothing. It bids 40 Gold for each Production a turn a use
-    is worth, at most 240 a use (`resource_buy_gold`), and asks 50, at least 50 a use, with 85% of that to allies
-    (`resource_ask_gold`), so its bid is always below its ask. It sells only what its own plans leave over (`surplus`), at most three
-    uses to a deal (`MAX_LOTS`). It never sells (`resource_sell_refused`) to threats, runaway leaders, betrayers, enemies of
+    `DiplomacyView::deals`): prices a lump of any raw resource or good by the uses of 10 it pays for over the next 30 turns, best use first
+    (`supply_value::lump_milli_cached`), so material no plan needs is worth nothing. A unit's strength counts `supply_war_percent` percent at war, and
+    a Fighter missing from the guard counts its whole Production (`guard_uses`). It bids 40 Gold for each Production a turn a use
+    is worth (`resource_buy_gold`) and asks 50, with 85% of that to allies (`resource_ask_gold`), both more in proportion once its
+    treasury is over ten turns of income (`gold_worth_percent`), so its bid is always below its ask. It never bids above the world
+    market's price for the same amount or asks below what the market pays. It counts the market as moved by its own unused
+    purchases and by its sales it has not made again (`market.rs::most_to_pay`, `least_to_take`, `Trades`), and asks at least half of the material's
+    first price. It sells only what its own plans leave over (`surplus`), never what it bought and has not used, at most three
+    uses to a deal (`MAX_LOTS`). It buys from anyone it is not at War with or planning to attack. From a threat it buys last, and for at most 80% of the market's
+    price (`bid_to`, #4202, #4278). It never sells (`resource_sell_refused`) to threats, runaway leaders, betrayers, enemies of
     its living allies, or, even if currently allied, any team that is `pact.target`, `diplomatic_target()` or
     `containment_target()`. Standalone `TreatyKind::Trade` uses an
     asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and
-    applies `loan_allowed` to any lump-Gold outlay exceeding valued inbound goods. Active invasion targets
+    applies `loan_allowed` (which also refuses teams with a qualifying public third-party betrayal record via
+    `diplomacy::third_party_betrayer`) to any lump-Gold outlay exceeding valued inbound goods. Active invasion targets
     (`deals.rs::is_active_invasion_target`, covering routed war plans, offensive `Operation` targets, active
     `Campaign`s, `diplomatic_target`, and peacetime `strike_against` / Sparta expedition targets; Refs #3463) are refused
     lump-Gold loans (`loan_allowed`), outgoing-GPT standalone `Trade` deals (`deal_response_with_veto`, shared with
