@@ -2473,6 +2473,7 @@ impl Board {
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
+        let warms = self.warm_close(d).map(|unit| (unit, models::nobody(d)));
         let mut encoder = d.create_command_encoder(&Default::default());
         let list = self.wanted_pages(&view, density, bounds, &sees);
         let all = self.pages.moved().then(|| self.pages.places());
@@ -2529,6 +2530,9 @@ impl Board {
                 self.fish.draw(&mut pass, groups);
                 self.afloat.draw(&mut pass, groups);
                 self.models.draw_fading(&mut pass, &self.crowds[0], groups);
+                if let Some((unit, nobody)) = &warms {
+                    self.models.warm_growing(&mut pass, unit, nobody, groups);
+                }
                 self.discs.draw(&mut pass);
                 self.spray.draw(&mut pass);
                 self.campfires.draw(&mut pass);
@@ -2540,6 +2544,7 @@ impl Board {
         }
         self.finish.draw(&mut encoder, &self.light.lit, screen);
         q.submit([encoder.finish()]);
+        self.pictured();
     }
 
     fn wanted_pages(

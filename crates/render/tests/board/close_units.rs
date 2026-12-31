@@ -662,6 +662,25 @@ fn nothing_strange_shows_while_a_unit_grows() {
     assert!(worst.iter().all(|&n| n <= 40), "{worst:?}");
 }
 
+/// The shaders of the finer copies hold up neither the first picture nor the first zoom, and getting them ready shows nowhere.
+#[test]
+fn its_shaders_are_ready_before_the_first_zoom() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = country(&gpu, &[HOME], |_| true);
+    look(&gpu, &mut board, 1.25, 5.);
+    assert!(!board.warmed_close(), "the first picture waited for them");
+    let before = look(&gpu, &mut board, 1.25, 5.);
+    for _ in 0..8 {
+        if !board.warmed_close() {
+            assert!(board.rising(), "nothing asks for the next picture");
+        }
+        assert_eq!(apart(&before, &look(&gpu, &mut board, 1.25, 5.)), 0);
+    }
+    assert!(board.warmed_close() && board.packs_close().is_empty());
+}
+
 /// The page asks for packs as soon as one is in, and again for one that failed, before the next picture.
 #[test]
 fn nothing_is_asked_for_twice_nor_for_the_seat_before() {

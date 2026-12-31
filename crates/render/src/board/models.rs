@@ -470,6 +470,17 @@ impl Crowd {
     }
 }
 
+/// One [`Stand`] of zeros, for [`Models::warm_growing`].
+pub fn nobody(d: &Device) -> Buffer {
+    let nobody: Stand = bytemuck::Zeroable::zeroed();
+    buffer(
+        d,
+        "nobody",
+        bytemuck::bytes_of(&nobody),
+        BufferUsages::VERTEX,
+    )
+}
+
 fn buffer(d: &Device, name: &str, contents: &[u8], usage: BufferUsages) -> Buffer {
     // A buffer's length counts in fours, and one of a town without a house still has a length.
     let mut whole = contents.to_vec();
@@ -1122,6 +1133,48 @@ impl Models {
     /// An installed pack and its number.
     pub fn find(&self, name: &str) -> Option<(usize, &Loaded)> {
         self.names.get(name).map(|&k| (k, &self.packs[k]))
+    }
+
+    /// Make one more of the pipelines for the finer copy of a unit, and say whether all are there.
+    pub fn ready_to_grow(&mut self, d: &Device, unit: &str) -> bool {
+        let Some((_, own)) = self.find(unit) else {
+            return false;
+        };
+        let way = WAYS + own.way();
+        if self.pipes[way][0].is_none() {
+            self.ensure_pipe(d, way, false);
+        } else {
+            self.ensure_fading(d, true);
+        }
+        self.fading[1].is_some()
+    }
+
+    /// Draw with them once, by one corner of the lighter copy that is shrunk to nothing. A graphics chip may finish a shader only when
+    /// something is first drawn with it. `nobody` is [`nobody`].
+    pub fn warm_growing(
+        &self,
+        pass: &mut RenderPass,
+        unit: &str,
+        nobody: &Buffer,
+        ground: &[BindGroup; 2],
+    ) {
+        let Some((_, own)) = self.find(unit) else {
+            return;
+        };
+        let (Some(holds), Some(fading)) = (&own.holds, &self.fading[1]) else {
+            return;
+        };
+        pass.set_bind_group(1, &ground[0], &[]);
+        pass.set_bind_group(2, &ground[1], &[]);
+        pass.set_bind_group(3, &own.group, &[]);
+        let rows = [&own.corners, nobody, holds, &own.corners, holds];
+        for (slot, row) in (0..).zip(rows) {
+            pass.set_vertex_buffer(slot, row.slice(..));
+        }
+        for pipe in self.pipes[WAYS + own.way()][0].iter().chain(fading) {
+            pass.set_pipeline(pipe);
+            pass.draw(0..3, 0..1);
+        }
     }
 
     pub fn draw(&self, pass: &mut RenderPass, crowd: &Crowd, sun: bool, ground: &[BindGroup; 2]) {

@@ -71,6 +71,17 @@ pub struct CloseUnits {
     wanted: Vec<String>,
     held: BTreeMap<String, Held>,
     clock: f32,
+    warm: Warm,
+}
+
+/// How far the shaders of the finer copies are.
+#[derive(Clone, Copy, PartialEq)]
+enum Warm {
+    /// Not yet, since the first picture comes first.
+    Waits,
+    /// The map is all there, so one is made each frame.
+    Begins,
+    Done,
 }
 
 impl Default for CloseUnits {
@@ -81,6 +92,7 @@ impl Default for CloseUnits {
             wanted: vec![],
             held: BTreeMap::new(),
             clock: 0.,
+            warm: Warm::Waits,
         }
     }
 }
@@ -220,6 +232,36 @@ impl Board {
         for name in self.close_units.step(&near, self.drawn, self.close_ups) {
             self.models.let_go(d, &name);
         }
+    }
+
+    /// Get the shaders of the finer copies ready, one a frame, once the map is all there: they may not hold up its first picture, nor the
+    /// first zoom. Gives back the unit by whose lighter copy they are to be drawn with, in the last of these frames.
+    pub(super) fn warm_close(&mut self, d: &Device) -> Option<String> {
+        if self.close_units.warm != Warm::Begins || !self.close_ups {
+            return None;
+        }
+        let mut offered = self.close_units.offered.iter();
+        let unit = offered.find(|n| self.models.find(n).is_some())?.clone();
+        self.rising = true;
+        if !self.models.ready_to_grow(d, &unit) {
+            return None;
+        }
+        self.close_units.warm = Warm::Done;
+        Some(unit)
+    }
+
+    /// A picture is done.
+    pub(super) fn pictured(&mut self) {
+        let waits = self.close_units.warm == Warm::Waits && !self.close_units.offered.is_empty();
+        if waits && self.close_ups && !self.painting() && self.packs_wanted().is_empty() {
+            self.close_units.warm = Warm::Begins;
+            self.rising = true;
+        }
+    }
+
+    /// Whether the shaders of the finer copies are ready, for a test.
+    pub fn warmed_close(&self) -> bool {
+        self.close_units.warm == Warm::Done
     }
 
     /// A finer pack has come. One that is no longer asked for, since the view or the seat has changed or it is already here, is dropped.
