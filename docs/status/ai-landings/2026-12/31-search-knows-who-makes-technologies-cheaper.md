@@ -11,13 +11,16 @@ When the AI looks ahead by playing imagined positions forward, it has to fill in
 | Discounted technologies open to research with the real price | 0 of 274 | 235 of 274 |
 | Technologies with a discount the view doesn't show | 0 of 2,872 | 0 of 2,872 |
 
-In the other 39 the empire knows the technology, but no open road joins the two in the imagined position, so the price stays at full cost:
+In the other 39 the empire does know the technology, but no open road joins it to the AI in the imagined position. The price there is 13% to 33% too high (12 to 88 Science), never too low, and never worse than before this change. We replaced the imagined facts with the true ones, one kind at a time, until the price was right:
 
-- 8: an army placed there blocks the road.
-- 11: part of the road is land the AI hasn't seen, so the imagined map has no road there.
-- 20: the price stays wrong even with the true roads and no armies. We didn't trace these. The likely cause is that the joined city is one the AI hasn't seen, and the imagined one stands elsewhere.
+| What closes the road | Prices | Saved positions |
+| --- | --- | --- |
+| The rival's joined city is one the AI hasn't seen, and the imagined one stands elsewhere, off the road | 17 | `swiss-hold-biel` (6), `swiss-walls-athens` (6), `celts-break-the-reserve` (2), `war-swiss-hold-biel` (2), `war-golden-horde-thin` (1) |
+| Part of the road is land the AI hasn't seen, so the imagined map has no road there | 11 | `mongols-wide-india` (4), `athens-after-the-riflemen` (2), `celts-stop-the-horde` (2), `india-concentrate-early-tanks` (1), `india-finish-early-tanks` (1), `war-golden-horde-thin` (1) |
+| An army placed there stands on the road | 8 | `war-swiss-tepid-t180` (4), `athens-take-german-city` (2), `war-swiss-tepid-t220` (2) |
+| A road tile belongs to a different empire than in the real game, one at War with either side | 3 | `athens-break-the-hold` (1), `india-concentrate-early-tanks` (1), `india-finish-early-tanks` (1) |
 
-Inventing a road to fix them would be a guess about where it runs, so we left them.
+We accept all four as limits. The view says that a road is open, never which one, so a repair would have to guess the route, the rival's city or where armies are not.
 
 **What else a rival's extra technologies change there.** All of it follows from something the AI knows to be true:
 
