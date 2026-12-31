@@ -95,25 +95,18 @@ fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
     // The view says when its own team's conquests are forgotten, and which of another team's are in
     // the next two turns; the rest of those count as new.
     for c in &known.conquests {
+        if !c.earned.is_empty() {
+            record.conquests.extend(c.earned.iter().cloned());
+            continue;
+        }
         let forgotten_on = |turn: u32| turn.saturating_sub(limited_wars::CONQUEST_TURNS);
-        let ledger = if c.fades.is_empty() {
-            vec![
-                (forgotten_on(view.turn + 1), c.points - c.at_signing),
-                (forgotten_on(view.turn + 2), c.at_signing - c.at_answer),
-                (view.turn, c.at_answer),
-            ]
-        } else {
-            (c.fades.iter())
-                .map(|(t, points)| (forgotten_on(*t), *points))
-                .collect()
-        };
-        for (turn, points) in ledger {
+        for (turn, points) in [
+            (forgotten_on(view.turn + 1), c.points - c.at_signing),
+            (forgotten_on(view.turn + 2), c.at_signing - c.at_answer),
+            (view.turn, c.at_answer),
+        ] {
             if points > 0 {
-                record.conquests.push(Conquest {
-                    team: c.team,
-                    turn,
-                    points,
-                });
+                record.conquests.push(Conquest::plain(c.team, turn, points));
             }
         }
     }
@@ -942,6 +935,7 @@ pub(crate) fn determinize_with(
         s.peace_cooldowns = d.peace_cooldowns.clone();
         s.gpt_deals = d.gpt_deals.clone();
         s.food_deals = d.food_deals.clone();
+        s.concessions = d.concessions.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
@@ -1530,6 +1524,11 @@ mod tests {
             for p in &real.players {
                 assert_eq!(handicap::of(&sampled, p.id), handicap::of(&real, p.id));
             }
+            let barbarians = PlayerId::BARBARIAN;
+            assert_eq!(
+                handicap::of(&sampled, barbarians),
+                handicap::of(&real, barbarians)
+            );
         }
         assert_eq!(handicap::of(&real, PlayerId(3)), handicap::Handicap::NONE);
         assert_ne!(

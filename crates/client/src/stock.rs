@@ -84,8 +84,15 @@ impl<'v> PlannedStock<'v> {
             .collect()
     }
 
+    /// What a Peace takes from stock this turn, out of what builds in progress leave.
+    pub fn peace_reserve(&self, kind: SupplyKind, except: Option<CityId>) -> i32 {
+        let row = self.rows.iter().find(|row| row.kind == kind);
+        let due = row.map_or(0, |row| row.peace_reserve);
+        stockpile::taken_from(due, self.held(kind) - self.set_aside(kind, except))
+    }
+
     pub fn free(&self, kind: SupplyKind, except: Option<CityId>) -> i32 {
-        self.held(kind) - self.set_aside(kind, except)
+        self.held(kind) - self.set_aside(kind, except) - self.peace_reserve(kind, except)
     }
 
     /// How many more things that need `kind` can start now.
@@ -107,7 +114,7 @@ impl<'v> PlannedStock<'v> {
         Some(stockpile::shortage_text(
             kind,
             self.held(kind),
-            self.set_aside(kind, except),
+            self.set_aside(kind, except) + self.peace_reserve(kind, except),
             row.map_or(0, |row| row.income.total),
             row.map_or("", |row| &row.hint),
         ))

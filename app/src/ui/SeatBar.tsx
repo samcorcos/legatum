@@ -43,6 +43,7 @@ import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
 import { WearyAlerts } from './WearyAlerts';
 import { MarketAlerts, TradeAlerts } from './TradeAlerts';
+import { PaymentAlerts } from './PeacePayments';
 import { useCityAlarms } from './useCityAlarms';
 
 class OrderListBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -278,6 +279,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       <SiegeAlerts />
       {!eliminated && <WearyAlerts />}
       <TradeAlerts view={view} />
+      <PaymentAlerts view={view} />
       {!eliminated && <MarketAlerts view={view} orders={orders[seat] ?? []} errors={seatErrors} />}
 
       <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(orderCount, 'order')}</summary>

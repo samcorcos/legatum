@@ -76,6 +76,18 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'WarWearied', team: 0, enemy: 2, total: 52 }), 'bad'],
     ['others, to an observer', ev({ type: 'WarWearied', team: 2, enemy: 3, total: 52 }), 'neutral'],
   ],
+  ConcessionDelivered: [
+    ['they pay you in full', ev({ type: 'ConcessionDelivered', proposal: 4, from: 2, to: 0, resource: 'Iron', due: 40, paid: 40, at_once: true }), 'good'],
+    ['they fall short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 2, to: 0, resource: 'Iron', due: 3, paid: 1 }), 'bad'],
+    ['you fall short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 0, to: 2, resource: 'Iron', due: 3, paid: 1 }), 'bad'],
+    ['you pay in full', ev({ type: 'ConcessionDelivered', proposal: 4, from: 0, to: 2, resource: 'Iron', due: 3, paid: 3, first: true }), 'neutral'],
+    ['a teammate falls short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 1, to: 2, resource: 'Iron', due: 3, paid: 1 }), 'neutral'],
+  ],
+  ConcessionCancelled: [
+    ['theirs to you end', ev({ type: 'ConcessionCancelled', proposal: 4, from: 2, to: 0, resource: 'Iron', left: 12 }), 'bad'],
+    ['yours end', ev({ type: 'ConcessionCancelled', proposal: 4, from: 0, to: 2, resource: 'Iron', left: 12 }), 'neutral'],
+  ],
+  ConquestsCounted: [['your points', ev({ type: 'ConquestsCounted', team: 0, conquest: { team: 0, turn: 12, points: 560, cities: 400, weight: 140 }, position: { power: 100, army: 100, cities: 220, average: 140, weight: 140 }, total: 560 }), 'neutral']],
   BordersOpened: [['open borders', ev({ type: 'BordersOpened', a: 0, b: 2, effective_turn: 12 }), 'neutral']],
   BordersClosed: [['borders closed', ev({ type: 'BordersClosed', a: 0, b: 2, effective_turn: 12, reason: 'They went to War' }), 'neutral']],
   TreatyEnded: [

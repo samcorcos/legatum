@@ -213,18 +213,23 @@ impl Planner<'_> {
         )
     }
 
-    /// Whether to burn city `i`, which we only occupy; `burning` others burn already. A city the
+    /// Whether to burn city `i`, which we only occupy; `burning` are those that burn already. A city the
     /// Peace we plan would leave us is worth its output from then on. One that would go home, or
     /// that we lose first, is worth half as much to its owner. Burning it denies that, pays Gold
     /// and frees the garrison, and costs a conquest, dearly if that unites the neighbours.
-    pub(crate) fn raze_occupied(&self, i: usize, city: &CityView, burning: i32) -> bool {
+    pub(crate) fn raze_occupied(
+        &self,
+        i: usize,
+        city: &CityView,
+        burning: &[crate::settlement::Burnt],
+    ) -> bool {
         let v = self.view();
         let risk = self.defense_risk(city, None);
         let turns = city.population.max(1);
         let Some(plan) = city
             .occupied_from
             .filter(|_| !risk.falls)
-            .and_then(|legal| self.peace_plan(v.team_of(legal), city.id, v.turn + turns as u32))
+            .and_then(|legal| self.peace_plan(v.team_of(legal), city, burning))
         else {
             return false;
         };
@@ -251,7 +256,7 @@ impl Planner<'_> {
             .map(|u| legatum_core::data::unit_stats(u.kind).cost)
             .sum();
         let freed = army * (wait - turns).clamp(0, HORIZON) / HORIZON;
-        let backlash = value(0) * plan.conquest_cost(burning) / self.settled_value(city.id).max(1);
+        let backlash = value(0) * plan.conquest_cost / self.settled_value(city.id).max(1);
         let burn = ((loot + freed - backlash) * done - theirs * (100 - done)) / 100;
         burn > hold
     }

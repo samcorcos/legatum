@@ -117,7 +117,7 @@ fn signs_at(
     cities: &[CityId],
     level: AiDifficulty,
 ) -> Option<bool> {
-    let (s, offer) = limited_wars::draft_offer(s, from, s.team_of(who), cities)?;
+    let (s, offer) = limited_wars::draft_offer(s, from, s.team_of(who), cities, None)?;
     brain(&s, who, level).would_settle(&player_view(&s, who), &offer)
 }
 
@@ -180,11 +180,7 @@ fn a_neighbor_pledges_against_a_conqueror_at_every_level() {
             .unwrap()
             .limited
             .conquests
-            .push(Conquest {
-                team: TeamId(0),
-                points: 1,
-                turn,
-            });
+            .push(Conquest::plain(TeamId(0), turn, 400));
     }
     let (s, _) = resolve_turn(&s, &Default::default());
     let pact = player_view(&s, C)
@@ -218,6 +214,7 @@ fn nobody_signs_its_last_city_away() {
         to: TeamId(1),
         cities: b.clone(),
         impose: false,
+        concession: None,
     };
     let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
     let id = s.diplomacy.as_ref().unwrap().proposals[0].id;
@@ -236,7 +233,7 @@ fn nobody_signs_its_last_city_away() {
 fn a_peace_that_asks_for_food_is_priced_as_any_deal() {
     let World { mut s, .. } = world();
     s.diplomacy.as_mut().unwrap().limited.tolls[0].since = 15;
-    let (s, mut offer) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
+    let (s, mut offer) = limited_wars::draft_offer(&s, A, TeamId(1), &[], None).unwrap();
     let hard =
         |offer: &_| brain(&s, B, AiDifficulty::Hard).would_settle(&player_view(&s, B), offer);
     assert_eq!(hard(&offer), Some(true), "a tired side signs a plain Peace");
@@ -257,6 +254,7 @@ fn a_quoted_answer_is_the_one_the_ai_gives() {
             to: TeamId(1),
             cities: vec![b[3]],
             impose: false,
+            concession: None,
         };
         let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
         let live = s.diplomacy.as_ref().unwrap().proposals[0].clone();
@@ -280,9 +278,11 @@ fn reinforce(s: &mut GameState, who: PlayerId) {
 fn volunteers(s: &GameState, city: CityId) -> bool {
     let mut s = s.clone();
     let turn = s.turn;
-    let (team, points) = (TeamId(0), 1);
+    let (team, points) = (TeamId(0), 1100);
     let d = s.diplomacy.as_mut().unwrap();
-    d.limited.conquests.push(Conquest { team, points, turn });
+    d.limited
+        .conquests
+        .push(Conquest::plain(team, turn, points));
     d.limited.tolls[0].since = 1;
     let (s, _) = resolve_turn(&s, &Default::default());
     [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard].map(|level| {
@@ -427,6 +427,7 @@ fn an_ai_does_not_sign_away_a_teammates_last_city() {
             to: s.team_of(B),
             cities: b.clone(),
             impose: false,
+            concession: None,
         };
         let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
         assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 1);
@@ -466,6 +467,7 @@ fn keep(s: &GameState, to: PlayerId, cities: &[CityId]) -> Vec<Order> {
         to: s.team_of(to),
         cities: cities.to_vec(),
         impose: false,
+        concession: None,
     }]
 }
 
@@ -686,7 +688,7 @@ fn sign_offers(
     orders
 }
 
-/// Random occupations, deadlines and offers: no answer or offer ruins a team that waiting would have
+/// Random occupations and offers: no answer or offer ruins a team that waiting would have
 /// spared.
 #[test]
 fn no_answer_ruins_a_team_that_waiting_spares() {
@@ -760,6 +762,7 @@ fn no_answer_ruins_a_team_that_waiting_spares() {
                         to: *to,
                         cities,
                         impose: false,
+                        concession: None,
                     };
                     if roll(3) > 0
                         && validate_orders(&s, p, std::slice::from_ref(&offer)).is_empty()
@@ -1025,7 +1028,10 @@ fn three_taken(points: i32, c_fights: bool) -> World {
     let d = s.diplomacy.as_mut().unwrap();
     if points > 0 {
         let team = TeamId(0);
-        d.limited.conquests.push(Conquest { team, points, turn });
+        let points = 400 * points;
+        d.limited
+            .conquests
+            .push(Conquest::plain(team, turn, points));
     }
     if c_fights {
         for r in &mut d.relations {
@@ -1064,7 +1070,7 @@ fn an_ai_burns_only_what_it_would_hand_back_when_nobody_is_left_to_object() {
     let World { s, b } = three_taken(2, true);
     assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
     // Its own open offer hands them back.
-    let (s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
+    let (s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[], None).unwrap();
     let burning = burned(&s, A, AiDifficulty::Hard);
     assert!(!burning.is_empty());
     assert!(burning.iter().all(|c| b[1..].contains(c)));
@@ -1074,7 +1080,7 @@ fn an_ai_burns_only_what_it_would_hand_back_when_nobody_is_left_to_object() {
 fn an_ai_never_voids_its_own_peace_by_burning_a_city() {
     // Two conquests already: it signs a Peace that returns them all.
     let World { s, b } = three_taken(2, false);
-    let (mut s, offer) = limited_wars::draft_offer(&s, B, TeamId(0), &[]).unwrap();
+    let (mut s, offer) = limited_wars::draft_offer(&s, B, TeamId(0), &[], None).unwrap();
     for id in &b[1..] {
         s.cities.get_mut(id).unwrap().population = 1;
     }
@@ -1090,7 +1096,7 @@ fn an_ai_never_voids_its_own_peace_by_burning_a_city() {
     }
     // Its own open offer holds only the tick that would destroy a city and void it.
     let World { s, .. } = three_taken(2, true);
-    let (mut s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
+    let (mut s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[], None).unwrap();
     assert!(!burned(&s, A, AiDifficulty::Hard).is_empty());
     for id in &b[1..] {
         s.cities.get_mut(id).unwrap().population = 1;
@@ -1164,11 +1170,9 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw() {
             cities_destroyed: [0; 2],
         }];
         if with_launched_pact {
-            d.limited.conquests.push(Conquest {
-                team: TeamId(1),
-                points: 3,
-                turn: 40,
-            });
+            d.limited
+                .conquests
+                .push(Conquest::plain(TeamId(1), 40, 1200));
             let r12 = d
                 .relations
                 .iter_mut()
@@ -1254,6 +1258,7 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw() {
                 to: TeamId(0),
                 cities: Vec::new(),
                 impose: false,
+                concession: None,
             }],
         )]
         .into(),
@@ -1338,11 +1343,9 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
             units_lost: [15, 0],
             cities_destroyed: [0; 2],
         }];
-        d.limited.conquests.push(Conquest {
-            team: TeamId(1),
-            points: 3,
-            turn: 40,
-        });
+        d.limited
+            .conquests
+            .push(Conquest::plain(TeamId(1), 40, 1200));
         d.pact = Some(CoalitionPact {
             target: TeamId(1),
             members: [(TeamId(0), 39), (TeamId(2), 39)].into_iter().collect(),
@@ -1391,6 +1394,7 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
                     to: TeamId(0),
                     cities: Vec::new(),
                     impose: false,
+                    concession: None,
                 }],
             )]
             .into(),
@@ -1449,6 +1453,7 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
                     to: TeamId(0),
                     cities: Vec::new(),
                     impose: false,
+                    concession: None,
                 }],
             )]
             .into(),
@@ -1485,14 +1490,10 @@ fn a_rollout_starts_from_the_wars_as_they_stand() {
     let toll = &mut limited.tolls[0];
     (toll.since, toll.units_lost, toll.cities_destroyed) = (turn - 10, [3, 14], [1, 0]);
     // One conquest is forgotten next turn, the other later.
-    let conquest = |turn, points| Conquest {
-        team: TeamId(0),
-        turn,
-        points,
-    };
+    let conquest = |turn, points| Conquest::plain(TeamId(0), turn, points);
     limited.conquests = vec![
-        conquest(turn + 1 - limited_wars::CONQUEST_TURNS, 1),
-        conquest(turn - 5, 2),
+        conquest(turn + 1 - limited_wars::CONQUEST_TURNS, 100),
+        conquest(turn - 5, 200),
     ];
     for me in [A, B] {
         let view = player_view(&w.s, me);

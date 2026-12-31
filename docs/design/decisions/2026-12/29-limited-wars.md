@@ -8,6 +8,8 @@ User, 29 December 2026: “every war is a war of extermination” in Civ, and he
 
 **Changed 30 December 2026:** the words “can't be razed” below no longer apply. An army can raze a city it occupies, one population a turn (user, issue 4196; `docs/design/decisions/2026-12/30-raze-occupied-cities.md`).
 
+**Changed 31 December 2026:** a Peace that hands cities back can now ask their owner for Gold and one strategic resource, and conquests are weighed by the conqueror's position ([decision](31-payments-for-peace.md)). A city now brings 4 conquest points and the line is 12.
+
 **Decided for the beta** (`RuleExperiments::limited_wars`, off by default):
 
 - **Occupied is not owned.** A captured city keeps its legal owner. It pays nobody and can't be razed. An empire lives while it owns a city, held or not.

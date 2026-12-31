@@ -342,6 +342,37 @@ fn rome_has_the_turns_lines_against_barbarians() {
     }
 }
 
+/// On an easier level barbarians are weaker in the turn and in the forecast alike.
+#[test]
+fn barbarians_have_the_turns_lines_on_an_easier_level() {
+    for (kind, mode, fight_kind) in [
+        (Spearman, AttackMode::Melee, FightKind::Melee),
+        (Archer, AttackMode::Ranged, FightKind::Ranged),
+    ] {
+        let against = |level| {
+            let mut d = Duel::new(Faction::India, kind, mode);
+            for (i, p) in d.s.players.iter_mut().enumerate() {
+                p.is_human = i == 0;
+                let seat = &mut d.s.setup.players[i];
+                (seat.is_human, seat.difficulty) = (i == 0, level);
+            }
+            let b = spawn_unit(&mut d.s, PlayerId::BARBARIAN, Spearman, TO);
+            let f = forecast_attack_mode(&d.view(), d.a, TO, mode).unwrap();
+            let fight = plan_fight(&d.s, d.a, Target::Unit(b), fight_kind);
+            assert_eq!(f.attacker_strength, fight.attacker_strength);
+            assert_eq!(f.defender_strength, fight.defender_strength);
+            f.defender_strength
+        };
+        let full = against(crate::AiDifficulty::Hard);
+        for level in [crate::AiDifficulty::Easy, crate::AiDifficulty::Normal] {
+            let weaker = against(level);
+            assert!(weaker.total < full.total, "{level:?}");
+            let named = |(l, _): &(String, i32)| l.starts_with("Easier game");
+            assert!(weaker.parts.iter().any(named), "{level:?}");
+        }
+    }
+}
+
 #[test]
 fn an_attack_on_a_city_has_the_turns_lines_and_damage_in_both_forecasts() {
     use AttackMode::{Melee, Ranged};

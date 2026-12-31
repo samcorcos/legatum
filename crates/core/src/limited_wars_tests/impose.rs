@@ -6,6 +6,7 @@ fn impose(s: &GameState, to: PlayerId, cities: &[CityId]) -> Order {
         to: s.team_of(to),
         cities: cities.to_vec(),
         impose: true,
+        concession: None,
     }
 }
 
@@ -87,11 +88,7 @@ fn an_empire_with_no_free_city_cannot_refuse() {
         w.b.iter().map(|c| owner(&s, *c)).collect::<Vec<_>>(),
         [(B, None), (A, None), (A, None), (B, None)]
     );
-    assert_eq!(
-        limited_wars::conquest_points(&s, s.team_of(A)),
-        2,
-        "counted once"
-    );
+    assert_eq!(usual(&s, s.team_of(A)), 800, "counted once");
     let settled = events
         .iter()
         .filter(|e| matches!(e, Event::WarSettled { .. }));
@@ -351,7 +348,7 @@ fn keeping_every_city_ends_the_empire() {
         let (s, events) = turn(&w.s, &[(A, impose(&w.s, B, &w.b))]);
         assert!(!s.player(B).alive);
         assert!(w.b.iter().all(|c| owner(&s, *c) == (A, None)));
-        assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 5);
+        assert_eq!(usual(&s, s.team_of(A)), 2000);
         assert_eq!(crate::event_visibility::final_blow(&events, B, false), None);
         assert!(
             !events
@@ -439,7 +436,7 @@ fn an_ally_that_frees_a_city_stops_the_terms() {
             [(A, Some(B)), (B, None), (A, Some(B)), (A, Some(B))]
         );
         for p in [A, B, C] {
-            assert_eq!(limited_wars::conquest_points(&s, s.team_of(p)), 0);
+            assert_eq!(usual(&s, s.team_of(p)), 0);
         }
         assert!(!front(&s, A, B).impose);
     }
@@ -464,7 +461,7 @@ fn an_allys_guns_leave_its_last_population() {
     };
     let (s, _) = turn(&w.s, &[(C, shot)]);
     assert_eq!(s.cities[&city].population, 1);
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 0);
+    assert_eq!(usual(&s, s.team_of(C)), 0);
 }
 
 /// An imposed Peace moves no units. Its truce comes first, and after it neither side can start the

@@ -24,7 +24,7 @@ struct War {
     b: usize,
     /// C's, next door to both.
     c: usize,
-    /// Conquests A already made elsewhere.
+    /// Cities A already conquered elsewhere.
     points: i32,
 }
 
@@ -76,11 +76,9 @@ fn stage(w: War) -> World {
         cities_destroyed: [0; 2],
     });
     if w.points > 0 {
-        d.limited.conquests.push(Conquest {
-            team: teams.0,
-            turn: 58,
-            points: w.points,
-        });
+        d.limited
+            .conquests
+            .push(Conquest::plain(teams.0, 58, 400 * w.points));
     }
     for c in &b[..w.lost] {
         capture_city(&mut s, *c, A, &mut Vec::new());
@@ -101,7 +99,8 @@ fn stage(w: War) -> World {
 
 fn signs(w: &World, who: PlayerId, from: PlayerId, cities: &[CityId]) -> bool {
     let answers = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard].map(|level| {
-        let (s, offer) = limited_wars::draft_offer(&w.s, from, w.s.team_of(who), cities).unwrap();
+        let (s, offer) =
+            limited_wars::draft_offer(&w.s, from, w.s.team_of(who), cities, None).unwrap();
         brain(&s, who, level)
             .would_settle(&player_view(&s, who), &offer)
             .unwrap()
@@ -274,8 +273,8 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
     // Turn 41's are gone for a signature now, 42's for one next turn, 43's for neither.
     for (turn, then, sent) in [
         (41, (0, 0), "offers 2"),
-        (42, (2, 0), "offers 2"),
-        (43, (2, 2), "offers 0"),
+        (42, (800, 0), "offers 2"),
+        (43, (800, 800), "offers 0"),
     ] {
         let mut w = stage(war(2, FRESH, 2, 16, 2));
         w.s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
@@ -289,11 +288,8 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
     // own old conquests would still be remembered.
     for (turn, sent) in [(42, "offers 1"), (43, "offers 0")] {
         let mut w = stage(war(0, TIRED, 10, 16, 0));
-        w.s.diplomacy.as_mut().unwrap().limited.conquests = vec![Conquest {
-            team: TeamId(1),
-            turn,
-            points: 2,
-        }];
+        w.s.diplomacy.as_mut().unwrap().limited.conquests =
+            vec![Conquest::plain(TeamId(1), turn, 800)];
         let town = (w.s.cities.values()).find(|c| c.owner == A && !c.original_capital);
         let town = town.unwrap().id;
         capture_city(&mut w.s, town, B, &mut Vec::new());
