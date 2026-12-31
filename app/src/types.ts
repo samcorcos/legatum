@@ -772,6 +772,8 @@ export interface PlayerPublic {
   /** Its original capital still stands in its own team's hands (public; core `scoring::capital_stands`). Absent in older views: standing. */
   capital_stands?: boolean;
   cities: number;
+  /** How many of `cities` it only occupies: prices don't count them. Absent when none. */
+  occupied_cities?: number;
   faction_goal_done: boolean;
   /** Egypt is building its Royal Tomb (public): none of its cities builds or grows while it does. Absent when not. */
   tomb_work?: boolean;

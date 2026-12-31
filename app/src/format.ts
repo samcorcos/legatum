@@ -1099,7 +1099,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'TreatyActivated': {
       const r = e.relation;
       const until = r.security?.protected_until;
-      const upkeep = terms ? `${terms.upkeep} Gold a turn for every city it owns, and never less than ${terms.upkeep} Gold` : 'Gold for each owned city every turn';
+      const upkeep = terms ? `${terms.upkeep} Gold a turn for each city of the smallest empire in the Alliance, and never less than ${terms.upkeep} Gold` : 'Gold every turn for each city of the smallest empire in the Alliance';
       return diplomacyLine(`Alliance ${between(r.a, r.b)} signed · begins turn ${r.effective_turn}`, { weight: 2,
         details: [ALLIANCE_SHARES, `Each empire pays ${upkeep}.`, 'Neither pays while either ally is at War with an empire close to winning.',
           ...(until ? [`Protected until turn ${until}: leaving before then costs ${terms ? `${terms.breachCost} Gold` : 'Gold'} and is a betrayal.`] : [])] });

@@ -618,6 +618,7 @@ impl Guess {
             } else {
                 0
             },
+            occupied_cities: 0,
             faction_goal_done: false,
             tomb_work: false,
             tomb_turns: 0,

@@ -96,14 +96,6 @@ fn completing_troops_for(view: &legatum_core::PlayerView, orders: &[Order]) -> i
 
 /// Extra Gold/turn upkeep from non-waived Alliances accepted in `orders`.
 pub(crate) fn alliance_upkeep_delta(view: &legatum_core::PlayerView, orders: &[Order]) -> i32 {
-    if legatum_core::data::no_gold_rules(
-        view.rule_experiments.faction_rules_off,
-        view_faction(view),
-    ) {
-        return 0;
-    }
-    let owned = (view.cities.iter()).filter(|c| c.owner == view.me && c.occupied_from.is_none());
-    let cities = owned.count();
     let mut upkeep = 0;
     for order in orders {
         let Order::RespondToProposal {
@@ -117,13 +109,8 @@ pub(crate) fn alliance_upkeep_delta(view: &legatum_core::PlayerView, orders: &[O
         let Some(p) = view.diplomacy.proposals.iter().find(|p| p.id == *proposal) else {
             continue;
         };
-        if p.kind != legatum_core::diplomacy::TreatyKind::Alliance {
-            continue;
-        }
         let partner = if p.from == view.team { p.to } else { p.from };
-        if view.alliance_upkeep_waived_by(view.team, partner).is_none() {
-            upkeep += p.kind.upkeep_for_cities(cities);
-        }
+        upkeep += crate::diplomacy::treaty_upkeep(view, p.kind, partner);
     }
     upkeep
 }
@@ -610,6 +597,9 @@ mod tests {
             .gold(100)
             .build();
         view.economy.gold_per_turn.total = 1;
+        for p in view.players.iter_mut() {
+            p.cities = 2;
+        }
         let partner = TeamId(1);
         let proposal_id = ProposalId(42);
         view.diplomacy.proposals.push(PeaceProposal {
@@ -642,13 +632,13 @@ mod tests {
         p.decisions = p.decisions.for_faction(Faction::Athens);
         assert_eq!(p.planned_net_gold(0), 1);
 
-        // Accept the non-waived Alliance in diplomacy: upkeep for 2 cities turns net Gold negative.
+        // Accept the non-waived Alliance in diplomacy: upkeep for 2 cities each turns net Gold negative.
         p.orders.push(Order::RespondToProposal {
             proposal: proposal_id,
             accept: true,
             explanation: None,
         });
-        let alliance_upkeep = TreatyKind::Alliance.upkeep_for_cities(2);
+        let alliance_upkeep = view.treaty_upkeep(TreatyKind::Alliance, partner);
         assert!(alliance_upkeep > 1);
         assert_eq!(p.planned_net_gold(0), 1 - alliance_upkeep);
         let expected_reserve = p.decisions.reserve_deficit_turns * (alliance_upkeep - 1);

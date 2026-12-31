@@ -39,8 +39,8 @@ pub struct Collector {
     pub telemetry: BorderTelemetry,
     /// Seats that paid for an Alliance in the turn being resolved (breaches or upkeep).
     paid_treaty: BTreeSet<u8>,
-    /// Seats in an Alliance at the last observation: they pay upkeep in the next turn.
-    allied_seats: BTreeSet<u8>,
+    /// Seats in an Alliance at the last observation, and the upkeep they pay in the next turn.
+    allied_seats: BTreeMap<u8, i32>,
     disbanded: BTreeMap<u8, u32>,
     /// Last resolved turn each team pair (lower id first) was allied.
     last_allied: BTreeMap<(u8, u8), u32>,
@@ -84,16 +84,12 @@ impl Collector {
 
     /// Call once after each step, with the turn number from before the step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
-        for seat in &self.allied_seats {
-            let player = PlayerId(*seat);
-            if state.player(player).alive {
-                let upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(
-                    legatum_core::limited_wars::owned_cities(state, player).count(),
-                );
-                *self.telemetry.treaty_spend.entry(*seat).or_default() += i64::from(upkeep);
+        for (seat, upkeep) in &self.allied_seats {
+            if state.player(PlayerId(*seat)).alive {
+                *self.telemetry.treaty_spend.entry(*seat).or_default() += i64::from(*upkeep);
             }
         }
-        self.paid_treaty.extend(self.allied_seats.iter().copied());
+        self.paid_treaty.extend(self.allied_seats.keys().copied());
         for (seat, n) in std::mem::take(&mut self.disbanded) {
             if self.paid_treaty.contains(&seat) {
                 *self.telemetry.treaty_turn_disbands.entry(seat).or_default() += n;
@@ -114,7 +110,8 @@ impl Collector {
                     .iter()
                     .filter(|p| p.alive && (p.team == r.a || p.team == r.b))
                 {
-                    self.allied_seats.insert(p.id.0);
+                    let upkeep = legatum_core::economy::treaty_upkeep(state, p.id).total;
+                    self.allied_seats.insert(p.id.0, upkeep);
                 }
             }
         }

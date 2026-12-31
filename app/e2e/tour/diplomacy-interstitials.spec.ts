@@ -131,7 +131,7 @@ for (const size of SIZES) test.describe(`diplomacy moments ${size.name}`, () => 
         await expect(modal).toContainText('No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.');
       }
       if (kind === 'alliance') {
-        await expect(modal.locator('.alarm-fact.bad')).toContainText('Each empire pays 1 Gold a turn for every city it owns, and never less than 1 Gold.');
+        await expect(modal.locator('.alarm-fact.bad')).toContainText('Each empire pays 1 Gold a turn for each city of the smallest empire in the Alliance, and never less than 1 Gold.');
       }
       if (kind === 'allianceEnded') {
         await expect(modal.locator('.alarm-title')).toContainText('Alliance ended');
