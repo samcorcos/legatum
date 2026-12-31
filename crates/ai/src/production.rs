@@ -339,6 +339,21 @@ mod purchase_scorer_tests {
                 .any(|f| f.city == city.id && f.arrival <= 1 && f.gap() > 0)
         );
         assert!(p.military_purchase_viable(city, UnitKind::Spearman, spearman_quote));
+
+        // A weaker shield covers only an easier AI's weaker recruit.
+        let mut thin = v.clone();
+        thin.cities[0].strength = 70;
+        let mut viable = |level| {
+            let me = thin.players.iter_mut().find(|p| p.id == ME).unwrap();
+            (me.is_human, me.difficulty) = (false, level);
+            planner(&thin).military_purchase_viable(
+                &thin.cities[0],
+                UnitKind::Spearman,
+                spearman_quote,
+            )
+        };
+        assert!(!viable(AiDifficulty::Hard));
+        assert!(viable(AiDifficulty::Easy));
     }
 
     #[test]
@@ -771,6 +786,8 @@ impl Planner<'_> {
                 projected
             });
         let mut value = 0i64;
+        let own_cut = self.own_strength_cut();
+        let cut = legatum_core::handicap::cut_strength;
         for enemy in &foes {
             let own_bonus =
                 legatum_core::combat::class_bonus_for_rules(off, self.faction, kind, enemy.kind).1;
@@ -805,13 +822,13 @@ impl Planner<'_> {
                 .map(|f| f.expected_damage_to_defender)
                 .unwrap_or_else(|| {
                     legatum_core::combat::base_damage(
-                        attack + own_bonus,
-                        enemy.strength + enemy_bonus,
+                        cut(own_cut, attack) + own_bonus,
+                        cut(enemy.handicap, enemy.strength) + enemy_bonus,
                     )
                 });
             let received = legatum_core::combat::base_damage(
-                enemy.strength.max(enemy.ranged) + enemy_bonus,
-                stats.strength + own_bonus,
+                cut(enemy.handicap, enemy.strength.max(enemy.ranged)) + enemy_bonus,
+                cut(own_cut, stats.strength) + own_bonus,
             );
             // A shooter can fire before the reply, but a unit that dies in its first
             // exchange has little value in a second fight. A city rescue is checked by
@@ -849,11 +866,13 @@ impl Planner<'_> {
         // A strong city shields its garrison through the first exchanges. When a
         // front arrives next turn, an affordable old body can buy time there
         // even if a stronger recruit is several income turns away.
-        let strength = self
-            .view()
-            .rule_experiments
-            .unit_stats_for(self.faction, kind)
-            .strength;
+        let strength = legatum_core::handicap::cut_strength(
+            self.own_strength_cut(),
+            self.view()
+                .rule_experiments
+                .unit_stats_for(self.faction, kind)
+                .strength,
+        );
         if strength > 0
             && city.hp >= city.max_hp / 2
             && city.strength >= strength.saturating_mul(4)
@@ -5384,7 +5403,7 @@ impl Planner<'_> {
                         } else {
                             // Prioritize modern defenders (4x) for threatened Constantinople without biasing build turns.
                             let ref_val = self.byz_capital_reference_unit_value(c).max(1);
-                            let unit_val = legatum_core::army::fresh_value(self.faction, unit);
+                            let unit_val = legatum_core::army::fresh_value(self.faction, unit, 0);
                             if unit_val * 100 >= ref_val * 70 {
                                 byz_cap_guard * 4
                             } else {
@@ -6074,7 +6093,8 @@ impl Planner<'_> {
         // Rules 147: a city at 0 HP loses population to every enemy strike that outlasts its
         // garrison, so an Air Defence there now saves people, not only the garrison.
         let fallen_air_bonus = if war_in_range && c.hp <= 0 {
-            FALLEN_AIR_DEFENCE_BONUS + c.population.max(0) * 20
+            // Strikes never kill the last population.
+            FALLEN_AIR_DEFENCE_BONUS + (c.population - 1).max(0) * 20
         } else {
             0
         };
@@ -6382,7 +6402,51 @@ impl Planner<'_> {
         } else {
             0
         };
-        matchup + balance + fast + self.walled_quota_value(class, &own)
+        let captor = if composition::charges(unit) && self.captor_missing() {
+            MATCHUP_VALUE
+        } else {
+            0
+        };
+        matchup + balance + fast + captor + self.walled_quota_value(class, &own)
+    }
+
+    /// A fallen enemy city stands under our guns or aircraft and no unit of ours that can take it
+    /// is near or in production. Ranged fire can't finish a city (`rules::bombard`), so such a
+    /// siege needs a unit that walks in.
+    fn captor_missing(&self) -> bool {
+        let v = self.view();
+        let building = self.ctx.own_cities.iter().any(|c| {
+            c.detail.as_ref().is_some_and(|d| {
+                matches!(d.producing, Some(ProductionItem::Unit { unit }) if unit != UnitKind::Scout && composition::charges(unit))
+            })
+        });
+        !building
+            && self.ctx.enemy_cities.iter().any(|c| {
+                let own = |near: &dyn Fn(&UnitView) -> bool| {
+                    self.ctx.own_units.iter().any(|u| u.military && near(u))
+                };
+                c.visible
+                    && c.hp <= 0
+                    && !c.owner.is_barbarian()
+                    && v.at_war(v.me, c.owner)
+                    && (own(&|u| u.ranged > 0 && u.pos.distance(c.pos) <= u.range + 1)
+                        || v.aircraft.iter().any(|a| {
+                            a.owner == v.me
+                                && data::is_bomber(a.kind)
+                                && self.ctx.own_cities.iter().any(|base| {
+                                    base.id == a.city
+                                        && (data::has_unlimited_air_range(a.kind)
+                                            || base.pos.distance(c.pos)
+                                                <= data::unit_stats(a.kind).range)
+                                })
+                        }))
+                    && !own(&|u| {
+                        u.kind != UnitKind::Scout
+                            && composition::charges(u.kind)
+                            && u.pos.distance(c.pos) <= self.decisions.open_city_radius.max(4)
+                            && self.ctx.reachable(u.pos, c.pos)
+                    })
+            })
     }
 
     /// Gene `walled_quota`: the war our plan fights marches on a walled city, so shooters are
@@ -6977,12 +7041,15 @@ impl Planner<'_> {
                 }
             }
             // Buy ranged relief into a free spawn tile when local shooters cannot match bombardment.
+            let shot = |u: &UnitView| {
+                legatum_core::handicap::cut_strength(u.handicap, u.ranged) * u.hp / 100
+            };
             let ranged_pressure: i32 = self
                 .ctx
                 .threat_units
                 .iter()
                 .filter(|u| u.ranged > 0 && u.pos.distance(c.pos) <= u.range + 1)
-                .map(|u| u.ranged * u.hp / 100)
+                .map(|u| shot(u))
                 .sum();
             let ranged_cover: i32 = self
                 .ctx
@@ -6996,7 +7063,7 @@ impl Planner<'_> {
                                 && u.pos.distance(e.pos) <= u.range
                         })
                 })
-                .map(|u| u.ranged * u.hp / 100)
+                .map(|u| shot(u))
                 .sum();
             if ranged_pressure > ranged_cover {
                 let keep = (self.marginal_military_upkeep()
@@ -8558,6 +8625,42 @@ mod bombardment_purchase_tests {
     }
 
     #[test]
+    fn ranged_relief_compares_shooters_after_their_owners_handicap() {
+        let home = Hex::new(8, 8);
+        let archer = ProductionItem::Unit {
+            unit: UnitKind::Archer,
+        };
+        let buys_relief = |own_cut, foe_cut| {
+            let mut view = ViewBuilder::new(24, 16)
+                .city(1, ME, home, 2)
+                .gold(700)
+                .unit(1, ME, UnitKind::Spearman, home)
+                .unit(2, ME, UnitKind::Archer, Hex::new(8, 7))
+                .unit(50, ENEMY, UnitKind::Archer, Hex::new(10, 7))
+                .build();
+            for u in &mut view.units {
+                u.handicap = if u.owner == ME { own_cut } else { foe_cut };
+            }
+            let options = &mut view.cities[0].detail.as_mut().unwrap().options;
+            options.retain(|o| o.item == archer);
+            options[0].buy_cost = Some(100);
+            let mut p = Planner::new(
+                &view,
+                Knobs::for_faction(Faction::Switzerland),
+                Faction::Switzerland,
+                7,
+            );
+            p.buy_emergency_defender();
+            p.orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyItem { item, .. } if *item == archer))
+        };
+        assert!(!buys_relief(0, 0));
+        assert!(buys_relief(20, 0));
+        assert!(!buys_relief(20, 20));
+    }
+
+    #[test]
     fn nearby_shooters_out_of_range_do_not_veto_ranged_relief() {
         let home = Hex::new(8, 8);
         let mut view = ViewBuilder::new(24, 16)
@@ -9530,6 +9633,42 @@ mod modernization_tests {
                 assert_ne!(chosen, archer, "{:?}", p.orders);
             }
         }
+    }
+
+    /// Ranged fire can't finish a fallen city, so a siege with only shooters or Bombers wants a
+    /// unit that can walk in, until one is near or in production.
+    #[test]
+    fn a_ranged_only_siege_of_a_fallen_city_asks_for_a_unit_that_can_take_it() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        let wants = |unit: Option<UnitKind>, bomber: bool, producing: bool, hp: i32| {
+            let mut b = ViewBuilder::new(24, 14)
+                .city_with_detail(1, ME, off(4, 6), 4)
+                .city(2, ENEMY, off(10, 6), 1);
+            if let Some(kind) = unit {
+                b = b.unit(10, ME, kind, off(8, 6));
+            }
+            if bomber {
+                b = b
+                    .unit(11, ME, UnitKind::Scout, off(8, 7))
+                    .aircraft(30, UnitKind::Bomber, 1);
+            }
+            let mut v = b.build();
+            let detail = v.cities[0].detail.as_mut().unwrap();
+            detail.producing = producing.then_some(ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            });
+            v.cities.iter_mut().find(|c| c.owner == ENEMY).unwrap().hp = hp;
+            let p = crate::fixture::planner(&v, 1);
+            let bonus = p.composition_bonus(UnitKind::Spearman);
+            assert_eq!(p.captor_missing(), bonus >= MATCHUP_VALUE);
+            p.captor_missing()
+        };
+        assert!(wants(Some(UnitKind::Archer), false, false, 0));
+        assert!(wants(None, true, false, 0));
+        assert!(!wants(Some(UnitKind::Archer), false, true, 0), "on its way");
+        assert!(!wants(Some(UnitKind::Spearman), true, false, 0), "near");
+        assert!(!wants(Some(UnitKind::Archer), false, false, 50), "standing");
+        assert!(!wants(None, false, false, 0), "nobody is besieging it");
     }
 
     #[test]

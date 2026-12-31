@@ -640,7 +640,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const city = after.cities.find((c) => c.id === blow.city);
         const named = (id: number) => cities.get(id)?.name;
         const d = blow.type === 'CityCaptured' ? city?.detail : undefined;
-        const verb = blow.type === 'CityCaptured' ? 'Captured' : blow.bombed ? 'Destroyed' : blow.ordered ? 'Razed' : 'Sacked';
+        const verb = blow.type === 'CityCaptured' ? 'Captured' : blow.ordered ? 'Razed' : 'Sacked';
         const others = fell?.cities.length ?? 0;
         const rebels = e.rebels ?? 0;
         out.push({ id: `${after.turn}:${i}:${player.id}`, eventIndex: i, tier: 'legendary', owner: player.id, faction: player.faction, partner: player.id !== viewer,
@@ -689,8 +689,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (team.has(e.to) && !team.has(e.from)) {
           const d = city?.detail;
           push(i, e.to, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), kicker: 'A city taken',
-            // What resistance costs is in the effect: short windows hide the detail lines. The phrase stays on one line.
-            effect: (city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`) + (d?.resistance ? ` · ${`Makes nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')}` : ''),
+            // How long it makes nothing is in the effect: short windows hide the detail lines. The phrase stays on one line.
+            effect: (city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`) + (city && isOccupied(city) ? ` · ${'Makes nothing until Peace'.replaceAll(' ', '\u00a0')}` : d?.resistance ? ` · ${`Makes nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')}` : ''),
             lore: 'The banners changed. The city remains.', deltas: [], emblem: 'captured',
             details: [
               ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, faction(e.to))).join(', ')}.`] : []),
@@ -729,8 +729,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const nameOf = (id: number) => isBarbarian(id) ? 'Barbarians' : empire(id);
         const at = cities.get(e.city)?.pos ?? e.at;
         if (team.has(e.by) && !team.has(e.from)) {
-          push(i, e.by, { tier: 'major', at, title: cityName(e.city), kicker: e.bombed ? 'A city destroyed' : e.ordered ? 'A city razed' : RAIDER_SACK_KICKER,
-            effect: e.bombed ? 'Destroyed by bombardment' : e.ordered ? 'Razed by order' : `Sacked from ${nameOf(e.from)}`, lore: e.bombed ? 'Nothing was taken: the city is simply gone.' : e.ordered ? 'Its tiles are released.' : 'The walls fell, and the spoils passed to the victors.', emblem: e.bombed ? 'ruin' : 'captured', deltas: [],
+          push(i, e.by, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered ? 'A city razed' : RAIDER_SACK_KICKER,
+            effect: e.ordered ? 'Razed by order' : `Sacked from ${nameOf(e.from)}`, lore: e.ordered ? 'Its tiles are released.' : 'The walls fell, and the spoils passed to the victors.', emblem: 'captured', deltas: [],
             details: [
               ...(e.sack_gold === undefined ? [] : [e.ordered ? `Gold gained: ${e.sack_gold}.` : `Gold taken: ${e.sack_gold}.`]),
               ...(e.food === undefined ? [] : [`Food gained: ${e.food}.`]),
@@ -738,7 +738,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             ] });
         } else if (team.has(e.from) && !team.has(e.by)) {
           push(i, e.from, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered && !e.occupied ? 'A former city razed' : 'A city is lost',
-            effect: e.bombed ? `Bombarded to ruins by ${nameOf(e.by)}` : `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
+            effect: `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
             details: ['The city is destroyed and cannot be retaken.'], deltas: [], loss: !e.ordered || !!e.occupied, emblem: 'captured' });
         }
         break;

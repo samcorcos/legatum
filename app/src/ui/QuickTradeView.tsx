@@ -3,6 +3,7 @@
 // Lump Gold or Gold-a-turn payment toggle, 1-click Propose, and Customize in the Deal Table.
 import { useEffect, useMemo, useState } from 'react';
 import { firstResourceAmount, foodCapacity, freeGold, freeGpt, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, GPT_DEAL_TURNS, ROAD_REQUIRED, withDealTerms } from '../deals';
+import { marketPrice } from '../market';
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -197,6 +198,7 @@ function ResourceTradeSection({
     [side, activeResource, view],
   );
 
+  const market = valid && activeResource !== 'Food' ? marketPrice(view, activeResource, quantity) : null;
   const hostQuote = useHostResourceQuotes(view, paymentMode === 'gpt', valid ? quantity : 0);
   const rows = useMemo(
     () => (valid ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode, hostQuote, quantity) : []),
@@ -288,6 +290,8 @@ function ResourceTradeSection({
           </button>
         </div>
       </div>
+
+      {market && <p className="trade-market" data-testid="trade-market"><Amounts text={`World market price for ${thousands(quantity)} ${activeResource}: ${market.buy === null ? '' : `buy for ${thousands(market.buy)} Gold, `}sell for ${thousands(market.sell)} Gold.`} /></p>}
 
       {!valid ? <p role="alert">Enter a whole number from 1 to {limit}.</p> : rows.length === 0 ? (
         <div className="trade-empty" data-testid="trade-res-empty">

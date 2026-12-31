@@ -11,6 +11,7 @@ use crate::report::cap;
 use crate::supply::{a_works, resource_users, supply_per_deposit, supply_per_mine};
 use legatum_core::diplomacy::{RelationState, possessive_of};
 use legatum_core::resources::{self, Resource};
+use legatum_core::rules::bombard::POPULATION_FLOOR;
 use legatum_core::view::{CityView, GoalCityView, PlayerView};
 use legatum_core::{
     BuildingKind, CityId, Faction, Order, PlayerId, ProductionItem, TeamId, TechId, UnitId,
@@ -166,13 +167,13 @@ fn capital_line(view: &PlayerView, city: &CityView) -> Option<String> {
         ));
     }
     if founder == view.me {
-        return Some("Your original capital. A rival scores 1 VP while it holds it.".into());
+        return Some("Your original capital. A rival that keeps it at Peace scores 1 VP.".into());
     }
     let empire = self::empire(view, founder);
     let whose = cap(&possessive_of(&empire));
     if team_of(view, founder) == Some(view.team) {
         return Some(format!(
-            "Your teammate's original capital ({empire}). A rival scores 1 VP while it holds it."
+            "Your teammate's original capital ({empire}). A rival that keeps it at Peace scores 1 VP."
         ));
     }
     if view
@@ -184,7 +185,9 @@ fn capital_line(view: &PlayerView, city: &CityView) -> Option<String> {
             "{whose} original capital. Your teammate scores 1 VP while holding it."
         ));
     }
-    Some(format!("{whose} original capital. Hold it to score 1 VP."))
+    Some(format!(
+        "{whose} original capital. Keep it at Peace to score 1 VP."
+    ))
 }
 
 /// TS `replacementKickerLine`.
@@ -204,22 +207,38 @@ fn replacement_line(view: &PlayerView, city: &CityView) -> Option<String> {
     Some(format!("Capital since {lost}. Capturing it scores no VP."))
 }
 
+/// TS `cityExposed`: seen at 0 health with no military unit of its side inside.
+fn city_exposed(view: &PlayerView, city: &CityView) -> bool {
+    let side = team_of(view, city.owner);
+    city.visible
+        && city.hp <= 0
+        && !view
+            .units
+            .iter()
+            .any(|u| u.military && u.pos == city.pos && team_of(view, u.owner) == side)
+}
+
+/// TS `cityAtFloor`: exposed with its last population, which ranged attacks can't kill (#4380).
+pub(crate) fn city_at_floor(view: &PlayerView, city: &CityView) -> bool {
+    city.population <= POPULATION_FLOOR && city_exposed(view, city)
+}
+
 /// TS `cityExposedLine`: at 0 health with nobody inside.
 fn exposed_line(view: &PlayerView, city: &CityView) -> Option<&'static str> {
-    let side = team_of(view, city.owner);
-    let guarded = view
-        .units
-        .iter()
-        .any(|u| u.military && u.pos == city.pos && team_of(view, u.owner) == side);
-    if !city.visible || city.hp > 0 || guarded {
+    if !city_exposed(view, city) {
         return None;
     }
+    let side = team_of(view, city.owner);
     Some(if side == Some(view.team) {
-        "Undefended: each hit kills 1 population. Move a unit in: it takes the hits first."
-    } else if city.population <= 1 {
-        "Undefended: the next hit destroys it."
+        if city.population <= POPULATION_FLOOR {
+            "Undefended: an enemy melee unit can capture it. Move a unit in."
+        } else {
+            "Undefended: each hit kills 1 population, down to 1. Move a unit in: it takes the hits first."
+        }
+    } else if city.population <= POPULATION_FLOOR {
+        "Undefended: ranged attacks can't kill its last population. Move a melee unit in to take it."
     } else {
-        "Undefended: each hit kills 1 population. The last hit destroys it."
+        "Undefended: each hit kills 1 population, down to 1. A melee unit can capture it."
     })
 }
 

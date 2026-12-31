@@ -181,16 +181,17 @@ pub fn validate_orders(
     economy: GameState,
 ) -> Vec<crate::orders::OrderError> {
     let evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
-    validate_orders_with_evacuations(state, player, orders, economy, &evacuated)
+    validate_orders_with_evacuations(state, player, orders, economy, &evacuated).0
 }
 
+/// [`validate_orders`], and `economy` after the valid upgrades.
 pub(crate) fn validate_orders_with_evacuations(
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
     mut economy: GameState,
     evacuated: &BTreeSet<(PlayerId, UnitId)>,
-) -> Vec<crate::orders::OrderError> {
+) -> (Vec<crate::orders::OrderError>, GameState) {
     let mut errors = Vec::new();
     let mut acted = BTreeSet::new();
     let mut vision = None;
@@ -283,7 +284,7 @@ pub(crate) fn validate_orders_with_evacuations(
     if need_sort {
         errors.sort_by_key(|e| e.index);
     }
-    errors
+    (errors, economy)
 }
 
 /// The form this aircraft upgrades to along the line `via` (None: the default line) and its
@@ -392,7 +393,13 @@ fn validate_strike(
     }
     battle::check_visible(state, player, target, vision)?;
     match battle::target_at(state, player, target) {
-        Ok(_) => Ok(()),
+        Ok(_) => match super::bombard::at_floor(state, player, target) {
+            Some(c) => Err(format!(
+                "{} is at 1 population. Only a melee unit can take it.",
+                c.name
+            )),
+            None => Ok(()),
+        },
         // Rules 141: an empty barbarian camp can be blown up from the air.
         Err(_) if super::bombard::empty_camp_at(state, player, target).is_some() => Ok(()),
         Err(reason) => Err(reason),
@@ -1365,12 +1372,21 @@ mod tests {
         base_new(&mut s, city, UnitKind::Bomber);
         let plane = &s.aircraft[0];
         let stats = data::unit_stats(plane.kind);
-        let expected = crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0);
+        let expected = crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0, 0);
         assert_eq!(crate::army::aircraft_value(&s, plane), expected);
         assert_eq!(crate::scoring::army_strength(&s, P0), before + expected);
         assert_eq!(
             crate::army::breakdown(&s, P0).last().unwrap().value,
             expected
+        );
+        // A veteran's parts add up to its value too.
+        s.aircraft[0].xp = 500;
+        let line = crate::army::breakdown(&s, P0).pop().unwrap();
+        assert!(line.level > 0 && line.promotion_bonus > 0);
+        assert_eq!(line.full_health, line.value);
+        assert_eq!(
+            line.combat_strength,
+            stats.strength.max(stats.ranged) + line.promotion_bonus
         );
     }
 
@@ -2163,9 +2179,9 @@ mod tests {
     }
 
     /// Rules 141: a strike on a fallen city with nobody in it kills one population, and earns no
-    /// XP; the strike on its last population destroys it.
+    /// XP; the last population stays, and a second strike is refused.
     #[test]
-    fn a_strike_on_an_empty_fallen_city_kills_population_then_destroys_it() {
+    fn a_strike_on_an_empty_fallen_city_kills_population_down_to_one() {
         let (mut s, a, b) = arena();
         city(&mut s, 1, hex(11, 0), 1);
         unit(&mut s, 0, UnitKind::Scout, hex(6, 4));
@@ -2179,12 +2195,9 @@ mod tests {
         let mut s2 = next.clone();
         s2.turn += 1;
         let (next, events) = resolve_tactical_turn(&s2, &strike(plane, hex(7, 4)));
-        assert!(!next.cities.contains_key(&b), "{events:#?}");
-        assert!(
-            events
-                .iter()
-                .any(|e| matches!(e, Event::CityRazed { bombed: true, .. }))
-        );
+        assert_eq!(next.cities[&b].population, 1);
+        assert!(events.iter().any(|e| matches!(e,
+            Event::OrderFailed { reason, .. } if reason.contains("is at 1 population"))));
     }
 
     /// Rules 141: an empty barbarian camp can be blown up from the air, for no Gold.
@@ -2215,7 +2228,7 @@ mod tests {
         let gold = s.players[0].gold;
         let view = crate::view::player_view(&s, P0);
         let f = crate::forecast::forecast_air_strike(&view, plane, hex(5, 1)).expect("forecast");
-        assert!(f.bombard.is_some_and(|b| b.camp && b.destroys));
+        assert!(f.bombard.is_some_and(|b| b.camp));
         let (next, events) = resolve_tactical_turn(&s, &strike(plane, hex(5, 1)));
         assert!(
             next.barbarians.as_ref().unwrap().camps.is_empty(),

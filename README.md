@@ -132,7 +132,7 @@ If you have played *Civilization*, *Old World* or *Humankind*, you already know 
 - **The race is always visible.** Victory points (VP) are public from turn 1. Reach the target and hold it for ten turns to win, so everyone can see a leader coming and has time to stop them.
 - **You have to fight for it.** Points come from missions in your people's real history and from rival capitals a Peace gives you. A team that has never fought a rival can't win.
 - **No dice and no hidden maths.** The forecast shows the exact result of an attack. Yields, costs and combat strengths open into a breakdown.
-- **An AI that plays by your rules.** It gets no bonuses on any level and sees only what a player in its seat would see. Harder levels make better decisions. [How the AI works](ARCHITECTURE.md#what-the-ai-can-see-and-do).
+- **An AI that plays by your rules.** It gets no bonuses on any level and sees only what a player in its seat would see. Every level is the same AI. On Very Easy and Easy its cities make less and its units are weaker. [How the AI works](ARCHITECTURE.md#what-the-ai-can-see-and-do).
 - **Thirteen peoples, each with its own way to play.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt, Rome, Russia and the Inca each have a signature strength, a drawback that pays for it, and 16 missions drawn from their real history. <!-- peoples-count -->
 - **No single best plan.** Rushing, expanding and building an economy are each meant to have a counter. Growing, by settling or by conquest, is the heart of the game.
 
@@ -140,7 +140,7 @@ If you have played *Civilization*, *Old World* or *Humankind*, you already know 
 
 - **A world to explore.** Fog of war, rivers, coasts and mountains, barbarian camps, ancient ruins and eight real natural wonders, such as Mount Fuji and Victoria Falls. The 3D map is standard, and you can switch to a painted 2D map in Settings.
 - **Nine eras and 54 technologies,** from the first archers to modern aircraft. <!-- eras-count -->
-- **An economy that feeds your army.** Turn Iron, Coal, Oil and more into Steel, Munitions, Machines and Microchips. Save them up, spend them on units, or trade them.
+- **An economy that feeds your army.** Turn Iron, Coal, Oil and more into Steel, Munitions, Machines and Microchips. Save them up, spend them on units, or buy and sell them on the world market.
 - **War on land and in the air.** Infantry, cavalry, ranged and siege units, and later aircraft. Land units can cross coastal water, but there is no navy.
 - **Wars that end.** A city you capture is only occupied until a Peace decides who keeps it. War wears both sides down, and when either side reaches its limit, Peace follows two turns later.
 - **Diplomacy.** Peace, Alliances, Open Borders and trade. Allies defend each other, and a public warning names whoever is closest to winning.
@@ -164,8 +164,8 @@ Legatum is in active development and has no stable release yet. Rules and balanc
 
 What we are working on:
 
-- **A stronger AI.** Hard does not yet play as well as a strong human. Fixing that comes first.
-- **Fairer peoples.** We want the best people to win at most 1.5 times as often as the worst. In [2,000 test games on Hard](docs/design/decisions/2026-12/30-missions-need-a-fight.md) in December 2026, it was 2.3 times.
+- **A stronger AI.** The AI does not yet play as well as a strong human. Fixing that comes first.
+- **Fairer peoples.** We want the best people to win at most 1.5 times as often as the worst. In [2,000 test games between AI empires](docs/design/decisions/2026-12/30-missions-need-a-fight.md) in December 2026, it was 2.3 times.
 
 Found a bug, or have an idea? Use Send feedback in the game, or [open an issue](https://github.com/samcorcos/legatum/issues).
 

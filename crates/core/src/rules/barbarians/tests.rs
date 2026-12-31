@@ -2475,3 +2475,34 @@ fn a_shot_at_a_city_with_nothing_to_loot_is_not_worth_taking() {
         Act::Shoot(hex(5, 5))
     );
 }
+
+/// An easier AI's units are weaker, and barbarians weigh the strength the fight will use.
+#[test]
+fn barbarians_weigh_an_easier_ais_weaker_units() {
+    use crate::state::AiDifficulty;
+    let mut s = peaceful();
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    let melee = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    let archer = unit(&mut s, 0, UnitKind::Archer, hex(4, 5));
+    let at_level = |level| {
+        let mut s = s.clone();
+        s.setup.players[0].is_human = false;
+        s.players[0].is_human = false;
+        s.setup.players[0].difficulty = level;
+        let (r, at) = (&s.units[&raider], s.units[&raider].pos);
+        (
+            defence_of(&s, &s.units[&melee]),
+            blow(&s, &s.units[&melee], r, at),
+            blow(&s, &s.units[&archer], r, at),
+        )
+    };
+    let (hard, easy) = (at_level(AiDifficulty::Hard), at_level(AiDifficulty::Easy));
+    let cut = crate::handicap::strength_change(
+        crate::handicap::Handicap::of(AiDifficulty::Easy).strength,
+        data::unit_stats(UnitKind::Spearman).strength,
+    );
+    assert!(cut < 0);
+    assert_eq!(easy.0, hard.0 + cut);
+    assert!(easy.1 < hard.1, "a weaker melee blow");
+    assert!(easy.2 < hard.2, "a weaker shot");
+}

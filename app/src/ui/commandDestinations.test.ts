@@ -22,6 +22,17 @@ it('opens each tab directly, including trade after viewing an empire', () => {
   }
 });
 
+it('opens the world market where the game has one', () => {
+  find('world market')[0].go();
+  expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTab: 'market' });
+  const view = useGame.getState().views![0]!;
+  useGame.setState({ views: [{ ...view, market: undefined }] });
+  expect(find('world market')).toEqual([]);
+  // The Inca use no Gold.
+  useGame.setState({ views: [{ ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p)) }] });
+  expect(find('world market')).toEqual([]);
+});
+
 it('limits names to known cities and met empires and ranks exact names before partial ones', () => {
   const view = useGame.getState().views![0];
   // A Mongol unit to look up is the Guide's, whoever is in this game: it is not a sign of them.

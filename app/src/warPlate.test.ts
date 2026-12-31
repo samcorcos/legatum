@@ -19,14 +19,26 @@ function declarable(v: PlayerView, team: number) {
 
 it('warns before declaring war on a former ally, including through an attack', async () => {
   const v = await arenaView('Mongols');
+  const teams = v.standings.map((s) => s.team).filter((t) => t !== v.team);
   const team = v.players.find((p) => p.id === 2)!.team;
+  v.diplomacy = { ...v.diplomacy, met: teams, pact: undefined };
+  for (const s of v.standings) { s.vp = 2; s.target = 10; s.victory_hold = null; }
   declarable(v, team);
   v.diplomacy.actions.at(-1)!.betrayal = true;
   for (const attackText of [undefined, 'Your Spearman attacks this turn.']) {
     const { lines } = warPlateTerms(v, team, { attackText });
     expect(lines.filter((line) => line.startsWith('Betrayal:'))).toHaveLength(1);
+    expect(lines).toContain("Other AI empires will ask more for an Alliance and won't lend you Gold for 20 turns.");
     expect(lines.join(' ')).not.toContain('The Alliance ends');
   }
+  // When not exposed (e.g. victim within 2 VP of target or 2-empire duel), omit the third-party line.
+  const near = structuredClone(v);
+  near.standings.find((s) => s.team === team)!.vp = 8;
+  expect(warPlateTerms(near, team).lines.join(' ')).not.toContain('Other AI empires');
+  const duel = structuredClone(v);
+  duel.players = duel.players.filter((p) => p.team === duel.team || p.team === team);
+  duel.standings = duel.standings.filter((s) => s.team === duel.team || s.team === team);
+  expect(warPlateTerms(duel, team).lines.join(' ')).not.toContain('Other AI empires');
 });
 
 it('the war plate says what the attack that starts the War does', async () => {

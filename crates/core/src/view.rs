@@ -620,6 +620,9 @@ pub struct UnitView {
     pub ranged: i32,
     pub range: i32,
     pub military: bool,
+    /// Percent off its base strength because its owner is an easier AI (`handicap`).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero_i32")]
+    pub handicap: i32,
     /// Promotion level (0..=5, or 6 for Sparta), public like Civ 6's promotion pips: every forecast against
     /// this unit includes it.
     #[serde(default)]
@@ -721,6 +724,7 @@ impl UnitView {
             ranged: self.ranged,
             range: self.range,
             military: self.military,
+            handicap: self.handicap,
             level: self.level,
             xp: self.xp,
             xp_next: self.xp_next,
@@ -1796,6 +1800,9 @@ pub struct PlayerView {
     /// The viewer's stockpiles: every raw resource, revealed or not, then every good.
     #[serde(default)]
     pub stockpiles: Shared<Vec<crate::stockpile::StockpileView>>,
+    /// The world market: the price of every material, and what the viewer can do there.
+    #[serde(default)]
+    pub market: Shared<Vec<crate::market::MarketView>>,
     /// Industry (Beta) supply & road-corridor state (`industry`, #3333). Present only when
     /// `rule_experiments.industry` is enabled; omitted in standard games.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2038,7 +2045,7 @@ impl PlayerView {
     /// builds slim combat `UnitView`s (dropping `path`, `name`, `record`, upgrade/pillage UI
     /// previews so callers can mutate `units` in place without cloning non-combat fields),
     /// clones only `aircraft` and `courier_halls`, and drops all unshared UI/planning collections
-    /// (`city_gap_blocked`, `failed_city_sites`, `stockpiles`, `observed_threats`,
+    /// (`city_gap_blocked`, `failed_city_sites`, `stockpiles`, `market`, `observed_threats`,
     /// `barbarian_camps` — ranged shots at empty camps are not simulated here, etc.).
     pub fn clone_for_combat_sim(&self) -> Self {
         self.clone_for_combat_sim_filtered(|_| true)
@@ -2078,6 +2085,7 @@ impl PlayerView {
             players: self.players.clone(),
             economy: self.economy.clone(),
             stockpiles: Shared::default(),
+            market: Shared::default(),
             industry: None,
             research: self.research.clone(),
             army_breakdown: Vec::new(),
@@ -3766,6 +3774,7 @@ fn build_player_view(
             }
             .into(),
             stockpiles: Shared::default(),
+            market: Shared::default(),
             industry: None,
             research: ResearchView {
                 known: player.techs.iter().copied().collect(),
@@ -4031,6 +4040,11 @@ fn build_player_view(
             .collect(),
         players,
         economy: economy.into(),
+        market: if lightweight {
+            Shared::default()
+        } else {
+            crate::market::views(state, me).into()
+        },
         stockpiles: stockpiles.into(),
         industry: industry_view,
         research: research.into(),
@@ -4376,6 +4390,7 @@ fn unit_view(
         ranged: stats.ranged,
         range: stats.range,
         military: stats.military,
+        handicap: crate::handicap::of(state, u.owner).strength,
         level: crate::rules::promotion::level_for_rules(
             state.setup.rule_experiments.faction_rules_off,
             state.player(u.owner).faction,

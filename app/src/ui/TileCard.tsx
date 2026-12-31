@@ -5,6 +5,7 @@ import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
 import { bountyUnit, freedLine } from '../foreignCity';
 import { distance, hexEq, tileIndex } from '../hex';
+import { handicapLoss } from '../map/unitEra';
 import { isCalmRouteNote } from '../path';
 import { declaredWarTeams, empireIfMet, empireOfPlayer, hideUnmetLandmarks, placeName, unmetPlayer, withDeclaredWars } from '../empires';
 import { upperFirst, verbFor } from '../plural';
@@ -264,7 +265,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
           <span className="swatch" style={{ background: BARBARIAN_INK.blood }} /> <b>Barbarian camp</b>
           {!camp.visible && <span className="muted"> · last seen</span>}
           <div className="muted" data-testid="camp-prize">{emptyCampAt(view, hex)
-            ? watching ? <>Nobody guards it. Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" />.</> : <Amounts text={emptyCampLine(view, hex)} />
+            ? watching ? <>Nobody guards it. Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" after="." /></> : <Amounts text={emptyCampLine(view, hex)} />
             : watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <Amounts text={guardedCampLine(view, hex)} />}</div>
         </div>
       )}
@@ -321,7 +322,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
             const relation = player && u.owner !== view.me ? relationBadgeOf(u.owner, player.team) : null;
             return <>{(player || isBarbarian(u.owner)) && <span className="swatch" style={{ background: playerColor(u.owner) }} />}
               {player ? <FactionSeal faction={player.faction} size={14} color={playerInk(u.owner)} /> : isBarbarian(u.owner) && <Icon name="ui-cross" size={14} color={faction === 'Celts' ? 'currentColor' : BARBARIAN_INK.blood} />}
-              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{relation && player?.team !== owner?.team && <> · <RelationBadge kind={relation.kind} text={relation.text} quiet /></>}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {u.strength}</>;
+              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{relation && player?.team !== owner?.team && <> · <RelationBadge kind={relation.kind} text={relation.text} quiet /></>}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {u.strength - handicapLoss(u, u.strength)}{handicapLoss(u, u.strength) ? ' (easier AI)' : ''}</>;
           })()}
           {occupationTileLine(view, u) && <div data-testid="tile-lock"><Icon name="mark-lock" size={12} className="ui-mark" /> {occupationTileLine(view, u)}</div>}
           {u.fortify > 0 && ` · resting defence +${u.fortify}`}

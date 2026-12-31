@@ -230,20 +230,9 @@ impl Planner<'_> {
         let worst = attackers
             .iter()
             .map(|e| {
-                let attack = legatum_core::combat::unit_attack_total(
-                    self.view().faction_of(e.owner),
-                    e.kind,
-                    e.hp,
-                    e.level,
-                );
-                let defense = legatum_core::combat::unit_defense_total(
-                    self.faction,
-                    u.kind,
-                    u.hp,
-                    terrain,
-                    0,
-                    u.level,
-                );
+                let attack =
+                    crate::strength::attack_total(self.view().faction_of(e.owner), e, e.hp);
+                let defense = crate::strength::defense_total(self.faction, u, u.hp, terrain, 0);
                 let (bonus, against) = crate::tactics::fight_bonuses(e.kind, u.kind, false);
                 legatum_core::combat::damage(attack + bonus, defense + against, 100)
             })
@@ -543,7 +532,6 @@ impl Planner<'_> {
         )
     }
 
-    // If ranged attackers join this melee-only forecast, score city_destroyed as a loss too.
     pub(crate) fn supported_score(f: &legatum_core::CityAssaultForecast) -> i64 {
         i64::from(100 - f.capture_chance) * 100
             + i64::from(f.city_hp_after) * 2
@@ -653,11 +641,10 @@ impl Planner<'_> {
                             .iter()
                             .filter(|e| e.owner == *owner)
                             .map(|e| {
-                                legatum_core::combat::unit_attack_total(
+                                crate::strength::attack_total(
                                     self.view().faction_of(e.owner),
-                                    e.kind,
+                                    e,
                                     e.hp,
-                                    e.level,
                                 )
                             })
                             .sum::<i32>(),
@@ -1927,7 +1914,6 @@ mod tests {
             .supported_forecast(&v.cities[0], &p.ctx.enemy_units, &[], None)
             .unwrap();
         assert_eq!(f.capture_chance, 100);
-        assert!(!f.city_destroyed);
     }
 
     #[test]

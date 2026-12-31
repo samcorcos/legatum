@@ -1,5 +1,5 @@
 // tools/release/check-dist-refs.mjs (every file the web build points to is in it) and carry-assets.mjs (earlier
-// builds' files stay on the site, so an open tab keeps its art after a deploy).
+// builds' files stay on the site, so an open tab keeps its art after a deploy), and check-file-count.sh.
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -84,6 +84,24 @@ describe('check-dist-refs', () => {
     const r = check(dir);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('assets/index-1.js -> tank-1.png');
+  });
+});
+
+describe('check-file-count', () => {
+  it('counts the whole site, not only assets, and says what to do above the limit', () => {
+    const dir = site({ 'index.html': '', 'assets/a.js': '', 'assets/b.js': '' });
+    mkdirSync(join(dir, 'v/old'), { recursive: true });
+    writeFileSync(join(dir, 'v/old/index.html'), '');
+    const count = (most) => spawnSync(join(tools, 'check-file-count.sh'), [dir, String(most)], { encoding: 'utf8' });
+    try {
+      expect(count(4).status).toBe(0);
+      const over = count(3);
+      expect(over.status).toBe(1);
+      expect(over.stderr).toContain('holds 4 files');
+      expect(over.stderr).toContain('Run the deploy again later');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

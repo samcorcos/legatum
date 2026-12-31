@@ -160,6 +160,17 @@ describe('Eliminated spectator experience (Stage 2 of #955)', () => {
     expect(isReadOnlyObserver(state)).toBe(true);
     expect(queryByTestId('obs-god-badge')).toBeNull();
     expect(getByTestId('obs-seat-badge').textContent).toContain('Viewing ');
+
+    // 5. The same view again lets the turn play on. Back in God view, what empire 2 saw of it stops.
+    const playing = { start: 0, duration: 500, rate: 1, paths: new Map(), plan: null, moments: null } as NonNullable<ReturnType<typeof useGame.getState>['anim']>;
+    act(() => {
+      useGame.setState({ anim: playing });
+      sock.push({ type: 'view', view: empire2View, observer: true, perspective: 2 });
+    });
+    expect(useGame.getState().anim).toBe(playing);
+    act(() => { sock.push({ type: 'view', view: empire2View, observer: true, perspective: null }); });
+    expect(useGame.getState().spectator.perspective).toBe('god');
+    expect(useGame.getState().anim).toBeNull();
   });
 
   it.each([true, false])('an online turn that ends a rival tells the player who did it, never a spectator watching them (spectator: %s)', (watching) => {
@@ -269,17 +280,23 @@ describe('Eliminated spectator experience (Stage 2 of #955)', () => {
     });
 
     // Clicking Watch in SP unlocks full-map spectator mode via observerViewFor(0).
+    // What this seat saw of the turn does not play on in another's view.
+    const playing = { start: 0, duration: 500, rate: 1, paths: new Map(), plan: null, moments: null } as NonNullable<ReturnType<typeof useGame.getState>['anim']>;
     act(() => {
+      useGame.setState({ anim: playing });
       useGame.getState().watchAsSpectator();
     });
+    expect(useGame.getState().anim).toBeNull();
     expect(observerViewFor).toHaveBeenCalledWith(0);
     expect(useGame.getState().spectator).toEqual({ unlocked: true, watching: true, perspective: 'god', seatPlayer: 0 });
 
     // Switching perspective to living AI empire 1 preserves canResolveToEnd (all humans eliminated).
     act(() => {
+      useGame.setState({ anim: playing });
       useGame.getState().setSpectatorPerspective(1);
     });
     const s = useGame.getState();
+    expect(s.anim).toBeNull();
     expect(s.spectator.perspective).toBe(1);
     expect(s.views![0].me).toBe(1);
     expect(isReadOnlyObserver(s)).toBe(true);

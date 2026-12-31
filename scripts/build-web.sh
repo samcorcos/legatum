@@ -140,6 +140,7 @@ node ../tools/release/check-dist-refs.mjs dist
 if find dist -name '*.map' | grep -q .; then echo "dist contains source maps" >&2; exit 1; fi
 big="$(find dist -type f -size +25M)"
 [ -z "$big" ] || { echo "over the 25 MiB per-file limit: $big" >&2; exit 1; }
+../tools/release/check-file-count.sh dist
 
 echo
 echo "Built: $PWD/dist ($(du -sh dist | cut -f1), $(find dist -type f | wc -l | tr -d ' ') files) as \"$LEGATUM_BUILD_LABEL\"${relay:+, online play through $relay}"

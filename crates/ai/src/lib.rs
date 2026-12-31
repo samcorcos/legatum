@@ -65,6 +65,7 @@ pub mod hold;
 mod investment;
 mod knobs;
 mod leave_first;
+mod market;
 mod military;
 mod modernization;
 mod movement;
@@ -93,6 +94,7 @@ mod settlement;
 mod siege_buy;
 mod site_strategy;
 mod strategy;
+mod strength;
 mod supply;
 mod supply_value;
 mod tactics;
@@ -146,6 +148,8 @@ mod hard_defense_tests;
 mod hollow_tests;
 #[cfg(test)]
 mod intel_tests;
+#[cfg(test)]
+mod market_tests;
 #[cfg(test)]
 mod plan_tests;
 #[cfg(test)]
@@ -276,6 +280,17 @@ pub trait Brain: Send {
     /// this hook to their underlying scripted brain; calling `plan` alone omits aircraft.
     fn add_air_orders(&self, _view: &PlayerView, _orders: &mut Vec<Order>) {}
 
+    /// The last pass, on orders already cut to the budget: `ScriptedBrain` drops builds its own
+    /// mission orders closed and trades at the world market. `affordable` is `view` with only
+    /// the production it has materials for. Policy wrappers forward this hook too.
+    fn finish_orders(
+        &mut self,
+        _view: &PlayerView,
+        _affordable: &PlayerView,
+        _orders: &mut Vec<Order>,
+    ) {
+    }
+
     /// Whether this AI would sign `offer`, a Peace naming cities, now.
     /// `None` when it can't say.
     fn would_settle(
@@ -374,6 +389,7 @@ pub trait Brain: Send {
     /// Every brain sees only production it has the materials for and never spends more of one
     /// than is free, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
+        let full_view = view;
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
         let (decisions, hard) = self.goal_action_context();
@@ -391,6 +407,7 @@ pub trait Brain: Send {
         drop_stays_in_allied_cities(&view, &mut orders);
         drop_leaving_orders_of_locked_units(&view, &mut orders);
         drop_purchases_in_frozen_cities(&view, &mut orders);
+        self.finish_orders(full_view, &view, &mut orders);
         orders
     }
 
@@ -821,6 +838,30 @@ mod automatic_garrison_tests {
         assert_eq!(
             planner.best_shot(archer, &std::collections::BTreeMap::new()),
             Some(theirs)
+        );
+        // Not at its last population, which no shot can kill, nor once an ordered shot takes it
+        // there.
+        let mut last = view.clone();
+        last.cities
+            .iter_mut()
+            .find(|c| c.pos == theirs)
+            .unwrap()
+            .population = 1;
+        let at_floor =
+            scripted::Planner::new(&last, knobs::Knobs::for_faction(faction), faction, 0);
+        assert_eq!(
+            at_floor.best_shot(archer, &std::collections::BTreeMap::new()),
+            None
+        );
+        let mut volley =
+            scripted::Planner::new(&view, knobs::Knobs::for_faction(faction), faction, 0);
+        volley.orders.push(legatum_core::Order::RangedAttack {
+            unit: UnitId(11),
+            target: theirs,
+        });
+        assert_eq!(
+            volley.best_shot(archer, &std::collections::BTreeMap::new()),
+            None
         );
         // A real target in reach comes first.
         let mut both = view.clone();

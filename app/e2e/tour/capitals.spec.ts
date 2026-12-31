@@ -89,7 +89,7 @@ for (const size of SIZES) test.describe(`original capitals ${size.name}`, () => 
     await frame(page, setup.captured, 0.9);
 
     let card = await hoverTile(page, setup.captured);
-    await expect(card.getByTestId('tile-capital')).toHaveText("Switzerland's original capital. Hold it to score 1 VP.");
+    await expect(card.getByTestId('tile-capital')).toHaveText("Switzerland's original capital. Keep it at Peace to score 1 VP.");
     await shot(page, size, 'c10-tile-captured-capital');
 
     await frame(page, setup.scored, 0.9);
@@ -107,7 +107,7 @@ for (const size of SIZES) test.describe(`original capitals ${size.name}`, () => 
 
     await frame(page, setup.own, 0.9);
     card = await hoverTile(page, setup.own);
-    await expect(card.getByTestId('tile-capital')).toHaveText('Your original capital. A rival scores 1 VP while it holds it.');
+    await expect(card.getByTestId('tile-capital')).toHaveText('Your original capital. A rival that keeps it at Peace scores 1 VP.');
     // The full stop after the VP icon is not swallowed: the icon leaves its own width to the text that follows.
     const stop = await card.getByTestId('tile-capital').locator('.amt-icon').evaluate((el) => {
       const r = el.getBoundingClientRect(), after = document.createRange();
@@ -163,7 +163,7 @@ for (const size of SIZES) test.describe(`original capitals ${size.name}`, () => 
     const star = panel.locator('.cp-kicker .capital-star').first();
     await star.hover();
     const tip = page.getByRole('tooltip');
-    await expect(tip).toContainText('Your original capital. A rival scores 1 VP while it holds it.');
+    await expect(tip).toContainText('Your original capital. A rival that keeps it at Peace scores 1 VP.');
     const sb = (await star.boundingBox())!, tb = (await tip.boundingBox())!;
     // It opens to the right of the head (past the panel's own edge), level with the star: never down over the Lens box.
     expect(tb.x, 'the tooltip is to the right of the star').toBeGreaterThan(sb.x + sb.width);

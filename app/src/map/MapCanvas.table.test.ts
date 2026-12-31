@@ -151,6 +151,35 @@ it('stays exactly where it is when a unit in clear view is selected', () => {
   } finally { vi.useRealTimers(); }
 });
 
+it.each([false, true])('waits for the focus frame before revealing a unit (mouse moved: %s)', (moved) => {
+  const game = map.closest('.map-wrap')!.parentElement!;
+  game.classList.add('game');
+  const target = hexToPixel(other.pos, HEX_SIZE);
+  act(() => centerOnWorld(target.x + 600, target.y));
+  frame();
+  expect(hook().toScreen(other.pos).x).toBeLessThan(100);
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    act(() => useGame.setState({ selection: { kind: 'unit', id: other.id }, focus: { hex: other.pos, seq: 2 } }));
+    now += 420; frame();
+    expect(hook().camera.x).toBeCloseTo(target.x);
+    act(() => vi.advanceTimersByTime(420));
+    // A panel opens while the finished glide is still waiting for its first picture.
+    const panel = game.appendChild(document.createElement('div'));
+    panel.className = 'minimap';
+    panel.getBoundingClientRect = () => new DOMRect(0, 0, W / 2, H);
+    if (moved) { press('pointermove', 700, 400); press('pointermove', 730, 400); }
+    draws.mockReturnValue(true);
+    frame();
+    expect(hook().toScreen(other.pos).x).toBeCloseTo(W / 2);
+    rest();
+    const x = hook().toScreen(other.pos).x;
+    if (moved) expect(x).toBeCloseTo(W / 2);
+    else expect(x).toBeGreaterThan(W / 2 + 100);
+  } finally { vi.useRealTimers(); }
+});
+
 it('ticks visible solid movement at idle speed and stops when it leaves the camera', () => {
   act(() => useGame.setState({ selection: null }));
   for (let i = 0; i < 30; i++) frame();
