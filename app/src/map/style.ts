@@ -237,6 +237,22 @@ export function mapBorderColor(owner: number | null | undefined): string {
   return faction ? ATLAS.seat.border[faction] : '#888888';
 }
 
+/** Light on dark, 1 to 21 (WCAG contrast ratio) between two hex colours. */
+export function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** The edge that sets a mark in `color` off from any ground: pale round a dark colour, ink round a light one. */
+export function markEdge(color: string): string {
+  const { light, ink } = ATLAS.tone;
+  return contrast(color, light) >= contrast(color, ink) ? light : ink;
+}
+
 /** The same colour thinned toward parchment, for small plates that hold a numeral. */
 export function mapPlayerTint(owner: number | null | undefined, paperMix = 0.4): string {
   const { paper } = ATLAS.seat;
