@@ -337,7 +337,7 @@ describe('a unit\'s badge', () => {
   };
   it('goes with an aircraft that clears every piece it shares its city with, stone and wings', () => {
     const planes = Object.keys(AIRCRAFT).filter((p) => p !== 'drones').map((p) => [p, outline(p), outline(p, AIR_BESIDE_HEADING)] as const), apart = (a: number, b: number) => { const p = townStack(a), q = townStack(b); return { x: q.x - p.x, y: q.y - p.y }; };
-    for (const pack of readdirSync('../assets/tabletop').filter((p) => p.startsWith('unit-')).map((p) => p.slice(5))) {
+    for (const pack of readdirSync('../assets/tabletop').filter((p) => p.startsWith('unit-') && !p.endsWith('-close')).map((p) => p.slice(5))) {
       if (planes.some(([p]) => p === pack)) continue;
       const piece = outline(pack);
       for (const [name, plane, beside] of planes) for (const [place, back] of [[BESIDE_AIR, AIR_BESIDE], [0, AIR_BEHIND], ...pack === 'settler' ? [[1, AIR_BEHIND]] : []] as const)
