@@ -23,6 +23,7 @@ import { Terms } from '../ui/DiplomacyPanel';
 import { keepNameTogether } from '../ui/nameWrap';
 import { Tip } from '../ui/Tip';
 import { TreatyEmblem } from '../ui/ringMedallion';
+import { UnitsInside, unitsInside } from '../ui/UnitsInside';
 import { warFacts } from '../warPlate';
 import { plannedView, replyAction, ReplyActs, sentence } from './offer';
 import { Act, Answer, ArmyStat, CityRow, focusStep, GoldStat, useNextStep, Verdict } from './parts';
@@ -171,7 +172,8 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
           : <Verdict verdict={invalid || errors.length ? null : drop && verdict ? { ...verdict, strong: verdict.strong ?? verdict.text, text: 'They would still trade without it.' } : verdict} retry={d.retry} />}
         {errors.map((e) => <p key={e.text} className="nt-blocked" role="alert" data-testid={e.id}><Amounts text={e.text} /></p>)}
         {!reading && d.engineBlocked && <p className="nt-blocked">{d.engineBlocked}</p>}
-        {reading && accept?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">Can’t accept now: {sentence(accept.blocked_reason)}</p>}
+        {reading && accept?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">{unitsInside(view, accept).length ? '' : 'Can’t accept now: '}{sentence(accept.blocked_reason)}</p>}
+        {reading && <UnitsInside view={view} action={accept} />}
         {wars.map((line) => <p key={line} className="nt-joins" data-testid="join-war"><Icon name="ui-siege" size={14} />{line}.</p>)}
         {scope && <p>{scope}</p>}
         {kind === 'Trade' && effects.map((e) => <p key={e.text}>{e.text}</p>)}
