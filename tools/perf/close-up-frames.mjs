@@ -3,10 +3,11 @@
 // download is refused, so the lighter models stay). `docs/ops/loops/3d-units.md` asks for this on the Mac before such a pack merges.
 //
 //   node tools/perf/close-up-frames.mjs [--seconds 60] [--trials 3] [--pack town-ancient-close] [--hex 9,23] [--scenes first,pan,...]
-//        [--out FILE.json] [--raw FOLDER] [--site DIR] [--base DIR] [--open Munich]
+//        [--out FILE.json] [--raw FOLDER] [--site DIR] [--base DIR] [--open Munich] [--window]
 //
-// It needs a built game with the 3D map in app/dist (or --site DIR) and a graphics chip. On a Mac it opens a visible browser: leave
-// that window in front and the machine alone. The size is 2880 x 1800. With `--base` the other side is that built game, say the main
+// It needs a built game with the 3D map in app/dist (or --site DIR) and a graphics chip, and stops if the browser draws without one.
+// It opens no window, so the cost of showing one is not in its numbers. `--window` opens one: ask whoever uses that computer first,
+// then leave the window in front and the machine alone. The size is 2880 x 1800. With `--base` the other side is that built game, say the main
 // branch's, and not this one without the pack. Every large town of the save has Walls: `--open` takes them from the towns it names.
 //
 // The scenes, in the order given:
@@ -40,7 +41,8 @@ const server=await startStaticServer(0,resolve(arg('site',app+'/dist'))), base=a
 const args=mac?['--enable-gpu','--use-angle=metal','--enable-unsafe-webgpu']:['--use-gl=angle','--use-angle=vulkan','--enable-features=Vulkan','--enable-unsafe-webgpu','--ignore-gpu-blocklist','--disable-software-rasterizer'];
 // Without this the chip's times are rounded to 0.1 ms.
 args.push('--enable-dawn-features=allow_unsafe_apis','--disable-dawn-features=timestamp_quantization');
-const browser=await chromium.launch({headless:!mac,args});
+// The headless browser that Playwright takes by itself has no Metal.
+const headless=!process.argv.includes('--window'), browser=await chromium.launch({headless,args,...(mac&&headless?{channel:'chromium'}:{})});
 // The game holds whole numbers too large for JavaScript (currentSave.mjs): they are passed on as they are written.
 const unwalled=text=>{
   if(!arg('open')) return text;
@@ -59,7 +61,7 @@ const probe=()=>{
   const P=GPUAdapter.prototype, ask=P.requestDevice;
   window.gpuMs=[]; window.gpuSpan=[]; window.each={}; window.calls=0; window.tris=0; window.watch=false; window.stamped=false; window.missed=0;
   P.requestDevice=async function(o={}){
-    const can=this.features.has('timestamp-query'); window.stamped=can;
+    const can=this.features.has('timestamp-query'); window.stamped=can; const i=this.info; window.adapter=[i.vendor,i.architecture,i.description,i.isFallbackAdapter?'software':''].filter(Boolean).join(' ');
     const d=await ask.call(this,{...o,requiredFeatures:[...(o.requiredFeatures??[]),...(can?['timestamp-query']:[])]});
     if(!can) return d;
     const N=128, pool=[]; let now=null;
@@ -152,7 +154,7 @@ const run=(page,scene,seconds,hex,seen)=>page.evaluate(async({scene,seconds,home
   const slow=new Set(log.filter(r=>r[2]>12).flatMap(r=>[r[0]-1,r[0],r[0]+1])), passes=window.passLog.map(p=>p[0]%10&&!slow.has(p[0])?p.slice(0,4):p);
   const fetched=performance.getEntriesByType('resource').filter(e=>e.name.includes('-close/')&&e.startTime>=began).map(e=>[e.name.split('/').slice(-2).join('/').split('?')[0],+(e.startTime-began).toFixed(0),+(e.responseEnd-began).toFixed(0)]);
   return {row:{frames:n,rafs:log.length,mapBetween:ps(drawn),worst:+Math.max(...drawn).toFixed(1),over17:over(17.5),over33:over(33),over50:over(50),before:early.length?+Math.max(...between(early)).toFixed(1):null,pageBetween:ps(log.map(r=>r[2])),gpu:ps(window.gpuMs),gpuSpan:ps(window.gpuSpan),each:Object.fromEntries(Object.entries(window.each).map(([k,a])=>[k,ps(a).slice(0,2)])),gpuFrames:window.gpuMs.length,badPasses:window.passLog.reduce((s,p)=>s+p[3],0),missed:window.missed,stamped:window.stamped,script:ps(log.map(r=>r[5])),calls:Math.round(window.calls/n),triangles:Math.round(window.tris/n),fetched,
-    canvas:[document.querySelector('[data-map-surface="3d"]')?.width,document.querySelector('[data-map-surface="3d"]')?.height],dpr:devicePixelRatio,shown:document.visibilityState},
+    canvas:[document.querySelector('[data-map-surface="3d"]')?.width,document.querySelector('[data-map-surface="3d"]')?.height],dpr:devicePixelRatio,adapter:window.adapter,shown:document.visibilityState},
     raw:{picture:['id','ms since start','ms since last','drew','zoom','script ms','bytes written','buffer bytes made','textures made'],pictures:log,chip:['id','sum ms','span ms','passes without a time','start and end of each pass, microseconds since the first'],passes}};
 },{scene,seconds,home:hex,tour:seen.tour.map(t=>t.slice(1))});
 if(rawTo) mkdirSync(rawTo,{recursive:true});
@@ -163,7 +165,8 @@ try{
       if(!page||scene.startsWith('first')){await page?.close(); page=await open(arm); await page.bringToFront(); seen=await survey(page)}
       const own=center(hex.split(',').map(Number)), home=scene==='dense'?seen.dense[0].at:own, {row,raw}=await run(page,scene,seconds,home,seen);
       const place=scene==='dense'?seen.dense[0]:scene==='pan'||scene==='first'?seen.tour.map(t=>t[0]):seen.towns.find(t=>Math.hypot(t.at[0]-own[0],t.at[1]-own[1])<1)?.name??hex;
-      const got={trial:k+1,arm,scene,place,load:+(loadavg()[0]/cpus().length).toFixed(2),at:new Date().toISOString(),...row};
+      if(mac?!/apple/i.test(row.adapter):/software|swiftshader|llvmpipe/i.test(row.adapter)) throw new Error(`no graphics chip: ${row.adapter}`);
+      const got={trial:k+1,arm,headless,scene,place,load:+(loadavg()[0]/cpus().length).toFixed(2),at:new Date().toISOString(),...row};
       rows.push(got); console.log(JSON.stringify(got)); if(out) writeFileSync(out,JSON.stringify(rows,null,1));
       if(rawTo) writeFileSync(`${rawTo}/${arm}-${scene}-${hex.replace(',','-')}-${k+1}.json.gz`,gzipSync(JSON.stringify({...got,...raw})));
     }
