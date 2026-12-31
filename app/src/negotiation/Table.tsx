@@ -96,12 +96,15 @@ function Leader({ view, team, own = false, children }: { view: PlayerView; team:
   </section>;
 }
 
-/** One side of the deal: what it holds, and under it, in the same rows, what that side could still put in. */
-export const Half = ({ title, tray, testId, children, stock }: { title: string; tray: string; testId?: string; children: ReactNode; stock: ReactNode }) =>
-  <section className="nt-side" aria-label={title} data-testid={testId}>
+/** One side of the deal: what it holds, and under it, in the same rows, what that side could still put in. A tray with nothing in it has no name. */
+export const Half = ({ title, tray, testId, children, stock }: { title: string; tray: string; testId?: string; children: ReactNode; stock: ReactNode }) => {
+  const none = stock === null || (Array.isArray(stock) && !stock.length);
+  return <section className="nt-side" aria-label={title} data-testid={testId}>
     <div className="nt-in"><h2>{title}</h2>{children}</div>
-    <div className="nt-tray" role="group" aria-label={tray}><h3>{tray}</h3><div className="nt-stocks">{stock}</div></div>
+    {none ? <div className="nt-tray"><div className="nt-stocks" /></div>
+      : <div className="nt-tray" role="group" aria-label={tray}><h3>{tray}</h3><div className="nt-stocks">{stock}</div></div>}
   </section>;
+};
 
 /** An empire's portrait in a ring of its colour, "?" for one you have not met. */
 export function Face({ view, team, size }: { view: PlayerView; team: TeamId; size: number }) {
