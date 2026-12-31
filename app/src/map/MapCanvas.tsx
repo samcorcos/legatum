@@ -1776,7 +1776,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Only a presented frame counts when checking whether the shot crossed impact between frames.
       if (underlay && input.fx && lastTableFx.current?.plan === input.fx.plan) input.fx.previousT = lastTableFx.current.t;
       lastTableFx.current = underlay ? input.fx : null;
-      const { labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, ring, ambient, ribbonIds, landRough } = draw(ctx, input);
+      const { labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, ring, ambient, ribbonIds, landRough, landPainted } = draw(ctx, input);
       if (!overlayOnly) {
         if (!underlay) retired3d.current = false;
         const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
@@ -1816,7 +1816,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         }
       }
       // The flat land was stretched to a new zoom: once the zoom rests, paint it sharp.
-      if (landRough) { clearTimeout(sharpen); sharpen = setTimeout(() => { dirty.current = true; }, ZOOM_REST_MS + 20); }
+      if (!pulseOnly) {
+        clearTimeout(sharpen);
+        if (landRough) sharpen = setTimeout(() => { dirty.current = true; }, ZOOM_REST_MS + 20);
+      } else if (landPainted) dirty.current = true; // Painted afresh, but shown only inside this frame's clip.
       labels.current = labelRects;
       idleInView = idleSeen;
       banners.current = bannerRects ?? [];

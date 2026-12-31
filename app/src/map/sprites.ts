@@ -370,10 +370,13 @@ export function drawVeteranName(ctx: CanvasRenderingContext2D, layout: RibbonLay
 }
 
 /** The enlisted badge straddles the token's lower-left edge, below its owner roundel. */
+/** How wide the rank badge is beside a counter of half-width `w`. */
+export const rankWidth = (w: number) => Math.max(16, Math.min(20, w * 0.82));
+
 export function drawPromotion(ctx: CanvasRenderingContext2D, _look: LookId, level: number, x: number, y: number, w: number, faction?: Faction) {
   const rank = rankLevel(level, faction);
   if (!rank) return;
-  const width = Math.max(16, Math.min(20, w * 0.82));
+  const width = rankWidth(w);
   const height = width * 34 / 24;
   const bottom = y + w * 0.98 + 2;
   drawRankInsignia(ctx, rank, x - w - width / 2, bottom - height, width);

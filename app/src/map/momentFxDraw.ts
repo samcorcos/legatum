@@ -4,12 +4,13 @@
 // strokes, fills, clipped drawImage calls of art already on the map, and a one-off engraving of each sprite (`inkOf`),
 // so a turn with many moments stays cheap; nothing here uses filters, shadowBlur or per-frame canvases.
 import type { Faction, PlayerView } from '../types';
-import { cityDrawDrop, cityDrawScale, cityImage, citySpriteWidth, cityStem, cityTier, drawCityCanvas, markStem, spriteSize, walledTown, wallDrawScale, wallImage, WALLED_TOWN_SCALE, CITY_CANVAS, CITY_GROUND, WALL_CUT, type CitySprite, type CityPlacement, type CityTier } from './cityArt';
+import { cityDrawDrop, cityDrawScale, cityImage, cityStem, cityTier, drawCityCanvas, markStem, spriteSize, walledTown, wallDrawScale, wallImage, WALLED_TOWN_SCALE, CITY_CANVAS, CITY_GROUND, type CityPlacement, type CityTier } from './cityArt';
 import { CITY_DROP, CITY_WORLD } from './terrain';
 import { buildingIconName, itemName } from '../data';
 import { tintedIcon } from '../icons';
 import { ATLAS } from './style';
-import { HEX_SIZE } from './grid';
+import { HEX_SIZE, hexPath } from './grid';
+import { cityShape } from './plainMap';
 import { ring } from './combatFxDraw';
 import { FONTS } from './sprites';
 import { landmarkBox, type LandmarkBox } from './landmarks';
@@ -49,8 +50,8 @@ export interface MomentView {
   landmarkBoxes?: ReadonlyMap<number, LandmarkBox>;
   /** The wonders that stand on the 3D table, finished or being built, by tile. */
   solidLandmarks?: ReadonlySet<number>;
-  /** A city's population now, its owner, the wall ring it stands in (a `cityArt` stem: finished Walls or footings), its terrain-cache placement offset/scale, and how far it goes from its middle if it stands solid on the 3D table. */
-  city(id: number): { population: number; owner: number; ring?: string | null; placement?: CityPlacement; reach?: number } | null;
+  /** A city's population now, its owner, its Walls level, the wall ring it stands in (a `cityArt` stem: finished Walls or footings), its terrain-cache placement offset/scale, and how far it goes from its middle if it stands solid on the 3D table. */
+  city(id: number): { population: number; owner: number; tier: number; ring?: string | null; placement?: CityPlacement; reach?: number } | null;
 }
 
 const clamp01 = (k: number) => Math.max(0, Math.min(1, k));
@@ -414,61 +415,6 @@ function drawGlint(ctx: CanvasRenderingContext2D, g: FxGlint, t: number, v: Mome
   ctx.restore();
 }
 
-/** A warm gilt light, laid on in soft light: near-white screened over pale stone washed the masonry out flat (UI and art review, PR 205). */
-const WALL_LIGHT = '#ffe0a0';
-const lit = new WeakMap<CitySprite, Map<HTMLImageElement | null, HTMLCanvasElement | null>>();
-/**
- * The stones of a wall ring as one flat light colour, in the ring's own frame: the whole front half, and the back half
- * only where the town does not stand in front of it (`walledTown`), so the light never runs over the houses. Made once per
- * ring, town and size.
- */
-function litRing(ring: CitySprite, town: HTMLImageElement | null): HTMLCanvasElement | null {
-  let towns = lit.get(ring);
-  if (!towns) {
-    towns = new Map();
-    lit.set(ring, towns);
-  }
-  if (towns.has(town)) return towns.get(town)!;
-  let out: HTMLCanvasElement | null = null;
-  try {
-    const n = citySpriteWidth(ring);
-    const c = document.createElement('canvas');
-    c.width = c.height = n;
-    const g = c.getContext('2d');
-    if (g && n) {
-      g.drawImage(ring, 0, 0);
-      const fitted = town ? walledTown(town, ring) : null;
-      if (fitted) {
-        const cut = Math.round(n * WALL_CUT / CITY_CANVAS);
-        g.save(); g.beginPath(); g.rect(0, 0, n, cut); g.clip();
-        g.globalCompositeOperation = 'destination-out';
-        g.drawImage(fitted, 0, 0);
-        g.restore();
-      }
-      g.globalCompositeOperation = 'source-in';
-      g.fillStyle = WALL_LIGHT;
-      g.fillRect(0, 0, n, n);
-      out = c;
-    }
-  } catch { out = null; }
-  towns.set(town, out);
-  return out;
-}
-
-/** Screen-space box for a city's wall glint, matching `TerrainCache.drawTown`. */
-export function wallGlintBox(
-  at: { q: number; r: number },
-  city: { population: number; owner: number; ring?: string | null; placement?: CityPlacement },
-  cityId: number,
-  v: Pick<MomentView, 'toScreen' | 'zoom' | 'eraOf'>,
-) {
-  const stem = cityStem(v.eraOf(city.owner), cityTier(city.population), cityId);
-  const p = city.placement;
-  const scale = p ? p.ringScale : wallDrawScale(cityDrawScale(stem));
-  const w = worldOf(at);
-  return townBox(v.toScreen(p ? { x: w.x + p.dx, y: w.y + p.dy } : w), v.zoom, scale, cityDrawDrop());
-}
-
 // The solid ring: how far its wall stands from the town's middle on the whole, as a share of the town's reach (it has six uneven corners, 0.69 to 0.76
 // over every size and age), or in map units round a painted town. Then half the width of the wall and its height, in map units.
 const SOLID_RING = 0.74, PAINTED_RING = 20.2, SOLID_HALF = 0.4, SOLID_HIGH = 2.2;
@@ -502,7 +448,7 @@ function drawSolidWalls(ctx: CanvasRenderingContext2D, x: FxWalls, k: number, v:
 }
 
 /**
- * Walls finished or raised a level: one band of warm light runs along the new ring, left to right, and is gone (the same
+ * Walls finished or raised a level: one band of warm light runs along the new ring and is gone (the same
  * restrained glint a promoted unit gets; no sketch-in, no pop). Drawn on the town, under the units and banners.
  */
 function drawWalls(ctx: CanvasRenderingContext2D, x: FxWalls, t: number, v: MomentView) {
@@ -511,33 +457,13 @@ function drawWalls(ctx: CanvasRenderingContext2D, x: FxWalls, t: number, v: Mome
   const city = v.city(x.city);
   if (!city?.ring) return;
   if (v.table) { drawSolidWalls(ctx, x, dt / WALLS_MS, v, city.reach); return; }
-  const box = wallGlintBox(x.at, city, x.city, v);
-  const ring = wallImage(city.ring, spriteSize(box.s * v.dpr));
-  if (!ring) return;
-  const town = townSprite(v.eraOf(city.owner), city.population, false, box.s * v.dpr, x.city, city.placement?.tier)?.img ?? null;
-  const light = litRing(ring, town);
-  if (!light) return;
-  const k = dt / WALLS_MS;
-  // The ring spans about 3% to 97% of its box: the band's middle travels that span, so the light is on the stones throughout.
-  const s = box.s, band = s * 0.2;
-  const mid = box.x + s * (0.03 + 0.94 * easeInOut(k));
-  // Zoomed out the ring is small and the band thin: a little stronger there so it still reads as a payoff.
-  const envelope = Math.sin(Math.PI * k) * (v.zoom < 1 ? 1.3 : 1);
+  // The flat map: one gold arc runs once round the ring.
+  const k = dt / WALLS_MS, p = v.toScreen(worldOf(x.at)), { wall, ring } = cityShape(city.population, city.tier, 1 / v.zoom), round = 6 * ring * v.zoom;
   ctx.save();
-  // Soft light: the stones warm and brighten but keep their masonry (screened, pale stone went flat cream); three nested
-  // widths give the band a soft edge.
-  ctx.globalCompositeOperation = 'soft-light';
-  for (const [wide, alpha] of [[1, 0.5], [0.6, 0.7], [0.28, 0.9]] as const) {
-    const half = band * wide / 2, lean = band * 0.5;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(mid - half + lean, box.y); ctx.lineTo(mid + half + lean, box.y);
-    ctx.lineTo(mid + half - lean, box.y + s); ctx.lineTo(mid - half - lean, box.y + s); ctx.closePath();
-    ctx.clip();
-    ctx.globalAlpha = Math.min(1, alpha * envelope);
-    ctx.drawImage(light, box.x, box.y, s, s);
-    ctx.restore();
-  }
+  ctx.globalAlpha = Math.sin(Math.PI * k);
+  ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = wall * v.zoom; ctx.lineCap = 'round';
+  ctx.setLineDash([round * 0.22, round]); ctx.lineDashOffset = -round * 0.78 * easeInOut(k);
+  ctx.beginPath(); hexPath(ctx, p.x, p.y, ring * v.zoom); ctx.stroke();
   ctx.restore();
 }
 
@@ -549,7 +475,8 @@ export function drawMomentGround(ctx: CanvasRenderingContext2D, plan: MomentPlan
   ctx.imageSmoothingQuality = 'high';
   for (const x of plan.tiles) drawTile(ctx, x, t, v);
   for (const x of plan.walls) drawWalls(ctx, x, t, v);
-  if (CONSTRUCTION_ANIMATION) {
+  // Painted towns and walls rising: the flat map has none.
+  if (CONSTRUCTION_ANIMATION && v.table) {
     for (const f of plan.founds) drawFound(ctx, f, t, v);
     for (const g of plan.grows) drawGrow(ctx, g, t, v);
     for (const b of plan.builds) if (b.wonder || b.walls) drawBuild(ctx, b, t, v);

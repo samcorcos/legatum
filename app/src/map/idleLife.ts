@@ -65,5 +65,3 @@ export function hasIdleWater(view: PlayerView, v: Pick<IdleView, 'toScreen' | 'h
   }
   return false;
 }
-
-/** Light on the water and visible rivers: short vellum strokes that brighten and fade on a handful of tiles at a time. */

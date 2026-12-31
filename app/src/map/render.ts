@@ -3,8 +3,8 @@ import { MISSION_ICON, TARGET_ICON } from '../missions/model';
 import { missionSeal, targetSeal } from '../missions/model';
 import { drawTombs, tombPieces } from './tombLandmark';
 import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
-// Map renderer. The painterly terrain (terrain.ts) is cached in chunks per zoom level; this file
-// draws it and then the per-frame layers: movement reach, hover, lettering, routes, selection,
+// Map renderer. The flat map's land (plainMap.ts) is painted once and kept; this file draws it, or on the 3D map the
+// marks that lie on its land, and then the per-frame layers: movement reach, hover, lettering, routes, selection,
 // unit tokens and city banners. Tokens, banners and text are drawn in screen space so they stay
 // crisp at any zoom.
 import { noteMapDraw } from '../frameTelemetry';
@@ -42,7 +42,7 @@ import { siegePropFor } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import type { Boarding } from './unitPoses';
 import { rankLevel } from '../rankInsignia';
-import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, drawBarbarianToken, drawLabel, farRankRect, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, drawBarbarianToken, drawLabel, farRankRect, drawPromotion, rankWidth, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -624,7 +624,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
 // ---- main draw ----
 
 /** Draw a frame, returning visible label bounds and whether terrain needs another frame. */
-export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; unitHits: { id: number; hex: Hex; rect: Rect }[]; pinHits: PinHit[]; idle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[]; landRough?: boolean } {
+export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; unitHits: { id: number; hex: Hex; rect: Rect }[]; pinHits: PinHit[]; idle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[]; landRough?: boolean; landPainted?: boolean } {
   const t0 = performance.now();
   const { view, cam, width: w, height: h, dpr } = inp;
   const look: LookId = 'atlas';
@@ -634,6 +634,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   const table = cam.table;
   const z = cam.zoom;
   const hexPx = HEX_SIZE * z;
+  const unmetIds = unmetSeats(view), isUnmet = (owner: number) => unmetIds.has(owner);
   const factionOf = vc.factionOf;
 
   const terrain = table ? terrainFor(view, S, dpr) : null;
@@ -672,7 +673,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   if (!table && inp.fogReveals?.length) {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = S.unexplored;
+    ctx.fillStyle = MAP_LOOK.ground.unexplored;
     for (const r of inp.fogReveals) {
       const a = fogRevealAlpha(r.ms);
       if (a === null) continue;
@@ -774,7 +775,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       const era = Math.max(0, (view.players.find((p) => p.id === c.owner)?.era ?? 1) - 1);
       const placement = placeCity(era, cityTier(c.population), Boolean(baseRing), blocked, c.id);
       const ring = baseRing ? cityRing(view, c, placement.tier) : null;
-      return { population: c.population, owner: c.owner, ring, placement, reach: looks.has(id) ? townReach(looks.get(id)!) : undefined };
+      return { population: c.population, owner: c.owner, tier: wallTierOf(c), ring, placement, reach: looks.has(id) ? townReach(looks.get(id)!) : undefined };
     },
     unitAt: (id) => { const u = view.units.find((x) => x.id === id); return u ? inp.unitPos.get(id) ?? hexToPixel(u.pos, HEX_SIZE) : null; },
     ...(table ? {
@@ -839,7 +840,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   }
   if (table && !isFar(hexPx) && inp.modeledUnits) uncoverPieces(ctx, view, cam, w, h, dpr, inp.modeledUnits, factionOf);
   // A town being founded or growing, walls going up, land changing hands: drawn into the land, under everything else.
-  if (table && moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);
+  if (moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);
   // Yield icons draw over the Settle tint, so the lens does not hide them.
   // Tile yields sit under every unit and banner: quiet enough to leave on.
   // A unit resting on a wonder's tile covers its middle: the bonus keeps clear of its counter.
@@ -1155,6 +1156,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     const alpha = a0 * (motion?.alpha ?? 1);
     if (alpha <= 0.01) continue;
     if (motion && motion.sx !== 1) { ctx.save(); ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
+    // Walls: a stone ring round the seal, as round the disc closer in.
+    if (!table && wallTierOf(c)) {
+      ctx.globalAlpha = alpha; ctx.beginPath(); ctx.arc(far.x, far.y + (motion?.dy ?? 0), sealRadius(hexPx) + 2, 0, Math.PI * 2);
+      ctx.strokeStyle = MAP_LOOK.city.walls; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1;
+    }
     drawSprite(ctx, far.seal, far.x, far.y + (motion?.dy ?? 0), alpha);
     if (motion && motion.sx !== 1) ctx.restore();
     if (siege.has(c.id)) {
@@ -1325,7 +1331,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, y - S2(u.pos).y + tw + 4));
     const doomed = u.owner === view.me && !!inp.doomedUnits?.has(u.id);
     if (far) {
-      drawCounter(ctx, u.kind as UnitKind, u.military, u.owner, x, y, tw, dpr, faction);
+      drawCounter(ctx, u.kind as UnitKind, u.military, u.owner, x, y, tw, dpr, faction, isUnmet(u.owner));
       const rank = u.military ? rankLevel(u.level ?? 0, factionOf.get(u.owner)) : null;
       if (rank) {
         if (rank >= 5) {
@@ -1357,7 +1363,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     drawnUnits.push({ id: u.id, pos: u.pos, rect });
     // A veteran's name ribbon hangs below its base; where a city banner would cover it, the name waits for open ground.
     const nameRoom = showsName(u, factionOf) && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, !!siegePropFor(view, u), u.owner === view.me && isColoniaFounder(view, u.id), embarked, nameRoom ? { hexPx, out: ribbons } : null, doomed);
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, !!siegePropFor(view, u), u.owner === view.me && isColoniaFounder(view, u.id), embarked, nameRoom ? { hexPx, out: ribbons } : null, doomed, isUnmet(u.owner));
     if (strengthCue?.targets.has(u.id)) {
       strengthMarks.push({
         theirs: matchupStrength(u, faction, strengthCue.sel, false),
@@ -1396,7 +1402,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     ctx.globalAlpha = g.alpha;
     // It topples about its feet.
     if (g.tilt) { const fy = y + tw; ctx.translate(x, fy); ctx.rotate(g.tilt); ctx.translate(-x, -fy); }
-    drawCounter(ctx, g.unit.kind as UnitKind, g.unit.military, g.unit.owner, x, y, tw, dpr, factionOf.get(g.unit.owner));
+    drawCounter(ctx, g.unit.kind as UnitKind, g.unit.military, g.unit.owner, x, y, tw, dpr, factionOf.get(g.unit.owner), isUnmet(g.unit.owner));
     ctx.restore();
   }
 
@@ -1889,7 +1895,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       return { city: b.c, rect, cover: b.cover, parts, far: !!b.far };
     }),
     liftedHits, unitHits, pinHits,
-    idle: idleLive > 0, ring, ambient, ribbonIds, landRough };
+    idle: idleLive > 0, ring, ambient, ribbonIds, landRough, landPainted: !table && plainGround.painted };
 }
 
 /** The hexes a shot can hit, and those out of its sight. On the 3D table a wood's dark crowns need stronger marks than open ground. */
@@ -2836,11 +2842,11 @@ function drawPaintedPiece(ctx: CanvasRenderingContext2D, look: LookId, view: Pla
   else drawToken(ctx, look, kind, mapPlayerColor(u.owner), u.military, foot.x, y, w, dpr, null, 1, faction, true);
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, siege = false, colonia = false, embarked = false, names: { hexPx: number; out: VeteranRibbon[] } | null = null, doomed = false) {
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, siege = false, colonia = false, embarked = false, names: { hexPx: number; out: VeteranRibbon[] } | null = null, doomed = false, unmet = false) {
   if (embarked) drawHull(ctx, x, y, w);
-  drawCounter(ctx, u.kind as UnitKind, u.military, u.owner, x, y, w, dpr, faction);
+  drawCounter(ctx, u.kind as UnitKind, u.military, u.owner, x, y, w, dpr, faction, unmet);
   // A unit with Siege, which fights a city as if it had no Walls.
-  if (siege) drawBadge(ctx, look, x, y - w * 0.98, w * 0.36, '', true, 'ui-siege');
+  if (siege) drawBadge(ctx, look, colonia ? x - w * 0.8 : x, y - w * 0.98, w * 0.36, '', true, 'ui-siege');
   let drop = embarked ? w * 0.45 : 0;
   // A soldier's era on the lower edge of its counter (user, 2026-10-11: tell the eras apart); the health bar drops under it.
   if (u.military) {
@@ -2849,7 +2855,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
     drop = Math.max(drop, era.drop);
   }
   if (u.hp < 100 || doomed) drawTokenHealth(ctx, look, u.hp, x, y, w, drop, doomed);
-  if (u.military && u.level) drawPromotion(ctx, look, u.level, x - w * 0.2, y, w, faction);
+  if (u.military && u.level) drawPromotion(ctx, look, u.level, x + w * 0.15 - rankWidth(w) / 2, y, w, faction);
   // A named veteran carries its name on a ribbon under the health bar's place, so the ribbon never moves when it is hurt.
   if (names && u.name && u.military) names.out.push({ id: u.id, pos: u.pos, name: u.name, x, top: veteranNameTop(y, w, drop), w, hexPx: names.hexPx });
   // Rome: a veteran that founds the Colonia Victrix wears its laurel on a gilt-ringed seal over the token's head (16 px or more),

@@ -5,8 +5,10 @@ import type { PlayerView } from '../types';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import { hexToPixel, tileIndex } from '../hex';
 import { HEX_SIZE } from './grid';
-import { borderCorner, drawCounter, MAP_LOOK, PlainGround, ZOOM_REST_MS, type PlainInput } from './plainMap';
-import { mapPlayerColor } from './style';
+import { deltaE00, labOf } from '../test/cvd';
+import { FACTIONS } from '../data';
+import { borderCorner, drawCounter, landColour, MAP_LOOK, MARKED, PlainGround, ZOOM_REST_MS, type PlainInput } from './plainMap';
+import { mapBorderColor, mapPlayerColor } from './style';
 import { setSeatFactions } from '../theme';
 
 /** Every call on every canvas, with the colours set at that moment. */
@@ -86,6 +88,26 @@ it('shows improvements, a pillaged one crossed out, camps and ruins', async () =
   expect(badges().sort()).toEqual(['improvement-farm', 'ruin', 'ui-camp']);
   tile(6).improvement!.pillaged = true;
   expect(crossed()).toBe(whole + 1);
+});
+
+it('no two kinds of land differ only by a colour that is hard to tell apart, whoever owns it, in sight or not', () => {
+  const kinds = (Object.keys({ ...MAP_LOOK.ground.land, ...MAP_LOOK.ground.water }) as (keyof typeof MAP_LOOK.ground.land)[]).filter((t) => !MARKED.has(t));
+  setSeatFactions(FACTIONS as never);
+  for (const owner of [null, ...FACTIONS.map((_, i) => mapBorderColor(i))]) for (const visible of [true, false]) for (const a of kinds) for (const b of kinds) if (a < b)
+    expect(deltaE00(labOf(landColour(a, owner, true, visible)), labOf(landColour(b, owner, true, visible))), `${a} ${b} ${owner} ${visible}`).toBeGreaterThan(visible ? 5 : 3);
+});
+
+it('an improvement shows beside a unit on its land and beside a tomb or wonder being built there', async () => {
+  const view = await arenaView('Rome'), place = () => { const [x, y] = drawn(view).filter((l) => l.op === 'drawImage' && icons.get(l.args[0]) === 'improvement-farm')[0]!.args.slice(1) as number[]; return [x, y]; };
+  view.tiles[tileIndex(at, view.width, view.height)]!.improvement = { kind: 'Farm', pillaged: true } as never;
+  const alone = place();
+  addUnit(view, 0, 'Archer', at);
+  expect(place()[0]! - alone[0]!).toBeGreaterThan(0.4 * HEX_SIZE);
+});
+
+it('a counter of an empire not met yet has a dashed edge', () => {
+  const dashed = (unmet: boolean) => { log = []; drawCounter(recorder(), 'Archer', true, 3, 9, 9, unmet ? 13 : 12.5, 1, undefined, unmet); return log.some((l) => l.dash > 0); };
+  expect([dashed(false), dashed(true)]).toEqual([false, true]);
 });
 
 it('a city hides the improvement under it and has walls only when it was built with them', async () => {

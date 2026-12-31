@@ -42,6 +42,16 @@ export function borderCorner(k: number, inset: number, round: boolean, after: bo
   return [x * HEX_SIZE + (tx - x) * d, y * HEX_SIZE + (ty - y) * d];
 }
 
+/** A hex's colour: its terrain's, tinted with its empire's, and paler out of sight, so what is in sight stands out. */
+export function landColour(terrain: Terrain, owner: string | null, mine: boolean, visible: boolean): string {
+  const tint = (mine ? empire.ownWash : empire.wash) * (isWaterTerrain(terrain) ? empire.waterWash : 1);
+  const fill = owner ? mix(fillOf(terrain), owner, tint) : fillOf(terrain);
+  return visible ? fill : mix(fill, fog.wash, fog.alpha);
+}
+
+/** Land with a symbol of its own. The rest must differ by colour alone (plainMap.test.ts). */
+export const MARKED: ReadonlySet<Terrain> = new Set<Terrain>(['Forest', 'Hills', 'Mountains', 'Desert', 'Tundra']);
+
 /** How far the painted layer runs past each side of the window, in CSS px: a pan inside this only moves the picture. */
 const MARGIN = 160;
 /** While the zoom changes the layer is stretched, up to this much; it is painted sharp once the zoom has rested this many ms. */
@@ -52,7 +62,7 @@ interface Known { view: PlayerView; rivers: RiverNetwork | null; unmet: Readonly
 
 export interface PlainInput {
   view: PlayerView; cam: Camera; w: number; h: number; dpr: number;
-  hold: Pick<MomentHold, 'owner' | 'cityOwner' | 'sites'> | null;
+  hold: Pick<MomentHold, 'owner' | 'cityOwner'> | null;
   /** Terrain symbols step back under a lens or the yields. */
   quiet: boolean;
   /** Yields show in the lower half of each hex, so an improvement's badge moves up. */
@@ -73,12 +83,14 @@ export class PlainGround {
   private known: Known | null = null;
   /** Layers painted, and what the last one took: read by tests and the performance probe. */
   paints = 0;
+  /** Whether the last frame painted it. */
+  painted = false;
   lastWorkMs = 0;
 
   /** Whether the layer was stretched and wants another frame, once the zoom has rested, to be painted sharp. */
   draw(ctx: G, input: PlainInput, now = performance.now()): boolean {
     const { view, cam, w, h, dpr, hold, quiet, yields, epoch, under } = input, z = cam.zoom;
-    const keys = [view, isFar(HEX_SIZE * z), w, h, dpr, quiet, yields, epoch, under?.key, hold && [...hold.owner, '|', ...hold.cityOwner, '|', ...hold.sites].join()];
+    const keys = [view, isFar(HEX_SIZE * z), w, h, dpr, quiet, yields, epoch, under?.key, hold && hold.owner.size + hold.cityOwner.size ? [...hold.owner, '|', ...hold.cityOwner].join() : ''];
     // Whole pixels, or a pan would blur every line.
     const snap = (v: number) => Math.round(v * z * dpr) / (z * dpr);
     if (z !== this.lastZoom) { this.lastZoom = z; this.zoomedAt = now; }
@@ -88,6 +100,7 @@ export class PlainGround {
     const sharp = s === 1, usable = !!this.layer && keys.every((k, i) => k === this.keys[i]) && Math.abs(dx) <= roomX && Math.abs(dy) <= roomY &&
       (sharp || s <= STRETCH && now - this.zoomedAt < ZOOM_REST_MS);
     this.lastWorkMs = 0;
+    this.painted = !usable;
     if (!usable) {
       const t0 = performance.now();
       this.keys = keys;
@@ -105,7 +118,7 @@ export class PlainGround {
     return usable && !sharp;
   }
 
-  dispose() { if (this.layer) this.layer.width = this.layer.height = 0; this.layer = null; }
+  dispose() { if (this.layer) this.layer.width = this.layer.height = 0; this.layer = this.known = null; this.keys = []; }
 
   private paint(input: PlainInput) {
     const { view, w, h, dpr } = input, z = input.cam.zoom;
@@ -148,10 +161,7 @@ export class PlainGround {
       if (owner !== null) { const l = owners.get(owner); if (l) l.push(i); else owners.set(owner, [i]); }
       let fill = fills.get(key);
       if (!fill) {
-        fill = fillOf(t.terrain!);
-        if (owner !== null) fill = mix(fill, mapBorderColor(owner), (owner === view.me ? empire.ownWash : empire.wash) * (water(i) ? empire.waterWash : 1));
-        // Land out of sight is paler, so what is in sight stands out.
-        if (!t.visible) fill = mix(fill, fog.wash, fog.alpha);
+        fill = landColour(t.terrain!, owner === null ? null : mapBorderColor(owner), owner === view.me, t.visible);
         fills.set(key, fill);
       }
       g.fillStyle = fill;
@@ -160,7 +170,7 @@ export class PlainGround {
     const faint = quiet ? 0.45 : 1;
     for (const i of tiles) {
       const t = tile(i), bare = cities.has(i) || t.landmark || t.wonder;
-      const kind = !bare && (t.terrain === 'Forest' || t.terrain === 'Hills' || t.terrain === 'Mountains') ? t.terrain : 'open';
+      const kind = !bare && MARKED.has(t.terrain!) ? t.terrain! : 'open';
       if (far && kind === 'open') continue;
       const sp = this.symbol(kind, R / px, dpr, far);
       g.globalAlpha = t.visible ? faint : faint * (1 - fog.alpha);
@@ -200,9 +210,9 @@ export class PlainGround {
     }
   }
 
-  /** The hex's thin outline with its trees, hills or peak. They stand round the middle, where units and cities go. */
-  private symbol(kind: 'open' | 'Forest' | 'Hills' | 'Mountains', R: number, dpr: number, far: boolean) {
-    return cached(`plain|${kind}|${R}|${dpr}`, () => {
+  /** The hex's thin outline with its trees, hills, peak, sand or frost. They stand round the middle, where units and cities go. */
+  private symbol(kind: 'open' | Terrain, R: number, dpr: number, far: boolean) {
+    return cached(`plain|${kind}|${R.toFixed(2)}|${dpr}`, () => {
       const size = 2 * R + 4, [c, g] = canvas(size, size, dpr), o = size / 2;
       g.translate(o, o);
       if (!far) { g.beginPath(); hexPath(g, 0, 0, R); g.strokeStyle = rgba(ground.grid, ground.gridAlpha); g.lineWidth = ground.gridPx; g.stroke(); }
@@ -220,6 +230,14 @@ export class PlainGround {
           const s = 0.24 * R * k!, cx = x! * R, cy = y! * R;
           g.moveTo(cx - s, cy); g.quadraticCurveTo(cx, cy - 1.5 * s, cx + s, cy);
         }
+        g.stroke();
+      } else if (kind === 'Desert') {
+        g.fillStyle = T.sand; g.beginPath();
+        for (const [x, y] of far ? [[0, 0]] : [[-0.42, -0.36], [0.46, 0.4], [0.3, 0.56]]) { const s = (far ? 0.12 : 0.055) * R; g.moveTo(x! * R + s, y! * R); g.arc(x! * R, y! * R, Math.max(s, 1), 0, Math.PI * 2); }
+        g.fill();
+      } else if (kind === 'Tundra') {
+        g.strokeStyle = T.frost; g.lineWidth = Math.max(0.06 * R, T.linePx); g.beginPath();
+        for (const [x, y] of far ? [[0, 0]] : [[-0.42, -0.36], [0.42, 0.46]]) { g.moveTo((x! - 0.2) * R, y! * R); g.lineTo((x! + 0.2) * R, y! * R); }
         g.stroke();
       } else if (kind === 'Mountains') {
         const half = 0.62 * R, top = -0.52 * R, high = 0.94 * R, d = 0.36;
@@ -259,8 +277,8 @@ export class PlainGround {
   /** Cities, wonders, improvements, camps and ruins, each as one symbol. */
   private works(g: G, { view, hold, dpr, yields }: PlainInput, tiles: number[], px: number) {
     const W = view.width, R = HEX_SIZE, far = isFar(R / px), { cities } = this.known!;
-    const badge = (i: number, icon: string, o: { rim?: string; dashed?: boolean; harm?: boolean; big?: boolean; dx?: number; dy?: number } = {}) => {
-      const t = view.tiles[i]!, r = Math.max(M.radius * R * (o.big ? 1.45 : 1), M.radiusPx * px), x = centerX(i, W) + (o.dx ?? 0) * R, y = centerY(i, W) + (o.dy ?? 0) * R;
+    const badge = (i: number, icon: string, o: { rim?: string; dashed?: boolean; harm?: boolean; big?: boolean; small?: boolean; dx?: number; dy?: number } = {}) => {
+      const t = view.tiles[i]!, r = Math.max((o.small ? M.small : M.radius) * R * (o.big ? 1.45 : 1), M.radiusPx * px), x = centerX(i, W) + (o.dx ?? 0) * R, y = centerY(i, W) + (o.dy ?? 0) * R;
       g.save();
       g.globalAlpha = t.visible ? 1 : 0.7;
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
@@ -276,6 +294,7 @@ export class PlainGround {
     const sites = new Map(building.filter((s) => !s.walls).map((s) => [s.tile, s])), tombs = new Map(tombPieces(view).map((t) => [t.tile, t]));
     const landmarks = new Map(landmarksOf(view).map((l) => [l.tile, l]));
     const camps = new Set((view.barbarian_camps ?? []).map((c) => tileIndex(c.pos, W, view.height)));
+    const held = new Set(view.units.map((u) => tileIndex(u.pos, W, view.height)));
     for (const i of tiles) {
       const t = view.tiles[i]!, c = cities.get(i);
       // Zoomed out, a city is the seal that goes with its name (render.ts).
@@ -286,7 +305,11 @@ export class PlainGround {
       else if (tomb) badge(i, 'goal-royal-tomb', { rim: M.gilt, big: true, dashed: tomb.k < 1 });
       else if (camps.has(i)) badge(i, 'ui-camp', { rim: M.harm, big: true });
       else if (t.ruin) badge(i, 'ruin', { rim: M.gilt });
-      else if (t.improvement && !far) badge(i, `improvement-${t.improvement.kind.toLowerCase()}`, { harm: !!t.improvement.pillaged, dy: yields ? -0.08 : 0.42, rim: t.improvement.upgraded ? M.gilt : undefined });
+      if (t.improvement && !far && !l && !camps.has(i) && !t.ruin) {
+        // Clear of a unit, of the yields along the hex's foot, and of a wonder or tomb rising on the same land.
+        const at = held.has(i) || s || tomb ? { small: true, dx: 0.6, dy: 0.42 } : yields ? { small: true, dx: 0.55, dy: -0.3 } : { dy: 0.42 };
+        badge(i, `improvement-${t.improvement.kind.toLowerCase()}`, { ...at, harm: !!t.improvement.pillaged, rim: t.improvement.upgraded ? M.gilt : undefined });
+      }
       if (t.wonder) this.wonder(g, centerX(i, W), centerY(i, W), px, t.visible);
     }
   }
@@ -305,22 +328,20 @@ export class PlainGround {
   }
 
   private city(g: G, view: PlayerView, c: PlayerView['cities'][number], owner: number, x: number, y: number, px: number, dpr: number, rising: boolean) {
-    const R = HEX_SIZE, r = (C.small + (C.radius - C.small) * Math.min(1, c.population / 12)) * R, color = mapPlayerColor(owner);
+    const R = HEX_SIZE, tier = wallTierOf(c), { r, wall, ring } = cityShape(c.population, tier, px), color = mapPlayerColor(owner);
     g.save();
     g.globalAlpha = c.visible || c.owner === view.me ? 1 : 0.8;
-    const tier = wallTierOf(c);
     if (tier) {
       // Walls: a ring of stone with its towers, thicker as they grow.
-      g.strokeStyle = C.walls; g.lineWidth = Math.max((0.06 + 0.012 * tier) * R, 1.5 * px);
-      const out = r + g.lineWidth / 2 + 1.5 * px;
-      g.beginPath(); hexPath(g, x, y, out * 1.08); g.stroke();
+      g.strokeStyle = C.walls; g.lineWidth = wall;
+      g.beginPath(); hexPath(g, x, y, ring); g.stroke();
       g.fillStyle = C.walls;
-      for (const [a, b] of CORNERS) { g.beginPath(); g.arc(x + a * out * 1.08, y + b * out * 1.08, g.lineWidth * 0.95, 0, Math.PI * 2); g.fill(); }
+      for (const [a, b] of CORNERS) { g.beginPath(); g.arc(x + a * ring, y + b * ring, wall * 0.95, 0, Math.PI * 2); g.fill(); }
     }
-    if (rising && !tier) {
-      // Walls being built: the ring they will stand on, dashed.
-      g.strokeStyle = C.walls; g.lineWidth = Math.max(0.06 * R, 1.5 * px); g.setLineDash([0.16 * R, 0.12 * R]);
-      g.beginPath(); hexPath(g, x, y, (r + 2 * g.lineWidth) * 1.08); g.stroke(); g.setLineDash([]);
+    if (rising) {
+      // Walls being built: the ring they will stand on, dashed, or a second one outside those that stand.
+      g.strokeStyle = C.walls; g.lineWidth = Math.max(0.05 * R, 1.5 * px); g.setLineDash([0.16 * R, 0.12 * R]);
+      g.beginPath(); hexPath(g, x, y, tier ? ring + wall / 2 + 2.5 * g.lineWidth : ring); g.stroke(); g.setLineDash([]);
     }
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
     g.fillStyle = color; g.fill();
@@ -341,16 +362,25 @@ export class PlainGround {
 /** What a neighbour's yields and medallions keep clear of: the city's disc, in CSS px. */
 export function plainTownCovers(view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number) {
   if (isFar(hexPx)) return [];
-  return view.cities.map((c) => {
+  return view.cities.filter((c) => view.tiles[tileIndex(c.pos, view.width, view.height)]?.explored).map((c) => {
     const tile = tileIndex(c.pos, view.width, view.height), p = toScreen({ x: centerX(tile, view.width), y: centerY(tile, view.width) }), r = hexPx * 0.75;
     return { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r, tile };
   });
 }
 
-/** A unit: its own icon on a counter in its empire's colour. A soldier's counter is square, a civilian's round. */
-export function drawCounter(ctx: G, kind: UnitKind, military: boolean, owner: number, x: number, y: number, half: number, dpr: number, faction?: Faction) {
+/** A city's disc, its Walls' thickness and the ring they stand on, in world px. */
+export function cityShape(population: number, tier: number, px: number) {
+  const r = (C.small + (C.radius - C.small) * Math.min(1, population / 12)) * HEX_SIZE, wall = Math.max((0.06 + 0.012 * tier) * HEX_SIZE, 1.5 * px);
+  return { r, wall, ring: (r + wall / 2 + 1.5 * px) * 1.08 };
+}
+
+/**
+ * A unit: its own icon on a counter in its empire's colour. A soldier's counter is square, a civilian's round. An empire not met yet
+ * has a dashed edge, like its border, so its grey is never taken for Germany's.
+ */
+export function drawCounter(ctx: G, kind: UnitKind, military: boolean, owner: number, x: number, y: number, half: number, dpr: number, faction?: Faction, unmet = false) {
   const barbarian = owner === BARBARIAN, icon = unitIconName(kind, faction), color = barbarian ? '#2b2419' : mapPlayerColor(owner), q = Math.round(half * 2) / 2;
-  const sp = cached(`counter|${icon}|${color}|${military}|${q}|${dpr}`, () => {
+  const sp = cached(`counter|${icon}|${color}|${military}|${unmet}|${q}|${dpr}`, () => {
     const hw = q * U.wide, hh = q * U.high, pad = 3, [c, g] = canvas(2 * (hw + pad), 2 * (hh + pad), dpr), round = !military;
     g.translate(hw + pad, hh + pad);
     const shape = (inset: number) => {
@@ -361,6 +391,7 @@ export function drawCounter(ctx: G, kind: UnitKind, military: boolean, owner: nu
     shape(-1); g.fillStyle = U.ink; g.fill();
     shape(0); g.fillStyle = barbarian ? M.harm : U.edge; g.fill();
     shape(1.5); g.fillStyle = color; g.fill();
+    if (unmet) { shape(0.75); g.strokeStyle = U.ink; g.lineWidth = 1.5; g.setLineDash([3, 3]); g.stroke(); g.setLineDash([]); }
     const size = q * U.symbol * (round ? 0.86 : 1), ic = tintedIcon(icon, symbolInk(color), Math.round(size * dpr));
     if (ic) g.drawImage(ic, -size / 2, -size / 2, size, size);
     return { c, ax: hw + pad, ay: hh + pad, w: 2 * (hw + pad), h: 2 * (hh + pad) };

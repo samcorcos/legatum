@@ -2,11 +2,11 @@
 
 **Chosen by the agent, open to the maintainer's correction.** It carries out his decision that [the 2D map becomes plain and fast](31-2d-map-is-plain-and-fast.md) (#4843).
 
-- **Land:** each hex has one flat colour for its terrain. An empire's land is tinted in the empire's colour with a line inside its edge. Land out of sight is paler. Trees, hills and peaks are small symbols.
-- **Units:** a counter in the owner's colour with the unit's own icon and era. Soldiers are square and civilians are round.
-- **Cities:** a disc in the owner's colour, inside a stone ring once the city has Walls.
+- **Land:** each hex has one flat colour for its terrain. An empire's land is tinted in the empire's colour with a line inside its edge. Land out of sight is paler. Trees, hills, peaks, sand and frost are small symbols.
+- **Units:** a counter in the owner's colour with the unit's own icon and era. Soldiers are square and civilians are round. The edge is dashed for an empire you haven't met.
+- **Cities:** a disc in the owner's colour, inside a stone ring once the city has Walls. The ring is dashed while Walls are being built.
 - **Improvements, camps, ruins and wonders:** a round badge with an icon. A pillaged improvement is crossed out.
-- **Nothing on the land moves by itself.** Water glints, smoke, marching dust and animated figures are gone from the 2D map. Moves, attacks, damage figures and alarms still play.
+- **Nothing on the land moves by itself.** Water glints, smoke, marching dust and animated figures are gone from the 2D map. Moves, attacks, damage figures and alarms still play, and so do the light on finished Walls and the wash over newly claimed land.
 
 **One definition.** The colours, symbols and sizes are in `app/src/map/mapLook.json`. It is plain data, so the 3D renderer's Empire view (Rust) can read the same file.
 
