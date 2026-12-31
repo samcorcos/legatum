@@ -8,6 +8,8 @@ const STEP: f32 = 1.35;
 /// How far from the nearest house it may stand, and how far apart two of them stay.
 const NEAR: f32 = 3.4;
 const CLEAR: f32 = 0.16;
+/// A second house this near keeps it from standing out past the town's edge.
+const NEXT: f32 = 2.2 * NEAR;
 /// Half as wide as the way that stays open along a lane.
 const PATH: f32 = 0.95;
 /// A piece with half its size at least this is set out before the smaller ones, which take what is left.
@@ -36,6 +38,44 @@ pub struct Small {
     /// Whether it stands on open ground away from the houses: a cart by the road, a well on a square.
     #[serde(default)]
     pub street: bool,
+}
+
+/// Which places lie near a spot, so that a try asks only those and not the whole town. Each block lists, in their order, all that
+/// may be within `reach` of a spot in it.
+struct Blocks {
+    reach: f32,
+    /// Blocks from the middle to the edge.
+    out: i32,
+    lists: Vec<Vec<usize>>,
+}
+
+impl Blocks {
+    const SIDE: f32 = 4.;
+
+    fn new(far: f32, reach: f32) -> Self {
+        let out = (far / Self::SIDE).ceil() as i32 + 1;
+        let lists = vec![vec![]; ((2 * out + 1) * (2 * out + 1)) as usize];
+        Self { reach, out, lists }
+    }
+
+    /// A spot past the edge counts to the block next to it.
+    fn block(&self, v: f32) -> i32 {
+        ((v / Self::SIDE).round() as i32).clamp(-self.out, self.out) + self.out
+    }
+
+    fn add(&mut self, k: usize, p: &Place) {
+        let far = self.reach + p.half[0].hypot(p.half[1]);
+        let [[a, b], [c, d]] = p.at.map(|v| [self.block(v - far), self.block(v + far)]);
+        for j in c..=d {
+            for i in a..=b {
+                self.lists[(j * (2 * self.out + 1) + i) as usize].push(k);
+            }
+        }
+    }
+
+    fn near(&self, [x, y]: [f32; 2]) -> &[usize] {
+        &self.lists[(self.block(y) * (2 * self.out + 1) + self.block(x)) as usize]
+    }
 }
 
 /// What a finer pack has for the gaps.
@@ -83,7 +123,19 @@ pub fn fill(
                 && plan.lanes.iter().all(|way| from_way(c, way) > PATH)
         })
     };
-    let mut set: Vec<Place> = Vec::new();
+    // No try further out than this finds open ground.
+    let past = |at: [f32; 2]| at[0].hypot(at[1]) >= furthest + 1.5;
+    let widest = (small.iter())
+        .map(|s| s.half[0].hypot(s.half[1]) * site.scale)
+        .fold(0., f32::max);
+    // The houses that count as next to a spot, and all that could be in the way of a piece there.
+    let mut houses = Blocks::new(furthest + 2., NEXT);
+    let mut held = Blocks::new(furthest + 2., widest + 2. * ALONE);
+    let mut all = plan.places.clone();
+    for (k, p) in all.iter().enumerate() {
+        houses.add(k, p);
+        held.add(k, p);
+    }
     // First rooms that share a wall with a house, on any side but its front, so that houses join into blocks.
     let rooms: Vec<usize> = (0..small.len()).filter(|&s| small[s].joins).collect();
     for (k, house) in plan.places.iter().enumerate() {
@@ -104,8 +156,9 @@ pub fn fill(
             ];
             let place = Place::new(s, house.over(at, 1.), house.turn, half);
             let clear = |o: &Place| !o.meets(&place, 0.);
-            if plan.places.iter().chain(&set).all(clear) && open(&place) {
-                set.push(place);
+            if held.near(place.at).iter().all(|&k| clear(&all[k])) && open(&place) {
+                held.add(all.len(), &place);
+                all.push(place);
             }
         }
     }
@@ -124,10 +177,14 @@ pub fn fill(
             let n = 4 * n + 40_000 * round;
             let at = [i, j].map(|v| v as f32 * STEP);
             let at = [0, 1].map(|k| at[k] + STEP * (dice(k as i64, n) - 0.5));
+            if past(at) {
+                continue;
+            }
             // The house it belongs to. A second one near by, or it would stand out past the town's edge.
             let mut next = [f32::MAX; 2];
             let mut house = None;
-            for p in &plan.places {
+            for &k in houses.near(at) {
+                let p = &plan.places[k];
                 let far = p.distance(at);
                 if far < next[0] {
                     (next, house) = ([far, next[0]], Some(p));
@@ -135,8 +192,7 @@ pub fn fill(
                     next[1] = far;
                 }
             }
-            let Some(house) =
-                house.filter(|_| next[0] > 0. && next[0] < NEAR && next[1] < 2.2 * NEAR)
+            let Some(house) = house.filter(|_| next[0] > 0. && next[0] < NEAR && next[1] < NEXT)
             else {
                 continue;
             };
@@ -155,8 +211,9 @@ pub fn fill(
                     let far = long(o) + long(&place) + CLEAR;
                     (o.at[0] - at[0]).hypot(o.at[1] - at[1]) > far || !o.meets(&place, CLEAR)
                 };
-                if plan.places.iter().chain(&set).all(free) && open(&place) {
-                    set.push(place);
+                if held.near(at).iter().all(|&k| free(&all[k])) && open(&place) {
+                    held.add(all.len(), &place);
+                    all.push(place);
                     break;
                 }
             }
@@ -169,8 +226,8 @@ pub fn fill(
     for (n, cell) in tries.enumerate() {
         let n = 3 * n + 200_000;
         let at = [0, 1].map(|k| STREET * (cell[k] as f32 + 0.7 * (dice(k as i64, n) - 0.5)));
-        let far = (plan.places.iter()).fold(f32::MAX, |far, p| far.min(p.distance(at)));
-        if plan.walls.is_none() && far > OUT {
+        let far = |&k: &usize| plan.places[k].distance(at);
+        if past(at) || plan.walls.is_none() && houses.near(at).iter().all(|k| far(k) > OUT) {
             continue;
         }
         for go in 0..3 {
@@ -188,15 +245,16 @@ pub fn fill(
                 small[o.lot].model != small[s].model
                     || (o.at[0] - at[0]).hypot(o.at[1] - at[1]) > AGAIN
             };
-            if plan.places.iter().all(clear)
-                && set.iter().all(|o| clear(o) && alone(o))
+            if held.near(at).iter().all(|&k| clear(&all[k]))
+                && all[plan.places.len()..].iter().all(alone)
                 && open(&place)
                 && place
                     .corners(0.)
                     .iter()
                     .all(|&c| from_roads(c, middle, site.roads) > ROAD + VERGE)
             {
-                set.push(place);
+                held.add(all.len(), &place);
+                all.push(place);
                 break;
             }
         }
@@ -207,5 +265,6 @@ pub fn fill(
         let corners = p.corners(0.);
         (corners.iter().chain([&p.at])).all(|&c| beyond(c) > ROAD + VERGE)
     };
-    set.into_iter().enumerate().filter(clear).collect()
+    let set = all.into_iter().skip(plan.places.len());
+    set.enumerate().filter(clear).collect()
 }

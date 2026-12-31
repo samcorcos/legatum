@@ -446,6 +446,14 @@ pub fn wgsl() -> String {
     .join("\n")
 }
 
+/// What was put together so far of a model that stands as one: its corners, where they grow from if they do, and its indices.
+#[derive(Default)]
+pub struct Joined {
+    pub corners: Vec<Corner>,
+    starting: Vec<Corner>,
+    indices: Vec<u16>,
+}
+
 impl Models {
     pub fn new(
         d: &Device,
@@ -851,8 +859,72 @@ impl Models {
             levels.push(own);
         }
         let nearest: [u32; 2] = [levels[0].corners.end, levels[0].indices.end];
+        let [kept, new] = parts;
+        let own = [(TOWN, levels), (KEPT, kept), (FRESH, new)];
+        let mut joined = Joined {
+            corners,
+            starting,
+            indices,
+        };
+        self.stand(d, name, from, &joined, own);
+        joined.corners.truncate(nearest[0] as usize);
+        joined.indices.truncate(nearest[1] as usize);
+        (joined.corners, joined.indices)
+    }
+
+    /// Put one piece of a town's Walls to those that are joined already. Its pack `from` has one copy of each.
+    pub fn join(
+        &self,
+        joined: &mut Joined,
+        from: &str,
+        walls: &Walls,
+        (model, side): (&str, usize),
+        ground: &dyn Fn([f32; 2]) -> f32,
+    ) {
+        let Some(pack) = self.find(from).map(|(_, own)| &own.pack) else {
+            return;
+        };
+        let Some(own) = pack.models.get(model).map(|m| &m.levels[0]) else {
+            return;
+        };
+        let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
+        let base = joined.corners.len() as u16;
+        let stand = |all: &[Corner]| {
+            let mut stood = walls.bend(side, &all[part(&own.corners)]);
+            reach_down(&mut stood, WALLS, ground, &|at| ground(at).max(0.));
+            stood
+        };
+        joined.corners.extend(stand(&pack.corners));
+        if !pack.from.is_empty() {
+            joined.starting.extend(stand(&pack.from));
+        }
+        let indices = &pack.indices[part(&own.indices)];
+        joined.indices.extend(indices.iter().map(|&i| i + base));
+    }
+
+    /// Let Walls that are joined stand as one model named [`TOWN`] in a pack `name`, as [`Self::build`] does.
+    pub fn stand_walls(&mut self, d: &Device, name: &str, from: &str, joined: &Joined) {
+        let own = Level {
+            corners: 0..joined.corners.len() as u32,
+            indices: 0..joined.indices.len() as u32,
+        };
+        self.stand(d, name, from, joined, [(TOWN, vec![own.clone(), own])]);
+    }
+
+    fn stand<const N: usize>(
+        &mut self,
+        d: &Device,
+        name: &str,
+        from: &str,
+        joined: &Joined,
+        models: [(&str, Vec<Level>); N],
+    ) {
+        let Some((_, source)) = self.find(from) else {
+            return;
+        };
         let most = |far: &dyn Fn([f32; 3]) -> f32| {
-            corners.iter().map(|c| far(c.position)).fold(1., f32::max)
+            let all = joined.corners.iter().map(|c| far(c.position));
+            all.fold(1., f32::max)
         };
         let [radius, high] = [most(&|[x, y, _]| x.hypot(y)), most(&|[.., z]| z)];
         let model = |levels| Model {
@@ -860,10 +932,11 @@ impl Models {
             high,
             levels,
         };
-        let [kept, new] = parts;
-        let own = [(TOWN, levels), (KEPT, kept), (FRESH, new)].into_iter();
         // Nothing may be kept, or nothing new. Two parts that start at one index would draw as one.
-        let own = own.filter(|(_, levels)| levels.iter().any(|l| !l.indices.is_empty()));
+        let own =
+            (models.into_iter()).filter(|(_, levels)| levels.iter().any(|l| !l.indices.is_empty()));
+        let vertices =
+            |all: &[Corner]| buffer(d, name, bytemuck::cast_slice(all), BufferUsages::VERTEX);
         let loaded = Loaded {
             pack: Pack {
                 models: own.map(|(name, l)| (name.into(), model(l))).collect(),
@@ -873,7 +946,7 @@ impl Models {
                 from: vec![],
                 grows_from: None,
                 round: None,
-                size: pack.size,
+                size: source.pack.size,
                 manifest: Default::default(),
             },
             clips: BTreeMap::new(),
@@ -885,26 +958,20 @@ impl Models {
             gait: None,
             bones: 0,
             simple: false,
-            corners: buffer(
+            corners: vertices(&joined.corners),
+            order: buffer(
                 d,
                 name,
-                bytemuck::cast_slice(&corners),
-                BufferUsages::VERTEX,
+                bytemuck::cast_slice(&joined.indices),
+                BufferUsages::INDEX,
             ),
-            order: buffer(d, name, bytemuck::cast_slice(&indices), BufferUsages::INDEX),
             holds: None,
             sheet: source.sheet.clone(),
-            from: (!starting.is_empty()).then(|| {
-                let own = bytemuck::cast_slice(&starting);
-                buffer(d, name, own, BufferUsages::VERTEX)
-            }),
+            from: (!joined.starting.is_empty()).then(|| vertices(&joined.starting)),
             out: source.out.clone(),
             group: source.group.clone(),
         };
         self.put(name, loaded);
-        corners.truncate(nearest[0] as usize);
-        indices.truncate(nearest[1] as usize);
-        (corners, indices)
     }
 
     /// Let go of what [`Self::build`] made. Its place among the packs stays, for a town built there again.

@@ -49,3 +49,11 @@
 - **A number that picks a thing's look must not depend on what was left out before it.** Skipping one small piece in a gap renumbered
   the others that fill gaps, and with that their tint and the zoom at which each one rises. (What belongs to a house goes by the
   house's number and stayed.) Set everything out, number it, and only then take pieces away.
+- **Time the first load by its longest picture.** The first Mac timing warmed every scene up for 10 s before it measured, and even a 60 s
+  p99 has room for 70 slow pictures. Both hid that the game stood still for half a second (487 and 526 ms on an M3 Max) when the finer
+  pack came in: it laid out some seven towns in that one picture. Time a fresh page from its first picture, and report the longest
+  picture beside the percentiles.
+- **What fills the gaps cost 30 ms a large town on a test server, and up to 72, because every try asked every house.** Asking only what lies near (`Blocks` in
+  `plan/fill.rs`) makes it four times as fast with the same result, compared over 360 town sites. The rest is spread: a frame does one
+  step for one town (`close_up` in `close.rs`), and none in the frame that takes in a pack. `Board::close_work` counts it for the test
+  `towns_that_come_near_are_laid_out_bit_by_bit`. The page turns this on with `Board::spread`; drawing tests of single pictures leave it off.

@@ -157,6 +157,14 @@ pub struct Board {
     /// The towns laid out for a near view (`close.rs`), and whether any may be. Off, their finer pack is neither fetched nor drawn.
     closeups: BTreeMap<u32, close::Closeup>,
     pub close_ups: bool,
+    /// Towns that come near are laid out a step a frame, so that none of them holds up a picture. Off, all are there at once.
+    pub spread: bool,
+    /// The one that is under way, whether more are to come, and what the last frame did for them.
+    coming: Option<close::Coming>,
+    more_to_come: bool,
+    pub close_work: close::Work,
+    /// A pack came in since the last frame, which is work enough for the next.
+    took_in: bool,
     rising: bool,
     /// What grows on each hex, and the hexes that have to be planted again.
     growth: Vec<Growth>,
@@ -628,6 +636,11 @@ impl Board {
             settling: Settling::default(),
             closeups: BTreeMap::new(),
             close_ups: true,
+            spread: false,
+            coming: None,
+            more_to_come: false,
+            close_work: Default::default(),
+            took_in: false,
             rising: false,
             growth: vec![],
             bare: BTreeSet::new(),
@@ -716,6 +729,7 @@ impl Board {
                 self.models.raze(d, &built_town(tile));
                 self.models.raze(d, &built_walls(tile));
             }
+            self.coming = None;
             for tile in std::mem::take(&mut self.closeups).into_keys() {
                 self.models.raze(d, &close::built_ring(tile));
             }
@@ -1110,6 +1124,7 @@ impl Board {
 
     /// Make a town's meshes, or let go of them if it is gone.
     fn put_together(&mut self, d: &Device, tile: u32) {
+        self.start_over(tile);
         let city = self.cities.iter().find(|c| c.tile == tile);
         let fine = city.and_then(|c| close::pack(&town(c)));
         match self.closeups.get_mut(&tile) {
@@ -1426,7 +1441,9 @@ impl Board {
                 // A large town reaches into the next hexes, and what fills its gaps keeps off their roads.
                 for e in 0..6 {
                     let beside = self.beside(tile as u32, e);
-                    if let Some(own) = beside.and_then(|t| self.closeups.get_mut(&t)) {
+                    let Some(beside) = beside else { continue };
+                    self.start_over(beside);
+                    if let Some(own) = self.closeups.get_mut(&beside) {
                         own.stale = true;
                     }
                 }
@@ -1652,6 +1669,7 @@ impl Board {
                 .map_err(|e| format!("{name}: {e}"))?;
         }
         self.models.install(d, q, name, pack, pictures)?;
+        self.took_in = true;
         if name == towns::WORKS {
             let ringed = self.cities.iter().filter(|c| c.walls > 4);
             self.unbuilt.extend(ringed.map(|c| c.tile));
@@ -2657,7 +2675,7 @@ impl Board {
         sunlit: &impl Fn([f32; 3], f32) -> bool,
     ) {
         self.ambient = 0;
-        self.rising = false;
+        self.rising = self.more_to_come;
         self.falls.clear();
         self.afloat.laps.clear();
         self.discs.list.clear();

@@ -989,10 +989,12 @@ fn a_finer_pack_that_comes_late_is_drawn_to_the_end() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    for live in [true, false] {
+    // On the page a town is laid out a step a frame.
+    for (live, spread) in [(true, true), (false, true), (true, false), (false, false)] {
         let (packet, known) = land(|_| live);
         let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
         let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
+        board.spread = spread;
         let city = serde_json::json!([0, [(tile, 10, 1, 1, "Rome", 1, 1, 0)]]);
         board.update_cities(&city.to_string()).unwrap();
         gpu.packs(&mut board);

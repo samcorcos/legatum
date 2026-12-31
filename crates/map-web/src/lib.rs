@@ -79,7 +79,8 @@ mod wasm {
             let _ = lost.call1(&JsValue::UNDEFINED, &"The graphics device was lost".into());
         });
         surface.configure(&device, &config);
-        let board = Board::new(&device, config.format);
+        let mut board = Board::new(&device, config.format);
+        board.spread = true;
         Ok(WebMap {
             device,
             queue,

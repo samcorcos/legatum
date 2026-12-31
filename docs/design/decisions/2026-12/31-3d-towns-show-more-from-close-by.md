@@ -17,6 +17,8 @@ changes.
   take on their own colours. Up to 2.5x the houses take shape, and what stands on and between them follows up to 3.7x. Today's town
   sinks inward meanwhile and is left out once nothing of it shows. Zooming out does the same backwards.
 - **Finer models that arrive late catch up over about half a second**, starting from today's town.
+- **Towns that come near together get their detail one after another**, the nearest first, a small step a frame, so that the first zoom on a
+  town never stops the game. Each still grows out of today's town.
 - **What comes with the closer view.** Doors, windows, beam ends, thatch in courses, stairs, and roofs that are lived on: awnings,
   mats, jars, drying grain, washing. Between the houses stand sheds, small courts, stalls, garden beds, palms and fig trees. A few carts,
   wells and trees stand on the open ground beside the road, and the road itself stays clear for units. Each part grows from its own foot, at a
