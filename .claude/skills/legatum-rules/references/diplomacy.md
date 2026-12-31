@@ -438,6 +438,11 @@ says whether it is on.
     `ceil(ask / trade_gpt_value(1))` GPT (when bounded by `1..=MAX_DEAL_GPT` and the buyer's public economy proxy
     covers it); and multi-unit surplus is spread across distinct buyers with at most one trade offer per buyer per
     3-turn window.
+  - **Hard War planning (#4623).** When Hard is expanding or pursuing science, trails the strongest rival by
+    more than 150 per thousand on the army comparison and has less than 115% of the target’s army, it sets aside
+    new Campaign and Contain plans before choosing between them. It keeps existing wars, victory threats,
+    Settler snipes, planned strikes and campaigns that need no march. Once military orders exist,
+    `win_plan.rs::refine_diplomacy` checks the declaration again and allows attacks ordered for this turn.
   - **Hard Layer 1 late Peace override (`crates/ai/src/search/win_plan.rs::refine_diplomacy`, updated 2026-12-30 / #3937):**
     applies `dogpile_peace` equally across all 13 factions (removing the old hardcoded 11-faction list that omitted Athens
     and Egypt) when facing `>= 2` distinct living enemy **teams** under actual active-war military danger (threatened or

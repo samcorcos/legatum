@@ -18,7 +18,7 @@
 //! Design invariants:
 //! - Strictly `PlayerView`-only (zero fog cheating).
 //! - 100% deterministic integer math (no floats, no hash-map iteration order).
-//! - Opt-in behind `SearchConfig::win_plan`; shipped `AiDifficulty::Hard` never calls this module.
+//! - Both Fast and Live Hard enable `SearchConfig::win_plan`.
 
 use crate::allocation::{OperationAllocation, ProductionConstraint};
 use crate::search::value_fn::PositionFeatures;
@@ -607,6 +607,52 @@ fn tech_intrinsic_value(
     val
 }
 
+fn vp_threat(view: &PlayerView, ctx: &StrategicContext, against: TeamId) -> bool {
+    let best_rival_vp = view
+        .standings
+        .iter()
+        .filter(|s| s.team != view.team)
+        .map(|s| s.vp as i32)
+        .max()
+        .unwrap_or(0);
+    let standing = view.standings.iter().find(|s| s.team == against);
+    let vp = standing.map_or(0, |s| s.vp as i32);
+    standing.is_some_and(|s| s.victory_hold.is_some())
+        || vp + 4 >= ctx.vp_target
+        || (vp == best_rival_vp && vp >= ctx.my_vp + 3)
+}
+
+fn target_army(view: &PlayerView, against: TeamId) -> i32 {
+    view.players
+        .iter()
+        .filter(|p| p.alive && p.team == against)
+        .map(|p| p.army.max(0))
+        .sum()
+}
+
+fn behind_peaceful(base: &PositionFeatures, posture: WinPosture, army: i32) -> bool {
+    matches!(
+        posture,
+        WinPosture::ScienceSprint | WinPosture::ExpandSnowball
+    ) && base.values[6] < -150
+        && base.own_army * 100 < army * 115
+}
+
+/// Preview the posture on a copy. Only the final orders commit it to the next turn.
+pub(crate) fn peaceful_war_veto(
+    view: &PlayerView,
+    mut memory: WinPlanMemory,
+) -> impl Fn(TeamId) -> bool + '_ {
+    let base = PositionFeatures::extract(view);
+    let posture = memory.update(view, &base);
+    let ctx = StrategicContext::from_view(view, &base);
+    move |team| {
+        !view.teams_at_war(view.team, team)
+            && behind_peaceful(&base, posture, target_army(view, team))
+            && !vp_threat(view, &ctx, team)
+    }
+}
+
 /// 2. Strategic diplomacy restraint & peace-seeking.
 fn refine_diplomacy(
     view: &PlayerView,
@@ -619,41 +665,18 @@ fn refine_diplomacy(
     // A. Veto suicidal new war declarations when already at war and not clearly stronger,
     // or when defending our own VP hold. Never veto wars against a rival in a VP hold or
     // approaching victory, and never veto a war with a same-turn attack.
-    let best_rival_vp = view
-        .standings
-        .iter()
-        .filter(|s| s.team != view.team)
-        .map(|s| s.vp as i32)
-        .max()
-        .unwrap_or(0);
     let mut vetoed_targets: BTreeSet<TeamId> = BTreeSet::new();
     for o in orders.iter() {
         if let Order::DeclareWar { against, .. } = *o {
-            let target_standing = view.standings.iter().find(|s| s.team == against);
-            let target_in_hold = target_standing.is_some_and(|s| s.victory_hold.is_some());
-            let target_vp = target_standing.map_or(0, |s| s.vp as i32);
-            let target_is_vp_threat = target_in_hold
-                || target_vp + 4 >= ctx.vp_target
-                || (target_vp == best_rival_vp && target_vp >= ctx.my_vp + 3);
-            if target_is_vp_threat {
+            if vp_threat(view, ctx, against) {
                 continue;
             }
             if has_same_turn_attack_against(view, orders, against) {
                 continue;
             }
-            let target_army: i32 = view
-                .players
-                .iter()
-                .filter(|p| p.alive && p.team == against)
-                .map(|p| p.army.max(0))
-                .sum();
-            let overextended = ctx.active_wars >= 1 && base.own_army * 100 < target_army * 130;
-            let behind_peaceful = matches!(
-                posture,
-                WinPosture::ScienceSprint | WinPosture::ExpandSnowball
-            ) && base.values[6] < -150
-                && base.own_army * 100 < target_army * 115;
-            if ctx.my_hold || overextended || behind_peaceful {
+            let army = target_army(view, against);
+            let overextended = ctx.active_wars >= 1 && base.own_army * 100 < army * 130;
+            if ctx.my_hold || overextended || behind_peaceful(base, posture, army) {
                 vetoed_targets.insert(against);
             }
         }
@@ -704,15 +727,11 @@ fn refine_diplomacy(
     }
     if byz_cap_threatened {
         for o in orders.iter() {
-            if let Order::DeclareWar { against, .. } = *o {
-                let s = view.standings.iter().find(|s| s.team == against);
-                let vp = s.map_or(0, |s| s.vp as i32);
-                let threat = s.is_some_and(|s| s.victory_hold.is_some())
-                    || vp + 4 >= ctx.vp_target
-                    || (vp == best_rival_vp && vp >= ctx.my_vp + 3);
-                if !threat && !has_same_turn_attack_against(view, orders, against) {
-                    vetoed_targets.insert(against);
-                }
+            if let Order::DeclareWar { against, .. } = *o
+                && !vp_threat(view, ctx, against)
+                && !has_same_turn_attack_against(view, orders, against)
+            {
+                vetoed_targets.insert(against);
             }
         }
         orders.retain(
@@ -1465,6 +1484,33 @@ mod tests {
         let base = PositionFeatures::extract(&view);
         let mut mem = WinPlanMemory::default();
         assert_eq!(mem.update(&view, &base), WinPosture::VpHoldDefense);
+    }
+
+    #[test]
+    fn peaceful_plans_skip_the_same_new_war_that_diplomacy_would_cancel() {
+        let mut view = ViewBuilder::new(20, 14)
+            .city(1, ME, Hex::new(4, 5), 5)
+            .city(2, ENEMY, Hex::new(14, 5), 4)
+            .build();
+        view.turn = 25;
+        view.diplomacy.legacy = false;
+        crate::fixture::set_armies(&mut view, &[(ME, 50), (ENEMY, 100)]);
+        let against = view.team_of(ENEMY);
+        let mut memory = WinPlanMemory::default();
+        assert!(peaceful_war_veto(&view, memory)(against));
+        let orders = vec![Order::DeclareWar {
+            against,
+            breach: false,
+        }];
+        let refined = refine_turn(&mut memory, &view, orders, &OperationAllocation::default());
+        assert!(
+            !refined
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { .. }))
+        );
+
+        crate::fixture::set_army(&mut view, ME, 120);
+        assert!(!peaceful_war_veto(&view, memory)(against));
     }
 
     #[test]
