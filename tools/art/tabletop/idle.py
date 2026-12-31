@@ -30,39 +30,40 @@ TRUNK = BONES[1:7]
 PARENT = dict(zip(TRUNK[1:], TRUNK)) | {f'{b}_{s}': a if a in BONES else f'{a}_{s}' for s in 'lr' for a, b in (
     ('spine_03', 'upperarm'), ('upperarm', 'lowerarm'), ('lowerarm', 'hand'), ('pelvis', 'thigh'), ('thigh', 'calf'), ('calf', 'foot'))}
 TURN, SHIFT = 3., np.array([9., 3., 1.5])  # How much of the library's own turns and of its hips' shift to take.
+EASE = {1: .04, 2: .15}  # How much elbows give so that a held thing strays less. Two hands on it cannot both have their way.
 SEATED = 1.5  # The same turns for a rider, who takes all of the spine's at the waist.
 
 # What each unit holds: the hands on it, its bones after the body's, how much of the chest's movement it follows, and what it stands
-# on. The rest is taken up by the elbows. One that stands on the ground only leans about its foot: below the hand, or its own lowest
-# end. An empty hand goes with the chest, or with the head it touches. Then the bones that hang on the chest, and on the pelvis,
+# on. Then it gives way until the arms are as long as at rest. One that stands on the ground leans about its foot: below the hand, or its own
+# lowest end. An empty hand goes with the chest, or with the head it touches. Then the bones that hang on the chest, and on the pelvis,
 # and what swings below a hand.
-SHIELD, THROWN, BOW = ('l', [20], .7, ''), ('r', [19], .6, ''), ('l', [19, 20, 21, 22, 23], .8, '')
+SHIELD, THROWN, BOW = ('l', [20], .8, ''), ('r', [19], .8, ''), ('l', [19, 20, 21, 22, 23], .8, '')
 FREE = 'r', [24], 1, 'spine_03'  # The arrow is hidden at the free hand until he reaches for it.
 EMPTY = 'l', [], 1, 'spine_03'
 UNITS = {
-    'foot': ([('r', [19], .45, 'hand'), ('l', [20], 1., '')], []),
+    'foot': ([('r', [19], .8, 'hand'), ('l', [20], 1., '')], []),
     'archer': ([BOW, FREE], []),
-    'rifleman': ([('r', [19, 20], .4, 'end'), EMPTY], []),
-    'legionary': ([('r', [19], .45, 'end'), SHIELD], []),
-    'spartan-hoplite': ([('r', [19], .45, 'end'), SHIELD], [21, 22]),  # And his cloak.
-    'phalangite': ([('lr', [19, 20], .7, 'end')], []),  # His shield hangs on the arm that holds the pike, and keeps clear of it.
-    'pikeman': ([('lr', [19], .7, 'end')], []),
-    'reislaufer': ([('lr', [19], .4, 'end')], []),
-    'tagmatic-soldier': ([('r', [19], .45, 'end'), SHIELD], []),
+    'rifleman': ([('r', [19, 20], .8, 'end'), EMPTY], []),
+    'legionary': ([('r', [19], .8, 'end'), SHIELD], []),
+    'spartan-hoplite': ([('r', [19], .8, 'end'), SHIELD], [21, 22]),  # And his cloak.
+    'phalangite': ([('lr', [19, 20], .8, 'end')], []),  # His shield hangs on the arm that holds the pike, and keeps clear of it.
+    'pikeman': ([('lr', [19], .8, 'end')], []),
+    'reislaufer': ([('lr', [19], .8, 'end')], []),
+    'tagmatic-soldier': ([('r', [19], .8, 'end'), SHIELD], []),
     'peltast': ([THROWN, SHIELD], [21]),  # The loose part of his cloak.
-    'gaesatae': ([('r', [19], .45, 'end'), SHIELD], []),
+    'gaesatae': ([('r', [19], .8, 'end'), SHIELD], []),
     'eagle-warrior': ([THROWN, SHIELD], []),
-    'warakaq': ([('r', [19, 21], .6, ''), SHIELD], [], (), ([22, 23], 'r', 5)),  # Both ends of his sling are in his fist. Its cradle and the stone swing below.
+    'warakaq': ([('r', [19, 21], .8, ''), SHIELD], [], (), ([22, 23], 'r', 5)),  # Both ends of his sling are in his fist. Its cradle and the stone swing below.
     'composite-archer': ([BOW, FREE], []),
-    'barbarian-spearman': ([('r', [19], .45, 'end'), SHIELD], [21, 22]),  # And the pelt on his back.
+    'barbarian-spearman': ([('r', [19], .8, 'end'), SHIELD], [21, 22]),  # And the pelt on his back.
     'barbarian-archer': ([BOW, FREE], []),
-    'crossbowman': ([('r', [19, 20], .4, 'end'), ('l', [22], .2, 'end')], [], [21]),  # His next bolt is in the case at his belt.
-    'arquebusier': ([('r', [19, 20], .45, 'end'), ('l', [], 1, 'spine_01')], []),  # His left hand is on his hip.
-    'musketman': ([('r', [19, 20], .4, 'end'), ('l', [21], .4, 'end')], []),  # Gun and fork stand separately.
-    'infantry': ([('l', [19], .4, 'end'), ('r', [20], .8, '')], []),
-    'trench-infantry': ([('r', [19, 20], .4, 'end'), EMPTY], []),
-    'scout': ([('r', [20], .45, 'end'), EMPTY], [19, 21]),
-    'settler': ([('r', [20], .45, 'end'), EMPTY], [19]),
+    'crossbowman': ([('r', [19, 20], .8, 'end'), ('l', [22], .8, 'end')], [], [21]),  # His next bolt is in the case at his belt.
+    'arquebusier': ([('r', [19, 20], .8, 'end'), ('l', [], 1, 'spine_01')], []),  # His left hand is on his hip.
+    'musketman': ([('r', [19, 20], .8, 'end'), ('l', [21], .8, 'end')], []),  # Gun and fork stand separately.
+    'infantry': ([('l', [19], .8, 'end'), ('r', [20], .8, '')], []),
+    'trench-infantry': ([('r', [19, 20], .8, 'end'), EMPTY], []),
+    'scout': ([('r', [20], .8, 'end'), EMPTY], [19, 21]),
+    'settler': ([('r', [20], .8, 'end'), EMPTY], [19]),
 }
 
 # The bones of a horse's tail. Then its rider's hips, chest and head, what goes with the chest, and a hand with its weapon.
@@ -141,11 +142,22 @@ def reach(J, bones, s, root, end):
         raise ValueError(f'{c} is out of reach')
     along = (goal - start) / far
     x = (upper ** 2 - lower ** 2 + far ** 2) / (2 * far)
+    if a.startswith('upperarm'):  # A nearly straight arm would swivel about itself, so its elbow turns with it and no further.
+        was = at(root, J[c]) - start
+        knee = start + onto(was / np.linalg.norm(was), along) @ (knee - start)
     side = knee - start - along * (along @ (knee - start))
     knee = start + along * x + side / np.linalg.norm(side) * np.sqrt(max(upper ** 2 - x ** 2, 0))
     r = root[:, :3]
     one, two = (onto(r @ (J[q] - J[p]), t - f) @ r for p, q, f, t in ((a, b, start, knee), (b, c, knee, goal)))
     return {a: about(one, J[a], start), b: about(two, J[b], knee)}
+
+
+def stretched(J, s, chest, hand):
+    """Which way an arm pulls, and how much longer it is than at rest. It never quite straightens."""
+    a, b, c = (J[f'{n}_{s}'] for n in ('upperarm', 'lowerarm', 'hand'))
+    pull = at(chest, a) - at(hand, c)
+    size = np.linalg.norm(pull)
+    return pull / size, size - min(np.linalg.norm(a - c), .985 * (np.linalg.norm(b - a) + np.linalg.norm(c - b)))
 
 
 def yaw(J, a, b):
@@ -181,25 +193,26 @@ def standing(poses, feet, sway, held, worn, belted=(), swung=(), *, rest):
         still = out[i, 0]
         for s in 'lr':
             m |= reach(J, ('thigh', 'calf', 'foot'), s, m['pelvis'], still)
-        # A weapon follows the chest a little late and not all of the way. The hands never move on it.
-        late = trunk((i - 1) % ROWS, low)['spine_03']
+        # The hands never move on a weapon. It goes where the arms keep their length, or elbows open and close at every breath.
         for (hands, bones, share, on), foot in zip(held, feet):
             grip = np.mean([J[f'hand_{s}'] for s in hands], 0)
-            v = turns['spine_03'][(i - 1) % ROWS] * TURN * share @ chest.T
-            moved = grip + share * (at(late, grip) - grip)
+            v = turns['spine_03'][i] * TURN @ chest.T
+            moved, ways = grip + share * (at(m['spine_03'], grip) - grip), np.eye(3)
+            wanted = moved
             foot = grip * [1, 1, 0] if on == 'hand' else foot
-            if on in ('hand', 'end'):
-                weapon = about(onto(grip - foot, moved - foot), foot, foot)
-            elif on:
-                weapon = m[on]
-            else:
-                weapon = about(turned(v), grip, moved)
-            # A nearly straight arm draws it in by what it lacks.
-            for s in hands:
-                arm = [J[f'{b}_{s}'] for b in ('upperarm', 'lowerarm', 'hand')]
-                pull = at(m['spine_03'], arm[0]) - at(weapon, arm[2])
-                lacks = np.linalg.norm(pull) - .9985 * (np.linalg.norm(arm[1] - arm[0]) + np.linalg.norm(arm[2] - arm[1]))
-                weapon = weapon + np.c_[np.zeros((3, 3)), pull / np.linalg.norm(pull) * max(lacks, 0)]
+            for _ in range(20):
+                if on in ('hand', 'end'):  # It leans about its foot, and turns about itself with the chest.
+                    shaft, lean = (grip - foot) / np.linalg.norm(grip - foot), (moved - foot) / np.linalg.norm(moved - foot)
+                    weapon = about(onto(shaft, lean) @ turned(shaft * (shaft @ v)), foot, foot)
+                    moved, ways = at(weapon, grip), np.eye(3) - np.outer(lean, lean)
+                elif on:
+                    weapon = m[on]
+                    break
+                else:
+                    weapon = about(turned(v * share), grip, moved)
+                pull, long = map(np.array, zip(*(stretched(J, s, m['spine_03'], weapon) for s in hands)))
+                pull = pull @ ways
+                moved = wanted + pull.T @ np.linalg.solve(pull @ pull.T + EASE[len(hands)] * np.eye(len(hands)), long + pull @ (moved - wanted))
             for s in hands:
                 m[f'hand_{s}'] = weapon
                 m |= reach(J, ('upperarm', 'lowerarm', 'hand'), s, m['spine_03'], weapon)
