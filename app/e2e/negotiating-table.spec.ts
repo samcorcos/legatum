@@ -34,6 +34,7 @@ for (const { name, width, height } of SIZES) test(`an offer that asks for your c
   await page.waitForTimeout(500);
 
   // Take Kashi off the table, then go back: a double click there lands on the new Accept or Reject and must do nothing.
+  await table.getByTestId('answer-change').click();
   await kashi.click();
   await expect(accept).toHaveCount(0);
   await page.waitForTimeout(500);
@@ -66,10 +67,10 @@ const plain = () => withFront(mid(), { me: INDIA, enemy: SPARTA, names: INDIA_SP
 } });
 const STATES: Record<string, State> = {
   'their demands': { game: save, takeover: { mode: 'offer', id: 901 }, has: 'answer-accept' },
-  'your counter to their demands': { game: save, takeover: { mode: 'offer', id: 901 }, prep: [`settle-${KASHI}`], has: 'answer-back' },
+  'your counter to their demands': { game: save, takeover: { mode: 'offer', id: 901 }, prep: ['answer-change', `settle-${KASHI}`], has: 'answer-back' },
   'a city too many': { game: munich, takeover: { mode: 'deal', team: GERMANY, kind: 'Peace' }, prep: [`settle-${LEIPZIG}`], has: 'settle-fix' },
   'an offer with Gold': { game: plain, takeover: { mode: 'offer', id: 901 }, has: 'answer-accept' },
-  'a city asked for instead': { game: plain, takeover: { mode: 'offer', id: 901 }, prep: [`settle-${TEGEA}`], has: 'settle-fix' },
+  'a city asked for instead': { game: plain, takeover: { mode: 'offer', id: 901 }, prep: ['answer-change', `settle-${TEGEA}`], has: 'settle-fix' },
   'a treaty they refuse': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'OpenBorders', gold: 5, food: 2 }, has: 'deal-drop' },
   'an Alliance they refuse': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'Alliance', gold: 5 }, has: 'deal-drop' },
   'a trade at the wrong price': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'Trade', food: 1, gold: -7 }, has: 'deal-suggest' },
@@ -164,6 +165,7 @@ for (const size of SIZES) for (const state of ['a city too many', 'a treaty they
 for (const size of SIZES) for (const key of ['a', 'd']) test(`${key.toUpperCase()} waits for the answers, wherever the focus is (${size.name})`, async ({ page }) => {
   const { table, orders } = await atTable(page, size, STATES['an offer with Gold']!);
   const [less, more] = [table.locator('.nt-term button').filter({ hasText: /^−$/ }), table.locator('.nt-term button').filter({ hasText: /^\+$/ })];
+  await table.getByTestId('answer-change').click();
   await less.click();
   await expect(table.getByTestId('answer-accept')).toHaveCount(0);
   await more.click();
