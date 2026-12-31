@@ -8,7 +8,10 @@ import { Icon } from '../ui/bits';
 import { JoinCodeField } from '../ui/JoinCodeField';
 import { connectionFirst } from '../platform/relayLobby';
 import { rememberPlayerName, savedPlayerName } from '../platform/online';
-import { canTakeSeat, everyoneReady, lobbyFromStaging } from '../staging';
+import { useAccess } from '../access';
+import { FACTION_INFO } from '../data';
+import { AccountDialog } from '../ui/AccountDialog';
+import { canTakeSeat, everyoneReady, guestLock, lobbyFromStaging } from '../staging';
 import { LobbyFrame, Victory } from './LobbyScreen';
 import { SeatsTable } from './lobby/SeatsTable';
 import { Settings } from './lobby/Settings';
@@ -48,6 +51,14 @@ export function StagingScreen() {
     useGame.getState().enterStaging();
     return () => useGame.getState().exitStaging();
   }, []);
+
+  const access = useAccess();
+  const [signingUp, setSigningUp] = useState(false);
+  const mine = staging && mySeat !== null ? staging.occupants[mySeat] : null;
+  // A seat can hold a faction its guest can't play: the host's AI had it, or the account that opened it signed out.
+  const needsAccount = staging && mine && mine.faction !== 'Random' && guestLock(staging, access)?.(mine.faction) ? mine.faction : null;
+  const withdraw = !!needsAccount && !!mine?.ready && connected && !leaving;
+  useEffect(() => { if (withdraw) g().setStagingReady(false); }, [withdraw]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = () => {
     g().exitStaging(true);
@@ -133,6 +144,8 @@ export function StagingScreen() {
             ? 'Take an open seat to play.'
             : phase.kind === 'claiming'
               ? 'Taking your seat…'
+              : needsAccount
+                ? `Playing as ${FACTION_INFO[needsAccount].name} needs a free account. You can also choose another faction in your row.`
               : phase.allReady
                 ? 'Everyone is Ready. Waiting for the host to start…'
                 : phase.ready
@@ -147,12 +160,12 @@ export function StagingScreen() {
             Leave seat
           </button>
           <button
-            className={`btn big lobby-go ${phase.ready ? '' : 'primary needs-ready'}`}
+            className={`btn big lobby-go ${phase.ready && !needsAccount ? '' : 'primary needs-ready'}`}
             disabled={actionBlocked}
-            onClick={() => g().setStagingReady(!phase.ready)}
+            onClick={() => (needsAccount ? setSigningUp(true) : g().setStagingReady(!phase.ready))}
           >
-            {phase.ready ? <><Icon name="ui-check" size={14} className="ui-mark" /> Ready</> : 'Ready'}
-            <span className="btn-sub">{phase.ready ? 'Click to change your mind' : 'Lock in your seat and faction'}</span>
+            {needsAccount ? 'Create a free account' : phase.ready ? <><Icon name="ui-check" size={14} className="ui-mark" /> Ready</> : 'Ready'}
+            <span className="btn-sub">{needsAccount ? `To play as ${FACTION_INFO[needsAccount].name}` : phase.ready ? 'Click to change your mind' : 'Lock in your seat and faction'}</span>
           </button>
         </>
       )}
@@ -172,6 +185,7 @@ export function StagingScreen() {
           <Victory lobby={lobby} />
         </aside>
       </div>
+      {signingUp && <AccountDialog onClose={() => setSigningUp(false)} onSignedIn={() => setSigningUp(false)} />}
     </LobbyFrame>
   );
 }

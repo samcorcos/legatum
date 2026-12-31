@@ -142,6 +142,9 @@
   50% { transform: scale(1.12); filter: drop-shadow(0 0 12px var(--gilt)); }
 }
 
+/* A control in an open tip: the ring lies over the tip (.tip-bubble), not behind it. */
+.advisor-ring--tip { z-index: 101; }
+
 /* Keep the glow inside controls that touch neighboring text. */
 .advisor-ring--inset { border-radius: 4px; box-shadow: none; }
 @media (prefers-reduced-motion: no-preference) {

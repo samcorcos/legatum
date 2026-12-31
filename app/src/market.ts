@@ -38,6 +38,15 @@ export const withoutHandOrder = (orders: readonly Order[], kind: SupplyKind): Or
 /** One order by hand per material: a new one replaces it. */
 export const setHandOrder = (orders: readonly Order[], order: HandOrder): Order[] => [...withoutHandOrder(orders, order.kind), order];
 
+/**
+ * What this turn's sale by hand takes of `kind`, for the figures that say what is left. Never a limit on other orders:
+ * the market sells last, so a build or a deal takes the stock first and the engine then refuses the sale.
+ */
+export function sellingNow(orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): number {
+  const at = orders.findIndex((o) => o.type === 'MarketSell' && o.kind === kind), order = orders[at];
+  return order?.type === 'MarketSell' && !errors.some((e) => e.index === at) ? order.amount : 0;
+}
+
 /** The Gold this turn's market purchases may spend. Everything else is paid before them, so nothing but a new purchase counts it as gone. */
 export const marketLimits = (orders: readonly Order[]): number => orders.reduce((n, o) => n + (o.type === 'MarketBuy' ? o.max_gold : 0), 0);
 

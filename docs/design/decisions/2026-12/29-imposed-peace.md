@@ -25,7 +25,7 @@ User, 29 December 2026: “The end-of-war negotiations are going to be really im
 
 The first two also say “Germany loses its last city and is out of the game.” That is what the engine does: an empire that owns no city is eliminated at the end of that turn, and its army turns rebel. A team of two is annexed only when both empires lose their last city; if one does, the line names that one. If a third army holds one of its cities, the terms don't end it and the table doesn't say so. One helper, `peaceAct` in `app/src/limitedWars.ts`, names them on every screen.
 
-**The occupied-city look is approved.** User, 29 December 2026, after seeing the Limited wars map in 2D and 3D: “yes, the stripes look good to me for occupied cities”. That is a dashed border in the holder's colour, with stripes in the legal owner's colour. Don't restyle it.
+**The occupied-city look is approved.** User, 29 December 2026, after seeing the Limited wars map in 2D and 3D: “yes, the stripes look good to me for occupied cities”. That is stripes and a dashed outline in the legal owner's colour, over the holder's tint and border. Don't restyle it. (Corrected 2026-12-31: this first said the dashed outline was in the holder's colour.)
 
 **The desktop peace table is temporary.** The same day he rejected its look (“this view feels more like a prototype than a final product”). A redesign of every desktop negotiation screen is separate work, so this change adds only what the new rules need there. The rules and wording live in `app/src/settlementDraft.ts` and `app/src/limitedWars.ts` for the redesign to reuse.
 
