@@ -21,7 +21,9 @@ city."
   it goes back to the sender's town, even if that is under attack too.
 - It turns in a loop on open road, at its usual pace: never on a bridge or in a gateway, and only where nobody is in the way.
   Until there is room it drives on. At the last place before the closed hex it turns whoever is in the way, and may touch
-  another. Nobody is held up for it.
+  another. It then goes home at the pace, usual or slower, that touches the fewest. Nobody is held up for it.
+- One caravan looks for room in each frame, so that a closing town never costs a frame, and they turn at slightly different
+  moments.
 - One too close to the closed place to turn goes in. One that has just left it drives on, away from it.
 - When the place is quiet again, those going back finish that trip, and new ones set off.
 - One that turned round does not turn a second time.

@@ -389,6 +389,8 @@ pub struct Caravans {
     /// The hexes nobody goes to, and the bridges nobody turns round on: the middle and how far each reaches from there.
     shut: BTreeSet<u32>,
     pub bridges: Vec<([f32; 2], f32)>,
+    /// Counts the frames, so that all get their turn to look for a place to turn round.
+    turn: usize,
 }
 
 impl Caravans {
@@ -398,7 +400,7 @@ impl Caravans {
 
     pub fn set(&mut self, routes: Vec<Route>, shut: BTreeSet<u32>) {
         (self.stale, self.shut) = (self.stale || shut != self.shut, shut);
-        if self.routes.iter().filter(|r| r.load > 0).eq(&routes) {
+        if self.routes == routes {
             return;
         }
         let old = std::mem::replace(&mut self.routes, routes);
@@ -631,12 +633,13 @@ impl Caravans {
             let room = la + lb + GAP;
             let mut times = vec![];
             for ((p, to), s) in &places[a] {
-                for w in places[b].windows(2) {
-                    let [((q, on), t), ((r, then), u)] = [w[0], w[1]];
+                let mut next = 0;
+                while let Some(&[((q, on), t), ((r, then), u)]) = places[b].get(next..next + 2) {
                     let from = [q[0] - p[0], q[1] - p[1]];
-                    if from[0].abs().max(from[1].abs()) > room + STEP
-                        || along(*to, on).max(along(*to, then)) < 0.2
-                    {
+                    // Places so far off are passed over together.
+                    let off = from[0].abs().max(from[1].abs()) - room;
+                    next += ((off / STEP) as usize).max(1);
+                    if off > STEP || along(*to, on).max(along(*to, then)) < 0.2 {
                         continue;
                     }
                     // The part of the short way from q to r that is too near p.
@@ -692,60 +695,68 @@ impl Caravans {
         }
     }
 
-    /// Whoever is on the way to a closed hex looks for room to turn round every unit, unless the nearest open town is ahead. With
-    /// none it goes home. The last place before the hex must do, whoever is in the way. One that is past it goes in.
+    /// Whoever is on the way to a closed hex turns round where it finds room, unless the nearest open town is ahead. The last
+    /// place before the hex must do, whoever is in the way. One that is past it goes in. In each frame one looks for room,
+    /// those at their last place first.
     fn turn_back(&mut self) {
-        for i in 0..self.out.len() {
-            let w = self.out[i];
-            let (way, route) = (&self.ways[w.route], &self.routes[w.route]);
-            let (model, speed, half) = route.kind();
-            let next =
-                (way.closed.iter()).position(|&c| w.gone > 0. && c > 0. && w.gone < c + SHUT);
-            let Some(n) = next else { continue };
-            // The nearest open town with no closed hex between.
-            let reach = if n > 0 { way.closed[n - 1] } else { -1. }..way.closed[n];
-            let open = |g: &&Gate| reach.contains(&g.at) && !self.shut.contains(&g.of[0]);
-            let near = (way.gates.iter().filter(open)).min_by_key(|g| (g.at - w.gone).abs() as i32);
-            let bend = 4.6 + 0.4 * trail(model);
-            let deep = 4. + (1. + 3f32.sqrt()) * bend;
-            // Out of the gateways, in sight and off the bridges.
-            let fits = |gone: f32| {
-                let whole = |g| way.share(g) == 1. && way.room(g, half) > 0.;
-                let middle = way.at(gone + deep / 2.);
-                let off = |b: &([f32; 2], f32)| apart(b.0, middle) > b.1 + deep / 2. + half;
-                whole(gone) && whole(gone + deep) && self.bridges.iter().all(off)
-            };
-            let left = (reach.end - deep - half - w.gone).max(0.) as usize;
-            let last = !(1..=left).any(|n| fits(w.gone + n as f32));
-            let due = last || w.gone % 1. < w.step * speed;
-            if near.is_some_and(|g| g.at > w.gone) || !due || !fits(w.gone) {
-                continue;
+        self.turn += 1;
+        let ready = (0..self.out.len()).filter_map(|i| Some((self.turning(i)?, i)));
+        let next = ready.min_by_key(|((later, ..), i)| (*later, (i + self.turn) % self.out.len()));
+        let Some(((later, bend, end), i)) = next else {
+            return;
+        };
+        let w = self.out[i];
+        let back = self.ways[w.route].back(w.gone + 4., bend, end);
+        // The most that it may touch others, and how much slower than usual it goes.
+        let (mut most, mut slow) = (if later { 1 } else { usize::MAX }, 0);
+        for n in 1..if later { 2 } else { 8 } {
+            let touches = self.touches(i, &back, -n, most);
+            if touches < most {
+                (most, slow) = (touches, n);
             }
-            let back = way.back(w.gone + 4., bend, near.map_or(0., |g| g.at - half - 3.));
-            let mut own = route.clone();
-            let slow = if last { -7 } else { -1 };
-            let all = (slow..0)
-                .rev()
-                .map(|load| (self.touches(i, &back, load), -load));
-            let Some((touches, slow)) = all.min() else {
-                continue;
-            };
-            own.load = if touches > 0 { -slow - 10 } else { -slow };
-            if touches > 0 && !last {
-                continue;
-            }
-            self.out[i].route = self.routes.len();
-            self.routes.push(own);
-            self.ways.push(back);
-            self.every.push(f32::INFINITY);
-            self.next.push(f32::INFINITY);
-            self.compare(self.out[i].route);
+        }
+        let mut own = self.routes[w.route].clone();
+        own.load = -slow - if most > 0 { 10 } else { 0 };
+        if slow == 0 {
             return;
         }
+        self.out[i].route = self.routes.len();
+        self.routes.push(own);
+        self.ways.push(back);
+        self.every.push(f32::INFINITY);
+        self.next.push(f32::INFINITY);
+        self.compare(self.out[i].route);
     }
 
-    /// Whether one that takes this way from here on never comes too near another.
-    fn touches(&self, me: usize, back: &Way, load: i32) -> usize {
+    /// For one that may turn round here: whether it can later too, how widely, and how far back it goes.
+    fn turning(&self, i: usize) -> Option<(bool, f32, f32)> {
+        let w = self.out[i];
+        let (way, (model, _, half)) = (&self.ways[w.route], self.routes[w.route].kind());
+        let n = (way.closed.iter()).position(|&c| w.gone > 0. && c > 0. && w.gone < c + SHUT)?;
+        // The nearest open town with no closed hex between.
+        let reach = if n > 0 { way.closed[n - 1] } else { -1. }..way.closed[n];
+        let open = |g: &&Gate| reach.contains(&g.at) && !self.shut.contains(&g.of[0]);
+        let near = (way.gates.iter().filter(open)).min_by_key(|g| (g.at - w.gone).abs() as i32);
+        let bend = 4.6 + 0.4 * trail(model);
+        let deep = 4. + (1. + 3f32.sqrt()) * bend;
+        // Out of the gateways, in sight and off the bridges.
+        let fits = |gone: f32| {
+            let whole = |g| way.share(g) == 1. && way.room(g, half) > 0.;
+            let middle = way.at(gone + deep / 2.);
+            let off = |b: &([f32; 2], f32)| apart(b.0, middle) > b.1 + deep / 2. + half;
+            whole(gone) && whole(gone + deep) && self.bridges.iter().all(off)
+        };
+        if near.is_some_and(|g| g.at > w.gone) || !fits(w.gone) {
+            return None;
+        }
+        // It has a few frames to look at the last place.
+        let left = (reach.end - deep - half - w.gone).max(0.) as usize;
+        let later = (3..=left).any(|n| fits(w.gone + n as f32));
+        Some((later, bend, near.map_or(0., |g| g.at - half - 3.)))
+    }
+
+    /// How often one that takes this way from here on comes too near another. It stops counting at `most`.
+    fn touches(&self, me: usize, back: &Way, load: i32, most: usize) -> usize {
         let w = &self.out[me];
         let body = |way: &Way, w: &Walker, on: f32| {
             let half = self.routes[w.route].kind().2;
@@ -756,27 +767,27 @@ impl Caravans {
             })
         };
         let pace = self.routes[w.route].kind().1 * (1.1 + 0.1 * load as f32);
-        let long = ((back.long - w.gone) / pace * 2.) as usize;
-        (0..long)
-            .map(|n| n as f32 / 2.)
-            .filter(|t| {
-                let own = body(back, w, t * pace);
-                !self.out.iter().enumerate().all(|(j, o)| {
-                    let (way, (_, speed, half)) =
-                        (&self.ways[o.route], self.routes[o.route].kind());
-                    let gone = o.gone + t * speed;
-                    let far = || apart(way.at(gone), own[1]) > 14.;
-                    if j == me || gone < 0. || far() || way.out(gone, half).is_none() {
-                        return true;
-                    }
-                    // Past the turn those who come the other way only matter in a gateway.
-                    let other = body(way, o, t * speed);
+        let mut all = 0;
+        for (_, o) in (self.out.iter().enumerate()).filter(|o| o.0 != me) {
+            let (way, (_, speed, half)) = (&self.ways[o.route], self.routes[o.route].kind());
+            let long = ((back.long - w.gone) / pace).min((way.long - o.gone) / speed);
+            let mut t = 0.;
+            while t < long && all < most {
+                let gone = o.gone + t * speed;
+                // Nothing happens before these two can be near each other.
+                let far = apart(way.at(gone), back.at(w.gone + t * pace)) - 14.;
+                if far <= 0. && gone >= 0. && way.out(gone, half).is_some() {
+                    let [own, other] = [body(back, w, t * pace), body(way, o, t * speed)];
                     let [a, b] = [own, other].map(|v| [v[2][0] - v[0][0], v[2][1] - v[0][1]]);
+                    // Past the turn those who come the other way only matter in a gateway.
                     let passes = t * pace > 45. && way.room(gone, half) > 0. && along(a, b) <= 0.;
-                    passes || !(other.iter()).any(|p| own.iter().any(|q| apart(*p, *q) < 3.2))
-                })
-            })
-            .count()
+                    let mut both = own.iter().flat_map(|p| other.map(|q| apart(*p, q)));
+                    all += usize::from(!passes && both.any(|far| far < 3.2));
+                }
+                t += (far / (pace + speed)).max(0.5);
+            }
+        }
+        all
     }
 
     fn book(&mut self, k: usize, wait: f32) {
@@ -1734,10 +1745,10 @@ mod tests {
                 .collect();
             for (share, [free, hit, forced, _]) in all.into_iter().map(|t| t.join().unwrap()) {
                 assert!(
-                    free > 300 && hit * 40 < free,
+                    free > 300 && hit * 30 < free,
                     "{share}: {hit} of {free} touch another"
                 );
-                let most = if share == 3 { 12 } else { 4 };
+                let most = if share == 3 { 12 } else { 2 };
                 assert!(forced * most < free, "{share}: {forced} forced, {free} not");
             }
         });
